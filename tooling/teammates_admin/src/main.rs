@@ -6,6 +6,7 @@
 mod channels;
 mod computers;
 mod confirm;
+#[cfg(feature = "mail")]
 mod environment;
 mod harness;
 #[cfg(feature = "mail")]
@@ -39,9 +40,9 @@ enum Command {
     /// Teammate runtime release channels.
     #[command(subcommand)]
     Channels(channels::ChannelCommand),
-    /// One dev teammate's runtime update.
+    /// The runtime every teammate runs, and one computer's update.
     #[command(subcommand)]
-    Runtime(runtime::RuntimeCommand),
+    Runtime(runtime::RuntimeCommandLine),
 }
 
 #[tokio::main]

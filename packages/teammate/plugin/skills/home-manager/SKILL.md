@@ -7,7 +7,7 @@ description: |
   inspect what you installed. Every switch is a generation you can roll back to.
 license: AGPL-3.0
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Your environment, with Home Manager
@@ -101,7 +101,7 @@ option fails the build with its name, changing nothing.
 ```sh
 home-manager packages              # what your configuration installed
 home-manager generations           # every generation, newest first, with its store path
-cat ~/.local/state/macro-home/status   # active, needs-switch (after an image update) or none
+cat ~/.local/state/macro-home/status   # active, needs-switch, switch-failed or none
 nix path-info -Sh ~/.nix-profile   # the size of everything you installed, with dependencies
 ```
 
@@ -138,10 +138,12 @@ Nothing changes when a build fails: you keep the generation you had.
 
 A computer update replaces the system disk, where the store is; your configuration and
 generations are on your own disk. After a restart on the same image everything is as you left
-it. After an update to a new image, `~/.local/state/macro-home/status` says `needs-switch` and
-your installed tools are missing until you switch: run
-`home-manager switch --flake ~/workspace/home` and it builds the same configuration on the new
-image's nixpkgs.
+it. After an update to a new image, your computer switches to your committed `home/` again on
+the new image's nixpkgs as it starts, beside your own start, so your tools come back without
+you doing anything (mostly a download from the binary cache). Meanwhile
+`~/.local/state/macro-home/status` says `needs-switch`; then `active`. If it says
+`switch-failed`, `~/.local/state/macro-home/rebuild.log` has why: fix `home/` and switch
+yourself.
 
 ## Space
 

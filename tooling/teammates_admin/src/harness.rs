@@ -2,6 +2,7 @@
 //! caller: `INTERNAL_API_KEY` at `AgentHarnessServiceUrl`. Areas whose
 //! service holds the database, AWS grants or keys (`proxies`, `computers`,
 //! `channels`, `runtime`) go through here, so the operator holds only that key.
+//! [`Harness::admin`] is the control plane's one endpoint, `POST /internal/admin`.
 
 use std::time::Duration;
 
@@ -12,6 +13,7 @@ use reqwest::Method;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use teammates_control::domain::{AdminCommand, AdminError, AdminOutcome};
 
 env_vars! {
     struct InternalApiKey;
@@ -67,19 +69,41 @@ impl Harness {
         self.call(Method::PUT, path, Some(body)).await
     }
 
+    /// Run one control plane command (`POST /internal/admin`). A refused
+    /// command is its [`AdminError`].
+    pub async fn admin(&self, command: &AdminCommand) -> Result<AdminOutcome, rootcause::Report> {
+        let response = self
+            .request(Method::POST, "/internal/admin")
+            .json(command)
+            .send()
+            .await?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response.json().await?);
+        }
+        let body = response.bytes().await.unwrap_or_default();
+        Err(match serde_json::from_slice::<AdminError>(&body) {
+            Ok(error) => rootcause::report!("{}: {error}", error.kind()),
+            Err(_) => rootcause::report!("the harness answered {status}"),
+        })
+    }
+
+    fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
+        let mut headers = HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut headers);
+        headers.insert(INTERNAL_API_KEY_HEADER, self.key.clone());
+        self.client
+            .request(method, format!("{}{path}", self.base))
+            .headers(headers)
+    }
+
     async fn call<Body: Serialize, Answer: DeserializeOwned>(
         &self,
         method: Method,
         path: &str,
         body: Option<&Body>,
     ) -> Result<Answer, rootcause::Report> {
-        let mut headers = HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut headers);
-        headers.insert(INTERNAL_API_KEY_HEADER, self.key.clone());
-        let request = self
-            .client
-            .request(method, format!("{}{path}", self.base))
-            .headers(headers);
+        let request = self.request(method, path);
         let request = match body {
             Some(body) => request.json(body),
             None => request,

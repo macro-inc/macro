@@ -398,7 +398,11 @@ async fn a_write_answers_with_the_position_it_committed() {
 async fn a_replay_answers_with_the_channels_position_read_before_its_message() {
     let id = Uuid::now_v7();
     let mut repo = in_channel(persisted(id));
-    repo.reaction_changed = false;
+    // The reaction is already committed, so the replayed add changes nothing.
+    repo.reactions
+        .lock()
+        .unwrap()
+        .insert(("macro|author@example.com".into(), "👍".into()));
     repo.message.content = "Shown".into();
 
     let service = MessageService::new(repo.clone(), Events::default());
