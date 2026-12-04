@@ -191,14 +191,15 @@ impl GrantTargets {
 
 /// One item's metadata as the viewer sees it.
 pub struct GraphqlPasswordItem {
-    item: VaultItem,
+    // Boxed: unions that carry an item stay small beside their deletion arm.
+    item: Box<VaultItem>,
     actor: Actor,
     targets: Arc<GrantTargets>,
 }
 impl GraphqlPasswordItem {
     pub(crate) fn new(item: VaultItem, actor: Actor, targets: Arc<GrantTargets>) -> Self {
         Self {
-            item,
+            item: Box::new(item),
             actor,
             targets,
         }
