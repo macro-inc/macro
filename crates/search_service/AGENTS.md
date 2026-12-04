@@ -16,7 +16,9 @@ per-entity-type search plus a unified search across them — mounted into
   used by AI tools — kept in sync with the full one by hand.
 - Name mode sources: chats (`simple/simple_chat.rs`) and channels
   (`simple/simple_channel.rs`) name-search in Postgres through `name_search`;
-  every other type name-searches in OpenSearch. `simple_unified.rs` merges
+  every other type name-searches in OpenSearch. Channels get the query with
+  its phrase quotes left out (`as_typed`), so a quoted member address matches
+  that whole address. `simple_unified.rs` merges
   them and keeps one cursor slot per source.
 - `src/api/context.rs`: `SearchHandlerState`, the shared handler state.
 - `src/outbound.rs` + `src/outbound/agent_session.rs`: the OpenSearch query
