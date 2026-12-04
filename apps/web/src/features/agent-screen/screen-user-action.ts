@@ -1,7 +1,9 @@
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import type { UserCardAction } from '@core/component/userCardActions';
+import { enableAgentTeammates } from '@core/constant/featureFlags';
 import DesktopIcon from '@icon/system/regular/desktop.svg';
 import { useHarnessesQuery } from '@queries/harnesses/harnesses';
 import type { Accessor } from 'solid-js';
@@ -10,14 +12,17 @@ import { agentScreenContent } from './core/route';
 /**
  * The harness of the agent teammate `userId` names, when the viewer may watch
  * its screen (`View` on the computer: any access but none). `undefined` for
- * people, for agents without a computer, and while the list loads.
+ * people, for agents without a computer, while the list or the
+ * `enable-agent-teammates` flag loads, and with that flag off.
  */
 export function useAgentScreenHarnessId(
   userId: Accessor<string | undefined>
 ): Accessor<string | undefined> {
+  const flag = useFeatureFlag(enableAgentTeammates);
   const harnesses = useHarnessesQuery();
 
   return () => {
+    if (flag().loading || !flag().enabled) return undefined;
     const id = userId();
     if (!id || !harnesses.isSuccess) return undefined;
     const harness = harnesses.data.find(

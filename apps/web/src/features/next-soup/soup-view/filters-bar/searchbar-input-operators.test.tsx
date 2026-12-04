@@ -101,11 +101,19 @@ it('draws typed operators in a field that reads them', async () => {
   await waitFor(() => expect(highlights.has('search-operator')).toBe(true));
 });
 
+// `type:task` and an address aren't misspelled words.
+it('checks no spelling in a field that reads operators', async () => {
+  stubHighlights();
+  const field = await mountField(true);
+  expect(field.getAttribute('spellcheck')).toBe('false');
+});
+
 // The Search view's field without typed search sends what is typed as words.
 it('draws no operators in a field that reads none', async () => {
   const highlights = stubHighlights();
-  await mountField(false);
+  const field = await mountField(false);
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(highlights.has('search-operator')).toBe(false);
   expect(screen.queryByRole('listbox')).toBeNull();
+  expect(field.getAttribute('spellcheck')).toBeNull();
 });

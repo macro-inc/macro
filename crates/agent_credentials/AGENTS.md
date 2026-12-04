@@ -17,7 +17,10 @@ shape grants no access: the owning service still verifies hashes and ownership.
 `AgentCreators` port (fail closed). Its only persistence is `PgAgentCreators`
 (`postgres` feature), one read of `team_agents.created_by`, falling back to the
 team's `owner_id` when the creator's account is gone; `FakeAgentCreators` is
-for tests. Wired by agent_harness_service and authentication_service.
+for tests. Wired by agent_harness_service, authentication_service and
+email_service (agent mailboxes, through `agent_mailbox`). Its
+`agent_teammates.rollout` span records the agent and the outcome, or why it
+failed closed.
 
 ## Checks
 

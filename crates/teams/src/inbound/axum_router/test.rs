@@ -221,6 +221,16 @@ async fn crm_access_rollout_refusal_is_service_unavailable() {
 }
 
 #[tokio::test]
+async fn a_busy_team_delete_is_retryable() {
+    let (status, body_text, _) = response_parts(DeleteTeamError::TeamError(TeamError::Busy)).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        body_text,
+        r#"{"message":"The team is busy; try again shortly"}"#
+    );
+}
+
+#[tokio::test]
 async fn remove_team_owner_validation_response_is_preserved() {
     let (status, body_text, _) = response_parts(RemoveUserFromTeamError::CannotRemoveOwner).await;
 

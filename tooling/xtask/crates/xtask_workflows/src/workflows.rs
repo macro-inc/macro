@@ -52,6 +52,7 @@ mod code_check_analytics_proxy;
 mod code_check_cloud_storage;
 mod code_check_conventions;
 mod code_check_infra;
+mod code_check_transcription;
 pub mod composite;
 mod connectors_e2e;
 mod deploy_ai_editing_worker;
@@ -67,6 +68,7 @@ mod deploy_pulumi_stack;
 mod deploy_sdk_docs;
 mod deploy_service_generic;
 mod deploy_sync_service;
+mod deploy_transcription_agent;
 mod deploy_web_app;
 mod deploy_website;
 mod desktop_check;
@@ -270,6 +272,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         },
     },
     WorkflowFile {
+        slug: "code_check_transcription",
+        file_name: "code_check_transcription.yml",
+        render_yaml: || render_gh_workflow(code_check_transcription::code_check_transcription)(),
+    },
+    WorkflowFile {
         slug: "code_check_infra",
         file_name: "code_check_infra.yml",
         render_yaml: || render_gh_workflow(code_check_infra::code_check_infra)(),
@@ -334,6 +341,13 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "deploy_ai_editing_worker",
         file_name: "deploy_ai_editing_worker.yml",
         render_yaml: || render_gh_workflow(deploy_ai_editing_worker::deploy_ai_editing_worker)(),
+    },
+    WorkflowFile {
+        slug: "deploy_transcription_agent",
+        file_name: "deploy_transcription_agent.yml",
+        render_yaml: || {
+            render_gh_workflow(deploy_transcription_agent::deploy_transcription_agent)()
+        },
     },
     WorkflowFile {
         slug: "deploy_mcp_chatgpt_worker",

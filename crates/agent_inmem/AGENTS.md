@@ -164,7 +164,8 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   whole conversation. A turn's SDK documentation rides on the request that
   received it (`domain::turn_docs`, remembered per session in memory like
   skills, at most `DOCS_PER_SESSION_BYTES` per session) so the history before
-  it stays cached; measure with `measure_prompt_cache_turns`.
+  it stays cached; measure with `measure_prompt_cache_turns` (Anthropic) and
+  `measure_openai_prompt_cache_turns` (gpt-6.2-sol).
 - Replay tool calls using `_meta.macro.toolName`; ACP titles may be human-readable
   MCP labels, so only use the title for older frames without tool-name metadata.
   An MCP tool's `mcp__<server>__<tool>` name rebuilds as the `McpToolCall` the

@@ -73,7 +73,7 @@ vi.mock('../tasks-view-context', () => ({ useTasksView: () => calls.context }));
 vi.mock('./TaskDetail', () => ({ TaskDetail: () => null }));
 afterEach(cleanup);
 
-it('steps within the provider task source without switching to tasks outside the project', async () => {
+function mountDetail() {
   const [selected, setSelected] = createSignal({ id: 'first-task' });
   const source: TasksDataSource = {
     items: () =>
@@ -108,9 +108,15 @@ it('steps within the provider task source without switching to tasks outside the
     source,
     selectedTask: selected,
     openTask,
+    taskShownElsewhere: () => true,
     closeTask: vi.fn(),
   };
   render(() => <TasksDetailView task={selected()} breadcrumbOrder={2} />);
+  return { selected, openTask };
+}
+
+it('steps within the provider task source without switching to tasks outside the project', async () => {
+  const { selected } = mountDetail();
   expect(calls.navigation?.enabled()).toBe(true);
   expect(calls.navigation?.navigation.canNext()).toBe(true);
   await calls.navigation?.navigation.next();
@@ -118,4 +124,19 @@ it('steps within the provider task source without switching to tasks outside the
   expect(calls.navigation?.navigation.canPrevious()).toBe(true);
   await calls.navigation?.navigation.previous();
   await waitFor(() => expect(selected().id).toBe('first-task'));
+});
+
+it('keeps its split active when j or k reaches a task another split shows', async () => {
+  const { selected, openTask } = mountDetail();
+  await calls.navigation?.navigation.next();
+  await waitFor(() => expect(selected().id).toBe('second-task'));
+  expect(openTask).toHaveBeenLastCalledWith(
+    { id: 'second-task', fallbackName: 'second-task' },
+    { keepActive: true }
+  );
+  await calls.navigation?.navigation.previous();
+  expect(openTask).toHaveBeenLastCalledWith(
+    { id: 'first-task', fallbackName: 'first-task' },
+    { keepActive: true }
+  );
 });

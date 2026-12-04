@@ -23,8 +23,6 @@ export interface CreateTeamAgent {
   /** One key per Invite dialog, reused when the invite is retried, so a
 retry never buys a second computer. */
   purchaseKey: string;
-  /** The computer to buy. */
-  size: string;
   /** The call voice picked in the invite; `None` keeps the starter
 agent's default. */
   voice?: CreateTeamAgentVoice;

@@ -1,6 +1,6 @@
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { budgetRefused } from '../../agent/budget.ts';
-import type { TraceSpan } from '../../agent/claude.ts';
+import type { TraceSpan } from '../../agent/trace.ts';
 
 /**
  * How a wake ended, as a span records it: `done`, or `failed` with a

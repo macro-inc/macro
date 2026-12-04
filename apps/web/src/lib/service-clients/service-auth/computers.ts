@@ -10,6 +10,7 @@ import {
   getRetryTeamComputerUrl,
 } from './generated/client';
 import type {
+  ComputerOffer,
   ComputerRollout,
   ComputerStatus,
   ComputerUsage,
@@ -17,7 +18,6 @@ import type {
   PurchaseBody,
   Purchased,
   ReleaseBody,
-  SizeOffer,
 } from './generated/schemas';
 import {
   type PurchaseRefusalErrorCode,
@@ -25,14 +25,13 @@ import {
 } from './purchase-refusal';
 
 export type {
-  ComputerSize,
+  ComputerOffer,
   ComputerStatus,
   ComputerStatusKind,
   ComputerUsage,
   PurchaseBody as PurchaseComputerRequest,
   Quote,
   SetupStep,
-  SizeOffer,
 } from './generated/schemas';
 
 /** The team's subscription is trialing: computers are for paying teams. */
@@ -62,7 +61,7 @@ type ComputerRequestErrorCode =
   | typeof BILLING_PROVIDER_FAILED
   | typeof TIMED_OUT;
 
-type OffersErrorCode = ComputerRequestErrorCode | typeof COMPUTERS_UNAVAILABLE;
+type OfferErrorCode = ComputerRequestErrorCode | typeof COMPUTERS_UNAVAILABLE;
 
 type PurchaseComputerErrorCode =
   | ComputerRequestErrorCode
@@ -168,9 +167,9 @@ async function sharedComputerError(
     .otherwise(() => undefined);
 }
 
-async function offersError(
+async function offerError(
   response: Response
-): Promise<ResultError<BaseFetchErrorCode | OffersErrorCode>> {
+): Promise<ResultError<BaseFetchErrorCode | OfferErrorCode>> {
   if (response.status === 503) {
     return {
       code: COMPUTERS_UNAVAILABLE,
@@ -200,7 +199,7 @@ async function purchaseError(
     .with(409, async () => ({
       code: 'PURCHASE_CONFLICT',
       message:
-        'That size just sold out, or an earlier attempt is still being confirmed.',
+        'The computer just sold out, or an earlier attempt is still being confirmed.',
     }))
     .with(402, async () => ({
       code: 'PAYMENT_FAILED',
@@ -274,11 +273,12 @@ export const computersClient = {
     withinDeadline((signal) =>
       fetchWithToken<ComputerRollout>(`${base}/rollout`, { signal })
     ),
-  offers: () =>
+  /** The one computer on sale, with its price and whether it can be bought. */
+  offer: () =>
     withinDeadline((signal) =>
-      fetchWithToken<SizeOffer[], OffersErrorCode>(`${base}/offers`, {
+      fetchWithToken<ComputerOffer, OfferErrorCode>(`${base}/offer`, {
         signal,
-        errorResponseHandler: offersError,
+        errorResponseHandler: offerError,
       })
     ),
   purchase: (request: PurchaseBody) =>
@@ -310,9 +310,9 @@ export const computersClient = {
     ),
   undoCancel: (id: string) =>
     withinDeadline((signal) =>
-      fetchWithToken<ComputerStatus, OffersErrorCode>(
+      fetchWithToken<ComputerStatus, OfferErrorCode>(
         computerUrl(id, 'cancel'),
-        { method: 'DELETE', signal, errorResponseHandler: offersError }
+        { method: 'DELETE', signal, errorResponseHandler: offerError }
       )
     ),
   release: (id: string, confirmName: string) =>

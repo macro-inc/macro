@@ -1,3 +1,11 @@
+/**
+ * The minutes a stopped timer that ran `seconds` logs, rounded as the server
+ * rounds them: 0 under half a minute, when the stop saves nothing.
+ */
+export function loggedMinutes(seconds: number): number {
+  return Math.floor((Math.max(0, Math.floor(seconds)) + 30) / 60);
+}
+
 /** Whole seconds a timer started at `startedAt` has run at `nowMs`. */
 export function elapsedSeconds(startedAt: string, nowMs: number): number {
   return Math.max(0, Math.floor((nowMs - Date.parse(startedAt)) / 1000));

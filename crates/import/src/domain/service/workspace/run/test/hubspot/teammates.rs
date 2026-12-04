@@ -115,3 +115,253 @@ async fn a_pipeline_a_teammate_finishes_during_the_write_takes_its_deals(pool: P
         "{entries:?}"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_teammate_taking_over_a_stopped_write_reuses_the_record_it_made(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let mate = teammate(&pool, "hubspot-stopped-holder", team).await;
+    let owner = teammate(&pool, "hubspot-takeover", team).await;
+    let crm = crm_for(team, &[&mate, &owner]);
+    let inventory = portal("hubspot-takeover@example.com");
+    // A teammate's write claimed the pipeline, made it in CRM and recorded
+    // it, then stopped before marking the row imported; its lease lapsed.
+    let theirs = plan(&pool, inventory.clone(), crm.clone(), &mate).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    repo.transition_run(
+        &mate,
+        ImportSource::Hubspot,
+        &[RunStatus::Ready],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    repo.take_run(
+        &mate,
+        Uuid::now_v7(),
+        LEASE,
+        &NotionJob::Write {
+            review_id: theirs.review,
+        },
+    )
+    .await
+    .unwrap();
+    let holder = row_id(&pool, &mate, "pipeline:default").await;
+    repo.claim_importing(&mate, &[holder], &[holder], Some(team))
+        .await
+        .unwrap();
+    let pipeline = crm
+        .create_deal_pipeline(
+            &mate,
+            "Sales Pipeline",
+            &[],
+            CrmCreateRequest::for_object(team, ImportSource::Hubspot, "248109388:pipeline:default"),
+        )
+        .await
+        .unwrap();
+    let CrmCreated::Created(pipeline) = pipeline else {
+        panic!("the pipeline was made");
+    };
+    repo.record_written(
+        &mate,
+        &[WrittenObject::own(holder, WrittenKind::CrmRecord, pipeline)],
+    )
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE import_run SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1",
+        mate.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+
+    // The takeover files everything under that one pipeline.
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    let pipelines = crm.pipelines.lock().unwrap().clone();
+    assert_eq!(pipelines.len(), 1, "{pipelines:?}");
+    let row = repo
+        .get(&owner, row_id(&pool, &owner, "pipeline:default").await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.entity_id, Some(pipeline.to_string()));
+    let entries = crm.entries.lock().unwrap().clone();
+    // Deals 30 and 31; 32 has no company.
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    assert!(entries.iter().all(|(_, p, _)| *p == pipeline));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_takeover_reuses_records_a_stopped_teammate_made_before_recording_them(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let mate = teammate(&pool, "hubspot-premarker-holder", team).await;
+    let owner = teammate(&pool, "hubspot-premarker", team).await;
+    let crm = crm_for(team, &[&mate, &owner]);
+    let inventory = portal("hubspot-premarker@example.com");
+    // The teammate's write claimed these objects, then stopped before
+    // recording what it made; its lease lapsed.
+    let theirs = plan(&pool, inventory.clone(), crm.clone(), &mate).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    repo.transition_run(
+        &mate,
+        ImportSource::Hubspot,
+        &[RunStatus::Ready],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    repo.take_run(
+        &mate,
+        Uuid::now_v7(),
+        LEASE,
+        &NotionJob::Write {
+            review_id: theirs.review,
+        },
+    )
+    .await
+    .unwrap();
+    let mut held = Vec::new();
+    for key in [
+        "pipeline:default",
+        "company:10",
+        "company:13",
+        "contact:24",
+        "deal:30",
+    ] {
+        held.push(row_id(&pool, &mate, key).await);
+    }
+    repo.claim_importing(&mate, &held, &held, Some(team))
+        .await
+        .unwrap();
+    let request = |key: &str| CrmCreateRequest::for_object(team, ImportSource::Hubspot, key);
+    let record = |created: CrmCreated| match created {
+        CrmCreated::Created(id) => id,
+        other => panic!("not made: {other:?}"),
+    };
+    // A teammate's write made these in CRM, then stopped before its ledger
+    // recorded any: a keyless company, a contact whose further address was
+    // not added yet, and a deal entry.
+    let pipeline = record(
+        crm.create_deal_pipeline(
+            &mate,
+            "Sales Pipeline",
+            &[],
+            request("248109388:pipeline:default"),
+        )
+        .await
+        .unwrap(),
+    );
+    let acme = record(
+        crm.create_company(
+            &mate,
+            "Acme",
+            Some("acme.example"),
+            request("248109388:company:10"),
+        )
+        .await
+        .unwrap(),
+    );
+    let keyless = record(
+        crm.create_company(&mate, "No domain", None, request("248109388:company:13"))
+            .await
+            .unwrap(),
+    );
+    let carol = record(
+        crm.create_contact(
+            &mate,
+            &NewCrmContact {
+                name: "Person 24".into(),
+                emails: vec!["carol@acme.example".into()],
+                company: Some(acme),
+            },
+            request("248109388:contact:24"),
+        )
+        .await
+        .unwrap(),
+    );
+    crm.unfinished
+        .lock()
+        .unwrap()
+        .insert(request("248109388:contact:24"));
+    let deal = record(
+        crm.add_deal_entry(
+            &mate,
+            pipeline,
+            &NewDealEntry {
+                company: acme,
+                name: "Deal 30".into(),
+                stage: None,
+                outcome: DealOutcome::Won,
+                amount: None,
+                currency: None,
+                close_date: None,
+                owner: None,
+                link: "https://app.hubspot.com/contacts/248109388/record/0-3/30".into(),
+            },
+            request("248109388:deal:30"),
+        )
+        .await
+        .unwrap(),
+    );
+
+    sqlx::query!(
+        "UPDATE import_run SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1",
+        mate.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let report = import(&pool, inventory, crm.clone(), &owner).await;
+
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
+    let companies = crm.companies.lock().unwrap().clone();
+    assert_eq!(
+        companies
+            .iter()
+            .filter(|(_, name, _)| name == "No domain")
+            .count(),
+        1,
+        "{companies:?}"
+    );
+    let contacts = crm.contacts.lock().unwrap().clone();
+    let carols: Vec<_> = contacts
+        .iter()
+        .filter(|(_, contact)| contact.name == "Person 24")
+        .collect();
+    assert_eq!(carols.len(), 1, "{contacts:?}");
+    // Finished: its further address was added.
+    assert!(
+        carols[0]
+            .1
+            .emails
+            .contains(&"carol.home@example.net".to_owned())
+    );
+    let entries = crm.entries.lock().unwrap().clone();
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|(_, _, entry)| entry.name == "Deal 30")
+            .count(),
+        1,
+        "{entries:?}"
+    );
+    for (key, id) in [
+        ("pipeline:default", pipeline),
+        ("company:13", keyless),
+        ("contact:24", carol),
+        ("deal:30", deal),
+    ] {
+        let row = repo
+            .get(&owner, row_id(&pool, &owner, key).await)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.entity_id, Some(id.to_string()), "{key}");
+    }
+}

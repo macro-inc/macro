@@ -4,6 +4,11 @@ import type { Credentials } from './index.ts';
 const Secrets = z.record(z.string(), z.string());
 
 /**
+ * @deprecated No agent uses it: a teammate's credentials come only from its
+ * enrollment (`envFileCredentials`). Kept because the API only grows (a
+ * released level never loses a name; see `api.json`). Removed at muppet's
+ * next major.
+ *
  * Credentials in one JSON file encrypted with SOPS, e.g. to an age key. The
  * file can be committed; the key that opens it stays on the machine the agent
  * runs on. It is decrypted into memory once, and again after a `set`. Values

@@ -8,6 +8,8 @@ import type {
   ActivityErrorBody,
   ActivityReports,
   AddServerRequest,
+  BatchDecisionRequest,
+  BatchDecisionResponse,
   BrowseConnectorCatalogParams,
   CallToolRequest,
   CallToolResponse,
@@ -2300,6 +2302,100 @@ export const decisions = async (
     status: res.status,
     headers: res.headers,
   } as decisionsResponse;
+};
+
+/**
+ * @summary More than 32 named questions about one input: asked as parallel decisions
+of at most 32 under one deadline, each admitted and metered on its own.
+ */
+export type decisionsBatchResponse200 = {
+  data: BatchDecisionResponse;
+  status: 200;
+};
+
+export type decisionsBatchResponse400 = {
+  data: DecisionErrorBody;
+  status: 400;
+};
+
+export type decisionsBatchResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type decisionsBatchResponse402 = {
+  data: DecisionErrorBody;
+  status: 402;
+};
+
+export type decisionsBatchResponse413 = {
+  data: void;
+  status: 413;
+};
+
+export type decisionsBatchResponse500 = {
+  data: DecisionErrorBody;
+  status: 500;
+};
+
+export type decisionsBatchResponse502 = {
+  data: DecisionErrorBody;
+  status: 502;
+};
+
+export type decisionsBatchResponse503 = {
+  data: DecisionErrorBody;
+  status: 503;
+};
+
+export type decisionsBatchResponse504 = {
+  data: DecisionErrorBody;
+  status: 504;
+};
+
+export type decisionsBatchResponseSuccess = decisionsBatchResponse200 & {
+  headers: Headers;
+};
+export type decisionsBatchResponseError = (
+  | decisionsBatchResponse400
+  | decisionsBatchResponse401
+  | decisionsBatchResponse402
+  | decisionsBatchResponse413
+  | decisionsBatchResponse500
+  | decisionsBatchResponse502
+  | decisionsBatchResponse503
+  | decisionsBatchResponse504
+) & {
+  headers: Headers;
+};
+
+export type decisionsBatchResponse =
+  | decisionsBatchResponseSuccess
+  | decisionsBatchResponseError;
+
+export const getDecisionsBatchUrl = () => {
+  return `/decisions/batch`;
+};
+
+export const decisionsBatch = async (
+  batchDecisionRequest: BatchDecisionRequest,
+  options?: RequestInit
+): Promise<decisionsBatchResponse> => {
+  const res = await fetch(getDecisionsBatchUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(batchDecisionRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: decisionsBatchResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as decisionsBatchResponse;
 };
 
 /**

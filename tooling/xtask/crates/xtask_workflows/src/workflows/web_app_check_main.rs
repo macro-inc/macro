@@ -237,7 +237,7 @@ const TYPECHECKS: [(&str, &str, &str); 15] = [
     (
         "Check Functional Test Types",
         "apps/web",
-        "bun ../../node_modules/typescript-native/bin/tsc --noEmit --skipLibCheck --project tests/functional/tsconfig.json",
+        "bun run type-check:functional",
     ),
     (
         "Check Collaboration Package Types",

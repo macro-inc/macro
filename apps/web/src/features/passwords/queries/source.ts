@@ -44,6 +44,7 @@ function metadata(item: PasswordItemMetadata): PasswordItem {
     url: item.url ?? null,
     folderId: item.folderId ?? null,
     lastUsedAt: item.lastUsedAt ?? null,
+    credentialUse: item.credentialUse ?? null,
   };
 }
 
@@ -370,6 +371,20 @@ export function createPasswordSource(
             ];
           })
       );
+    },
+    clearCredentialUse(id) {
+      return Telemetry.span('passwords.credential_use.clear', async (span) => {
+        span.setAttr('passwords.item_id', id);
+        const result = await requestCodes(
+          `/items/${id}/credential-use`,
+          'DELETE'
+        );
+        if (result.isErr()) {
+          span.setAttr('passwords.error_code', result.error.join(','));
+          span.error('passwords.credential_use.clear failed');
+        }
+        return result.mapErr(failure).map(() => undefined);
+      });
     },
     async remove(id) {
       return (await action('passwords.delete', `/items/${id}`, 'DELETE')).map(

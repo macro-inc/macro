@@ -324,6 +324,8 @@ async fn removing_an_agent_keeps_what_it_owns_and_its_key_stops_working(pool: Pg
     let surviving = sqlx::query!(
         r#"
         SELECT (SELECT count(*) FROM "User" WHERE id = $1) AS "account!",
+               (SELECT count(*) FROM "User"
+                WHERE id = $1 AND "deactivatedAt" IS NOT NULL) AS "deactivated!",
                (SELECT count(*) FROM "Document"
                 WHERE id = '0193a1b2-0000-7000-8000-0000000000d0' AND owner = $1) AS "document!",
                (SELECT count(*) FROM entity_access
@@ -336,7 +338,12 @@ async fn removing_an_agent_keeps_what_it_owns_and_its_key_stops_working(pool: Pg
     .await
     .unwrap();
     assert_eq!(
-        (surviving.account, surviving.document, surviving.team_share),
-        (1, 1, 1)
+        (
+            surviving.account,
+            surviving.deactivated,
+            surviving.document,
+            surviving.team_share
+        ),
+        (1, 1, 1, 1)
     );
 }

@@ -25197,6 +25197,161 @@
         }
       }
     },
+    "/passwords/agent/teams/{team}/items/{item}/credential": {
+      "post": {
+        "tags": ["passwords"],
+        "summary": "The agent runtime's fetch of an approved credential's value, for\ninjection into requests to the bound hosts. Never for scripts or models.",
+        "operationId": "passwords_agent_fetch_credential",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Macro-Credential-Delivery",
+            "in": "header",
+            "description": "Required; send 1. Without it the route answers 404 `not_found`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Macro-Agent-Session-Id",
+            "in": "header",
+            "description": "Wake UUIDv7; send exactly one of this and X-Macro-Agent-Run-Id",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "X-Macro-Agent-Run-Id",
+            "in": "header",
+            "description": "UUIDv7 the agent process minted at start, for fetches between wakes; accepted up to 30 days old",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "X-Macro-Passwords",
+            "in": "header",
+            "description": "Required CSRF header; send 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordAgentCredentialFetch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_granted` or `pending` as for disclosure; `forbidden` when `use` differs from the item's pinned use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`credential_use_required` when neither the item nor the fetch pins a use; a conflict code, `field_not_set`, or `vault_not_provisioned`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/passwords/agent/teams/{team}/items/{item}/disclose": {
       "post": {
         "tags": ["passwords"],
@@ -27029,6 +27184,77 @@
           },
           "409": {
             "description": "`version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/passwords/teams/{team}/items/{item}/credential-use": {
+      "delete": {
+        "tags": ["passwords"],
+        "summary": "Clear the hosts and scheme an agent pinned for using the item as a\ncredential, with normal human-session edit access. Idempotent.",
+        "operationId": "passwords_clear_credential_use",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Macro-Passwords",
+            "in": "header",
+            "description": "Required CSRF header; send 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, `vault_busy`, or `vault_not_provisioned` when the team's vault is not set up",
             "content": {
               "application/json": {
                 "schema": {
@@ -31404,7 +31630,7 @@
     "/time/timer/start": {
       "post": {
         "tags": ["time_tracking"],
-        "summary": "Start timing a task. A timer running on another task stops and is saved in\nthe same call, unless it ran past the limit (`timer_over_limit`).",
+        "summary": "Start timing a task. A timer running on another task stops and is saved in\nthe same call, or is dropped when it ran under half a minute, unless it ran\npast the limit (`timer_over_limit`).",
         "operationId": "start_timer",
         "requestBody": {
           "content": {
@@ -31503,7 +31729,7 @@
     "/time/timer/stop": {
       "post": {
         "tags": ["time_tracking"],
-        "summary": "Stop the caller's timer and save its entry. A timer past the limit needs\n`endedAt` or `logAll`. Stopping a timer that already stopped returns its\nentry; one that was discarded returns `logged: null`.",
+        "summary": "Stop the caller's timer and save its entry; one that ran under half a minute\nsaves none. A timer past the limit needs `endedAt` or `logAll`. Stopping a\ntimer that already stopped returns its entry; one that was discarded returns\n`logged: null`.",
         "operationId": "stop_timer",
         "requestBody": {
           "content": {
@@ -33376,6 +33602,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "AgentMailTopicEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Mail arrived in an agent teammate's mailbox and passed the screen\nfor automated and high-risk mail.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["mail.received"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/MailReceivedMetadata",
+                "description": "Mail arrived in an agent teammate's mailbox and passed the screen\nfor automated and high-risk mail."
+              }
+            }
+          }
+        ],
+        "description": "Events that can be published to [`MacroAgentMailTopic`]."
       },
       "AgentMcpServer": {
         "type": "object",
@@ -41659,6 +41905,23 @@
           "name": {
             "type": "string",
             "description": "User-facing name."
+          }
+        }
+      },
+      "CredentialChangedMetadata": {
+        "type": "object",
+        "description": "Metadata for [`PasswordTopicEvent::CredentialChanged`].",
+        "required": ["teamId", "itemId"],
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Changed item."
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Team owning the item."
           }
         }
       },
@@ -54767,6 +55030,11 @@
           }
         }
       },
+      "InjectionRisk": {
+        "type": "string",
+        "description": "The mail provider's prompt-injection verdict on a message. Advisory: it\nis pattern-based, and a message rated `none` is still untrusted.",
+        "enum": ["none", "low", "medium", "high"]
+      },
       "InputReceivedMetadata": {
         "type": "object",
         "description": "The pending question was answered or withdrawn.",
@@ -55598,6 +55866,30 @@
       },
       "MacroUserIdStr": {
         "type": "string"
+      },
+      "MailReceivedMetadata": {
+        "type": "object",
+        "description": "Metadata for [`AgentMailTopicEvent::Received`].",
+        "required": ["messageId", "receivedAt", "injectionRisk"],
+        "properties": {
+          "injectionRisk": {
+            "$ref": "#/components/schemas/InjectionRisk",
+            "description": "The provider's prompt-injection verdict."
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The message, as the agent's mailbox names it (`readMyEmail`)."
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the mailbox received it."
+          },
+          "traceparent": {
+            "type": ["string", "null"],
+            "description": "The W3C `traceparent` of the delivery that noticed the mail, so the\nagent's handling joins that trace. Telemetry only."
+          }
+        }
       },
       "MailboxDomainConflict": {
         "type": "string",
@@ -58588,6 +58880,17 @@
                 "description": "Optional website URL."
               }
             ]
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pins where and how the value may be sent as a credential. Optional: the\nfirst credential fetch can pin it instead."
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -58648,6 +58951,49 @@
           }
         ],
         "description": "New item values; the item kind is this tag."
+      },
+      "PasswordAgentCredential": {
+        "type": "object",
+        "description": "A fetched credential value, for the runtime's in-memory cache only.",
+        "required": ["value", "version", "use"],
+        "properties": {
+          "use": {
+            "$ref": "#/components/schemas/PasswordCredentialUse",
+            "description": "The item's pinned use: send the value only this way, to these hosts."
+          },
+          "value": {
+            "$ref": "#/components/schemas/PasswordSecretString",
+            "description": "The field's value."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Committed item version it was read from; a cache is valid only for it."
+          }
+        }
+      },
+      "PasswordAgentCredentialFetch": {
+        "type": "object",
+        "description": "The runtime's fetch of one field for use as a credential.",
+        "required": ["field"],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/PasswordAgentSecretSelector",
+            "description": "The field to send."
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pins the item's use when it has none yet (first bind). When the item\nalready has one, it must be equal or the fetch is `forbidden`."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "PasswordAgentDiscloseRequest": {
         "type": "object",
@@ -58723,7 +59069,8 @@
           "vault_busy",
           "rate_limited",
           "vault_unavailable",
-          "vault_not_provisioned"
+          "vault_not_provisioned",
+          "credential_use_required"
         ]
       },
       "PasswordAgentFailure": {
@@ -58835,6 +59182,17 @@
                 "description": "Slots to replace."
               }
             ]
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pins the credential use when the item has none; an item's pinned use is\nfixed for agents, so a different one is `forbidden` and an equal one\nchanges nothing."
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -58920,6 +59278,17 @@
           "access": {
             "$ref": "#/components/schemas/PasswordAgentItemAccess",
             "description": "Current access."
+          },
+          "credentialUse": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pinned credential use; null until an agent pins it."
+              }
+            ]
           },
           "id": {
             "$ref": "#/components/schemas/PasswordItemId",
@@ -59167,6 +59536,53 @@
           }
         },
         "additionalProperties": false
+      },
+      "PasswordCredentialHeader": {
+        "type": "string",
+        "description": "An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized."
+      },
+      "PasswordCredentialHost": {
+        "type": "string",
+        "description": "A lower-cased DNS hostname of at least two labels, optionally behind one\n`*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized."
+      },
+      "PasswordCredentialScheme": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "`Authorization: Bearer <value>`.",
+            "enum": ["bearer"]
+          },
+          {
+            "type": "object",
+            "description": "The value as the whole value of this header, for example `X-Api-Key`.",
+            "required": ["header"],
+            "properties": {
+              "header": {
+                "$ref": "#/components/schemas/PasswordCredentialHeader",
+                "description": "The value as the whole value of this header, for example `X-Api-Key`."
+              }
+            }
+          }
+        ],
+        "description": "How the runtime injects the value into an outbound request."
+      },
+      "PasswordCredentialUse": {
+        "type": "object",
+        "description": "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built.",
+        "required": ["hosts", "scheme"],
+        "properties": {
+          "hosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasswordCredentialHost"
+            },
+            "description": "One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`*.example.com`). Lower-cased; no scheme,\nport, path or IP address."
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/PasswordCredentialScheme",
+            "description": "How the value is sent."
+          }
+        }
       },
       "PasswordErrorCode": {
         "type": "string",
@@ -59660,6 +60076,17 @@
                 "type": "boolean",
                 "description": "Whether this caller may change grants or delete the team item now."
               },
+              "credentialUse": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PasswordCredentialUse",
+                    "description": "Where and how agents may send the value as a credential, pinned by an\nagent; read-only here, cleared through `DELETE items/{item}/credential-use`."
+                  }
+                ]
+              },
               "sharedWithTeam": {
                 "type": "boolean",
                 "description": "Whether the team has an explicit grant, independent of direct recipients."
@@ -59853,6 +60280,21 @@
               "metadata": {
                 "$ref": "#/components/schemas/AccessRequestResolvedMetadata",
                 "description": "An authorized human resolved, or revoked, an agent's access request."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An item the agent may use as a credential changed, or the agent's\naccess to it ended: drop any cached value and fetch again when needed.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["passwords.credential.changed"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/CredentialChangedMetadata",
+                "description": "An item the agent may use as a credential changed, or the agent's\naccess to it ended: drop any cached value and fetch again when needed."
               }
             }
           }
@@ -68534,7 +68976,7 @@
               },
               {
                 "$ref": "#/components/schemas/LoggedTime",
-                "description": "The previous timer's saved entry, when starting stopped one."
+                "description": "The previous timer's saved entry, when starting stopped one that ran half a minute or more."
               }
             ]
           },
@@ -68606,7 +69048,7 @@
       },
       "StoppedTimer": {
         "type": "object",
-        "description": "The entry a stop saved, or none when the timer was discarded.",
+        "description": "The entry a stop saved; none when the timer was discarded or ran under half a minute.",
         "properties": {
           "logged": {
             "oneOf": [
@@ -72569,6 +73011,10 @@
           {
             "$ref": "#/components/schemas/PasswordTopicEvent",
             "description": "Vault facts addressed to one account from the `macro.passwords` topic."
+          },
+          {
+            "$ref": "#/components/schemas/AgentMailTopicEvent",
+            "description": "Agent mailbox facts addressed to one agent from the `macro.agent_mail` topic."
           }
         ],
         "description": "Any entity event deliverable to a webhook endpoint.\n\nSerialized bodies carry an `event_type` tag naming the event (for example\n`document.created` or `message.posted`) and a `metadata` object\nwith the event payload. Endpoint validation additionally sends a\n`WebhookValidationTestEvent`, which is not part of this union."

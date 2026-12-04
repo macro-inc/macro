@@ -18,7 +18,6 @@ function billingWith(
       {
         kind: 'computer',
         name: 'Build box',
-        size: 'standard',
         status,
         quantity: 1,
         amount: 3000,

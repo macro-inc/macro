@@ -83,7 +83,7 @@ access, webhook reconciliation and billing workers remain independent of attachm
   never sent); `charge_status` reads a key's receipt. Removing an item already
   gone, or from a deleted team, succeeds. `purchase_terms` (buy dialog
   only) makes one `team_payment_terms` read and one `preview_item_prorations`
-  call for every size; it refuses a trialing Stripe-billed team and previews
+  call for every size asked (the computer service asks only Standard); it refuses a trialing Stripe-billed team and previews
   nothing for a comped one (`due_today` 0).
 - With no computer prices, purchase returns 503 `computers are not available in this environment` through the shared computer router, before contacting Stripe.
 - The Stripe inbox's `computers` consumer reports each team subscription
@@ -132,9 +132,9 @@ personal subscribers and team owners/admins. Allocation and access policy live i
 recurring prices, quantities, upcoming invoice amounts and owning-domain facts.
 Computer billing facts retain canonical `ComputerId` and `ComputerName` until
 the response renderer emits their UUID and string wire values.
-Match provider items to recorded computer IDs or price IDs and label them from
-the stored catalog entry and resources. Never infer an existing computer size
-from the current price table.
+Match provider items to recorded computer IDs or price IDs and label them with
+the stored computer name. Never infer an existing computer's resources from
+the current price table.
 Every member seat is a human seat row. Comped computers appear as
 zero rows, and unmatched or ambiguous provider quantities remain `other` rather
 than invented per-account charges. Unsupported interval/price shapes have no

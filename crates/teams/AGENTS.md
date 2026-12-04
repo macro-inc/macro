@@ -178,6 +178,7 @@ event contract (schema, sanitization, delivery semantics).
 - Run `OwnedEntityCleanup::prepare_team_deletion` before census and ordinary cleanup;
   namespace failures stop before entity, session, subscription or team deletion.
   Retain its optional opaque guard in `ClearedTeam` through billing and row deletion.
+  `delete_team` takes the team-share guard, then locks the team row (its `DELETE`) before the cascade reaches members, CRM pipelines and import receipts, all under a five-second `lock_timeout`, and the delete statement (with its cascade) under a 30-second `statement_timeout`, since a stream of import writes can keep it waiting one lock at a time: a timeout of either, or a deadlock, is `TeamError::Busy` (503), and deleting again resumes, since every step before it is idempotent. CRM import writes hold the team row `FOR KEY SHARE` (`crates/crm/AGENTS.md`), so the delete waits for them instead of deadlocking. A new team-scoped CRM writer locks the team row before any row the cascade deletes, unless it holds the team-share guard, which serializes it with deletion already.
 - Keep membership removal and rollback unchanged: vault items belong to the team,
   retain their creator, and lose departing members through current membership checks.
 

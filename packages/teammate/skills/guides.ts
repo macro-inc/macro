@@ -1,0 +1,39 @@
+/**
+ * Guides: Agent Skills (`SKILL.md`) this package ships in its plugin
+ * directory (`plugin/skills/`), which the brain loads itself and applies
+ * when they fit. They aren't run with runSkill: they shape how the agent
+ * writes or works. They are listed beside the typed skills so findSkills
+ * and describeSkill know them, with where they came from and their license.
+ */
+import { packagedSkills } from '../behavior/agent/skills.ts';
+
+/** A packaged guide, as the skills catalog lists it. */
+export type Guide = {
+  /** Its directory under `plugin/skills/`, and the `name` in its SKILL.md. */
+  readonly name: string;
+  /** "Use when …": what findSkills matches. */
+  readonly useWhen: string;
+  /** What it must never be used for. */
+  readonly never: string;
+  /** `vendored` from another project under its license, or `macro`'s own. */
+  readonly origin: 'vendored' | 'macro';
+  readonly license: string;
+};
+
+export const guides: readonly Guide[] = [
+  {
+    name: 'humanizer',
+    useWhen:
+      'Use when you have drafted prose a person will read (a chat message, an email, a doc, a status update) and want it to read like you wrote it, without AI tells.',
+    never:
+      'Never for code, scripts, data, JSON, commit messages, tool arguments, or anything quoted back to a person.',
+    origin: 'vendored',
+    license: 'MIT',
+  },
+];
+
+/** The file a guide's instructions are in. */
+export const guideFile = (
+  join: (...parts: readonly string[]) => string,
+  guide: Guide
+): string => join(packagedSkills, guide.name, 'SKILL.md');

@@ -40,12 +40,14 @@ use tokio_util::task::TaskTracker;
 use crate::config::{ComputerFleetConfig, Config};
 
 pub(crate) mod agent_enrollment;
+pub(crate) mod agent_wake;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
 pub(crate) mod default_agent;
 pub mod harnessd;
 mod in_use;
 pub(crate) mod moves;
+pub mod next_wake;
 mod presence;
 pub mod screen;
 pub mod sign_in_ahead;
@@ -138,7 +140,7 @@ impl screen::tunnel::ScreenWaker for Operator {
         >,
     > {
         use screen::tunnel::ComputerPower;
-        // Asked when a screen stopped short, and before a hand-back's thaw.
+        // Asked when a screen stopped short.
         Box::pin(async move {
             Ok(
                 if screen::tunnel::ScreenWaker::awake(self)
@@ -927,5 +929,16 @@ impl harnessd::HarnessdTransport for FleetTransport {
                 .await
                 .map_err(|_| harnessd::HarnessdError::Timeout)?
         })
+    }
+}
+
+impl next_wake::NextWakes for Operator {
+    fn set_agent_next_wake(
+        &self,
+        agent: &macro_user_id::user_id::MacroUserIdStr<'static>,
+        at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> impl Future<Output = Result<bool, hosted_runtimes::domain::service::ComputerError>> + Send
+    {
+        Operator::set_agent_next_wake(self, agent, at)
     }
 }

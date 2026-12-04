@@ -4244,34 +4244,12 @@
               }
             }
           },
-          "503": {
-            "description": "",
+          "422": {
+            "description": "The team's subscription can't bill a computer",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/team/computers/offers": {
-      "get": {
-        "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "Every size with its price and availability.",
-        "operationId": "list_team_computer_offers",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SizeOffer"
-                  }
                 }
               }
             }
@@ -4289,18 +4267,87 @@
         }
       }
     },
-    "/team/computers/purchase-offers": {
+    "/team/computers/offer": {
       "get": {
         "tags": ["hosted_runtimes::inbound::axum_router"],
-        "summary": "Every size with its price and availability, what buying it charges\ntoday, the renewal date and the card charged: what the buy dialog shows.\nFor the team's owner and admins, who may buy: it names the team's card.",
-        "operationId": "list_team_computer_purchase_offers",
+        "summary": "The computer on sale, with its price and availability.",
+        "operationId": "get_team_computer_offer",
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PurchaseOffers"
+                  "$ref": "#/components/schemas/ComputerOffer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team/computers/purchase-offer": {
+      "get": {
+        "tags": ["hosted_runtimes::inbound::axum_router"],
+        "summary": "The computer with its price and availability, what buying it charges\ntoday, the renewal date and the card charged: what the buy dialog shows.\nFor the team's owner and admins, who may buy: it names the team's card.",
+        "operationId": "get_team_computer_purchase_offer",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOffer"
                 }
               }
             }
@@ -5840,7 +5887,7 @@
             }
           },
           "409": {
-            "description": "No room for the size (`no_room`, with `size`), or the invite is in flight (`invite_in_progress`); nothing was created",
+            "description": "No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created",
             "content": {
               "application/json": {
                 "schema": {
@@ -5927,7 +5974,7 @@
     "/team_agents/{agent_user_id}": {
       "delete": {
         "tags": ["team-agents"],
-        "summary": "Remove an agent teammate: release its computer, take it off the team and\ndelete its repository and account. Requires a team admin or owner.",
+        "summary": "Remove an agent teammate: release its computer, revoke its connections,\ndelete its mailbox and repository, take it off the team and deactivate its\naccount, so what it shared stays. Requires a team admin or owner.",
         "operationId": "delete_team_agent",
         "parameters": [
           {
@@ -7588,6 +7635,11 @@
         "type": "string",
         "enum": ["A", "B"]
       },
+      "AccountStatus": {
+        "type": "string",
+        "description": "Whether an account is active or deactivated.",
+        "enum": ["active", "deactivated"]
+      },
       "AgentApiKey": {
         "type": "object",
         "description": "An agent's API key, and whether its turns can run on it.",
@@ -7966,6 +8018,39 @@
         "description": "Device authorization state visible to its initiating user.",
         "enum": ["pending", "connected", "expired", "failed"]
       },
+      "ComputerOffer": {
+        "type": "object",
+        "description": "The computer on sale: its resources, price and whether it can be bought now.",
+        "required": ["vcpus", "memoryGb", "diskGb", "quote", "soldOut"],
+        "properties": {
+          "diskGb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Whole disk quota in GiB: root and `/home` together.",
+            "minimum": 0
+          },
+          "memoryGb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Memory in GiB.",
+            "minimum": 0
+          },
+          "quote": {
+            "$ref": "#/components/schemas/Quote",
+            "description": "Price for one computer."
+          },
+          "soldOut": {
+            "type": "boolean",
+            "description": "Whether no host can sell one now."
+          },
+          "vcpus": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Virtual CPU count.",
+            "minimum": 0
+          }
+        }
+      },
       "ComputerRollout": {
         "type": "object",
         "description": "Whether computers are rolled out to the caller.",
@@ -7977,18 +8062,12 @@
           }
         }
       },
-      "ComputerSize": {
-        "type": "string",
-        "description": "A size a team can buy.",
-        "enum": ["standard", "large", "xl"]
-      },
       "ComputerStatus": {
         "type": "object",
         "description": "A computer as its team sees it.",
         "required": [
           "id",
           "name",
-          "size",
           "vcpus",
           "memoryGib",
           "diskGib",
@@ -8111,10 +8190,6 @@
             "type": ["string", "null"],
             "format": "date-time",
             "description": "When the team finished the guided setup; null while it is unfinished."
-          },
-          "size": {
-            "$ref": "#/components/schemas/ComputerSize",
-            "description": "Purchased catalog size."
           },
           "status": {
             "$ref": "#/components/schemas/ComputerStatusKind",
@@ -8302,7 +8377,7 @@
       "CreateTeamAgent": {
         "type": "object",
         "description": "Input for inviting an agent teammate and buying its computer.",
-        "required": ["purchaseKey", "name", "size"],
+        "required": ["purchaseKey", "name"],
         "properties": {
           "avatarUrl": {
             "type": ["string", "null"],
@@ -8324,15 +8399,12 @@
             "type": "string",
             "description": "One key per Invite dialog, reused when the invite is retried, so a\nretry never buys a second computer."
           },
-          "size": {
-            "type": "string",
-            "description": "The computer to buy."
-          },
           "voice": {
             "type": ["string", "null"],
             "description": "The call voice picked in the invite; `None` keeps the starter\nagent's default."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "CreateTeamRequest": {
         "type": "object",
@@ -10025,7 +10097,7 @@
       "PurchaseBody": {
         "type": "object",
         "description": "Body of a team purchase.",
-        "required": ["purchaseKey", "size"],
+        "required": ["purchaseKey"],
         "properties": {
           "name": {
             "type": ["string", "null"],
@@ -10034,43 +10106,45 @@
           "purchaseKey": {
             "type": "string",
             "description": "The client's key for this purchase: one per Buy dialog, sent again\nwhen the purchase is retried, so a retry never charges twice."
-          },
-          "size": {
-            "$ref": "#/components/schemas/ComputerSize",
-            "description": "Purchased catalog size."
           }
         },
         "additionalProperties": false
       },
-      "PurchaseOffers": {
-        "type": "object",
-        "description": "What the buy dialog shows before a purchase: each size with what buying\nit charges today, when the full price bills from, and the card charged.",
-        "required": ["sizes", "renewsAt"],
-        "properties": {
-          "card": {
-            "oneOf": [
-              {
-                "type": "null"
+      "PurchaseOffer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ComputerOffer",
+            "description": "The computer, its price and availability, as `/team/computers/offer` gives it."
+          },
+          {
+            "type": "object",
+            "required": ["dueToday", "renewsAt"],
+            "properties": {
+              "card": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PaymentCard",
+                    "description": "The card purchases are charged to; `None` when there is no card on\nfile, the team pays another way, or it is comped."
+                  }
+                ]
               },
-              {
-                "$ref": "#/components/schemas/PaymentCard",
-                "description": "The card purchases are charged to; `None` when there is no card on\nfile, the team pays another way, or it is comped."
+              "dueToday": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The prorated rest of the current period, invoiced at purchase, in the\ncurrency's smallest unit, less the team's credit balance; 0 when the\nteam is comped. The charge itself is prorated to the second it is\nbought."
+              },
+              "renewsAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the current billing period ends: the computer bills its full\n`quote.amount` every `quote.interval` from then."
               }
-            ]
-          },
-          "renewsAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the current billing period ends: each computer bills its full\n`quote.amount` every `quote.interval` from then."
-          },
-          "sizes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PurchaseSizeOffer"
-            },
-            "description": "Every size some host can run awake."
+            }
           }
-        }
+        ],
+        "description": "What the buy dialog shows before a purchase: the computer, what buying\nit charges today, when the full price bills from, and the card charged."
       },
       "PurchaseRefusalCode": {
         "type": "string",
@@ -10081,26 +10155,6 @@
           "no_room",
           "invite_in_progress"
         ]
-      },
-      "PurchaseSizeOffer": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/SizeOffer",
-            "description": "The size, its price and availability, as `/team/computers/offers` lists it."
-          },
-          {
-            "type": "object",
-            "required": ["dueToday"],
-            "properties": {
-              "dueToday": {
-                "type": "integer",
-                "format": "int64",
-                "description": "The prorated rest of the current period, invoiced at purchase, in the\ncurrency's smallest unit, less the team's credit balance; 0 when the\nteam is comped. The charge itself is prorated to the second it is\nbought."
-              }
-            }
-          }
-        ],
-        "description": "A size on sale and what buying it charges today."
       },
       "PurchaseState": {
         "type": "string",
@@ -10184,8 +10238,8 @@
       },
       "Quote": {
         "type": "object",
-        "description": "What one computer of a size costs the team.",
-        "required": ["size", "priceId", "amount", "currency", "interval"],
+        "description": "What one computer costs the team.",
+        "required": ["priceId", "amount", "currency", "interval"],
         "properties": {
           "amount": {
             "type": "integer",
@@ -10203,10 +10257,6 @@
           "priceId": {
             "type": "string",
             "description": "Stripe price saved for billing replay."
-          },
-          "size": {
-            "$ref": "#/components/schemas/ComputerSize",
-            "description": "Purchased catalog size."
           }
         }
       },
@@ -10450,43 +10500,6 @@
         "description": "Steps a new computer goes through, in order.",
         "enum": ["billing", "creating", "booting", "connecting", "ready"]
       },
-      "SizeOffer": {
-        "type": "object",
-        "description": "A size with its resources, price and whether it can be bought now.",
-        "required": ["size", "vcpus", "memoryGb", "diskGb", "quote", "soldOut"],
-        "properties": {
-          "diskGb": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Whole disk quota in GiB: root and `/home` together.",
-            "minimum": 0
-          },
-          "memoryGb": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Memory in GiB.",
-            "minimum": 0
-          },
-          "quote": {
-            "$ref": "#/components/schemas/Quote",
-            "description": "Price for one computer."
-          },
-          "size": {
-            "$ref": "#/components/schemas/ComputerSize",
-            "description": "Purchased catalog size."
-          },
-          "soldOut": {
-            "type": "boolean",
-            "description": "Whether no host can currently sell this size."
-          },
-          "vcpus": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Virtual CPU count.",
-            "minimum": 0
-          }
-        }
-      },
       "SsoRequiredResponse": {
         "type": "object",
         "required": ["idp_id"],
@@ -10628,17 +10641,6 @@
             "format": "int64",
             "description": "Actual subscription quantity allocated to this row.",
             "minimum": 0
-          },
-          "size": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ComputerSize",
-                "description": "Identified computer's catalog size."
-              }
-            ]
           },
           "status": {
             "oneOf": [
@@ -10898,6 +10900,17 @@
           "createdAt"
         ],
         "properties": {
+          "activity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TeamAgentActivity",
+                "description": "The agent's last status line, if it ever wrote one."
+              }
+            ]
+          },
           "computerId": {
             "type": ["string", "null"],
             "format": "uuid",
@@ -10939,6 +10952,31 @@
           }
         }
       },
+      "TeamAgentActivity": {
+        "type": "object",
+        "description": "The agent's last status line.",
+        "required": ["line", "kind", "at"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the line was written."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TeamAgentActivityKind",
+            "description": "Whether a wake is running."
+          },
+          "line": {
+            "type": "string",
+            "description": "What the agent is doing, in at most eight words."
+          }
+        }
+      },
+      "TeamAgentActivityKind": {
+        "type": "string",
+        "description": "Whether the agent is at work or waiting.",
+        "enum": ["working", "idle"]
+      },
       "TeamAgentErrorBody": {
         "type": "object",
         "description": "[`ErrorResponse`] plus a stable code for refusals the invite dialog shows\nits own way rather than as a message.",
@@ -10958,17 +10996,6 @@
           "message": {
             "type": "string",
             "description": "Human-readable message."
-          },
-          "size": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ComputerSize",
-                "description": "The size there was no room for, with [`PurchaseRefusalCode::NoRoom`]."
-              }
-            ]
           }
         }
       },
@@ -11500,6 +11527,10 @@
           },
           "last_name": {
             "type": ["string", "null"]
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus",
+            "description": "Whether the account can still act. A removed agent teammate's account\nis deactivated: it stays, with what it shared, but answers nothing."
           }
         }
       },

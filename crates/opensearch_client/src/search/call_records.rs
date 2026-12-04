@@ -9,7 +9,7 @@ use crate::{
         },
         properties::build_tag_filter,
         query::{Keys, child_content_query},
-        utils::{millis_to_datetime, split_inner_hits_budget},
+        utils::{INNER_HITS_PER_RESULT, millis_to_datetime, split_inner_hits_budget},
     },
 };
 
@@ -133,7 +133,10 @@ impl CallRecordQueryBuilder {
                 CallRecordSearchConfig::ENTITY_INDEX,
             ));
         }
-        if self.inner.terms.is_empty() {
+        // With no word, speakers list the calls they spoke in, as senders
+        // list their channel messages.
+        let speakers_alone = self.inner.terms.is_empty() && !self.speaker_ids.is_empty();
+        if self.inner.terms.is_empty() && !speakers_alone {
             return Err(crate::error::OpensearchClientError::NoTermsProvided);
         }
 
@@ -180,7 +183,9 @@ impl CallRecordQueryBuilder {
             CallRecordSearchMode::Content | CallRecordSearchMode::NameContent
         );
 
-        if include_name && include_content {
+        if speakers_alone {
+            bool_query.must(self.speakers_alone_clause());
+        } else if include_name && include_content {
             // A call matches when its name matches every term, or every term
             // matches some segment's content.
             let mut content_bool = BoolQueryBuilder::new();
@@ -218,6 +223,36 @@ impl CallRecordQueryBuilder {
         }
 
         Ok(bool_query)
+    }
+
+    /// The calls one of the requested speakers spoke in, bounded as a word's
+    /// clause is: within the caller's calls, with the first
+    /// [`INNER_HITS_PER_RESULT`] of their segments each, in the order spoken,
+    /// whose text comes from the segment's start since no word matched it.
+    fn speakers_alone_clause<'a>(&'a self) -> QueryType<'a> {
+        let spoken = QueryType::terms("speaker_id", self.speaker_ids.clone());
+        let inner_hits = InnerHits::new()
+            .name("speakers")
+            .size(INNER_HITS_PER_RESULT)
+            .source_fields(SEGMENT_SOURCE_FIELDS)
+            .sort(serde_json::json!([
+                { "sequence_num": { "order": "asc", "unmapped_type": "long" } }
+            ]))
+            .highlight(serde_json::json!({
+                "max_analyzer_offset": super::HIGHLIGHT_MAX_ANALYZER_OFFSET,
+                "pre_tags": ["<macro_em>"],
+                "post_tags": ["</macro_em>"],
+                "fields": {
+                    "content": {
+                        "type": "plain",
+                        "number_of_fragments": 1,
+                        "no_match_size": super::SENDERS_ALONE_CONTENT_CHARS,
+                    }
+                }
+            }));
+        HasChildQuery::new(CHILD_RELATION, spoken)
+            .inner_hits(inner_hits)
+            .into()
     }
 
     /// A segment matching `term`, spoken by one of the requested speakers

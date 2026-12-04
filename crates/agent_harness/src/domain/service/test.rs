@@ -296,7 +296,7 @@ type TestHarness = AgentHarnessService<
     AgentSessionServiceImpl<
         InMemoryAgentSessionRepo,
         FoldedMessageService<InMemoryAgentSessionRepo>,
-        NoOpRealtime,
+        FollowersAtPublish,
     >,
     MockContainerManager,
     AnnouncerMock,
@@ -429,6 +429,56 @@ struct TurnSignals {
     ended: mpsc::UnboundedReceiver<AgentSessionId>,
     lifecycle: RecordingLifecyclePublisher,
     notifier: NotifierMock,
+    published: FollowersAtPublish,
+}
+
+/// A session and who followed it when one of its updates was published.
+type FollowersAtUpdate = (AgentSessionId, Vec<MacroUserIdStr<'static>>);
+
+/// Session realtime that records, for each session update it publishes, who followed the session
+/// at that moment: what a viewer's list re-read of the session would find.
+#[derive(Clone)]
+struct FollowersAtPublish {
+    repo: InMemoryAgentSessionRepo,
+    seen: Arc<Mutex<Vec<FollowersAtUpdate>>>,
+}
+
+impl FollowersAtPublish {
+    fn new(repo: InMemoryAgentSessionRepo) -> Self {
+        Self {
+            repo,
+            seen: Arc::default(),
+        }
+    }
+
+    /// Followers of `session` at each of its updates so far, in order.
+    fn followers_at_updates(&self, session: AgentSessionId) -> Vec<Vec<MacroUserIdStr<'static>>> {
+        self.seen
+            .lock()
+            .expect("published updates lock")
+            .iter()
+            .filter(|(id, _)| *id == session)
+            .map(|(_, followers)| followers.clone())
+            .collect()
+    }
+}
+
+impl agent_session::domain::ports::AgentSessionRealtime for FollowersAtPublish {
+    async fn publish(
+        &self,
+        _event: agent_session::domain::model::LogAppended,
+    ) -> Result<(), rootcause::Report> {
+        Ok(())
+    }
+
+    async fn publish_updated(&self, session: AgentSessionId) -> Result<(), rootcause::Report> {
+        let followers = self.repo.followers(session);
+        self.seen
+            .lock()
+            .expect("published updates lock")
+            .push((session, followers));
+        Ok(())
+    }
 }
 
 impl TurnSignals {
@@ -576,12 +626,13 @@ fn harness_with_journal_and_policy(
     // the session service, everything else from the harness.
     let lifecycle = RecordingLifecyclePublisher::new();
     let notifier = NotifierMock::new();
+    let published = FollowersAtPublish::new(repo.clone());
     let service = AgentHarnessService::new(
         policy,
         AgentSessionServiceImpl::new(
             repo.clone(),
             FoldedMessageService::new(repo.clone()),
-            NoOpRealtime,
+            published.clone(),
             NoOpAgentSessionNameGenerator,
             turn_observer.clone(),
             Arc::new(lifecycle.clone()),
@@ -636,6 +687,7 @@ fn harness_with_journal_and_policy(
             ended: ended_rx,
             lifecycle,
             notifier,
+            published,
         },
     )
 }
@@ -674,8 +726,8 @@ fn harness_sharing_repo_with_bindings(
         None,
         AgentSessionServiceImpl::new(
             repo.clone(),
-            FoldedMessageService::new(repo),
-            NoOpRealtime,
+            FoldedMessageService::new(repo.clone()),
+            FollowersAtPublish::new(repo),
             NoOpAgentSessionNameGenerator,
             turn_observer.clone(),
             Arc::new(lifecycle),

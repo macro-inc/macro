@@ -41,8 +41,9 @@ pub trait TeamAgentRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Delete the agent's `team_agents` row, so nothing admits it as an
-    /// agent any more. Its account and everything it owns stay; nothing
-    /// references the row.
+    /// agent any more, and mark its account deactivated (`"User"."deactivatedAt"`,
+    /// which names lists show as `deactivated`). Its account and everything it
+    /// owns stay; nothing references the row.
     fn remove_seat(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -163,6 +164,16 @@ pub trait AgentRepos: Send + Sync + 'static {
         team_id: Uuid,
         seed: &PersonaSeed,
     ) -> impl Future<Output = Result<AgentRepo, TeamAgentError>> + Send;
+
+    /// Create the repository from the seed if it is missing, issuing no
+    /// token and leaving an existing one's token alone, so it never races
+    /// [`Self::create`] at enrollment for the live token.
+    fn seed(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        seed: &PersonaSeed,
+    ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
 
     /// Delete the repository; a missing one is success.
     fn delete(

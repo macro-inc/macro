@@ -71,6 +71,9 @@ vi.mock('@ui', () => ({
   Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button {...props} />
   ),
+  SendButton: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...props} />
+  ),
 }));
 vi.mock('../components/mobile-reply-toolbar', () => ({
   MobileReplyToolbar: (props: ComponentProps<typeof MobileReplyToolbar>) => (
@@ -93,6 +96,7 @@ vi.mock('../components/draft-sync-status', () => ({
 }));
 vi.mock('../components/email-schedule-summary', () => ({
   EmailScheduleSummary: () => null,
+  EmailScheduleBar: () => null,
 }));
 vi.mock('./reply-envelope', () => ({ ReplyEnvelope: () => null }));
 vi.mock('@core/component/FileDropOverlay', () => ({
@@ -108,9 +112,14 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function mount(draftId?: string, text = '', context = createComposeContext()) {
+function mount(
+  draftId?: string,
+  text = '',
+  context = createComposeContext(),
+  phone = true
+) {
   fixture.text = text;
-  context.presentation.isTouch = () => true;
+  context.presentation.isTouch = () => phone;
   context.presentation.scheduleEnabled = false;
   const draft = draftId
     ? message(draftId, { is_draft: true, body_text: text, subject: '' })
@@ -150,11 +159,15 @@ function mount(draftId?: string, text = '', context = createComposeContext()) {
           exitToThread,
           replyRequest: { replyType: () => undefined, clear() {} },
         }}
-        mobileCompose={{
-          portalMount: () => undefined,
-          onClose,
-          registerClose() {},
-        }}
+        mobileCompose={
+          phone
+            ? {
+                portalMount: () => undefined,
+                onClose,
+                registerClose() {},
+              }
+            : undefined
+        }
       />
     </EmailFormContextProvider>
   ));
@@ -204,6 +217,116 @@ it('keeps the mobile reply open when saving its working copy fails', async () =>
   expect(context.drafts.deleteDraft).not.toHaveBeenCalled();
 });
 
+it.each([
+  {
+    load: 'still loading',
+    read: () => new Promise<never>(() => {}),
+    shown: () => screen.findByRole('status', { name: 'Loading draft' }),
+  },
+  {
+    load: 'failed',
+    read: async () => {
+      throw new Error('cache worker timeout: read');
+    },
+    shown: () => screen.findByRole('alert'),
+  },
+])(
+  'leaves a phone reply from Back when its draft load is $load',
+  async ({ read, shown }) => {
+    const context = createComposeContext();
+    context.drafts.readDraft = read;
+    const state = mount('draft', 'Unsent reply', context);
+
+    await shown();
+    fireEvent.click(screen.getByRole('button', { name: 'Go Back' }));
+
+    expect(state.onClose).toHaveBeenCalledOnce();
+    expect(context.drafts.deleteDraft).not.toHaveBeenCalled();
+  }
+);
+
+it('opens a phone reply draft from Retry after its load failed', async () => {
+  const context = createComposeContext();
+  let attempts = 0;
+  context.drafts.readDraft = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error('cache worker timeout: read');
+    return {
+      draft: message('draft', {
+        is_draft: true,
+        body_text: 'Unsent reply',
+        subject: '',
+      }),
+      persistence: 'committed',
+    };
+  };
+  const state = mount('draft', 'Unsent reply', context);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  expect(screen.queryByRole('alert')).toBeNull();
+
+  // The loaded composer's Back asks what to do with the unsent text.
+  fireEvent.click(screen.getByRole('button', { name: 'Go Back' }));
+  expect(screen.getByRole('button', { name: 'Save Draft' })).toBeTruthy();
+  expect(state.onClose).not.toHaveBeenCalled();
+});
+
+function failThenHold(context: ReturnType<typeof createComposeContext>) {
+  let failAgain!: () => void;
+  let attempts = 0;
+  context.drafts.readDraft = () => {
+    attempts += 1;
+    if (attempts === 1) {
+      return Promise.reject(new Error('cache worker timeout: read'));
+    }
+    return new Promise<never>((_, reject) => {
+      failAgain = () => reject(new Error('cache worker timeout: read'));
+    });
+  };
+  return () => failAgain();
+}
+
+async function pressRetry() {
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  retry.focus();
+  fireEvent.click(retry);
+  return screen.findByRole('status', { name: 'Loading draft' });
+}
+
+it('keeps the keyboard where Retry was while the draft reloads and fails again', async () => {
+  const context = createComposeContext();
+  const failAgain = failThenHold(context);
+  mount('draft', 'Unsent reply', context);
+
+  const loading = await pressRetry();
+  expect(document.activeElement).not.toBe(document.body);
+  expect(document.activeElement?.contains(loading)).toBe(true);
+
+  failAgain();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Retry' })
+    )
+  );
+});
+
+it('leaves focus the user moved while a retried draft reloads', async () => {
+  const context = createComposeContext();
+  const failAgain = failThenHold(context);
+  mount('draft', 'Unsent reply', context);
+  const elsewhere = document.createElement('input');
+  document.body.append(elsewhere);
+
+  await pressRetry();
+  elsewhere.focus();
+  failAgain();
+
+  await screen.findByRole('alert');
+  expect(document.activeElement).toBe(elsewhere);
+  elsewhere.remove();
+});
+
 it.each([undefined, 'saved-draft'])(
   'discards an empty reply and clears the preview (identity: %s)',
   async (draftId) => {
@@ -221,3 +344,15 @@ it.each([undefined, 'saved-draft'])(
     }
   }
 );
+
+it('names the discard and attach buttons in the desktop reply toolbar', async () => {
+  const { context } = mount('draft', 'Unsent reply', undefined, false);
+  expect(screen.getByRole('button', { name: 'Attach' })).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete draft' }));
+  await waitFor(() => expect(context.drafts.deleteDraft).toHaveBeenCalled());
+});
+
+it('names the discard button of a reply that is not saved yet', () => {
+  mount(undefined, 'Unsent reply', undefined, false);
+  expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
+});

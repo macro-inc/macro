@@ -638,7 +638,7 @@ fn every_former_typecheck_step_still_runs() {
         (
             "Check Functional Test Types",
             "apps/web",
-            "--project tests/functional/tsconfig.json",
+            "bun run type-check:functional",
         ),
         (
             "Check Collaboration Package Types",

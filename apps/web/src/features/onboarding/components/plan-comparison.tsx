@@ -61,132 +61,133 @@ export function PlanComparison(props: {
           .
         </p>
       </Show>
-      <table class="mt-10 w-full table-fixed border-collapse text-left text-xs leading-5 sm:text-sm sm:leading-6">
-        <caption class="sr-only">
-          Compare Free, Pro, Business, and Max plans
-        </caption>
-        <thead>
-          <tr class="border-b border-edge">
-            <th
-              scope="col"
-              class="w-[24%] pb-5 pr-2 align-top font-medium text-ink sm:pr-4"
-            >
-              What’s included
-            </th>
-            <For each={PLANS}>
-              {(plan) => {
-                const entry = () =>
-                  entries().find((item) => item.tier === plan.tier);
-                return (
-                  <th
-                    scope="col"
-                    class="w-[19%] pb-5 pr-2 align-top font-medium text-ink last:pr-0 sm:pr-4"
-                  >
-                    {plan.name}
-                    <span class="mt-1.5 block text-xs font-normal leading-5 text-ink-muted [overflow-wrap:anywhere]">
-                      {plan.tier === 'free' ? (
-                        '$0'
-                      ) : (
-                        <>
-                          <Show
-                            when={
-                              plan.tier === 'premium' && props.trialEligible
-                            }
-                          >
-                            30 days free, then{' '}
-                          </Show>
-                          <span class="block whitespace-nowrap max-[375px]:text-[10px]">
-                            {formatPlanPrice(price(entry())) ?? '—'}
-                            <span title="per user per month">/usr/mo</span>
-                          </span>
-                          <Show when={typeof annual(entry()) === 'number'}>
-                            <span class="block">billed annually</span>
+      {/* Phones scroll the whole table sideways instead of squeezing four plans into the screen. */}
+      <div class="-mx-6 mt-10 overflow-x-auto overscroll-x-contain sm:mx-0 sm:overflow-visible">
+        <table class="w-full min-w-[45.5rem] table-fixed border-collapse text-left text-xs leading-5 sm:min-w-0 sm:text-sm sm:leading-6">
+          <caption class="sr-only">
+            Compare Free, Pro, Business, and Max plans
+          </caption>
+          <thead>
+            <tr class="border-b border-edge">
+              <th
+                scope="col"
+                class="w-[9.5rem] pb-5 pl-6 pr-2 align-top font-medium text-ink sm:w-[24%] sm:pl-0 sm:pr-4"
+              >
+                What’s included
+              </th>
+              <For each={PLANS}>
+                {(plan) => {
+                  const entry = () =>
+                    entries().find((item) => item.tier === plan.tier);
+                  return (
+                    <th
+                      scope="col"
+                      class="w-[19%] pb-5 pr-2 align-top font-medium text-ink last:pr-6 sm:pr-4 sm:last:pr-0"
+                    >
+                      {plan.name}
+                      <span class="mt-1.5 block text-xs font-normal leading-5 text-ink-muted [overflow-wrap:anywhere]">
+                        {plan.tier === 'free' ? (
+                          '$0'
+                        ) : (
+                          <>
                             <Show
                               when={
-                                typeof entry()?.monthly_price_cents === 'number'
+                                plan.tier === 'premium' && props.trialEligible
                               }
                             >
-                              <span class="block text-ink-extra-muted">
-                                {formatPlanPrice(entry()?.monthly_price_cents)}{' '}
-                                monthly
-                              </span>
+                              30 days free, then{' '}
                             </Show>
-                          </Show>
-                        </>
-                      )}
-                    </span>
-                  </th>
-                );
-              }}
-            </For>
-          </tr>
-        </thead>
-        <tbody>
-          <For each={PLAN_COMPARISON}>
-            {(row) => (
-              <tr class="border-b border-edge-muted last:border-b-0">
-                <th
-                  scope="row"
-                  class="py-4 pr-2 align-top font-normal sm:py-5 sm:pr-4"
-                >
-                  <span class="sm:hidden">{row.short}</span>
-                  <span class="max-sm:hidden">{row.feature}</span>
-                </th>
-                <For each={PLANS}>
-                  {(plan) => (
-                    <td class="py-4 pr-2 align-top last:pr-0 sm:py-5 sm:pr-4">
-                      <span class="sm:hidden">
-                        {row.shortValues[plan.tier]}
+                            <span class="block whitespace-nowrap">
+                              {formatPlanPrice(price(entry())) ?? '—'}
+                              <span title="per user per month">/usr/mo</span>
+                            </span>
+                            <Show when={typeof annual(entry()) === 'number'}>
+                              <span class="block">billed annually</span>
+                              <Show
+                                when={
+                                  typeof entry()?.monthly_price_cents ===
+                                  'number'
+                                }
+                              >
+                                <span class="block text-ink-extra-muted">
+                                  {formatPlanPrice(
+                                    entry()?.monthly_price_cents
+                                  )}{' '}
+                                  monthly
+                                </span>
+                              </Show>
+                            </Show>
+                          </>
+                        )}
                       </span>
-                      <span class="max-sm:hidden">{row.values[plan.tier]}</span>
-                    </td>
-                  )}
-                </For>
-              </tr>
-            )}
-          </For>
-        </tbody>
-        <tfoot>
-          <tr>
-            <td />
-            <For each={PLANS}>
-              {(plan) => (
-                <td class="pt-6 pr-2 align-top last:pr-0 sm:pr-4">
-                  <button
-                    type="button"
-                    disabled={
-                      props.disabled ||
-                      (plan.tier !== 'free' && props.existingSubscription) ||
-                      ((plan.tier === 'business' || plan.tier === 'max') &&
-                        !entries().find((item) => item.tier === plan.tier)
-                          ?.purchasable)
-                    }
-                    onClick={() => {
-                      if (plan.tier === 'free') return props.onContinueFree();
-                      if (plan.tier === 'premium') return props.onBackToPro();
-                      const entry = entries().find(
-                        (item) => item.tier === plan.tier
-                      );
-                      if (typeof annual(entry) === 'number') {
-                        setCyclePlan(plan.tier);
-                        return;
-                      }
-                      props.onStartPlan(plan.tier, 'month');
-                    }}
-                    class="flex min-h-10 w-full items-center justify-center rounded-full border border-edge px-2 py-2 text-center text-[11px] font-medium leading-4 text-ink-muted hover:border-ink-muted hover:text-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink sm:px-3"
+                    </th>
+                  );
+                }}
+              </For>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={PLAN_COMPARISON}>
+              {(row) => (
+                <tr class="border-b border-edge-muted last:border-b-0">
+                  <th
+                    scope="row"
+                    class="py-4 pl-6 pr-2 align-top font-normal sm:py-5 sm:pl-0 sm:pr-4"
                   >
-                    {/* One inline box: as separate flex items the label lost its space and wrapped apart. Phones show the plan alone so every plan fits on one line. */}
-                    <span class="lg:whitespace-nowrap">
-                      <span class="max-sm:sr-only">Continue with </span>
-                      {plan.name}
-                    </span>
-                  </button>
-                </td>
+                    {row.feature}
+                  </th>
+                  <For each={PLANS}>
+                    {(plan) => (
+                      <td class="py-4 pr-2 align-top last:pr-6 sm:py-5 sm:pr-4 sm:last:pr-0">
+                        {row.values[plan.tier]}
+                      </td>
+                    )}
+                  </For>
+                </tr>
               )}
             </For>
-          </tr>
-        </tfoot>
-      </table>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td />
+              <For each={PLANS}>
+                {(plan) => (
+                  <td class="pt-6 pr-2 align-top last:pr-6 sm:pr-4 sm:last:pr-0">
+                    <button
+                      type="button"
+                      disabled={
+                        props.disabled ||
+                        (plan.tier !== 'free' && props.existingSubscription) ||
+                        ((plan.tier === 'business' || plan.tier === 'max') &&
+                          !entries().find((item) => item.tier === plan.tier)
+                            ?.purchasable)
+                      }
+                      onClick={() => {
+                        if (plan.tier === 'free') return props.onContinueFree();
+                        if (plan.tier === 'premium') return props.onBackToPro();
+                        const entry = entries().find(
+                          (item) => item.tier === plan.tier
+                        );
+                        if (typeof annual(entry) === 'number') {
+                          setCyclePlan(plan.tier);
+                          return;
+                        }
+                        props.onStartPlan(plan.tier, 'month');
+                      }}
+                      class="flex min-h-10 w-full items-center justify-center rounded-full border border-edge px-2 py-2 text-center text-[11px] font-medium leading-4 text-ink-muted hover:border-ink-muted hover:text-ink disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink sm:px-3"
+                    >
+                      {/* One inline box: as separate flex items the label lost its space and wrapped apart. */}
+                      <span class="max-sm:whitespace-nowrap lg:whitespace-nowrap">
+                        Continue with {plan.name}
+                      </span>
+                    </button>
+                  </td>
+                )}
+              </For>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
       <BillingCycleDialog
         plan={cyclePlan()}
         perSeat

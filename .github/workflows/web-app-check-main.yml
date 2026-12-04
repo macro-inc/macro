@@ -428,7 +428,7 @@ jobs:
           }
           check 'Check Types' 'apps/web' 'bun run type-check'
           check 'Check Floating Promises' '.' 'bun run lint:oxlint --quiet'
-          check 'Check Functional Test Types' 'apps/web' 'bun ../../node_modules/typescript-native/bin/tsc --noEmit --skipLibCheck --project tests/functional/tsconfig.json'
+          check 'Check Functional Test Types' 'apps/web' 'bun run type-check:functional'
           check 'Check Collaboration Package Types' 'packages/collaboration' 'bun run type-check'
           check 'Check Observability Package' 'packages/observability' 'bun run type-check && bun run test'
           check 'Check Lexical Service Types' 'services/lexical-service' 'bun run check'

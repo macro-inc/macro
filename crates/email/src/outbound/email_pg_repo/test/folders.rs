@@ -528,6 +528,71 @@ async fn outlook_mailbox_states_report_the_messages_they_change(
     Ok(())
 }
 
+/// Search leaves out an Outlook thread trashed in Macro before the
+/// projection worker publishes the trash, as it leaves out a Gmail thread
+/// whose latest message carries TRASH, and brings it back on a restore.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../fixtures",
+        scripts("email_dynamic_query", "email_outlook_threads", "email_all_mail")
+    )
+)]
+async fn outlook_trash_leaves_search_before_its_projection_runs(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::domain::models::mailbox_action::MailboxAction;
+
+    let service = super::thread_unread::service(pool.clone());
+    // `email_all_mail` gives the Outlook inbox this owner.
+    let owner = MacroUserIdStr::parse_from_str("macro|mail@example.com")?.into_owned();
+    let link = uuid::uuid!("0a000000-0000-0000-0000-000000000001");
+    let thread = uuid::uuid!("0a000000-0000-0000-0000-0000000000a1");
+    let message = uuid::uuid!("0a000000-0000-0000-0000-0000000000b1");
+    let searchable = async || -> anyhow::Result<bool> {
+        Ok(
+            email_db_client::user_history::get_thread_summary_info(&pool, &[link], &[thread])
+                .await?
+                .contains_key(&thread),
+        )
+    };
+    let unprojected = async || -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM email_projection_outbox WHERE link_id = $1 AND payload->>'thread_id' = $2::text",
+        )
+        .bind(link)
+        .bind(thread)
+        .fetch_one(&pool)
+        .await?)
+    };
+    assert!(searchable().await?);
+
+    service
+        .change_thread_mailbox_state_impl(owner.clone(), thread, MailboxAction::Trashed(true))
+        .await?;
+    assert_eq!(unprojected().await?, 1);
+    assert!(!searchable().await?);
+
+    // Outlook confirms the move: the pending trash gives way to the folder.
+    sqlx::query("DELETE FROM email_pending_mailbox_state WHERE message_id = $1")
+        .bind(message)
+        .execute(&pool)
+        .await?;
+    sqlx::query(
+        "UPDATE email_messages SET mailbox_state = mailbox_state || '{\"in_inbox\":false,\"in_trash\":true}' WHERE id = $1",
+    )
+    .bind(message)
+    .execute(&pool)
+    .await?;
+    assert!(!searchable().await?);
+
+    service
+        .change_thread_mailbox_state_impl(owner, thread, MailboxAction::Trashed(false))
+        .await?;
+    assert!(searchable().await?);
+    Ok(())
+}
+
 /// As with Not spam, mail the user sent leaves Trash without going to the
 /// inbox, even addressed to themselves.
 #[sqlx::test(

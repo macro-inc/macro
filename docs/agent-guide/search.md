@@ -11,7 +11,19 @@ jump-to-entity; `/` opens workspace search when no editor is focused.
 Typed search is behind the `enable-search-operators` flag: on in dev and local
 builds, the Experimental Features cohort in production. With it off, the Search
 view shows its facet filter row under the header instead (`Type`, then the
-picked type's facets, and `Tags`; `F` opens `Type`); on touch the header holds
+picked type's facets, and `Tags`; `F` opens `Type`). Every chip is in the Tab
+order and opens from `Enter` or `Space`, and from a click with no pointer press
+before it (as assistive tech sends): Type's menu at its first item, the others'
+pickers with their search field focused. Focus comes back to the chip
+when it closes, and after a keyboard clear empties it. Its buttons carry
+`data-owns-enter`, so `Enter` there never opens the highlighted result, and
+take their hover tint on keyboard focus (as Button's row variant does), since
+`ButtonGroup.Button` hides its outline. `chip-focus.browser.e2e.ts` in
+`filters-bar/search/browser-test` Tabs through the chips and compares their
+computed backgrounds in both themes (`bunx playwright test --config
+src/features/next-soup/soup-view/filters-bar/search/browser-test/playwright.config.ts`
+from `apps/web`). `ArrowDown` on a chip
+moves the list, as from anywhere in the pane. On touch the header holds
 an **Open search filters** button whose drawer has the same facets. The app
 doesn't read operators in the field then: it draws, suggests and tips none and
 sends the text as typed, which the search service still parses. A tag or a
@@ -43,24 +55,36 @@ after `from:`, `assignee:` or `author:` (`assignee:ana`, `from:"ana lima"`)
 names the people in the person's contacts and team it names by word starts,
 any of them, by the server's rule: the service resolves it, and the web asks
 the same rule (`contactsNamedBy`, `useNamedPeople`) for operators alone,
-which wait while a name's answer is coming; the universal input no longer
-holds a search for a name. `from:` names who sent it on every kind with a
-sender (channel messages, call segments, and mail from that address, or from
-a sender of that name; `from:me` is mail from any of the person's own
-inboxes), and `in:<name>` without a `#` the channel called that and the Mail
-label, each kind by its own filter; `-from:`, Mail's views and the Mail
-field's own search keep Mail's meaning. Find in a channel reads people by
+which wait while a name's answer is coming. In the universal input a name
+typed into **Search for** searches the same way, while a person the extraction
+names that the directory matches to no one or to several holds the search.
+`from:` names who sent it on every kind with a sender (channel messages, call
+segments, and mail from that address, or from a sender of that name;
+`from:me` is mail from any of the person's own inboxes), and `in:<name>`
+without a `#` the channel called that and the Mail label, each kind by its
+own filter; `-from:`, Mail's views and the Mail field's own search keep
+Mail's meaning. Find in a channel reads people by
 address or `me` only; a name there finds nothing yet. A
 `tag:` or `in:#` value named by an emoji alone (`tag:🔥`) is an operator, and a
 tag or channel name is typed with its own double quotes left out. Pasted
 or dropped text goes in as plain words on one line, its formatting dropped and
 its line breaks as spaces, and formatting shortcuts such as Cmd/Ctrl+B do
-nothing there, so the query searched is the text the field shows; find in a channel and Command K's
+nothing there, so the query searched is the text the field shows. A field that
+reads operators checks no spelling (`spellcheck="false"`), so `type:task` or an
+address isn't underlined as misspelled; phone Search checks spelling again
+while it holds a draft. Find in a channel and Command K's
 **Search for** share the field. The field draws every whole operator in the accent colour and offers operator
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
 move the highlight and leave the cursor where it is, Enter, Tab or a click writes
-the highlighted row, and Escape hides them. With no row highlighted, Enter and
+the highlighted row, and Escape hides them. The rows offer no value the search
+already names: no kind or file type for `type:`, by any of its names (beside
+`type:meeting`, no `type:calendar`), and no person or tag it already has, whatever
+its case or quotes (beside `from:me`, neither `from:me` nor the person's own
+inbox addresses), on desktop and phone alike. Inside a box that scrolls
+(Command K's card) the rows take the room left below the field and scroll
+within it, keeping the highlighted row in view while the field stays put. With
+no row highlighted, Enter and
 Tab write the first row while an operator is still being typed (`assignee:pi`,
 `type:`); a plain word, or an operator typed whole beside a longer one
 (`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
@@ -128,23 +152,37 @@ list doesn't have yet reads every joined channel's name from the server
 (`walkCurrentJoinedChannels` in `queries/channel/joined-names.ts`, span
 `search.channel_names.read`), once per account and login
 (`channelKeys.joinedNames`, which login resets) and per stretch of loading,
-and once that answers a name it lacks is missing. A sender or an
-`in:` name alone goes to the service, which searches the mail it reaches
-(`from:me`, `in:travel`); an `in:` name alone that is one of the person's
+and once that answers a name it lacks is missing. An `in:` name alone
+goes to the service, which searches the mail it reaches (`in:travel`), and
+so does a sender alone, which also lists their channel messages and the
+call segments they spoke, newest first (`from:me`, `type:channel from:me`,
+`in:#launch from:me`, with minus words or not); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
 (`searchServiceText`). A name that is one of Mail's views is that view first:
 `in:inbox` stays Mail's Inbox beside a channel named Inbox, which `in:#Inbox`
-names, and the suggestions offer. A sender beside `type:channel` or `in:#` with no word
-waits for one. A minus before a word or quoted phrase
+names, and the suggestions offer. A minus before a word or quoted phrase
 (`budget -draft`) leaves out every result holding it, the name matches below
 included; minus words alone wait for a word, as an operator still being typed
 does, unless the search is of email alone. Opening Search on a tag writes
 `tag:`, a Command K category writes `type:`, the universal input writes its extracted
 filters as operators, and clicking a tag on a Search result adds `tag:`.
 
-A typed search that lists nothing shows `No results for "…"` with what was
-typed, never the empty-field copy (`soup-view/search-empty-state.tsx`). An
-operator that names no tag, channel or inbox, a person's name after `from:`,
+A typed search that lists nothing shows `No results for “…”` with what was
+typed, never the empty-field copy (`soup-view/search-empty-state.tsx`). A
+search that includes mail and whose last `in:` names Trash or Spam (read
+with Mail's `parseEmailSearch`, so a later `in:` wins and `-in:trash`
+changes nothing; `type:task in:trash` reads it as a word, as the service
+does) says `Search doesn’t reach Trash` instead, with `Open Trash` opening
+Mail on that tab (`openWithSplit` with Mail's tab search, as the sidebar's
+Sent item does): a Mail split already open takes the folder, with Shift
+too, and otherwise Shift opens Mail beside Search. An
+operator that names no tag, channel or inbox, an `in:` without `#` that
+names no channel, no tag and none of the inboxes' labels of any type, as
+the service matches it (`No channel or label named`, asked only once the
+labels and tags load; the fix offers labels people made and tags as
+`in:name`, which also reaches a channel of that name, and offers channels
+only when the search lists them and labels and tags only when it searches
+mail), a person's name after `from:`,
 `assignee:` or `author:` that names nobody, or an address still being typed
 after `assignee:` or `author:` (`pine@`, which says it isn't an address), says
 `No <kind> named "…"` and offers the closest known name as `Did you mean …?`:
@@ -166,17 +204,61 @@ word (`type:channel from:ana@example.com`), or an operator still being typed alo
 wait for. While the next search waits out its debounce
 and loads, the Search view keeps the last search's service results under a
 `Searching…` row at the top of the list (`keepRowsWhileSearching` on the
-shared search state); other views drop them as before.
+shared search state); other views drop them as before. The kept rows stay
+filtered by the operators they were found with, so changing `type:` keeps them
+until the new search's rows arrive, while name matches for the new text go by
+the new operators. With no rows to keep, the Search view shows `Searching…`
+until rows arrive, not the generic loading block. While a new search reads on
+through pages that held none of its rows, the last search's rows stay under
+`Searching…` the same way, kept, until the read-on finds a row or stops short. Enter and Shift+Enter never
+open a kept row (`isKeptSearchRow`, the hotkeys' `isKeptRow`): a click still
+does, and the new text's own name matches are the new search's. When the new
+rows land, the focus the search change put on the last search's first row (or
+lost with a row that left) moves to the new first row even with the keyboard in
+the list (`first-row-focus.ts`); only a row the person arrowed to keeps it.
+
+A page can come back without a row but with a cursor (the service checked a
+page of candidates and kept none, as `has:attachment` alone does when recent
+mail has no attachment). The Search view reads on through such pages as Mail
+does (`advanceEmptyPages` from `email-view/queries`, wired in
+`soup-view-context.tsx` for the service search and for operators the feed lists
+alone): up to five pages a load, after the first page and after each Load More,
+while the view shows loading. A load that ends without a row while more pages
+remain, or whose page fails on the way, shows `No matches in the next pages.
+Search further`, in place of the empty state or at the list's end; pressing it
+(click, or Enter or Space once Tab reaches it) reads up to five more. The button
+carries `data-owns-enter`, so the list's Enter and Shift+Enter hotkeys leave it
+to the button instead of opening the highlighted row. A list too short to
+scroll reads on by itself while its rows fit, since it never reaches the scroll
+end that loads the next page. `No results for "…"` shows only once the last
+page is read.
 
 A result with content hits folds them behind `Show N matches` under its name
-(`Show N more matches` where a host shows the first). A row click or Enter
+(`Show N more matches` where a host shows the first). A search page ends where
+its result budget runs out, so a result whose hits fall on both sides of that
+point (an email thread's messages, a chat's name and content) comes back on
+the next page too: `useSearchSoupQuery`'s `select` keeps it on its first row
+and adds that page's hits to it, as one page lists an entity's hits, so Search,
+Command K, phone full text and Mail count them all. A page holding only such
+repeats adds no row, so the Search view reads on past it as above. A row click or Enter
 opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
 hit does. A hosted detail (a Drive document on desktop, a call, a review)
 opened at a location goes to the router with `allowDuplicate`, so when a split
 already shows it (`findOpenView`) the row opens it without the hit and that
 split is reused where it is; other opens hand the hit to the split holding the
 result through the router's claim. Shift and a clicked hit keep their
-location, and Enter passes an email's one hit as before. Email rows keep their
+location, and Enter passes an email's one hit as before. Shift-click and
+Shift+Enter open a result beside the list, except when another split already
+shows it: `openEntity` asks `paneShowing` (the split holding the result's
+claim, outside the list's own, so a hosted detail and a preview inside a split
+count too, which `findOpenView` can't tell from a host view) and then opens it
+from the list's pane without `allowDuplicate`, so the router's claim yields to
+that split as a plain click does: it keeps its route, takes the hit and comes
+up, and with `focusShownPane` `openThroughRouter` gives it the keyboard on an
+`activated` outcome, as `bringForward` does (other router opens that bring up
+a pane leave the keyboard where it was). The split the open starts from (the list's, or the
+active one for Command-K) doesn't count, so Home's preview still opens beside,
+and stacked panes on touch keep opening a new pane. Email rows keep their
 own rule, and channel messages and threads keep their own message target. Of
 the kinds Drive files (chats, folders, databases, forms, and documents other
 than tasks; `FILED_TYPES`), a result at
@@ -194,9 +276,13 @@ changes; other name matches start `More Results`. A search narrowed to one type
 by `type:` lists every match without folding. They match the query's words
 only and follow `type:`; they are not listed while another operator narrows the
 search (a status, a tag, a channel, a sender), which name matches cannot be
-checked against. Featured documents and tasks show the same properties as the
-rows below them. Other list views (Home, Chat, Drive) still feature every
-name match under `Featured Results`.
+checked against. Featured documents, tasks, channels, chats and folders show
+the same properties as the rows below them: local name matches carry none, so
+`useFeaturedRows` (`next-soup/queries/featured-rows.ts`) reads the ones the
+list shows as Soup rows by id, cache first (a folder by `projectIdSelf`, since
+`folderId` names its subfolders). The chats folded behind `N more chats` are
+read on their own once that row lists them, so the rows already read stay. Other list views (Home, Chat, Drive) still feature every name
+match under `Featured Results`, and read only their documents back.
 
 Routines are found by name in a typed `Ctrl+K` **All** query, in touch Search's
 **All** name results, and in the desktop Search page's `Best Matches`. They
@@ -218,13 +304,26 @@ its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
 and lists its suggestions in place of the results; Date offers spans and a
 picked date, and Unread toggles `is:unread`. Once the text sets an operator, its
 pill shows the value (You, Tasks, a tag, Last 7 days) and tapping it again edits
-it. Each starter row reads and updates its own Search history entry, including
-while another entry is in front. Name results follow `type:` alone; any other
-operator, Mail's among them, lists full text, which sends operators beside a
+it. Types the search joins as alternatives (`type:task OR type:meeting`) are
+each named on the Type pill (Tasks or Calendar), and tapping it keeps them and
+starts another `type:`, as the field keeps every type typed. The From and Tag
+pills name every sender or tag the same way, joined as the search reads them
+(You or ana@…; a and b without an `OR`), and tapping one that names several
+keeps them and writes `OR from:` or `OR tag:` after them at the end, so the
+next one is an alternative. Each starter row reads and updates its own Search history entry, including
+while another entry is in front. Name results follow `type:` alone, listing
+that type only as the Search view does (`type:doc` leaves out the folders,
+databases and forms the Documents category lists, `searchIndexLeavesOut` in
+`command/category-search-filters.ts`, and says Loading while only such rows
+have loaded); any other operator, Mail's among them, lists full text, which sends operators beside a
 word to the search service and lists operators alone through the feed. Typed
 operators don't count toward the length that turns a search into a composer
 draft. Commands and creation shortcuts are excluded. Empty queries show recent
 entities.
+A channel opened from a name or full-text result, a message match included,
+keeps the result's channel name until the channel list loads
+(`channelFallbackName`, as inbox rows pass it), so a slow cache shows the
+channel's name, not **New Channel**.
 Typed name searches also find known teammates and projects before their first
 DM, with or without CRM. Existing one-to-one DMs replace person rows while
 preserving name/email matches; selecting a person opens their DM, which the

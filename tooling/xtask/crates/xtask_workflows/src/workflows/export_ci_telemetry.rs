@@ -40,6 +40,7 @@ const OBSERVED_WORKFLOWS: &[&str] = &[
     "Deploy Production Release",
     "Deploy Service (Generic)",
     "Deploy Sync Service",
+    "Deploy Transcription Agent",
     "Deploy Web App",
     "Deploy Website",
     "Deploy analytics proxy dev",

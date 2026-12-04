@@ -36,6 +36,10 @@ const MICROSOFT_TOKEN_KMS_ACTIONS = ['kms:GenerateDataKey', 'kms:Decrypt'];
 const CURSOR_API_KEY_KMS_WRITE_ACTIONS = ['kms:Encrypt'];
 const CURSOR_API_KEY_KMS_READ_ACTIONS = ['kms:Decrypt'];
 const CODEX_OAUTH_KMS_ACTIONS = ['kms:GenerateDataKey', 'kms:Decrypt'];
+// Residential proxy credentials are small, so KMS encrypts them directly
+// (no data key). Every call carries this purpose in its encryption context.
+const AGENT_BROWSER_PROXY_KMS_PURPOSE = 'agent-browser-proxy';
+const AGENT_BROWSER_PROXY_KMS_ACTIONS = ['kms:Encrypt', 'kms:Decrypt'];
 
 export const SERVICE_DOMAIN_NAME = `auth-service${
   stack === 'prod' ? '' : `-${stack}`
@@ -416,6 +420,8 @@ export class AuthenticationService extends pulumi.ComponentResource {
     );
     this.codexOauthKmsKeyArn = codexOauthKmsKey.arn;
 
+    this.createAgentBrowserProxyKmsKey(accountRootArn);
+
     // ecr image
     const image = new EcrImage(
       `${BASE_NAME}-ecr-image-${stack}`,
@@ -615,6 +621,97 @@ export class AuthenticationService extends pulumi.ComponentResource {
       },
       { parent: this }
     );
+  }
+
+  // Encrypts the credentials of the residential proxies agent teammates'
+  // browsers egress through. The service encrypts on import and decrypts per
+  // request, only under the `agent-browser-proxy` encryption context.
+  private createAgentBrowserProxyKmsKey(accountRootArn: pulumi.Output<string>) {
+    const key = new aws.kms.Key(
+      `${BASE_NAME}-agent-browser-proxy-key`,
+      {
+        description: `Agent browser residential proxy credential encryption key for ${stack}`,
+        deletionWindowInDays: 30,
+        enableKeyRotation: true,
+        policy: aws.iam.getPolicyDocumentOutput({
+          statements: [
+            {
+              sid: 'AllowAccountKeyAdministration',
+              effect: 'Allow',
+              principals: [{ type: 'AWS', identifiers: [accountRootArn] }],
+              actions: [
+                'kms:CancelKeyDeletion',
+                'kms:Create*',
+                'kms:Delete*',
+                'kms:Describe*',
+                'kms:Disable*',
+                'kms:Enable*',
+                'kms:Get*',
+                'kms:List*',
+                'kms:Put*',
+                'kms:Revoke*',
+                'kms:ScheduleKeyDeletion',
+                'kms:TagResource',
+                'kms:UntagResource',
+                'kms:Update*',
+              ],
+              resources: ['*'],
+            },
+            {
+              sid: 'AllowAgentBrowserProxyCredentialEncryption',
+              effect: 'Allow',
+              principals: [{ type: 'AWS', identifiers: [this.role.arn] }],
+              actions: AGENT_BROWSER_PROXY_KMS_ACTIONS,
+              resources: ['*'],
+              conditions: [
+                {
+                  test: 'StringEquals',
+                  variable: 'kms:EncryptionContext:macro:purpose',
+                  values: [AGENT_BROWSER_PROXY_KMS_PURPOSE],
+                },
+              ],
+            },
+          ],
+        }).json,
+        tags: this.tags,
+      },
+      { parent: this, protect: stack === 'prod' }
+    );
+    const alias = new aws.kms.Alias(
+      `${BASE_NAME}-agent-browser-proxy-key-alias`,
+      {
+        name: `alias/${BASE_NAME}-agent-browser-proxy-${stack}`,
+        targetKeyId: key.keyId,
+      },
+      { parent: this }
+    );
+    new aws.iam.RolePolicy(
+      `${BASE_NAME}-agent-browser-proxy-kms-policy`,
+      {
+        role: this.role.id,
+        policy: {
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Action: AGENT_BROWSER_PROXY_KMS_ACTIONS,
+              Resource: key.arn,
+              Effect: 'Allow',
+              Condition: {
+                StringEquals: {
+                  'kms:EncryptionContext:macro:purpose':
+                    AGENT_BROWSER_PROXY_KMS_PURPOSE,
+                },
+              },
+            },
+          ],
+        },
+      },
+      { parent: this }
+    );
+    // MacroConfig reads only Doppler in ECS: AGENT_BROWSER_PROXY_KMS_KEY_ID
+    // is this alias's name, set in Doppler (this stack has no Doppler
+    // provider).
+    return alias;
   }
 
   initializeSecurityGroups({

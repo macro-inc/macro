@@ -18,6 +18,7 @@ import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import {
   openEntityInSplitFromUnifiedList,
   trashEmails,
+  undoTrashWithNotice,
 } from '@app/features/next-soup/utils';
 import { EmailReminderStatus } from '@app/features/reminders/email-reminder-status';
 import { t } from '@app/lib/i18n';
@@ -220,9 +221,12 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
-            handle.undo().then(
-              () => toast.success('Restored from Trash'),
-              () => toast.failure('Failed to restore from Trash')
+            fireAndForget(
+              undoTrashWithNotice(handle, {
+                restored: () => toast.success('Restored from Trash'),
+                failed: () => toast.failure('Failed to restore from Trash'),
+              }),
+              'email.trash.undo'
             );
           },
         },

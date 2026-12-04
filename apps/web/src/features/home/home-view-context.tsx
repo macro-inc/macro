@@ -14,7 +14,10 @@ import {
   homePreviewRoute,
   homeSplitRoute,
 } from '@app/routes/routes';
-import { createPreviewSelectionGuard } from '@components/app/createPreviewSelectionGuard';
+import {
+  createPreviewSelectionGuard,
+  type PreviewYieldOptions,
+} from '@components/app/createPreviewSelectionGuard';
 import {
   type PreviewBlockTarget,
   type PreviewSelection,
@@ -74,6 +77,8 @@ export type HomeViewContext = {
   previewNavigationRequest: Accessor<number>;
   /** Whether the route opens the Calendar view inline. */
   calendarOpen: Accessor<boolean>;
+  /** The event Home's calendar shows, while it shows one. */
+  calendarEventId: Accessor<string | undefined>;
   /** Bumped when the open calendar event is requested again, to re-aim in place. */
   calendarRefocus: Accessor<number>;
   openPreview: (
@@ -168,7 +173,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       tab: state.tab,
     }),
   });
-  const { calendarOpen, calendarRefocus, openCalendarEvent } =
+  const { calendarOpen, calendarEventId, calendarRefocus, openCalendarEvent } =
     useHomeCalendarPreview(withTab);
   const navigateDetail = (
     { params, search }: HomePreviewNavigation,
@@ -228,7 +233,13 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
         ? { channelId: target.blockId, id: ++lastComposerFocusRequestId }
         : undefined
     );
-    return openPreviewTarget(target);
+    // A click or Enter hands the split already showing the item the keyboard.
+    // Anything else follows the keyboard (a cursor move, or moving on from a
+    // done), so the list keeps its keys.
+    return openPreviewTarget(
+      target,
+      options?.activate === true ? { focus: true } : { keepActive: true }
+    );
   };
   const [listFocus, setListFocus] = createSignal<() => boolean>();
   const registerListFocus = (focus: () => boolean) => {
@@ -237,8 +248,11 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       setListFocus((current) => (current === focus ? undefined : current))
     );
   };
-  const openPreviewTarget = (target: PreviewBlockTarget) => {
-    if (!selectPreview.canSelect(target)) return false;
+  const openPreviewTarget = (
+    target: PreviewBlockTarget,
+    yieldOptions?: PreviewYieldOptions
+  ) => {
+    if (!selectPreview.canSelect(target, undefined, yieldOptions)) return false;
     const current = previewTarget();
     if (
       current &&
@@ -256,7 +270,8 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
 
   createEffect(
     on(previewTarget, (target, previous) => {
-      if (selectPreview(target)) return;
+      // Back and Forward leave focus in the list, as a keyboard move does.
+      if (selectPreview(target, undefined, { keepActive: true })) return;
       if (previous) navigateTarget(previous, true);
       else
         fireAndForget(
@@ -290,6 +305,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
     previewTarget,
     previewNavigationRequest,
     calendarOpen,
+    calendarEventId,
     calendarRefocus,
     openPreview,
     composerFocusRequest,

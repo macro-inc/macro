@@ -1,10 +1,7 @@
 //! Provider-backed recurring subscription and upcoming invoice presentation.
 
 use chrono::{DateTime, Utc};
-use hosted_runtimes::domain::{
-    models::{BillingInterval, ComputerStatusKind},
-    size::ComputerSize,
-};
+use hosted_runtimes::domain::models::{BillingInterval, ComputerStatusKind};
 use teams::domain::model::SeatPlan;
 
 /// Actual current recurring items and the provider's next invoice preview.
@@ -65,8 +62,6 @@ pub struct SubscriptionBillingLineItem {
     pub computer_id: Option<uuid::Uuid>,
     /// Entity name or provider item description.
     pub name: String,
-    /// Identified computer's catalog size.
-    pub size: Option<ComputerSize>,
     /// Computer status supplied by its owning service.
     pub status: Option<ComputerStatusKind>,
     /// Included without a subscription charge.

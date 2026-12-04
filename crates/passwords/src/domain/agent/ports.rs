@@ -1,5 +1,7 @@
 //! Capabilities the agent vault requires. Policy stays in the agent service.
-use super::{AgentAccessRow, AgentAction, DirectoryAgent, StoredRequestStatus, WakeId};
+use agent_wake::WakeId;
+
+use super::{AgentAccessRow, AgentAction, Attribution, DirectoryAgent, StoredRequestStatus};
 use crate::domain::models::{Error, ItemId, Permission, Record, TeamId, TotpKeyId};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -42,12 +44,14 @@ pub struct AgentAudit {
     pub actor: MacroUserIdStr<'static>,
     /// Agent the entry is about.
     pub agent: MacroUserIdStr<'static>,
-    /// Untrusted wake correlation of agent actions.
-    pub wake: Option<WakeId>,
+    /// Untrusted correlation of an agent's own action; `None` for a reviewer's.
+    pub attribution: Option<Attribution>,
     /// Fixed action.
     pub action: AgentAction,
     /// Permission revision after the action, when it concerns access.
     pub permission_revision: Option<i64>,
+    /// Item version a credential fetch read.
+    pub item_version: Option<i32>,
     /// Idempotency key of the entry.
     pub event_id: Uuid,
 }
@@ -83,6 +87,38 @@ pub struct RequestLimits {
     pub max_new_requests: i64,
     /// Rate window.
     pub window: chrono::Duration,
+}
+
+/// Bound on one agent's credential fetches of one item.
+#[derive(Clone, Copy, Debug)]
+pub struct FetchLimits {
+    /// Fetches allowed within `window`.
+    pub max_fetches: u32,
+    /// Rate window.
+    pub window: chrono::Duration,
+}
+
+/// Outcome of recording a credential fetch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FetchAdmission {
+    /// Within the limit; the audit entry is committed.
+    Recorded,
+    /// Rejected until the given time; nothing was recorded.
+    RetryAt(DateTime<Utc>),
+}
+
+/// A committed hint that an item an agent may use as a credential changed, or
+/// that the agent's access to it ended: drop any cached value. Grants nothing.
+#[derive(Clone, Debug)]
+pub struct CredentialEvent {
+    /// Outbox id; also the delivery idempotency key.
+    pub id: Uuid,
+    /// Team of the item.
+    pub team: TeamId,
+    /// Item.
+    pub item: ItemId,
+    /// Addressed agent.
+    pub agent: MacroUserIdStr<'static>,
 }
 
 /// Outcome of one request attempt, decided atomically with its effects.
@@ -234,6 +270,19 @@ pub trait AgentRepository: Send + Sync {
     ) -> Result<Vec<(ItemId, AgentAccessRow)>, Error>;
     /// Record audit entries.
     async fn audit(&self, entries: &[AgentAudit]) -> Result<(), Error>;
+    /// Record one credential fetch's audit entry unless the agent's fetches of
+    /// the item within the window already reached the limit.
+    async fn record_credential_fetch(
+        &self,
+        entry: &AgentAudit,
+        limits: FetchLimits,
+    ) -> Result<FetchAdmission, Error>;
+    /// A bounded batch of due undelivered credential hints, oldest due first.
+    async fn undelivered_credential_events(&self) -> Result<Vec<CredentialEvent>, Error>;
+    /// Mark a credential hint delivered.
+    async fn credential_event_delivered(&self, id: Uuid) -> Result<(), Error>;
+    /// Postpone a failed credential hint with bounded exponential backoff.
+    async fn defer_credential_event(&self, id: Uuid) -> Result<(), Error>;
     /// Create, deduplicate or reject a request within one transaction.
     async fn request(&self, request: NewRequest) -> Result<RequestOutcome, Error>;
     /// Apply a grant/approval transition within one transaction.
@@ -276,4 +325,7 @@ pub trait AgentRepository: Send + Sync {
 pub trait AccessEventSink: Send + Sync {
     /// Deliver at least once; `event.id` deduplicates.
     async fn deliver(&self, event: &AccessEvent) -> Result<(), Error>;
+    /// Deliver a credential hint to its agent at least once; `event.id`
+    /// deduplicates.
+    async fn deliver_credential_changed(&self, event: &CredentialEvent) -> Result<(), Error>;
 }

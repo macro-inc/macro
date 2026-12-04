@@ -569,28 +569,63 @@ review predicates aligned with `import_entity_notion_review_sources_idx`.
 Reconcile only the exact owned review; never scan an owner's import history for
 review defaults on each edit.
 
-## CRM imports
+## CRM imports (HubSpot, Attio)
 
-`ImportFromHubspot` uses the same reviewed lifecycle with no decision model.
-A CRM source reads its own inventory and converts it into the neutral
-`CrmInventory` (`hubspot_workspace/plan.rs`: ledger keys, record URLs,
-source-only losses); planning, writing and the report are shared in
+`ImportFromHubspot` and `ImportFromAttio` use the same reviewed lifecycle with
+no decision model. Each source reads its own inventory and converts it into
+the neutral `CrmInventory` (`hubspot_workspace/plan.rs`,
+`attio_workspace/plan.rs`: ledger keys, record URLs, source-only losses);
+planning, writing and the report are shared in
 `domain/service/crm_workspace.rs` + `plan`, parameterized by the source's
-`CrmKinds`. The host registers an `import_hubspot::domain::HubspotConnections`
-reader with `with_hubspot` and the one `CrmImportWriter`
-(`ai_tools::CrmRecordWriter`, over `crm::domain::record_import`) with
-`with_crm_writer`; hosts without them answer "not available". A plan needs a
-team whose CRM the user may use (`ImportError::CrmAccessRequired`) and a
-source connection (`HubspotError::NotConnected`, which the tool turns into a
-connect prompt), both checked before the run starts, so neither leaves a failed import; every row is shared with the team and not shareable, so the card
-offers no sharing choice. Rows are keyed `{portal}:{type}:{id}` (pipeline ids
-are words, record ids numbers), so re-runs and teammates dedupe through the
-ledger and the `import_entity_hubspot_team_object_key` index.
+`CrmKinds`. The host registers an
+`import_hubspot::domain::HubspotConnections` reader with `with_hubspot`, an
+`import_attio::domain::AttioConnections` reader with `with_attio`, and the
+one `CrmImportWriter` (`ai_tools::CrmRecordWriter`,
+over `crm::domain::record_import`) with `with_crm_writer`; hosts without them
+answer "not available".
+Both are read through the connectors' API connection (Pipedream's app) and
+the source's documented REST API (`import_attio` reads Attio REST v2); its
+report section is `attio`, HubSpot's `hubspot`, both a `CrmReport`. A deal stage of Attio's is Won when its title is "Won" or "Closed
+won", Lost when it is "Lost" or "Closed lost" (any case, symbols ignored),
+else Open; Attio's confetti never decides it. A review warning names an open
+stage with confetti, and a custom-titled open stage holding deals (Attio's
+default "Lead" and "In Progress" stay quiet), since its deals may be terminal
+in the team's workflow. The Attio import waits on its rollout flag, `enable-attio-import`
+(`ImportSource::rollout_flag`, see below), off until it has been proved
+against a real Attio workspace. A plan needs a team
+whose CRM the user may use (`ImportError::CrmAccessRequired`) and a source
+connection (`HubspotError::NotConnected`, `AttioError::NotConnected`, which
+the tool turns into a connect prompt), both checked before the run starts, so neither leaves a failed import; every row is shared with the team and not shareable, so the card
+offers no sharing choice. Rows are keyed so re-runs and teammates dedupe
+through the ledger and the source's team index:
+
+- HubSpot: `{portal}:{type}:{id}` (pipeline ids are words, record ids
+  numbers), index `import_entity_hubspot_team_object_key`.
+- Attio: `{workspace_id}:{object}:{record_id}` (objects `companies`, `people`,
+  `deals`), and `{workspace_id}:pipeline:deals` for the one "Attio deals"
+  pipeline; index `import_entity_attio_team_object_key`.
+
+Reads of runs and rows (`list`, `list_runs`, `get`) skip a source this build
+does not know, so a newer binary's rows never fail an older one mid-rollout,
+but only once a build with these tolerant readers is deployed: a build from
+before them converts every run's source and fails `list_runs` on one it does
+not know. So a new source's rollout flag (`enable-attio-import`,
+`enable-clickup-import`) stays off until no build without the tolerant readers
+is the rollback baseline, and rolling back to such a build after the new
+source's rows exist breaks the run list for those users.
+
+An Attio plan runs the reader's connection check (`StagingCheck`) as the last
+step before staging: after the team-copy and owner-ledger lookups
+(`lifecycle::prepare_replace`), just before the repository stages the rows. A
+connection turned off or switched to another account since the read fails the
+plan instead of staging the old workspace (HubSpot has no check yet).
 
 A CRM import still being rolled out waits on the same per-source flag gate
 as the trackers (see "Issue tracker workspace imports"): `check_crm_access`
 and `plan_crm` refuse with `ImportError::NotRolledOut(source)` before reading
-the source, so a run adopted after its flag went off reads nothing. The CRM
+the source, so a run adopted after its flag went off reads nothing, and
+`write_crm` refuses before writing, so an approved, resumed, adopted or newly
+scheduled write whose flag went off writes nothing (HubSpot has no flag). The CRM
 tools answer it with `not_rolled_out_message`, calm and without a retry. The
 same key gates the web catalog row (`ImportProvider.flag`, or `ledgerFlag`
 for a row that stays an agent-led import while the flag is off, as Asana
@@ -600,11 +635,13 @@ flags.
 Plans are fully decided when staged: deals with no company or no live pipeline
 are `skip` with a reason; everything Macro CRM cannot hold is a typed
 `CrmLoss` on the row (its serialized names are stored: never rename one),
-counted into the report's source section (`hubspot`, a `CrmReport`) with the
+counted into the report's source section with the
 owner match summary kept on the first row (`hubspotSummary`, not `summary`,
 which the shared report reads as text). Writes go pipelines, companies,
 contacts, deals. Each object is claimed for the team, then reuses a
-`WrittenKind::CrmRecord` marker from a stopped write, then a natural key
+`WrittenKind::CrmRecord` marker from a stopped write, then what CRM's
+receipt says its request made (`CrmImportWriter::requested` for companies,
+contacts and deals; a pipeline's create returns its own replay), then a natural key
 (company domain, the contact's primary address, the deal's source URL in
 the `Source link` of its company's entries in that pipeline, read once per
 company and pipeline per write), and only then creates. A deal's source URL
@@ -624,6 +661,20 @@ every selected contact of a left-out company; once written, a contact whose
 create failed is a failure instead, and one imported without its own
 `CrmRecord` marker (matched to an existing contact or linked to a teammate's,
 which keeps its company) is withdrawn. A contact still parked on a teammate's
-claim is still counted (a known overcount). Left open: a crash between creating a name-only company, an
-address-less contact or a pipeline and recording its marker duplicates that
-one record. Deleted CRM copies are not re-imported (their targets read as live).
+claim is still counted (a known overcount). Every CRM create (pipeline,
+company, contact, deal entry) carries a `CrmCreateRequest`: the team and
+`UUIDv5(team, "<source>:<ledger key>")` (pinned in `domain/ports/test.rs`;
+changing the source spelling, key format or derivation strands every receipt).
+`write_crm_object` (span `import.crm.write_object`, with `request_id` and
+`outcome`: created, replayed, resumed, matched, journaled, linked, waiting,
+unavailable or failed, carried from CRM through `CrmCreated`; a failure
+records only its kind) asks CRM what the request made
+before any natural key, so a record the request made is found again even
+after a merge, a rename or a moved address; an unfinished contact is finished
+by its id, without resolving its company; a record deleted in Macro (or no
+longer visible) fails the object (`CrmRecordUnavailable`) and is never made
+again; a user whose team is no longer the one captured when the write
+started (the plan itself is staged against the roster and does not carry
+the team yet) gets `ImportError::CrmTeamChanged` and nothing is written.
+CRM keeps the receipts forever (`crates/crm/AGENTS.md`). Deleted CRM copies
+whose marker was recorded are not re-imported (their targets read as live).

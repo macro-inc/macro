@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import {
@@ -9,8 +10,10 @@ import {
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { invalidateAiBillingSummary } from '../auth';
+import { userNameCache } from '../auth/user-name-cache-runtime';
 import { queryClient } from '../client';
 import { computerKeys } from '../computers/keys';
+import { invalidateHarnesses } from '../harnesses/harnesses';
 import { invalidateTeam } from '../team/teams';
 import { teamAgentKeys } from './keys';
 import { recordAgentTelemetryId } from './telemetry-id';
@@ -85,14 +88,20 @@ export function useTeamAgentsQuery(
 }
 
 async function invalidateAfterAgentChange(teamId: string) {
-  // The agent is a team member with its own computer on the subscription.
+  // The agent is a team member with its own computer on the subscription,
+  // and that computer is one of the team's harnesses. The offer it may have
+  // changed reloads behind the answer, so a refusal shows at once.
+  fireAndForget(
+    queryClient.invalidateQueries({ queryKey: computerKeys.offer.queryKey }),
+    'team-agent.add'
+  );
   await Promise.all([
     queryClient.invalidateQueries({
       queryKey: teamAgentKeys.list(teamId).queryKey,
     }),
     invalidateTeam(teamId),
     queryClient.invalidateQueries({ queryKey: computerKeys.list.queryKey }),
-    queryClient.invalidateQueries({ queryKey: computerKeys.offers.queryKey }),
+    invalidateHarnesses(),
     invalidateAiBillingSummary(),
   ]);
 }
@@ -130,7 +139,6 @@ async function createTeamAgent(vars: CreateTeamAgentArgs) {
 
 async function inviteTeamAgent(vars: CreateTeamAgentArgs, span: Span) {
   span.setAttr('team.id', vars.teamId);
-  span.setAttr('computer.size', vars.request.size);
   if (vars.request.voice) span.setAttr('voice.model', vars.request.voice);
   let agent: TeamAgent;
   try {
@@ -179,8 +187,12 @@ export function useRemoveTeamAgentMutation() {
     gcTime: 0,
     retry: false,
     mutationFn: removeTeamAgent,
-    onSuccess: (_data: void, vars: RemoveTeamAgentArgs) =>
-      forgetAgent(vars.teamId, vars.userId),
+    onSuccess: (_data: void, vars: RemoveTeamAgentArgs) => {
+      forgetAgent(vars.teamId, vars.userId);
+      // Its account is now deactivated: read its name again, so its DM says
+      // Removed at once rather than when the cached name goes stale.
+      userNameCache().control(vars.userId).refetch();
+    },
     onSettled: (
       _data: void | undefined,
       _error: Error | null,
