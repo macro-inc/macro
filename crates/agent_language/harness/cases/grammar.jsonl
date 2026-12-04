@@ -197,3 +197,6 @@
 {"id":"case/angle-inner-greater-then-line-break","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const a = 1, b = 2, c = 3, d = 4; const x = [a < b, [c >\n  d]];\n}\n","expected":{"accepted":false}}
 {"id":"case/angle-inner-greater-then-template","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const a = 1, b = 2, c = 3, d = 4; const x = [a < b, [c > `t`]];\n}\n","expected":{"accepted":false}}
 {"id":"case/angle-inner-greater-then-regex","src":"export async function main({ macro, session, execution, module }: CodeContext) {\n  const a = 1, b = 2, c = 3, d = 4; const x = a < (b > /x/);\n}\n","expected":{"accepted":false}}
+{"id":"case/builtin-constant-called","src":"export async function main({}: CodeContext) { const x = Math.PI(); }","expected":{"accepted":false,"code":"E-NOTVALUE"}}
+{"id":"case/builtin-constant-value","src":"export async function main({}: CodeContext) { const x = Math.PI + Number.EPSILON; }","expected":{"accepted":true}}
+{"id":"case/reserved-type-name","src":"export async function main({}: CodeContext) { const x = 1 as var; }","expected":{"accepted":false,"code":"E-SYNTAX"}}

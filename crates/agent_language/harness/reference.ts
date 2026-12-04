@@ -372,7 +372,12 @@ export function checkReference(src: string): ReferenceResult {
       !p.questionDotToken
     ) {
       const member = p.name.text;
-      if (constants[node.text]?.includes(member)) return;
+      if (constants[node.text]?.includes(member)) {
+        if (ts.isCallExpression(p.parent) && p.parent.expression === p) {
+          fail("E-NOTVALUE", p, "S2 constant called");
+        }
+        return;
+      }
       if (
         members[node.text]?.includes(member) && ts.isCallExpression(p.parent) &&
         p.parent.expression === p && !p.parent.questionDotToken
@@ -753,6 +758,11 @@ export function checkReference(src: string): ReferenceResult {
       ts.isLiteralTypeNode(node) &&
       ts.isNoSubstitutionTemplateLiteral(node.literal)
     ) fail("E-SYNTAX", node, "template literal type");
+    if (
+      ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) &&
+      reserved.has(node.typeName.text) &&
+      !(node.typeName.text === "const" && ts.isAsExpression(node.parent))
+    ) fail("E-SYNTAX", node, "reserved word as a type name");
     if (ts.isTypeReferenceNode(node) && !ts.isIdentifier(node.typeName)) {
       fail("E-SYNTAX", node, "qualified type");
     }
