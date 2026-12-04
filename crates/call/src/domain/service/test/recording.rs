@@ -1,7 +1,8 @@
 use super::*;
 use crate::domain::models::{
-    CallRecordingPart, CallRecordingResumed, DiscardedCallRecording, RecordingPartFile,
-    RecordingPartStarted, RecordingPeriod, ResumedCallRecording, StoppedCallRecording,
+    CallRecordingPart, CallRecordingResumed, DiscardedCallRecording, DiscardedPartFiles,
+    RecordingPartFile, RecordingPartStarted, RecordingPeriod, ResumedCallRecording,
+    StoppedCallRecording,
 };
 use crate::domain::ports::{RecordingDownload, RecordingStorage};
 use futures::StreamExt;
@@ -1498,7 +1499,7 @@ async fn a_later_part_finishing_after_the_call_ended_says_the_recording_is_ready
             Box::pin(async move {
                 Ok(Some(RecordingPartFile {
                     call_id: archived_call,
-                    discarded: false,
+                    discarded: None,
                     archived: true,
                     channel_id: Some(STARTED_EVENT_CHANNEL_ID),
                 }))
@@ -1745,15 +1746,37 @@ fn discarded_at() -> DateTime<Utc> {
     stopped_at() + chrono::Duration::seconds(1)
 }
 
+fn discarded_part() -> DiscardedPartFiles {
+    DiscardedPartFiles {
+        call_id: STARTED_EVENT_CALL_ID,
+        part_index: 0,
+        recording_key: Some(DISCARDED_FILE.to_string()),
+        preview_key: Some(DISCARDED_PREVIEW.to_string()),
+    }
+}
+
 fn discarded(newly_discarded: bool) -> DiscardedCallRecording {
     DiscardedCallRecording {
+        stopped: StoppedCallRecording {
+            stopped_at: stopped_at(),
+            egress_id: Some(STOP_EGRESS.to_string()),
+        },
         discarded_at: discarded_at(),
         newly_discarded,
         parts: 1,
         transcript_segments: if newly_discarded { 3 } else { 0 },
-        recording_keys: vec![DISCARDED_FILE.to_string()],
-        preview_keys: vec![DISCARDED_PREVIEW.to_string()],
+        files: vec![discarded_part()],
     }
+}
+
+/// Expect the discarded part's files to be recorded as deleted `times`.
+fn expect_files_marked_deleted(repo: &mut MockCallRepository, times: usize) {
+    repo.expect_mark_discarded_files_deleted()
+        .times(times)
+        .returning(|files| {
+            assert_eq!(*files, discarded_part());
+            Box::pin(async { Ok(true) })
+        });
 }
 
 /// Recording storage that keeps what was deleted, failing every delete when
@@ -1864,6 +1887,7 @@ async fn the_owner_discards_the_recording_its_files_are_deleted_and_everyone_is_
     let mut repo = stop_repo(CallRecordingSettings::default().into());
     expect_marked_stopped(&mut repo);
     expect_discarded(&mut repo, discarded(true));
+    expect_files_marked_deleted(&mut repo, 1);
     let connection = RecordingConnectionService::default();
     let storage = DeletingRecordingStorage::default();
     let service = discard_service(
@@ -1910,6 +1934,7 @@ async fn discarding_again_answers_with_the_first_discard_and_redoes_the_steps() 
     let mut repo = stop_repo(stopped(CallRecordingSettings::default()));
     expect_marked_stopped(&mut repo);
     expect_discarded(&mut repo, discarded(false));
+    expect_files_marked_deleted(&mut repo, 1);
     let storage = DeletingRecordingStorage::default();
     let service = discard_service(
         repo,
@@ -1999,10 +2024,11 @@ async fn a_discard_whose_recorder_would_not_stop_deletes_nothing_yet_and_is_not_
 }
 
 #[tokio::test]
-async fn a_discard_whose_files_could_not_be_deleted_fails_so_the_owner_retries() {
+async fn a_discard_whose_files_could_not_be_deleted_leaves_them_pending_for_the_sweeper() {
     let mut repo = stop_repo(CallRecordingSettings::default().into());
     expect_marked_stopped(&mut repo);
     expect_discarded(&mut repo, discarded(true));
+    expect_files_marked_deleted(&mut repo, 0);
     let connection = RecordingConnectionService::default();
     let service = discard_service(
         repo,
@@ -2018,8 +2044,8 @@ async fn a_discard_whose_files_could_not_be_deleted_fails_so_the_owner_retries()
         .discard_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
         .await;
 
-    // The record keeps nothing already, so everyone is told it is discarded.
-    assert!(matches!(result, Err(CallError::Internal(_))));
+    // The record keeps nothing already, and the sweeper deletes the files.
+    assert!(result.is_ok());
     let told: Vec<_> = connection
         .messages()
         .into_iter()
@@ -2043,7 +2069,7 @@ async fn a_recorder_that_finishes_after_the_discard_has_its_file_deleted_not_att
             Box::pin(async {
                 Ok(Some(RecordingPartFile {
                     call_id: STARTED_EVENT_CALL_ID,
-                    discarded: true,
+                    discarded: Some(discarded_part()),
                     archived: true,
                     channel_id: Some(STARTED_EVENT_CHANNEL_ID),
                 }))
@@ -2052,6 +2078,7 @@ async fn a_recorder_that_finishes_after_the_discard_has_its_file_deleted_not_att
     repo.expect_get_call_record_by_egress_id().never();
     repo.expect_set_recording_key().never();
     repo.expect_set_active_call_recording_key().never();
+    expect_files_marked_deleted(&mut repo, 1);
     let storage = DeletingRecordingStorage::default();
     let service: CallServiceImpl<_, _, _, _, _, _, NoopCallSummarizer> = CallServiceImpl::new(
         repo,
@@ -2109,4 +2136,37 @@ fn nothing_said_before_a_discard_is_transcribed() {
     assert!(!state.transcribes(stopped_at() - second * 5, stopped_at()));
     // Inside part 1, recorded after it.
     assert!(state.transcribes(resumed_at(), resumed_at() + second * 5));
+}
+
+#[tokio::test]
+async fn the_sweeper_deletes_discarded_files_a_failed_delete_left_behind() {
+    for failing in [false, true] {
+        let mut repo = MockCallRepository::new();
+        repo.expect_list_discarded_files()
+            .times(1)
+            .returning(|_| Box::pin(async { Ok(vec![discarded_part()]) }));
+        // Recorded as deleted only once every file is gone; otherwise the
+        // part stays pending for the next sweep.
+        expect_files_marked_deleted(&mut repo, usize::from(!failing));
+        let storage = DeletingRecordingStorage {
+            failing,
+            ..Default::default()
+        };
+        let service = discard_service(
+            repo,
+            MockCallRtcClient::new(),
+            RecordingConnectionService::default(),
+            storage.clone(),
+        );
+
+        service
+            .sweep_discarded_recording_files()
+            .await
+            .expect("the sweep runs");
+
+        assert_eq!(
+            storage.deleted().contains(&DISCARDED_FILE.to_string()),
+            !failing
+        );
+    }
 }

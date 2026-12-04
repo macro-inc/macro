@@ -308,6 +308,9 @@ pub enum ResumedCallRecording {
 /// A live call whose recording was just discarded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscardedCallRecording {
+    /// The stop that came with the discard, or the one the call was in: its
+    /// recorder is stopped.
+    pub stopped: StoppedCallRecording,
     /// When the recording was discarded: this discard's first time, however
     /// often it is asked before a resume.
     pub discarded_at: DateTime<Utc>,
@@ -317,21 +320,34 @@ pub struct DiscardedCallRecording {
     pub parts: usize,
     /// How many transcript segments this ask deleted.
     pub transcript_segments: u64,
-    /// The stored recording files of every discarded stretch, to delete. A
-    /// retry deletes them again, so a failed delete is finished later.
-    pub recording_keys: Vec<String>,
-    /// Their stored preview images, to delete.
-    pub preview_keys: Vec<String>,
+    /// The stored files of the discarded stretches not yet deleted from
+    /// storage.
+    pub files: Vec<DiscardedPartFiles>,
+}
+
+/// The stored files of a discarded stretch, to delete from storage. They
+/// stay on the stretch, pending, until their delete succeeds (the call
+/// sweeper retries one that failed), so nothing discarded is kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscardedPartFiles {
+    /// The stretch's call.
+    pub call_id: Uuid,
+    /// The stretch's place in the call.
+    pub part_index: i16,
+    /// Its recording's object key, once its recorder finished.
+    pub recording_key: Option<String>,
+    /// Its preview image's object key, once one was made.
+    pub preview_key: Option<String>,
 }
 
 /// A part's recorder finished and its file is stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordingPartFile {
     /// The part's call.
     pub call_id: Uuid,
-    /// Whether the owner discarded the part: its file must be deleted, never
-    /// shown or announced.
-    pub discarded: bool,
+    /// The part's files, when the owner discarded it: they must be deleted,
+    /// never shown or announced.
+    pub discarded: Option<DiscardedPartFiles>,
     /// Whether the call is archived already.
     pub archived: bool,
     /// The archived call's channel.

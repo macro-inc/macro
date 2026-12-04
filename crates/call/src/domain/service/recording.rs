@@ -8,7 +8,7 @@ use anyhow::Context;
 
 use crate::domain::models::{
     CallRecordingDiscarded, CallRecordingResumed, CallRecordingSettings, CallRecordingState,
-    CallRecordingStopped, RecordingPartStarted, ResumedCallRecording,
+    CallRecordingStopped, DiscardedPartFiles, RecordingPartStarted, ResumedCallRecording,
 };
 use tracing::Instrument;
 
@@ -342,9 +342,7 @@ impl<
             "recording.transcript_segments",
             discarded.transcript_segments,
         );
-        let files = self
-            .delete_recording_files(&discarded.recording_keys, &discarded.preview_keys)
-            .await;
+        let files = self.delete_discarded_files_now(&discarded.files).await;
         span.record("recording.files", files.deleted);
         span.record("recording.files_failed", files.failed);
 
@@ -368,77 +366,53 @@ impl<
         )
         .await;
 
-        // The record keeps none of them already, but a file left in storage
-        // stays there until the owner retries.
-        if files.failed > 0 {
-            span.record("outcome", "files_not_deleted");
-            return Err(CallError::Internal(anyhow::anyhow!(
-                "failed to delete {} of the call's recording files",
-                files.failed
-            )));
-        }
-        span.record(
-            "outcome",
-            if discarded.newly_discarded {
-                "discarded"
-            } else {
-                "already_discarded"
-            },
-        );
+        // A file that could not be deleted stays pending on its part, and
+        // the call sweeper deletes it; the record keeps none of them.
+        let outcome = match (files.failed > 0, discarded.newly_discarded) {
+            (true, _) => "files_pending",
+            (false, true) => "discarded",
+            (false, false) => "already_discarded",
+        };
+        span.record("outcome", outcome);
         Ok(CallRecordingDiscarded {
             call_id,
             discarded_at: discarded.discarded_at,
         })
     }
 
-    /// Delete discarded recording files and their preview images from
-    /// storage, each on its own, so one failure leaves the rest deleted. A
-    /// preview is stored next to its recording, so the ones derived from a
-    /// recording's key go too, as when a record is deleted.
-    pub(super) async fn delete_recording_files(
+    /// Delete a discard's files now; whatever fails the sweeper retries.
+    async fn delete_discarded_files_now(
         &self,
-        recording_keys: &[String],
-        preview_keys: &[String],
+        files: &[DiscardedPartFiles],
     ) -> DeletedRecordingFiles {
-        let mut previews: Vec<String> = recording_keys
-            .iter()
-            .flat_map(|key| derive_preview_keys_from_recording_key(key))
-            .chain(preview_keys.iter().cloned())
-            .collect();
-        previews.sort();
-        previews.dedup();
+        delete_discarded_files(&self.repo, &self.recording_storage, files).await
+    }
 
-        let recordings = recording_keys.iter().map(|key| async move {
-            self.recording_storage
-                .delete_recording(key)
-                .await
-                .inspect_err(|error| {
-                    tracing::error!(error=?error, "failed to delete a discarded call recording")
-                })
-                .is_ok()
-        });
-        let previews = previews.iter().map(|key| async move {
-            self.recording_storage
-                .delete_recording_preview(key)
-                .await
-                .inspect_err(|error| {
-                    tracing::error!(error=?error, "failed to delete a discarded call recording's preview")
-                })
-                .is_ok()
-        });
-        let (recordings, previews) = tokio::join!(
-            futures::future::join_all(recordings),
-            futures::future::join_all(previews),
-        );
-        let deleted = recordings
-            .iter()
-            .chain(previews.iter())
-            .filter(|deleted| **deleted)
-            .count();
-        DeletedRecordingFiles {
-            deleted,
-            failed: recordings.len() + previews.len() - deleted,
-        }
+    /// Delete the files of discarded stretches whose delete has not
+    /// succeeded yet, of any call, a batch each sweep: what a discard or a
+    /// late recorder could not delete is retried here until it is gone.
+    #[tracing::instrument(
+        name = "call.sweep_discarded_files",
+        err,
+        skip_all,
+        fields(
+            recording.parts = tracing::field::Empty,
+            recording.files = tracing::field::Empty,
+            recording.files_failed = tracing::field::Empty,
+        )
+    )]
+    pub(super) async fn sweep_discarded_files(&self) -> Result<(), CallError> {
+        let pending = self
+            .repo
+            .list_discarded_files(DISCARDED_FILES_SWEEP_BATCH)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?;
+        let span = tracing::Span::current();
+        span.record("recording.parts", pending.len());
+        let files = delete_discarded_files(&self.repo, &self.recording_storage, &pending).await;
+        span.record("recording.files", files.deleted);
+        span.record("recording.files_failed", files.failed);
+        Ok(())
     }
 
     /// Resume recording and transcribing a live call its owner stopped, from
@@ -678,6 +652,75 @@ async fn start_part_recorder<R: CallRepository, C: CallRtcClient>(
         .await
         .context("failed to stop a part's recorder that could not be attached")?;
     Ok("refused")
+}
+
+/// How many discarded stretches one sweep deletes the files of at most.
+const DISCARDED_FILES_SWEEP_BATCH: i64 = 100;
+
+/// Delete discarded stretches' files from storage: each recording, the
+/// preview images stored next to it (derived from its key, as when a record
+/// is deleted) and the one the stretch names. Each stretch whose files are
+/// all gone is recorded as deleted; one with a failure stays pending for the
+/// call sweeper. One failure never stops the rest.
+pub(super) async fn delete_discarded_files<R: CallRepository, S: RecordingStorage>(
+    repo: &R,
+    storage: &S,
+    parts: &[DiscardedPartFiles],
+) -> DeletedRecordingFiles {
+    let deletions = parts.iter().map(|part| async move {
+        let mut previews: Vec<String> = part
+            .recording_key
+            .iter()
+            .flat_map(|key| derive_preview_keys_from_recording_key(key))
+            .chain(part.preview_key.iter().cloned())
+            .collect();
+        previews.sort();
+        previews.dedup();
+        let recording = part.recording_key.iter().map(|key| async move {
+            storage
+                .delete_recording(key)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error=?error, part = part.part_index, "failed to delete a discarded call recording")
+                })
+                .is_ok()
+        });
+        let previews = previews.iter().map(|key| async move {
+            storage
+                .delete_recording_preview(key)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error=?error, part = part.part_index, "failed to delete a discarded call recording's preview")
+                })
+                .is_ok()
+        });
+        let (recording, previews) = tokio::join!(
+            futures::future::join_all(recording),
+            futures::future::join_all(previews),
+        );
+        let results: Vec<bool> = recording.into_iter().chain(previews).collect();
+        let deleted = results.iter().filter(|deleted| **deleted).count();
+        let failed = results.len() - deleted;
+        if failed == 0 {
+            repo.mark_discarded_files_deleted(part)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error=?error, part = part.part_index, "failed to record a discarded part's files as deleted")
+                })
+                .ok();
+        }
+        DeletedRecordingFiles { deleted, failed }
+    });
+    futures::future::join_all(deletions).await.into_iter().fold(
+        DeletedRecordingFiles {
+            deleted: 0,
+            failed: 0,
+        },
+        |total, part| DeletedRecordingFiles {
+            deleted: total.deleted + part.deleted,
+            failed: total.failed + part.failed,
+        },
+    )
 }
 
 /// The participant event that tells a live call's Macro participants its

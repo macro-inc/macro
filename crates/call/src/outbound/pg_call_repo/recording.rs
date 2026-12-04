@@ -109,8 +109,8 @@ impl PgCallRepo {
     /// earlier keeps its time. Transcript ingest takes the call's row lock
     /// too (`FOR KEY SHARE`), so a segment written while this ran is
     /// committed before the delete below reads, and one written after sees
-    /// the discard. The parts keep their files' keys, so a retry deletes
-    /// them again.
+    /// the discard. The parts keep their files' keys, pending, until their
+    /// delete is recorded (`write_discarded_files_deleted`).
     #[tracing::instrument(err, skip(self))]
     pub(super) async fn write_recording_discarded(
         &self,
@@ -120,7 +120,7 @@ impl PgCallRepo {
         let Some(call) = lock_call_recording(&mut tx, call_id).await? else {
             return Ok(None);
         };
-        stop_locked(&mut tx, call_id, &call).await?;
+        let stopped = stop_locked(&mut tx, call_id, &call).await?;
 
         // Discarded already when the last change was a discard: it stopped
         // the recording, and nothing resumed it since.
@@ -159,7 +159,7 @@ impl PgCallRepo {
                                       THEN COALESCE(preview_key, $4)
                                       ELSE preview_key END
              WHERE call_id = $1
-            RETURNING recording_key, preview_key
+            RETURNING part_index, recording_key, preview_key, files_deleted_at
             "#,
             call_id,
             discarded_at,
@@ -173,26 +173,73 @@ impl PgCallRepo {
             .await?;
         tx.commit().await?;
 
-        let mut recording_keys: Vec<String> = parts
-            .iter()
-            .filter_map(|part| part.recording_key.clone())
+        let part_count = parts.len();
+        let mut files: Vec<DiscardedPartFiles> = parts
+            .into_iter()
+            .filter(|part| part.files_deleted_at.is_none())
+            .map(|part| DiscardedPartFiles {
+                call_id: *call_id,
+                part_index: part.part_index,
+                recording_key: part.recording_key,
+                preview_key: part.preview_key,
+            })
             .collect();
-        recording_keys.sort();
-        recording_keys.dedup();
-        let mut preview_keys: Vec<String> = parts
-            .iter()
-            .filter_map(|part| part.preview_key.clone())
-            .collect();
-        preview_keys.sort();
-        preview_keys.dedup();
+        files.sort_by_key(|part| part.part_index);
         Ok(Some(DiscardedCallRecording {
+            stopped,
             discarded_at,
             newly_discarded: earlier_discard.is_none(),
-            parts: parts.len(),
+            parts: part_count,
             transcript_segments: transcript.rows_affected(),
-            recording_keys,
-            preview_keys,
+            files,
         }))
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    pub(super) async fn read_discarded_files(
+        &self,
+        limit: i64,
+    ) -> Result<Vec<DiscardedPartFiles>, sqlx::Error> {
+        sqlx::query_as!(
+            DiscardedPartFiles,
+            r#"
+            SELECT call_id, part_index, recording_key, preview_key
+              FROM call_recording_parts
+             WHERE discarded_at IS NOT NULL AND files_deleted_at IS NULL
+             ORDER BY discarded_at, call_id, part_index
+             LIMIT $1
+            "#,
+            limit,
+        )
+        .fetch_all(&self.pool)
+        .await
+    }
+
+    /// Only while the part still names the files that were deleted: one
+    /// stored since keeps it pending.
+    #[tracing::instrument(err, skip_all, fields(call.id = %files.call_id, part = files.part_index))]
+    pub(super) async fn write_discarded_files_deleted(
+        &self,
+        files: &DiscardedPartFiles,
+    ) -> Result<bool, sqlx::Error> {
+        let marked = sqlx::query!(
+            r#"
+            UPDATE call_recording_parts
+               SET files_deleted_at = clock_timestamp()
+             WHERE call_id = $1
+               AND part_index = $2
+               AND discarded_at IS NOT NULL
+               AND recording_key IS NOT DISTINCT FROM $3
+               AND preview_key IS NOT DISTINCT FROM $4
+            "#,
+            files.call_id,
+            files.part_index,
+            files.recording_key,
+            files.preview_key,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(marked.rows_affected() > 0)
     }
 
     /// Takes the call's row lock like a stop. A call stopped before parts
@@ -365,12 +412,14 @@ impl PgCallRepo {
         egress_id: &str,
         recording_key: &str,
     ) -> Result<Option<RecordingPartFile>, sqlx::Error> {
+        // A discarded part's file is pending deletion again.
         let part = sqlx::query!(
             r#"
             UPDATE call_recording_parts
-               SET recording_key = $2
+               SET recording_key = $2,
+                   files_deleted_at = NULL
              WHERE egress_id = $1
-            RETURNING call_id, discarded_at IS NOT NULL AS "discarded!"
+            RETURNING call_id, part_index, preview_key, discarded_at IS NOT NULL AS "discarded!"
             "#,
             egress_id,
             recording_key,
@@ -388,7 +437,12 @@ impl PgCallRepo {
         .await?;
         Ok(Some(RecordingPartFile {
             call_id: part.call_id,
-            discarded: part.discarded,
+            discarded: part.discarded.then(|| DiscardedPartFiles {
+                call_id: part.call_id,
+                part_index: part.part_index,
+                recording_key: Some(recording_key.to_string()),
+                preview_key: part.preview_key,
+            }),
             archived: archived.is_some(),
             channel_id: archived.and_then(|record| record.channel_id),
         }))

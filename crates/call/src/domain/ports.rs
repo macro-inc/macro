@@ -35,12 +35,12 @@ use super::models::{
     CallActiveResponse, CallError, CallParticipant, CallRecord, CallRecordPreview,
     CallRecordTranscriptSegment, CallRecordingDiscarded, CallRecordingResumed,
     CallRecordingSettings, CallRecordingState, CallRecordingStopped, CallTokenResponse,
-    CallTranscriptCustomSpeakerResult, CallWebhookEvent, DiscardedCallRecording, EgressS3Config,
-    EnrichedCallTranscript, GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse,
-    GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse, LiveCallParticipant,
-    LiveCallParticipantsResponse, LiveCallsResponse, RecordingPartFile, ResumedCallRecording,
-    RingStatusResponse, RtcRoom, StoppedCallRecording, TranscriptSegmentRequest, VerifiedRingToken,
-    VoipPushPayloadRequest,
+    CallTranscriptCustomSpeakerResult, CallWebhookEvent, DiscardedCallRecording,
+    DiscardedPartFiles, EgressS3Config, EnrichedCallTranscript, GetBatchCallRecordPreviewRequest,
+    GetBatchCallRecordPreviewResponse, GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse,
+    LiveCallParticipant, LiveCallParticipantsResponse, LiveCallsResponse, RecordingPartFile,
+    ResumedCallRecording, RingStatusResponse, RtcRoom, StoppedCallRecording,
+    TranscriptSegmentRequest, VerifiedRingToken, VoipPushPayloadRequest,
 };
 
 /// Repository port for persisting call state to the database.
@@ -245,6 +245,21 @@ pub trait CallRepository: Send + Sync + 'static {
         &self,
         call_id: &Uuid,
     ) -> impl Future<Output = Result<Option<DiscardedCallRecording>, Self::Err>> + Send;
+
+    /// Discarded stretches, of any call, whose stored files are not yet
+    /// deleted from storage, oldest discard first, at most `limit`.
+    fn list_discarded_files(
+        &self,
+        limit: i64,
+    ) -> impl Future<Output = Result<Vec<DiscardedPartFiles>, Self::Err>> + Send;
+
+    /// Record that a discarded stretch's files, as `files` names them, are
+    /// deleted from storage. Returns false when a file stored on it since
+    /// keeps it pending.
+    fn mark_discarded_files_deleted(
+        &self,
+        files: &DiscardedPartFiles,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Resume an active call's stopped recording in a new part starting now.
     /// Returns `None` when no active call has this id.
@@ -1180,6 +1195,11 @@ pub trait CallService: Send + Sync + 'static {
     /// calls that leaves empty. One call's failure does not stop the rest.
     /// Then deletes RTC rooms that stale tokens recreated for archived calls.
     fn reconcile_stale_calls(&self) -> impl Future<Output = Result<(), CallError>> + Send;
+
+    /// Delete, a batch at a time, the stored files of discarded recordings
+    /// whose delete has not succeeded yet, so none outlives a failed delete.
+    fn sweep_discarded_recording_files(&self)
+    -> impl Future<Output = Result<(), CallError>> + Send;
 
     /// List all active calls in channels the user is an active member of,
     /// newest first. Calls with no active participants are excluded.

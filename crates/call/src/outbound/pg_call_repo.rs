@@ -38,9 +38,10 @@ use crate::domain::models::{
     CallPeople, CallRecord, CallRecordGuest, CallRecordPage, CallRecordParticipant,
     CallRecordPreview, CallRecordPreviewData, CallRecordTranscriptSegment, CallRecordingPart,
     CallRecordingSettings, CallRecordingState, CustomSpeakerAssignment,
-    DeletedCallRecordStorageKeys, DiscardedCallRecording, EditCallRecordRepoArgs,
-    EnrichedCallTranscript, RecordingPartFile, RecordingPartStarted, RecordingPeriod,
-    ResumedCallRecording, StoppedCallRecording, TranscriptSegmentRequest, WithCallId,
+    DeletedCallRecordStorageKeys, DiscardedCallRecording, DiscardedPartFiles,
+    EditCallRecordRepoArgs, EnrichedCallTranscript, RecordingPartFile, RecordingPartStarted,
+    RecordingPeriod, ResumedCallRecording, StoppedCallRecording, TranscriptSegmentRequest,
+    WithCallId,
 };
 use crate::domain::ports::CallRepository;
 
@@ -453,6 +454,15 @@ impl CallRepository for PgCallRepo {
         call_id: &Uuid,
     ) -> Result<Option<DiscardedCallRecording>, Self::Err> {
         self.write_recording_discarded(call_id).await
+    }
+    async fn list_discarded_files(&self, limit: i64) -> Result<Vec<DiscardedPartFiles>, Self::Err> {
+        self.read_discarded_files(limit).await
+    }
+    async fn mark_discarded_files_deleted(
+        &self,
+        files: &DiscardedPartFiles,
+    ) -> Result<bool, Self::Err> {
+        self.write_discarded_files_deleted(files).await
     }
     async fn resume_recording(
         &self,

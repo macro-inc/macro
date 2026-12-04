@@ -10,8 +10,8 @@ use crate::domain::meetings::{Meeting, MeetingToken};
 use chrono::SubsecRound;
 
 use crate::domain::models::{
-    CallRecordingPart, CallRecordingSettings, RecordingPartFile, RecordingPartStarted,
-    RecordingPeriod, ResumedCallRecording, TranscriptSegmentRequest,
+    CallRecordingPart, CallRecordingSettings, DiscardedPartFiles, RecordingPartFile,
+    RecordingPartStarted, RecordingPeriod, ResumedCallRecording, TranscriptSegmentRequest,
 };
 use crate::domain::ports::CallRepository;
 use crate::outbound::pg_call_repo::PgCallRepo;
@@ -451,7 +451,7 @@ async fn the_parts_reach_the_archived_record_with_files_that_finish_late(
         file,
         RecordingPartFile {
             call_id: id,
-            discarded: false,
+            discarded: None,
             archived: true,
             channel_id: Some(CH2),
         }
@@ -702,9 +702,23 @@ async fn a_discard_keeps_nothing_recorded_before_it_and_a_resume_records_afresh(
     assert!(discarded.newly_discarded);
     assert_eq!(discarded.parts, 2);
     assert_eq!(discarded.transcript_segments, 2);
+    let part_0 = DiscardedPartFiles {
+        call_id: id,
+        part_index: 0,
+        recording_key: Some("room/part-0.mp4".to_string()),
+        preview_key: None,
+    };
+    let part_1 = DiscardedPartFiles {
+        call_id: id,
+        part_index: 1,
+        recording_key: None,
+        preview_key: None,
+    };
+    assert_eq!(discarded.files, vec![part_0.clone(), part_1.clone()]);
     assert_eq!(
-        discarded.recording_keys,
-        vec!["room/part-0.mp4".to_string()]
+        repo.list_discarded_files(10).await?,
+        vec![part_0.clone(), part_1.clone()],
+        "pending deletion until it is recorded"
     );
 
     let recording = repo.get_call_recording(&id).await?.expect("live call");
@@ -725,12 +739,16 @@ async fn a_discard_keeps_nothing_recorded_before_it_and_a_resume_records_afresh(
     assert!(record.recording_parts.is_empty());
     assert!(record.transcript.is_empty());
 
-    // Asking again answers with the first discard, and the files again.
+    // Asking again answers with the first discard, and the files still
+    // pending: only part 0's delete was recorded.
+    assert!(repo.mark_discarded_files_deleted(&part_0).await?);
     let again = repo.discard_recording(&id).await?.expect("live call");
     assert!(!again.newly_discarded);
     assert_eq!(again.discarded_at, discarded.discarded_at);
     assert_eq!(again.transcript_segments, 0);
-    assert_eq!(again.recording_keys, discarded.recording_keys);
+    assert_eq!(again.files, vec![part_1.clone()]);
+    assert!(repo.mark_discarded_files_deleted(&part_1).await?);
+    assert!(repo.list_discarded_files(10).await?.is_empty());
 
     // A resume records from then on, in a part after the discarded ones.
     let part_2 = started(repo.resume_recording(&id).await?);
@@ -782,16 +800,34 @@ async fn a_recorder_that_finishes_after_the_discard_finds_its_part_discarded(
     let id = recorded_call(&repo).await?;
     assert!(repo.attach_meeting_recording(&id, "egress-0").await?);
     let discarded = repo.discard_recording(&id).await?.expect("live call");
-    assert!(discarded.recording_keys.is_empty());
+    let [nothing_yet] = discarded.files.as_slice() else {
+        panic!("expected part 0, got {:?}", discarded.files)
+    };
+    assert_eq!(nothing_yet.recording_key, None);
+    assert!(repo.mark_discarded_files_deleted(nothing_yet).await?);
 
-    // Its file lands after the discard, once the call is archived too.
+    // Its file lands after the discard, once the call is archived too, and
+    // is pending deletion again.
     repo.archive_call(&id).await?;
+    let late = DiscardedPartFiles {
+        call_id: id,
+        part_index: 0,
+        recording_key: Some("room/part-0.mp4".to_string()),
+        preview_key: None,
+    };
     assert_eq!(
         repo.set_recording_part_key("egress-0", "room/part-0.mp4")
             .await?
-            .map(|file| file.discarded),
-        Some(true)
+            .and_then(|file| file.discarded),
+        Some(late.clone())
     );
+    assert_eq!(repo.list_discarded_files(10).await?, vec![late.clone()]);
+    assert!(
+        !repo.mark_discarded_files_deleted(nothing_yet).await?,
+        "a delete of what the part named before keeps the late file pending"
+    );
+    assert!(repo.mark_discarded_files_deleted(&late).await?);
+    assert!(repo.list_discarded_files(10).await?.is_empty());
     assert!(
         !repo
             .set_active_call_recording_key("egress-0", "room/part-0.mp4")

@@ -1020,6 +1020,10 @@ impl<
         Ok(())
     }
 
+    async fn sweep_discarded_recording_files(&self) -> Result<(), CallError> {
+        self.sweep_discarded_files().await
+    }
+
     #[tracing::instrument(err, skip(self))]
     async fn get_active_calls(
         &self,
@@ -2031,23 +2035,21 @@ impl<
                     .map_err(|e| CallError::Internal(e.into()))?;
 
                 // A recorder of a stretch its owner discarded: its file is
-                // deleted, never attached or announced. A failed delete fails
-                // the webhook, and its part keeps the key for a retry.
-                if part.is_some_and(|part| part.discarded) {
-                    let files = self
-                        .delete_recording_files(&[recording_key.to_string()], &[])
-                        .await;
+                // deleted, never attached or announced. One that fails stays
+                // pending on its part, and the call sweeper deletes it.
+                if let Some(discarded) = part.as_ref().and_then(|part| part.discarded.as_ref()) {
+                    let files = recording::delete_discarded_files(
+                        &self.repo,
+                        &self.recording_storage,
+                        std::slice::from_ref(discarded),
+                    )
+                    .await;
                     tracing::info!(
                         egress_id,
                         files_deleted = files.deleted,
                         files_failed = files.failed,
                         "deleted the file of a discarded recording"
                     );
-                    if files.failed > 0 {
-                        return Err(CallError::Internal(anyhow::anyhow!(
-                            "failed to delete the file of a discarded recording"
-                        )));
-                    }
                     return Ok(());
                 }
 
