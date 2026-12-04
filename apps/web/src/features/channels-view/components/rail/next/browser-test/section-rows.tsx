@@ -13,12 +13,14 @@ declare global {
     /** Every row the sidebar has created since it opened, and those mounted now. */
     readSectionRows: () => { created: string[]; mounted: string[] };
     /**
-     * The rows of a section in the sidebar's view, from where they sit, and
-     * the rows it has mounted: those in view and an overscan either side.
+     * The rows of a section in the sidebar's view, from where they sit, the
+     * rows it has mounted (those in view and an overscan either side), and
+     * any mounted row drawn somewhere other than its own slot.
      */
     readSectionRange: (name: string) => {
       inView: number[];
       mounted: number[];
+      misplaced: number[];
       overscan: number;
     };
   }
@@ -50,20 +52,26 @@ window.readSectionRange = (name) => {
   const sidebar = document.querySelector('[data-testid="sidebar"]');
   const viewport = document.querySelector(`[data-section-rows="${name}"]`);
   const rows = SECTIONS.find((section) => section.key === name)?.rows ?? 0;
-  if (!sidebar || !viewport) return { inView: [], mounted: [], overscan: 0 };
+  if (!sidebar || !viewport)
+    return { inView: [], mounted: [], misplaced: [], overscan: 0 };
   const view = sidebar.getBoundingClientRect();
   const top = viewport.getBoundingClientRect().top;
+  const rowElements = [
+    ...viewport.querySelectorAll<HTMLElement>(`[data-row^="${name}-"]`),
+  ].map((row) => ({
+    index: Number(row.dataset.row?.slice(name.length + 1)),
+    top: row.getBoundingClientRect().top,
+  }));
   return {
     inView: Array.from({ length: rows }, (_, index) => index).filter(
       (index) =>
         top + (index + 1) * ROW_HEIGHT > view.top &&
         top + index * ROW_HEIGHT < view.bottom
     ),
-    mounted: [
-      ...viewport.querySelectorAll<HTMLElement>(`[data-row^="${name}-"]`),
-    ]
-      .map((row) => Number(row.dataset.row?.slice(name.length + 1)))
-      .sort((a, b) => a - b),
+    mounted: rowElements.map((row) => row.index).sort((a, b) => a - b),
+    misplaced: rowElements
+      .filter((row) => Math.abs(row.top - (top + row.index * ROW_HEIGHT)) > 1)
+      .map((row) => row.index),
     overscan: CHANNEL_RAIL_OVERSCAN,
   };
 };

@@ -76,9 +76,11 @@ test('a section scrolled into view lists the rows in view and its overscan', asy
 
   // The rows mounted follow from where the section starts in the sidebar's
   // scroll content: a start read from anywhere else moves them off the view.
-  const { inView, mounted, overscan } = await page.evaluate(() =>
+  // Each is drawn in its own slot under the section's heading.
+  const { inView, mounted, misplaced, overscan } = await page.evaluate(() =>
     window.readSectionRange('channels')
   );
+  expect(misplaced).toEqual([]);
   expect(inView[0]).toBe(15);
   const first = Math.max(0, inView[0] - overscan);
   const last = Math.min(39, inView[inView.length - 1] + overscan);
