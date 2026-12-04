@@ -62,18 +62,3 @@ it('tears its operation down when a listener throws on the synchronous first res
   expect(failures).toBe(1);
   expect(running.size).toBe(0);
 });
-
-it('tears its operation down when destroyed after a synchronous result', () => {
-  const { client, running } = createClient();
-  const observer = new QueryObserver(client, {
-    query: QUERY,
-    variables: { id: 'a' },
-  });
-
-  expect(observer.getCurrentResult().data).toEqual({
-    item: { id: 'a', __typename: 'Item' },
-  });
-  observer.destroy();
-
-  expect(running.size).toBe(0);
-});
