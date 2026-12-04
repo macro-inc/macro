@@ -284,9 +284,12 @@ describe('searchOperatorsApart', () => {
       'type:task OR type:call from:me author:me',
       ['type:task OR type:call from:me', 'author:me'],
     ],
-  ])('names the operator of %s that leaves the others no kind', (query, apart) => {
-    expect(searchOperatorsApart(read(query))).toEqual(apart);
-  });
+  ])(
+    'names the operator of %s that leaves the others no kind',
+    (query, apart) => {
+      expect(searchOperatorsApart(read(query))).toEqual(apart);
+    }
+  );
 
   it.each([
     'from:me author:me',
