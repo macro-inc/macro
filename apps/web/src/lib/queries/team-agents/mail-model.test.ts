@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { mailboxSetupPollMs, teamAgentMailbox } from './mail-model';
+import {
+  hasUnlistedMessage,
+  mailboxSetupPollMs,
+  mailUpdatesEndedForGood,
+  type TeamAgentMailUpdate,
+  teamAgentMailbox,
+} from './mail-model';
 
 it('shows a row once when mail arriving between page reads pushes it onto the next page', () => {
   const mailbox = teamAgentMailbox([
@@ -133,4 +139,46 @@ it('reads a mailbox again only until it has an address, less often after a faile
     })
   ).toBeUndefined();
   expect(mailboxSetupPollMs(null)).toBeUndefined();
+});
+
+it('reads the first page again only for a pushed message the list does not show', () => {
+  const listed = new Set(['agent:shown']);
+  const shown: TeamAgentMailUpdate = {
+    __typename: 'TeamAgentMailMessage',
+    id: 'agent:shown',
+    direction: 'OUTBOUND',
+    from: 'atlas@agents.test',
+    to: ['b@example.test'],
+    subject: 'Queued',
+    preview: 'queued',
+    at: '2026-12-02T09:00:00Z',
+    injectionRisk: 'NONE',
+    sendState: 'SENT',
+    sendAt: null,
+    textBody: 'queued',
+  };
+  const deletion: TeamAgentMailUpdate = {
+    __typename: 'GraphqlCacheDeletion',
+    graphqlTypeName: 'TeamAgentMailMessage',
+    entityId: 'agent:queued-1',
+  };
+
+  expect(hasUnlistedMessage([shown, deletion], listed)).toBe(false);
+  expect(
+    hasUnlistedMessage([deletion, { ...shown, id: 'agent:new' }], listed)
+  ).toBe(true);
+});
+
+it('stops following mail only when the viewer lost access', () => {
+  expect(
+    mailUpdatesEndedForGood({
+      graphQLErrors: [{ extensions: { code: 'NOT_FOUND' } }],
+    })
+  ).toBe(true);
+  expect(
+    mailUpdatesEndedForGood({
+      graphQLErrors: [{ extensions: { code: 'UNAVAILABLE' } }],
+    })
+  ).toBe(false);
+  expect(mailUpdatesEndedForGood({ graphQLErrors: [] })).toBe(false);
 });

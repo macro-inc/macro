@@ -4,6 +4,7 @@ import type {
   TeamAgentMailboxSetupState,
   TeamAgentMailMessageQuery,
   TeamAgentMailRowFieldsFragment,
+  TeamAgentMailUpdatesSubscription,
 } from '@service-storage/graphql/generated/graphql';
 
 /** A mailbox being set up (at Add) is read again this often until it has an address. */
@@ -107,4 +108,48 @@ export function teamAgentMail(
   >
 ): TeamAgentMail {
   return { ...message, ...mailRow(message) };
+}
+
+export type TeamAgentMailUpdate =
+  TeamAgentMailUpdatesSubscription['teamAgentMailUpdates'][number];
+
+/**
+ * Whether pushed updates hold a message the list does not show. A message
+ * it shows changes in place through the cache, and a deletion removes its
+ * record (the page that held it reads again); only a new message needs the
+ * first page read again, since the server decides where it goes.
+ */
+export function hasUnlistedMessage(
+  updates: readonly TeamAgentMailUpdate[],
+  listed: ReadonlySet<string>
+): boolean {
+  return updates.some(
+    (update) =>
+      update.__typename === 'TeamAgentMailMessage' && !listed.has(update.id)
+  );
+}
+
+/**
+ * Waits before reopening the mail updates by how many times in a row they
+ * ended: the first reopens at once (the server drops a subscriber that fell
+ * behind), the rest back off.
+ */
+const RESUBSCRIBE_DELAYS_MS = [0, 1_000, 3_000, 10_000, 30_000];
+
+export function resubscribeDelayMs(failures: number): number {
+  return RESUBSCRIBE_DELAYS_MS[
+    Math.min(failures, RESUBSCRIBE_DELAYS_MS.length - 1)
+  ];
+}
+
+/**
+ * The updates end for good with `NOT_FOUND`: the viewer lost access to the
+ * mailbox. Any other end (`UNAVAILABLE`, a dropped socket) is retried.
+ */
+export function mailUpdatesEndedForGood(error: {
+  graphQLErrors: readonly { extensions?: Record<string, unknown> }[];
+}): boolean {
+  return error.graphQLErrors.some(
+    (graphqlError) => graphqlError.extensions?.code === 'NOT_FOUND'
+  );
 }

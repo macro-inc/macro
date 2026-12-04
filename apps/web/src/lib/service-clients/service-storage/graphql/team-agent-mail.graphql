@@ -52,3 +52,21 @@ query TeamAgentMailMessage($id: ID!) {
     }
   }
 }
+
+# Changes to the mailbox while it is open. A message comes as its whole row
+# (with `textBody`) and is normalized over the cached one; a deletion removes
+# the cached record. Hints are not replayed: read the mailbox again after
+# every (re)subscribe.
+subscription TeamAgentMailUpdates($agentId: ID!) {
+  teamAgentMailUpdates(agentId: $agentId) {
+    __typename
+    ... on TeamAgentMailMessage {
+      ...TeamAgentMailRowFields
+      textBody
+    }
+    ... on GraphqlCacheDeletion {
+      graphqlTypeName
+      entityId
+    }
+  }
+}

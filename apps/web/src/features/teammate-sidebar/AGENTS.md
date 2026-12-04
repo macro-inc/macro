@@ -85,9 +85,13 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   team's owner and admins, which the pane shows as admins only. Agents still
   only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
 - Mail has no poll. Only a mailbox without an address is read again (every
-  5 s while it is being set up, 30 s after a failed attempt). New mail is to
-  arrive through the `teamAgentMailUpdates` subscription; until it does, the
-  list is as fresh as the pane's last open.
+  5 s while it is being set up, 30 s after a failed attempt). Changes arrive
+  through `teamAgentMailUpdates`, opened before the mailbox's first read: a
+  shown message updates in the cache, a deletion removes its record (the page
+  holding it reads again), and a message the list does not show reads the
+  first page again. The server replays nothing, so a reopened subscription
+  (backing off 0, 1, 3, 10, 30 s) reads every loaded page again; `NOT_FOUND`
+  (the viewer lost access) stops it.
 - An opened message's body is `components/mail-body.tsx` (`MailBody`), which
   takes a plain `MailBodyContent` (`html`, `replylessHtml`, `text`) and knows
   nothing of the read; `mail-pane.tsx`'s `mailBody` is the one place a

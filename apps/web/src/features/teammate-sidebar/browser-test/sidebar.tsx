@@ -400,6 +400,8 @@ answerGraphql(
     },
   })
 );
+// No changes while the fixture is open.
+answerGraphql('TeamAgentMailUpdates', () => ({ teamAgentMailUpdates: [] }));
 answerGraphql(
   'TeamAgentMailMessage',
   ({ id }): TeamAgentMailMessageQuery => ({
