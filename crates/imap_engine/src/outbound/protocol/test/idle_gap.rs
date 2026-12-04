@@ -436,6 +436,7 @@ async fn real_tls_mail_after_snapshot_commit_is_indexed_without_an_idle_timeout(
         renewal: Default::default(),
         releases: AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         state: Default::default(),

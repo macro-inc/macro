@@ -34,6 +34,7 @@ fn read_fixture(
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let (started, observed) = tokio::sync::mpsc::unbounded_channel();
     let control = Arc::new(ProviderWorkControl {

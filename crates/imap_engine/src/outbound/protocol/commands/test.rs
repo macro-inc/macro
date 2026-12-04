@@ -327,6 +327,7 @@ fn indexed_engine(transport: Arc<ProtocolTransport>) -> Arc<crate::domain::servi
         releases: AtomicU32::new(0),
         owner_gate: std::sync::Mutex::new(None),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     Arc::new(crate::domain::service::Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),

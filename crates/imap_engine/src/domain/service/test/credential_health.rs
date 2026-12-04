@@ -58,6 +58,7 @@ fn fixture(failure: Error) -> Fixture {
         renewal: Default::default(),
         releases: AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let cipher = Arc::new(FailingCipher {
         failure,

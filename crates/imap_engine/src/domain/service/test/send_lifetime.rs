@@ -31,6 +31,7 @@ impl PendingSubmission {
             renewal: Default::default(),
             releases: AtomicU32::new(0),
             acquire_gate: None,
+            fail_projected_saves: Default::default(),
         });
         let (sender, started) = tokio::sync::mpsc::unbounded_channel();
         let control = Arc::new(ProviderWorkControl {

@@ -171,6 +171,7 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
         releases: AtomicU32::new(0),
         owner_gate: std::sync::Mutex::new(None),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let (started, mut observed) = tokio::sync::mpsc::unbounded_channel();
     let control = Arc::new(ProviderWorkControl {

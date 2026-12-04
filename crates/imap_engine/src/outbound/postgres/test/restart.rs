@@ -59,6 +59,7 @@ async fn graceful_restart_releases_both_leases_before_their_expiry(pool: PgPool)
         releases: AtomicU32::new(0),
         owner_gate: std::sync::Mutex::new(None),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let (started, mut observed) = tokio::sync::mpsc::unbounded_channel();
     let transport = Arc::new(UncertainTransport {

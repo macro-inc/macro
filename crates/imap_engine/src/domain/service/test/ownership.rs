@@ -21,6 +21,7 @@ async fn an_owner_lost_during_sync_queue_never_starts_provider_work() {
             renewal: Default::default(),
             releases: std::sync::atomic::AtomicU32::new(0),
             acquire_gate: None,
+            fail_projected_saves: Default::default(),
         });
         let (started, mut observed) = tokio::sync::mpsc::unbounded_channel();
         let transport = Arc::new(UncertainTransport {
@@ -99,6 +100,7 @@ async fn queued_actor_renews_ownership_before_the_lease_can_expire() {
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let transport = Arc::new(UncertainTransport {
         repository: repository.clone(),
@@ -169,6 +171,7 @@ async fn failed_heartbeat_keeps_inflight_work_alive_until_its_lease_is_released(
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let (started, mut observed) = tokio::sync::mpsc::unbounded_channel();
     let control = Arc::new(ProviderWorkControl {
@@ -245,6 +248,7 @@ async fn real_owner_loss_aborts_provider_work_and_releases_the_command_lease() {
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let (started, mut observed) = tokio::sync::mpsc::unbounded_channel();
     let transport = Arc::new(UncertainTransport {
@@ -313,6 +317,7 @@ async fn ownership_loss_drains_acquisition_before_releasing_without_provider_wor
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: Some(gate.clone()),
+        fail_projected_saves: Default::default(),
     });
     let (started, mut observed) = tokio::sync::mpsc::unbounded_channel();
     let transport = Arc::new(UncertainTransport {
@@ -381,6 +386,7 @@ async fn a_stalled_heartbeat_does_not_suspend_the_round_or_its_cleanup() {
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let (started, mut observed) = tokio::sync::mpsc::unbounded_channel();
     let control = Arc::new(ProviderWorkControl {

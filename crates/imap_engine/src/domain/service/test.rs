@@ -124,6 +124,7 @@ async fn uncertain_send_is_persisted_before_io_and_is_not_sent_again_after_resta
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let transport = Arc::new(UncertainTransport {
         repository: repository.clone(),
@@ -287,6 +288,7 @@ async fn a_send_deadline_pauses_other_attempts_but_never_replays_the_unknown_one
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let transport = Arc::new(UncertainTransport {
         repository: repository.clone(),
@@ -412,6 +414,7 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let transport = Arc::new(UncertainTransport {
         repository: repository.clone(),
@@ -563,6 +566,7 @@ async fn an_actor_that_loses_its_first_owner_claim_exits_instead_of_holding_capa
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let transport = Arc::new(UncertainTransport {
         repository: repository.clone(),
@@ -621,6 +625,7 @@ async fn a_definite_refusal_clears_the_unknown_fence_without_persisting_new_outc
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let transport = Arc::new(UncertainTransport {
         repository: repository.clone(),

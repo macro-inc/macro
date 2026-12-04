@@ -29,6 +29,7 @@ async fn actual_router_rejects_missing_wrong_and_empty_keys() {
             renewal: Default::default(),
             releases: std::sync::atomic::AtomicU32::new(0),
             acquire_gate: None,
+            fail_projected_saves: Default::default(),
         });
         let transport = Arc::new(UncertainTransport {
             repository: repository.clone(),

@@ -36,6 +36,7 @@ impl Fixture {
             renewal: Default::default(),
             releases: AtomicU32::new(0),
             acquire_gate: None,
+            fail_projected_saves: Default::default(),
         });
         let (sender, started) = tokio::sync::mpsc::unbounded_channel();
         let body = Arc::new(ProviderWorkControl {
@@ -246,6 +247,46 @@ async fn a_send_killed_after_250_keeps_its_acceptance_and_replays_the_projection
     assert_eq!(draft.submission, Some(SubmissionOutcome::Accepted));
     assert!(!draft.sent_projection_pending);
     assert!(!draft.sent_copy_pending);
+    assert_eq!(fixture.transport.terminators.load(Ordering::Acquire), 1);
+}
+
+#[tokio::test]
+async fn a_final_save_failing_after_250_keeps_the_acceptance_and_its_sent_copy_owed() {
+    let fixture = Fixture::new().await;
+    let engine = Fixture::engine(
+        &fixture.repository,
+        &fixture.transport,
+        CancellationToken::new(),
+    );
+    fixture
+        .repository
+        .fail_projected_saves
+        .store(true, Ordering::Release);
+    fixture.body.released.add_permits(1);
+    let outcome: SubmissionOutcome =
+        serde_json::from_value(fixture.submit(&engine).await.unwrap().unwrap()).unwrap();
+    assert_eq!(outcome, SubmissionOutcome::Accepted);
+    let draft = fixture.stored_draft();
+    assert_eq!(draft.submission, Some(SubmissionOutcome::Accepted));
+    assert!(
+        draft.sent_copy_pending,
+        "a server that keeps no Sent copy still gets one"
+    );
+    assert!(draft.sent_projection_pending);
+
+    // The next post-send round projects the message and APPENDs its copy.
+    fixture
+        .repository
+        .fail_projected_saves
+        .store(false, Ordering::Release);
+    *fixture.transport.append.lock().unwrap() = AppendScript::Stored;
+    let mut account = fixture.account().await;
+    engine.reconcile_sent(&mut account).await.unwrap();
+    let state = fixture.repository.state.lock().unwrap();
+    assert!(state.messages[&fixture.draft.id].is_sent);
+    let draft = &state.drafts[&fixture.draft.id];
+    assert!(!draft.sent_copy_pending);
+    assert!(!draft.sent_projection_pending);
     assert_eq!(fixture.transport.terminators.load(Ordering::Acquire), 1);
 }
 

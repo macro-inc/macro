@@ -589,6 +589,7 @@ async fn lost_real_smtp_final_reply_is_unknown_and_a_restarted_engine_never_retr
         renewal: Default::default(),
         releases: std::sync::atomic::AtomicU32::new(0),
         acquire_gate: None,
+        fail_projected_saves: Default::default(),
     });
     let binding = Binding {
         link_id: uuid::Uuid::now_v7(),

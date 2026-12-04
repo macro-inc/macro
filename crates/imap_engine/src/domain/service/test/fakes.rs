@@ -19,6 +19,8 @@ pub(crate) struct MemoryRepository {
     pub(crate) owner_errors: std::sync::atomic::AtomicU32,
     pub(crate) releases: std::sync::atomic::AtomicU32,
     pub(crate) acquire_gate: Option<Arc<tokio::sync::Semaphore>>,
+    /// Saves that carry an accepted submission's Sent projection fail.
+    pub(crate) fail_projected_saves: std::sync::atomic::AtomicBool,
     pub(crate) command_leases: Option<std::sync::Mutex<std::collections::HashSet<Uuid>>>,
     pub(crate) owner_available: std::sync::atomic::AtomicBool,
     pub(crate) state: std::sync::Mutex<AccountState>,
@@ -43,6 +45,7 @@ impl Default for MemoryRepository {
             owner_errors: Default::default(),
             releases: Default::default(),
             acquire_gate: None,
+            fail_projected_saves: Default::default(),
             command_leases: None,
             owner_available: AtomicBool::new(true),
             state: Default::default(),
@@ -217,6 +220,13 @@ impl Repository for MemoryRepository {
 
     async fn save(&self, account: &mut Account) -> Result<(), Error> {
         account.lease_id.ok_or(Error::Conflict)?;
+        if self.fail_projected_saves.load(Ordering::Acquire)
+            && account.state.drafts.values().any(|d| {
+                d.submission == Some(SubmissionOutcome::Accepted) && !d.sent_projection_pending
+            })
+        {
+            return Err(Error::ConnectionUnavailable);
+        }
         if account
             .state
             .drafts
