@@ -37,6 +37,7 @@ delivery adapters. Most modules are feature-gated (`ai_tools`, `annotations`,
   call chat's first message tombstones only that message.
 - `src/outbound/record_merge.rs` moves a merged CRM record's messages and
   threads in one statement: the root key isn't deferrable.
-- Message writes take the process-wide parent admission (four per `(entity type, id)`; a two-second wait is retryable `MessageError::Contended`) before a connection, and hold it through commit; caller-owned transactions admit first.
-- Channel writes append to the change log (SQL in `crates/channel_change_db_utils`) as the last statement before commit, under a five-second lock timeout; other parents run no extra statements.
-- Change pages hold 200 rows, with tombstones and changed reply roots; a pruned position, a reset or a lag over 1,000 needs a fresh snapshot. Log and counters are read in one snapshot. Retention (30 days, in the calendar outbox worker, one pruner by advisory lock, never `SKIP LOCKED`) keeps counters so sequences never repeat.
+- Message writes take the parent admission (four per `(entity type, id)`; a two-second wait is retryable `MessageError::Contended`) before a connection, through commit.
+- Channel writes append to the change log (`crates/channel_change_db_utils`) last before commit, under a five-second lock timeout.
+- Change pages hold 200 rows, with tombstones and changed reply roots; a pruned position, a reset or a lag over 1,000 needs a fresh snapshot. Retention (30 days, one advisory-locked pruner, never `SKIP LOCKED`) keeps counters so sequences never repeat.
+- `thread_page` pages replies by `(import_order NULLS LAST, created_at, id)` on the thread-order index; `get_thread` keeps the full REST read. With stale statistics after a very large import, a page can also scan the imported prefix.
