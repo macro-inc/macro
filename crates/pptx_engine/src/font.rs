@@ -92,6 +92,9 @@ pub struct FontDb {
     faces: Vec<FaceData>,
     outlines: Mutex<OutlineCache>,
     kerning: Mutex<HashMap<(u32, u16, u16), f32>>,
+    /// Advances of variable-font instances (em units), which are costly to
+    /// compute one glyph at a time.
+    varied_advances: Mutex<HashMap<(u32, u16), f32>>,
     missing: Mutex<Vec<String>>,
 }
 
@@ -490,6 +493,7 @@ impl Default for FontDb {
             faces: Vec::new(),
             outlines: Mutex::default(),
             kerning: Mutex::default(),
+            varied_advances: Mutex::default(),
             missing: Mutex::default(),
         }
     }
@@ -738,10 +742,13 @@ impl FontDb {
                 };
             }
         }
+        // As `select` does: the generic family, else the first face.
         let generic = generic_fallback(&lower);
         let family = self
             .best_in_family(&generic.to_lowercase(), false, false)
-            .map_or(generic, |c| self.family(c.face));
+            .map(|c| self.family(c.face))
+            .or_else(|| self.faces.first().map(|f| f.family.as_str()))
+            .unwrap_or(generic);
         Resolution::Fallback {
             drawn_with: family.to_owned(),
         }
@@ -788,12 +795,30 @@ impl FontDb {
 
     /// Advance of a glyph in em units.
     pub fn advance(&self, id: FaceId, glyph: u16) -> f32 {
-        self.with_face_at(id, |f, location| {
-            Advances::new(f, location)
-                .get(f, glyph)
-                .map_or(0.0, |a| a / units_per_em(f))
-        })
-        .unwrap_or(0.0)
+        let key = (id.0, glyph);
+        if let Some(v) = self
+            .varied_advances
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&key).copied())
+        {
+            return v;
+        }
+        let measured = self.with_face_at(id, |f, location| {
+            let advances = Advances::new(f, location);
+            let em = advances.get(f, glyph).map_or(0.0, |a| a / units_per_em(f));
+            (em, matches!(advances, Advances::Varied(_)))
+        });
+        let Some((em, varied)) = measured else {
+            return 0.0;
+        };
+        if varied && let Ok(mut m) = self.varied_advances.lock() {
+            if m.len() > 200_000 {
+                m.clear();
+            }
+            m.insert(key, em);
+        }
+        em
     }
 
     /// A face (other than `prefer`) that has a glyph for `ch`: for Arabic
@@ -895,8 +920,9 @@ const INSTANCE_WEIGHTS: [f32; 2] = [400.0, 700.0];
 const BOLD_WEIGHT: f32 = 600.0;
 
 /// The styles a face is entered as: itself for a static font; for a variable
-/// font, regular and bold where its `wght` axis reaches them (else its
-/// default), each upright and italic where an `ital` axis offers both.
+/// font, regular and bold clamped into its `wght` axis's range (one face
+/// when both clamp to the same weight), each upright and italic where an
+/// `ital` axis offers both.
 fn instances(face: &FontRef<'_>) -> Vec<Instance> {
     let axes = face.axes();
     let wght = axes.iter().find(|a| a.tag() == Tag::new(b"wght"));
@@ -910,16 +936,16 @@ fn instances(face: &FontRef<'_>) -> Vec<Instance> {
     }
     let weights: Vec<Option<f32>> = match &wght {
         Some(axis) => {
-            let reachable: Vec<Option<f32>> = INSTANCE_WEIGHTS
-                .iter()
-                .filter(|w| (axis.min_value()..=axis.max_value()).contains(*w))
-                .map(|w| Some(*w))
-                .collect();
-            if reachable.is_empty() {
-                vec![Some(axis.default_value())]
-            } else {
-                reachable
+            // Each wanted weight clamped into the axis's range: a 500-900
+            // font draws regular text at 500, not with its bold.
+            let mut clamped: Vec<Option<f32>> = Vec::new();
+            for w in INSTANCE_WEIGHTS {
+                let w = w.max(axis.min_value()).min(axis.max_value());
+                if !clamped.contains(&Some(w)) {
+                    clamped.push(Some(w));
+                }
             }
+            clamped
         }
         None => vec![None],
     };
