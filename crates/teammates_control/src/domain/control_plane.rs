@@ -5,7 +5,7 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::domain::areas::agents::{AgentsCommand, AgentsOutcome};
-use crate::domain::areas::computers::{ComputersCommand, ComputersOutcome};
+use crate::domain::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::domain::areas::hosts::{HostCommand, HostOutcome};
 use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::domain::areas::mail::{MailCommand, MailOutcome};
@@ -44,7 +44,7 @@ impl HostsArea for Unbuilt {
 }
 
 impl ComputersArea for Unbuilt {
-    async fn run(&self, _command: ComputersCommand) -> Result<ComputersOutcome, AdminError> {
+    async fn run(&self, _command: ComputerCommand) -> Result<ComputerOutcome, AdminError> {
         not_yet("computers")
     }
 }

@@ -398,17 +398,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` it lacks
   (`hosted_runtimes` `operator::goldens`), so creates rarely wait on one; a
   failed golden is logged, not rebuilt.
-- `src/computers/moves.rs`: `POST /internal/computers/{id}/move` `{"toHost"}`
-  and `GET /internal/computers/{id}/moves` (internal API key only): start and
-  watch moving a computer to another host; the operator's move pass (every
-  5 s) does the work.
-  `POST /internal/computers/{id}/retry` (same file, same key) retries a
-  computer that gave up as the operator (`Event::OperatorRetry`).
-- `src/computers/agent_redelivery.rs`: `POST /internal/computers/{id}/agent/redeliver`
-  and `POST /internal/agents/{user_id}/redeliver` (internal API key only,
-  `teammates_admin computers redeliver`): hand a running agent teammate its
-  environment again (`hosted_runtimes::domain::agent_redelivery`, run by
-  the operator). The operator takes a per-computer Redis lock
+- The control plane's `computers` area (`POST /internal/admin`,
+  `hosted_runtimes::domain::computer_admin` over the operator, composed in
+  `src/runtime_operations.rs`; `teammates_admin computers`): a computer's
+  moves, a move to another host (the operator's move pass, every 5 s, does
+  the work), an operator's retry (`Event::OperatorRetry`), a wake, and
+  handing a running agent teammate its environment again
+  (`hosted_runtimes::domain::agent_redelivery`, run by the operator). The operator takes a per-computer Redis lock
   (`agent-harness.agent-redelivery.lock.<computer>`, 180 s, so two
   redeliveries never land out of order), broadcasts a `RedeliverAgent` (its
   own bus event, which older replicas drop rather than run as a first-start
@@ -416,7 +412,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `/internal/team_agent_enrollment/{computer}/{generation}/redeliver`
   (the agent's current key stays until it reports online with the new one),
   replaces what `IssuedAgents` kept, sends it and answers on
-  `agent-harness.agent-redelivery.<id>`. 409 when the computer can't take
+  `agent-harness.agent-redelivery.<id>`. A conflict when the computer can't take
   it now (not running, macrod away, held, first start not over, another
   redelivery under way).
 - The operator's image upgrade pass (every 10 s, development only:
@@ -441,7 +437,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `TEAMMATES_OPERATOR_KEY` (required; Doppler dev and prd, the local Doppler
   config, an `xtask_local` placeholder) is accepted, never the internal key;
   each command is audited in `teammates_admin_audit` before it runs, and
-  `teammates_admin runtime` and `hosts`, and the Agent runtime rollout workflow call it.
+  `teammates_admin runtime`, `hosts` and `computers`, and the Agent runtime rollout workflow call it.
   Beside it, the routes it replaces, internal key only
   (`hosted_runtimes::inbound::operator_router`):
   `/internal/release-channels*` (list, create, settings, candidate,

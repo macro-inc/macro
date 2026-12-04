@@ -22,8 +22,8 @@ and one computer's update. Add provisioning and removal operations under `agents
 - `src/control_plane.rs`: `ControlPlane`, the teammates control plane's one
   endpoint (`POST /internal/admin`) with `TEAMMATES_OPERATOR_KEY` and, in a
   GitHub Actions run, `GITHUB_RUN_ID` as the audited actor. Areas move onto
-  it one by one (`runtime` and `hosts`
-  so far), each clap command mapping straight onto
+  it one by one (`runtime`, `hosts` and
+  `computers` so far), each clap command mapping straight onto
   its area's command.
 - `src/environment.rs`: the environment a command acts on (`ENVIRONMENT`).
 - Feature `mail` (default) holds the `mail` area, whose direct provider and
@@ -105,10 +105,8 @@ and one computer's update. Add provisioning and removal operations under `agents
   `drain` assigns free proxies to waiting computers that are still asking.
   Output contains counts and invalid line numbers only.
 
-- `computers` calls agent_harness_service's internal routes the same way
-  as `proxies`. `computers redeliver <agent>` hands a running agent teammate
-  its environment again (after a change to what enrollment writes); the
-  agent is its computer's id or its user id (`macro|<agent email>`):
+- `computers` sends the control plane's `computers` commands the same way
+  as `runtime`:
 
   ```bash
   doppler run --project agent-harness-service --config dev -- \
@@ -116,9 +114,15 @@ and one computer's update. Add provisioning and removal operations under `agents
     computers redeliver <computer id>
   ```
 
-  It asks for the typed id unless `--yes`, prints the computer, generation
-  and whether the environment was handed over, and fails when it was not.
-  See [Re-hand a teammate its environment](../../docs/runbooks/firecracker-computers.md#re-hand-a-teammate-its-environment).
+  `moves <computer>` lists its moves; `move <computer> --to-host <host id>`
+  starts one; `retry <computer>` retries one that gave up, as the operator;
+  `redeliver <agent>` hands a running agent teammate its environment again
+  (after a change to what enrollment writes), the agent being its
+  computer's id or its user id (`macro|<agent email>`); `wake <user id>`
+  wakes an agent teammate's computer. Writes ask for the typed id unless
+  `--yes`; `redeliver` prints the computer, generation and whether the
+  environment was handed over, and fails when it was not. See
+  [Re-hand a teammate its environment](../../docs/runbooks/firecracker-computers.md#re-hand-a-teammate-its-environment).
 
 - `channels` calls agent_harness_service's internal
   `/internal/release-channels*` routes

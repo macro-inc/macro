@@ -173,6 +173,13 @@ read it before changing behaviour.
   conditional `UPDATE` only while every setting is still the `expected` one,
   its `confirm` the typed host name.
 
+- `src/domain/computer_admin.rs` (`ComputerAdmin`, `ComputerCommand`), port
+  `ComputerOperations` (on `ComputerOperator`,
+  `operator/computer_admin.rs`): the control plane's `computers` area.
+  `Moves`, `Move`, `Retry`, `Redeliver` (by computer or agent) and `Wake`;
+  writes carry the typed id (`confirm`), and a command naming an agent (an
+  email) has no span target. Without a fleet every command is `NoFleet`.
+
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
   `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
   `services/agent_harness_service/src/computers.rs`): the release rollout.

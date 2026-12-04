@@ -41,7 +41,7 @@ enum Command {
     Hosts(hosts::HostCommandLine),
     /// Agent teammates' Firecracker computers.
     #[command(subcommand)]
-    Computers(computers::ComputerCommand),
+    Computers(computers::ComputerCommandLine),
     /// Teammate runtime release channels.
     #[command(subcommand)]
     Channels(channels::ChannelCommand),
