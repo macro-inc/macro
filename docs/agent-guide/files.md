@@ -594,5 +594,7 @@ existing workspace intact when the flag is off.
 
 Verification: run the backend-free Playwright regression suite with
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
-from `apps/web`, and verify live persistence on a seeded local stack with
+from `apps/web` (its `phone-webkit` project, which scrolls every touch view at
+390x844 in WebKit, needs `bunx playwright install webkit`; `--project chromium`
+skips it), and verify live persistence on a seeded local stack with
 `enable-drive-redesign` on and off.

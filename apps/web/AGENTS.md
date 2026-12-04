@@ -299,6 +299,8 @@ folder, search results and the sidebar sheet) scrolls to its last item at
 drag a finger in, by the wheel after a synthetic touch drag shows nothing
 cancels it. The backend-free regression is
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts drive-mobile-scroll.browser.e2e.ts`.
+The Drive suite's `phone-webkit` project needs `bunx playwright install webkit`;
+`--project chromium` runs the suite without it.
 
 The keyboard around a tutorial entry (the real row, sidebar items and video
 dialog, with the support link stubbed out) has a backend-free regression:
