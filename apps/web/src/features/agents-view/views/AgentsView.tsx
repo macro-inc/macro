@@ -339,7 +339,9 @@ function AgentsWorkspace(props: AgentsViewProps) {
           // this entry, which is when entry state is otherwise captured.
           panel.handle.captureEntryState();
         }
-        if (mobileLayout() && content.id === 'agents') {
+        // The request's own entry already shows the composer's location; a
+        // navigation from here would push a second entry for it.
+        if (content.id === 'agents') {
           setSelected(undefined);
           setPage('new');
           setMobileList(false);
