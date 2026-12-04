@@ -96,6 +96,9 @@ pub struct ComputerOperator<Repo, Machines, Registry, Time, SetupNotifier> {
     /// Images new computers are created from, whose goldens the goldens
     /// pass keeps ready on every admitting Firecracker host.
     golden_images: Vec<crate::domain::image::GuestImage>,
+    /// Goldens the goldens pass last found failed, so it logs a failure
+    /// when it starts and when it clears, not on every pass.
+    failed_goldens: std::sync::Mutex<std::collections::HashSet<goldens::GoldenKey>>,
 }
 
 #[derive(Default)]
@@ -140,6 +143,7 @@ where
             staging_requested: std::sync::Mutex::default(),
             goldens_requested: std::sync::Mutex::default(),
             golden_images: Vec::new(),
+            failed_goldens: std::sync::Mutex::default(),
         };
         // Fleet connectivity is independent of the harness's other routes.
         // Keep the operator so its periodic passes can recover registration.
