@@ -172,8 +172,9 @@ for (const { locale, messages } of LANGUAGES) {
       ).toBeVisible();
     });
 
-    // Settings isn't translated yet, so its turn-off confirmation stays English.
-    test('turning a calendar off from Settings asks and fails in English', async ({
+    // Settings → Email isn't translated yet, so its turn-off confirmation
+    // stays English.
+    test('turning a calendar off from Settings → Email asks and fails in English', async ({
       page,
     }) => {
       await page.route(
