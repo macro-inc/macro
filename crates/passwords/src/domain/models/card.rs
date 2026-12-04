@@ -7,7 +7,7 @@ use nom::sequence::delimited;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
-use super::{Error, SecretValues};
+use super::{Error, SecretString, SecretValues};
 
 // Deliberately not `Debug`: it is stored with the card's other values in the provider.
 /// Card expiry: the last month the card can be used.
@@ -141,6 +141,94 @@ impl From<ExpiryYear> for u16 {
     fn from(value: ExpiryYear) -> Self {
         value.0
     }
+}
+
+/// A payment card's network, derived from its number when the number is
+/// written or revealed. Not secret: at most the number's first digit or two.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::EnumString,
+    strum::IntoStaticStr,
+    utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[schema(as = PasswordCardBrand)]
+pub enum CardBrand {
+    /// Visa, Visa Electron included.
+    Visa,
+    /// Mastercard.
+    Mastercard,
+    /// American Express.
+    AmericanExpress,
+    /// Discover.
+    Discover,
+    /// Diners Club.
+    DinersClub,
+    /// JCB.
+    Jcb,
+    /// UnionPay.
+    UnionPay,
+    /// Maestro.
+    Maestro,
+    /// Mir.
+    Mir,
+    /// A network recognized by the number but without a mark of its own here.
+    Other,
+}
+
+impl CardBrand {
+    /// The network a card number belongs to, by its leading digits. `None` when
+    /// the number has anything but digits, spaces and dashes, or no known
+    /// network starts that way.
+    pub fn detect(number: &SecretString) -> Option<Self> {
+        let number = number.0.as_str();
+        if !number
+            .chars()
+            .all(|character| character.is_ascii_digit() || character == ' ' || character == '-')
+        {
+            return None;
+        }
+
+        // Sized up front so the copy never reallocates and leaves an
+        // unzeroed buffer behind.
+        let mut digits = String::with_capacity(number.len());
+        digits.extend(number.chars().filter(char::is_ascii_digit));
+        let card_type = card_validate::Validate::evaluate_type(&digits);
+        digits.zeroize();
+
+        Some(match card_type.ok()? {
+            card_validate::Type::Visa | card_validate::Type::VisaElectron => Self::Visa,
+            card_validate::Type::MasterCard => Self::Mastercard,
+            card_validate::Type::Amex => Self::AmericanExpress,
+            card_validate::Type::Discover => Self::Discover,
+            card_validate::Type::DinersClub => Self::DinersClub,
+            card_validate::Type::JCB => Self::Jcb,
+            card_validate::Type::UnionPay => Self::UnionPay,
+            card_validate::Type::Maestro => Self::Maestro,
+            card_validate::Type::MIR => Self::Mir,
+            // Networks without a mark here, and any the library adds later
+            // (its `Type` is non-exhaustive).
+            _ => Self::Other,
+        })
+    }
+}
+
+/// A card's brand and the value version whose number it was read from. Readers
+/// show it only while that version is current, so a save by a binary that
+/// doesn't keep it never leaves a stale brand on screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DerivedCardBrand {
+    /// Network the number belongs to.
+    pub brand: CardBrand,
+    /// Committed provider value version holding that number.
+    pub version: i32,
 }
 
 #[cfg(test)]

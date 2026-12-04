@@ -98,6 +98,7 @@ async fn metadata_grants_intents_folders_and_deletion_are_team_isolated(pool: Pg
             updated_at: now,
             last_used_at: None,
         },
+        card_brand: None,
     };
     let operation = Uuid::now_v7();
     repository
@@ -733,6 +734,7 @@ async fn stale_totp_setup_and_removal_cannot_override_a_newer_enrollment_or_remo
                     updated_at: now,
                     last_used_at: None,
                 },
+                card_brand: None,
             },
             None,
         )
@@ -864,6 +866,84 @@ async fn first_erasure_and_quarantine_are_not_starved_by_repeat_tombstones(pool:
         .await
         .expect("retained tombstones"),
         Some(101)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_card_brand_is_stored_for_one_value_version(pool: PgPool) {
+    let (repository, actor, mut record) = folder_fixture(pool).await;
+    let team = record.metadata.team_id;
+    let item = record.metadata.id;
+    let visa = DerivedCardBrand {
+        brand: CardBrand::Visa,
+        version: 1,
+    };
+
+    assert!(
+        repository
+            .set_card_brand(team, item, visa)
+            .await
+            .expect("store")
+    );
+    assert!(
+        !repository
+            .set_card_brand(team, item, visa)
+            .await
+            .expect("store again"),
+        "the same brand for the same version changes nothing"
+    );
+    assert!(
+        !repository
+            .set_card_brand(
+                team,
+                item,
+                DerivedCardBrand {
+                    brand: CardBrand::Mastercard,
+                    version: 2,
+                },
+            )
+            .await
+            .expect("future version"),
+        "a version that isn't current is never stored"
+    );
+    assert_eq!(
+        repository.get(team, item).await.expect("get").card_brand,
+        Some(visa)
+    );
+    assert_eq!(
+        repository.list(&actor, team, "").await.expect("list")[0].card_brand,
+        Some(visa)
+    );
+
+    // A save keeps the stored brand whatever the record it writes holds,
+    // like a binary that doesn't know brands.
+    record.card_brand = None;
+    record.metadata.version = 2;
+    repository.save(&record, Some(1)).await.expect("save");
+    assert_eq!(
+        repository.get(team, item).await.expect("get").card_brand,
+        Some(visa)
+    );
+
+    record = repository.get(team, item).await.expect("get");
+    record.deleting = true;
+    repository
+        .save(&record, Some(2))
+        .await
+        .expect("delete fence");
+    assert!(
+        !repository
+            .set_card_brand(
+                team,
+                item,
+                DerivedCardBrand {
+                    brand: CardBrand::Mastercard,
+                    version: 2,
+                },
+            )
+            .await
+            .expect("deleting"),
+        "a deleting item is never written"
     );
 }
 

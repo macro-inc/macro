@@ -91,6 +91,7 @@ export function createFakePasswordSource(
         credentialUse: id
           ? (items.find((item) => item.id === id)?.credentialUse ?? null)
           : null,
+        cardBrand: null,
         version: (version ?? 0) + 1,
         hasTotp: false,
         createdAt: timestamp,
@@ -324,6 +325,7 @@ export function createFakePasswordSource(
             canManage: true,
             canEdit: true,
             credentialUse: null,
+            cardBrand: null,
             version: 1,
             hasTotp: enrolled,
             createdAt: timestamp,

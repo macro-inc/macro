@@ -40,6 +40,7 @@ fn owner_and_grants_are_scoped_to_the_team_and_permission() {
             updated_at: now,
             last_used_at: None,
         },
+        card_brand: None,
     };
     assert!(PasswordService::permission(&viewer, team, &record, false));
     assert!(!PasswordService::permission(&viewer, team, &record, true));
@@ -973,4 +974,278 @@ async fn a_creators_initial_favorite_is_not_shared_with_a_viewer() {
         service.set_favorite(&viewer, team, item.id, false).await,
         Err(Error::NotFound)
     ));
+}
+
+#[tokio::test]
+async fn a_card_shows_the_brand_of_its_current_number() {
+    let repository = Arc::new(FakeRepository::new());
+    let provider = Arc::new(FakeProvider::new());
+    let service = PasswordService {
+        setup: Arc::new(crate::domain::service::test::fakes::NoSetup),
+        repository: repository.clone(),
+        provider: provider.clone(),
+        availability: Arc::new(FakeAvailability),
+    };
+    let owner = Actor {
+        user_id: MacroUserIdStr::parse_from_str("macro|owner@example.test")
+            .expect("valid fixture")
+            .into_owned(),
+    };
+    let team = TeamId(Uuid::from_u128(1));
+    repository
+        .memberships
+        .lock()
+        .expect("fixture lock")
+        .insert(owner.user_id.to_string(), vec![team]);
+
+    let created = service
+        .create(
+            &owner,
+            team,
+            WriteItem {
+                private: true,
+                operation_id: Uuid::now_v7(),
+                name: "Company card".into(),
+                kind: ItemKind::Card,
+                url: None,
+                folder_id: None,
+                favorite: false,
+                expected_version: None,
+                values: SecretValues {
+                    username: SecretString("Ada Lovelace".into()),
+                    password: SecretString("4242 4242 4242 4242".into()),
+                    notes: SecretString(String::new()),
+                    fields: vec![],
+                    card_expiry: None,
+                },
+            },
+        )
+        .await
+        .expect("create");
+    assert_eq!(created.card_brand, Some(CardBrand::Visa));
+    assert_eq!(
+        service
+            .get(&owner, team, created.id)
+            .await
+            .expect("get")
+            .card_brand,
+        Some(CardBrand::Visa)
+    );
+
+    let updated = service
+        .update(
+            &owner,
+            team,
+            created.id,
+            WriteItem {
+                private: false,
+                operation_id: Uuid::now_v7(),
+                name: "Company card".into(),
+                kind: ItemKind::Card,
+                url: None,
+                folder_id: None,
+                favorite: false,
+                expected_version: Some(1),
+                values: SecretValues {
+                    username: SecretString("Ada Lovelace".into()),
+                    password: SecretString("5555555555554444".into()),
+                    notes: SecretString(String::new()),
+                    fields: vec![],
+                    card_expiry: None,
+                },
+            },
+        )
+        .await
+        .expect("update");
+    assert_eq!(updated.card_brand, Some(CardBrand::Mastercard));
+
+    // A number with no known network leaves the previous version's brand
+    // behind, which readers no longer show.
+    let unknown = service
+        .update(
+            &owner,
+            team,
+            created.id,
+            WriteItem {
+                private: false,
+                operation_id: Uuid::now_v7(),
+                name: "Company card".into(),
+                kind: ItemKind::Card,
+                url: None,
+                folder_id: None,
+                favorite: false,
+                expected_version: Some(2),
+                values: SecretValues {
+                    username: SecretString("Ada Lovelace".into()),
+                    password: SecretString("not a number".into()),
+                    notes: SecretString(String::new()),
+                    fields: vec![],
+                    card_expiry: None,
+                },
+            },
+        )
+        .await
+        .expect("update");
+    assert_eq!(unknown.card_brand, None);
+    assert_eq!(
+        service
+            .get(&owner, team, created.id)
+            .await
+            .expect("get")
+            .card_brand,
+        None
+    );
+}
+
+#[tokio::test]
+async fn revealing_a_card_saved_without_a_brand_records_it() {
+    let repository = Arc::new(FakeRepository::new());
+    let provider = Arc::new(FakeProvider::new());
+    let service = PasswordService {
+        setup: Arc::new(crate::domain::service::test::fakes::NoSetup),
+        repository: repository.clone(),
+        provider: provider.clone(),
+        availability: Arc::new(FakeAvailability),
+    };
+    let owner = Actor {
+        user_id: MacroUserIdStr::parse_from_str("macro|owner@example.test")
+            .expect("valid fixture")
+            .into_owned(),
+    };
+    let team = TeamId(Uuid::from_u128(1));
+    repository
+        .memberships
+        .lock()
+        .expect("fixture lock")
+        .insert(owner.user_id.to_string(), vec![team]);
+    let created = service
+        .create(
+            &owner,
+            team,
+            WriteItem {
+                private: true,
+                operation_id: Uuid::now_v7(),
+                name: "Travel card".into(),
+                kind: ItemKind::Card,
+                url: None,
+                folder_id: None,
+                favorite: false,
+                expected_version: None,
+                values: SecretValues {
+                    username: SecretString("Ada Lovelace".into()),
+                    password: SecretString("378282246310005".into()),
+                    notes: SecretString(String::new()),
+                    fields: vec![],
+                    card_expiry: None,
+                },
+            },
+        )
+        .await
+        .expect("create");
+    // As a card saved before brands were recorded.
+    repository
+        .records
+        .lock()
+        .expect("fixture lock")
+        .get_mut(&created.id.0)
+        .expect("stored")
+        .card_brand = None;
+    assert_eq!(
+        service
+            .get(&owner, team, created.id)
+            .await
+            .expect("get")
+            .card_brand,
+        None
+    );
+
+    service
+        .reveal(&owner, team, created.id, None, false)
+        .await
+        .expect("reveal");
+
+    assert_eq!(
+        service
+            .get(&owner, team, created.id)
+            .await
+            .expect("get")
+            .card_brand,
+        Some(CardBrand::AmericanExpress)
+    );
+    assert_eq!(
+        service.list(&owner, team, "").await.expect("list")[0].card_brand,
+        Some(CardBrand::AmericanExpress)
+    );
+}
+
+#[tokio::test]
+async fn a_kind_change_hides_a_brand_and_changing_back_shows_it() {
+    let repository = Arc::new(FakeRepository::new());
+    let provider = Arc::new(FakeProvider::new());
+    let service = PasswordService {
+        setup: Arc::new(crate::domain::service::test::fakes::NoSetup),
+        repository: repository.clone(),
+        provider: provider.clone(),
+        availability: Arc::new(FakeAvailability),
+    };
+    let owner = Actor {
+        user_id: MacroUserIdStr::parse_from_str("macro|owner@example.test")
+            .expect("valid fixture")
+            .into_owned(),
+    };
+    let team = TeamId(Uuid::from_u128(1));
+    repository
+        .memberships
+        .lock()
+        .expect("fixture lock")
+        .insert(owner.user_id.to_string(), vec![team]);
+    let created = service
+        .create(
+            &owner,
+            team,
+            WriteItem {
+                private: true,
+                operation_id: Uuid::now_v7(),
+                name: "Card".into(),
+                kind: ItemKind::Card,
+                url: None,
+                folder_id: None,
+                favorite: false,
+                expected_version: None,
+                values: SecretValues {
+                    username: SecretString(String::new()),
+                    password: SecretString("4242424242424242".into()),
+                    notes: SecretString(String::new()),
+                    fields: vec![],
+                    card_expiry: None,
+                },
+            },
+        )
+        .await
+        .expect("create");
+
+    // A metadata-only kind change hides the brand and changing back shows
+    // it again: the number, and its version, never changed.
+    for (kind, expected) in [
+        (ItemKind::Login, None),
+        (ItemKind::Card, Some(CardBrand::Visa)),
+    ] {
+        let patched = service
+            .patch(
+                &owner,
+                team,
+                created.id,
+                PatchItem {
+                    name: "Card".into(),
+                    kind,
+                    url: None,
+                    folder_id: None,
+                    favorite: false,
+                    expected_version: 1,
+                },
+            )
+            .await
+            .expect("patch");
+        assert_eq!(patched.card_brand, expected);
+    }
 }

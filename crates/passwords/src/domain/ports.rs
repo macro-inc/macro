@@ -140,6 +140,15 @@ pub trait Repository: Send + Sync {
     /// Commit metadata with its observed version guard. A live record's folder is
     /// share-locked in the same transaction; a deleted one fails with `FolderMissing`.
     async fn save(&self, record: &Record, expected_version: Option<i32>) -> Result<(), Error>;
+    /// Store a live item's card brand for the value version it was read from,
+    /// unless that version is no longer current or the brand is already stored
+    /// for it. True when it stored. Touches no metadata, grant or revision.
+    async fn set_card_brand(
+        &self,
+        team: TeamId,
+        item: ItemId,
+        brand: DerivedCardBrand,
+    ) -> Result<bool, Error>;
     /// Retain a deletion fence while retiring the visible metadata record.
     async fn delete(&self, team: TeamId, item: ItemId) -> Result<(), Error>;
     /// Record a fixed activity event without credential material.

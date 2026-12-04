@@ -564,6 +564,7 @@ impl AgentVaultService {
                     updated_at: now,
                     last_used_at: None,
                 },
+                card_brand: None,
             };
             self.agents
                 .stage(

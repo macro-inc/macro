@@ -80,6 +80,17 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   `deny_unknown_fields`, so a binary without the field cannot read a card that
   has it: every reader must deploy, and be the rollback target, before any
   client writes it.
+- A Card's brand (`CardBrand`, `card-validate`'s prefix detection, never Luhn)
+  lives in `password_item_entities.card_brand` with `card_brand_version`, the
+  value version whose number it was read from; never in metadata or intents.
+  Create and update store it after reconcile; reveal of the current version
+  stores it when missing (`card_brand_filled` on the reveal span). Its UPDATE
+  (`set_card_brand`) is guarded by `version` and bumps no revision: no other
+  writer sets those columns, and `save` leaves them alone. `ItemView.cardBrand`
+  shows it only while its version is current and the kind is Card. Agent
+  search hits don't carry it. A brand only a newer binary knows reads as none.
+  Storing it never fails the request (a warning instead), and a retried
+  create or update that returns early stores none: the next reveal fills it.
 - Mutations require `X-Macro-Passwords: 1`; responses use `private, no-store`.
 - Missing provider username slots resolve as empty strings; malformed values still
   fail. Username spans record `empty`, `present` or `failed`; HTTP failures warn

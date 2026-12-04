@@ -397,6 +397,7 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
             updated_at: now,
             last_used_at: None,
         },
+        card_brand: None,
     };
     repository.save(&record, None).await.expect("metadata");
     use crate::domain::{ports::SecretProvider, service::test::fakes::FakeProvider};

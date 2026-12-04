@@ -88417,6 +88417,27 @@ export const passwordsListResponseItem = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      cardBrand: zod
+        .union([
+          zod.null(),
+          zod
+            .enum([
+              'visa',
+              'mastercard',
+              'american_express',
+              'discover',
+              'diners_club',
+              'jcb',
+              'union_pay',
+              'maestro',
+              'mir',
+              'other',
+            ])
+            .describe(
+              "A payment card's network, derived from its number when the number is\nwritten or revealed. Not secret: at most the number's first digit or two."
+            ),
+        ])
+        .optional(),
       credentialUse: zod
         .union([
           zod.null(),
@@ -88660,6 +88681,27 @@ export const passwordsCreateResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      cardBrand: zod
+        .union([
+          zod.null(),
+          zod
+            .enum([
+              'visa',
+              'mastercard',
+              'american_express',
+              'discover',
+              'diners_club',
+              'jcb',
+              'union_pay',
+              'maestro',
+              'mir',
+              'other',
+            ])
+            .describe(
+              "A payment card's network, derived from its number when the number is\nwritten or revealed. Not secret: at most the number's first digit or two."
+            ),
+        ])
+        .optional(),
       credentialUse: zod
         .union([
           zod.null(),
@@ -88805,6 +88847,27 @@ export const passwordsMatchResponseItem = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      cardBrand: zod
+        .union([
+          zod.null(),
+          zod
+            .enum([
+              'visa',
+              'mastercard',
+              'american_express',
+              'discover',
+              'diners_club',
+              'jcb',
+              'union_pay',
+              'maestro',
+              'mir',
+              'other',
+            ])
+            .describe(
+              "A payment card's network, derived from its number when the number is\nwritten or revealed. Not secret: at most the number's first digit or two."
+            ),
+        ])
+        .optional(),
       credentialUse: zod
         .union([
           zod.null(),
@@ -88935,6 +88998,27 @@ export const passwordsDetailResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      cardBrand: zod
+        .union([
+          zod.null(),
+          zod
+            .enum([
+              'visa',
+              'mastercard',
+              'american_express',
+              'discover',
+              'diners_club',
+              'jcb',
+              'union_pay',
+              'maestro',
+              'mir',
+              'other',
+            ])
+            .describe(
+              "A payment card's network, derived from its number when the number is\nwritten or revealed. Not secret: at most the number's first digit or two."
+            ),
+        ])
+        .optional(),
       credentialUse: zod
         .union([
           zod.null(),
@@ -89178,6 +89262,27 @@ export const passwordsUpdateResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      cardBrand: zod
+        .union([
+          zod.null(),
+          zod
+            .enum([
+              'visa',
+              'mastercard',
+              'american_express',
+              'discover',
+              'diners_club',
+              'jcb',
+              'union_pay',
+              'maestro',
+              'mir',
+              'other',
+            ])
+            .describe(
+              "A payment card's network, derived from its number when the number is\nwritten or revealed. Not secret: at most the number's first digit or two."
+            ),
+        ])
+        .optional(),
       credentialUse: zod
         .union([
           zod.null(),
@@ -89358,6 +89463,27 @@ export const passwordsPatchResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      cardBrand: zod
+        .union([
+          zod.null(),
+          zod
+            .enum([
+              'visa',
+              'mastercard',
+              'american_express',
+              'discover',
+              'diners_club',
+              'jcb',
+              'union_pay',
+              'maestro',
+              'mir',
+              'other',
+            ])
+            .describe(
+              "A payment card's network, derived from its number when the number is\nwritten or revealed. Not secret: at most the number's first digit or two."
+            ),
+        ])
+        .optional(),
       credentialUse: zod
         .union([
           zod.null(),

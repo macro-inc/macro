@@ -17554,6 +17554,12 @@ export type PasswordAgentWriteResult = {
 };
 
 /**
+ * A payment card's network, derived from its number when the number is
+ * written or revealed. Not secret: at most the number's first digit or two.
+ */
+export type PasswordCardBrand = 'visa' | 'mastercard' | 'american_express' | 'discover' | 'diners_club' | 'jcb' | 'union_pay' | 'maestro' | 'mir' | 'other';
+
+/**
  * Card expiry: the last month the card can be used.
  */
 export type PasswordCardExpiry = {
@@ -17931,6 +17937,7 @@ export type PasswordItemMetadata = PasswordItemFields & {
      * Whether this caller may change grants or delete the team item now.
      */
     canManage: boolean;
+    cardBrand?: null | PasswordCardBrand;
     credentialUse?: null | PasswordCredentialUse;
     /**
      * Whether the team has an explicit grant, independent of direct recipients.

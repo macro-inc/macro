@@ -521,6 +521,40 @@ for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]])
     expect(errors).toEqual([]);
   });
 
+for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]])
+  test(`${viewport.name}: a card shows its network's mark, or its initial without one`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    test.setTimeout(360_000);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto('/src/features/passwords/browser-test/vault.html?cards', {
+      timeout: 240_000,
+    });
+
+    // A mark replaces the name's initial; a network without one keeps it.
+    for (const [name, initial] of [
+      ['Company Visa', 'C'],
+      ['Travel Mastercard', 'T'],
+      ['Amex corporate', 'A'],
+    ] as const) {
+      const row = page.getByRole('button', { name: new RegExp(name) }).first();
+      await expect(row.getByText(initial, { exact: true })).toHaveCount(0);
+    }
+    for (const [name, initial] of [
+      ['UnionPay card', 'U'],
+      ['Old card', 'O'],
+    ] as const) {
+      const row = page.getByRole('button', { name: new RegExp(name) }).first();
+      await expect(row.getByText(initial, { exact: true })).toBeVisible();
+    }
+    await page.screenshot({
+      path: test.info().outputPath(`card-brands-${viewport.name}.png`),
+    });
+    expect(errors).toEqual([]);
+  });
+
 test('retained agent access remains removable after approval is removed', async ({
   page,
 }) => {
