@@ -1,0 +1,56 @@
+crates/agent_language/src/generate/table.rs
+  s_b8056f265a3576::t_5f39925d507912 1-189
+crates/agent_language/src/generate.rs
+  s_b8056f265a3576::t_195b829e545189 1-156
+crates/agent_language/src/generate/token.rs
+  s_b8056f265a3576::t_bc94e51164d424 134,148
+  s_b8056f265a3576::t_77e31b065899c3 1-92,97-105,108-115,117-127,133,135-143,149-169,171-236,238-274
+  s_b8056f265a3576::t_f114ac660ebba9 237
+  s_b8056f265a3576::t_6946cfb1ba02b7 106-107,116,128-132,144-147,170
+  s_b8056f265a3576::t_19b7ffa03125cb 93-96
+crates/agent_language/src/generate/mutate.rs
+  s_b8056f265a3576::t_88956f263de8d1 1-443
+crates/agent_language/src/generate/statement.rs
+  s_b8056f265a3576::t_ea68b5df9faaa4 174-181,1121
+  s_b8056f265a3576::t_d3f9518fddc2a6 670,1014-1015,1085-1087,1089
+  s_b8056f265a3576::t_4ea11a2c753ee4 1-173,182-374,387-669,671-985,988-1013,1016-1028,1031-1084,1088,1090-1120,1122-1149
+  s_b8056f265a3576::t_d22cd280bd2317 986-987,1029-1030
+  s_b8056f265a3576::t_5c1f46b20ca491 375-386
+crates/agent_language/examples/generate.rs
+  s_b8056f265a3576::t_ee99897ba030d9 1-99
+Cargo.toml
+  s_b8056f265a3576::t_32c9fb8869a878 5,304
+crates/agent_language/src/generate/expression.rs
+  s_b8056f265a3576::t_f114ac660ebba9 310
+  s_b8056f265a3576::t_6490a0a1bfd742 1097-1100
+  s_b8056f265a3576::t_d22cd280bd2317 453-454,485-486,1162-1163,1178-1179
+  s_b8056f265a3576::t_0f295a38416030 160-164,166,267-280
+  s_b8056f265a3576::t_ea68b5df9faaa4 322,335,372,482,499,521,535,562,574,580,602,621
+  s_b8056f265a3576::t_12eb98df1fa67c 1-159,165,167-266,281-309,311-321,323-334,336-371,373-452,455-481,483-484,487-498,500-520,522-534,536-561,563-573,575-579,581-601,603-620,622-1096,1101-1161,1164-1177,1180-1188
+crates/agent_language/src/generate/test.rs
+  s_b8056f265a3576::t_4f729e735aff62 1-43,45-61,63-82
+  s_b8056f265a3576::t_bc94e51164d424 44,62
+crates/agent_language/src/lib.rs
+  s_b8056f265a3576::t_4f729e735aff62 24-25
+crates/agent_language/Cargo.toml
+  s_b8056f265a3576::t_32c9fb8869a878 8-11,13,22-23
+  s_b8056f265a3576::t_ee99897ba030d9 24-25
+Cargo.lock
+  s_b8056f265a3576::t_80441dcc165d8f 944-946
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6bb205c40eb259dbbd0dc736a263e03724a9c390",
+  "prompts": {},
+  "sessions": {
+    "s_b8056f265a3576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99de57dd-6f6c-4927-b3d2-d53d1d98eef9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
