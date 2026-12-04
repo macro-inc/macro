@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'Chuyển đến khung bên trái',
   },
   common: {
+    showMore: 'Xem thêm',
     showLess: 'Thu gọn',
     cancel: 'Hủy',
     close: 'Đóng',

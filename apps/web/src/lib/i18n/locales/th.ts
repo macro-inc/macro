@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'โฟกัสแผงด้านซ้าย',
   },
   common: {
+    showMore: 'แสดงเพิ่มเติม',
     showLess: 'แสดงน้อยลง',
     cancel: 'ยกเลิก',
     close: 'ปิด',

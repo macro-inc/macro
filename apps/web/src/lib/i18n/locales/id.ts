@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'Fokus ke panel kiri',
   },
   common: {
+    showMore: 'Tampilkan lebih banyak',
     showLess: 'Tampilkan lebih sedikit',
     cancel: 'Batal',
     close: 'Tutup',

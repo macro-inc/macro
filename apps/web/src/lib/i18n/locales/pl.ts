@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Przejdź do panelu po lewej',
   },
   common: {
+    showMore: 'Pokaż więcej',
     showLess: 'Pokaż mniej',
     cancel: 'Anuluj',
     close: 'Zamknij',

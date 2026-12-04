@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: '왼쪽 분할 화면으로 포커스 이동',
   },
   common: {
+    showMore: '더 보기',
     showLess: '간략히 보기',
     cancel: '취소',
     close: '닫기',

@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Attiva riquadro a sinistra',
   },
   common: {
+    showMore: 'Mostra di più',
     showLess: 'Mostra meno',
     cancel: 'Annulla',
     close: 'Chiudi',

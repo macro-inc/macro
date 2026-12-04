@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: '聚焦左側分割畫面',
   },
   common: {
+    showMore: '展開',
     showLess: '收合',
     cancel: '取消',
     close: '關閉',

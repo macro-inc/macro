@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Focus op linkerpaneel',
   },
   common: {
+    showMore: 'Meer tonen',
     showLess: 'Minder tonen',
     cancel: 'Annuleren',
     close: 'Sluiten',

@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: '聚焦左侧分屏',
   },
   common: {
+    showMore: '展开',
     showLess: '收起',
     cancel: '取消',
     close: '关闭',

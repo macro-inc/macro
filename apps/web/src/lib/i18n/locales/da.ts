@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Fokuser på panelet til venstre',
   },
   common: {
+    showMore: 'Vis mere',
     showLess: 'Vis mindre',
     cancel: 'Annuller',
     close: 'Luk',

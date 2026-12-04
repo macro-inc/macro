@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Focar painel à esquerda',
   },
   common: {
+    showMore: 'Mostrar mais',
     showLess: 'Mostrar menos',
     cancel: 'Cancelar',
     close: 'Fechar',

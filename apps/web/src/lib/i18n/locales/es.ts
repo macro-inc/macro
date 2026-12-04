@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Enfocar panel izquierdo',
   },
   common: {
+    showMore: 'Mostrar más',
     showLess: 'Mostrar menos',
     cancel: 'Cancelar',
     close: 'Cerrar',

@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'बाएं स्प्लिट पर फ़ोकस करें',
   },
   common: {
+    showMore: 'और दिखाएं',
     showLess: 'कम दिखाएं',
     cancel: 'रद्द करें',
     close: 'बंद करें',

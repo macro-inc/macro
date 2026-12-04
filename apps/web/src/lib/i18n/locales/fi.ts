@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'Kohdista vasempaan ruutuun',
   },
   common: {
+    showMore: 'Näytä lisää',
     showLess: 'Näytä vähemmän',
     cancel: 'Peruuta',
     close: 'Sulje',

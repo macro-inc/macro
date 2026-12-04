@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'Fokuser ruten til venstre',
   },
   common: {
+    showMore: 'Vis mer',
     showLess: 'Vis mindre',
     cancel: 'Avbryt',
     close: 'Lukk',

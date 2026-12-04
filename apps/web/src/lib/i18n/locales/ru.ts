@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: 'Перейти в панель слева',
   },
   common: {
+    showMore: 'Показать ещё',
     showLess: 'Свернуть',
     cancel: 'Отмена',
     close: 'Закрыть',

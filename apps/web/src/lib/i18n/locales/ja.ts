@@ -99,6 +99,7 @@ export default {
     focusSplitLeft: '左の分割画面にフォーカス',
   },
   common: {
+    showMore: 'さらに表示',
     showLess: '表示を減らす',
     cancel: 'キャンセル',
     close: '閉じる',

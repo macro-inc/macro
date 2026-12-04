@@ -101,6 +101,7 @@ export default {
     focusSplitLeft: 'Linken Bereich fokussieren',
   },
   common: {
+    showMore: 'Mehr anzeigen',
     showLess: 'Weniger anzeigen',
     cancel: 'Abbrechen',
     close: 'Schließen',

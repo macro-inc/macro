@@ -100,6 +100,7 @@ export default {
     focusSplitLeft: 'Activer le volet de gauche',
   },
   common: {
+    showMore: 'Afficher plus',
     showLess: 'Afficher moins',
     cancel: 'Annuler',
     close: 'Fermer',
