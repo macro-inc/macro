@@ -963,7 +963,11 @@ async fn a_resync_that_gives_its_thread_a_label_reports_it_instead_of_a_reindex(
     assert_eq!(published[0]["metadata"]["origin"], "provider_sync");
 }
 
-fn carrying(labels: &[&str], stored_catalog: &[&str], thread_exists: bool) -> (
+fn carrying(
+    labels: &[&str],
+    stored_catalog: &[&str],
+    thread_exists: bool,
+) -> (
     InboxSyncService<fakes::Fake, fakes::Fake, fakes::Fake, fakes::Fake, fakes::Fake>,
     fakes::Fake,
 ) {
@@ -996,7 +1000,8 @@ fn carrying(labels: &[&str], stored_catalog: &[&str], thread_exists: bool) -> (
 // When this fails, a message carrying a label made in Gmail since the last
 // catalog refresh is stored without that label.
 #[tokio::test]
-async fn a_message_with_a_label_the_stored_catalog_lacks_reads_gmails_catalog_before_it_is_stored() {
+async fn a_message_with_a_label_the_stored_catalog_lacks_reads_gmails_catalog_before_it_is_stored()
+{
     for thread_exists in [true, false] {
         let (svc, fake) = carrying(&["INBOX", "Label_new"], &["INBOX"], thread_exists);
         assert!(matches!(
@@ -1032,4 +1037,3 @@ async fn a_message_with_known_or_system_labels_never_reads_gmails_catalog() {
         assert!(!names(&fake.calls()).contains(&"provider_catalog"));
     }
 }
-

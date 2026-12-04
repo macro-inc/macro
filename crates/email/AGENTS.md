@@ -591,6 +591,14 @@ tools — hexagonal, heavily feature-gated.
   delay new mail's events. It queues before it stores the name, and keeps the
   old name when queueing fails, so the next sync finds the rename again: a
   failed reindex must not stop a mailbox's sync. Label deletes ask for none.
+- Gmail pushes sync on the stored label catalog (`inbox_sync/stored_catalog.rs`).
+  Gmail's catalog is read only when a message being stored, or a label a
+  message gains, names a user label the stored catalog lacks, and otherwise
+  at most once per mailbox every `CATALOG_REFRESH_EVERY`, claimed through
+  `InboxSyncCatalogRefresh` (Redis), for the renames and deletions Gmail's
+  history doesn't record. A refresh that can't run leaves the stored catalog
+  and never fails or requeues the push: reading the catalog on every push
+  kept busy mailboxes over Gmail's quota and held back their label writes.
 - A send with files staged before delivery goes through
   `StagedAttachmentSender` (`domain/service/attachments.rs`): draft, staged
   attachment rows, then the send. `DraftAttachmentSender` adds Macro documents

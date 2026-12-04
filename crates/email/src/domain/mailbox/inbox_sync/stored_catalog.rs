@@ -23,8 +23,10 @@ pub const CATALOG_REFRESH_EVERY: Duration = Duration::from_secs(5 * 60);
     skip_all,
     fields(link_id = %link.id, catalog.refresh = field::Empty)
 )]
-pub(super) async fn refresh_if_due<L, R, G, Q, E>(ctx: &InboxSyncService<L, R, G, Q, E>, link: &Link)
-where
+pub(super) async fn refresh_if_due<L, R, G, Q, E>(
+    ctx: &InboxSyncService<L, R, G, Q, E>,
+    link: &Link,
+) where
     R: InboxSyncCatalog,
     G: InboxSyncImportGmail,
     Q: InboxSyncQueue,
@@ -89,21 +91,21 @@ where
         return Ok(());
     }
 
-    let stored = ctx
-        .repository
-        .stored_catalog(link.id)
-        .await
-        .map_err(|e| {
-            ProcessingError::Retryable(DetailedError {
-                reason: FailureReason::DatabaseQueryFailed,
-                source: e
-                    .into_original()
-                    .context("Failed to read the stored label catalog"),
-            })
-        })?;
+    let stored = ctx.repository.stored_catalog(link.id).await.map_err(|e| {
+        ProcessingError::Retryable(DetailedError {
+            reason: FailureReason::DatabaseQueryFailed,
+            source: e
+                .into_original()
+                .context("Failed to read the stored label catalog"),
+        })
+    })?;
     let unknown = named
         .iter()
-        .filter(|label| !stored.iter().any(|known| known.provider_label_id == **label))
+        .filter(|label| {
+            !stored
+                .iter()
+                .any(|known| known.provider_label_id == **label)
+        })
         .count();
     if unknown == 0 {
         span.record("catalog.lookup", "hit");
@@ -125,14 +127,20 @@ where
             .await);
         }
     };
-    sync_labels(&ctx.repository, &ctx.queue, link.id, &link.macro_id, &labels)
-        .await
-        .map_err(|e| {
-            ProcessingError::Retryable(DetailedError {
-                reason: FailureReason::DatabaseQueryFailed,
-                source: e.context("Failed to reconcile labels"),
-            })
+    sync_labels(
+        &ctx.repository,
+        &ctx.queue,
+        link.id,
+        &link.macro_id,
+        &labels,
+    )
+    .await
+    .map_err(|e| {
+        ProcessingError::Retryable(DetailedError {
+            reason: FailureReason::DatabaseQueryFailed,
+            source: e.context("Failed to reconcile labels"),
         })
+    })
 }
 
 async fn refresh<L, R, G, Q, E>(
@@ -145,5 +153,12 @@ where
     Q: InboxSyncQueue,
 {
     let labels = ctx.gmail.catalog(link.id).await?;
-    sync_labels(&ctx.repository, &ctx.queue, link.id, &link.macro_id, &labels).await
+    sync_labels(
+        &ctx.repository,
+        &ctx.queue,
+        link.id,
+        &link.macro_id,
+        &labels,
+    )
+    .await
 }

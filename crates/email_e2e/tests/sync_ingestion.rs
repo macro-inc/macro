@@ -985,9 +985,9 @@ fn connects(queued: &[Value], user: &str, address: &str) -> bool {
 // -- ingest-unknown-label-fails-message --
 
 /// A message that carries a label the user made a moment ago, which the
-/// inbox has not synced yet, is stored anyway and gets the label once the
-/// labels are synced. When this fails such a message never shows: its
-/// insert fails on the label every time it is retried.
+/// inbox has not synced yet, is stored with it: its sync reads the labels
+/// again. When this fails such a message never shows (its insert fails on
+/// the label every time it is retried), or shows without the label.
 #[tokio::test(flavor = "multi_thread")]
 async fn gmail_message_with_a_label_not_synced_yet_is_stored() -> Result<(), Report> {
     let stack = Stack::start().await?;
@@ -996,9 +996,11 @@ async fn gmail_message_with_a_label_not_synced_yet_is_stored() -> Result<(), Rep
     let gmail = stack.gmail();
     let email = inbox.email();
 
-    // The sync of a notification reads the labels, then the history, then
-    // each message. Holding the history answer back leaves time to label
-    // the message after the labels were read and before the message is.
+    // A notification whose label catalog window has run out reads the
+    // labels, then the history, then each message. Holding the history
+    // answer back leaves time to label the message after the labels were
+    // read and before the message is.
+    stack.end_label_catalog_window(&inbox).await?;
     let label_reads = || {
         gmail
             .requests()
@@ -1054,9 +1056,8 @@ async fn gmail_message_with_a_label_not_synced_yet_is_stored() -> Result<(), Rep
     assert_eq!(thread["messages"][0]["from"]["email"], "grace@example.com");
     assert_eq!(stack.dead_letters("gmail-inbox-sync").await?, 0);
 
-    // The next notification syncs the label and puts it on the message.
-    gmail.set_push(push);
-    gmail.push_now(email)?;
+    // With no later notification, only the message's own sync can have read
+    // the new label.
     inbox
         .wait_for_thread(&thread_id, "the message to carry the new label", |thread| {
             thread["messages"][0]["labels"]
@@ -1069,6 +1070,7 @@ async fn gmail_message_with_a_label_not_synced_yet_is_stored() -> Result<(), Rep
                 })
         })
         .await?;
+    gmail.set_push(push);
 
     stack.finish().await
 }

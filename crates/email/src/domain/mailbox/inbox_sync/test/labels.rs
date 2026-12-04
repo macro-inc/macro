@@ -603,7 +603,10 @@ fn import_names(calls: &[Call]) -> Vec<&'static str> {
         .collect()
 }
 
-fn gains(service_labels: &[&str], stored_catalog: &[&str]) -> (
+fn gains(
+    service_labels: &[&str],
+    stored_catalog: &[&str],
+) -> (
     super::fakes::Fake,
     InboxSyncService<
         super::fakes::Fake,
@@ -617,10 +620,7 @@ fn gains(service_labels: &[&str], stored_catalog: &[&str]) -> (
     {
         let mut state = fake.0.lock().unwrap();
         state.labels = vec![label("INBOX")];
-        state.import.catalog = stored_catalog
-            .iter()
-            .map(|id| label(id).into())
-            .collect();
+        state.import.catalog = stored_catalog.iter().map(|id| label(id).into()).collect();
         state.import.provider_catalog = Ok(vec![label("Label_new").into()]);
         state.provider = Ok(Some(
             service_labels.iter().map(|id| (*id).to_owned()).collect(),
@@ -677,6 +677,10 @@ async fn a_rate_limited_catalog_read_for_a_new_label_requeues_the_update_and_add
     let (delete, _) = failure(service.process(Ok(input(operation()))).await);
     assert!(delete);
     let calls = fake.calls();
-    assert!(calls.iter().any(|call| matches!(call, Call::Enqueue(true, _))));
+    assert!(
+        calls
+            .iter()
+            .any(|call| matches!(call, Call::Enqueue(true, _)))
+    );
     assert!(!calls.iter().any(|call| matches!(call, Call::Add(_))));
 }

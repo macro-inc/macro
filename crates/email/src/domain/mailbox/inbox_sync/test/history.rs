@@ -86,7 +86,13 @@ async fn a_due_catalog_refresh_reconciles_the_catalog_before_reading_changes() {
 // stored catalog serves it and nothing is requeued.
 #[tokio::test]
 async fn a_catalog_refresh_that_cannot_run_still_reads_and_accepts_changes() {
-    for failure in ["claim", "provider", "read", "delete_catalog", "upsert_catalog"] {
+    for failure in [
+        "claim",
+        "provider",
+        "read",
+        "delete_catalog",
+        "upsert_catalog",
+    ] {
         let (svc, fake) = make_service(false);
         {
             let mut s = fake.0.lock().unwrap();
