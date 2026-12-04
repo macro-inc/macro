@@ -33,7 +33,9 @@ bunx playwright test --config src/features/block-pptx/browser-test/playwright.co
 They cover rendering (thumbnails, native charts, real-world decks), typing
 with undo and autosave, dragging and resizing, inserting text boxes, adding
 and deleting slides, reloading after an outside edit with and without unsaved
-local changes, and read-only viewing. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+local changes, read-only viewing, and the loading skeleton
+(`pptx-loading.browser.e2e.ts`: it keeps the editor's layout on desktop and
+phone until the first slide has painted). Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 

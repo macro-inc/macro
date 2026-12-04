@@ -186,6 +186,7 @@ import {
   type Squiggle,
 } from '../primitives/create-spell-check';
 import { createSpellingPane } from '../primitives/create-spelling-pane';
+import { PresentationSkeleton } from '../components/presentation-skeleton';
 import { createThumbnails } from '../primitives/create-thumbnails';
 import { createViewOptions } from '../primitives/create-view-options';
 import { shapePicture } from '../primitives/export-pictures';
@@ -335,6 +336,18 @@ export function PptxEditor() {
       drawingGuides: guides.snapLines(),
     }),
   });
+  /**
+   * Latches once the first slide has painted (or failed to), the deck failed
+   * to open, or it has no slides; the skeleton covers the editor until then.
+   */
+  const painted = createMemo<boolean>(
+    (done) =>
+      done ||
+      editor.baseSettled() ||
+      !!loadError() ||
+      session.outline()?.slides.length === 0,
+    false
+  );
 
   // ---- tables ----------------------------------------------------------------
 
@@ -2452,9 +2465,15 @@ export function PptxEditor() {
   return (
     <div
       ref={root}
-      class="flex size-full min-h-0 flex-col bg-page"
+      class="relative flex size-full min-h-0 flex-col bg-page"
       data-testid="pptx-editor"
     >
+      <Show when={!painted()}>
+        <PresentationSkeleton
+          class="absolute inset-0 z-10"
+          aspect={session.outline() ? slideH() / slideW() : undefined}
+        />
+      </Show>
       <Ribbon
         env={env}
         tabs={tabs()}
@@ -2639,14 +2658,13 @@ export function PptxEditor() {
                 <Show
                   when={session.outline() && scale() > 0}
                   fallback={
-                    <div
-                      class="text-ink-muted text-sm"
-                      data-testid="pptx-loading"
-                    >
-                      {loadError()
-                        ? `This presentation could not be opened: ${loadError()}`
-                        : 'Opening presentation…'}
-                    </div>
+                    <Show when={loadError()}>
+                      {(message) => (
+                        <div class="text-ink-muted text-sm">
+                          This presentation could not be opened: {message()}
+                        </div>
+                      )}
+                    </Show>
                   }
                 >
                   <SlideStage
@@ -3219,7 +3237,10 @@ export function PptxEditor() {
               />
             )}
           </Show>
-          <div class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3 text-ink-muted text-xs">
+          <div
+            class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3 text-ink-muted text-xs"
+            data-testid="pptx-statusbar"
+          >
             <span data-testid="pptx-status-slide">
               <Show
                 when={!masterActive()}

@@ -5,6 +5,10 @@
 
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { useBlockId } from '@core/block';
+import {
+  enablePptxEditor,
+  isFeatureEnabled,
+} from '@core/constant/featureFlags';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
 import { useShareModal } from '@core/component/TopBar/shareModal';
@@ -33,6 +37,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PresentationSkeleton } from './components/presentation-skeleton';
 import {
   type PptxEditorContext,
   PptxEditorProvider,
@@ -59,6 +64,7 @@ import {
 import { MobilePptxHeader } from './views/mobile/pptx-header';
 import { PptxEditor } from './views/pptx-editor';
 import { PptxHeader } from './views/pptx-header';
+import type { PptxHeaderProps } from './views/shared/pptx-header-parts';
 
 /** Every save stores the whole file as a new version, so big decks save less often. */
 const LARGE_DECK_BYTES = 5 * 1024 * 1024;
@@ -130,9 +136,7 @@ function PresentationHost(props: {
   return (
     <Switch
       fallback={
-        <div class="flex size-full items-center justify-center text-ink-muted text-sm">
-          Opening presentation…
-        </div>
+        <PresentationSkeleton />
       }
     >
       <Match when={failure()}>
@@ -186,9 +190,7 @@ function CollaborativePresentationHost(props: {
   return (
     <Switch
       fallback={
-        <div class="flex size-full items-center justify-center text-ink-muted text-sm">
-          Opening presentation…
-        </div>
+        <PresentationSkeleton />
       }
     >
       <Match when={session.state().t === 'unshared'}>
@@ -228,6 +230,33 @@ function DownloadOnly(props: { onDownload: () => void }): JSX.Element {
         <DownloadSimple class="size-3 touch:size-6 shrink-0 pointer-events-none" />
         Download
       </Button>
+    </div>
+  );
+}
+
+/** The block's header over its content: the editor, or its skeleton while the file loads. */
+function PptxFrame(props: PptxHeaderProps & { children: JSX.Element }) {
+  return (
+    <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
+      <Show
+        when={isTouchDevice()}
+        fallback={
+          <PptxHeader
+            documentId={props.documentId}
+            name={props.name}
+            openShare={props.openShare}
+            download={props.download}
+          />
+        }
+      >
+        <MobilePptxHeader
+          documentId={props.documentId}
+          name={props.name}
+          openShare={props.openShare}
+          download={props.download}
+        />
+      </Show>
+      <div class="min-h-0 flex-1">{props.children}</div>
     </div>
   );
 }
@@ -275,28 +304,24 @@ export default function PptxBlock(props: { share?: string }) {
     }
   };
 
+  const frame = {
+    documentId,
+    name,
+    openShare,
+    download: downloadCurrent,
+  };
+
   return (
-    <DocumentBlockContainer>
-      <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
-        <Show
-          when={isTouchDevice()}
-          fallback={
-            <PptxHeader
-              documentId={documentId}
-              name={name}
-              openShare={openShare}
-              download={downloadCurrent}
-            />
-          }
-        >
-          <MobilePptxHeader
-            documentId={documentId}
-            name={name}
-            openShare={openShare}
-            download={downloadCurrent}
-          />
-        </Show>
-        <div class="min-h-0 flex-1">
+    <DocumentBlockContainer
+      loadingFallback={
+        <PptxFrame {...frame}>
+          <Show when={isFeatureEnabled(enablePptxEditor)}>
+            <PresentationSkeleton />
+          </Show>
+        </PptxFrame>
+      }
+    >
+      <PptxFrame {...frame}>
           <Show when={data()} keyed>
             {(d) => (
               <Show
@@ -321,8 +346,7 @@ export default function PptxBlock(props: { share?: string }) {
               </Show>
             )}
           </Show>
-        </div>
-      </div>
+      </PptxFrame>
     </DocumentBlockContainer>
   );
 }
