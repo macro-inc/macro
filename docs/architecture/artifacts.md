@@ -495,8 +495,11 @@ until it lands, a "Can use" viewer's own-database ops get its 404.
 `artifact_viewer_consents (document_id, user_id, granted_at, revoked_at)`
 holds one live row per person and artifact (a partial unique index).
 Withdrawing sets `revoked_at` and keeps the row, and a new grant adds one, as
-`agent_session_tool_standing_approval` keeps approvals. A new version asks
-nothing.
+`agent_session_tool_standing_approval` keeps approvals. A consent covers the
+versions of whoever published the one the person agreed to, and their own: a
+version anyone else publishes or restores is code they never saw, so the live
+consent stops counting (`live_consent` in `pg_runtime.rs`) and the page asks
+again; the next grant closes the old row and adds one.
 
 The credential response carries the viewer's live consent. When a page first
 asks for workspace data without one, the artifact's own block opens Macro's
@@ -719,7 +722,7 @@ artifact_shared_results              the stored answer, the only thing served
 
 | Route | Access | Does |
 | --- | --- | --- |
-| `GET /artifacts/{id}/shared` | view | Every read declared or served, its state, the owner and how many people see it. |
+| `GET /artifacts/{id}/shared` | view, own view | Every read declared or served, its state, the owner and how many people see it. |
 | `GET /artifacts/{id}/shared/{name}` | view | The stored answer. |
 | `POST /artifacts/{id}/public/shared/{name}` | a visitor token for this artifact, in the body | The stored answer, for a visitor on the public link. Limited per artifact and address. |
 | `GET /artifacts/{id}/shared/{name}/preview` | Owner, in person | The declared query's answer today and who gains it. |
@@ -766,16 +769,17 @@ runs routines through `outbound/artifact_refresh.rs`.
   approver, whose 409 answers `running` and whose 402, 422 and 503 answer
   `allowance_exhausted`, `apps_not_connected` and `unavailable`.
 - **Routine facts** come from `GET /scheduled-actions/{id}` (owner, name,
-  enabled, revision, apps, agent steps, `claimed`) and its `/history`; a claim
-  younger than 20 minutes is a run in progress, and the latest run is the
-  newest of the history's start times and that claim.
+  enabled, revision, apps, agent steps, `claimed`, `last_run`), never its
+  `/history`, which grows with every run; a claim younger than 20 minutes is
+  a run in progress, and the latest run is the later of `last_run`'s start
+  and that claim.
 - **Scopes.** `POST /artifacts/{id}/refresh/{name}` is in
   `agent_correlation::scope`'s `ARTIFACT_PAGE_ROUTES`: both artifact scopes
   allow it and every background scope refuses it.
 
 | Route | Access | Does |
 | --- | --- | --- |
-| `GET /artifacts/{id}/refresh` | view | Every declared or approved refresh: status, terms, routine name, last run. |
+| `GET /artifacts/{id}/refresh` | view, own view | Every declared or approved refresh: status, terms, routine name, last run. |
 | `POST /artifacts/{id}/refresh/{name}` | view, signed in, own view | Ask for a run: `{outcome, lastRunAt}`, or a `RefreshErrorResponse` code. |
 | `GET /artifacts/{id}/refresh/{name}` | view, signed in, own view | When the routine last ran and whether a run is in progress. |
 | `GET /artifacts/{id}/refresh/{name}/preview` | recorded owner, in person | The routine, its apps, agent steps, enabled, the gap. |
@@ -868,18 +872,19 @@ channel. Visitors on a public link are refused, as for reading files.
   copy of its structure (tables, columns, options and views, no rows), owned
   by the caller (`DatabaseDuplicateService` with
   `DuplicateContents::Structure`, through `ArtifactDatabases::duplicate_structure`).
-  Anyone who can open an artifact reads its database through it, so the
-  structure shows the remixer nothing new. When the original's database was
-  removed, the remix gets a fresh one.
+  Anyone the original is shared with (a grant to them, a channel or a team)
+  reads its database through it, so the structure shows them nothing new.
+  The link is no such grant: someone here only by the link, or remixing an
+  original whose database was removed, gets a fresh one.
 - **Shared reads of its own database read the copy.** Each declared shared
   read whose saved query was saved against the original's database names a
   copy of that query, the same SQL saved against the remix's database by the
   caller (`ArtifactDatabases::duplicate_queries`, the databases domain's
   `DatabaseDuplicateService::duplicate_queries`). The caller owns that
   database, so they can approve the read, and it shares their rows, never the
-  original's. Anyone who can open the original views its database and its
-  saved queries, so the copies show the remixer nothing new. A read of any
-  other database keeps its query.
+  original's. Only a remixer who got a copy of the structure gets copies of
+  the queries, for the same reason. A read of any other database, and every
+  read of a remix by link alone, keeps its query.
 - **What stays behind:** approvals, data, consents, pins and sharing. The
   declared shared reads and refreshes come over and wait for the new owner's
   approval, which needs them to own the database or routine.
@@ -955,7 +960,7 @@ card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a 
   render host (`apps/web/artifact-render.html`,
   `block-artifact/views/render-entry.tsx`) performs its requests with the
   bridge held to reads and refuses consent: only the page's own database and
-  its shared reads go out, which everyone who can open the artifact reads
+  its shared reads go out, which everyone the picture is served to reads
   through it. Anything the page would read as a person is refused
   (`consent_required`), so it shows its own empty or signed-out state there.
   The owner's credential reads more of the database than a reader's, and
@@ -970,8 +975,13 @@ card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a 
 - **Who sees it.** `GET /artifacts/{id}/preview` takes the document access
   extractor at view and refuses a visitor (403 `link_only`, by
   `ArtifactsApi::audience`): someone here only by the public link sees
-  neither the own database nor anything else through the page. 404 until a
-  render has stored one. The answer is the image (`image/webp`,
+  neither the own database nor anything else through the page. It also
+  refuses anyone who doesn't read the own database through the artifact
+  (`ArtifactsApi::sees_own_database`, a grant to them, a channel or a team;
+  a link is none), when it keeps one. 404 until a render has stored one,
+  and while a shared read was withdrawn since the last render: the picture
+  may show its rows, so it is not served, and the reader's request asks for
+  a new render. The answer is the image (`image/webp`,
   `etag: "v<version>"`, `cache-control: private, max-age=300`); the web app
   shows it from a blob URL, so any auth mode works.
 - **When it renders.** A saved version asks for a render 30 seconds later
@@ -986,7 +996,9 @@ card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a 
   save or the next day. A slower render of an older version never replaces
   a newer picture (`GREATEST`).
 - **Storage.** `artifacts.preview_version`, `preview_checked_at`,
-  `preview_due_at` and `preview_attempts`; the queue reads
+  `preview_rendered_at` (the last render that stored a picture, which a
+  withdrawn shared read is compared with, less the lease), `preview_due_at`
+  and `preview_attempts`; the queue reads
   `artifacts_preview_due_idx` (rows with a render due only). Images live
   under the artifact's prefix, which permanent deletion already removes. The
   renderer refuses an image over 512 KiB, and so does DSS, which also checks

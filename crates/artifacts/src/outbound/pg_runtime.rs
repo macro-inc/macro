@@ -20,6 +20,46 @@ fn internal(error: impl Into<anyhow::Error>) -> ArtifactError {
     ArtifactError::Internal(error.into())
 }
 
+/// `user`'s consent to `document_id`'s page, while it still covers the
+/// current code.
+async fn live_consent<'e>(
+    executor: impl sqlx::PgExecutor<'e>,
+    document_id: &str,
+    user: &MacroUserIdStr<'static>,
+) -> Result<Option<ViewerConsent>, ArtifactError> {
+    // A consent covers the code of whoever published the version the
+    // person agreed to, and their own. A version someone else published
+    // since then is code they never saw, so they are asked again.
+    let granted_at = sqlx::query_scalar!(
+        r#"
+        SELECT c.granted_at
+        FROM artifact_viewer_consents c
+        WHERE c.document_id = $1 AND c.user_id = $2 AND c.revoked_at IS NULL
+        AND NOT EXISTS (
+            SELECT 1
+            FROM artifact_versions v
+            WHERE v.document_id = c.document_id
+            AND v.created_at > c.granted_at
+            AND v.user_id <> c.user_id
+            AND v.user_id IS DISTINCT FROM (
+                SELECT agreed.user_id
+                FROM artifact_versions agreed
+                WHERE agreed.document_id = c.document_id
+                AND agreed.created_at <= c.granted_at
+                ORDER BY agreed.number DESC
+                LIMIT 1
+            )
+        )
+        "#,
+        document_id,
+        user.as_ref(),
+    )
+    .fetch_optional(executor)
+    .await
+    .map_err(internal)?;
+    Ok(granted_at.map(|granted_at| ViewerConsent { granted_at }))
+}
+
 /// Viewer consents over a Postgres pool.
 #[derive(Clone)]
 pub struct PgViewerConsents {
@@ -39,19 +79,7 @@ impl ViewerConsents for PgViewerConsents {
         document_id: &str,
         user: &MacroUserIdStr<'static>,
     ) -> Result<Option<ViewerConsent>, ArtifactError> {
-        let granted_at = sqlx::query_scalar!(
-            r#"
-            SELECT granted_at
-            FROM artifact_viewer_consents
-            WHERE document_id = $1 AND user_id = $2 AND revoked_at IS NULL
-            "#,
-            document_id,
-            user.as_ref(),
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(internal)?;
-        Ok(granted_at.map(|granted_at| ViewerConsent { granted_at }))
+        live_consent(&self.pool, document_id, user).await
     }
 
     async fn grant(
@@ -61,7 +89,26 @@ impl ViewerConsents for PgViewerConsents {
         now: DateTime<Utc>,
     ) -> Result<ViewerConsent, ArtifactError> {
         // The partial unique index keeps one live row; a second grant leaves
-        // the first in place and reads it back.
+        // the first in place and reads it back. A row that no longer covers
+        // the current code (see `live`) is closed first, so the new grant
+        // covers it.
+        let mut transaction = self.pool.begin().await.map_err(internal)?;
+        let still_covers = live_consent(&mut *transaction, document_id, user).await?;
+        if still_covers.is_none() {
+            sqlx::query!(
+                r#"
+                UPDATE artifact_viewer_consents
+                SET revoked_at = GREATEST($3, granted_at)
+                WHERE document_id = $1 AND user_id = $2 AND revoked_at IS NULL
+                "#,
+                document_id,
+                user.as_ref(),
+                now,
+            )
+            .execute(&mut *transaction)
+            .await
+            .map_err(internal)?;
+        }
         sqlx::query!(
             r#"
             INSERT INTO artifact_viewer_consents (id, document_id, user_id, granted_at)
@@ -73,9 +120,10 @@ impl ViewerConsents for PgViewerConsents {
             user.as_ref(),
             now,
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await
         .map_err(internal)?;
+        transaction.commit().await.map_err(internal)?;
         self.live(document_id, user).await?.ok_or_else(|| {
             internal(anyhow::anyhow!(
                 "a consent was granted and withdrawn at once"
