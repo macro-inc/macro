@@ -5,6 +5,7 @@
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import { maskSecrets } from '../../redaction/index.ts';
 import { credentialLog } from './config.ts';
 import type { ToolsContext } from './context.ts';
 import {
@@ -12,7 +13,6 @@ import {
   checkSecret,
   newPassword,
   printedValue,
-  redact,
 } from './secrets.ts';
 import { totp } from './totp.ts';
 
@@ -161,11 +161,16 @@ export const useCredential = async (
     env: Object.fromEntries(variables),
     timeoutMs: tools.commandTimeoutMs,
   });
-  const secrets = [typed ?? '', ...variables.map(([, value]) => value)];
+  const known = [
+    ...(stdin === undefined || typed === undefined
+      ? []
+      : [{ name: stdin.credential, value: typed }]),
+    ...variables.map(([variable, value]) => ({ name: variable, value })),
+  ];
   return {
     code: ran.code,
-    stdout: redact(ran.stdout, secrets),
-    stderr: redact(ran.stderr, secrets),
+    stdout: maskSecrets(ran.stdout, { known }).value,
+    stderr: maskSecrets(ran.stderr, { known }).value,
   };
 };
 

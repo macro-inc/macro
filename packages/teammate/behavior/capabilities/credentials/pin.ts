@@ -3,7 +3,11 @@
  * the agent's process checks every URL here before a value goes anywhere.
  */
 import type { CredentialScheme, CredentialUse } from '../../contracts.ts';
-import { maskSecrets, maskSecretsIn } from '../../redaction/index.ts';
+import {
+  maskKnownSecrets,
+  maskSecrets,
+  maskSecretsIn,
+} from '../../redaction/index.ts';
 
 export type { CredentialScheme, CredentialUse } from '../../contracts.ts';
 
@@ -67,12 +71,9 @@ export const withCredential = (
   return headers;
 };
 
-/** What stands in for a credential's own value wherever an answer echoes it. */
-export const echoed = '[credential]';
-
-/** `text` with every copy of `value` in it replaced, before anything else masks it. */
+/** `text` with every copy of the credential's `value` in it masked, before anything else masks it. */
 export const scrubbed = (text: string, value: string): string =>
-  value === '' ? text : text.replaceAll(value, echoed);
+  maskKnownSecrets(text, [{ name: 'credential', value }]).value;
 
 /** Whether a content type is JSON (`application/json`, `application/problem+json`). */
 const isJson = (contentType: string): boolean =>
@@ -113,7 +114,7 @@ export const maskedHeaders = (
   let count = 0;
   const out: Record<string, string> = {};
   headers.forEach((text, name) => {
-    const masked = maskSecrets(scrubbed(text, value), name);
+    const masked = maskSecrets(scrubbed(text, value), { label: name });
     count += masked.count;
     out[name] = masked.value;
   });
