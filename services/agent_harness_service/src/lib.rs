@@ -153,7 +153,7 @@ use coding_agent::PgCodingAgentSource;
 use config::{Config, Environment};
 use connection_gateway_client::ConnectionGatewayClient;
 use containers::{InMemRuntime, RoutedContainers};
-use cursor_api_key::cipher::{AwsKmsCiphertexts, KmsCursorApiKeyCipher};
+use cursor_api_key::cipher::CursorApiKeyCipher;
 use cursor_cloud_agents::api::cursor_api_base_url;
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
@@ -874,7 +874,7 @@ pub async fn run() -> anyhow::Result<()> {
         &secrets,
         tool_context.clone(),
         pool.clone(),
-        aws_sdk_kms::Client::new(&aws_config),
+        Arc::new(macro_kms::AwsKms::new(&aws_config)),
         macro_auth::middleware::decode_jwt::JwtValidationArgs::new_with_secret_manager(
             config.environment,
             &secrets,
@@ -1145,8 +1145,8 @@ pub async fn run() -> anyhow::Result<()> {
     let session_funding = agent_api_keys::domain::SessionFunding::new(
         Arc::new(agent_api_keys::domain::AgentKeyService::new(
             agent_api_keys::outbound::PgAgentKeyRepo::new(pool.clone()),
-            agent_api_keys::outbound::KmsAgentKeyCipher::new(AwsKmsCiphertexts::decrypting(
-                aws_sdk_kms::Client::new(&aws_config),
+            agent_api_keys::outbound::KmsAgentKeyCipher::reader(macro_kms::AwsKms::new(
+                &aws_config,
             )),
             agent_api_keys::outbound::EntitlementKeyPlans::new(
                 ai_billing::composition::pg_entitlement_source(pool.clone()),
@@ -1191,9 +1191,7 @@ pub async fn run() -> anyhow::Result<()> {
     // harness whose IAM role grants more than it uses.
     let cursor_keys = PgCursorApiKeys::new(
         pool.clone(),
-        KmsCursorApiKeyCipher::new(AwsKmsCiphertexts::decrypting(aws_sdk_kms::Client::new(
-            &aws_config,
-        ))),
+        CursorApiKeyCipher::reader(macro_kms::AwsKms::new(&aws_config)),
     );
     // Which repositories a session may work on is the owner's question, not
     // the deployment's: the same App credentials the egress proxy mints tokens
@@ -1256,10 +1254,10 @@ pub async fn run() -> anyhow::Result<()> {
     let codex_connections: Option<Arc<dyn codex_connection::domain::ConnectionService>> = config
         .codex_oauth_kms_key_id()
         .map(|key| {
-            let cipher = codex_connection::outbound::cipher::EnvelopeCipher::new(
-                aws_sdk_kms::Client::new(&aws_config),
-                key,
-            )?;
+            let cipher = codex_connection::outbound::cipher::KmsStateCipher::writer(
+                macro_kms::AwsKms::new(&aws_config),
+                key.parse::<macro_kms::KmsKeyId>()?,
+            );
             let repository = codex_connection::outbound::postgres::PostgresRepository::new(
                 pool.clone(),
                 Arc::new(cipher),
@@ -1672,7 +1670,7 @@ pub async fn run() -> anyhow::Result<()> {
     // its round on every replica, drained at shutdown.
     let browser_proxies = Arc::new(browser_proxies::service(
         &pool,
-        aws_sdk_kms::Client::new(&aws_config),
+        macro_kms::AwsKms::new(&aws_config),
         &config,
     )?);
     let captcha = captcha_gateway::CaptchaGateway::new(

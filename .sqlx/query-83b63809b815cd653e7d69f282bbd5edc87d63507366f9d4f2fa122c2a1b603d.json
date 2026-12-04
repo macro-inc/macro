@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE agent_browser_proxies p\n            SET lease_renewed_at = clock_timestamp()\n            WHERE p.lease_agent_id = $1\n              AND p.status = 'healthy'\n              AND p.country = (SELECT browser_proxy_country FROM team_agents WHERE user_id = $1)\n              AND (p.expires_at IS NULL OR p.expires_at > clock_timestamp())\n              AND p.lease_renewed_at > clock_timestamp() - $2::bigint * interval '1 second'\n            RETURNING p.id, p.scheme, p.host, p.port, p.country, p.credentials_ciphertext,\n                      p.kms_key_id, p.encryption_version, p.expires_at, p.generation,\n                      clock_timestamp() AS \"now!\"\n            ",
+  "query": "\n            SELECT id, scheme, host, port, country,\n                   credentials_ciphertext AS \"credentials_ciphertext: KmsCiphertext\",\n                   kms_key_id AS \"kms_key_id: KmsKeyArn\",\n                   encryption_version AS \"encryption_version: SchemeVersion\",\n                   expires_at, generation, status\n            FROM agent_browser_proxies\n            WHERE host = $1 AND port = $2\n            ",
   "describe": {
     "columns": [
       {
@@ -30,17 +30,17 @@
       },
       {
         "ordinal": 5,
-        "name": "credentials_ciphertext",
+        "name": "credentials_ciphertext: KmsCiphertext",
         "type_info": "Bytea"
       },
       {
         "ordinal": 6,
-        "name": "kms_key_id",
+        "name": "kms_key_id: KmsKeyArn",
         "type_info": "Text"
       },
       {
         "ordinal": 7,
-        "name": "encryption_version",
+        "name": "encryption_version: SchemeVersion",
         "type_info": "Int2"
       },
       {
@@ -55,14 +55,14 @@
       },
       {
         "ordinal": 10,
-        "name": "now!",
-        "type_info": "Timestamptz"
+        "name": "status",
+        "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
         "Text",
-        "Int8"
+        "Int4"
       ]
     },
     "nullable": [
@@ -76,8 +76,8 @@
       false,
       true,
       false,
-      null
+      false
     ]
   },
-  "hash": "518885ef37a7bf1de0b3e267a17d505defb1806d95094456c0376f90c2fe25df"
+  "hash": "83b63809b815cd653e7d69f282bbd5edc87d63507366f9d4f2fa122c2a1b603d"
 }
