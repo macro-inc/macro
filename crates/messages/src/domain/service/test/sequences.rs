@@ -104,13 +104,16 @@ async fn committed_channel_sequences_reach_existing_message_events() {
 async fn unchanged_channel_reactions_publish_no_sequence_or_event() {
     let mut repo = fixture();
     repo.message.parent = MessageParent::Channel(Uuid::from_u128(20));
-    repo.reaction_changed = false;
     repo.mutation_seq = Some(42);
     let events = Events::default();
     let service = MessageService::new(repo.clone(), events.clone());
-    service
-        .react(channel_access(), repo.message.id, "👍".into(), true, None)
-        .await
-        .unwrap();
-    assert!(events.0.lock().unwrap().is_empty());
+    // The fake holds committed reactions: the second identical add changes nothing.
+    for first in [true, false] {
+        events.0.lock().unwrap().clear();
+        service
+            .react(channel_access(), repo.message.id, "👍".into(), true, None)
+            .await
+            .unwrap();
+        assert_eq!(!events.0.lock().unwrap().is_empty(), first);
+    }
 }
