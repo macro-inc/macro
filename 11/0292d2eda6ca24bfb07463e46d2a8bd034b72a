@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-04-pr13797-hide-macro-instead-of-quitting-when-its-window-closes-on-macos.md
+  s_1ecfc07d72606d::t_39107704e74fe2 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "110292d2eda6ca24bfb07463e46d2a8bd034b72a",
+  "prompts": {},
+  "sessions": {
+    "s_1ecfc07d72606d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cacc5a38-b126-457b-bc3e-caa2b7dbb9f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
