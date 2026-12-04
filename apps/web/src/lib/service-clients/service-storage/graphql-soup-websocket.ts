@@ -468,9 +468,17 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   // Everything else pushed during the break is in neither the cache nor what
   // the mounted queries show. Once the server listens again they read it, a
   // hidden tab when it shows; breaks that end close together get one read.
+  let stopWatchingForReattach: (() => void) | undefined;
   let missedUpdatesTimer: ReturnType<typeof setTimeout> | undefined;
+  // A set waiting to reattach schedules the read itself once it has.
   const missedUpdates = createHiddenDeferral(() => {
-    if (disposed || !socketOpen || missedUpdatesTimer !== undefined) return;
+    if (
+      disposed ||
+      !socketOpen ||
+      missedUpdatesTimer !== undefined ||
+      stopWatchingForReattach !== undefined
+    )
+      return;
     options.onUpdatesMissed?.();
   });
   const readMissedUpdatesOnceLive = () => {
@@ -493,7 +501,6 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     );
   };
   let soupUpdatesActive = false;
-  let stopWatchingForReattach: (() => void) | undefined;
   let socketOpen = false;
   // The set writes the cache (it holds SoupUpdates), and none of its
   // subscriptions has ended, failed, or failed to write the cache since.

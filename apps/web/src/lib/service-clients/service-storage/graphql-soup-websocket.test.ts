@@ -949,6 +949,30 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.dispose();
   });
 
+  it('reads after the set that showing the tab reattaches, not before it', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client, receive } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    setVisibility('hidden');
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    receive[1]?.({ hasNext: false });
+
+    // Showing the tab both releases the held read and reattaches the set.
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
   it('spreads the read over the window after the server listens', async () => {
     vi.useFakeTimers();
     spreadAt(0.5);
