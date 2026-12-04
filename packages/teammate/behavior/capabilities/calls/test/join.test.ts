@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { Room } from '@livekit/rtc-node';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { state as makeState } from '../../../context/state.ts';
+import { created, type Digest } from '../../jobs/digest.ts';
 import { ringMs } from '../arbiter.ts';
 import type { BrainNeeds } from '../brain.ts';
 import { callsPaths } from '../config.ts';
@@ -143,6 +144,9 @@ const harness = (
     readonly agentsOnly?: boolean;
     readonly preferences?: string;
     readonly messages?: () => readonly ChannelMessage[];
+    readonly jobs?: ReadonlyMap<string, Digest>;
+    /** Told each line the voice says. */
+    readonly onSay?: (line: string) => void;
   } = {}
 ) => {
   const events: CallEvent[] = [];
@@ -160,6 +164,7 @@ const harness = (
   const heard: string[] = [];
   const appraised: Appraisal[] = [];
   const reads: [string, string][] = [];
+  const kept: Appraisal[] = [];
   const cards: unknown[] = [];
   const humans: string[] = [];
   const counts = {
@@ -232,6 +237,8 @@ const harness = (
     calledByAgent: async () => {
       counts.calledByAgent++;
     },
+    jobDigest: async (id) => options.jobs?.get(id),
+    jobPollMs: 1,
     people: {
       cards: async (ids, purpose, cardOptions) => {
         cards.push([ids, purpose, cardOptions]);
@@ -239,6 +246,7 @@ const harness = (
       },
     },
     appraise: (call) => appraised.push(call),
+    record: (call) => kept.push(call),
     clock,
     monotonic: options.monotonic ?? (() => 0),
     paths,
@@ -288,6 +296,7 @@ const harness = (
           start: async () => undefined,
           say: (line, sayOptions) => {
             said.push({ line, options: sayOptions });
+            options.onSay?.(line);
             return options.playout ?? Promise.resolve();
           },
           interrupt: () => {
@@ -336,6 +345,7 @@ const harness = (
     heard,
     appraised,
     reads,
+    kept,
     cards,
     humans,
     counts,
@@ -604,6 +614,57 @@ test("the brain gets the call's conversation as it starts, and each message post
   expect(h.captured.session?.addressing.context()).toEqual([
     '(in the chat) Wolf: I just sent you the link.',
   ]);
+});
+
+test('a job started on the call is watched: its update and its end are said on the call, then it is let go', async () => {
+  const job = created({
+    id: 'job-1',
+    label: 'Draw the frog',
+    request: 'Wolf asked: draw the frog.',
+    now: at,
+  });
+  const report = {
+    at: at.toString(),
+    delivery: { status: 'none' as const },
+  };
+  const jobs = new Map<string, Digest>();
+  const waiting = new Map<string, () => void>();
+  const h = harness({ jobs, onSay: (line) => waiting.get(line)?.() });
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  h.said.length = 0;
+  jobs.set('job-1', {
+    ...job,
+    status: 'running',
+    reports: [{ ...report, kind: 'milestone', text: 'Opened Excalidraw.' }],
+  });
+  const said = (line: string) =>
+    new Promise<void>((resolve) => {
+      waiting.set(line, resolve);
+    });
+  const update = said('On Draw the frog: Opened Excalidraw.');
+  h.captured.brain?.onHandOff?.({ id: 'job-1', label: 'Draw the frog' });
+  await update;
+  const finished = said('Draw the frog is done. It is in the canvas.');
+  jobs.set('job-1', {
+    ...job,
+    status: 'done',
+    reports: [
+      { ...report, kind: 'milestone', text: 'Opened Excalidraw.' },
+      {
+        ...report,
+        kind: 'final',
+        text: 'It is in the canvas.',
+        outcome: 'done',
+      },
+    ],
+  });
+  await finished;
+  expect(h.said.map(({ line }) => line)).toEqual([
+    'On Draw the frog: Opened Excalidraw.',
+    'Draw the frog is done. It is in the canvas.',
+  ]);
+  expect(h.types().filter((type) => type === 'job.update')).toHaveLength(2);
   h.signals.get('SIGINT')?.();
   await over;
 });
@@ -667,6 +728,7 @@ test("invited: every voice is recorded, and the people area gets what was said o
   expect(h.cards).toEqual([
     [['macro|ann@example.com'], 'call', { alone: true }],
   ]);
+  h.captured.handlers?.joined('a', 'Ann');
   session?.emit('turn.heard', {
     who: 'a',
     text: 'hello Agent',
@@ -687,11 +749,14 @@ test("invited: every voice is recorded, and the people area gets what was said o
           who: 'a',
           text: 'hello Agent',
           forAgent: true,
+          name: 'Ann',
         },
         { t: 0, type: 'brain.text', turn: 1, text: 'Hey.' },
       ],
     },
   ]);
+  // The same call, by name, is kept for the agent's other runs.
+  expect(h.kept).toEqual(h.appraised);
 });
 
 test('SIGUSR2: it says why to the people there, uninterruptibly, removes the line once heard, and goes', async () => {

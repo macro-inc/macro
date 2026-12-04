@@ -14,6 +14,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import type { Trace } from '../../agent/trace.ts';
 import type { Disk } from '../../context/disk.ts';
+import type { Digest } from '../jobs/digest.ts';
 import { ringMs } from './arbiter.ts';
 import { type Brain, type BrainNeeds, uninvitedNote } from './brain.ts';
 import { type CallsPaths, placePrefix } from './config.ts';
@@ -25,6 +26,7 @@ import {
   unseen,
 } from './conversation.ts';
 import { type EventLog, type TrackRecorder, watchLoop } from './events.ts';
+import { foregroundPollMs, progress, type Watched } from './foreground.ts';
 import type { IdList } from './ledger.ts';
 import {
   type CallApi,
@@ -217,6 +219,10 @@ export type JoinPorts = {
   readonly hungUp: Pick<IdList, 'add'>;
   readonly makeShare?: MakeShare;
   readonly people: CallPeople;
+  /** A job's record, for the jobs a call starts and watches. */
+  readonly jobDigest: (id: string) => Promise<Digest | undefined>;
+  /** How often the call reads its jobs; `foregroundPollMs` unless a test says. */
+  readonly jobPollMs?: number;
   /** Another agent called: a call from an agent never leads to a call to another (`chain` in the arbiter). */
   readonly calledByAgent: () => Promise<void>;
   /** The agent's call preferences file (`config/calls.json`), undefined when there is none. */
@@ -225,6 +231,8 @@ export type JoinPorts = {
   readonly screen?: CallScreen;
   /** Hands a finished call to the people area, in a process that outlives this one. */
   readonly appraise: (call: Appraisal) => void;
+  /** Keeps the finished call (`recordCall`) for the agent's other runs, in a process that outlives this one. */
+  readonly record: (call: Appraisal) => void;
   readonly clock: Clock;
   /** Monotonic milliseconds. */
   readonly monotonic: () => number;
@@ -394,7 +402,16 @@ export const joinCall = async (
   // that is only what was said to the agent.
   const said: CallEvent[] = [];
   const logged: Emit = (type, data) => {
-    if (saidEvents.includes(type)) said.push({ t: log.now(), type, ...data });
+    if (saidEvents.includes(type))
+      said.push({
+        t: log.now(),
+        type,
+        ...data,
+        // The speaker by name, for the transcript: never an id.
+        ...(type === 'turn.heard'
+          ? { name: names.get(String(data?.who)) ?? 'Someone' }
+          : {}),
+      });
     log.emit(type, data);
   };
   const emit = uninvited ? onlyWhatsForAgent(logged) : logged;
@@ -438,6 +455,7 @@ export const joinCall = async (
   const appraise = async () => {
     const channelId = kind === 'channel' ? id : undefined;
     ports.appraise({ callId, channelId, events: said });
+    ports.record({ callId, channelId, events: said });
   };
 
   const finish = async (why: string): Promise<void> => {
@@ -455,6 +473,7 @@ export const joinCall = async (
     emit('call.leave', { why });
     clearInterval(aloneCheck);
     clearInterval(chatWatch);
+    clearInterval(jobWatch);
     clearTimeout(agentCap);
     stopLoopWatch();
     if (placed !== undefined) {
@@ -577,9 +596,47 @@ export const joinCall = async (
       }
     })();
   }, ports.chatPollMs ?? chatPollMs);
+  // Work asked for on the call runs now, and the call hears how it goes.
+  let watching: Watched[] = [];
+  let checkingJobs = false;
+  const jobWatch = setInterval(() => {
+    if (checkingJobs || finished || watching.length === 0) return;
+    checkingJobs = true;
+    void (async () => {
+      try {
+        const next: Watched[] = [];
+        for (const job of watching) {
+          const { say, next: now } = progress(
+            job,
+            await ports.jobDigest(job.id).catch(() => undefined)
+          );
+          for (const line of say) {
+            emit('job.update', { job: job.id, chars: line.length });
+            addressed.said(line);
+            void session?.say(line).catch(ignore);
+          }
+          if (!now.over) next.push(now);
+        }
+        watching = next;
+      } finally {
+        checkingJobs = false;
+      }
+    })();
+  }, ports.jobPollMs ?? foregroundPollMs);
 
   const brain = ports.brain({
     callId,
+    onHandOff: ({ id: job, label }) => {
+      watching = [...watching, { id: job, label, said: 0, over: false }];
+      emit('job.watch', { job });
+    },
+    speakerName: () => {
+      const who = speaker()?.id;
+      return (
+        (who === undefined ? undefined : names.get(who)) ??
+        'someone on the call'
+      );
+    },
     channel: kind === 'channel' ? id : undefined,
     recent,
     placed:
@@ -691,6 +748,7 @@ export const joinCall = async (
     finished = true;
     clearInterval(aloneCheck);
     clearInterval(chatWatch);
+    clearInterval(jobWatch);
     clearTimeout(agentCap);
     stopLoopWatch();
     await session?.close().catch(ignore);

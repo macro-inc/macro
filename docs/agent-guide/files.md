@@ -547,22 +547,28 @@ existing workspace intact when the flag is off.
   from **Shared folders** with drag-and-drop spring-loaded auto-expand and
   hover `+` subfolder creation.
 - **View modes & navigation**: Desktop switches between **List** (with inline
-  folder disclosure up to 3 levels deep and **Recent** time buckets), two-band
-  **Grid** (**Folders** + **Files** cards), and Finder-style **Miller Columns**
-  with a right-hand file preview column. Drop-target breadcrumbs collapse deep
+  folder disclosure up to 3 levels deep and **Recent** time buckets) and
+  two-band **Grid** (**Folders** + **Files** cards). Drop-target breadcrumbs collapse deep
   trails with an overflow menu and keep **Search** and **Filters** available
   inside folders, with a **Search all of Drive** escape hatch (it widens the
   search to **All files**, every owner's files) and dismissible active filter
-  chips.
+  chips. Right-clicking a List row or a Grid card opens the item's actions
+  menu (the same Soup entity menu in both layouts); right-clicking the empty
+  space around them, outside Trash and Starred, opens the **New** menu's
+  choices, creating in the open folder.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
-  items), then the **Type**, **People**, **Modified**, **Source** and, when
-  tags exist, **Tags** filters. On **Shared with me** it adds an **All** /
+  items), then **Filter files** (the app's shared filter menu, with **Tags**
+  when tags exist, **Type**, **People**, **Modified** and **Source**
+  submenus) and a chip per active filter, whose value reopens its options and
+  whose × removes it. On **Shared with me** it adds an **All** /
   **Shared directly** / **Team & Channels** switcher. Soup filters the listed
   documents, databases and forms on the server; folders and text-search
-  results are sorted into a source once their provenance arrives. The list
-  groups rows under **Shared directly** and **Team & Channels** with a badge
-  naming how each item reached the viewer.
+  results are sorted into a source once their provenance arrives. **All**
+  lists **Shared directly** and **Team & Channels** as two sections, each
+  read from its own server-filtered page with its own **Load more** (desktop
+  List and Grid, and touch); a search in **All** lists one feed sorted into
+  the same sections. Each row has a badge naming how it reached the viewer.
 - **Inline editing, Trash, & Undo**: There is no Quick Look or inspector
   pane; open an item to preview it. `Cmd/Ctrl+Shift+N` creates folders
   inline, `F2` renames inline (selecting only the filename stem before the
@@ -579,7 +585,9 @@ existing workspace intact when the flag is off.
   with location title, expandable folder-scoped search, List/Grid toggle,
   universal Sort & Filter drawer (available inside folders), scrollable touch
   breadcrumbs, 44px+ rows/cards, and bottom item action sheets with inline
-  rename.
+  rename. While a rename saves, its Cancel and Save are disabled; a save that
+  fails returns to the form with the typed name, and dismissing the sheet drops
+  the rename, so it opens on its actions next time.
 
 Verification: run the backend-free Playwright regression suite with
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`

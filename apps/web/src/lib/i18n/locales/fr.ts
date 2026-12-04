@@ -1082,4 +1082,16 @@ export default {
     confirmNewTime: 'Confirmer le nouveau créneau',
     keepCurrentTime: 'Conserver le créneau actuel',
   },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} de plus',
+      many: '+{{count}} de plus',
+      other: '+{{count}} de plus',
+    },
+    showMoreEvents: {
+      one: 'Afficher {{count}} autre événement',
+      many: 'Afficher {{count}} autres événements',
+      other: 'Afficher {{count}} autres événements',
+    },
+  },
 } satisfies PartialDictionary;

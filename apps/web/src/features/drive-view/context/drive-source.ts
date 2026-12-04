@@ -7,11 +7,38 @@ import type { DriveFolder, DriveState } from '../core/types';
 
 export type DriveListItem = SoupEntityRow<EntityData>;
 
+/**
+ * One section of the redesign's Shared with me (All): its own server query,
+ * filtered on how items were shared, with its own pages.
+ */
+export type DriveSharedSection = {
+  scope: 'direct' | 'team_or_channel';
+  /** The section's server pages list this item. */
+  has: (id: string) => boolean;
+  hasMore: Accessor<boolean>;
+  isLoading: Accessor<boolean>;
+  isLoadingMore: Accessor<boolean>;
+  /** The section's last read failed; `loadMore` asks for it again. */
+  failed: Accessor<boolean>;
+  /**
+   * Loads the section's next page, or its first again after that failed;
+   * rejects when the read failed.
+   */
+  loadMore: () => Promise<void>;
+};
+
 /** Query results consumed by Drive's list controller and renderer. */
 export type DriveListSource = ListDataSource<DriveListItem> & {
   hasData: Accessor<boolean>;
   featuredIds: Accessor<readonly string[]>;
   deferInteractions: Accessor<boolean>;
+  /**
+   * Shared with me's sections, when the list reads one query per section
+   * (the redesign's All tab without a search); otherwise none. Each section
+   * pages on its own, so the list's own `hasMore` is then false and its
+   * `loadMore` only reads a failed section again.
+   */
+  sharedSections?: Accessor<readonly DriveSharedSection[] | undefined>;
 };
 
 export type DriveSelection = Pick<

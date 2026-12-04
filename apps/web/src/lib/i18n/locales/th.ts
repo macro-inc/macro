@@ -990,4 +990,12 @@ export default {
     confirmNewTime: 'ยืนยันเวลาใหม่',
     keepCurrentTime: 'ใช้เวลาเดิม',
   },
+  calendar: {
+    moreEvents: {
+      other: '+{{count}} รายการ',
+    },
+    showMoreEvents: {
+      other: 'แสดงกิจกรรมอีก {{count}} รายการ',
+    },
+  },
 } satisfies PartialDictionary;
