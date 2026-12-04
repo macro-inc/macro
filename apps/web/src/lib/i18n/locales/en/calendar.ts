@@ -157,6 +157,11 @@ export default {
   replyNo: 'No',
   retry: 'Retry',
   allDay: 'All day',
+  // When an event happens: "Wed, Dec 9 · All day", "Wed, Dec 9 @ 3pm – 4pm".
+  scheduleAllDay: '{{date}} · All day',
+  scheduleAt: '{{date}} @ {{time}}',
+  scheduleNoDuration: '{{date}} @ {{time}} · No duration',
+  scheduleRange: '{{start}} – {{end}}',
   moreEvents: { one: '+{{count}} more', other: '+{{count}} more' },
   showMoreEvents: {
     one: 'Show {{count}} more event',
