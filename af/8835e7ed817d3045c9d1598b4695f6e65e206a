@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-04-pr13793-show-channel-messages-in-item-lists-instead-of.md
+  s_be4e901e2f5a43::t_840392de7c731f 18-19,21,50-52,56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "af8835e7ed817d3045c9d1598b4695f6e65e206a",
+  "prompts": {},
+  "sessions": {
+    "s_be4e901e2f5a43": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a839a74-6366-4cd2-875e-7bb75111da67",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
