@@ -56,10 +56,11 @@ Tests on paused time in `service/test.rs`: a 45 s `session/new` delivers the
 prompt waiting on it, a handshake that never finishes fails at the actor's
 deadline and not before, a runtime that never comes up still fails within
 30 s, a session behind another session's `initialize` publishes its
-deadline, and a caller whose handshake ends a second before its first wait
-runs out still gets its reply when the batch that follows is held past it.
-The `crates/agent_session/AGENTS.md` gotcha says never to bound a caller's
-wait on a handshake below the actor's.
+deadline, a caller whose handshake ends a second before its first wait runs
+out still gets its reply when the batch that follows is held past it, and an
+actor stopping mid-handshake withdraws its deadline before persisting its
+disconnect. The `crates/agent_session/AGENTS.md` gotcha says never to bound a
+caller's wait on a handshake below the actor's.
 
 ## Prior art
 
