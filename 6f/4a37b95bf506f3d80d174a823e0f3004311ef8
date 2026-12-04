@@ -1,0 +1,24 @@
+postmortems/2026/2026-12-04-pr13803-end-calls-held-open-by-members-who-never-connected.md
+  s_a4842e143081f4::t_46bae73947d140 33,46-49,62-64
+crates/call/src/domain/service/test.rs
+  s_a4842e143081f4::t_d6b1e6e4c00289 1725-1777,1781-1788,1790-1793
+  s_a4842e143081f4::t_46bae73947d140 1778-1780,1789
+crates/call/src/domain/service/reconcile.rs
+  s_a4842e143081f4::t_3e6428f3561e3c 14-19,64-69,92-94,112,119,124,132,134-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6f4a37b95bf506f3d80d174a823e0f3004311ef8",
+  "prompts": {},
+  "sessions": {
+    "s_a4842e143081f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36e198a9-fdb5-43fd-8dee-01b264503c6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
