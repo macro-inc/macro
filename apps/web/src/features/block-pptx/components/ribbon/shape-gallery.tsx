@@ -237,7 +237,12 @@ export function ShapeGallery(props: {
 }) {
   const [paths] = createSettledResource(
     () => props.load,
-    (load) => load(SHAPE_CATEGORIES.flatMap((c) => c.presets), W, H),
+    (load) =>
+      load(
+        SHAPE_CATEGORIES.flatMap((c) => c.presets),
+        W,
+        H
+      ),
     'pptx-shape-gallery'
   );
   const categories = () =>

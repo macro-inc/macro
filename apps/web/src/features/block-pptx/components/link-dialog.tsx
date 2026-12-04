@@ -13,13 +13,7 @@ import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
 import { Input } from '@ui/components/Input';
-import {
-  createSignal,
-  For,
-  type JSX,
-  onMount,
-  Show,
-} from 'solid-js';
+import { createSignal, For, type JSX, onMount, Show } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import {
   emailLink,

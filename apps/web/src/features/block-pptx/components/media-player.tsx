@@ -53,7 +53,13 @@ export function MediaPlayer(props: {
       onContextMenu={stop}
     >
       <Switch>
-        <Match when={failed() || load.state === 'errored' || (load.state === 'ready' && !src())}>
+        <Match
+          when={
+            failed() ||
+            load.state === 'errored' ||
+            (load.state === 'ready' && !src())
+          }
+        >
           <div class="flex size-full min-h-10 items-center justify-center bg-[black]/70 p-2 text-center text-[white] text-xs">
             <Show when={link()} fallback="This clip can't be played here.">
               {(url) => (

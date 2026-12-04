@@ -9,13 +9,7 @@ import type { DeckOutline, LinkRegion } from '@core/pptx-engine/types';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import X from '@icon/system/regular/x.svg';
-import {
-  createSignal,
-  For,
-  onCleanup,
-  onMount,
-  Show,
-} from 'solid-js';
+import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import { linkLabel, regionAt } from '../core/links';
 import { mediaShapes } from '../core/media';
