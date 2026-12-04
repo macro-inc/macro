@@ -157,6 +157,7 @@ async fn links_are_scoped_to_the_user_and_enriched_by_domain_policy() {
             photo_url: Some("https://example.com/photo.png".to_owned()),
             provider: UserProvider::Gmail,
             is_sync_active: true,
+            removing: false,
             needs_reauth: false,
             mailbox_unavailable: false,
             settings: UserEmailLinkSettings {

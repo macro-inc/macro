@@ -255,6 +255,55 @@ async fn user_inbox_details_maps_enriched_owned_inbox(pool: Pool<Postgres>) -> a
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("email_message"))
 )]
+async fn user_inbox_details_reports_removal_from_disconnect_until_deletion(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::domain::models::{EmailSyncStatus, UserEmailLink};
+
+    let link_id = Uuid::parse_str("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")?;
+    let owner = sqlx::query_scalar!("SELECT macro_id FROM email_links WHERE id = $1", link_id)
+        .fetch_one(&pool)
+        .await?;
+    let owner = MacroUserIdStr::parse_from_str(&owner)?.into_owned();
+    let repo = EmailPgRepo::new(pool.clone());
+    let status = |details: Vec<EmailInboxDetails>| {
+        let inbox = details.into_iter().next().expect("the owner's inbox");
+        UserEmailLink::from_details(inbox, false).sync_status
+    };
+
+    assert_ne!(
+        status(repo.user_inbox_details(owner.clone()).await?),
+        EmailSyncStatus::Removing
+    );
+
+    sqlx::query!(
+        "UPDATE email_links SET disconnect_requested_at = now(), is_sync_active = FALSE WHERE id = $1",
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        status(repo.user_inbox_details(owner.clone()).await?),
+        EmailSyncStatus::Removing
+    );
+
+    sqlx::query!(
+        "UPDATE email_links SET disconnect_requested_at = NULL, deleting_at = now() WHERE id = $1",
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        status(repo.user_inbox_details(owner).await?),
+        EmailSyncStatus::Removing
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("email_message"))
+)]
 async fn user_inbox_details_reports_the_calendar_grant(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let link_id = Uuid::parse_str("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")?;
     let scopes = calendar_events::domain::models::GOOGLE_CALENDAR_SCOPES.map(str::to_owned);

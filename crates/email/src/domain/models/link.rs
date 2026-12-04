@@ -60,16 +60,24 @@ pub enum EmailSyncStatus {
     MailboxUnavailable,
     /// Synchronization is disabled for the inbox.
     Inactive,
+    /// The inbox is disconnected and its data is being deleted in the
+    /// background; it disappears once that finishes.
+    Removing,
 }
 
 impl EmailSyncStatus {
     /// Derive the user-facing state from persisted synchronization facts.
     pub fn derive(
+        removing: bool,
         is_sync_active: bool,
         needs_reauth: bool,
         mailbox_unavailable: bool,
         latest_backfill_status: Option<EmailBackfillStatus>,
     ) -> Self {
+        if removing {
+            return Self::Removing;
+        }
+
         if !is_sync_active {
             return Self::Inactive;
         }
@@ -117,6 +125,9 @@ pub struct EmailInboxDetails {
     pub provider: UserProvider,
     /// Whether ongoing provider synchronization is enabled.
     pub is_sync_active: bool,
+    /// Whether the inbox was disconnected and its background deletion has not
+    /// finished yet.
+    pub removing: bool,
     /// Whether the provider grant must be reauthorized.
     pub needs_reauth: bool,
     /// Whether the provider serves no mailbox for the account.
@@ -192,6 +203,7 @@ impl UserEmailLink {
             provider: details.provider,
             is_sync_active: details.is_sync_active,
             sync_status: EmailSyncStatus::derive(
+                details.removing,
                 details.is_sync_active,
                 details.needs_reauth,
                 details.mailbox_unavailable,

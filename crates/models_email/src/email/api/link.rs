@@ -101,7 +101,12 @@ pub struct Link {
     pub photo_url: Option<String>,
     pub provider: UserProvider,
     pub is_sync_active: bool,
+    /// Reports `INACTIVE` while the inbox is being removed: clients released
+    /// before `removing` existed only know these values.
     pub sync_status: SyncStatus,
+    /// Whether the inbox was disconnected and its data is still being deleted
+    /// in the background. It leaves the list once that finishes.
+    pub removing: bool,
     /// Whether the link's Google grant needs to be reconnected. Drives the
     /// per-inbox reconnect prompt independently of the sync-status badge.
     pub needs_reauth: bool,
