@@ -8,10 +8,16 @@ assignment with automatic commits and stores off.
 ## Checks
 
 - The in-process librdkafka mock broker tests cover statistics, uncommitted
-  application offsets and the bounded prefetch; no Kafka or Docker needed.
+  application offsets, marks and the bounded prefetch; no Kafka or Docker
+  needed. The mock refuses commits during a rebalance: prove revocation
+  commits against a real broker.
 
 ## Gotchas
 
+- Grouped consumers mark records handled (`mark_handled`); the client commits
+  marks every second, on revocation and on drop. Never commit per record (it
+  queued requests behind a backlog until a consumer ran out of memory). Read
+  [README](README.md#marks) (drop, order, `take_revoked`) before writing one.
 - Statistics observers must keep MSK IAM token refresh working, never block,
   and never log raw statistics. Callbacks run while polling, so health
   reporters must detect stale samples instead of repeating an old zero lag.
@@ -20,7 +26,7 @@ assignment with automatic commits and stores off.
 - A grouped consumer reads all its partitions from one local queue, whose
   librdkafka limits apply as a whole: by default a backlogged partition puts up
   to 100,000 records ahead of every other. `GroupName::PREFETCH` bounds it per
-  group; a bounded queue drains about one fetch per partition per
+  group (500 by default); a bounded queue drains about one fetch per partition per
   `BOUNDED_FETCH_QUEUE_BACKOFF_MS`, and an oversized batch is fetched whole.
 - Consumer-group lag cannot describe an ungrouped consumer; use application
   positions and handle unknown offsets and prefetched records explicitly.
