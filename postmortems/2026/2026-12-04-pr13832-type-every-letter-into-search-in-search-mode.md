@@ -15,6 +15,7 @@ paths:
   - "apps/web/src/components/app/GlobalHotkeys.tsx"
   - "apps/web/src/features/command/Launcher.chord.test.tsx"
   - "apps/web/src/features/command/Launcher.tsx"
+  - "apps/web/src/features/command/create-menu-commands.ts"
   - "docs/agent-guide/ai-chat.md"
   - "docs/agent-guide/navigation.md"
   - "docs/agent-guide/tasks.md"
@@ -34,17 +35,19 @@ With the create menu open and Search mode on, pressing D created a new document 
 
 #13060 let the first key after the **C** shortcut run its item's create shortcut even in Search mode. `openCreateMenuFromShortcut` set a pending-chord signal, `itemHotkeysActive` allowed item hotkeys while it was set, and only the next non-modifier key cleared it. There was no time limit, so a D pressed long after the menu opened still finished the chord. This contradicted what Search mode is for, and it reached people who never meant to use the chord.
 
+A second path predates #13060. The `c` shortcut also activates a create command scope, where `GlobalHotkeys` registered every create item with no Search-mode check. On the first open after a page load, the launcher layout is still loading, so that scope stays active for a moment. A letter pressed then ran its item: on the PR preview, a C then D sent within a few milliseconds created a document with Search mode on.
+
 ## Fix
 
-The product decision is that item shortcuts never run in Search mode. The fix removes the pending-chord state, its keydown listener, the separate opener and the auto-repeat guards. Item hotkeys again run only when `!searchMode()`, with each item's own `runWithInputFocused`, and the global **C** toggles the menu as before. People who want **C then letter** turn Search mode off, where it works unchanged.
+The product decision is that item shortcuts never run in Search mode. The fix removes the pending-chord state, its keydown listener, the separate opener and the auto-repeat guards. Item hotkeys again run only when `!searchMode()`, with each item's own `runWithInputFocused`, and the global **C** toggles the menu as before. The command-scope registrations moved into `create-menu-commands.ts` and no longer run while the create menu is open in Search mode. People who want **C then letter** turn Search mode off, where it works unchanged.
 
 ## How it was found
 
-A screen recording of the desktop app on production showed it: the menu was open with Search mode on, and D created a document. Reading the launcher code led to the pending chord from #13060.
+A screen recording of the desktop app on production showed it: the menu was open with Search mode on, and D created a document. Reading the launcher code led to the pending chord from #13060. A keyboard walk on the PR preview over CDP found the cold-open path.
 
 ## Prevention
 
-`Launcher.chord.test.tsx` now asserts the rule. In Search mode, C then E types `e` and C then Shift+E types `E`, and neither runs the item. With Search mode off, C then E creates. The two Search-mode tests fail when the menu is opened the way #13060's shortcut opened it. The agent guide now states the rule. Customer docs and agent-guide recipes no longer present C then a letter as the default route.
+`Launcher.chord.test.tsx` now asserts the rule. In Search mode, C then E types `e` and C then Shift+E types `E`, and neither runs the item. C then E pressed before the launcher has mounted creates nothing. With Search mode off, C then E creates, both before and after the launcher mounts. The two Search-mode tests fail when the menu is opened the way #13060's shortcut opened it, and the cold-open test fails without the new gate. The agent guide now states the rule. Customer docs and agent-guide recipes no longer present C then a letter as the default route.
 
 ## Prior art
 
