@@ -92,6 +92,10 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/scheduling/public/bookings/{id}/reschedule"),
     ("POST", "/scheduling/links"),
     ("PUT", "/team-sharing"),
+    // A team's artifact settings (public links for every member) and an
+    // admin's decision on a reported page.
+    ("PUT", "/artifacts/team-settings"),
+    ("POST", "/artifacts/reports/{id}/review"),
     ("POST", "/messages/{type}/{id}"),
     ("PATCH", "/messages/{type}/{id}/items/{id}"),
     ("POST", "/messages/{type}/{id}/items/{id}/reactions"),
@@ -297,6 +301,17 @@ const TEAM_MEMBERSHIP_CHANGES: &[(&str, &str)] = &[
     ("POST", "/gtm-invite/redeem"),
 ];
 
+/// Changes to the code an artifact runs: making one, remixing one, publishing
+/// or restoring a version. A page at "Can use" never makes them, since the code it would
+/// write runs later with the credentials of everyone who opens that artifact.
+/// Background runs are not held to this list: agents publish artifacts.
+const ARTIFACT_CODE_CHANGES: &[(&str, &str)] = &[
+    ("POST", "/artifacts"),
+    ("POST", "/artifacts/{id}/versions"),
+    ("POST", "/artifacts/{id}/versions/{id}/restore"),
+    ("POST", "/artifacts/{id}/remix"),
+];
+
 /// Requests that run any of a service's writes behind one path, outside
 /// every scope whatever their method: GraphQL runs mutations sent by POST or
 /// over its WebSocket, which opens with a GET. The SDK sends neither. Paths
@@ -414,14 +429,21 @@ impl SessionScope {
         TEAM_MEMBERSHIP_CHANGES
     }
 
+    /// The changes to an artifact's code, which a page at "Can use" never
+    /// makes.
+    pub fn artifact_code_changes() -> &'static [(&'static str, &'static str)] {
+        ARTIFACT_CODE_CHANGES
+    }
+
     /// Whether a request with `method` to `path` is inside the scope. Reads
     /// by method are, unless the path runs writes too ([`ANY_WRITE`]). A
     /// generation session makes other requests only on its list or
     /// [`POST_READS`], and a dry run or a page at "Can view" only on
     /// [`POST_READS`]; a run that sends nothing makes any but the ones that
     /// reach someone else, and a page at "Can use" neither those nor
-    /// [`PERMANENT_DELETES`] nor [`TEAM_MEMBERSHIP_CHANGES`]. Only a page,
-    /// at either level, makes [`ARTIFACT_PAGE_ROUTES`]. `path` may
+    /// [`PERMANENT_DELETES`], [`TEAM_MEMBERSHIP_CHANGES`] nor
+    /// [`ARTIFACT_CODE_CHANGES`]. Only a page, at either level, makes
+    /// [`ARTIFACT_PAGE_ROUTES`]. `path` may
     /// carry one service prefix before the SDK's path. Credentials are not
     /// decided here: a scoped
     /// credential is a `ScopedMacroApiJwt`, which `AccountHolderOrInternal`
@@ -444,6 +466,7 @@ impl SessionScope {
                 !listed(SENDS, method, path)
                     && !listed(PERMANENT_DELETES, method, path)
                     && !listed(TEAM_MEMBERSHIP_CHANGES, method, path)
+                    && !listed(ARTIFACT_CODE_CHANGES, method, path)
             }
             Self::DryRun => listed(POST_READS, method, path),
             Self::ArtifactView => {
