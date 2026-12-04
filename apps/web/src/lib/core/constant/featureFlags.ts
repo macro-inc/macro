@@ -159,6 +159,15 @@ export const enableAgentTeammates = defineFlag({
 });
 
 /**
+ * The teammate sidebar's People pane, a mock over invented people until
+ * teammates expose their relationship records. Never on outside dev builds.
+ */
+export const ENABLE_TEAMMATE_PEOPLE = defineFlag({
+  env: 'ENABLE_TEAMMATE_PEOPLE',
+  default: DEV_MODE_ENV,
+}).enabled;
+
+/**
  * Auto in the agent composer's mode switch: the agent harness picks Chat or
  * Code per prompt. Macro employees only; the backend checks the same key.
  */
