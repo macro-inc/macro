@@ -1,0 +1,29 @@
+checks/checks/python/native_build_inputs.py
+  s_3f593583d65e66::t_7344dc46d9f6f5 6-11,24-25,81-82,93-94,122,128-141,145-146,149-157,161,172-174,177-181,184,192-194,202-203,210,216-295,300-302,317,319-327,341,368,370,394,401-408
+checks/tests/test_native_build_inputs.py
+  s_2a1e7bb130dfd2::t_243a27f0a42662 92-94,152-215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9a921f4519a87c31e089c826bf9457eb84e3447a",
+  "prompts": {},
+  "sessions": {
+    "s_2a1e7bb130dfd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d017431-8770-4407-8d25-b333c16361e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_3f593583d65e66": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41f1a0fd-a958-4bf1-a6cf-64041fde4c1f",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
