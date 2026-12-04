@@ -4,7 +4,7 @@ import {
   CREATE_MENU_COMMAND_SCOPE,
 } from '@app/constants/hotkeys';
 import { type CategoryFilter, CommandState } from '@app/features/command';
-import { registerCreateMenuCommands } from '@app/features/command/create-menu-commands';
+import { useCreateMenuCommands } from '@app/features/command/create-menu-commands';
 import {
   createMenuOpen,
   setCreateMenuOpen,
@@ -269,7 +269,7 @@ export default function GlobalShortcuts() {
   });
 
   const createCommands = useCreateCommands();
-  registerCreateMenuCommands(createCommands);
+  useCreateMenuCommands(createCommands);
 
   registerHotkey({
     hotkey: 'escape',

@@ -4,6 +4,7 @@ import {
   attachGlobalDOMScope,
   registerHotkey,
   useHotKeyRoot,
+  useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
 import { setActiveScope } from '@core/hotkey/state';
 import { TOKENS } from '@core/hotkey/tokens';
@@ -51,7 +52,7 @@ vi.mock('./DetailsLauncher', () => ({}));
 vi.mock('./CarouselLauncher', () => ({}));
 
 import { CreateContextProvider } from './context/create-context';
-import { registerCreateMenuCommands } from './create-menu-commands';
+import { useCreateMenuCommands } from './create-menu-commands';
 import { createMenuOpen, LauncherShell, setCreateMenuOpen } from './Launcher';
 import type { CreatableBlock } from './types';
 
@@ -100,6 +101,7 @@ function renderHarness() {
   // The launcher layout is loaded lazily; until it mounts, keys after `c`
   // reach the `c` shortcut's command scope.
   const [layoutLoaded, setLayoutLoaded] = createSignal(true);
+  const markDone = vi.fn();
   function Harness() {
     setHotkeyRoot(useHotKeyRoot());
     // The global `c` shortcut and its command scope, as GlobalHotkeys
@@ -114,10 +116,22 @@ function renderHarness() {
       },
       activateCommandScopeId: CREATE_MENU_COMMAND_SCOPE,
     });
-    registerCreateMenuCommands(blocks);
+    useCreateMenuCommands(blocks);
+    // The view the menu opens over, with a letter of its own (lists mark the
+    // focused item done with `e`).
+    const [attachPageScope, pageScope] = useHotkeyDOMScope('page');
+    registerHotkey({
+      hotkey: 'e',
+      scopeId: pageScope,
+      description: 'Mark done',
+      keyDownHandler: () => {
+        markDone();
+        return true;
+      },
+    });
     return (
       <div ref={(element) => attachGlobalDOMScope(element)}>
-        <div tabIndex={0} data-testid="page" />
+        <div tabIndex={0} data-testid="page" ref={attachPageScope} />
         <Show when={createMenuOpen() && layoutLoaded()}>
           <LauncherShell
             blocks={blocks}
@@ -136,7 +150,12 @@ function renderHarness() {
       </MemoryRouter>
     </CreateContextProvider>
   ));
-  return { createEmail, page: view.getByTestId('page'), setLayoutLoaded };
+  return {
+    createEmail,
+    markDone,
+    page: view.getByTestId('page'),
+    setLayoutLoaded,
+  };
 }
 
 async function openWithC() {
@@ -170,18 +189,19 @@ it('types shift and a letter after c into the search box in search mode', async 
   expect(input instanceof HTMLInputElement && input.value).toBe('E');
 });
 
-it('does not run a create shortcut pressed before the launcher has mounted, in search mode', () => {
-  const { createEmail, page, setLayoutLoaded } = renderHarness();
+it('runs no shortcut for a key pressed before the launcher has mounted, in search mode', () => {
+  const { createEmail, markDone, page, setLayoutLoaded } = renderHarness();
   setLayoutLoaded(false);
   page.focus();
   press('c');
   press('e');
   expect(createEmail).not.toHaveBeenCalled();
+  expect(markDone).not.toHaveBeenCalled();
   expect(createMenuOpen()).toBe(true);
 });
 
 it('runs the create shortcut after c with search mode off', async () => {
-  const { createEmail, page, setLayoutLoaded } = await openWithC();
+  const { createEmail, markDone, page, setLayoutLoaded } = await openWithC();
   press('/');
   await vi.waitFor(() =>
     expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement)
@@ -196,6 +216,7 @@ it('runs the create shortcut after c with search mode off', async () => {
   press('c');
   press('e');
   expect(createEmail).toHaveBeenCalledTimes(2);
+  expect(markDone).not.toHaveBeenCalled();
   expect(createMenuOpen()).toBe(false);
 
   // Search mode is a persisted preference: turn it back on.

@@ -39,7 +39,7 @@ A second path predates #13060. The `c` shortcut also activates a create command 
 
 ## Fix
 
-The product decision is that item shortcuts never run in Search mode. The fix removes the pending-chord state, its keydown listener, the separate opener and the auto-repeat guards. Item hotkeys again run only when `!searchMode()`, with each item's own `runWithInputFocused`, and the global **C** toggles the menu as before. The command-scope registrations moved into `create-menu-commands.ts` and no longer run while the create menu is open in Search mode. People who want **C then letter** turn Search mode off, where it works unchanged.
+The product decision is that item shortcuts never run in Search mode. The fix removes the pending-chord state, its keydown listener, the separate opener and the auto-repeat guards. Item hotkeys again run only when `!searchMode()`, with each item's own `runWithInputFocused`, and the global **C** toggles the menu as before. The command-scope registrations moved into `create-menu-commands.ts`, beside a hotkey interceptor. While the create menu is open in Search mode and that scope is still active, the interceptor swallows every key except Escape and modified keys. Disabling the items alone was not enough: an unclaimed key walks up to the view the menu opened over, where `e` marks the focused item done. People who want **C then letter** turn Search mode off, where it works unchanged.
 
 ## How it was found
 
@@ -47,7 +47,7 @@ A screen recording of the desktop app on production showed it: the menu was open
 
 ## Prevention
 
-`Launcher.chord.test.tsx` now asserts the rule. In Search mode, C then E types `e` and C then Shift+E types `E`, and neither runs the item. C then E pressed before the launcher has mounted creates nothing. With Search mode off, C then E creates, both before and after the launcher mounts. The two Search-mode tests fail when the menu is opened the way #13060's shortcut opened it, and the cold-open test fails without the new gate. The agent guide now states the rule. Customer docs and agent-guide recipes no longer present C then a letter as the default route.
+`Launcher.chord.test.tsx` now asserts the rule. In Search mode, C then E types `e` and C then Shift+E types `E`, and neither runs the item. C then E pressed before the launcher has mounted runs neither the item nor the page's own `e`. With Search mode off, C then E creates, both before and after the launcher mounts. The two Search-mode tests fail when the menu is opened the way #13060's shortcut opened it, and the before-mount test fails both without protection (the item runs) and with only the items disabled (the page's `e` runs). The agent guide now states the rule. Customer docs and agent-guide recipes no longer present C then a letter as the default route.
 
 ## Prior art
 
