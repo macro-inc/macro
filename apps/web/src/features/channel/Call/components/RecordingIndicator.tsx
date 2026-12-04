@@ -157,13 +157,13 @@ export function RecordingIndicator(props: {
             <Button
               data-call-recording-discard
               class="ml-1"
-              variant="secondary"
+              variant="danger-ghost"
               size="icon-xs"
               tooltip={t('calls.deleteRecordingAction')}
               aria-label={t('calls.deleteRecordingAction')}
               onClick={() => props.onDiscard?.()}
             >
-              <Trash class="size-3.5 text-failure-ink" />
+              <Trash class="size-3.5" />
             </Button>
           </Show>
         </div>

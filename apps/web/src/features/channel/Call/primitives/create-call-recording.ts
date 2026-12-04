@@ -11,9 +11,11 @@ import type { Result } from 'neverthrow';
 import {
   type Accessor,
   createEffect,
+  createMemo,
   createSignal,
   on,
   onCleanup,
+  untrack,
 } from 'solid-js';
 import type { CallSessionConnectMetadata } from '../CallSessionController';
 import { LK_ROOM_EVENT } from '../livekit-loader';
@@ -233,7 +235,12 @@ export function createCallRecording(options: {
     }
     if (current.status !== 'recording' && current.status !== 'stopped') return;
     setJoined({ ...current, status: 'discarded', pending: null });
-    if (current.status === 'recording') options.onStopped?.(callId);
+    // A pending stop or resume only shows what it will be: the recording
+    // ran until now only if a stop, or nothing, was pending.
+    const wasRecording =
+      current.pending === 'stop' ||
+      (current.pending === null && current.status === 'recording');
+    if (wasRecording) options.onStopped?.(callId);
   };
 
   /** Follow what the active room's metadata says about the recording. */
@@ -309,8 +316,11 @@ export function createCallRecording(options: {
     requesting = null;
     const now = joined();
     if (!now || now.callId !== callId) return result.isOk();
-    // The room already said how it ended.
-    if (now.pending !== kind) return now.status === target;
+    // The room already said how it ended; a delete stopped it too.
+    if (now.pending !== kind)
+      return (
+        now.status === target || (kind === 'stop' && now.status === 'discarded')
+      );
     if (result.isErr()) {
       setJoined({ ...now, status: value.status, pending: null });
       return false;
@@ -433,5 +443,20 @@ export function createRecordingDiscardConfirm(options: {
       }
     },
     onFailed: options.onFailed,
+  });
+}
+
+/**
+ * Whether the owner's resume confirm starts a new recording (after a delete)
+ * or resumes one, as it was when the confirm opened: confirming changes the
+ * recording at once, while the dialog is still closing.
+ */
+export function createResumeConfirmKind(
+  open: Accessor<boolean>,
+  discarded: Accessor<boolean>
+) {
+  return createMemo<'start' | 'resume'>((previous = 'resume') => {
+    if (!open()) return previous;
+    return untrack(discarded) ? 'start' : 'resume';
   });
 }

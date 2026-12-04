@@ -617,6 +617,35 @@ describe('stopping and deleting the recording', () => {
     dispose();
   });
 
+  it('hears a delete from elsewhere while its own stop or resume waits', async () => {
+    let answerStop: (result: Result<CallRecordingStopped, unknown>) => void =
+      () => {};
+    const onStopped = vi.fn();
+    const { recording, setRoom, dispose } = setup(
+      onStopped,
+      vi.fn<StopCallRecording>(
+        () =>
+          new Promise((resolve) => {
+            answerStop = resolve;
+          })
+      )
+    );
+    await recording.connectWithToken(token(true, true));
+    const live = fakeRoom();
+    setRoom(live.room);
+
+    const stopping = recording.stop();
+    // The owner's other device deletes it before this stop is answered.
+    live.setMetadata('{"recordingStopped":true,"recordingDiscarded":true}');
+    expect(recording.status()).toBe('discarded');
+    // It was still recording: the delete stopped it.
+    expect(onStopped).toHaveBeenCalledExactlyOnceWith('call-1');
+    answerStop(ok(STOPPED));
+    // Stopped is what the owner asked for, so no failure to report.
+    expect(await stopping).toBe(true);
+    dispose();
+  });
+
   it('deletes a paused recording without hearing a second stop', async () => {
     const onStopped = vi.fn();
     const { recording, dispose } = setup(onStopped);

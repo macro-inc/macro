@@ -7,6 +7,7 @@ import type { CallPanelState } from '@channel/Call/discussion/CallDiscussionCont
 import {
   createRecordingChangeConfirm,
   createRecordingDiscardConfirm,
+  createResumeConfirmKind,
 } from '@channel/Call/primitives/create-call-recording';
 import { setNativeCallKitVideoOverlayMode } from '@channel/Call/use-callkit';
 import { toast } from '@core/component/Toast/Toast';
@@ -49,6 +50,10 @@ export function NativeMeetingCall(props: {
     change: recording.resume,
     onFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
   });
+  const resumeConfirmKind = createResumeConfirmKind(
+    resumeRecording.open,
+    () => recording.status() === 'discarded'
+  );
   const discardRecording = createRecordingDiscardConfirm({
     recording,
     onFailed: () => toast.failure(t('calls.deleteRecordingFailed')),
@@ -116,7 +121,7 @@ export function NativeMeetingCall(props: {
         }
       />
       <RecordingChangeDialog
-        change={recording.status() === 'discarded' ? 'start' : 'resume'}
+        change={resumeConfirmKind()}
         open={resumeRecording.open()}
         onOpenChange={resumeRecording.setOpen}
         onConfirm={() =>

@@ -55,6 +55,7 @@ import { createCallReactions } from './primitives/create-call-reactions';
 import {
   createRecordingChangeConfirm,
   createRecordingDiscardConfirm,
+  createResumeConfirmKind,
 } from './primitives/create-call-recording';
 import { createCallStage } from './primitives/create-call-stage';
 import { useActiveCallTeamShare } from './use-toggle-share-with-team';
@@ -109,6 +110,10 @@ export function CallOverlay(props: {
     onFailed: () => toast.failure(t('calls.deleteRecordingFailed')),
   });
   const recordingDiscarded = () => callCtx.recording.status() === 'discarded';
+  const resumeConfirmKind = createResumeConfirmKind(
+    resumeRecording.open,
+    recordingDiscarded
+  );
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
   const fullscreen =
     useCallFullscreenOptional()?.fullscreen ?? createCallFullscreen(callRoot);
@@ -926,7 +931,7 @@ export function CallOverlay(props: {
           }
         />
         <RecordingChangeDialog
-          change={recordingDiscarded() ? 'start' : 'resume'}
+          change={resumeConfirmKind()}
           open={resumeRecording.open()}
           onOpenChange={resumeRecording.setOpen}
           onConfirm={() =>
