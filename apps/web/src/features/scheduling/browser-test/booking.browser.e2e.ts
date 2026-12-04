@@ -527,6 +527,33 @@ test.describe('in a browser west of UTC', () => {
   });
 });
 
+test('a time shows the same keyboard ring as a day', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openBookingPage(page);
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByRole('gridcell', { name: /\b15, \d{4}$/ }).click();
+  await page.getByRole('button', { name: 'Refresh' }).focus();
+  await page.keyboard.press('Tab');
+  const time = page.locator('[data-starts-at]:focus');
+  await expect(time).toHaveCount(1);
+  const ring = (locator: Locator) =>
+    locator.evaluate((element) =>
+      getComputedStyle(element)
+        .boxShadow.split(/,(?![^(]*\))/)
+        .map((shadow) => shadow.trim())
+        .find((shadow) => shadow.endsWith('0px 0px 0px 2px'))
+    );
+  const timeRing = await ring(time);
+  expect(timeRing).toBeTruthy();
+  await capture(page, 'time-focus-ring-desktop');
+
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  const day = focusedDay(page);
+  await expect(day).toHaveCount(1);
+  expect(await ring(day)).toBe(timeRing);
+});
+
 test('a booking page link that names no page says it is unavailable', async ({
   page,
 }) => {

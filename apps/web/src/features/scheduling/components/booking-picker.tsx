@@ -573,7 +573,12 @@ export function BookingPicker(props: {
                               <Button
                                 type="button"
                                 variant="secondary"
-                                class={phoneTapSize}
+                                // A secondary Button shows keyboard focus only
+                                // as darker text, so the times take the days' ring.
+                                class={cn(
+                                  phoneTapSize,
+                                  'focus-visible:ring-2 focus-visible:ring-accent'
+                                )}
                                 data-starts-at={slot.startsAt}
                                 onClick={() => chooseTime(slot.startsAt)}
                               >

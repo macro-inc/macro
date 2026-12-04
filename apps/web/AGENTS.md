@@ -890,7 +890,8 @@ Enter in the details, or a tap on Confirm booking on a phone, lands on the
 receipt's heading; a refused booking (Refuse the booking) returns it to the
 field or button that sent it, under the alert; a lost answer holds it on the
 finishing status, then on Try again, and an answer that arrives after the
-visitor moved on leaves it where they took it. Its booking page cases: a page
+visitor moved on leaves it where they took it. A focused time shows the same
+keyboard ring as a focused day. Its booking page cases: a page
 that can't be read offers Try again, which the keyboard reaches, on desktop and
 phone, and a link that names no page says it is unavailable without Try again.
 A day whose times can't be read offers Try again where the times go, which the
