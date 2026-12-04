@@ -33,12 +33,16 @@ that way held 1.27 GiB in a local test, against 15 MiB marking.
   flight, forgets a partition's once `take_revoked` names it (call it after each
   receive): the client forgets its marks for a lost partition, and the partition
   comes back at the group's committed offset, which another member may have
-  moved. A refused mark (`mark_handled` returns false) is not enough: a
-  partition can be lost and come back with no mark attempted in between.
+  moved. A refused mark (`mark_handled` or `mark_position` returns false) is not
+  enough: a partition can be lost and come back with no mark attempted in
+  between.
 - Mark each partition's records in received order. A mark below the group's
   committed offset can be committed, moving the group back (for one from state
   kept across a lost and regained partition), and closing hung in tests after a
   mark moved back below an earlier one.
+- A consumer that finishes records out of order tracks them itself and marks a
+  partition's next offset (`mark_position`), as the search processing service's
+  offset ledger does.
 - Read-ahead is bounded by default (`Prefetch::DEFAULT`); a group opts out with
   `Prefetch::Unbounded` only after measuring it needs the throughput.
 - The mock broker refuses commits while a group rebalances (real Kafka accepts

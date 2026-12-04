@@ -98,7 +98,7 @@ the newest event and fires [the offset reset monitor](#offset-reset).
 ## Dropped events
 
 The indexer committed events in the last 15 minutes that never reached the
-index. Each one is a change missing from search until that entity is indexed
+index (`cut_off_at_stop` can over-count; see below). Each one is a change missing from search until that entity is indexed
 again. The tags say how it was lost:
 
 - **With `event_type`**: processing failed on every attempt and the event's
@@ -112,8 +112,12 @@ again. The tags say how it was lost:
 - **`undecodable`**: the record did not parse. A producer published a shape
   the indexer does not know; check recent deploys of that topic's producer.
 - **`cut_off_at_stop`**: a consumer stopped while a worker was processing an
-  event, and the partition's mark had passed it. The `kafka.consumer_stop`
-  span lists them as `topic/partition@offset`.
+  event, and the partition's mark had passed it. It is counted from the
+  consumer's marks before the close commit: the event is lost once a commit
+  past it lands (a timer's or the close's), and redelivered if none did,
+  unless the partition had no committed offset yet (the group then starts at
+  the partition's end). The `kafka.consumer_stop` span lists them as
+  `topic/partition@offset`.
 
 Recovery: reindex the affected entities by id with the backfill routes (below).
 
