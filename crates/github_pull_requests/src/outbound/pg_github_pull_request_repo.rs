@@ -420,25 +420,31 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect::<Vec<_>>();
+        let numbers = normalized_keys
+            .iter()
+            .map(|key| {
+                key.rsplit_once("/pull/")
+                    .and_then(|(_, number)| number.parse::<i64>().ok())
+                    .filter(|number| *number > 0)
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| sqlx::Error::Protocol("invalid stack key".into()))?;
         let mut tx = self.pool.begin().await?;
         sqlx::query!("SET LOCAL statement_timeout = '5s'")
             .execute(&mut *tx)
             .await?;
         let rows = sqlx::query!(
             r#"SELECT matched.github_key, matched.repository_id, matched.code_review_stack
-               FROM unnest($1::text[]) AS requested(github_key)
+               FROM unnest($1::text[], $2::bigint[]) AS requested(github_key, number)
                CROSS JOIN LATERAL (
                    SELECT github_key, repository_id, code_review_stack
-                   FROM (
-                       SELECT github_key, repository_id, code_review_stack
-                       FROM github_pull_request
-                       WHERE lower(github_key) = requested.github_key
-                       OFFSET 0
-                   ) AS keyed
-                   WHERE repository_id = $2
-                   LIMIT 2
+                   FROM github_pull_request
+                   WHERE repository_id = $3 AND number = requested.number
+                     AND lower(github_key) = requested.github_key
+                   LIMIT 1
                ) AS matched"#,
             &normalized_keys,
+            &numbers,
             repository_id
         )
         .fetch_all(&mut *tx)

@@ -915,14 +915,17 @@ async fn stack_batch_resolves_case_variants_to_stored_keys(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn stack_batch_rejects_ambiguous_case_variants(pool: PgPool) {
+async fn stack_batch_resolves_by_verified_repository_and_number(pool: PgPool) {
     sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo) VALUES ('Macro/App/pull/7', 99, 7, 'Macro', 'App'), ('macro/app/pull/7', 99, 8, 'macro', 'app')")
         .execute(&pool).await.unwrap();
     let repo = PgGithubPullRequestRepo::new(pool);
-    assert!(
-        repo.stored_stacks(99, &["macro/app/pull/7".into()])
-            .await
-            .is_err()
+    let resolved = repo
+        .stored_stacks(99, &["macro/app/pull/7".into()])
+        .await
+        .unwrap();
+    assert_eq!(
+        resolved.keys().collect::<Vec<_>>(),
+        vec!["Macro/App/pull/7"]
     );
 }
 

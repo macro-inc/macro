@@ -219,7 +219,7 @@ async fn listing_resolves_stored_stack_ids_in_the_requested_source(pool: PgPool)
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn hydration_rejects_each_ambiguous_key_without_truncating_other_keys(pool: PgPool) {
+async fn hydration_resolves_each_verified_identity_without_truncating_other_keys(pool: PgPool) {
     sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo, review_decision) SELECT 'owner/repo/pull/' || n, 99, n, 'owner', 'repo', 'approved' FROM generate_series(1,100) n")
         .execute(&pool).await.unwrap();
     sqlx::query!("INSERT INTO github_pull_request (github_key, repository_id, number, owner, repo, review_decision) VALUES ('OWNER/REPO/pull/1',100,1,'owner','repo','approved'), ('OWNER/REPO/pull/2',100,2,'owner','repo','approved'), ('Owner/Repo/pull/1',101,1,'owner','repo','approved')")
@@ -242,8 +242,8 @@ async fn hydration_rejects_each_ambiguous_key_without_truncating_other_keys(pool
     repo.hydrate_review_metadata(&mut records, None)
         .await
         .unwrap();
-    assert_eq!(records[0].metadata["reviewDecision"], "source");
-    assert_eq!(records[1].metadata["reviewDecision"], "source");
+    assert_eq!(records[0].metadata["reviewDecision"], "approved");
+    assert_eq!(records[1].metadata["reviewDecision"], "approved");
     for record in &records[2..] {
         assert_eq!(record.metadata["reviewDecision"], "approved");
     }
