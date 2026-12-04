@@ -1001,6 +1001,7 @@ export default {
     backToMacro: 'Вернуться в Macro',
     brandLabel: 'Запись на встречи Macro',
     brandProduct: 'Запись на встречи',
+    language: 'Язык',
     schedulingByMacro: 'Запись на встречи от Macro',
     pageLoading: 'Загрузка страницы записи…',
     pageUnavailable: 'Эта страница записи недоступна.',

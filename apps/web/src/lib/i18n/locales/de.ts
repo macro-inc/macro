@@ -951,6 +951,7 @@ export default {
     backToMacro: 'Zurück zu Macro',
     brandLabel: 'Macro Terminplanung',
     brandProduct: 'Terminplanung',
+    language: 'Sprache',
     schedulingByMacro: 'Terminplanung von Macro',
     pageLoading: 'Buchungsseite wird geladen…',
     pageUnavailable: 'Diese Buchungsseite ist nicht verfügbar.',
