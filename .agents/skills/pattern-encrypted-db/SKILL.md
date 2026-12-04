@@ -44,9 +44,11 @@ owner binding; never copy it.
   `kms_key_id text` and `encryption_version smallint`, read with
   `AS "col: KmsCiphertext"` overrides so a plain `String` cannot be bound
   there. Codex-style JSONB envelopes use the type's serde form.
-- Wire `AwsKms::new(&sdk_config)` in the composition root. A service that only
-  reads gets `reader(kms)` and no key id; a writer gets
+- Wire `AwsKms::new(&sdk_config)` in the composition root. A writer gets
   `writer(kms, KmsKeyId)` from typed config ([pattern-config](../pattern-config/SKILL.md)).
+  A service that only reads a `DirectCipher` or `EnvelopeCipher` secret gets
+  `reader(kms)` and no key id. `DataKeyWrapper` has no reader: it is `writer`
+  or `pinned`, since the process that unwraps a data key also generates it.
 - Plaintext lives in `SecretString` / `Plaintext` (zeroized, redacted
   `Debug`) or the feature's own redacting type. Use it immediately, never log,
   cache or return it.
@@ -72,6 +74,10 @@ owner binding; never copy it.
   without the old spelling. A new scheme is a new `encryption_version`, read
   side by side with the old one until a backfill re-encrypts the old rows.
 - Deleting a row doesn't revoke the secret upstream; say so in disconnect UI.
+- The static-key AES columns (`mcp_servers.credentials`, Granola signing
+  secrets) are not on `macro_kms`. Moving them is a re-encryption migration
+  (dual-read: open with the static key, reseal with `macro_kms` under a new
+  `encryption_version`, backfill, then drop the static key), still unplanned.
 - Locally, LocalStack provides the KMS keys (`tooling/xtask/crates/xtask_local/src/local/localstack.rs`);
   a new purpose with its own CMK adds an alias there and a Doppler key id.
 
