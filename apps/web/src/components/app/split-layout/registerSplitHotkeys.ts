@@ -41,15 +41,21 @@ function historyHotkeys(
 
 /**
  * Meta+Arrow in a text field or editor moves the caret to the start or end
- * of the line. A control that owns arrow keys keeps them too, and so does
- * one marked `data-owns-meta-arrow-keys` (a PDF turns pages with them).
+ * of the line, including from a focused chip inside an editor (a mention,
+ * which is not editable itself). A control that owns arrow keys keeps them
+ * too, and so does one marked `data-owns-meta-arrow-keys` (a PDF turns
+ * pages with them).
  */
 function focusKeepsMetaArrow(event: KeyboardEvent | undefined) {
   if (!event?.key.startsWith('Arrow')) return false;
-  if (isEditableInput(document.activeElement)) return true;
+
+  const focused = document.activeElement;
+  if (isEditableInput(focused)) return true;
   if (focusOwnsArrowKeys(event)) return true;
 
-  return !!document.activeElement?.closest('[data-owns-meta-arrow-keys]');
+  return !!focused?.closest(
+    '[contenteditable]:not([contenteditable="false"]), [data-owns-meta-arrow-keys]'
+  );
 }
 
 export function registerSplitHotkeys(args: {

@@ -135,7 +135,8 @@ describe('registerSplitHotkeys', () => {
       isNotUnifiedList: () => false,
     });
     document.body.innerHTML =
-      '<input id="field" /><div id="editor" contenteditable="true"></div>' +
+      '<input id="field" /><div id="editor" contenteditable="true">' +
+      '<span id="mention" contenteditable="false" tabindex="0"></span></div>' +
       '<div data-owns-arrow-keys><button id="cell"></button></div>' +
       '<div data-owns-meta-arrow-keys tabindex="0" id="pdf"></div>';
     const metaLeft = new KeyboardEvent('keydown', {
@@ -143,7 +144,7 @@ describe('registerSplitHotkeys', () => {
       metaKey: true,
     });
 
-    for (const id of ['field', 'editor', 'cell', 'pdf']) {
+    for (const id of ['field', 'editor', 'mention', 'cell', 'pdf']) {
       document.getElementById(id)!.focus();
       expect(goBackHandler()?.(metaLeft)).toBe(false);
     }
