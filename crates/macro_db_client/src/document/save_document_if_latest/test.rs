@@ -81,7 +81,8 @@ async fn the_saved_version_is_the_one_readers_find_latest(
     else {
         panic!("expected a save, got {saved:?}");
     };
-    let (latest, _) = crate::document::get_latest_document_version_id(&pool, "document-one").await?;
+    let (latest, _) =
+        crate::document::get_latest_document_version_id(&pool, "document-one").await?;
     assert_eq!(latest, document_version_id);
     Ok(())
 }
