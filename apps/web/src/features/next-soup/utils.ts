@@ -122,7 +122,10 @@ import {
   bulkMarkNotificationsAsDone,
   bulkMarkNotificationsAsUndone,
 } from '@queries/notification/user-notifications';
-import { searchEntityRestorePoint } from '@queries/soup/cache';
+import {
+  removeSearchEntities,
+  searchEntityRestorePoint,
+} from '@queries/soup/cache';
 import { isAfter } from 'date-fns';
 import { match } from 'ts-pattern';
 import { applyGraphqlDoneOptimistic } from './actions/graphql-done-optimism';
@@ -1199,9 +1202,9 @@ export async function undoTrashWithNotice(
 /**
  * Trash one or more email threads.
  *
- * Optimistically removes them from the soup and from all email queries,
- * then sends the desired trash state to the API. If anything fails, rolls
- * back the optimistic update.
+ * Optimistically removes them from the soup, from all email queries and from
+ * the cached searches, then sends the desired trash state to the API. If
+ * anything fails, rolls back the optimistic update.
  *
  * Returns synchronously so the caller can show the undo toast immediately.
  */
@@ -1217,6 +1220,9 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
 
   const idSet = new Set(ids);
   const searchResults = searchEntityRestorePoint(idSet, 'email');
+  // The server's deletion reaches the searches only once the local cache has
+  // applied it, which can take long or never happen while the cache stalls.
+  removeSearchEntities(idSet, (item) => item.type === 'email');
 
   // Optimistically remove from email queries
   for (const [key, data] of previousEmail) {
