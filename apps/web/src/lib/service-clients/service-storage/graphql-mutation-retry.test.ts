@@ -1,6 +1,7 @@
 import { CombinedError } from '@urql/core';
 import { describe, expect, it } from 'vitest';
 import { shouldRetryGraphqlMutation } from './graphql-mutation-retry';
+import { retryLegacyTaskStatus } from './graphql-task-status-compatibility';
 
 describe('GraphQL mutation retries', () => {
   it.each([
@@ -287,4 +288,38 @@ describe('task dependency contention retries', () => {
       })
     ).toBe(false);
   });
+});
+
+it.each([
+  'mutation SetTaskProperty($input: SetEntityPropertyInput!) { alias: setTaskProperty(input: $input) { property { id } } }',
+  'mutation SetTaskProperty($input: SetEntityPropertyInput!) { setTaskProperty(input: $input) @skip(if: true) { property { id } } }',
+  'mutation SetTaskProperty($input: SetEntityPropertyInput!, $other: SetEntityPropertyInput!) { setTaskProperty(input: $other) { property { id } } }',
+  'mutation SetTaskProperty($input: SetEntityPropertyInput!) { setTaskProperty(input: $input) { property { id } } otherWrite }',
+])('does not retarget a noncanonical task command: %s', async (query) => {
+  let sends = 0;
+  const result = await retryLegacyTaskStatus(
+    {
+      body: JSON.stringify({
+        query,
+        variables: {
+          input: {
+            propertyDefinitionId: '00000001-0000-0000-0000-000000000002',
+          },
+        },
+      }),
+    },
+    Response.json({
+      errors: [
+        { message: 'Unknown field "setTaskProperty" on type "MutationRoot".' },
+      ],
+    }),
+    async () => {
+      sends += 1;
+      return Response.json({
+        data: { setEntityProperty: { id: 'wrong-command' } },
+      });
+    }
+  );
+  expect(result).toBeUndefined();
+  expect(sends).toBe(0);
 });

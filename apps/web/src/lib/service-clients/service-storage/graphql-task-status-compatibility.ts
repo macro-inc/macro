@@ -7,6 +7,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** Refuse aliases, conditional writes, or a different argument binding. */
+function isTaskPropertyCommand(query: string): boolean {
+  const operation = getOperationAST(parse(query));
+  if (operation?.operation !== 'mutation' || operation.directives?.length)
+    return false;
+  const fields = operation.selectionSet.selections.filter(
+    (field) => field.kind !== Kind.FIELD || field.name.value !== '__typename'
+  );
+  const [root] = fields;
+  if (
+    fields.length !== 1 ||
+    root?.kind !== Kind.FIELD ||
+    root.name.value !== 'setTaskProperty' ||
+    root.alias ||
+    root.directives?.length
+  )
+    return false;
+  const [argument] = root.arguments ?? [];
+  return (
+    root.arguments?.length === 1 &&
+    argument?.name.value === 'input' &&
+    argument.value.kind === Kind.VARIABLE &&
+    argument.value.name.value === 'input'
+  );
+}
 /** Validate one Status command before replacing its transport document. */
 function legacyStatusRequest(init: RequestInit): RequestInit | undefined {
   if (typeof init.body !== 'string' || !init.body.includes('SetTaskProperty'))
@@ -26,18 +51,9 @@ function legacyStatusRequest(init: RequestInit): RequestInit | undefined {
       input.removeIds != null
     )
       return;
-    if (typeof payload.query !== 'string') return;
-    const operation = getOperationAST(parse(payload.query));
-    const fields = operation?.selectionSet.selections.filter(
-      (field) => field.kind !== Kind.FIELD || field.name.value !== '__typename'
-    );
-    const root = fields?.[0];
     if (
-      operation?.operation !== 'mutation' ||
-      fields?.length !== 1 ||
-      root?.kind !== Kind.FIELD ||
-      root.name.value !== 'setTaskProperty' ||
-      root.alias
+      typeof payload.query !== 'string' ||
+      !isTaskPropertyCommand(payload.query)
     )
       return;
     return {
