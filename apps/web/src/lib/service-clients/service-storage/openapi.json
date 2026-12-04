@@ -58077,7 +58077,7 @@
           },
           "ringing": {
             "type": "boolean",
-            "description": "Whether this account is currently being rung."
+            "description": "Whether this account is inside the call's channel ring window (30\nseconds from the call's start) and has neither joined nor declined. A\nmeeting invitee rung later than that reads `false`."
           },
           "shareToken": {
             "type": ["string", "null"],

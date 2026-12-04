@@ -4079,6 +4079,37 @@ async fn get_ring_status_reports_declined_for_the_token_identity() {
 }
 
 #[tokio::test]
+async fn get_ring_status_keeps_ringing_a_call_that_just_started() {
+    let mut repo = MockCallRepository::new();
+    repo.expect_get_call_by_room_name().times(1).returning(|_| {
+        Box::pin(async {
+            Ok(Some(Call {
+                created_at: chrono::Utc::now(),
+                ..declinable_call()
+            }))
+        })
+    });
+    repo.expect_is_participant()
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(false) }));
+    repo.expect_has_declined()
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(false) }));
+    let service = build_ring_token_service(
+        repo,
+        ring_token_client("callee@example.com", Some(DECLINE_ROOM)),
+        RecordingConnectionService::default(),
+    );
+
+    let response = service
+        .get_ring_status(&DECLINE_CALL_ID, "voip-token")
+        .await
+        .expect("ring status resolves");
+
+    assert_eq!(response.status, RingStatus::Ringing);
+}
+
+#[tokio::test]
 async fn get_ring_status_ends_the_ring_of_a_call_past_its_ring_window() {
     let mut repo = MockCallRepository::new();
     // declinable_call started long ago and is still live: the iPhone that

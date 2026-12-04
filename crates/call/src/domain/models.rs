@@ -386,7 +386,9 @@ pub struct LiveCallSummary {
     pub created_at: DateTime<Utc>,
     /// Number of active people and guests.
     pub participant_count: i64,
-    /// Whether this account is currently being rung.
+    /// Whether this account is inside the call's channel ring window (30
+    /// seconds from the call's start) and has neither joined nor declined. A
+    /// meeting invitee rung later than that reads `false`.
     pub ringing: bool,
 }
 
