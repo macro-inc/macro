@@ -52,9 +52,7 @@ test('the font picker searches, and only picks a listed font', async ({
   // Typing filters the list.
   await search.fill('geor');
   // Georgia is listed as drawn with a substitute.
-  await expect(page.getByTestId('pptx-font-option')).toHaveText([
-    /^Georgia/,
-  ]);
+  await expect(page.getByTestId('pptx-font-option')).toHaveText([/^Georgia/]);
 
   // A name nobody lists can't be committed.
   await search.fill('Not A Real Font');

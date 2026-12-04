@@ -34,8 +34,11 @@ export interface PresentationFonts {
   resolve: (families: string[]) => Promise<FontResolution[]>;
   /** The families the engine draws `family` with when it isn't registered. */
   substitutes: (family: string) => Promise<string[]>;
-  /** Adds a font file (transferred) for every deck; resolves to the faces added. */
-  register: (bytes: ArrayBuffer) => Promise<number>;
+  /**
+   * Adds a font file (transferred) for every deck, named by `key` (its URL;
+   * a file registered before is not added twice); resolves to its faces.
+   */
+  register: (bytes: ArrayBuffer, key: string) => Promise<number>;
 }
 
 /** Undo/redo availability after a change. */

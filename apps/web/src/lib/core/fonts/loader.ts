@@ -21,8 +21,12 @@ import type { GoogleFontSource } from './google-source';
 export interface GoogleFontsOptions {
   /** Where stylesheets and files come from; without one nothing loads. */
   source?: GoogleFontSource;
-  /** Registers a font file with the engine; resolves to whether it took. */
-  register: (bytes: ArrayBuffer, family: string) => Promise<boolean>;
+  /** Registers a font file (from `url`) with the engine; resolves to whether it took. */
+  register: (
+    bytes: ArrayBuffer,
+    family: string,
+    url: string
+  ) => Promise<boolean>;
   /** The catalog of Google families (the bundled one by default). */
   catalog?: () => Promise<GoogleFamily[]>;
   /** Names the CSS families previews are drawn in (`<prefix> <family>`). */
@@ -67,7 +71,7 @@ export function createGoogleFonts(options: GoogleFontsOptions) {
     const run = (async () => {
       if (!source) return false;
       try {
-        return await register(await source.file(url), name);
+        return await register(await source.file(url), name, url);
       } catch {
         files.delete(url);
         return false;

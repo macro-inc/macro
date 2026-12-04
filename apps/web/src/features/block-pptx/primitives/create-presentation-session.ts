@@ -169,7 +169,8 @@ export function createPresentationSession(
   async function redraw() {
     await refresh();
     batch(() => {
-      bump(outline()?.slides.map((s) => s.id) ?? []);
+      // The deck's slides, also while Slide Master view shows its pages.
+      bump(deck()?.slides.map((s) => s.id) ?? []);
       bump(pages()?.slides.map((s) => s.id) ?? []);
     });
   }

@@ -34,12 +34,7 @@ export interface PptxFontSourceOptions {
   onFontsAdded: () => Promise<void>;
   /** The catalog of Google families (the bundled one by default). */
   catalog?: () => Promise<GoogleFamily[]>;
-  /** Most font bytes registered per tab (the wasm memory budget). */
-  maxBytes?: number;
 }
-
-/** The engine worker's budget for downloaded fonts. */
-const MAX_FONT_BYTES = 64 * 1024 * 1024;
 
 /** The styles loaded for a family: regular, bold, italic, bold italic. */
 const STYLES = [
@@ -60,18 +55,11 @@ export function createPptxFontSource(
   options: PptxFontSourceOptions
 ): PptxFontSourceControls {
   const { fonts } = options;
-  const maxBytes = options.maxBytes ?? MAX_FONT_BYTES;
-  let registeredBytes = 0;
   const canDownload = Boolean(fonts && options.google);
   const google = createGoogleFonts({
     source: fonts ? options.google : undefined,
-    register: async (bytes) => {
-      if (!fonts || registeredBytes + bytes.byteLength > maxBytes) return false;
-      const size = bytes.byteLength;
-      const faces = await fonts.register(bytes);
-      if (faces > 0) registeredBytes += size;
-      return faces > 0;
-    },
+    register: async (bytes, _family, url) =>
+      fonts ? (await fonts.register(bytes, url)) > 0 : false,
     catalog: options.catalog,
     previewPrefix: 'pptx-preview',
   });
@@ -143,7 +131,6 @@ export function createPptxFontSource(
         const results = await Promise.all(wanted.map((f) => load(f)));
         const added = results.filter(Boolean).length;
         span.setAttr('fonts.added', added);
-        span.setAttr('fonts.bytes', registeredBytes);
         if (added > 0) {
           await refresh();
           await options.onFontsAdded();
@@ -180,7 +167,7 @@ export function createPptxFontSource(
       }))
       .with({ kind: 'fallback' }, ({ drawnWith }) =>
         // A family Google has loads when picked.
-        google.has(family)
+        canDownload && google.has(family)
           ? { family, category, status: 'available' as const }
           : {
               family,
@@ -220,7 +207,10 @@ export function createPptxFontSource(
     },
     loadDeckFonts: async () => {
       try {
-        await Promise.all([refresh(), google.loadCatalog()]);
+        await Promise.all([
+          refresh(),
+          canDownload ? google.loadCatalog() : undefined,
+        ]);
         await loadAll(deckFamilies(), 'deck');
       } catch {
         // The engine stopped or the network failed: substitutes stay.

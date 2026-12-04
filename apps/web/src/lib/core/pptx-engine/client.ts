@@ -420,13 +420,18 @@ export async function findText(
 
 /**
  * Registers a font file (TTF, OTF, TTC, WOFF or WOFF2) for every open and
- * later presentation; resolves to the faces it added (0 when unreadable).
- * The bytes are transferred to the worker.
+ * later presentation; resolves to the faces it added (0 when unreadable or
+ * past the worker's budget). `key` names the file (its URL): one already
+ * registered under it answers with its faces and is not added again. The
+ * bytes are transferred to the worker.
  */
-export async function registerFont(bytes: ArrayBuffer): Promise<number> {
+export async function registerFont(
+  bytes: ArrayBuffer,
+  key: string
+): Promise<number> {
   return (
     await request(
-      { kind: 'registerFont', docKey: '', bytes },
+      { kind: 'registerFont', docKey: '', bytes, key },
       'fontRegistered',
       [bytes]
     )
