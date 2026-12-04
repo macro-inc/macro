@@ -62,6 +62,22 @@ export function createQueue(activity: () => void) {
   const state = { readStallMs: 0, refusedEnqueues: 0, stalled: false };
   /** Query answers the network gave the cache to keep, in order. */
   const writes: { operationName?: string | null; data: unknown }[] = [];
+  /** Operations whose answers wait to be kept until their hold is released. */
+  const heldWrites = new Map<string, Promise<void>>();
+  /** Keep `operationName`'s answers waiting; the returned call lets them land. */
+  function holdWrites(operationName: string) {
+    let release = () => {};
+    heldWrites.set(
+      operationName,
+      new Promise<void>((resolve) => {
+        release = resolve;
+      })
+    );
+    return () => {
+      heldWrites.delete(operationName);
+      release();
+    };
+  }
   let next = 0;
 
   const confirms = (entry: QueueEntry) =>
@@ -383,6 +399,12 @@ export function createQueue(activity: () => void) {
         return result;
       };
     const affected = { revision: INITIAL_CACHE_REVISION, affectedOps: [] };
+    const keep = answer(
+      (args: { operationName?: string | null; data: unknown }) => {
+        writes.push({ operationName: args.operationName, data: args.data });
+        return WRITTEN;
+      }
+    );
     const host = {
       clientId: 'page',
       currentRevision: answer(() => INITIAL_CACHE_REVISION),
@@ -410,12 +432,16 @@ export function createQueue(activity: () => void) {
       entityFilter: answer(() => ({ kind: 'unsupported' as const })),
       calendarRange: answer(() => ({ kind: 'unsupported' as const })),
       calendarCommit: answer(() => ({ kind: 'unsupported' as const })),
-      writeQuery: answer(
-        (args: { operationName?: string | null; data: unknown }) => {
-          writes.push({ operationName: args.operationName, data: args.data });
-          return WRITTEN;
-        }
-      ),
+      writeQuery: async (args: {
+        operationName?: string | null;
+        data: unknown;
+      }) => {
+        const held = args.operationName
+          ? heldWrites.get(args.operationName)
+          : undefined;
+        if (held) await held;
+        return await keep(args);
+      },
       hydrateQuery: answer((args: { data: unknown }) => ({
         kind: 'data' as const,
         data: args.data,
@@ -452,5 +478,5 @@ export function createQueue(activity: () => void) {
     return host as unknown as CacheHost;
   }
 
-  return { connect, entries, state, writes };
+  return { connect, entries, holdWrites, state, writes };
 }

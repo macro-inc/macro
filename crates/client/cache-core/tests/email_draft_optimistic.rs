@@ -1031,25 +1031,52 @@ query EmailSendAttempt($input: EmailSendAttemptInput!) {
 );
 
 // The outbox reads a delivered send's status through the cache. Its message
-// carries the draft's id, so the cached thread page shows the sent message
-// without reading the thread again.
+// carries the draft's id, so the cached thread page, which lists the draft
+// its queued save spliced in, shows the sent message without reading the
+// thread again.
 #[test]
 fn delivered_send_status_replaces_the_draft_in_the_thread_page_read() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());
-        let mut page = thread_page();
-        page["user"]["emailThread"]["messages"] = json!([
-            message("msg-1", false, "<p>original</p>"),
-            message("draft-1", true, "<p>reply</p>"),
-        ]);
         engine
             .write_query(
                 None,
                 PAGE_QUERY,
                 Some("EmailThreadPage"),
                 &page_variables(),
-                &page,
+                &thread_page(),
                 None,
+            )
+            .await
+            .unwrap();
+        let patches = [messages_patch()];
+        let (transaction, _) = engine
+            .begin_optimistic_write(
+                None,
+                BeginOptimisticWrite {
+                    client_metadata: None,
+                    uuid: "11111111-1111-4111-8111-111111111110",
+                    query: MUTATION,
+                    operation_name: Some("SaveEmailDraft"),
+                    variables: &mutation_variables(),
+                    data: &mutation_response(),
+                    link_patches: &patches,
+                    revalidations: &[],
+                    created_at_ms: 0,
+                    identity_bindings: &[],
+                },
+            )
+            .await
+            .unwrap();
+        let claim = claim_head(&mut engine).await;
+        engine
+            .commit_optimistic_write(
+                transaction,
+                claim,
+                MUTATION,
+                Some("SaveEmailDraft"),
+                &mutation_variables(),
+                &save_response_with("draft-1", "<p>reply</p>"),
             )
             .await
             .unwrap();
@@ -1093,8 +1120,8 @@ fn delivered_send_status_replaces_the_draft_in_the_thread_page_read() {
             ReadResult::Hit { data } => data,
             ReadResult::Miss => panic!("thread page must stay a cache hit"),
         };
-        assert_eq!(message_ids(&data), vec!["msg-1", "draft-1"]);
-        let sent = &data["user"]["emailThread"]["messages"][1];
+        assert_eq!(message_ids(&data), vec!["draft-1", "msg-1"]);
+        let sent = &data["user"]["emailThread"]["messages"][0];
         assert_eq!(sent["isDraft"], json!(false));
         assert_eq!(sent["isSent"], json!(true));
         assert_eq!(sent["sentAt"], json!("2026-08-27T00:01:00Z"));

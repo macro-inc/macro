@@ -10,32 +10,51 @@ import {
 } from './send-queue';
 import { emailSendFailureKind, recordEmailSend } from './send-telemetry';
 
+/** Run `work` unless another tab is already running it under `name`. */
+async function inOneTab(name: string, work: () => Promise<void>) {
+  if (!navigator.locks) return await work();
+  await navigator.locks.request(name, { ifAvailable: true }, async (lock) => {
+    if (lock) await work();
+  });
+}
+
 /** Finish durable Undo decisions even after the toast or composer has unmounted. */
-export function createEmailSendRecovery(
-  accountId: string,
-  cacheDelivered: typeof cacheDeliveredEmailSend = cacheDeliveredEmailSend
-) {
+export function createEmailSendRecovery(accountId: string) {
   let disposed = false;
   let running: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const lifetime = new AbortController();
   const failures = new Set<string>();
+  const retiring = new Set<string>();
   const cached = new Set<string>();
+  function reportFailure(row: EmailSendIntent, error: unknown) {
+    if (failures.has(row.uuid)) return;
+    failures.add(row.uuid);
+    recordEmailSend(
+      {
+        operation: 'restore',
+        outcome: 'error',
+        failureKind: emailSendFailureKind(error),
+      },
+      row
+    );
+  }
   async function recover() {
     try {
       const rows = await readEmailSendIntents();
       for (const row of rows) {
         if (disposed) return;
         if (row.dispatchVersion !== 2 || row.accountId !== accountId) continue;
+        const status = settledSendAttempt(row)?.status;
+        if (status === 'SENT') {
+          if (!retiring.has(row.uuid)) {
+            retiring.add(row.uuid);
+            fireAndForget(retireDelivered(row), 'email-send-recovery');
+          }
+          continue;
+        }
         try {
-          const status = settledSendAttempt(row)?.status;
-          if (status === 'SENT') {
-            // Cached thread pages still list the message as a draft. Until its
-            // delivered copy is in the cache, the journal row is what shows a
-            // newly opened page the message as sent.
-            await cacheDeliveredQuietly(row);
-            if (disposed) return;
-            await retireEmailSendIntent(row);
-          } else if (
+          if (
             row.cancellationRequested &&
             (status === 'CANCELLED' ||
               (row.locallyCancelled &&
@@ -44,17 +63,7 @@ export function createEmailSendRecovery(
             await restoreCancelledEmailSend(row);
           failures.delete(row.uuid);
         } catch (error) {
-          if (!failures.has(row.uuid)) {
-            failures.add(row.uuid);
-            recordEmailSend(
-              {
-                operation: 'restore',
-                outcome: 'error',
-                failureKind: emailSendFailureKind(error),
-              },
-              row
-            );
-          }
+          reportFailure(row, error);
         }
       }
     } finally {
@@ -62,13 +71,32 @@ export function createEmailSendRecovery(
       if (!disposed) timer = setTimeout(wake, 5_000);
     }
   }
-  async function cacheDeliveredQuietly(row: EmailSendIntent) {
-    if (cached.has(row.uuid)) return;
-    cached.add(row.uuid);
+  /**
+   * Cached thread pages still list a delivered message as a draft. Until its
+   * delivered copy is in the cache, the journal row is what shows a newly
+   * opened page the message as sent, so the row goes only after the cache
+   * write, by one tab at a time.
+   */
+  async function retireDelivered(row: EmailSendIntent) {
     try {
-      await cacheDelivered(row.metadata.payload.input.attempt);
-    } catch {
-      // Recorded on its span; the thread's own read brings the message later.
+      await inOneTab(`email-send-delivered:${row.uuid}`, async () => {
+        if (!cached.has(row.uuid)) {
+          cached.add(row.uuid);
+          // Its outcome is on its span; the thread's own read brings the
+          // message if this one could not.
+          await cacheDeliveredEmailSend(
+            row.metadata.payload.input.attempt,
+            lifetime.signal
+          );
+        }
+        if (disposed) return;
+        await retireEmailSendIntent(row);
+      });
+      failures.delete(row.uuid);
+    } catch (error) {
+      reportFailure(row, error);
+    } finally {
+      retiring.delete(row.uuid);
     }
   }
   function wake() {
@@ -82,6 +110,7 @@ export function createEmailSendRecovery(
   return {
     dispose() {
       disposed = true;
+      lifetime.abort();
       unsubscribe();
       if (timer !== undefined) clearTimeout(timer);
     },

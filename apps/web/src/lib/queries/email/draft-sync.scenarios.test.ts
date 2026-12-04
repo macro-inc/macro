@@ -615,8 +615,27 @@ describe('sending', () => {
       expectQuiet();
     });
 
+    it('keeps a delivered send in the journal until its message is in the cache', async () => {
+      const release = world.queue.holdWrites('EmailSendAttempt');
+      const composer = world.page.compose();
+      composer.type('Kept until cached');
+      await world.advance(2_000);
+      await world.settle(composer.send());
+      await untilDelivered();
+      await world.advance(1_000);
+      expect(cachedDeliveries()).toEqual([]);
+      expect(await journal()).toHaveLength(1);
+
+      release();
+      await world.advance(1_000);
+
+      expect(cachedDeliveries()).toHaveLength(1);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
     it('leaves a delivered send for the next page when its page closes before the cache has it', async () => {
-      world.holdCacheStatusReads = true;
+      const release = world.queue.holdWrites('EmailSendAttempt');
       const composer = world.page.compose();
       composer.type('Sent, then closed');
       await world.advance(2_000);
@@ -626,9 +645,12 @@ describe('sending', () => {
       await world.advance(1_000);
       expect(await journal()).toHaveLength(1);
 
-      world.holdCacheStatusReads = false;
       await world.reload();
-      await world.advance(10_000);
+      await world.advance(1_000);
+      expect(await journal()).toHaveLength(1);
+
+      release();
+      await world.advance(2_000);
 
       expect(cachedDeliveries()).toEqual([
         expect.objectContaining({ id: serverId, isDraft: false }),
@@ -637,10 +659,24 @@ describe('sending', () => {
       expectQuiet();
     });
 
-    it('retires a delivered send whose cache read never answers', async () => {
+    it('retires a delivered send whose status read never answers', async () => {
       world.holdCacheStatusReads = true;
       const composer = world.page.compose();
-      composer.type('Cache busy');
+      composer.type('Status read hangs');
+      await world.advance(2_000);
+      await world.settle(composer.send());
+      await untilDelivered();
+      await world.advance(10_000);
+
+      expect(cachedDeliveries()).toEqual([]);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
+    it('retires a delivered send whose cache write never lands', async () => {
+      world.queue.holdWrites('EmailSendAttempt');
+      const composer = world.page.compose();
+      composer.type('Cache write hangs');
       await world.advance(2_000);
       await world.settle(composer.send());
       await untilDelivered();
