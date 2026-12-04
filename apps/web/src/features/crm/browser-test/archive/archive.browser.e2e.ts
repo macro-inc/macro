@@ -490,3 +490,64 @@ test('References rows use the panel type scale, text edge and row height', async
     expect(height).toBeLessThanOrEqual(32);
   }
 });
+
+/** Picks a record tab by its label, from the section drawer on phones. */
+async function showSection(page: Page, name: string) {
+  const drawer = page.getByRole('button', { name: /^View: / });
+  if (await drawer.isVisible()) {
+    await drawer.click();
+    await page.getByRole('radio', { name, exact: true }).click();
+    return;
+  }
+  await page
+    .getByRole('radiogroup', { name: 'Switch view' })
+    .getByText(name, { exact: true })
+    .click();
+}
+
+test('an archived person says why their emails are hidden', async ({
+  page,
+}, info) => {
+  await page.goto('/?archived');
+  const recent = page.getByRole('region', { name: 'Recent emails' });
+  await expect(recent).toContainText('Hidden while this person is archived.');
+  await expect(recent).not.toContainText("Couldn't load this list.");
+  await page.screenshot({ path: info.outputPath('archived-emails.png') });
+  await showSection(page, 'Emails');
+  await expect(
+    page.getByText('Emails are hidden while this person is archived.')
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.archiveFixture.emailReads())).toBe(0);
+});
+
+test('a restored person shows their emails without a reload', async ({
+  page,
+}, info) => {
+  await page.goto('/?archived');
+  const recent = page.getByRole('region', { name: 'Recent emails' });
+  await expect(
+    page.getByRole('button', { name: 'Archived — details' })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(
+    recent.getByRole('button', { name: /Thread with person1@example\.com/ })
+  ).toBeVisible();
+  await expect(recent).not.toContainText('Hidden while');
+  await page.screenshot({ path: info.outputPath('restored-emails.png') });
+  await showSection(page, 'Emails');
+  await expect(
+    page.getByRole('button', { name: /Thread with person1@example\.com/ })
+  ).toBeVisible();
+});
+
+test('an archived company says why its emails are hidden', async ({ page }) => {
+  await page.goto('/?kind=company&companyArchived');
+  await expect(
+    page.getByRole('region', { name: 'Recent emails' })
+  ).toContainText('Hidden while this company is archived.');
+  await showSection(page, 'Emails');
+  await expect(
+    page.getByText('Emails are hidden while this company is archived.')
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.archiveFixture.emailReads())).toBe(0);
+});

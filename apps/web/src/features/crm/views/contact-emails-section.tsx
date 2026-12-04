@@ -13,6 +13,7 @@ import type {
 } from '../context/crm-sources';
 import {
   type CrmContact as CrmContactResponse,
+  contactArchived,
   contactEmails,
 } from '../core/contact';
 import { RecordItemList } from './record-item-list';
@@ -20,9 +21,11 @@ import { useContactEmailsQuery } from './use-crm';
 
 export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
   const email = () => props.contact?.email ?? undefined;
-  // The list covers every address; a new email goes to the primary.
+  const archived = () => !!props.contact && contactArchived(props.contact);
+  // The list covers every address; a new email goes to the primary. An
+  // archived person's mail isn't served, so it isn't read until a restore.
   const emails = createMemo(
-    () => (props.contact ? contactEmails(props.contact) : []),
+    () => (props.contact && !archived() ? contactEmails(props.contact) : []),
     [],
     { equals: (a, b) => a.join('\n') === b.join('\n') }
   );
@@ -82,15 +85,22 @@ export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
         pending={!props.contact}
         onClearSearch={() => setSearch('')}
         emptyContent={
-          <CrmListEmpty
-            graphic={EmptyStateEmailGraphic}
-            title={`No ${signalView() === 'signal' ? 'signal emails' : 'emails'} with this contact ${view() === 'me' ? 'in your inbox' : 'yet'}.`}
-            description="Email this contact to start a conversation."
-            action={{
-              label: 'New email',
-              onClick: () => crm.openEmailComposer(email()),
-            }}
-          />
+          archived() ? (
+            <CrmListEmpty
+              graphic={EmptyStateEmailGraphic}
+              title="Emails are hidden while this person is archived."
+            />
+          ) : (
+            <CrmListEmpty
+              graphic={EmptyStateEmailGraphic}
+              title={`No ${signalView() === 'signal' ? 'signal emails' : 'emails'} with this contact ${view() === 'me' ? 'in your inbox' : 'yet'}.`}
+              description="Email this contact to start a conversation."
+              action={{
+                label: 'New email',
+                onClick: () => crm.openEmailComposer(email()),
+              }}
+            />
+          )
         }
       />
     </RecordSection>

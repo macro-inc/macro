@@ -16,8 +16,12 @@ import { RecordItemList } from './record-item-list';
 import { useCompanyEmailsQuery } from './use-crm';
 
 export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
-  const domains = createMemo(
-    () => props.company?.domains.map((domain) => domain.domain) ?? []
+  const archived = () => !!props.company?.hidden;
+  // An archived company's mail isn't served, so it isn't read until a restore.
+  const domains = createMemo(() =>
+    archived()
+      ? []
+      : (props.company?.domains.map((domain) => domain.domain) ?? [])
   );
   const [search, setSearch] = createSignal('');
   const crm = useCrmContext();
@@ -26,6 +30,7 @@ export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
   const emailsQuery = useCompanyEmailsQuery(domains, view, signalView);
 
   const emptyMessage = () => {
+    if (archived()) return 'Emails are hidden while this company is archived.';
     const kind = signalView() === 'signal' ? 'signal emails' : 'emails';
     if (view() === 'me') return `No ${kind} with this company in your inbox.`;
     if (props.company?.emailSync === false) {

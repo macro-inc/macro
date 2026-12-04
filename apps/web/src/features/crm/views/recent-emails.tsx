@@ -4,7 +4,11 @@ import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import { createMemo, createSignal, Show } from 'solid-js';
 import type { ItemListSource } from '../context/crm-sources';
-import { type CrmContact, contactEmails } from '../core/contact';
+import {
+  type CrmContact,
+  contactArchived,
+  contactEmails,
+} from '../core/contact';
 import { RecordItemList } from './record-item-list';
 import { useCompanyEmailsQuery, useContactEmailsQuery } from './use-crm';
 
@@ -12,13 +16,16 @@ const PREVIEW_COUNT = 5;
 
 function RecentEmails(props: {
   source: ItemListSource;
+  /** Shown in place of the list for an archived record, whose mail isn't read. */
+  archivedNote?: string;
   onViewAll?: () => void;
 }) {
   const [expanded, setExpanded] = createSignal(true);
   const count = () => props.source.data?.entities.length ?? 0;
   const show = () =>
-    props.source.isEnabled &&
-    (props.source.isPending || props.source.isError || count() > 0);
+    !!props.archivedNote ||
+    (props.source.isEnabled &&
+      (props.source.isPending || props.source.isError || count() > 0));
 
   return (
     <Show when={show()}>
@@ -51,7 +58,14 @@ function RecentEmails(props: {
           </Show>
         </div>
         <Show when={expanded()}>
-          <RecordItemList source={props.source} limit={PREVIEW_COUNT} />
+          <Show
+            when={props.archivedNote}
+            fallback={
+              <RecordItemList source={props.source} limit={PREVIEW_COUNT} />
+            }
+          >
+            {(note) => <p class="text-xs text-ink-muted">{note()}</p>}
+          </Show>
         </Show>
       </section>
     </Show>
@@ -63,8 +77,11 @@ export function ContactRecentEmails(props: {
   contact?: CrmContact;
   onViewAll?: () => void;
 }) {
+  const archived = () => !!props.contact && contactArchived(props.contact);
+  // The team's mail isn't served for an archived record, so it isn't read
+  // until a restore.
   const emails = createMemo(
-    () => (props.contact ? contactEmails(props.contact) : []),
+    () => (props.contact && !archived() ? contactEmails(props.contact) : []),
     [],
     { equals: (a, b) => a.join('\n') === b.join('\n') }
   );
@@ -74,7 +91,15 @@ export function ContactRecentEmails(props: {
     () => 'all',
     PREVIEW_COUNT
   );
-  return <RecentEmails source={source} onViewAll={props.onViewAll} />;
+  return (
+    <RecentEmails
+      source={source}
+      archivedNote={
+        archived() ? t('crmRecord.emailsArchivedContact') : undefined
+      }
+      onViewAll={props.onViewAll}
+    />
+  );
 }
 
 /** The newest emails with a company, above the discussion. */
@@ -82,8 +107,12 @@ export function CompanyRecentEmails(props: {
   company?: CrmCompanyEntity;
   onViewAll?: () => void;
 }) {
+  const archived = () => !!props.company?.hidden;
   const domains = createMemo(
-    () => props.company?.domains.map((domain) => domain.domain) ?? [],
+    () =>
+      archived()
+        ? []
+        : (props.company?.domains.map((domain) => domain.domain) ?? []),
     [],
     { equals: (a, b) => a.join('\n') === b.join('\n') }
   );
@@ -93,5 +122,13 @@ export function CompanyRecentEmails(props: {
     () => 'all',
     PREVIEW_COUNT
   );
-  return <RecentEmails source={source} onViewAll={props.onViewAll} />;
+  return (
+    <RecentEmails
+      source={source}
+      archivedNote={
+        archived() ? t('crmRecord.emailsArchivedCompany') : undefined
+      }
+      onViewAll={props.onViewAll}
+    />
+  );
 }
