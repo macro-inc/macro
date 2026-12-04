@@ -1,7 +1,11 @@
 //! Where an agent may ask for a credential: current channel participants,
-//! read fresh from the channel's participant rows on every ask.
+//! read fresh from the channel's participant rows on every ask, and the team
+//! a team channel belongs to.
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use passwords::domain::{agent::ports::AgentChannels, models::Error};
+use passwords::domain::{
+    agent::ports::AgentChannels,
+    models::{Error, TeamId},
+};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -35,5 +39,15 @@ impl AgentChannels for PgAgentChannels {
                     .map_err(|_| Error::Unavailable)
             })
             .collect()
+    }
+
+    #[tracing::instrument(name = "passwords.agent.channel_team", skip_all, fields(channel_id = %channel), err)]
+    async fn team(&self, channel: Uuid) -> Result<Option<TeamId>, Error> {
+        let team = sqlx::query_scalar!("SELECT team_id FROM comms_channels WHERE id=$1", channel)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|_| Error::Unavailable)?
+            .flatten();
+        Ok(team.map(TeamId))
     }
 }

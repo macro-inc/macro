@@ -62,7 +62,7 @@ fn shared_login(vault: &Vault, id: u128) -> ItemId {
 }
 
 async fn open_request(vault: &Vault) -> Uuid {
-    in_channel(vault, &[AGENT, HUMAN]);
+    in_channel(vault, &[AGENT, HUMAN, ADMIN, STRANGER]);
     created(
         vault
             .service
@@ -405,12 +405,13 @@ async fn another_member_who_cannot_manage_the_item_is_refused() {
         .insert(STRANGER.into(), vec![TEAM]);
     let request = open_request(&vault).await;
     let item = shared_login(&vault, 1);
+    // With no item of their own to answer with, they can't answer it.
     let view = vault
         .service
         .credential_request_view(&actor(STRANGER), TEAM, request)
         .await
         .unwrap();
-    assert!(view.can_answer);
+    assert!(!view.can_answer);
     let refused = vault
         .service
         .answer_credential_request(&actor(STRANGER), TEAM, request, answer(item))
@@ -427,6 +428,14 @@ async fn another_member_who_cannot_manage_the_item_is_refused() {
         ItemKind::Login,
         vec![team_edit()],
         values("u", "p"),
+    );
+    assert!(
+        vault
+            .service
+            .credential_request_view(&actor(STRANGER), TEAM, request)
+            .await
+            .unwrap()
+            .can_answer
     );
     let view = vault
         .service
@@ -659,4 +668,235 @@ async fn a_failed_delivery_is_deferred() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn a_member_outside_the_channel_learns_nothing_of_its_request() {
+    let vault = vault();
+    vault
+        .items
+        .memberships
+        .lock()
+        .unwrap()
+        .insert(STRANGER.into(), vec![TEAM]);
+    let request = open_request(&vault).await;
+    // They were in the channel when it was asked, and left.
+    in_channel(&vault, &[AGENT, HUMAN, ADMIN]);
+    let item = shared_login(&vault, 1);
+    assert!(matches!(
+        vault
+            .service
+            .credential_request_view(&actor(STRANGER), TEAM, request)
+            .await,
+        Err(AgentError::NotFound)
+    ));
+    assert!(matches!(
+        vault
+            .service
+            .decline_credential_request(&actor(STRANGER), TEAM, request)
+            .await,
+        Err(AgentError::NotFound)
+    ));
+    // Even a team administrator answers only from inside the channel.
+    in_channel(&vault, &[AGENT, HUMAN]);
+    assert!(matches!(
+        vault
+            .service
+            .answer_credential_request(&actor(ADMIN), TEAM, request, answer(item))
+            .await,
+        Err(AgentError::NotFound)
+    ));
+    let stored = vault.agents.credential_requests.lock().unwrap()[&request].clone();
+    assert_eq!(stored.status, CredentialRequestStatus::Open);
+}
+
+#[tokio::test]
+async fn an_agent_cannot_ask_in_another_teams_channel() {
+    let vault = vault();
+    in_channel(&vault, &[AGENT, HUMAN]);
+    vault
+        .channels
+        .teams
+        .lock()
+        .unwrap()
+        .insert(CHANNEL, TeamId(Uuid::from_u128(0x07e4)));
+    assert!(matches!(
+        vault.service.request_credential(call(), ask(None)).await,
+        Err(AgentError::NotFound)
+    ));
+    assert!(vault.agents.credential_requests.lock().unwrap().is_empty());
+    // Its own team's channel is fine.
+    vault.channels.teams.lock().unwrap().insert(CHANNEL, TEAM);
+    created(
+        vault
+            .service
+            .request_credential(call(), ask(None))
+            .await
+            .unwrap(),
+    );
+}
+
+#[tokio::test]
+async fn a_card_awaiting_review_follows_the_review() {
+    for approve in [true, false] {
+        let vault = vault();
+        let request = open_request(&vault).await;
+        let item = shared_login(&vault, 1);
+        vault
+            .service
+            .answer_credential_request(&actor(HUMAN), TEAM, request, answer(item))
+            .await
+            .unwrap();
+        let pending = vault.agents.rows.lock().unwrap()[&(item.0, AGENT.to_owned())]
+            .request
+            .clone()
+            .expect("the vault request");
+        let body = if approve {
+            ResolveRequest::Approve {
+                revision: pending.revision,
+                permission: Permission::View,
+            }
+        } else {
+            ResolveRequest::Deny {
+                revision: pending.revision,
+            }
+        };
+        vault
+            .service
+            .resolve(&actor(ADMIN), TEAM, item, pending.id, Ok(body))
+            .await
+            .unwrap();
+
+        let view = vault
+            .service
+            .credential_request_view(&actor(HUMAN), TEAM, request)
+            .await
+            .unwrap();
+        let state = vault
+            .service
+            .credential_request_state(call(), request)
+            .await
+            .unwrap();
+        let stored = vault.agents.credential_requests.lock().unwrap()[&request].clone();
+        assert_eq!(stored.access_request, None);
+        if approve {
+            assert_eq!(view.status, CredentialRequestStatus::Answered);
+            assert_eq!(state.item.map(|answered| answered.item_id), Some(item));
+        } else {
+            assert_eq!(view.status, CredentialRequestStatus::Declined);
+            assert_eq!(view.item_id, None);
+            assert!(state.item.is_none());
+        }
+        // The agent hears of it: answering, then the review.
+        let answered = vault
+            .agents
+            .request_events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| event.kind == CredentialRequestEventKind::Answered)
+            .count();
+        assert_eq!(answered, 2);
+    }
+}
+
+#[tokio::test]
+async fn the_agent_sees_the_item_only_once_the_answer_stands() {
+    let vault = vault();
+    let request = open_request(&vault).await;
+    let item = shared_login(&vault, 1);
+    vault
+        .service
+        .answer_credential_request(&actor(HUMAN), TEAM, request, answer(item))
+        .await
+        .unwrap();
+    let state = vault
+        .service
+        .credential_request_state(call(), request)
+        .await
+        .unwrap();
+    assert_eq!(state.status, CredentialRequestStatus::PendingReview);
+    assert!(state.item.is_none());
+}
+
+#[tokio::test]
+async fn an_answer_publishes_the_agents_access_change() {
+    let vault = vault();
+    let request = open_request(&vault).await;
+    let item = shared_login(&vault, 1);
+    vault
+        .service
+        .answer_credential_request(&actor(HUMAN), TEAM, request, answer(item))
+        .await
+        .unwrap();
+    let pending = vault.agents.rows.lock().unwrap()[&(item.0, AGENT.to_owned())]
+        .request
+        .clone()
+        .expect("the vault request");
+    let reviewed = matches!(
+        vault.changes.0.lock().unwrap().as_slice(),
+        [VaultChange::AgentAccess { team, item: changed, request: Some(id) }]
+            if *team == TEAM && *changed == item && *id == pending.id
+    );
+    assert!(reviewed);
+
+    let vault = self::vault();
+    let request = open_request(&vault).await;
+    let item = shared_login(&vault, 1);
+    vault
+        .service
+        .answer_credential_request(&actor(ADMIN), TEAM, request, answer(item))
+        .await
+        .unwrap();
+    let granted = matches!(
+        vault.changes.0.lock().unwrap().as_slice(),
+        [VaultChange::AgentAccess { team, item: changed, request: None }]
+            if *team == TEAM && *changed == item
+    );
+    assert!(granted);
+}
+
+#[tokio::test]
+async fn the_responsible_human_answers_with_a_usable_item_only_as_a_participant() {
+    // Already usable by the agent: answering grants nothing, yet a member who
+    // neither manages the item nor is responsible for the agent is refused.
+    let vault = vault();
+    vault
+        .items
+        .memberships
+        .lock()
+        .unwrap()
+        .insert(STRANGER.into(), vec![TEAM]);
+    let request = open_request(&vault).await;
+    let item = shared_login(&vault, 1);
+    let other = open_request_for_another_host(&vault).await;
+    vault
+        .service
+        .answer_credential_request(&actor(ADMIN), TEAM, other, answer(item))
+        .await
+        .unwrap();
+    assert!(matches!(
+        vault
+            .service
+            .answer_credential_request(&actor(STRANGER), TEAM, request, answer(item))
+            .await,
+        Err(AgentError::Forbidden)
+    ));
+    let view = vault
+        .service
+        .answer_credential_request(&actor(HUMAN), TEAM, request, answer(item))
+        .await
+        .unwrap();
+    assert_eq!(view.status, CredentialRequestStatus::Answered);
+}
+
+async fn open_request_for_another_host(vault: &Vault) -> Uuid {
+    created(
+        vault
+            .service
+            .request_credential(call(), ask(Some("other.example.test")))
+            .await
+            .unwrap(),
+    )
+    .request_id
 }

@@ -36,6 +36,10 @@ CREATE UNIQUE INDEX password_agent_credential_requests_open
 -- New-request rate limit: one agent's requests in a team within the window.
 CREATE INDEX password_agent_credential_requests_rate
     ON password_agent_credential_requests(team_id, agent_user_id, created_at);
+-- A card awaiting review is settled when its vault access request is.
+CREATE INDEX password_agent_credential_requests_review
+    ON password_agent_credential_requests(access_request_id)
+    WHERE status = 'pending_review';
 
 -- Committed request facts awaiting delivery on macro.passwords: 'created'
 -- announces the ask to its channel, 'answered' hints the agent. They grant
@@ -46,7 +50,10 @@ CREATE TABLE password_agent_credential_request_events (
     kind TEXT NOT NULL CHECK (kind IN ('created','answered')),
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     retry_after TIMESTAMPTZ NOT NULL DEFAULT '-infinity',
-    delivered_at TIMESTAMPTZ
+    delivered_at TIMESTAMPTZ,
+    -- The W3C trace context of the request that enqueued it, so delivery
+    -- stays in that trace.
+    traceparent TEXT CHECK (char_length(traceparent) <= 128)
 );
 CREATE INDEX password_agent_credential_request_events_due
     ON password_agent_credential_request_events(retry_after, id)

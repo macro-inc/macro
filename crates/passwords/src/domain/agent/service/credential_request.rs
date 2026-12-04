@@ -17,9 +17,10 @@ use crate::domain::{
         },
         ports::*,
     },
-    models::{Actor, Error, ItemId, Permission, TeamId},
+    models::{Actor, Error, ItemId, ItemQuery, Permission, TeamId, VaultChange},
 };
 use macro_user_id::user_id::MacroUserIdStr;
+use tracing::Instrument as _;
 use uuid::Uuid;
 
 /// Whether asking created a request or found the open one.
@@ -59,6 +60,16 @@ impl AgentVaultService {
             // A channel the agent is not in does not exist for it.
             if !is_present(&agent.agent_user_id) {
                 tracing::Span::current().record("outcome", "not_in_channel");
+                return Err(AgentError::NotFound);
+            }
+            // Nor does another team's channel: its people answer from another vault.
+            if self
+                .channels
+                .team(body.channel)
+                .await?
+                .is_some_and(|team| team != agent.team)
+            {
+                tracing::Span::current().record("outcome", "other_team_channel");
                 return Err(AgentError::NotFound);
             }
             if named && !addressed_to.iter().all(is_present) {
@@ -133,9 +144,9 @@ impl AgentVaultService {
         team: TeamId,
         request: Uuid,
     ) -> Result<CredentialRequestView, AgentError> {
-        self.reviewer(actor, team).await?;
-        let stored = self.member_request(team, request).await?;
-        let view = self.view(&stored);
+        let admin = self.reviewer(actor, team).await?;
+        let stored = self.member_request(actor, team, request).await?;
+        let view = self.view(actor, admin, &stored).await?;
         tracing::Span::current().record("status", view.status.as_str());
         Ok(view)
     }
@@ -154,21 +165,21 @@ impl AgentVaultService {
         request: Uuid,
         body: Result<AnswerCredentialRequest, AgentError>,
     ) -> Result<CredentialRequestView, AgentError> {
-        self.reviewer(actor, team).await?;
+        let admin = self.reviewer(actor, team).await?;
         let body = body?;
         let item = body.item_id;
         tracing::Span::current().record("item_id", tracing::field::display(item.0));
-        self.member_request(team, request).await?;
+        self.member_request(actor, team, request).await?;
         let _lock = self.vault.repository.lock(team, item).await?;
         // Read again under the lease: another answer may have settled it.
-        let stored = self.member_request(team, request).await?;
+        let stored = self.member_request(actor, team, request).await?;
         match stored.status_at((self.clock)()) {
             CredentialRequestStatus::Open => {}
             CredentialRequestStatus::Answered | CredentialRequestStatus::PendingReview
                 if stored.item == Some(item) =>
             {
                 tracing::Span::current().record("outcome", "replayed");
-                return Ok(self.view(&stored));
+                return self.view(actor, admin, &stored).await;
             }
             _ => {
                 tracing::Span::current().record("outcome", "settled");
@@ -205,6 +216,12 @@ impl AgentVaultService {
             item: Some(item),
             answered_by: actor.user_id.clone(),
         };
+        let manages = record.user_id.as_ref() == actor.user_id.as_ref() || admin;
+        let responsible = directory.owner_user_id.as_ref() == actor.user_id.as_ref();
+        if !manages && !responsible {
+            tracing::Span::current().record("outcome", "forbidden");
+            return Err(AgentError::Forbidden);
+        }
         // Already usable: nothing to grant or ask.
         if policy.require_use().is_ok() {
             let settled = self
@@ -212,14 +229,9 @@ impl AgentVaultService {
                 .settle_credential_request(&card(Settlement::Answered))
                 .await?;
             tracing::Span::current().record("outcome", "already_usable");
-            return Ok(self.view(&settled));
+            return self.view(actor, admin, &settled).await;
         }
-        let admin = self
-            .vault
-            .repository
-            .is_team_admin(&actor.user_id, team)
-            .await?;
-        if record.user_id.as_ref() == actor.user_id.as_ref() || admin {
+        if manages {
             // Keep a grant the agent already holds; otherwise View.
             let permission = policy.grant.unwrap_or(Permission::View);
             Self::set_agent_grant(&mut record, &agent, Some(permission));
@@ -255,8 +267,13 @@ impl AgentVaultService {
                     card: Some(card(Settlement::Answered)),
                 })
                 .await?;
+            self.vault.changes.publish(VaultChange::AgentAccess {
+                team,
+                item,
+                request: pending.map(|pending| pending.id),
+            });
             tracing::Span::current().record("outcome", "answered");
-        } else if directory.owner_user_id.as_ref() == actor.user_id.as_ref() {
+        } else {
             let human_creator = if record.user_id.as_ref() != agent.as_ref()
                 && self.vault.repository.is_human(&record.user_id).await?
             {
@@ -279,17 +296,26 @@ impl AgentVaultService {
                     card: Some(card(Settlement::PendingReview)),
                 })
                 .await?;
-            if let RequestOutcome::RetryAt(at) = outcome {
-                tracing::Span::current().record("outcome", "rate_limited");
-                return Err(self.retry_after(at));
-            }
+            let access_request = match outcome {
+                RequestOutcome::RetryAt(at) => {
+                    tracing::Span::current().record("outcome", "rate_limited");
+                    return Err(self.retry_after(at));
+                }
+                _ => self
+                    .requests
+                    .credential_request(team, request)
+                    .await?
+                    .and_then(|settled| settled.access_request),
+            };
+            self.vault.changes.publish(VaultChange::AgentAccess {
+                team,
+                item,
+                request: access_request,
+            });
             tracing::Span::current().record("outcome", "pending_review");
-        } else {
-            tracing::Span::current().record("outcome", "forbidden");
-            return Err(AgentError::Forbidden);
         }
-        let settled = self.member_request(team, request).await?;
-        Ok(self.view(&settled))
+        let settled = self.member_request(actor, team, request).await?;
+        self.view(actor, admin, &settled).await
     }
 
     /// Decline an open request. Declining a declined request returns it.
@@ -300,13 +326,13 @@ impl AgentVaultService {
         team: TeamId,
         request: Uuid,
     ) -> Result<CredentialRequestView, AgentError> {
-        self.reviewer(actor, team).await?;
-        let stored = self.member_request(team, request).await?;
+        let admin = self.reviewer(actor, team).await?;
+        let stored = self.member_request(actor, team, request).await?;
         match stored.status_at((self.clock)()) {
             CredentialRequestStatus::Open => {}
             CredentialRequestStatus::Declined => {
                 tracing::Span::current().record("outcome", "replayed");
-                return Ok(self.view(&stored));
+                return self.view(actor, admin, &stored).await;
             }
             _ => {
                 tracing::Span::current().record("outcome", "settled");
@@ -325,7 +351,7 @@ impl AgentVaultService {
             })
             .await?;
         tracing::Span::current().record("outcome", "declined");
-        Ok(self.view(&settled))
+        self.view(actor, admin, &settled).await
     }
 
     /// Deliver committed credential request events: `created` announces the
@@ -340,7 +366,19 @@ impl AgentVaultService {
             .undelivered_credential_request_events()
             .await?
         {
-            match self.events.deliver_credential_request(&event).await {
+            // Each delivery joins the trace of the request that enqueued it.
+            let span = tracing::info_span!(
+                "passwords.agent.credential_request.deliver_one",
+                event_id = %event.id,
+                request_id = %event.request.id,
+            );
+            crate::trace_context::adopt(&span, event.traceparent.as_deref());
+            let delivered_one = self
+                .events
+                .deliver_credential_request(&event)
+                .instrument(span)
+                .await;
+            match delivered_one {
                 Ok(()) => {
                     self.requests
                         .credential_request_event_delivered(event.id)
@@ -361,21 +399,47 @@ impl AgentVaultService {
         Ok(delivered)
     }
 
-    /// A request of the team, for a member who passed admission.
+    /// A request of the team, for a member who passed admission and is a
+    /// current participant of its channel; anyone else learns nothing of it.
     async fn member_request(
         &self,
+        actor: &Actor,
         team: TeamId,
         request: Uuid,
     ) -> Result<StoredCredentialRequest, AgentError> {
-        self.requests
+        let stored = self
+            .requests
             .credential_request(team, request)
             .await?
-            .ok_or(AgentError::NotFound)
+            .ok_or(AgentError::NotFound)?;
+        let present = self
+            .channels
+            .participants(stored.channel, std::slice::from_ref(&actor.user_id))
+            .await?;
+        if !present
+            .iter()
+            .any(|user| user.as_ref() == actor.user_id.as_ref())
+        {
+            return Err(AgentError::NotFound);
+        }
+        Ok(stored)
     }
 
-    fn view(&self, stored: &StoredCredentialRequest) -> CredentialRequestView {
+    /// The card as `actor` sees it: `can_answer` while it is open and they
+    /// could answer it, as a team administrator, the agent's responsible
+    /// human, or the creator of an item they could answer with.
+    async fn view(
+        &self,
+        actor: &Actor,
+        admin: bool,
+        stored: &StoredCredentialRequest,
+    ) -> Result<CredentialRequestView, AgentError> {
         let status = stored.status_at((self.clock)());
-        CredentialRequestView {
+        let can_answer = status == CredentialRequestStatus::Open
+            && (admin
+                || self.responsible(actor, stored).await?
+                || self.manages_any(actor, stored.team).await?);
+        Ok(CredentialRequestView {
             request_id: stored.id,
             kind: AgentRequestKind::Credential,
             need: stored.need,
@@ -388,22 +452,63 @@ impl AgentVaultService {
             answered_at: stored.answered_at,
             expires_at: stored.expires_at,
             item_id: stored.item,
-            // Admission already made the viewer a human member of the team.
-            can_answer: status == CredentialRequestStatus::Open,
-        }
+            can_answer,
+        })
+    }
+
+    /// Whether `actor` is the responsible human of the request's agent.
+    async fn responsible(
+        &self,
+        actor: &Actor,
+        stored: &StoredCredentialRequest,
+    ) -> Result<bool, AgentError> {
+        Ok(self
+            .directory
+            .resolve(&stored.agent)
+            .await
+            .map_err(|_| AgentError::Unavailable)?
+            .is_some_and(|directory| {
+                directory.agent_user_id.as_ref() == stored.agent.as_ref()
+                    && directory.owner_user_id.as_ref() == actor.user_id.as_ref()
+            }))
+    }
+
+    /// Whether `actor` created any live item of the team: one they could answer with.
+    async fn manages_any(&self, actor: &Actor, team: TeamId) -> Result<bool, AgentError> {
+        let page = self
+            .vault
+            .list_page(
+                actor,
+                team,
+                ItemQuery {
+                    search: String::new(),
+                    kinds: vec![],
+                    folder: None,
+                    favorites_only: false,
+                    managed_only: true,
+                    limit: 1,
+                    cursor: None,
+                },
+            )
+            .await?;
+        Ok(!page.items.is_empty())
     }
 
     async fn agent_state(
         &self,
         stored: &StoredCredentialRequest,
     ) -> Result<AgentCredentialRequestState, AgentError> {
-        let item = match stored.item {
-            None => None,
-            Some(item) => self.live_item(stored.team, item).await?,
+        let status = stored.status_at((self.clock)());
+        // The item is the agent's to use only once the answer stands.
+        let item = match (status, stored.item) {
+            (CredentialRequestStatus::Answered, Some(item)) => {
+                self.live_item(stored.team, item).await?
+            }
+            _ => None,
         };
         Ok(AgentCredentialRequestState {
             request_id: stored.id,
-            status: stored.status_at((self.clock)()),
+            status,
             item,
             expires_at: stored.expires_at,
         })

@@ -133,7 +133,8 @@ pub struct StoredCredentialRequest {
     pub host: Option<String>,
     /// Why, in the agent's words; untrusted.
     pub purpose: String,
-    /// People asked to answer.
+    /// People asked to answer: who the announcement mentions. It does not
+    /// limit who may answer; any participant who may manage an item can.
     pub addressed_to: Vec<MacroUserIdStr<'static>>,
     /// Stored status; see [`Self::status_at`].
     pub status: CredentialRequestStatus,
@@ -178,7 +179,9 @@ pub struct CredentialRequestBody {
     pub host: Option<String>,
     /// Why, shown quoted to people; 1 to 500 characters.
     pub purpose: String,
-    /// People to ask, each in the channel; default the agent's responsible human.
+    /// People to ask, each in the channel; default the agent's responsible
+    /// human. The announcement mentions them; it does not limit who may
+    /// answer: any participant who may manage an item can.
     #[serde(default)]
     #[schema(value_type = Option<Vec<String>>)]
     pub addressed_to: Option<Vec<String>>,
@@ -312,7 +315,9 @@ pub struct CredentialRequestView {
     pub expires_at: DateTime<Utc>,
     /// Item answered with.
     pub item_id: Option<ItemId>,
-    /// Whether the viewer may answer or decline now.
+    /// Whether the viewer could answer it now: it is open, and they administer
+    /// the team, are the agent's responsible human, or created an item to
+    /// answer with.
     pub can_answer: bool,
 }
 
