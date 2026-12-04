@@ -41,8 +41,9 @@ and a dropped connection there couldn't be told apart from a refusal.
 
 The original download and the exists check each retry a response-free
 network failure twice, a second apart. The download stays inside its existing
-30 second wait. The presigned download throws a `ThrownResultError` that keeps
-`fetchPresigned`'s codes under the same message.
+30 second wait and counts these retries apart from processing waits. The
+presigned download throws a `ThrownResultError` that keeps `fetchPresigned`'s
+codes under the same message.
 
 ## How it was found
 
@@ -56,9 +57,11 @@ first export request in the page reproduced it every time.
 ## Prevention
 
 Unit tests cover the download and the exists check: each retries after a
-dropped connection, stops after two retries, and fails at once on an answered
-error. They fail without the change. The span's retry count now includes
-network retries, so a failed open after retries shows `retry_count: 2`.
+dropped connection, including after processing waits, stops after two
+retries, and fails at once on an answered error. They fail without the
+change. `docx.original.wait` records `docx.export.dropped_count`, and a new
+`docx.sync.exists` span records `docx.sync.retry_count`, so a trace shows
+dropped attempts directly.
 
 ## Prior art
 
