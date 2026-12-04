@@ -128,7 +128,7 @@ export const peopleReport = async (
 };
 
 /** What was said on a call is recorded as the call's. */
-const onCall = (said: Said): Said => ({ ...said, channel: 'call' });
+const onCall = (said: Said): Said => ({ ...said, via: 'call' });
 
 /** A call's event log is written by the call's own process: what it holds is parsed, not assumed. */
 const CallEvents = z.array(CallEvent);

@@ -271,17 +271,20 @@ test('records from before seen, channel and forgottenAt still parse and show', (
   });
 });
 
-test('an appraised chat event is recorded as chat', async () => {
+test('an appraised chat event is recorded as chat, whatever channel id its entry carries', async () => {
   const records = memoryStore({ clock });
+  // A chat entry's `channel` is its channel's id, not where it was said.
+  const entry = { ...said('m1'), channel: 'channel-1' };
   await applyProposal(
     {
       events: [{ message_id: 'm1', act: 'helped', importance: 2, note: 'x' }],
       details: [],
     },
-    [said('m1')],
+    [entry],
     { store: records, who, now }
   );
-  expect((await records.load(ada))?.events[0]?.channel).toBe('chat');
+  const [recorded] = (await records.load(ada))?.events ?? [];
+  expect(recorded?.channel).toBe('chat');
 });
 
 test("an appraised call's event is recorded as the call's", async () => {
