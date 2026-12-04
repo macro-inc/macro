@@ -21,6 +21,17 @@ pub trait PartLoader: ImageSource {
     fn part(&mut self, name: &str) -> Option<PartRef>;
     /// A parsed metafile (EMF/WMF) image part, drawn as vectors.
     fn metafile(&mut self, part: &str) -> Option<std::sync::Arc<super::metafile::Metafile>>;
+    /// A drawing laid out by the engine for the SmartArt frame `shape`
+    /// (whose data part is `data_part`),
+    /// when it was saved without PowerPoint's cached drawing.
+    fn laid_out_diagram(
+        &mut self,
+        _ctx: &SlideContext,
+        _shape: u32,
+        _data_part: &str,
+    ) -> Option<PartRef> {
+        None
+    }
 }
 
 /// Which part of a slide to draw. Editors draw a shape being dragged or
@@ -383,7 +394,11 @@ impl Builder<'_> {
                 }
             }
             Graphic::Diagram(data_part) => {
-                if let Some(drawing) = self.diagram_drawing(&ctx.slide, data_part.as_deref()) {
+                let drawing = data_part
+                    .as_deref()
+                    .and_then(|data| self.loader.laid_out_diagram(ctx, s.id, data))
+                    .or_else(|| self.diagram_drawing(&ctx.slide, data_part.as_deref()));
+                if let Some(drawing) = drawing {
                     let Some(tree) = drawing
                         .doc
                         .children(drawing.doc.root())

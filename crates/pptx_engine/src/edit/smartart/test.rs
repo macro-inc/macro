@@ -873,3 +873,26 @@ fn shots() {
         }
     }
 }
+
+#[test]
+fn a_diagram_saved_without_its_drawing_renders_laid_out_by_the_engine() {
+    let (mut pres, id) = insert("process1", Some(&[(1, "Plan"), (1, "Build"), (1, "Ship")]));
+    let with_drawing = pres.render_slide(0, 480, fonts()).unwrap();
+    // As some producers save it: the drawing part with an empty shape tree.
+    let part = pres.slide_part(256).unwrap();
+    let doc = pres.xml(&part).unwrap();
+    let frame = crate::edit::xmlutil::find_shape(&doc, id).unwrap();
+    let name = super::parts_of(&mut pres, &part, frame)
+        .unwrap()
+        .drawing
+        .unwrap();
+    *pres.xml_mut(&name).unwrap() = XmlDoc::parse(
+        br#"<dsp:drawing xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram"><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/></dsp:spTree></dsp:drawing>"#,
+        "drawing",
+    )
+    .unwrap();
+    let without_drawing = pres.render_slide(0, 480, fonts()).unwrap();
+    assert_eq!(with_drawing.pixels, without_drawing.pixels);
+    // Rendering writes nothing back.
+    assert!(!super::has_shapes(&pres.xml(&name).unwrap()));
+}
