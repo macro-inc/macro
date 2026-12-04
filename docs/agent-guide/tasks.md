@@ -70,10 +70,11 @@ The Tasks dock button stays selected while browsing projects. The project list's
 floating **Project** action opens the initiative composer, not the Drive folder
 dialog. Search and filters sit on the right of the header, with navigation on the
 left; the Search projects hotkey focuses the same expandable field.
-Enter on a focused button beside the project rows (the header's Sort, Group,
-Filter, layout and Search buttons, the selection toolbar's **Clear**) does what
-a click does instead of opening the highlighted project, and the arrow keys
-bring the keyboard back into the list (the list controller's `element` option).
+On desktop, Enter on a focused button beside the project rows (the header's
+Sort, Group, Filter, layout and Search buttons, the selection toolbar's
+**Clear**) or on **Load more projects** does what a click does instead of
+opening the highlighted project, and the arrow keys bring the keyboard back
+into the list (the list controller's `element` option).
 The filter button
 opens Sort, Group, Status, Priority, Assignee, and Due date controls. Project rows
 keep Status, Priority, Assignees, Due date, and Updated columns on desktop/tablet.

@@ -425,6 +425,7 @@ function ChannelCallsList(props: { channelId: string }) {
                                   <Button
                                     variant="secondary"
                                     size="sm"
+                                    data-owns-enter
                                     disabled={loadMore().isLoading}
                                     class="bg-surface"
                                   >

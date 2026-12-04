@@ -484,7 +484,7 @@ const unused = (): never => {
   throw new Error('Not used by the fixture');
 };
 
-/** Projects named like the other lists' items, held in memory. */
+/** Projects named like the other lists' items, held in memory; with `?more`, more are still to load. */
 const PROJECTS_CONTEXT: ProjectsContext = {
   userId: () => 'viewer',
   createCollectionSource: () => ({
@@ -495,7 +495,7 @@ const PROJECTS_CONTEXT: ProjectsContext = {
       })),
     loading: () => false,
     error: () => undefined,
-    hasMore: () => false,
+    hasMore: () => PARAMS.has('more'),
     loadingMore: () => false,
     loadMore: async () => {},
     refresh: async () => {},

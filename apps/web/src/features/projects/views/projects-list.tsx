@@ -234,6 +234,7 @@ export function ProjectsList(props: ProjectsListProps) {
                         >
                           <Button
                             variant="secondary"
+                            data-owns-enter
                             disabled={collection.loadingMore()}
                             onClick={() =>
                               list.activate.key(more().id, {

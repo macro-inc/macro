@@ -1376,8 +1376,8 @@ composer), Tab, Shift+Tab and the number keys move along those tabs; in the
 composer Tab stays the composer's, and in a split beside a list (Home, New
 Home) the list's own tabs keep its keys. In the Calls tab, Enter on a focused
 button beside the call rows (the channel's actions menu, **Ask Macro**,
-**Invite**, **Call**) does what a click does instead of opening the highlighted
-call (the list controller's `element` option).
+**Invite**, **Call**) or on **Load more** does what a click does instead of
+opening the highlighted call (the list controller's `element` option).
 
 On desktop, switching conversations selects and mounts the cached conversation
 immediately. Messages load alongside the notification refresh. Explicit message
