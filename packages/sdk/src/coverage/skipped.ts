@@ -439,6 +439,8 @@ export const storageExcluded = [
   'getLocationHandler',
   // Legacy GET can start and ring a call; SDK starts use POST.
   'getOrCreateCall',
+  // Suggestions for the web app's assignee picker.
+  'getOutsideTeamPeople',
   'getPendingProjectsHandler',
   // The web app's access-checked thumbnails of AI slide renders; SDK renders
   // are the caller's static files, read by their id.
