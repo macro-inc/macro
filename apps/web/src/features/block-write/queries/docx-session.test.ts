@@ -29,7 +29,10 @@ const officePackage = (part: string) =>
 const WORD_PACKAGE = officePackage('word/document.xml');
 
 let dispose: (() => void) | undefined;
-afterEach(() => dispose?.());
+afterEach(() => {
+  dispose?.();
+  vi.restoreAllMocks();
+});
 
 function open(fetchOriginal: () => Promise<Uint8Array>, canEdit = true) {
   const buildSeed = vi.fn(async () => new Uint8Array());

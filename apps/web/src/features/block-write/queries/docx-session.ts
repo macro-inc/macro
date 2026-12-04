@@ -107,11 +107,6 @@ function isSelection(value: unknown): value is DocxSelection {
   );
 }
 
-/**
- * The collaborative DOCX on the shared sync stack: a Loro document with a
- * local snapshot, write-ahead log, live transport and presence, seeded from
- * the uploaded file the first time someone with edit access opens it.
- */
 function openFailureMessage(cause: unknown) {
   if (thrownResultErrorHasCode(cause, 'CONFLICT'))
     return 'This document is still processing. Try opening it again shortly.';
@@ -120,6 +115,11 @@ function openFailureMessage(cause: unknown) {
   return 'Unable to open this document.';
 }
 
+/**
+ * The collaborative DOCX on the shared sync stack: a Loro document with a
+ * local snapshot, write-ahead log, live transport and presence, seeded from
+ * the uploaded file the first time someone with edit access opens it.
+ */
 export function createDocxSession(options: DocxSessionOptions): DocxSession {
   const manager = new LoroManager(DOCX_LORO_SCHEMA, {
     documentId: options.documentId,
