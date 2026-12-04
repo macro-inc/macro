@@ -208,6 +208,32 @@ test.describe('desktop pill and panel', () => {
     });
   });
 
+  test('the open panel moves with the pill when its row changes width', async ({
+    page,
+  }) => {
+    await open(page, 'surface=desktop&planning=1&row');
+    const panel = await openPanel(page);
+    const offset = async () => {
+      const [from, to] = await Promise.all([
+        pill(page).boundingBox(),
+        panel.boundingBox(),
+      ]);
+      return [(to?.x ?? 0) - (from?.x ?? 0), (to?.y ?? 0) - (from?.y ?? 0)];
+    };
+    const [x, y] = await offset();
+    const pillAt = (await pill(page).boundingBox())?.y ?? 0;
+
+    // A wider window gives the pill room beside the status.
+    await pill(page).evaluate((element) => {
+      if (element.parentElement) element.parentElement.style.width = '40rem';
+    });
+    await expect
+      .poll(async () => (await pill(page).boundingBox())?.y ?? 0)
+      .not.toBeCloseTo(pillAt, 0);
+    await expect.poll(async () => (await offset())[0]).toBeCloseTo(x, 0);
+    await expect.poll(async () => (await offset())[1]).toBeCloseTo(y, 0);
+  });
+
   test("a viewer who can't edit the task removes a planned session but can't log it", async ({
     page,
   }) => {

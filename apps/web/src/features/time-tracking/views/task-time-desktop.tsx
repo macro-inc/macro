@@ -86,27 +86,41 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
   // shows changes with each plan and entry, and a narrower or wider pill can
   // rewrap the property row, carrying a panel that follows it away from the
   // pointer. The place is held relative to the row, so it scrolls with it.
-  let held: { x: number; y: number; width: number; height: number } | undefined;
-  const openPanel = (next: boolean) => {
-    held = undefined;
+  // A row that changes width (a resized window, a toggled sidebar) rewraps
+  // every property and leaves no such place, so the pill's place is taken
+  // again.
+  let held:
+    | { x: number; y: number; width: number; height: number; row: number }
+    | undefined;
+  const hold = () => {
     const row = anchor?.parentElement;
-    if (next && anchor && row) {
-      const pill = anchor.getBoundingClientRect();
-      const at = row.getBoundingClientRect();
-      held = {
-        x: pill.x - at.x,
-        y: pill.y - at.y,
-        width: pill.width,
-        height: pill.height,
-      };
-    }
+    if (!anchor || !row) return undefined;
+    const pill = anchor.getBoundingClientRect();
+    const at = row.getBoundingClientRect();
+    return {
+      x: pill.x - at.x,
+      y: pill.y - at.y,
+      width: pill.width,
+      height: pill.height,
+      row: at.width,
+    };
+  };
+  const openPanel = (next: boolean) => {
+    held = next ? hold() : undefined;
     setOpen(next);
   };
   const heldRect = (pill?: HTMLElement) => {
     const row = pill?.parentElement;
     if (!held || !row) return undefined;
     const at = row.getBoundingClientRect();
-    return { ...held, x: at.x + held.x, y: at.y + held.y };
+    if (at.width !== held.row) held = hold();
+    if (!held) return undefined;
+    return {
+      x: at.x + held.x,
+      y: at.y + held.y,
+      width: held.width,
+      height: held.height,
+    };
   };
 
   const log = (values: TimeEntryValues) =>
