@@ -1,0 +1,65 @@
+---
+pr: 13656
+title: "fix(agent_session): wait out a handshake the session actor still allows"
+date: 2026-12-04
+area: "agent_session"
+crates:
+  - "agent_session"
+paths:
+  - "crates/agent_session/AGENTS.md"
+  - "crates/agent_session/src/domain/service.rs"
+  - "crates/agent_session/src/domain/service/presentation.rs"
+  - "crates/agent_session/src/domain/service/test.rs"
+  - "crates/agent_session/src/domain/session/actors.rs"
+severity: user-facing
+source: written
+---
+
+# fix(agent_session): wait out a handshake the session actor still allows
+
+[#13656](https://github.com/macro-inc/macro/pull/13656), merged YYYY-MM-DD.
+
+## Symptom
+
+Agents run on customers' own computers by `macrod` showed "Session
+disconnected" on their first prompt, which stayed queued. Their agents took
+30 to 55 s to answer `session/new`.
+
+## Root cause
+
+`deliver_action` gave up on a queued command after 30 s whatever the runtime
+was doing, and stopped the session. #5903 set that bound for a runtime that
+never comes up, but it also cut short handshakes under way that the actor
+allows 60 s (`HANDSHAKE_TIMEOUT` in `session/actors.rs`), so a slow agent's
+session was stopped seconds before it opened.
+
+## Fix
+
+The actor publishes its handshake deadline while a handshake is under way,
+including while another session on its connection runs `initialize`. The
+caller still gives up after 30 s when none is, and otherwise waits until 5 s
+past the actor's deadline, following a later one from a reload. The command
+span records which wait ran out.
+
+## How it was found
+
+Reports of agents on customers' computers that never answered, traced in
+production: the handshake span of a session still in `session/new` ended in an
+error at 30 s, when the command's wait ran out.
+
+## Prevention
+
+Tests on paused time in `service/test.rs`: a 45 s `session/new` delivers the
+prompt waiting on it, a handshake that never finishes fails at the actor's
+deadline and not before, a runtime that never comes up still fails within
+30 s, and a session behind another session's `initialize` publishes its
+deadline. The `crates/agent_session/AGENTS.md` gotcha says never to bound a
+caller's wait on a handshake below the actor's.
+
+## Prior art
+
+- [#5903](https://github.com/macro-inc/macro/pull/5903): bounded the caller's
+  wait to 30 s for a stalled handshake; this keeps that bound for a runtime
+  that never comes up.
+- [#5819](https://github.com/macro-inc/macro/pull/5819): added the actor's own
+  handshake deadline, which fails commands queued behind it.
