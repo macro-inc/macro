@@ -1388,9 +1388,9 @@ pub(crate) fn initialize_request(
 
 /// Whether an agent's error refuses MCP servers as unsupported, as OpenClaw's
 /// ACP bridge does ("does not support per-session MCP servers"). An error
-/// that only mentions MCP (a server it could not reach, a path with `mcp` in
-/// it) is not one.
+/// that only mentions MCP (a server it could not reach, a path such as
+/// `/work/mcp-support`) is not one.
 fn refuses_mcp_support(message: &str) -> bool {
     let message = message.to_ascii_lowercase();
-    message.contains("mcp") && message.contains("support")
+    message.contains("mcp") && (message.contains("not support") || message.contains("unsupported"))
 }

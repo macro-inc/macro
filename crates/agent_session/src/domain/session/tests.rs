@@ -2572,6 +2572,7 @@ fn a_refusal_that_only_mentions_mcp_stops_the_session() {
     for message in [
         "MCP server authentication failed",
         "workspace /work/mcp-demo does not exist",
+        "workspace /work/mcp-support does not exist",
     ] {
         let mut machine = machine_with_a_server();
         begin_opening(&mut machine);
@@ -2583,6 +2584,25 @@ fn a_refusal_that_only_mentions_mcp_stops_the_session() {
 
         assert!(sent_request_ids(&effects).is_empty(), "{message}");
         assert_eq!(machine.status(), RuntimeStatus::Dead, "{message}");
+    }
+}
+
+#[test]
+fn an_error_saying_mcp_is_unsupported_reopens_without_servers() {
+    for message in ["MCP servers are not supported", "mcpServers: unsupported"] {
+        let mut machine = machine_with_a_server();
+        begin_opening(&mut machine);
+
+        let effects = machine.handle(frame(RawJsonRpcMessage::response(
+            request_id(1),
+            Err(agent_client_protocol::Error::new(-32603, message)),
+        )));
+
+        assert_eq!(
+            sent_mcp_servers(&effects),
+            [("session/new".to_owned(), serde_json::json!([]))],
+            "{message}"
+        );
     }
 }
 
