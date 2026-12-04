@@ -9,17 +9,14 @@ import {
   withinEndTimeWindow,
   withLocalTime,
 } from '@app/components/date-time-range/time-options';
-import { moveTimedRange } from '@app/components/date-time-range/time-range';
+import {
+  addClockMinutes,
+  moveTimedRange,
+} from '@app/components/date-time-range/time-range';
 import { TIME_WHEEL_MINUTE_STEP } from '@app/components/date-time-range/time-wheel';
 import { beginInteraction } from '@app/observability/flow';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
-import {
-  addMinutes,
-  differenceInCalendarDays,
-  format,
-  isValid,
-  parseISO,
-} from 'date-fns';
+import { differenceInCalendarDays, isValid, parseISO } from 'date-fns';
 import { createStore } from 'solid-js/store';
 import type { PhoneMenuId } from './phone-menu-pattern';
 
@@ -37,6 +34,8 @@ export function createComposerWhen(options: {
   setRange: (start: string, end: string) => void;
   setAllDay: (value: boolean) => void;
   detailsRevision?: () => number;
+  /** The zone the range's clock times are in, the device's when omitted. */
+  timeZone?: () => string | undefined;
 }) {
   const [state, setState] = createStore<{
     active?: WhenPicker;
@@ -164,17 +163,19 @@ export function createComposerWhen(options: {
         // The shared range arithmetic carries the end date across midnight.
         const next = moveTimedRange(
           { start: range.start, end: range.end },
-          value
+          value,
+          options.timeZone?.()
         );
         options.setRange(next.start, next.end);
         return;
       }
       const value = withLocalTime(range.end, time);
-      const minimum = format(
-        addMinutes(currentStart, TIME_WHEEL_MINUTE_STEP),
-        "yyyy-MM-dd'T'HH:mm"
+      const minimum = addClockMinutes(
+        range.start,
+        TIME_WHEEL_MINUTE_STEP,
+        options.timeZone?.()
       );
-      end(value < minimum ? minimum : value);
+      end(minimum !== undefined && value < minimum ? minimum : value);
     } finally {
       interaction.end();
     }
