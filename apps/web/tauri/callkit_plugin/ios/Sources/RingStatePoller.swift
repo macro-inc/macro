@@ -3,7 +3,10 @@ import Foundation
 /// Polls the backend ring-status endpoint while a CallKit incoming call is
 /// ringing, so the ring can be ended when the user answers on another device
 /// (answered elsewhere), declines on another device (declined elsewhere), or
-/// the call ends before anyone answers (remote ended).
+/// the call ends before anyone answers (remote ended). The backend answers
+/// `ended` once its ring window (30s) has passed; if no answer resolves the
+/// ring by the end of this poller's own window (polls failing, or a backend
+/// that refuses them), it resolves as `expired` so the ring never outlasts it.
 ///
 /// All mutable state is main-thread only, matching the coordinator's
 /// threading convention; URLSession completion handlers hop to main before
@@ -13,6 +16,8 @@ final class RingStatePoller {
         case answered
         case declined
         case ended
+        /// The poller's window ran out with no answer from the backend.
+        case expired
     }
 
     private struct StatusResponse: Decodable {
@@ -29,9 +34,12 @@ final class RingStatePoller {
 
     private var deadline: Date?
     private var pendingTick: DispatchWorkItem?
+    private var pendingExpiry: DispatchWorkItem?
     private var isCancelled = false
     private var isResolved = false
 
+    /// `window` must stay longer than the backend's 30s ring window, so its
+    /// `ended` answer normally ends the ring and the expiry is the fallback.
     init(
         uuid: UUID,
         url: URL,
@@ -56,6 +64,11 @@ final class RingStatePoller {
         guard deadline == nil, !isCancelled else { return }
         deadline = Date().addingTimeInterval(window)
         callKitLog("Ring-status polling started uuid=\(uuid.uuidString)")
+        let expiry = DispatchWorkItem { [weak self] in
+            self?.expire()
+        }
+        pendingExpiry = expiry
+        DispatchQueue.main.asyncAfter(deadline: .now() + window, execute: expiry)
         scheduleTick()
     }
 
@@ -65,6 +78,8 @@ final class RingStatePoller {
         isCancelled = true
         pendingTick?.cancel()
         pendingTick = nil
+        pendingExpiry?.cancel()
+        pendingExpiry = nil
         session.invalidateAndCancel()
         callKitLog("Ring-status polling cancelled uuid=\(uuid.uuidString)")
     }
@@ -72,8 +87,7 @@ final class RingStatePoller {
     private func scheduleTick() {
         guard !isCancelled, !isResolved else { return }
         guard let deadline, Date().addingTimeInterval(interval) <= deadline else {
-            // Window expired: stop polling and leave the ring as-is.
-            callKitLog("Ring-status polling window expired uuid=\(uuid.uuidString)")
+            // No poll fits before the deadline; the expiry ends the ring.
             return
         }
         let work = DispatchWorkItem { [weak self] in
@@ -114,7 +128,7 @@ final class RingStatePoller {
             break
         case 401, 403, 404:
             // Invalid token or a backend without the endpoint — retrying
-            // cannot succeed; stop and leave the ring as-is.
+            // cannot succeed; stop polling and let the expiry end the ring.
             callKitLog("Ring-status polling stopped uuid=\(uuid.uuidString) httpStatus=\(http.statusCode)")
             return
         default:
@@ -146,11 +160,19 @@ final class RingStatePoller {
         }
     }
 
+    private func expire() {
+        guard !isCancelled, !isResolved else { return }
+        callKitLog("Ring-status polling window expired uuid=\(uuid.uuidString)")
+        resolve(.expired)
+    }
+
     private func resolve(_ status: ResolvedStatus) {
         guard !isCancelled, !isResolved else { return }
         isResolved = true
         pendingTick?.cancel()
         pendingTick = nil
+        pendingExpiry?.cancel()
+        pendingExpiry = nil
         onResolved(uuid, status)
     }
 }

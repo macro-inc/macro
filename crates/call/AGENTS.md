@@ -116,6 +116,12 @@ in-call chat.
 - Declining a call on one device must stop ringing on every other device — this
   regressed once (#7092); route the decline through the shared call state, not
   a per-device signal.
+- A call rings a member for `RING_WINDOW` (30 s, the web ringer's
+  `MAX_RING_DURATION_MS`) from `calls.created_at`; after it, ring status says
+  `Ended` to anyone who neither joined nor declined. Shipped native clients
+  only stop on `answered`/`declined`/`ended`, so never end a ring with a new
+  status string, and never drop the window: iPhones rang for whole calls
+  without it.
 - The team-memory helper only compiles with the `ports` feature (#7912) — don't
   reintroduce an unconditional dependency on it.
 - Treat DATE property literals as non-matches; apply ordinary boolean negation and keep non-date call filtering unchanged.

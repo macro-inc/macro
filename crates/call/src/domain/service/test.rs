@@ -3740,7 +3740,7 @@ fn active_call(call_id: Uuid) -> Call {
 fn resolve_ring_status_reports_ended_when_no_active_call() {
     let call_id = Uuid::from_u128(1);
     assert_eq!(
-        resolve_ring_status(None, &call_id, false, false),
+        resolve_ring_status(None, &call_id, false, false, chrono::Utc::now()),
         RingStatus::Ended
     );
 }
@@ -3750,7 +3750,7 @@ fn resolve_ring_status_reports_ended_when_a_newer_call_replaced_the_polled_one()
     let polled = Uuid::from_u128(1);
     let newer = active_call(Uuid::from_u128(2));
     assert_eq!(
-        resolve_ring_status(Some(&newer), &polled, true, true),
+        resolve_ring_status(Some(&newer), &polled, true, true, newer.created_at),
         RingStatus::Ended,
         "a different active call in the room means the polled ring is dead"
     );
@@ -3761,7 +3761,7 @@ fn resolve_ring_status_reports_answered_when_user_is_a_participant() {
     let call_id = Uuid::from_u128(1);
     let call = active_call(call_id);
     assert_eq!(
-        resolve_ring_status(Some(&call), &call_id, true, false),
+        resolve_ring_status(Some(&call), &call_id, true, false, call.created_at),
         RingStatus::Answered
     );
 }
@@ -3771,7 +3771,7 @@ fn resolve_ring_status_reports_declined_when_user_declined_elsewhere() {
     let call_id = Uuid::from_u128(1);
     let call = active_call(call_id);
     assert_eq!(
-        resolve_ring_status(Some(&call), &call_id, false, true),
+        resolve_ring_status(Some(&call), &call_id, false, true, call.created_at),
         RingStatus::Declined
     );
 }
@@ -3781,7 +3781,7 @@ fn resolve_ring_status_prefers_answered_over_an_earlier_decline() {
     let call_id = Uuid::from_u128(1);
     let call = active_call(call_id);
     assert_eq!(
-        resolve_ring_status(Some(&call), &call_id, true, true),
+        resolve_ring_status(Some(&call), &call_id, true, true, call.created_at),
         RingStatus::Answered,
         "a user who declined on one device and then joined on another is in the call"
     );
@@ -3792,8 +3792,48 @@ fn resolve_ring_status_reports_ringing_when_user_has_not_joined() {
     let call_id = Uuid::from_u128(1);
     let call = active_call(call_id);
     assert_eq!(
-        resolve_ring_status(Some(&call), &call_id, false, false),
+        resolve_ring_status(Some(&call), &call_id, false, false, call.created_at),
         RingStatus::Ringing
+    );
+}
+
+#[test]
+fn resolve_ring_status_keeps_ringing_inside_the_ring_window() {
+    let call_id = Uuid::from_u128(1);
+    let call = active_call(call_id);
+    let now = call.created_at + chrono::TimeDelta::seconds(29);
+    assert_eq!(
+        resolve_ring_status(Some(&call), &call_id, false, false, now),
+        RingStatus::Ringing
+    );
+}
+
+#[test]
+fn resolve_ring_status_ends_the_ring_once_the_ring_window_has_passed() {
+    let call_id = Uuid::from_u128(1);
+    let call = active_call(call_id);
+    for elapsed in [30, 79, 3600] {
+        let now = call.created_at + chrono::TimeDelta::seconds(elapsed);
+        assert_eq!(
+            resolve_ring_status(Some(&call), &call_id, false, false, now),
+            RingStatus::Ended,
+            "a phone must stop ringing {elapsed}s into a live call the user never answered"
+        );
+    }
+}
+
+#[test]
+fn resolve_ring_status_still_reports_answer_and_decline_after_the_ring_window() {
+    let call_id = Uuid::from_u128(1);
+    let call = active_call(call_id);
+    let now = call.created_at + chrono::TimeDelta::minutes(5);
+    assert_eq!(
+        resolve_ring_status(Some(&call), &call_id, true, false, now),
+        RingStatus::Answered
+    );
+    assert_eq!(
+        resolve_ring_status(Some(&call), &call_id, false, true, now),
+        RingStatus::Declined
     );
 }
 
@@ -4036,6 +4076,34 @@ async fn get_ring_status_reports_declined_for_the_token_identity() {
         .expect("ring status resolves");
 
     assert_eq!(response.status, RingStatus::Declined);
+}
+
+#[tokio::test]
+async fn get_ring_status_ends_the_ring_of_a_call_past_its_ring_window() {
+    let mut repo = MockCallRepository::new();
+    // declinable_call started long ago and is still live: the iPhone that
+    // polls for it must stop ringing rather than ring until the call ends.
+    repo.expect_get_call_by_room_name()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(Some(declinable_call())) }));
+    repo.expect_is_participant()
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(false) }));
+    repo.expect_has_declined()
+        .times(1)
+        .returning(|_, _| Box::pin(async { Ok(false) }));
+    let service = build_ring_token_service(
+        repo,
+        ring_token_client("callee@example.com", Some(DECLINE_ROOM)),
+        RecordingConnectionService::default(),
+    );
+
+    let response = service
+        .get_ring_status(&DECLINE_CALL_ID, "voip-token")
+        .await
+        .expect("ring status resolves");
+
+    assert_eq!(response.status, RingStatus::Ended);
 }
 
 #[cfg(feature = "outbound")]

@@ -624,25 +624,37 @@ impl<
     }
 }
 
+/// How long a call rings a member who has neither joined nor declined,
+/// counted from when the call started. Matches the web ringer's
+/// `MAX_RING_DURATION_MS` (`CallStartedNotifier.tsx`): native clients stop
+/// ringing when the ring status turns `Ended`, so without a window a phone
+/// rang for the whole call.
+const RING_WINDOW: chrono::TimeDelta = chrono::TimeDelta::seconds(30);
+
 /// Decide the per-user ring status from the room's active call (if any),
-/// the call id the client is polling for, and whether the user is an
-/// active participant of, or has declined, that call.
+/// the call id the client is polling for, whether the user is an active
+/// participant of, or has declined, that call, and the time now.
 ///
 /// A room whose active call differs from the polled one means the polled
 /// call is over and a newer call replaced it — the stale ring is dead.
 /// Joining outranks an earlier decline: a user who declined on one device
-/// and then picked up on another is in the call.
+/// and then picked up on another is in the call. Once [`RING_WINDOW`] has
+/// passed since the call started, a user who did neither is no longer rung:
+/// the answer is `Ended`, the one status every shipped client already stops
+/// ringing on.
 fn resolve_ring_status(
     active_call: Option<&Call>,
     requested_call_id: &Uuid,
     is_participant: bool,
     has_declined: bool,
+    now: chrono::DateTime<chrono::Utc>,
 ) -> RingStatus {
     match active_call {
         None => RingStatus::Ended,
         Some(call) if call.id != *requested_call_id => RingStatus::Ended,
         Some(_) if is_participant => RingStatus::Answered,
         Some(_) if has_declined => RingStatus::Declined,
+        Some(call) if now - call.created_at >= RING_WINDOW => RingStatus::Ended,
         Some(_) => RingStatus::Ringing,
     }
 }
@@ -1541,7 +1553,13 @@ impl<
             (false, false)
         };
         Ok(RingStatusResponse {
-            status: resolve_ring_status(call.as_ref(), call_id, is_participant, has_declined),
+            status: resolve_ring_status(
+                call.as_ref(),
+                call_id,
+                is_participant,
+                has_declined,
+                chrono::Utc::now(),
+            ),
         })
     }
 
@@ -1574,7 +1592,7 @@ impl<
                 .await
                 .map_err(|e| CallError::Internal(e.into()))?;
             let ringing = matches!(
-                resolve_ring_status(Some(&call), &call.id, joined, declined),
+                resolve_ring_status(Some(&call), &call.id, joined, declined, chrono::Utc::now()),
                 RingStatus::Ringing
             );
             summaries.push(LiveCallSummary {
@@ -1756,6 +1774,7 @@ impl<
                 call_id,
                 is_participant,
                 has_declined,
+                chrono::Utc::now(),
             ),
         })
     }
