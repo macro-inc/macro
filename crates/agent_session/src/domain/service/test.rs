@@ -202,7 +202,17 @@ async fn tools_are_listed_once_a_later_opening_hands_over_servers_an_agent_refus
         ))))
         .await;
 
-    // A reload hands the servers over again, and the agent takes them.
+    // The user changes their servers while the session runs without them. A
+    // reload hands the new ones over, and the agent takes them.
+    actor
+        .dispatch(Input::ReplaceMcpServers(vec![McpServer::Http(
+            McpServerHttp::new("macro-b", "https://egress.example.test/mcp-macro-b"),
+        )]))
+        .await;
+    assert!(
+        received.try_recv().is_err(),
+        "an agent that refused is not asked again"
+    );
     actor
         .dispatch(Input::Inbound(ToServerMessage::Event {
             event: SystemEvent::ReloadRequired,
@@ -216,6 +226,10 @@ async fn tools_are_listed_once_a_later_opening_hands_over_servers_an_agent_refus
         .await;
     let load = next_request(received.recv().await.unwrap());
     assert_eq!(&*load.method, "session/load");
+    assert_eq!(
+        serde_json::to_value(&load.params).unwrap()["mcpServers"][0]["name"],
+        "macro-b"
+    );
     actor
         .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
             RawJsonRpcMessage::response(
@@ -228,7 +242,11 @@ async fn tools_are_listed_once_a_later_opening_hands_over_servers_an_agent_refus
     let first = tokio::time::timeout(std::time::Duration::from_secs(5), listed.recv())
         .await
         .expect("the tools are listed once the agent takes the servers");
-    assert_eq!(first, Some(vec!["macro".to_owned()]));
+    assert_eq!(
+        first,
+        Some(vec!["macro-b".to_owned()]),
+        "the servers the agent took"
+    );
     assert!(listed.try_recv().is_err(), "listed only once");
 }
 

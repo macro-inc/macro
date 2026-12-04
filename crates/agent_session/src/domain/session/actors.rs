@@ -136,8 +136,6 @@ pub(crate) struct SessionActor<Connector: AgentConnector, Logs> {
     /// Lists the session's MCP tools once the connection is live, for the
     /// projector's `gen_ai.tool.definitions`.
     tool_catalog: Arc<dyn SessionToolCatalog>,
-    /// The servers to list, as the machine sends them on `session/new`.
-    mcp_servers: Vec<McpServer>,
     /// Whether the listing has been started; it runs once per connection.
     tools_listed: bool,
     /// Told once the ACP session opens (`true`) or the handshake fails
@@ -189,12 +187,12 @@ where
             handshake_seen,
             handshake,
             machine: match acp_session_id {
-                None => SessionMachine::new(id, workspace, mcp_servers.clone(), permission_policy),
+                None => SessionMachine::new(id, workspace, mcp_servers, permission_policy),
                 Some(session_id) => SessionMachine::resume(
                     id,
                     session_id,
                     workspace,
-                    mcp_servers.clone(),
+                    mcp_servers,
                     permission_policy,
                 ),
             }
@@ -210,7 +208,6 @@ where
                 Default::default(),
             ),
             tool_catalog,
-            mcp_servers,
             tools_listed: false,
             opened: watch::Sender::new(None),
         }
@@ -849,17 +846,19 @@ where
     /// must never hold up a prompt. Whatever it finds is published for the
     /// projector to pick up on the next turn it records. An agent that
     /// refused the servers was handed none, so nothing is listed for it yet:
-    /// a later opening that hands them over lists them then.
+    /// a later opening that hands them over lists them then. It lists the
+    /// machine's current servers, which the user may have changed since the
+    /// session started.
     fn list_tools_once(&mut self) {
         if self.tools_listed || self.machine.mcp_servers_refused() {
             return;
         }
         self.tools_listed = true;
-        if self.mcp_servers.is_empty() {
+        let servers = self.machine.mcp_servers().to_vec();
+        if servers.is_empty() {
             return;
         }
         let catalog = Arc::clone(&self.tool_catalog);
-        let servers = self.mcp_servers.clone();
         let definitions = self.telemetry.tool_definitions();
         let id = self.machine.id();
         tokio::spawn(
