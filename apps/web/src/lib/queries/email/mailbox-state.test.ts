@@ -152,6 +152,9 @@ beforeAll(() =>
   })
 );
 afterEach(() => {
+  // End the restores a test left unanswered: their holds would reach the
+  // next test.
+  for (const listener of [...mocks.generations]) listener({ queue: 'reset' });
   mocks.shown.clear();
   mocks.epoch = 'epoch-1';
   mocks.confirmed = true;
@@ -791,6 +794,14 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
   it('counts a thread as in the inbox until its restore is answered when its Trash is queued after the Undo', async () => {
     mocks.enqueues.length = 0;
     mocks.answers.true = 'queued-later';
+    // A Mail list showed 'one' from the cache, in the inbox; nothing says
+    // where 'two' goes back to.
+    mocks.shown.set('GraphqlSoupEmailThread:one', {
+      ...BEFORE_TRASH,
+      cacheProjection: null,
+      id: 'one',
+    });
+    mocks.readRecordsByKeys.mockResolvedValue({ records: [] });
     const restorePoint = emailTrashRestorePoint();
     const trashed = setEmailMailboxFolderStates(
       ['one', 'two'],
@@ -801,8 +812,8 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
     await vi.waitFor(() => expect(mocks.enqueues).toHaveLength(1));
 
     const stopShowing = showEmailUndo(restorePoint, ['one', 'two']);
-    // Only 'one' was read before the Trash, from the inbox; nothing says
-    // where 'two' goes back to.
+    // The Undo shows 'one' again at once.
+    expect(held('one')).toBe(false);
     expect(emailRestoresKeptInInbox()).toEqual(new Set(['one']));
     // The Trash is queued now, and its prediction says the thread left.
     mocks.enqueues[0]();
