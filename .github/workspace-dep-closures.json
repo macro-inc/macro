@@ -1459,6 +1459,10 @@
       "crates/web_search",
       "crates/workspace-hack"
     ],
+    "agent_language": [
+      "crates/agent_language",
+      "crates/workspace-hack"
+    ],
     "agent_mail_events": [
       "crates/agent_correlation",
       "crates/agent_mail_events",

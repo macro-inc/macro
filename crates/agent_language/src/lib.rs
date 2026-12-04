@@ -21,6 +21,17 @@
 
 pub mod ast;
 pub mod diagnostic;
+mod parser;
+pub mod ts_tree;
 
 pub use ast::Module;
 pub use diagnostic::{Diagnostic, ErrorCode, LineIndex, Span};
+
+pub use parser::{BINARY_LEVELS, MAX_DEPTH, PRODUCTIONS};
+
+/// Parses a program: the grammar of section 2 and its static rules (G1-G8,
+/// S1-S5). Returns the tree, or the diagnostics that refuse the program
+/// (the first error; all missing semicolons together).
+pub fn parse(src: &str) -> Result<Module, Vec<Diagnostic>> {
+    parser::parse_tree(src).map_err(|diagnostic| vec![diagnostic])
+}
