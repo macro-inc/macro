@@ -190,7 +190,7 @@ export type Appraisal = {
 const saidEvents: readonly string[] = ['turn.heard', 'brain.text'];
 
 /** What the join that left for a new voice carried over; none when it left nothing readable. */
-const carriedOver = async (
+export const carriedOver = async (
   disk: Pick<Disk, 'read'>,
   path: string
 ): Promise<readonly CallEvent[]> => {
@@ -427,10 +427,12 @@ export const joinCall = async (
   // What was said, kept for the people area as the log has it: uninvited,
   // that is only what was said to the agent.
   const said: CallEvent[] = [];
-  // Back with a new voice: the call so far was said to the join that left,
-  // and its record is this one's to make, so it starts from what that saw.
-  if (input.rejoined === true) {
-    said.push(...(await carriedOver(disk, paths.carried(callId))));
+  // Back with a new voice (or a retry of that rejoin): the call so far was
+  // said to the join that left, and its record is this one's to make, so it
+  // starts from what that saw.
+  const carried = await carriedOver(disk, paths.carried(callId));
+  if (carried.length > 0) {
+    said.push(...carried);
     await disk.remove(paths.carried(callId)).catch(ignore);
   }
   const logged: Emit = (type, data) => {
