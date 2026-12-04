@@ -361,7 +361,10 @@ export function eventIdentityIssues(
         message: 'Use lowercase letters, numbers, and hyphens for the link.',
       });
     else if (others.some((e) => e.id !== event.id && e.slug === event.slug))
-      issues.push({ field: 'slug', message: 'Another booking link uses this link.' });
+      issues.push({
+        field: 'slug',
+        message: 'Another booking link uses this link.',
+      });
   }
   return issues;
 }
