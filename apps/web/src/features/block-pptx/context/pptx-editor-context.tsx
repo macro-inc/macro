@@ -175,6 +175,8 @@ export interface PptxEditorContext {
   notifyError: (message: string) => void;
   /** Tells the user about something that is not a failure. */
   notifyInfo?: (message: string) => void;
+  /** Warns the user about something that may cost them work. */
+  notifyWarning?: (message: string) => void;
   /**
    * Calls `onChange` when the stored file changes outside this editor (an
    * AI edit, say); returns an unsubscribe. Hosts without such signals omit it.

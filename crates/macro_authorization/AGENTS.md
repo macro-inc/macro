@@ -103,7 +103,7 @@ the account, or changes its managers.
   request's): `auth.credential` (the `CredentialOrigin` kind), and
   `auth.principal_id`, the account's FusionAuth id (an opaque UUID; unset
   when the credential carries none). An agent teammate's account (address
-  at `agents.macro.invalid`, `team_agents::AGENT_EMAIL_DOMAIN`) also gets
+  at `agents.macro.invalid`, `macro_user_id::user_id::AGENT_EMAIL_DOMAIN`) also gets
   `macro.agent.id`, the first 16 digits of `agent_credentials::telemetry_id`,
   the same as the agent runtime's. Bots add `auth.bot_id` (and the acting
   user, if any), harnesses `auth.harness_id` and their acting user. That is

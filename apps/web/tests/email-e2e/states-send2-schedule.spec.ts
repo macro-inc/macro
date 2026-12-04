@@ -1,7 +1,7 @@
 // What the composer says when its draft is scheduled: refusing to send it
 // as it stands, a cancel or a status check that fails; and what it says
-// when its draft, with no newer text of its own, is scheduled, sent or
-// deleted from another tab.
+// when its draft, with no newer text of its own, is scheduled, unscheduled,
+// sent or deleted from another tab.
 //
 // Gmail only: scheduling, the draft's lifecycle and these notices are the
 // same client code for either provider, and the service schedules and
@@ -20,6 +20,7 @@ import {
   scheduleElsewhere,
   sentFromMacro,
   setScheduledUnconfirmed,
+  unscheduleElsewhere,
 } from './harness/states-send2';
 import {
   barButton,
@@ -119,8 +120,9 @@ test('a scheduled email says why it cannot be sent or cancelled as it stands', a
 });
 
 // When this fails, an open draft scheduled from another tab does not say
-// so, its delivery passes without "Scheduled email sent", or a reply whose
-// draft was deleted elsewhere stays open as if it still existed.
+// so, one unscheduled there stays locked without saying it is editable
+// again, its delivery passes without "Scheduled email sent", or a reply
+// whose draft was deleted elsewhere stays open as if it still existed.
 test('an open draft follows what another tab does to it', async ({
   page,
   mailbox,
@@ -148,4 +150,20 @@ test('an open draft follows what another tab does to it', async ({
   await returnToTab(page);
   await expect(notice(page, GONE)).toBeVisible();
   saw('STC-412');
+
+  // A cancel this composer did not make is announced; one made from the
+  // composer is confirmed by the editor unlocking alone.
+  const spare = await savedNew(page, mailbox, 'Spare plan');
+  await scheduleElsewhere(mailbox, spare, morningIn(1));
+  await returnToTab(page);
+  await expect(
+    notice(page, /Email scheduled for .+\. Cancel the schedule to edit\./)
+  ).toHaveCount(1);
+  await unscheduleElsewhere(mailbox, spare);
+  await returnToTab(page);
+  await expect(
+    notice(page, 'Schedule cancelled. This email is editable again.')
+  ).toBeVisible();
+  saw('STC-070');
+  await expect(page.getByRole('textbox', { name: 'Subject' })).toBeEnabled();
 });
