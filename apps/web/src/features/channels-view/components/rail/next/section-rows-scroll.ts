@@ -12,12 +12,14 @@ import {
  * rail's own scroll root, offset by how far down the rail the section's
  * viewport sits; otherwise the section scrolls its rows itself.
  *
- * Rows the rail scrolls have no scroll root until their start is read, which
- * happens as soon as the section's viewport is in the document: placed at the
- * top of the rail, a section below the fold would mount a screenful of rows
- * and drop all but its overscan a frame later. After that, and for a viewport
- * not yet in the document, the start is read on the next frame, again each
- * time `moved` changes.
+ * Rows the rail scrolls have no scroll root until their start is read: placed
+ * at the top of the rail, a section below the fold would mount a screenful of
+ * rows and drop all but its overscan a frame later. The first start is read as
+ * soon as the update that put the section's viewport in the document has
+ * finished, before the frame is drawn: during that update the rail places the
+ * section at an estimate, and moves it once it has measured the sections above.
+ * After that, and for a viewport not yet in the document, the start is read on
+ * the next frame, again each time `moved` changes.
  */
 export function createSectionRowsScroll<E extends HTMLElement>(options: {
   /** The section's own viewport. */
@@ -51,7 +53,13 @@ export function createSectionRowsScroll<E extends HTMLElement>(options: {
       if (!options.railScroll() || !viewport) return;
 
       if (start() === undefined && viewport.isConnected) {
-        readStart();
+        let current = true;
+        queueMicrotask(() => {
+          if (current) readStart();
+        });
+        onCleanup(() => {
+          current = false;
+        });
         return;
       }
 

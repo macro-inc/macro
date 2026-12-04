@@ -30,6 +30,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Lets the update that mounted a section finish, as the browser does before drawing. */
+const updateFinished = () => Promise.resolve();
+
 /** A rail whose scroll root holds one section viewport `top` px down. */
 function mountSection(options: { top: number; railScroll: boolean }) {
   const rail = document.createElement('div');
@@ -79,8 +82,10 @@ function mountSection(options: { top: number; railScroll: boolean }) {
 }
 
 describe('section rows scroll', () => {
-  it('mounts a section below the fold with only the rows its start shows', () => {
+  it('mounts a section below the fold with only the rows its start shows', async () => {
     const section = mountSection({ top: 600, railScroll: true });
+    expect(section.rows().root()).toBeUndefined();
+    await updateFinished();
 
     expect(section.rows().root()).toBe(section.rail);
     expect(section.rows().margin()).toBe(600);
@@ -88,8 +93,9 @@ describe('section rows scroll', () => {
     expect(section.created).toEqual(['row-0']);
   });
 
-  it('mounts the rows a section at the top of the rail shows', () => {
+  it('mounts the rows a section at the top of the rail shows', async () => {
     const section = mountSection({ top: 64, railScroll: true });
+    await updateFinished();
 
     expect(section.created).toEqual([
       'row-0',
@@ -100,8 +106,9 @@ describe('section rows scroll', () => {
     ]);
   });
 
-  it('reads the start again on the next frame after the section moves', () => {
+  it('reads the start again on the next frame after the section moves', async () => {
     const section = mountSection({ top: 600, railScroll: true });
+    await updateFinished();
 
     section.setTop(64);
     expect(section.rows().margin()).toBe(600);
