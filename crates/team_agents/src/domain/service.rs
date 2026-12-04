@@ -328,9 +328,9 @@ where
     }
 
     /// The receipt team's agent, or `NotFound`.
-    async fn team_record(
+    async fn team_record<Permission: RequiredPermission>(
         &self,
-        receipt: &EntityAccessReceipt<AdminTeamRole>,
+        receipt: &EntityAccessReceipt<Permission>,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<TeamAgentRecord, TeamAgentError> {
         let team_id = team_id(receipt)?;
@@ -874,6 +874,27 @@ where
         request: UpdateTeamAgent,
     ) -> Result<TeamAgent, TeamAgentError> {
         self.change_profile(receipt, agent, request).await
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.update_own",
+        skip_all,
+        fields(
+            team_id = %receipt.entity().entity_id,
+            agent_user_id = tracing::field::Empty,
+            rename = request.name.is_some(),
+            picture = request.avatar_url.is_some(),
+            portrait = matches!(request.portrait, Some(Some(_))),
+            job_description = request.job_description.is_some(),
+        ),
+        err
+    )]
+    async fn update_own(
+        &self,
+        receipt: EntityAccessReceipt<MemberTeamRole>,
+        request: UpdateTeamAgent,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        self.change_own_profile(receipt, request).await
     }
 
     #[tracing::instrument(

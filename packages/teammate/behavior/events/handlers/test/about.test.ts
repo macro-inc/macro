@@ -31,6 +31,7 @@ const ports = (browser: () => Promise<boolean>) => {
     spentToday: never,
     pausedForCredits: never,
     skills: never,
+    voice: async () => 'aura-2-orion-en',
   };
   return { about, asked };
 };
@@ -50,6 +51,7 @@ const shown = async (about: AboutPorts): Promise<string> => {
             greetOnJoin: true,
             showTyping: false,
             reportUnansweredMail: true,
+            typingKeyDelayMs: 30,
           },
         }),
       },
@@ -67,8 +69,9 @@ test('each wake says what the agent is; a name that answered is kept, one that f
   expect(first).toContain('working for your owner in the Launch team');
   expect(first).toContain('ada@mail.example');
   expect(first).toContain('your own computer');
+  expect(first).toContain('now aura-2-orion-en');
   expect(first).toContain(
-    'with `setMySetting` (`mySettings` says what each does). Now: greetOnJoin true, showTyping false, reportUnansweredMail true.'
+    'with `setMySetting` (`mySettings` says what each does). Now: greetOnJoin true, showTyping false, reportUnansweredMail true, typingKeyDelayMs 30.'
   );
   const second = await shown(about);
   expect(second).toContain('working for Olive in the Launch team');

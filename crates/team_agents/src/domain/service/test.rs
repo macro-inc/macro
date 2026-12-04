@@ -165,8 +165,16 @@ impl TeamAgentRepository for FakeRepository {
         if let Some(picture) = &change.picture {
             record.persona_seed.portrait = picture.portrait;
         }
+        if let Some(voice) = &change.voice {
+            record.persona_seed.voice = Some(voice.clone());
+        }
+        let voice = change
+            .voice
+            .as_ref()
+            .map(|voice| format!(" voice={voice}"))
+            .unwrap_or_default();
         self.journal.record(format!(
-            "account.update name={:?} picture={:?} job={:?}",
+            "account.update name={:?} picture={:?} job={:?}{voice}",
             change.name.as_ref().map(AgentName::as_str),
             change.picture.as_ref().map(|picture| &picture.url),
             change.job_description
