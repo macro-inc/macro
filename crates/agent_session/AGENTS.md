@@ -204,15 +204,6 @@ skips the turn before any model call; unset or unreadable, summaries run.
 
 ## Gotchas
 
-- An agent that does not offer HTTP MCP (`mcpCapabilities.http`) may refuse
-  the session's MCP servers: OpenClaw's ACP bridge answers any
-  `session/new`, `resume` or `load` that carries them with an error saying it
-  does not support them. The session machine asks once more without them and
-  runs the session without Macro's tools until its next opening, which offers
-  them again. Only an error saying MCP servers are not supported counts: any
-  other refusal (one that mentions MCP servers or something unsupported
-  included), or a second one, still stops the session. The tool catalog lists
-  the servers the agent took, not the configured ones.
 - MCP credentials never enter the log. `Message`'s serialization applies
   `agent_fold::domain::log::redact_stored_frame`, which storage and every reader
   go through, and `LiveSessionLogWriter` also redacts the frame it holds. Older
@@ -226,6 +217,15 @@ skips the turn before any model call; unset or unreadable, summaries run.
   frames before telemetry, handshake retention, and storage. Keep the machine's
   server list current when replacing MCP servers; outbound frames still need
   their configured headers.
+- An agent that does not offer HTTP MCP (`mcpCapabilities.http`) may refuse
+  the session's MCP servers: OpenClaw's ACP bridge answers any
+  `session/new`, `resume` or `load` that carries them with an error saying it
+  does not support them. The session machine asks once more without them and
+  runs the session without Macro's tools until its next opening, which offers
+  them again. Only an error saying MCP servers are not supported counts: any
+  other refusal (one that mentions MCP servers or something unsupported
+  included), or a second one, still stops the session. The tool catalog lists
+  the servers the agent took, not the configured ones.
 - Persist `AcpReady` through the fenced session log before opening or restoring
   a session on an already-initialized shared runtime; MCP and model-gateway
   credentials remain revoked while the durable status is disconnected.
