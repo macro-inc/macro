@@ -57,11 +57,13 @@ function driveItemFilter(
   current: DriveSelection,
   viewer: string | undefined,
   context: DriveFacetContext,
-  allowCrossOwnerCreatorFilter: boolean
+  allowCrossOwnerCreatorFilter: boolean,
+  hideProjectBackingFolders: boolean
 ): SoupEntityFilter {
   return (entity) =>
     driveEntityMatchesLocation(entity, current, viewer, {
       allowCrossOwnerCreatorFilter,
+      hideProjectBackingFolders,
     }) && testFacets(current.facets, DRIVE_FACETS, entity, context);
 }
 
@@ -109,6 +111,8 @@ export function createDriveDataSource(options: {
   selection: Accessor<DriveSelection>;
   /** Whether the redesigned workspace renders this source. */
   redesignEnabled?: Accessor<boolean>;
+  /** When true, hides project-backed folders (used when enable-project-folders is off). */
+  hideProjectBackingFolders?: Accessor<boolean>;
   /** The redesign's sort direction; Soup reads it for a name sort. */
   sortDirection?: Accessor<DriveSortDirection>;
   userId: Accessor<string | undefined>;
@@ -121,6 +125,8 @@ export function createDriveDataSource(options: {
   const { selection, userId, notificationSource } = options;
   const allowCrossOwnerCreatorFilter = () =>
     options.redesignEnabled?.() ?? false;
+  const hideProjectBackingFolders = () =>
+    options.hideProjectBackingFolders?.() ?? false;
 
   const entityPool = useOptionalSearchContext()?.entityPool(() =>
     Boolean(selection().search.trim())
@@ -145,6 +151,7 @@ export function createDriveDataSource(options: {
         userId: userId(),
         facetContext: facetContext(),
         allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
+        excludeTasksInFolder: !hideProjectBackingFolders(),
         nameSortDirection: options.redesignEnabled?.()
           ? options.sortDirection?.()
           : undefined,
@@ -158,6 +165,7 @@ export function createDriveDataSource(options: {
       const context = facetContext();
 
       const crossOwner = allowCrossOwnerCreatorFilter();
+      const hideBacking = hideProjectBackingFolders();
 
       const isDedicatedTab =
         current.location.kind === 'tab' &&
@@ -179,7 +187,13 @@ export function createDriveDataSource(options: {
             : undefined,
         meta: {
           insertFilter: driveInsertFilter(current),
-          itemFilter: driveItemFilter(current, viewer, context, crossOwner),
+          itemFilter: driveItemFilter(
+            current,
+            viewer,
+            context,
+            crossOwner,
+            hideBacking
+          ),
         },
       };
     }
@@ -210,7 +224,8 @@ export function createDriveDataSource(options: {
               current,
               viewer,
               facetContext(),
-              allowCrossOwnerCreatorFilter()
+              allowCrossOwnerCreatorFilter(),
+              hideProjectBackingFolders()
             ),
           },
         };
@@ -279,6 +294,7 @@ export function createDriveDataSource(options: {
       if (
         !driveEntityMatchesLocation(entity, selection(), userId(), {
           allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
+          hideProjectBackingFolders: hideProjectBackingFolders(),
         })
       )
         return false;
@@ -367,6 +383,7 @@ export function createDriveDataSource(options: {
         {
           trustFolderMembership: true,
           allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
+          hideProjectBackingFolders: hideProjectBackingFolders(),
         }
       );
 

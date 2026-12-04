@@ -38,6 +38,9 @@ Tasks, Time), and creation from task pickers. They live in the Tasks workspace.
   (`primitives/delete-shown-project.ts`): the delete's Soup update can dispose
   it. `leaveDeletedProject` clears the project from every pane's Back/Forward.
 - Rename and delete use owner-bound imperative dialogs; recheck edit rights.
+- Under `enable-project-folders`, `projectSections` adds `files` (`views/project-files-tab.tsx`,
+  lazily provisioning via `ensureInitiativeFolder`), phones render `views/mobile/project-files-section.tsx`,
+  and Drive placement uses `components/project-location-picker.tsx`.
 
 ## Checks
 

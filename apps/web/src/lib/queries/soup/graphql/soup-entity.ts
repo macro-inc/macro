@@ -302,6 +302,10 @@ export function graphqlSoupEntity(
       return finish({
         id: record.id,
         appearance: readEntityAppearance(record.appearance),
+        ...(record.folderId ? { folderId: record.folderId } : {}),
+        ...(record.parentFolderId
+          ? { parentFolderId: record.parentFolderId }
+          : {}),
         ownerId: record.metadata.ownerId ?? '',
         createdAt: record.metadata.createdAt ?? '',
         updatedAt: record.metadata.updatedAt ?? '',
@@ -378,6 +382,10 @@ export function graphqlSoupEntity(
       } as ChatEntity);
     })
     .with({ __typename: 'GraphqlSoupProject' }, (record) => {
+      const appearance =
+        record.appearance !== undefined && record.appearance !== null
+          ? readEntityAppearance(record.appearance)
+          : undefined;
       return finish({
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
@@ -386,6 +394,8 @@ export function graphqlSoupEntity(
         frecencyScore,
         viewedAt: record.viewedAt ?? undefined,
         projectId: record.parentId ?? undefined,
+        ...(record.initiativeId ? { initiativeId: record.initiativeId } : {}),
+        ...(appearance !== undefined ? { appearance } : {}),
         type: 'project',
         name: record.projectName || 'New Project',
         properties: mapGraphqlProperties(record.properties),

@@ -54,6 +54,8 @@ export type ProjectCreationInput = {
   /** Markdown that seeds the description surface. */
   description: string;
   shareWithTeam: boolean;
+  /** Optional Drive folder ID where the new project sits (null/undefined = Drive root). */
+  parentFolderId?: string | null;
   properties: readonly ProjectPropertyDraft[];
   /** The selected template and durable creation identity; absent for ordinary creation. */
   templateApplication?: ProjectTemplateApplication;
@@ -88,6 +90,11 @@ export type ProjectsContext = {
    */
   startDatesEnabled?: Accessor<boolean>;
   /**
+   * Whether project Drive folders, location controls, and Files tab are on;
+   * see `enable-project-folders`. A host without it omits them.
+   */
+  projectFoldersEnabled?: Accessor<boolean>;
+  /**
    * Companies and Contacts in a project's Properties panel: empty rows for
    * people who can use CRM, and the definitions the panel leaves out, set or
    * not, for everyone else. A host without CRM supplies none, and its panel
@@ -121,6 +128,10 @@ export type ProjectsContext = {
     create(input: ProjectCreationInput): Promise<ProjectDetail>;
     rename(id: string, name: string): Promise<void>;
     setMembers(id: string, memberIds: string[]): Promise<void>;
+    /** Moves the project to another Drive folder (null = Drive root). */
+    moveToFolder?(id: string, parentFolderId: string | null): Promise<void>;
+    /** Ensures the project has a backing Drive folder and returns its folder ID. */
+    ensureFolder?(id: string): Promise<string>;
     /** Sets or, without a project, clears each task's Project property. */
     assignTasks(
       projectId: string | undefined,

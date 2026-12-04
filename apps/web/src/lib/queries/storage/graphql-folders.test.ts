@@ -35,6 +35,8 @@ function copiedFolder(id: string, parentId: string | null): FolderEffect {
     projectName: id,
     ownerId: 'viewer',
     parentId,
+    initiativeId: null,
+    appearance: null,
     createdAt: date,
     updatedAt: date,
     viewedAt: null,
