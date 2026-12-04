@@ -55,7 +55,16 @@ import {
 } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import { getDaysInMonth } from 'date-fns';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { CalendarCallSidebar } from '../calendar-call-sidebar';
 import { useCalendarFocus } from '../calendar-focus-target';
@@ -71,9 +80,8 @@ import {
 import { CalendarCreateMenu } from './CalendarCreateMenu';
 import { ConnectCalendarsPromotion } from './ConnectCalendarsPromotion';
 import {
-  type TeamOooMemberChoice,
   TeamOooMemberPopoverContent,
-  TeamOooMemberSheet,
+  useTeamOooMemberChoice,
 } from './TeamOooMemberPicker';
 
 function MiniMonthControl(props: CalendarMonthSelectorProps) {
@@ -305,6 +313,35 @@ export function TeamOooUpcomingList(
     }
     if (shell.aside.isOverlay()) shell.aside.collapse();
   };
+  // Row elements by row key, for a request to open one of them.
+  const rowElements = new Map<string, HTMLElement>();
+  // The grid opens what the overlay shows; only this list shows an absence
+  // the overlay hides, so a request to reopen one opens it on its row. A
+  // series row stands for every occurrence, so the card opens on it.
+  createEffect(() => {
+    const target = calendarFocus.pendingTarget();
+    if (!target?.inPlace) return;
+    const window = windows().find(
+      (window) =>
+        window.eventId === target.eventId &&
+        window.occurrenceKey === target.occurrenceKey
+    );
+    if (
+      !window ||
+      isCalendarEventVisible(window.event, calendarView.isSourceVisible)
+    )
+      return;
+    const row = rows().find((row) =>
+      row.repeats
+        ? row.next.ownerId === window.ownerId &&
+          row.next.eventId === window.eventId
+        : row.next.event.id === window.event.id
+    );
+    const element = row && rowElements.get(row.key);
+    if (!element?.isConnected) return;
+    calendarFocus.consume(target.requestId);
+    calendarView.selectEvent(window.event, element, 'agenda');
+  });
   // The choice outlives count changes: a list that shrinks to the cap and grows
   // again comes back the way the person left it.
   const [expanded, setExpanded] = createSignal(false);
@@ -347,6 +384,14 @@ export function TeamOooUpcomingList(
             <Key each={shownRows()} by={(row) => row.key}>
               {(row) => (
                 <button
+                  ref={(element) => {
+                    const key = row().key;
+                    rowElements.set(key, element);
+                    onCleanup(() => {
+                      if (rowElements.get(key) === element)
+                        rowElements.delete(key);
+                    });
+                  }}
                   type="button"
                   class={cn(
                     'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs',
@@ -432,13 +477,7 @@ function CalendarTeamOooSources(props: {
       )
       .slice(0, 5);
   });
-  const choice: TeamOooMemberChoice = {
-    members: () => props.members,
-    selectedMemberIds: selected,
-    defaultMemberIds: calendarView.teamOooDefaultMemberIds,
-    setMembers: calendarView.setTeamOooMembers,
-    resetMembers: calendarView.resetTeamOooMembers,
-  };
+  const choice = useTeamOooMemberChoice();
   const changeOpen = (open: boolean) => {
     const interaction = beginInteraction('calendar.team.configure');
     try {
@@ -447,15 +486,6 @@ function CalendarTeamOooSources(props: {
       interaction.end();
     }
   };
-  const triggerContent = () => (
-    <>
-      <ViewSidebar.Icon>
-        <GearIcon class="size-3.5" />
-      </ViewSidebar.Icon>
-      <span class="min-w-0 flex-1 truncate">{t('calendar.configureTeam')}</span>
-      <span class="text-xs text-ink-muted">{selected().size}</span>
-    </>
-  );
 
   return (
     <div class="min-w-0">
@@ -524,45 +554,33 @@ function CalendarTeamOooSources(props: {
             )}
           </Key>
         </div>
-        <Show
-          when={isTouchDevice()}
-          fallback={
-            <Popover
-              open={configureOpen()}
-              onOpenChange={changeOpen}
-              placement="right-start"
-              modal={false}
-            >
-              <Popover.Trigger
-                as={ViewSidebar.Item}
-                ref={configureTrigger}
-                aria-label={t('calendar.configureTeamCalendars')}
-              >
-                {triggerContent()}
-              </Popover.Trigger>
-              <Show when={configureOpen()}>
-                <TeamOooMemberPopoverContent
-                  choice={choice}
-                  onClose={() => changeOpen(false)}
-                  onPointerDownOutside={closeMenuWithoutCreatingEvent}
-                />
-              </Show>
-            </Popover>
-          }
+        <Popover
+          open={configureOpen()}
+          onOpenChange={changeOpen}
+          placement="right-start"
+          modal={false}
         >
-          <ViewSidebar.Item
+          <Popover.Trigger
+            as={ViewSidebar.Item}
             ref={configureTrigger}
             aria-label={t('calendar.configureTeamCalendars')}
-            onClick={() => changeOpen(true)}
           >
-            {triggerContent()}
-          </ViewSidebar.Item>
-          <TeamOooMemberSheet
-            choice={choice}
-            open={configureOpen()}
-            onClose={() => changeOpen(false)}
-          />
-        </Show>
+            <ViewSidebar.Icon>
+              <GearIcon class="size-3.5" />
+            </ViewSidebar.Icon>
+            <span class="min-w-0 flex-1 truncate">
+              {t('calendar.configureTeam')}
+            </span>
+            <span class="text-xs text-ink-muted">{selected().size}</span>
+          </Popover.Trigger>
+          <Show when={configureOpen()}>
+            <TeamOooMemberPopoverContent
+              choice={choice}
+              onClose={() => changeOpen(false)}
+              onPointerDownOutside={closeMenuWithoutCreatingEvent}
+            />
+          </Show>
+        </Popover>
         <Show when={selected().size > 0}>
           <h3 class="px-(--sidebar-item-inset) pt-2 text-xs text-ink-muted">
             {t('calendar.teamUpcoming')}

@@ -70,14 +70,21 @@ invite's optional `voice` seeds it (`PersonaSeed.voice`; none keeps the starter
 agent's default). `GET`/`PUT /team_agents/{agent_user_id}/voice` (team admin,
 flag) read and commit it through agent_git; the agent's next call uses it.
 `domain::voice::Voices` serves the provider catalog and spoken samples to team
-admins behind the same flag; agent_harness_service implements its
-`VoiceProvider` and mounts it at `/voices`.
+admins behind the same flag, and to an agent teammate choosing its own voice
+under its creator's rollout (a team member who isn't an agent is refused);
+agent_harness_service implements its `VoiceProvider` and mounts it at
+`/voices`.
 
 `PATCH /team_agents/{agent_user_id}` (team admin, flag, as the voice routes;
 `domain/service/profile.rs`) changes any of `name`, `avatarUrl` (`null`
-removes the picture) and `jobDescription`, at least one, each checked as at
-invite (`AgentName`, the profile length, `https://`), and answers with the
-agent as the list shows it. One transaction updates the seat's
+removes the picture), `jobDescription` and `voice`, at least one, each
+checked as at invite (`AgentName`, the profile length, `https://`, an
+Aura-2 `VoiceModel`), and answers with the agent as the list shows it.
+`PATCH /team_agents/me` is the same edit by the agent itself, with its own
+key (`MemberTeamRole`; `TeamAgentService::update_own`): only its own record,
+404 for an account that isn't an agent of the receipt's team, gated by its
+creator's rollout as its online report is. Both share one apply path after
+authorization (`apply_profile_change`). One transaction updates the seat's
 `persona_seed` (only the changed keys) and the account as invite wrote it:
 `"User".name`/`"firstName"` and `macro_user_info.first_name` for the name,
 `macro_user_info.profile_picture` for the picture, which is where every names
@@ -96,7 +103,11 @@ committed to the agent's repo through agent_git (`agent.json`'s `name`,
 `config/persona.json`'s `jobDescription`, every other key kept), which the
 agent picks up as it does a voice change; a repo not created yet is skipped,
 as its seed now carries the change. A failed commit is a 502 with Macro's copy
-already saved, and saving again finishes it. An agent that has written its
+already saved, and saving again finishes it. A `voice` is kept in
+`persona_seed.voice` and committed as `config/voice.json` (`set_voice`, after
+the profile commit; a failure is a 502 `VoiceUnavailable`), which the
+agent's next call reads from its repository's main at join; a call in
+progress keeps its voice. An agent that has written its
 own identity (`state/memory/identity/identity.md`) is prompted from that
 instead of `persona.json`, so for it a job change lands in the file but not
 in its prompt until it rewrites its identity; the rename always reaches it
@@ -273,10 +284,9 @@ the agent's team (anyone else's agent is a 404):
 `GET /team_agents/{agent_user_id}/mailbox`, `/mailbox/messages`
 (`cursor`, `limit`), `/mailbox/messages/{message_id}` read the agent's own
 mailbox through email_service's internal routes (the `AgentMailboxReader`
-port, implemented next to `AgentMailboxes` in authentication_service's
-`outbound/agent_mailboxes.rs`); reading never makes a mailbox, so `address`
-is `null` until the agent first uses email. One message carries its HTML body
-sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
+port, implemented by `outbound/email_service_mail.rs`); reading never makes
+a mailbox, so `address` is `null` until the agent first uses email. One
+message carries its HTML body sanitized (`htmlBody`, and `replylessHtmlBody` without the quoted thread),
 which the web app renders only through its email renderer with remote images
 blocked; the agent's own routes never carry HTML. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
 (current UTC month by default) gives every UTC day's model cost in cost
@@ -287,9 +297,17 @@ uncounted), and `countedCostCents` is the part counted against the AI
 allowance (`count_usage = TRUE`). The computer's cost is not shown until its
 awake time is metered.
 
+`mail_index` and `mail_entry` read the agent's mailbox index (email_service's
+`/index` routes: received and sent mail, sends queued past a cap or failed,
+with `sendState`, `sendAt` and the injection risk) instead of the provider.
+DSS serves them, with `mail_message` for a message's HTML, over GraphQL
+(`crates/graphql_team_agent_mail`) behind the same admin receipt.
+
 An agent's live status line (`domain/activity.rs`) is one
 `team_agent_activity` row per agent (cascading with its `team_agents` row),
-written only when its line or kind changed, each write `pg_notify`ing
+written only when its line, kind or `listening_until` (the end of the
+listening session the agent runs, which every viewer shows until then)
+changed, each write `pg_notify`ing
 `team_agent_activity_changed` with the change in JSON
 (`outbound/pg_activity.rs`, which also holds the `LISTEN` side: it uses
 `try_recv` and sends `ActivityEvent::Resync` after each reconnect, since
@@ -324,7 +342,8 @@ and outcome.
 
 - `src/domain/service.rs`: invite, list and enrollment issuance.
 - `src/domain/service/removal.rs`: removing an agent and finishing a removal.
-- `src/domain/service/profile.rs`: an admin's edit of name, picture and job.
+- `src/domain/service/profile.rs`: an admin's or the agent's own edit of
+  name, picture, job and voice.
 - `src/domain/ports.rs`: what the service needs from other crates, and
   `TeamAgentManagers`, which other services ask who manages a teammate (its
   inviter while on its team; `PgTeamAgentsRepo` answers). The harness uses it

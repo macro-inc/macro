@@ -26,12 +26,15 @@ it nor its brain's tools can read the enrollment's secrets.
   and bills the team's credits. The relay carries exactly those two sockets.
   LiveKit's inference classes are used as they are, with only `connectWs`
   replaced, so the socket opens on the relay.
-- **Preferences** are `config/calls.json` (`preferences.ts`), which the agent
-  changes with `callPreferences` when its owner asks: `greetOnJoin` (default
-  on) says "Hi, it's <name>." on joining a call it didn't place; off, it
-  joins and listens. A placed call's opening and the uninvited line are
-  always said. A file that isn't preferences is logged and read as the
-  defaults, so a bad edit never keeps it off a call.
+- **Settings**: the join reads the agent's behavior settings
+  (`config/behavior.json`, `readBehavior` in `../settings/registry.ts`),
+  which it changes with `setMySetting` when its owner asks: `greetOnJoin`
+  (default on) says "Hi, it's <name>." on joining a call it didn't place;
+  off, it joins and listens. A placed call's opening and the uninvited line
+  are always said. A value that isn't valid is logged
+  (`call.settings_invalid`) and read as its default, so a bad edit never
+  keeps it off a call. The older `config/calls.json` is read only for a
+  `greetOnJoin` that `behavior.json` doesn't set.
 - **The voice** is `config/voice.json` in the agent's repository,
   `{ "model": "aura-2-<voice>-<language>" }`, which Macro's agent settings
   commit; Thalia until one is chosen (`parseVoice` in `voices.ts`). Each
@@ -39,6 +42,22 @@ it nor its brain's tools can read the enrollment's secrets.
   (`voice-file.ts`), so a new voice is used on the next call without a pull
   or restart; the checkout's copy is the fallback. A file that names no
   Aura-2 voice fails the join.
+- **Changing voice on a call**: asked to, the brain offers voices
+  (`list_voices`, and `voice_samples` posts playable samples in the call's
+  chat), says it'll be right back, and calls `change_voice`, which saves
+  it with the profile area's `setVoice` (resolved once `config/voice.json`
+  on main names it). A call speaks with the voice it joined with, so the
+  join then leaves without marking the call hung up and exits with
+  `rejoinExit`; the watcher starts it again at once (`Tries.rejoin`), with
+  `rejoined`, and the new join reads the new voice, says `backLine` instead
+  of hello, and reopens the same Pi session, so the brain keeps the
+  conversation. Only the join that ends the call records it: the join that
+  leaves writes what was said so far to the call's `carried.json`
+  (`CallsPaths.carried`), and the rejoin starts from it, so the saved
+  transcript has the whole call when Macro has none. A call it
+  placed (rejoining would ring again) or one with only agents on it (the
+  other agent, alone, would leave) keeps its voice; the new one is for the
+  next call.
 
 The join judgment and the switch judgment are side questions
 (`context/side.ts`, the `quick` role) through the agent's relay; screen sharing needs the screen area's browser to be up.
@@ -87,7 +106,6 @@ imported function in a script; `bin/agent describe <name>` has its docs.
 | `hangUp`                                       | `{ callIds? }`: leave a call, and never go back.                                                        |
 | `postCallChat`                                 | `{ text, callId? }`: post in a call's chat sidebar.                                                     |
 | `callsNow`, `callDecisions`, `alwaysJoinCalls` | What the watcher sees right now, what it decided and why, and the channels whose calls it always joins. |
-| `callPreferences`                              | `{ greetOnJoin? }`: how the agent behaves on calls, in `config/calls.json` (below).                     |
 | `recordCall`, `readCallTranscript`            | A finished call kept for the agent's other runs (below); `{ callId }` reads its page back.               |
 | `callReport`                                   | `{ call, all? }`: a call's timeline, read from its event log.                                           |
 | `replayCall`                                   | `{ call, events? }`: a recording through the real session with a stub brain.                            |

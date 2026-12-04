@@ -9,9 +9,18 @@ the same list underneath. Cancel the drag to return to the thread, or complete
 it to return to the list.
 Unfolding before going back restores the side-by-side reading pane.
 On desktop, a thread's Back arrow and Escape step back to whatever the split
-showed before it (Search, Home, a document), as the split's Back does; a thread
-reached from Mail, or with nothing before it, opens the Mail list
-(`threadBackStepsThroughHistory`).
+showed before it (Search, Home, a document), as the split's Back does; with Mail
+or nothing before it, they open the Mail list (`threadBackStepsThroughHistory`).
+On a phone, Search opens a mail as the email block (`/app/email/<id>`), whose
+Back returns to Search. A thread is reached from Mail when Mail's list opened it
+(`openedFromList`, kept on the thread's history entry as
+`email.listOpenedThread` because the reading pane's cursor replaces Mail's
+entry), or when Mail or nothing came before it (in the native app, the pane
+behind it). Only such a thread walks Mail's list: <kbd>j</kbd>/<kbd>k</kbd>, the
+up and down controls, the next thread after Done or a reminder, and the row an
+undone Trash returns to; its Trash, Mark unread and a send queued offline return
+to the Mail list. Any other thread, such as one opened from Search, has none of
+these, as a task opened from Search has none, and those exits step back instead.
 
 ## Thread motion
 
@@ -20,7 +29,10 @@ its inline reply draft. Hidden messages unfold with the shared collapse
 transition. Check repeated toggles during motion: the card should continue from
 its visible height and settle to natural sizing, with no clipped editor or
 attachments. Resizing the viewport and enabling reduced motion should settle
-immediately. Touch replies keep their existing drawer behavior.
+immediately, and so does the fold a send causes in the cards above the sent
+reply, so Reply... clicked right after Send lands; cards the send leaves open
+still move when the reader folds them later. Touch replies keep their existing
+drawer behavior.
 
 An open thread keeps the layout it opened with: each message's default
 expansion is decided the first time the thread shows it (expanded if it was the
@@ -871,7 +883,11 @@ Undo of a Trash the cache has not sent yet cancels it, so it never reaches the
 provider. An Undo whose tab closes before its restore is sent restores the
 threads the next time the app starts for that account, unless the Trash itself
 was never sent. An Undo made while the cache is paused restores them once it
-is back.
+is back. Undo also puts the threads back in the cached search results the
+Trash's deletion dropped them from, such as Mail's search, at Undo and again
+once the restore it sends is answered (an Undo left to the replay gets only the
+first); a refused restore reads those searches again, and a Trash that fails
+puts its threads back in them.
 Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read
@@ -1113,7 +1129,8 @@ tablets) the thread header has only Back, the subject, and the Info button:
 tapping the subject opens the title menu as a sheet, which holds every thread
 action including **Ask Macro**, **Create task**, and **Remind me**, and Info
 opens the details sheet. On a phone, Delete from the title menu of a thread
-opened from a list returns to that list. A thread open in Mail on touch has the
+opened from a list returns to that list; Mark unread returns only to Search
+(`mobileListExits`). A thread open in Mail on touch has the
 same header. Beside the list on wide touch it has no Back. The arrows
 follow the current filtered list and disable at its ends. When the open thread
 leaves the list while it stays open (a reply in Signal marks it done, or another

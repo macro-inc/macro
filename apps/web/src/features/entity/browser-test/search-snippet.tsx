@@ -3,14 +3,22 @@ import { TagSetsProvider } from '@app/features/property/tags/tag-sets-context';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import type { SplitManager } from '@components/app/split-layout/layoutManager';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessProvider } from '@core/context/quickAccess/QuickAccessProvider';
 import { UserContextProvider } from '@core/context/user';
 import { EntityProvider } from '@entity';
+import { authKeys } from '@queries/auth/keys';
 import { staticChannelDirectory } from '@queries/channel/directory';
+import {
+  directoryChannel,
+  directoryParticipant,
+} from '@queries/channel/tests/directory-channel';
+import { queryClient } from '@queries/client';
 import { MemoryRouter, Route } from '@solidjs/router';
-import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import { QueryClientProvider } from '@tanstack/solid-query';
 import { type ComponentProps, createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 import { ListEntity, ListLayoutProvider } from '../composed/ListEntity';
@@ -25,6 +33,31 @@ import type {
 import type { ContentHitData, WithSearch } from '../types/search';
 
 const SENT_AT = '2026-11-01T10:00:00Z';
+const VIEWER = 'macro|viewer@example.com';
+const SENDER = 'macro|sender@example.com';
+
+/** The viewer's DM with the sender, so opening it needs no lookup. */
+const directMessage = directoryChannel('dm-sender', {
+  channelType: 'direct_message',
+  participants: [VIEWER, SENDER].map((id) => directoryParticipant(id)),
+});
+
+/** What each press opened, in order: a row, or a split the split manager was
+ * asked for. */
+const [opened, setOpened] = createSignal<string[]>([]);
+const record = (what: string) => setOpened((all) => [...all, what]);
+
+setGlobalSplitManager({
+  splits: () => [],
+  openWithSplit: (
+    content: { id: string },
+    options?: { preferNewSplit?: boolean }
+  ) => {
+    record(`split-${content.id}${options?.preferNewSplit ? '-beside' : ''}`);
+    return { status: 'opened', split: { id: 'split' } };
+  },
+  preloadContent: () => {},
+} as unknown as SplitManager);
 
 /** A message found by a word inside the link it shares: the highlight splits
  * the URL, so markdown would link only the part before it. Its sender is a
@@ -34,7 +67,7 @@ const message: WithSearch<ChannelMessageEntity> = {
   id: 'channel-1',
   type: 'channel_message',
   name: 'Design review',
-  ownerId: 'macro|viewer@example.com',
+  ownerId: VIEWER,
   channelId: 'channel-1',
   channelName: 'Design review',
   channelType: 'private',
@@ -101,6 +134,27 @@ const farMatchAfterMention = farMatchMessage(
   `${MENTION} asked whether the second draft of the quarterly <macro_em>roadmap</macro_em> covers hiring`
 );
 
+/** A message from a Macro user, whose picture can open a DM with them. */
+const authorMessage: WithSearch<ChannelMessageEntity> = {
+  ...message,
+  id: 'message-author',
+  messageId: 'message-author',
+  senderId: SENDER,
+  search: {
+    ...message.search,
+    contentHitData: [
+      {
+        type: 'channel',
+        id: 'message-author',
+        content: 'https://app.<macro_em>sketchpad</macro_em>.example/file/0ABC',
+        senderId: SENDER,
+        sentAt: SENT_AT,
+        location: { type: 'channel', messageId: 'message-author' },
+      },
+    ],
+  },
+};
+
 /** A document found by a word inside the link its name holds. */
 const documentResult: WithSearch<DocumentEntity> = {
   id: 'document-1',
@@ -135,6 +189,40 @@ const callResult: WithSearch<CallEntity> = {
     senderHighlightTerms: null,
     source: 'service',
     contentHitData: null,
+  },
+};
+
+/** A passage of a call's transcript, said by someone else. */
+const speakerHit: ContentHitData = {
+  type: 'call_record',
+  id: 'segment-1',
+  content: 'we ship the <macro_em>roadmap</macro_em> next week',
+  senderId: SENDER,
+  sentAt: SENT_AT,
+  videoSeconds: 42,
+  location: {
+    type: 'call_record',
+    callId: 'call-2',
+    transcriptId: 'transcript-1',
+  },
+};
+
+/** A call found by what someone said in its recording. */
+const callRecordResult: WithSearch<CallEntity> = {
+  id: 'call-2',
+  type: 'call',
+  name: 'Planning',
+  ownerId: VIEWER,
+  updatedAt: SENT_AT,
+  isActive: false,
+  status: 'ATTENDED',
+  attended: true,
+  participantIds: [],
+  search: {
+    nameHighlight: null,
+    senderHighlightTerms: null,
+    source: 'service',
+    contentHitData: [speakerHit],
   },
 };
 
@@ -200,19 +288,20 @@ function FixtureRow(props: FixtureRowProps) {
       <ListLayoutProvider ref={ref} narrowLayout={props.layout}>
         <ListEntity
           entity={props.entity}
-          onClick={() => props.onOpen(`row-${props.name}`)}
+          onClick={(event) =>
+            props.onOpen(`row-${props.name}${event.shiftKey ? '-beside' : ''}`)
+          }
         />
       </ListLayoutProvider>
     </section>
   );
 }
 
-/** Search rows for the message, the document, the call and calendar events,
- * wide, narrow and single line, a content hit row, and messages matched far
- * into their text, each recording what a press opened. */
+/** Search rows for the message, the document, the calls (one found in its
+ * recording) and calendar events, wide, narrow and single line, a content hit
+ * row, messages matched far into their text, and a message from a Macro user,
+ * each recording what a press opened. */
 function Fixture() {
-  const [opened, setOpened] = createSignal<string[]>([]);
-  const record = (what: string) => setOpened((all) => [...all, what]);
   // Under 512px rows are narrow; phone search lists single-line rows edge to
   // edge.
   const lists = [
@@ -253,6 +342,30 @@ function Fixture() {
       width: 'w-[900px]',
       layout: 'inbox',
       entity: callResult,
+    },
+    {
+      name: 'call-record-wide',
+      width: 'w-[900px]',
+      layout: 'inbox',
+      entity: callRecordResult,
+    },
+    {
+      name: 'author-narrow',
+      width: 'w-[480px]',
+      layout: 'inbox',
+      entity: authorMessage,
+    },
+    {
+      name: 'author-single-line',
+      width: 'w-[480px]',
+      layout: 'single-line',
+      entity: authorMessage,
+    },
+    {
+      name: 'author-wide',
+      width: 'w-[900px]',
+      layout: 'inbox',
+      entity: authorMessage,
     },
   ] as const;
   // Below the rows above, so they keep their place on screen. Phone Search
@@ -328,12 +441,22 @@ function Fixture() {
       <For each={lists}>
         {(list) => <FixtureRow {...list} onOpen={record} />}
       </For>
-      <section data-testid="content-hit" class="w-[600px]">
-        <SearchContentHitRow
-          hit={contentHit}
-          onClick={() => record('content-hit')}
-        />
-      </section>
+      <div class="flex gap-6">
+        <section data-testid="content-hit" class="w-[600px] shrink-0">
+          <SearchContentHitRow
+            hit={contentHit}
+            onClick={() => record('content-hit')}
+          />
+        </section>
+        <section data-testid="list-speaker-hit" class="w-[400px] shrink-0">
+          <SearchContentHitRow
+            hit={speakerHit}
+            onClick={(event) =>
+              record(`row-speaker-hit${event.shiftKey ? '-beside' : ''}`)
+            }
+          />
+        </section>
+      </div>
       <For each={eventLists}>
         {(list) => <FixtureRow {...list} onOpen={record} />}
       </For>
@@ -345,8 +468,10 @@ function Fixture() {
   );
 }
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false } },
+queryClient.setQueryData(authKeys.userInfo.queryKey, {
+  id: VIEWER,
+  email: 'viewer@example.com',
+  authenticated: true,
 });
 
 render(
@@ -357,10 +482,10 @@ render(
           <EntityProvider>
             <UserContextProvider>
               <ChannelDirectoryProvider
-                directory={staticChannelDirectory(() => [])}
+                directory={staticChannelDirectory(() => [directMessage])}
               >
-                <QuickAccessProvider>
-                  <EmailLinksContextProvider>
+                <EmailLinksContextProvider>
+                  <QuickAccessProvider>
                     <MobileSettingsProvider>
                       <TagSetsProvider tagSets={() => []}>
                         <MemoryRouter>
@@ -368,8 +493,8 @@ render(
                         </MemoryRouter>
                       </TagSetsProvider>
                     </MobileSettingsProvider>
-                  </EmailLinksContextProvider>
-                </QuickAccessProvider>
+                  </QuickAccessProvider>
+                </EmailLinksContextProvider>
               </ChannelDirectoryProvider>
             </UserContextProvider>
           </EntityProvider>

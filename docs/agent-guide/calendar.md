@@ -365,15 +365,27 @@ a covered range with such occurrences refetches once instead of rendering
 without them (span `calendar.refetch_unreadable_occurrences`). A
 `refresh_calendar` poke, reconnecting, coming online, or returning to the tab
 runs one `CalendarChanges` delta that
-applies edits made elsewhere. The delta tracks the user's own inboxes and the
+applies edits made elsewhere. While a view reads occurrences in a visible tab
+(a calendar view, an invitation's day, or the rail's next-meeting badge, so
+nearly every desktop tab), a delta also runs 30–35 s after the last one in any
+tab of the browser, whatever started that one, so an edit whose poke was lost
+shows within that. Tabs share the cache, so each announces a pass that read
+the server (`graphql-calendar-delta-pass` on the cross-tab bus) and the others
+put their fallback off, unless one holds a direct answer or notice of its own
+that no pass of its own covered, or its last pass failed: one fallback pass per
+browser, from whichever visible tab's randomly offset timer fires first. The delta tracks the user's own inboxes and the
 ones delegated to them, not teammates' shared calendars. When an inbox becomes
 visible after weeks were cached, the cache drops what it holds and refetches
 the visible weeks: it never adopts the new inbox from a page, so the delta
 leaves it out and the server resets. That includes the first inbox of a user
 whose weeks were cached with none; with no inbox the delta asks for the
 server's watermark only. Span `calendar.delta_sync` records
-`calendar.delta.reset` (`first_link`, `new_link`, `retention`) and
-`calendar.delta.pages`. RSVPs, edits, deletions, and creates show at once
+`calendar.delta.trigger` (what started the pass: `notice` for a poke or a
+write settling, `fallback`, `read`, `retry`, or a scheduled reason such as
+`start` or `reconnect`), `calendar.delta.reset` (`first_link`, `new_link`,
+`retention`), `calendar.delta.pages`, and `calendar.delta.unchanged` (the pass
+found nothing new while the cache was caught up, so it committed nothing and no
+view read again). RSVPs, edits, deletions, and creates show at once
 through the durable mutation queue: a rejected write rolls back with the usual
 error, and a write made offline stays visible and replays on reconnect. Native
 apps whose engine lacks the calendar cache commands read without the cache. Until the
@@ -447,7 +459,7 @@ read waits for its range, on a ready host or a starting one: the read waits
 for one (`calendar.read.catch_up` `held`, or `retried` when it retries a failed
 one whose backoff has passed; `waiting` when the direct read answered at the deadline
 first). A failed delta also retries on its own, after 2, 4 and 8 seconds, then
-waits for the next poke; one can fail while another tab hands over the
+waits for the next pass, a poke's or the 30 s fallback's; one can fail while another tab hands over the
 database. A cache that cannot be brought forward (`behind`) reads the server
 (fallback `behind`, also logged) without fetching the week's gaps, and answers
 from its older copy of a covered week only if the server read fails too
@@ -626,9 +638,13 @@ With `enable-calendar-tasks` (read with `enable-task-start-date` by
 the mini calendar, above Booking links: the viewer's open tasks (the Tasks view's
 My tasks, default statuses), soonest due first and undated last, five rows and then
 `More tasks`, which pages through the rest. The header's `Assigned to me` is a fixed
-label, not a menu. A row's circle completes the task (as the Tasks list does) and
-the row opens it in a new split beside the calendar, or focuses the split already
-showing it; on touch it opens in place. Each task with a due date, completed ones
+label, not a menu. A row's circle completes the task (as the Tasks list does): it
+ticks at once and the row stays until the list drops it (about a second), or
+unticks if the save is refused. When a row that holds keyboard focus leaves,
+focus moves to the next row's circle, else the previous row's, else the section
+header (the phone drawer's `Tasks` heading); focus a mouse press left there is not
+moved. The row opens the task in a new split beside
+the calendar, or focuses the split already showing it; on touch it opens in place. Each task with a due date, completed ones
 included and canceled ones not, also shows on its local due day as an all-day item
 with a flag (red once overdue): a chip in Day, 3-day and Week's all-day row (timed
 dues too), a bar in phone Month whose day sheet lists it with its checkbox, and a
@@ -641,6 +657,24 @@ through `startDueOf`, as the task's pill reads them. Pages read fixed 91-day
 windows of due dates (`taskDueWindows`), so adjacent pages share a read; a page
 shows no flags until every window covering it answers.
 With the flag off nothing mounts and no task query runs.
+
+With `enable-time-tracking` too (`useCalendarSessionsFlag`, which also gates B on a
+Tasks row and the planned-time blocks below), the desktop slot popover for a new timed event offers a
+**Task** choice beside Event and Out of office (`ComposerKind`, through
+`ComposerTaskTabContext` from `CalendarDesktopPlacement`; phone and agent
+composers have none, and an all-day draft or an edit hides it). It keeps the
+popover and its size: the title becomes a task search (the typed title seeds
+it and comes back from it, and stays in the draft meanwhile, so closing asks
+before discarding it), my open tasks list first, soonest due, then the other open
+tasks the app's task search finds (`useComposerTaskSearch`; a read that fails
+with nothing listed offers the sidebar's retry), above the slot's time and
+Cancel / **Plan**. Arrow keys move through the tasks from the search,
+Enter or Plan plans the selected one on the slot (`usePlanSpan('calendar.popover')`)
+and closes the popover, Escape closes it as before, a slot that can't be planned
+(ended, over 24 hours, more than a year ahead) says why with Plan off, and a
+refused plan shows its reason in the popover. Focus moves to the search when
+the Task choice opens it and back to the title on Event. B on a focused row of the Tasks section plans time on that
+task (see Planned time in the tasks walkthrough).
 
 With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
 (not phone Month) and Agenda window mounts `CalendarSessions`
@@ -663,10 +697,18 @@ due flag's does, its time, Start timer (or the running count with Stop), `Log
 <length>` on a missed block, and Remove. A Tasks row shows a calendar-check mark
 while one of its sessions in the next 28 days has not ended. Start timer on a
 planned or missed block starts the task's timer from that session
-(`plannedSessionId`): the entry Stop saves replaces it, and the server's
-`plannedSessions` push redraws the block as logged. A server older than that
-field refuses it, and so does the server for a session gone since the page read
-it; the start then goes again without it (`running-timer.ts`).
+(`plannedSessionId`): the entry Stop saves replaces it, and Stop's reply
+(`replacedSessionId`, or `stoppedReplacedSession` when a start on another
+task stops it) turns the block logged at once, by editing the cached planned
+and logged windows (`cacheStoppedTimer`); the `plannedSessions` push still
+reads them again. Undo on that switch plans the block again
+(`restoreSession`), and the restart's reply puts it back on the cached planned
+windows and its task's list the same way. A server older than that field
+refuses it, and so does the server for a session gone since the page read it;
+the start then goes again without it (`running-timer.ts`). A server from
+before the replaced session was in replies refuses a document selecting it,
+and the write goes again without it (`StopTimerWithoutSession`,
+`StartTimerWithoutSession`).
 A server without the planned-session fields fails the reads: no blocks, and rows
 don't drag.
 
@@ -685,9 +727,9 @@ primary writable calendar connects sets up the default personal booking link
 (`usePersonalBookingProfile`). Until then the sidebar section and drawer offer
 `Connect calendar` instead of links, the workspace's personal Booking links,
 Availability and Booking page tabs show `Connect your calendar`
-(`ConnectCalendarPrompt`) with no New or Create with agent, and the scheduling
-service refuses to save a first personal profile. A profile saved earlier keeps
-its links and keeps saving. Each of those `Connect calendar` actions
+(`ConnectCalendarPrompt`) with no New, Create with agent, or search (nor its
+hotkey), and the scheduling service refuses to save a first personal profile. A
+profile saved earlier keeps its links and keeps saving. Each of those `Connect calendar` actions
 (`useConnectCalendar`) first asks the viewer's own inbox that lacks working
 calendar access for it, primary first, at its provider with its address
 preselected, as the Enable calendar prompt's Grant access (or Reconnect) does;
@@ -1125,7 +1167,10 @@ the event composer's calendar swatch and the agent's draft preview, all read thr
 `useCalendarSources`.
 The phone navigation drawer uses plain account captions and calendar rows rather
 than the old header-gear settings sheet. Visibility still writes the same
-browser-local calendar preferences. A long press on a calendar row opens its
+browser-local calendar preferences. Its Team section has the Out of office
+checkbox and Configure, which shows how many teammates are chosen and opens
+the teammate picker's phone sheet (`useTeamOooMemberChoice`, shared with the
+desktop sidebar). A long press on a calendar row opens its
 options, whose Color row is the same picker and saves the same account color as
 the sidebar's dot (Reset is offered once the account holds a color for it). The separate Settings page contains display
 preferences, account consent actions, availability hours and busy calendars, next

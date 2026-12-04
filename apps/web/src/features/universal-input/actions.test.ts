@@ -51,7 +51,10 @@ vi.mock('@app/signal/splitLayout', () => ({
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({
-    openWithSplit: (content: unknown) => mocks.replace({ next: content }),
+    openWithSplit: (content: unknown) => {
+      mocks.replace({ next: content });
+      return { status: 'opened' };
+    },
   }),
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -338,6 +341,7 @@ describe('destination adapters', () => {
       input('search', { query: 'quarterly budget' })
     );
     expect(mocks.replace).not.toHaveBeenCalled();
+    expect(result.takesKeyboard).toBe(true);
     result.open?.();
     expect(mocks.replace).toHaveBeenCalledWith({
       next: expect.objectContaining({

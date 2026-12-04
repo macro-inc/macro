@@ -327,7 +327,8 @@ export function NotificationsView(props: NotificationsViewProps) {
     const holder = projectHeldElsewhere(target);
     if (holder) {
       guard.bringForward(holder.activate, yieldOptions);
-      toast.alert(t('nav.contentAlreadyOpen'));
+      if (!guard.locateElsewhere(target))
+        toast.alert(t('nav.contentAlreadyOpen'));
       return;
     }
     if (!guard.canSelect(target, 'navigate', yieldOptions)) return;

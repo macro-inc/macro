@@ -1,12 +1,16 @@
 //! Pure orchestration of idempotent project-template application.
 
+#[cfg(test)]
+mod test;
+
 use crate::domain::{ProjectTemplate, ProjectTemplateConfiguration, StarterAssignee};
 use activity::Attribution;
-use chrono::{NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use entity_templates::dates::{TemplateDates, resolve_date};
 use initiative::domain::models::CreateInitiativeRequest;
 use models_properties::api::SetPropertyValue;
+use models_properties::shared::DateValue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use system_properties::SystemPropertyKey;
@@ -61,6 +65,11 @@ pub struct PreparedTask {
     pub start: Option<NaiveDate>,
     /// Due calendar date.
     pub due: Option<NaiveDate>,
+    /// Whether `start` and `due` are written at 00:00 UTC of their day (the
+    /// applier had the whole-day dates rollout when the plan was admitted)
+    /// rather than at local midnight in the request's zone.
+    #[serde(default)]
+    pub calendar_days: bool,
 }
 
 /// Immutable admission record plus durable completion markers.
@@ -209,15 +218,18 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
     }
 
     /// Apply a template once, or resume its stored plan without rebuilding it.
-    #[tracing::instrument(skip_all, fields(template_id = %request.template_id, creation_id = %request.creation_id), err)]
+    /// `calendar_days` is the applier's whole-day dates rollout; it shapes only
+    /// a plan admitted now, never a stored one.
+    #[tracing::instrument(skip_all, fields(template_id = %request.template_id, creation_id = %request.creation_id, calendar_days = calendar_days), err)]
     pub async fn apply(
         &self,
         user: &str,
         template: &ProjectTemplate,
         request: ApplyRequest,
+        calendar_days: bool,
         attribution: &Attribution,
     ) -> Result<ApplyResponse, Error> {
-        self.apply_or_resume(user, Some(template), request, attribution)
+        self.apply_or_resume(user, Some((template, calendar_days)), request, attribution)
             .await
     }
 
@@ -235,7 +247,7 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
     async fn apply_or_resume(
         &self,
         user: &str,
-        template: Option<&ProjectTemplate>,
+        template: Option<(&ProjectTemplate, bool)>,
         request: ApplyRequest,
         attribution: &Attribution,
     ) -> Result<ApplyResponse, Error> {
@@ -252,8 +264,9 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
         {
             stored
         } else {
+            let (template, calendar_days) = template.ok_or(Error::NotAdmitted)?;
             let proposed = self
-                .prepare(user, template.ok_or(Error::NotAdmitted)?, request.clone())
+                .prepare(user, template, request.clone(), calendar_days)
                 .await?;
             self.repository.admit(proposed).await.map_err(port)?
         };
@@ -322,6 +335,7 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
         user: &str,
         template: &ProjectTemplate,
         request: ApplyRequest,
+        calendar_days: bool,
     ) -> Result<Snapshot, Error> {
         if request.template_id != template.id
             || request.revision != template.revision
@@ -384,6 +398,7 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
             config.dates.as_ref(),
             apply_date,
             zone,
+            calendar_days,
             &explicit,
             &cleared,
         )?;
@@ -451,6 +466,7 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities> Service<'a, R, T, E>
                 },
                 start: task_start,
                 due: task_due,
+                calendar_days,
             });
         }
         Ok(Snapshot {
@@ -488,9 +504,32 @@ fn property_day(id: Uuid, value: &SetPropertyValue, expected: Uuid, zone: Tz) ->
         return None;
     }
     match value {
-        SetPropertyValue::Date { value, .. } => Some(value.with_timezone(&zone).date_naive()),
+        SetPropertyValue::Date {
+            value, has_time, ..
+        } => {
+            let date = if *has_time {
+                DateValue::with_time(*value)
+            } else {
+                DateValue::new(*value)
+            };
+            Some(date.day_in(zone))
+        }
         _ => None,
     }
+}
+
+/// The instant a whole `day` is written at: 00:00 UTC of the day with the
+/// whole-day dates rollout, which names that day for every viewer, or the
+/// day's midnight in `zone` without it.
+pub fn whole_day(day: NaiveDate, zone: Tz, calendar_days: bool) -> Result<DateTime<Utc>, Error> {
+    let midnight = day.and_time(NaiveTime::MIN);
+    if calendar_days {
+        return Ok(midnight.and_utc());
+    }
+    zone.from_local_datetime(&midnight)
+        .earliest()
+        .map(|at| at.with_timezone(&Utc))
+        .ok_or(Error::Invalid)
 }
 
 fn project_dates(
@@ -498,6 +537,7 @@ fn project_dates(
     rules: Option<&TemplateDates>,
     today: NaiveDate,
     zone: Tz,
+    calendar_days: bool,
     explicit: &HashSet<Uuid>,
     cleared: &HashSet<Uuid>,
 ) -> Result<(Option<NaiveDate>, Option<NaiveDate>), Error> {
@@ -534,12 +574,7 @@ fn project_dates(
             continue;
         }
         if let Some(day) = day {
-            let midnight = day.and_hms_opt(0, 0, 0).ok_or(Error::Invalid)?;
-            let value = zone
-                .from_local_datetime(&midnight)
-                .earliest()
-                .ok_or(Error::Invalid)?
-                .with_timezone(&Utc);
+            let value = whole_day(day, zone, calendar_days)?;
             input
                 .property_values
                 .retain(|property| property.property_definition_id != id);
