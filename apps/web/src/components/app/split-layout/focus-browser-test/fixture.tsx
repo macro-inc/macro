@@ -9,6 +9,7 @@ import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { paneRoute } from '@app/routes/app-route';
 import {
   appRoute,
+  forYouRoute,
   homeSplitRoute,
   legacyContentRoute,
   notFoundRoute,
@@ -37,7 +38,12 @@ const routes: SplitRoutes = {
   definitions: [
     {
       ...appRoute,
-      children: [homeSplitRoute, legacyContentRoute, notFoundRoute],
+      children: [
+        homeSplitRoute,
+        forYouRoute,
+        legacyContentRoute,
+        notFoundRoute,
+      ],
     },
   ],
   defaultRoute: () => paneRoute({ id: 'view-home', params: {} }),
@@ -84,6 +90,17 @@ function App() {
           beside: split && { split, side: 'below' },
         }
       );
+    },
+    // For you in a new column, as the app's sidebar opens it.
+    openForYou: () => {
+      manager.openWithSplit(
+        { type: 'component', id: 'for-you' },
+        { preferNewSplit: true }
+      );
+    },
+    close: (document: string) => {
+      const split = splitShowing(document);
+      if (split) manager.getSplit(split)?.close();
     },
     activate: (document: string) => {
       const split = splitShowing(document);

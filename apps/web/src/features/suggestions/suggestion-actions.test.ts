@@ -90,6 +90,7 @@ describe('opening a drafted reply’s suggestion', () => {
       {
         activate: true,
         preferNewSplit: true,
+        focusShownPane: true,
         search: { forYou: { suggestion: ['suggestion-1'] } },
       }
     );
@@ -105,6 +106,7 @@ describe('opening a drafted reply’s suggestion', () => {
       {
         activate: true,
         preferNewSplit: true,
+        focusShownPane: true,
         search: { forYou: { view: ['done'], suggestion: ['suggestion-1'] } },
       }
     );

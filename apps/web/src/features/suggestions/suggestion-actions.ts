@@ -100,7 +100,8 @@ export function createItemOpener(
 
 /**
  * Opens For you with `suggestion` shown first, on Today or, once it is done,
- * on Done: Today lists only what still waits or runs.
+ * on Done: Today lists only what still waits or runs. A For you split that is
+ * already open takes the keyboard, as a new one does.
  */
 export function openSuggestion(
   layout: Pick<SplitManager, 'openWithSplit'>,
@@ -116,6 +117,7 @@ export function openSuggestion(
     {
       activate: true,
       preferNewSplit: true,
+      focusShownPane: true,
       search: { [forYouSearch.namespace]: search },
     }
   );

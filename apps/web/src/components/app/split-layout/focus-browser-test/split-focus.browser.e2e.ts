@@ -158,3 +158,48 @@ test('a click in another split on a row that opens in place makes that split act
   await expect(list).toHaveAttribute('data-active', 'true');
   await expect(pane(page, 'r1')).toHaveAttribute('data-active', 'false');
 });
+
+test('Drafted by Macro gives an already-open For you split the keyboard, from a click, Enter or Shift-click', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(pane(page, 'l1')).toBeVisible();
+  // The draft's thread below l1, For you beside them.
+  await call(page, `open('thread', 'l1')`);
+  await call(page, `openForYou()`);
+  await expect(pane(page, 'thread')).toBeVisible();
+  await expect(pane(page, 'for-you')).toBeVisible();
+  const thread = pane(page, 'thread');
+  const footer = thread.getByRole('button', { name: 'Drafted by Macro' });
+
+  const presses: [string, () => Promise<void>][] = [
+    ['click', () => footer.click()],
+    ['Enter', () => footer.press('Enter')],
+    ['Shift-click', () => footer.click({ modifiers: ['Shift'] })],
+  ];
+  for (const [name, press] of presses) {
+    await test.step(name, async () => {
+      await call(page, `activate('thread')`);
+      await footer.focus();
+      await expectFocused(page, 'thread');
+
+      await press();
+      await expectFocused(page, 'for-you');
+      // Still there once the split focus tracker has settled, in the one
+      // For you split.
+      await page.waitForTimeout(200);
+      await expectFocused(page, 'for-you');
+      await expect(pane(page, 'for-you')).toHaveCount(1);
+      await expect(page.locator('[data-pane]')).toHaveCount(3);
+    });
+  }
+
+  await test.step('For you closed', async () => {
+    await call(page, `close('for-you')`);
+    await expect(pane(page, 'for-you')).toHaveCount(0);
+    await call(page, `activate('thread')`);
+    await footer.click();
+    await expectFocused(page, 'for-you');
+    await expect(page.locator('[data-pane]')).toHaveCount(3);
+  });
+});
