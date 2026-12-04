@@ -80,17 +80,23 @@ describe('opening a suggestion’s document', () => {
 });
 
 describe('opening a drafted reply’s suggestion', () => {
-  it('shows an open suggestion first on Today', () => {
+  const notShown = { paneShowing: () => undefined };
+
+  it('shows an open suggestion first on Today, in a new split', () => {
     const openWithSplit = vi.fn();
 
-    openSuggestion({ openWithSplit }, { id: 'suggestion-1', status: 'open' });
+    openSuggestion(
+      { openWithSplit },
+      { id: 'suggestion-1', status: 'open' },
+      notShown
+    );
 
     expect(openWithSplit).toHaveBeenCalledWith(
       { type: 'component', id: 'for-you' },
       {
         activate: true,
         preferNewSplit: true,
-        focusShownPane: true,
+        focusShownPane: false,
         search: { forYou: { suggestion: ['suggestion-1'] } },
       }
     );
@@ -99,15 +105,44 @@ describe('opening a drafted reply’s suggestion', () => {
   it('shows a done suggestion first on Done, the only list that has it', () => {
     const openWithSplit = vi.fn();
 
-    openSuggestion({ openWithSplit }, { id: 'suggestion-1', status: 'done' });
+    openSuggestion(
+      { openWithSplit },
+      { id: 'suggestion-1', status: 'done' },
+      notShown
+    );
 
     expect(openWithSplit).toHaveBeenCalledWith(
       { type: 'component', id: 'for-you' },
       {
         activate: true,
         preferNewSplit: true,
-        focusShownPane: true,
+        focusShownPane: false,
         search: { forYou: { view: ['done'], suggestion: ['suggestion-1'] } },
+      }
+    );
+  });
+
+  it('brings up a For you split already open, which takes the keyboard', () => {
+    const openWithSplit = vi.fn();
+    const paneShowing = vi.fn(() => ({ id: 'for-you-split' }) as never);
+
+    openSuggestion(
+      { openWithSplit },
+      { id: 'suggestion-1', status: 'open' },
+      { paneShowing }
+    );
+
+    expect(paneShowing).toHaveBeenCalledWith({
+      type: 'component',
+      id: 'for-you',
+    });
+    expect(openWithSplit).toHaveBeenCalledWith(
+      { type: 'component', id: 'for-you' },
+      {
+        activate: true,
+        preferNewSplit: false,
+        focusShownPane: true,
+        search: { forYou: { suggestion: ['suggestion-1'] } },
       }
     );
   });

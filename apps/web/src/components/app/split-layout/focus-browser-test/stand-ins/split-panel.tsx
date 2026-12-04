@@ -89,6 +89,8 @@ export function SplitPanel(props: {
     `split=${props.split.id}`
   );
   const layout = useSplitLayout();
+  // Each press opens another suggestion, so For you's search changes each time.
+  let opened = 0;
   registerSplitHotkeys({
     splitHotkeyScope,
     insertSplit: () => {},
@@ -127,7 +129,11 @@ export function SplitPanel(props: {
           {/* A drafted reply's footer, as a thread shows it under the draft. */}
           <DraftOriginBar
             onOpenSuggestion={() =>
-              openSuggestion(layout, { id: 'suggestion-1', status: 'open' })
+              openSuggestion(
+                layout,
+                { id: `suggestion-${++opened}`, status: 'open' },
+                globalSplitManager()
+              )
             }
             onRewrite={() => {}}
           />

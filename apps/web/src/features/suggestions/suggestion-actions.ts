@@ -100,27 +100,29 @@ export function createItemOpener(
 
 /**
  * Opens For you with `suggestion` shown first, on Today or, once it is done,
- * on Done: Today lists only what still waits or runs. A For you split that is
- * already open takes the keyboard, as a new one does.
+ * on Done: Today lists only what still waits or runs. A For you split already
+ * open is brought up from the split the open starts in, so the router's claim
+ * yields to it, carrying the suggestion, and it takes the keyboard; asked for
+ * a new split, the open would land in it without either.
  */
 export function openSuggestion(
   layout: Pick<SplitManager, 'openWithSplit'>,
-  suggestion: Pick<Suggestion, 'id' | 'status'>
+  suggestion: Pick<Suggestion, 'id' | 'status'>,
+  splits: Pick<SplitManager, 'paneShowing'> | undefined
 ) {
   const search: SerializedSearchParams =
     suggestion.status === 'done'
       ? { view: ['done'], suggestion: [suggestion.id] }
       : { suggestion: [suggestion.id] };
+  const forYou: SplitContent = { type: 'component', id: 'for-you' };
+  const shown = splits?.paneShowing(forYou) !== undefined;
 
-  layout.openWithSplit(
-    { type: 'component', id: 'for-you' },
-    {
-      activate: true,
-      preferNewSplit: true,
-      focusShownPane: true,
-      search: { [forYouSearch.namespace]: search },
-    }
-  );
+  layout.openWithSplit(forYou, {
+    activate: true,
+    preferNewSplit: !shown,
+    focusShownPane: shown,
+    search: { [forYouSearch.namespace]: search },
+  });
 }
 
 /** A card's actions over the app's splits, composer and routine suggestions. */

@@ -1,4 +1,5 @@
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
+import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { For, Show } from 'solid-js';
@@ -36,7 +37,9 @@ export function SuggestionDraftOrigin(props: {
     <Show when={origin()}>
       {(found) => (
         <DraftOriginBar
-          onOpenSuggestion={() => openSuggestion(layout, found().suggestion)}
+          onOpenSuggestion={() =>
+            openSuggestion(layout, found().suggestion, globalSplitManager())
+          }
           onRewrite={rewrite}
         >
           <For each={found().sources}>

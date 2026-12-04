@@ -390,11 +390,13 @@ Directional split focus (`Shift+H/J/K/L`, `Shift+Arrow`) has a backend-free
 browser regression over the real split manager, `SplitLayout`, and hotkey
 engine, with stand-in panes: moving through two stacked splits beside three,
 returning to the split you came from, a list keeping `Shift+Up/Down` for its
-selection, a grid marked `data-owns-arrow-keys` keeping `Shift+Arrow`, and a
-click in another split on a row that opens in place, replacing the row,
+selection, a grid marked `data-owns-arrow-keys` keeping `Shift+Arrow`, a
+press on a row whose item another split shows giving that split the keyboard,
+a click in another split on a row that opens in place, replacing the row,
 making that split active, and a thread's **Drafted by Macro** giving an
-already-open For you split the keyboard from a click, Enter or Shift-click
-(the fixture mounts the app's focus listener, which the split focus tracker
+already-open For you split the keyboard from a click, Enter or Shift-click,
+in the fixture's 1200px and at `?width=1800`, where another column fits (the
+fixture mounts the app's focus listener, which the split focus tracker
 follows):
 `bunx playwright test --config src/components/app/split-layout/focus-browser-test/playwright.config.ts`.
 

@@ -57,9 +57,10 @@ function App() {
   mountGlobalFocusListener();
 
   let manager!: SplitManager;
+  const history = createMemoryHistory('/md/l1');
   const router = createSplitRouter({
     routes,
-    history: createMemoryHistory('/md/l1'),
+    history,
     paneStore: createMemoryPaneStore<Entry>(),
     policy: createAppPanePolicy({
       manager: () => manager,
@@ -108,12 +109,22 @@ function App() {
       manager.activateSplit(split);
       manager.returnFocus();
     },
+    url: () => history.href(history.read()),
   });
+
+  // `?width=` widens the layout, so a new column fits beside two.
+  const width = new URLSearchParams(window.location.search).get('width');
 
   return (
     <SplitRouterProvider router={router}>
       <SplitLayoutContext.Provider value={{ manager }}>
-        <div style={{ position: 'relative', width: '1200px', height: '800px' }}>
+        <div
+          style={{
+            position: 'relative',
+            width: `${width ?? 1200}px`,
+            height: '800px',
+          }}
+        >
           <SplitLayout />
         </div>
       </SplitLayoutContext.Provider>
