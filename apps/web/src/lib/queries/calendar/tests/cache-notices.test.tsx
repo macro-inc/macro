@@ -1180,8 +1180,16 @@ describe('a change in the cache while a delete is out', () => {
     expect(query.data?.items).toHaveLength(0);
   }
 
+  const providers: { resolve: (value: unknown) => void }[] = [];
+
+  afterEach(async () => {
+    for (const provider of providers.splice(0)) provider.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+  });
+
   function answerProviderWith() {
     const provider = deferred<unknown>();
+    providers.push(provider);
     vi.mocked(emailClient.deleteCalendarEvent).mockReturnValue(
       provider.promise as ReturnType<typeof emailClient.deleteCalendarEvent>
     );
@@ -1357,6 +1365,154 @@ describe('a change in the cache while a delete is out', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  /**
+   * The week holding `records`, an edit, a delete and an answer, every list of
+   * event ids the week has shown, and every answer it has shown on event-2.
+   */
+  async function changingWeek(records: Occurrence[]) {
+    const { host } = weekHost({
+      readWeek: async () => week(records),
+      records,
+    });
+    const controller = behindController(host, async () => NO_CHANGES);
+    await controller.runDelta();
+    const shown: string[][] = [];
+    const answers: (string | undefined)[] = [];
+    const changes = renderHook(() => {
+      const query = useCalendarOccurrencesQuery(() => ({
+        userId: 'user-1',
+        range,
+      }));
+      createRenderEffect(() => {
+        const items = query.data?.items;
+        if (!items) return;
+        shown.push(items.map((item) => item.event.id));
+        answers.push(
+          items
+            .find((item) => item.event.id === 'event-2')
+            ?.event.attendees.find((a) => a.isSelf)?.responseStatus
+        );
+      });
+      return {
+        update: useUpdateCalendarEventMutation(),
+        remove: useDeleteCalendarEventMutation(),
+        answer: useRsvpCalendarEventMutation(),
+      };
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(shown.at(-1)).toEqual(['event-1', 'event-2']);
+    return { ...changes, shown, answers };
+  }
+
+  const secondEvent = () => {
+    const first = graphqlOccurrence();
+    return graphqlOccurrence({
+      id: 'event-2:2026-10-06T09:00:00+00:00',
+      eventId: 'event-2',
+      event: { ...first.event, id: 'event-2' },
+    });
+  };
+
+  function editProviderWith() {
+    const provider = deferred<unknown>();
+    providers.push(provider);
+    vi.mocked(emailClient.updateCalendarEvent).mockReturnValueOnce(
+      provider.promise as ReturnType<typeof emailClient.updateCalendarEvent>
+    );
+    return provider;
+  }
+
+  async function failEdit(provider: ReturnType<typeof editProviderWith>) {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      provider.resolve(
+        err([{ code: 'HTTP_ERROR' as const, message: 'provider says no' }])
+      );
+      await vi.advanceTimersByTimeAsync(600);
+    } finally {
+      warn.mockRestore();
+    }
+  }
+
+  it('keeps a later delete when an earlier edit fails', async () => {
+    const records = [graphqlOccurrence(), secondEvent()];
+    const edit = editProviderWith();
+    const deletion = answerProviderWith();
+    const week = await changingWeek(records);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    week.remove.mutate({
+      eventId: 'event-2',
+      scope: 'this_event',
+      recurrenceId: records[1]?.occurrenceKey,
+      occurrenceKey: records[1]?.occurrenceKey,
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    const deleted = week.shown.length;
+    expect(week.shown.at(-1)).toEqual(['event-1']);
+
+    await failEdit(edit);
+    expect(week.shown.slice(deleted)).not.toContainEqual(
+      expect.arrayContaining(['event-2'])
+    );
+    expect(week.shown.at(-1)).toEqual(['event-1']);
+
+    records.splice(1, 1);
+    deletion.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(week.shown.slice(deleted)).not.toContainEqual(
+      expect.arrayContaining(['event-2'])
+    );
+  });
+
+  it('keeps a later answer to an invite when an earlier edit fails', async () => {
+    const records = [graphqlOccurrence(), secondEvent()];
+    const edit = editProviderWith();
+    const answer = deferred<unknown>();
+    providers.push(answer);
+    vi.mocked(emailClient.rsvpCalendarEvent).mockReturnValueOnce(
+      answer.promise as ReturnType<typeof emailClient.rsvpCalendarEvent>
+    );
+    const week = await changingWeek(records);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    week.answer.mutate({ eventId: 'event-2', response: 'accepted' });
+    await vi.advanceTimersByTimeAsync(10);
+    const answered = week.answers.length;
+    expect(week.answers.at(-1)).toBe('accepted');
+
+    await failEdit(edit);
+    expect(week.answers.slice(answered)).not.toContain('needs_action');
+    expect(week.answers.at(-1)).toBe('accepted');
+  });
+
+  it('keeps a later delete that is done when an earlier edit fails', async () => {
+    const records = [graphqlOccurrence(), secondEvent()];
+    const edit = editProviderWith();
+    const deletion = answerProviderWith();
+    const week = await changingWeek(records);
+    week.update.mutate({ eventId: 'event-1', patch: { title: 'Renamed' } });
+    await vi.advanceTimersByTimeAsync(10);
+    week.remove.mutate({
+      eventId: 'event-2',
+      scope: 'this_event',
+      recurrenceId: records[1]?.occurrenceKey,
+      occurrenceKey: records[1]?.occurrenceKey,
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    const deleted = week.shown.length;
+    expect(week.shown.at(-1)).toEqual(['event-1']);
+
+    records.splice(1, 1);
+    deletion.resolve(ok({}));
+    await vi.advanceTimersByTimeAsync(600);
+    await failEdit(edit);
+    expect(week.shown.slice(deleted)).not.toContainEqual(
+      expect.arrayContaining(['event-2'])
+    );
+    expect(week.shown.at(-1)).toEqual(['event-1']);
   });
 
   // Last: a new sign-in stays in effect for the rest of the file.

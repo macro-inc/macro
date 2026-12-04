@@ -536,8 +536,10 @@ function countFetchedAnswers(client: QueryClient) {
  * over it; kept as the server's, a cache answer would stop rereading on
  * changes. A viewport removed while the write was out stays removed, and one
  * created again under its key keeps what it fetched: neither held the write.
+ * Writes made after the snapshot keep their patches on what it puts back.
  */
 export function snapshotOccurrenceViewports(client: QueryClient) {
+  const since = heldPatchCount;
   const cache = client.getQueryCache();
   const saved = cache
     .findAll({ queryKey: calendarKeys.occurrences._def })
@@ -553,7 +555,7 @@ export function snapshotOccurrenceViewports(client: QueryClient) {
       if (cache.find({ queryKey: query.queryKey, exact: true }) !== query) {
         continue;
       }
-      client.setQueryData(query.queryKey, data);
+      client.setQueryData(query.queryKey, withPatchesSince(data, since));
       if (order === undefined) fetchedAnswerOrder.delete(query);
       else fetchedAnswerOrder.set(query, order);
       if (source === undefined) answerSources.delete(query);
@@ -573,26 +575,56 @@ type OccurrencePatch = (
  */
 type HeldPatch = {
   patch: OccurrencePatch;
+  /** How many patches were held before it, this one included. */
+  order: number;
   /** A write whose answer a sign-in never hears holds nothing past it. */
   session: number;
   releasedAt?: number;
 };
 
 const heldPatches = new Set<HeldPatch>();
+let heldPatchCount = 0;
 /** The read ticks at which the viewport reads still out began. */
 const readsOut = new Set<{ startedAt: number }>();
 let readTick = 0;
 
+/**
+ * Drops released patches no read still out or write still out needs. A write
+ * still out may fail and put back a snapshot from before every later write, so
+ * those keep their patches until it settles.
+ */
 function pruneReleasedPatches() {
-  let oldest = Number.POSITIVE_INFINITY;
-  for (const read of readsOut) oldest = Math.min(oldest, read.startedAt);
+  let oldestRead = Number.POSITIVE_INFINITY;
+  for (const read of readsOut) {
+    oldestRead = Math.min(oldestRead, read.startedAt);
+  }
+  let oldestWrite = Number.POSITIVE_INFINITY;
+  for (const held of heldPatches) {
+    if (held.session === queryAccountSession() && held.releasedAt === undefined)
+      oldestWrite = Math.min(oldestWrite, held.order);
+  }
   for (const held of heldPatches) {
     if (
       held.session !== queryAccountSession() ||
-      (held.releasedAt !== undefined && held.releasedAt <= oldest)
+      (held.releasedAt !== undefined &&
+        held.releasedAt <= oldestRead &&
+        held.order < oldestWrite)
     )
       heldPatches.delete(held);
   }
+}
+
+/** `data` with the patches of writes held after the first `since`. */
+function withPatchesSince(
+  data: CalendarOccurrencesData,
+  since: number
+): CalendarOccurrencesData {
+  let items = data.items;
+  for (const held of heldPatches) {
+    if (held.session !== queryAccountSession() || held.order <= since) continue;
+    items = held.patch(items);
+  }
+  return items === data.items ? data : { ...data, items };
 }
 
 /**
@@ -607,7 +639,8 @@ export function holdOccurrencePatch(
   patch: OccurrencePatch,
   session = queryAccountSession()
 ) {
-  const held: HeldPatch = { patch, session };
+  heldPatchCount += 1;
+  const held: HeldPatch = { patch, order: heldPatchCount, session };
   heldPatches.add(held);
   return {
     release: () => {
