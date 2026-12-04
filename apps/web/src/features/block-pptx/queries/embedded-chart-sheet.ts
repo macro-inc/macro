@@ -19,10 +19,7 @@ export function embeddedChartSheet(options: {
   return {
     load: (signal) =>
       Telemetry.span('pptx.chart_data.open', async (span) => {
-        span.setAttr(
-          'pptx.chart.series',
-          options.data.ranges.series.length
-        );
+        span.setAttr('pptx.chart.series', options.data.ranges.series.length);
         // The xlsx reader loads with the grid, not with the editor.
         const [bytes, { importWorkbookFile }] = await Promise.all([
           options.embeddedBytes(options.data.workbook),
