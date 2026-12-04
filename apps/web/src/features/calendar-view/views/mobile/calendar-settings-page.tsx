@@ -173,6 +173,7 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
                       setActiveField(open ? 'start-time' : undefined)
                     }
                     onChange={availability.setStartTime}
+                    english
                   />
                   <AvailabilityPhoneTime
                     edge="end"
@@ -184,6 +185,7 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
                       setActiveField(open ? 'end-time' : undefined)
                     }
                     onChange={availability.setEndTime}
+                    english
                   />
                   <CalendarSettingsSwitch
                     label={t('calendar.excludeWeekends')}
