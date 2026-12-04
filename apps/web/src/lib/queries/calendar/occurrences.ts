@@ -47,7 +47,11 @@ import {
   readFailureKind,
   startDirectRead,
 } from './graphql/viewport';
-import { type CalendarOccurrenceQueryRange, calendarKeys } from './keys';
+import {
+  type CalendarOccurrenceQueryRange,
+  calendarKeys,
+  isCalendarOccurrenceQueryRange,
+} from './keys';
 
 export type { CalendarOccurrenceQueryRange } from './keys';
 
@@ -612,6 +616,58 @@ export function holdOccurrencePatch(
       heldPatches.delete(held);
     },
   };
+}
+
+/**
+ * Puts a created event's local occurrence on each viewport whose dates hold
+ * it and that doesn't list the event yet, as soon as the queue holds the
+ * create: the cache engine's own copy reaches a viewport only through its
+ * optimistic write and a reread, both queued behind other cache work.
+ * `holdShownEvent` keeps it there. Returns how many viewports it went on.
+ */
+export function showCreatedOccurrence(
+  client: QueryClient,
+  created: CalendarOccurrenceItem
+): number {
+  let shown = 0;
+  for (const query of client
+    .getQueryCache()
+    .findAll({ queryKey: calendarKeys.occurrences._def })) {
+    // [scope, name, userId, range], from calendarKeys.occurrences.
+    const range = query.queryKey[3];
+    if (
+      !isCalendarOccurrenceQueryRange(range) ||
+      !occursInRange(created.occurrence.time, range)
+    )
+      continue;
+    const data = client.getQueryData<CalendarOccurrencesData>(query.queryKey);
+    if (!data || data.items.some((item) => item.event.id === created.event.id))
+      continue;
+    client.setQueryData(query.queryKey, {
+      ...data,
+      items: [...data.items, created],
+    });
+    shown += 1;
+  }
+  return shown;
+}
+
+/** Whether a viewport's dates hold any of `time`; all-day end dates are exclusive. */
+function occursInRange(time: EventTime, range: CalendarOccurrenceQueryRange) {
+  return match(time)
+    .with({ kind: 'timed' }, ({ startsAt, endsAt }) => {
+      const start = Date.parse(startsAt);
+      const end = Date.parse(endsAt);
+      const from = Date.parse(range.start);
+      const to = Date.parse(range.end);
+      return start < to && (end > from || (end === start && start >= from));
+    })
+    .with(
+      { kind: 'allDay' },
+      ({ startDate, endDate }) =>
+        startDate < range.endDate && endDate > range.startDate
+    )
+    .exhaustive(() => false);
 }
 
 /** A created event as a viewport can show it while its create is out. */

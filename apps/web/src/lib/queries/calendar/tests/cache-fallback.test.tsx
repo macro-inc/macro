@@ -35,10 +35,12 @@ import {
   graphqlOccurrence,
   graphqlOccurrencePage,
 } from '../graphql/tests/fixtures';
+import { calendarKeys } from '../keys';
 import {
   holdShownEvent,
   invalidateCalendarOccurrences,
   patchOccurrenceViewports,
+  showCreatedOccurrence,
   useCalendarOccurrencesQuery,
 } from '../occurrences';
 
@@ -784,6 +786,67 @@ describe('calendar week while a new event’s create is out', () => {
       timeZone: null,
     },
     event: graphqlEvent({ id: 'event-3', title: '[dev-verify] created' }),
+  });
+
+  it('shows a new event as soon as the queue holds its create, before the cache has it', async () => {
+    const cache = fakeCalendarCache([existing]);
+    cacheHost = cache.host;
+    setActiveCalendarSyncController(cache.controller);
+    await cache.controller.runDelta();
+    const query = renderWeek();
+    await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
+
+    expect(showCreatedOccurrence(client, mapCalendarOccurrence(created))).toBe(
+      1
+    );
+    await vi.waitFor(() =>
+      expect(eventIds(query.data)).toEqual(['event-1', 'event-2'])
+    );
+    holdNewEvent(query);
+
+    // A reread the cache answers before its optimistic write lands.
+    const reads = vi.mocked(cache.host.calendarRange).mock.calls.length;
+    await query.refetch();
+    expect(cache.host.calendarRange).toHaveBeenCalledTimes(reads + 1);
+    expect(eventIds(query.data)).toEqual(['event-1', 'event-2']);
+    cache.controller.dispose();
+  });
+
+  it('shows a new event only on the weeks whose dates hold it, once', () => {
+    const empty = { items: [], syncStatus: 'ready' as const };
+    const weekKey = calendarKeys.occurrences('user-1', week).queryKey;
+    const nextWeekKey = calendarKeys.occurrences('user-1', nextWeek).queryKey;
+    client.setQueryData(weekKey, empty);
+    client.setQueryData(nextWeekKey, empty);
+    const allDay = (startDate: string, endDate: string) =>
+      mapCalendarOccurrence(
+        graphqlOccurrence({
+          id: `event-${startDate}:${startDate}`,
+          eventId: `event-${startDate}`,
+          occurrenceKey: startDate,
+          time: { __typename: 'GraphqlAllDayEventTime', startDate, endDate },
+          event: graphqlEvent({ id: `event-${startDate}` }),
+        })
+      );
+    const shownOn = (key: typeof weekKey) =>
+      eventIds(client.getQueryData<{ items: [] }>(key));
+
+    expect(showCreatedOccurrence(client, mapCalendarOccurrence(created))).toBe(
+      1
+    );
+    expect(showCreatedOccurrence(client, mapCalendarOccurrence(created))).toBe(
+      0
+    );
+    // All-day end dates are exclusive, so this one ends with the week.
+    expect(
+      showCreatedOccurrence(client, allDay('2026-10-11', '2026-10-12'))
+    ).toBe(1);
+    expect(
+      showCreatedOccurrence(client, allDay('2026-10-12', '2026-10-13'))
+    ).toBe(1);
+
+    expect(shownOn(weekKey)).toEqual(['event-2', 'event-2026-10-11']);
+    expect(shownOn(nextWeekKey)).toEqual(['event-2026-10-12']);
   });
 
   it('keeps the new event on the week when the server answers before the create lands', async () => {

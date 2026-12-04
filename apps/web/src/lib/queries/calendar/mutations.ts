@@ -50,6 +50,7 @@ import {
   holdShownEvent,
   invalidateCalendarOccurrences,
   patchOccurrenceViewports,
+  showCreatedOccurrence,
 } from './occurrences';
 
 export type {
@@ -1029,10 +1030,14 @@ export function serverIssuedEventId(eventId: string): string | undefined {
 
 export type CreateCalendarEventArgs = CreateCalendarEventRequest & {
   /**
-   * Runs with the event under its local id once the create is saved locally
-   * and queued, before the server answers. Never runs over REST.
+   * Runs with the event, and the occurrence it starts with, under its local
+   * id once the create is saved locally and queued, before the server
+   * answers. Never runs over REST.
    */
-  onAccepted?: (event: CalendarEventEntity) => void;
+  onAccepted?: (
+    event: CalendarEventEntity,
+    occurrence: CalendarOccurrenceItem
+  ) => void;
   /**
    * Runs when the server refuses a create the queue held after it was
    * reported saved; the event has left the calendar by then.
@@ -1060,7 +1065,11 @@ async function createCalendarEvent(
         const created = await executeGraphqlCreate(
           {
             ...args,
-            onAccepted: (event) => {
+            onAccepted: (event, occurrence) => {
+              span.setAttr(
+                'calendar.create.shown_viewports',
+                showCreatedOccurrence(queryClient, occurrence)
+              );
               shown = holdShownEvent(queryClient, {
                 ids: () => {
                   const landed = createdCalendarEventId(event.id);
@@ -1075,7 +1084,7 @@ async function createCalendarEvent(
                   time: event.time,
                 },
               });
-              args.onAccepted?.(event);
+              args.onAccepted?.(event, occurrence);
             },
           },
           undefined,
