@@ -1438,6 +1438,12 @@ All and Unread and Display options in place of a settings gear, that
 Condensed turns rows into Home's one-line rows and back, and that phones have
 no Display options.
 
+Its `row-menu.browser.e2e.ts` right-clicks a row, an unfolded notification
+and a condensed row and checks Home's choices in Home's order, that an
+unfolded notification's Mark Done and Copy Link act on it alone, that Escape
+gives the list the keyboard on that row, and that a phone's long press opens
+them in the action drawer without the split and tab choices.
+
 Its `stacks.browser.e2e.ts` runs the same view with a pointer: an open stack's
 row keeps its toggle in place as Hide (beside the Hide under its last
 notification), hovering a row swaps its time for Mark done without moving
