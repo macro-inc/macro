@@ -930,6 +930,7 @@ export function UniversalInputFixture(
                             text={state.draft().text}
                             disabled={state.sending()}
                             initialSelection={props.command?.selection}
+                            registerEscape={props.command?.registerEscape}
                             onChange={onDraftEdit}
                             onSubmit={() =>
                               fireAndForget(state.submit(), 'universal-input')
