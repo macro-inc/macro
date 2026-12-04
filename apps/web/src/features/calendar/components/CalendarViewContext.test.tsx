@@ -522,6 +522,7 @@ describe('details opened on an event that was just moved', () => {
       title: 'Planning',
       sourceCalendarIds: ['calendar-1'],
       calendar: { id: 'calendar-1' },
+      recurrenceLines: [] as string[],
     }) as CalendarEvent;
   const moved = occurrence(FROM, TO);
   const saved = occurrence(TO);
@@ -617,7 +618,7 @@ describe('details opened on an event that was just moved', () => {
     expect(view().selectedEventAnchor()).toBe(row);
   });
 
-  it('close as before when the answer did not say which occurrence replaced it', () => {
+  it('follow a standalone event to its one occurrence when the answer did not say which replaced it', () => {
     const { view } = renderContexts();
     view().selectEvent(moved, document.createElement('a'));
 
@@ -625,7 +626,7 @@ describe('details opened on an event that was just moved', () => {
     announce();
     view().refreshSelectedEventFromPage(page(saved), true);
 
-    expect(view().selectedEvent()).toBeUndefined();
+    expect(view().selectedEvent()).toBe(saved);
   });
 
   it('keep following through the chip remounting before the page draws the saved occurrence', () => {
@@ -708,6 +709,89 @@ describe('details opened on an event that was just moved', () => {
     view().refreshSelectedEventFromPage(page(movedInstance), true);
 
     expect(view().selectedEvent()).toBe(movedInstance);
+  });
+});
+
+describe('details opened on an event another tab or device moves', () => {
+  const FROM = '2026-11-28T15:00:00+00:00';
+  const TO = '2026-11-29T15:00:00+00:00';
+  // No move in this tab says where it went: only the page shows it, under the
+  // key its new start gives it.
+  const occurrence = (occurrenceKey: string, recurrenceLines: string[] = []) =>
+    ({
+      id: JSON.stringify(['event-1', occurrenceKey]),
+      eventId: 'event-1',
+      occurrenceKey,
+      start: occurrenceKey,
+      title: 'Planning',
+      sourceCalendarIds: ['calendar-1'],
+      calendar: { id: 'calendar-1' },
+      recurrenceLines,
+    }) as CalendarEvent;
+  const before = occurrence(FROM);
+  const after = occurrence(TO);
+  const page = (...events: CalendarEvent[]) =>
+    new Map(events.map((event) => [event.id, event]));
+
+  beforeEach(() => {
+    creates.creating = new Set();
+    creates.landed = new Map();
+    creates.answered = new Map();
+    moves.moving = new Set();
+  });
+
+  afterEach(() => {
+    cleanup();
+    setPreferences('hiddenSourceIds', []);
+  });
+
+  it('follow a standalone event to its new time and chip, and name where it went', () => {
+    const focused = vi.fn();
+    const { view } = renderContexts(focused);
+    const chip = document.createElement('a');
+    view().selectEvent(before, document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(page(after), true, (id) =>
+      id === after.id ? chip : undefined
+    );
+
+    expect(view().selectedEvent()).toBe(after);
+    expect(view().selectedEventAnchor()).toBe(chip);
+    expect(focused).toHaveBeenLastCalledWith('event-1', TO);
+  });
+
+  it('wait for the page to be current before following', () => {
+    const { view } = renderContexts();
+    view().selectEvent(before, document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(page(after), false);
+    expect(view().selectedEvent()).toBe(before);
+
+    view().refreshSelectedEventFromPage(page(after), true);
+    expect(view().selectedEvent()).toBe(after);
+  });
+
+  it('close for a series occurrence, which another occurrence never stands for', () => {
+    const RULE = ['RRULE:FREQ=WEEKLY'];
+    const { view } = renderContexts();
+    view().selectEvent(occurrence(FROM, RULE), document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(page(occurrence(TO, RULE)), true);
+
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
+  it('close when the event moved onto a hidden calendar', () => {
+    setPreferences('hiddenSourceIds', ['calendar-2']);
+    const { view } = renderContexts();
+    view().selectEvent(before, document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(
+      page({ ...after, sourceCalendarIds: ['calendar-2'] }),
+      true
+    );
+
+    expect(view().selectedEvent()).toBeUndefined();
   });
 });
 

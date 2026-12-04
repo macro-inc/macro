@@ -2,6 +2,7 @@ import { useCalendarFocus } from '@app/features/calendar-view/calendar-focus-tar
 import { beginInteraction } from '@app/observability/flow';
 import { createAssertedContextProvider } from '@core/context/createContext';
 import { parseLocalDate } from '@core/util/local-date';
+import { Telemetry } from '@macro-inc/observability';
 import {
   type CalendarOccurrenceMove,
   type CalendarOccurrenceRef,
@@ -223,6 +224,45 @@ function followedEvent(
 }
 
 /**
+ * Where a move made in another tab or on another device put a standalone
+ * event: its one occurrence on the page, under the key its new start gives it.
+ * Nothing here heard that move. A series' occurrences share its id, so none
+ * stands for another.
+ */
+function movedElsewhere(
+  selected: CalendarEvent,
+  eventsById: ReadonlyMap<string, CalendarEvent>
+): CalendarEvent | undefined {
+  if (selected.teamProjection) return undefined;
+  const [only, ...others] = [...eventsById.values()].filter(
+    (event) => event.eventId === selected.eventId
+  );
+  if (!only || others.length > 0 || isSeries(selected) || isSeries(only))
+    return undefined;
+  return only;
+}
+
+function isSeries(event: CalendarEvent) {
+  return event.recurrenceId !== undefined || event.recurrenceLines.length > 0;
+}
+
+/**
+ * Records open details the page moved or closed with no action of the
+ * person's, which nothing else would show.
+ */
+function recordPageOutcome(
+  outcome: 'followed_elsewhere' | 'closed_gone',
+  eventId: string
+) {
+  Telemetry.span('calendar.event.details.page_outcome', {
+    attributes: {
+      'calendar.details.outcome': outcome,
+      'calendar.event.id': eventId,
+    },
+  }).end();
+}
+
+/**
  * The shown item for the selection, by id: its own, or the local copy of a
  * landed create whose details already show the server's.
  */
@@ -391,10 +431,19 @@ export const [CalendarViewContextProvider, useCalendarView] =
           landedEvent(selected, eventsById, answeredEvent) ??
           followedEvent(selection.following(), eventsById);
         const event = landed ? undefined : eventsById.get(selected.id);
-        if (landed) {
-          if (isCalendarEventVisible(landed, isSourceVisible))
-            selection.land(landed, chipFor?.(landed.id));
+        // Only a current page can say where the event went, as only one
+        // can say it is gone.
+        const moved =
+          landed || event || !rangeIsCurrent
+            ? undefined
+            : movedElsewhere(selected, eventsById);
+        const landOn = (next: CalendarEvent) => {
+          if (isCalendarEventVisible(next, isSourceVisible))
+            selection.land(next, chipFor?.(next.id));
           else closeEventDetails();
+        };
+        if (landed) {
+          landOn(landed);
         } else if (event) {
           if (isCalendarEventVisible(event, isSourceVisible))
             selection.refresh(event);
@@ -412,6 +461,9 @@ export const [CalendarViewContextProvider, useCalendarView] =
           // until the page draws the server's copy. A moved occurrence's
           // stay open until the move's answer names what replaced it.
           return;
+        } else if (moved) {
+          recordPageOutcome('followed_elsewhere', moved.eventId);
+          landOn(moved);
         } else if (
           (rangeIsCurrent || selected.teamProjection) &&
           selection.origin() === 'grid'
@@ -430,6 +482,7 @@ export const [CalendarViewContextProvider, useCalendarView] =
               occurrenceKey: selected.occurrenceKey,
             });
           }
+          recordPageOutcome('closed_gone', selected.eventId);
           closeEventDetails();
         }
       };
