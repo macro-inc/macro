@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-RAW] 10:25
+      const o = { at: 'abc'.at };
+                            ^^
+found: `.at` read as a value; `at` is also a built-in method of strings and arrays
+why:   on a string or array this expression would be a function, and data must never hold one
+write: String('abc'.at)   (or Number(…), a template `${'abc'.at}`, or a comparison)

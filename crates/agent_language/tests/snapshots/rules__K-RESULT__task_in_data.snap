@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-RESULT] 10:18
+      return { data: task };
+                     ^^^^
+found: a Task in `data`
+why:   `data` is plain JSON for you to read; an SDK object is not
+write: return { data: { id: task.id, name: await task.name(), url: task.webUrl() } };

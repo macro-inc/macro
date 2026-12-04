@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-MIXED] 1:69
+    function pick(t: Task, n: number) { if (n > 0) { return t; } return 'none'; }
+                                                                        ^^^^^^
+found: a function that returns plain data here and a Task elsewhere
+why:   a value is an SDK object or plain data, never either
+write: return `null` for "nothing", or split the function in two

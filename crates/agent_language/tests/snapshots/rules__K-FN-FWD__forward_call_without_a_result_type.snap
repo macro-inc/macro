@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-RETURNTYPE] 2:16
+    async function later(m: Macro) { return m.tasks.byId('x'); }
+                   ^^^^^
+found: `later` is called before its body is checked (or calls itself) and returns a Task
+why:   a call before the checker reaches the body assumes it returns plain data
+write: declare it with `function` and a result type: `async function later(…): Promise<Task> { … }`

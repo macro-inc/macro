@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ARG] 10:16
+      await finish(task, 'x');
+                   ^^^^
+found: a Task passed to `finish`, whose first parameter `item` has no type and so is plain data (declared at 1:23)
+why:   a parameter's type tells the checker what it holds
+write: give `item` the type it holds: `item: Task`

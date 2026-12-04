@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTDATA] 10:29
+      const o = { a: 1 }; o.a = task;
+                                ^^^^
+found: a Task in a member of plain data
+why:   only plain data can go there
+write: use the data you need, such as `task.id` or `await task.name()`

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ARG] 10:17
+      const x = one(...ids);
+                    ^^^^^^
+found: `...` in a call to `one`
+why:   each parameter receives exactly the argument at its position
+write: pass each argument by position

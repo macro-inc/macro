@@ -41,15 +41,55 @@ struct Output {
     analysis: Option<serde_json::Value>,
 }
 
-/// Parses one program into its batch result.
-fn check(id: String, src: &str) -> Output {
-    match agent_language::parse(src) {
-        Ok(module) => Output {
+/// The analysis as batch mode writes it.
+fn analysis_json(analysis: &agent_language::Analysis) -> serde_json::Value {
+    let sites: Vec<serde_json::Value> = analysis
+        .calls
+        .iter()
+        .map(|site| serde_json::json!({ "key": site.key, "line": site.line, "col": site.col }))
+        .collect();
+
+    serde_json::json!({
+        "methods": analysis.methods,
+        "module": analysis.module_functions,
+        "free": analysis.free,
+        "sites": sites,
+    })
+}
+
+/// Parses (and with a table, analyzes) one program into its batch result.
+fn check(id: String, src: &str, table: Option<&agent_language::KindTable>) -> Output {
+    let module = match agent_language::parse(src) {
+        Ok(module) => module,
+        Err(diagnostics) => {
+            return Output {
+                id,
+                accepted: false,
+                codes: diagnostics.iter().map(|d| d.code).collect(),
+                tree: None,
+                analysis: None,
+            };
+        }
+    };
+
+    let tree = Some(agent_language::ts_tree::print_module(&module));
+    let Some(table) = table else {
+        return Output {
             id,
             accepted: true,
             codes: Vec::new(),
-            tree: Some(agent_language::ts_tree::print_module(&module)),
+            tree,
             analysis: None,
+        };
+    };
+
+    match agent_language::analyze_module(&module, src, table).into_result() {
+        Ok(analysis) => Output {
+            id,
+            accepted: true,
+            codes: Vec::new(),
+            tree,
+            analysis: Some(analysis_json(&analysis)),
         },
         Err(diagnostics) => Output {
             id,
@@ -61,12 +101,42 @@ fn check(id: String, src: &str) -> Output {
     }
 }
 
+/// Loads the kind table named by `--table`.
+fn load_table(path: &PathBuf) -> Result<agent_language::KindTable, String> {
+    let text =
+        std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    agent_language::KindTable::from_json(&text)
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// The report of an accepted program, for a person.
+fn print_report(analysis: &agent_language::Analysis) {
+    println!("accepted");
+    for site in &analysis.calls {
+        let hint = site
+            .hint
+            .map(|hint| format!(" ({hint})"))
+            .unwrap_or_default();
+        let kind = match site.kind {
+            agent_language::SiteKind::Request => "calls",
+            agent_language::SiteKind::Free => "free ",
+        };
+        println!("{kind} {}{hint} at {}:{}", site.key, site.line, site.col);
+    }
+    for name in &analysis.module_functions {
+        println!("module {name}");
+    }
+}
+
 fn main() -> ExitCode {
     let args = Args::parse();
-    if args.table.is_some() {
-        eprintln!("--table: the analyzer is not built into this binary yet");
-        return ExitCode::from(2);
-    }
+    let table = match args.table.as_ref().map(load_table).transpose() {
+        Ok(table) => table,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::from(2);
+        }
+    };
 
     if args.batch {
         let stdin = std::io::stdin();
@@ -79,7 +149,7 @@ fn main() -> ExitCode {
                 continue;
             }
             let output = match serde_json::from_str::<Input>(&line) {
-                Ok(input) => check(input.id, &input.src),
+                Ok(input) => check(input.id, &input.src, table.as_ref()),
                 Err(error) => {
                     eprintln!("bad input line: {error}");
                     return ExitCode::from(2);
@@ -106,12 +176,17 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match agent_language::parse(&src) {
-        Ok(module) => {
+    let result = match &table {
+        Some(table) => agent_language::analyze(&src, table).map(|analysis| {
+            print_report(&analysis);
+        }),
+        None => agent_language::parse(&src).map(|module| {
             println!("accepted");
             println!("{}", agent_language::ts_tree::print_module(&module));
-            ExitCode::SUCCESS
-        }
+        }),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
         Err(diagnostics) => {
             for diagnostic in diagnostics {
                 print!("{}", diagnostic.render(&src));

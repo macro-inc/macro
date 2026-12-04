@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-HIDDEN] 10:27
+      const c = (task as any).client;
+                              ^^^^^^
+found: `client`, an internal member of a Task
+why:   only the public SDK is available
+write: use the SDK method for what you need; a Task has: access, appearance, branchName, branchedFrom, bytes, canvas, comment, … (see DescribeCodeTools)

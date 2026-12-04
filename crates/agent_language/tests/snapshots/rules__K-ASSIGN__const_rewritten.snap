@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ASSIGN] 10:16
+      const c = 1; c = 2;
+                   ^
+found: `=` on `c`, a `const` (declared at 10:9)
+why:   only a `let` binding is assigned; constants, parameters, functions, loop constants and caught values keep their value
+write: declare it with `let c = …;`, or use a new name

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTVALUE] 10:13
+      const g = helper;
+                ^^^^^^
+found: `helper`, a function, used as a value
+why:   functions can be called by name or given to built-in methods (`map`, `filter`, `then`, …), not stored or passed on
+write: call it: `helper(…)`

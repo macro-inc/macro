@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-CALLEE] 10:13
+      const x = ids(1);
+                ^^^
+found: `ids` called, but it holds a value, not a function
+why:   only functions declared in the program, SDK methods and built-ins can be called
+write: call a function by its name

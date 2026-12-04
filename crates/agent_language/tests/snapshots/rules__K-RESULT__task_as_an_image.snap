@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-RESULT] 10:29
+      return { data: 1, images: [task] };
+                                ^^^^^^
+found: `images` holding a list of Tasks
+why:   `images` holds the images SDK methods return, such as `await canvas.render()`
+write: images: [await canvas.render()]

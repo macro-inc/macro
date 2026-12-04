@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-MIXED] 10:19
+      const t: Task = 'x';
+                      ^^^
+found: plain data given to `t`, declared as a Task
+why:   a value is an SDK object or plain data, never either
+write: declare `t` with what it holds: `t: string`
