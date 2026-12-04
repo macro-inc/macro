@@ -29,10 +29,7 @@ test('the editor shows no tooltips outside the ribbon', async ({ page }) => {
     page,
     actions.getByRole('button', { name: 'Delete slide' })
   );
-  await expectNoTooltip(
-    page,
-    rail.getByRole('button', { name: 'New slide' })
-  );
+  await expectNoTooltip(page, rail.getByRole('button', { name: 'New slide' }));
   await expectNoTooltip(page, page.getByTestId('pptx-present'));
   await expectNoTooltip(page, page.getByTestId('pptx-view-sorter'));
 
