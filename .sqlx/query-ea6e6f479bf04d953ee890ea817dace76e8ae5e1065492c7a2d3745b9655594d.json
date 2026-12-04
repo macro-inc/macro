@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE call_recording_parts\n               SET discarded_at = COALESCE(discarded_at, $2),\n                   recording_key = CASE WHEN part_index = 0\n                                        THEN COALESCE(recording_key, $3)\n                                        ELSE recording_key END,\n                   preview_key = CASE WHEN part_index = 0\n                                      THEN COALESCE(preview_key, $4)\n                                      ELSE preview_key END\n             WHERE call_id = $1\n            RETURNING part_index, recording_key, preview_key, files_deleted_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "part_index",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 1,
+        "name": "recording_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "preview_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "files_deleted_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "ea6e6f479bf04d953ee890ea817dace76e8ae5e1065492c7a2d3745b9655594d"
+}
