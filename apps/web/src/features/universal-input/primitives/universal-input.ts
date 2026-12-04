@@ -147,7 +147,13 @@ export function createUniversalInput(source: InputCapabilities) {
         const intent = inferIntent(response.scores);
         batch(() => {
           setScores(response.scores);
-          setDraft((current) => ({ ...current, intent }));
+          setDraft((current) => ({
+            ...current,
+            intent,
+            ...(input.revision === revision() && {
+              inferred: { ...current.inferred, scores: response.scores },
+            }),
+          }));
           setClassifiedRevision(input.revision);
           setClassificationError('');
           seed();
@@ -266,6 +272,10 @@ export function createUniversalInput(source: InputCapabilities) {
               response.suggestions
             ),
           },
+          inferred: {
+            ...current.inferred,
+            extracted: { intent: input.intent, suggested: [...suggested] },
+          },
         }));
         setExtractionError('');
         setExtracted({ revision: input.revision, intent: input.intent });
@@ -293,6 +303,9 @@ export function createUniversalInput(source: InputCapabilities) {
   });
   const changed = (reason: 'text' | 'type' | 'field') => {
     setRevision((value) => value + 1);
+    setDraft((current) =>
+      current.inferred ? { ...current, inferred: undefined } : current
+    );
     setClassificationError('');
     setExtractionError('');
     setSubmissionError('');
@@ -538,9 +551,19 @@ export function createUniversalInput(source: InputCapabilities) {
       reason: 'text',
       intent: draft().intent,
     });
+    // A draft brought back keeps what inference found for it.
+    const { intent, inferred } = draft();
+    if (inferred?.scores) {
+      setScores(inferred.scores);
+      setClassifiedRevision(revision());
+    }
+    if (intent && inferred?.extracted?.intent === intent) {
+      suggestedFields.set(intent, new Set(inferred.extracted.suggested));
+      setExtracted({ revision: revision(), intent });
+    }
     seed();
-    classificationQueue.enqueue();
-    extractionQueue.enqueue();
+    if (classifiedRevision() !== revision()) classificationQueue.enqueue();
+    if (extracted()?.revision !== revision()) extractionQueue.enqueue();
   }
   onCleanup(() => {
     disposed = true;

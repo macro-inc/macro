@@ -247,6 +247,63 @@ describe('universal draft lifecycle', () => {
       expect.any(Number)
     );
   });
+  it('brings a draft back with what inference found, inferring again only once it changes', async () => {
+    const searchSource = () =>
+      source({
+        classify: vi.fn(async (_text, revision) => ({
+          revision,
+          scores: scored('search'),
+        })),
+        extract: vi.fn(async (_text, intent, revision) => ({
+          intent,
+          revision,
+          suggestions: {
+            query: 'budget',
+            recipients: [],
+            guests: [],
+            searchFilters: searchFiltersSchema.parse({
+              type: 'channels',
+              channels: { in: [], from: ['Julia'] },
+            }),
+          },
+        })),
+      });
+    const first = mount(searchSource());
+    first.setText('search messages from Julia about budget');
+    await tick();
+    expect(first.fields().query).toBe('budget');
+
+    const again = { ...searchSource(), initialDraft: first.draft() };
+    const reopened = mount(again);
+    expect(reopened.draft().intent).toBe('search');
+    expect(reopened.fields().query).toBe('budget');
+    expect(reopened.fields().searchFilters).toBe(first.fields().searchFilters);
+    expect(reopened.scores()).toEqual(scored('search'));
+    expect(reopened.pending()).toBe(false);
+    await tick();
+    expect(again.classify).not.toHaveBeenCalled();
+    expect(again.extract).not.toHaveBeenCalled();
+    expect(reopened.fields().query).toBe('budget');
+
+    reopened.setText('search messages from Julia about forecast');
+    expect(reopened.draft().inferred).toBeUndefined();
+    await tick();
+    expect(again.classify).toHaveBeenCalledOnce();
+    expect(again.extract).toHaveBeenCalledOnce();
+  });
+  it('infers a draft brought back before its inference finished', async () => {
+    const first = mount();
+    first.setText('Call John tomorrow at 3');
+    const again = source({ initialDraft: first.draft() });
+    mount(again);
+    await tick();
+    expect(again.classify).toHaveBeenCalledOnce();
+    expect(again.extract).toHaveBeenCalledWith(
+      'Call John tomorrow at 3',
+      'calendar',
+      expect.any(Number)
+    );
+  });
   it('keeps a manually chosen search type in later extraction requests', async () => {
     const capabilities = source({
       classify: vi.fn(async (_text, revision) => ({

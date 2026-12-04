@@ -390,6 +390,45 @@ test('formats the composer from the format bar and its menus with the mouse', as
   await expect(input).toBeFocused();
 });
 
+test('brings a search back with the Search for it had, extracting nothing again', async ({
+  page,
+}) => {
+  // A second extraction would take a minute, showing the typed words meanwhile.
+  const { dialog, search } = await commandK(page, '&later-extract-delay=60000');
+  const extracted = 'type:channel from:julia@macro.com budget';
+  await search.fill('search messages from julia about budget');
+  await expect(
+    dialog.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText(extracted);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { searchForSeen: seen });
+    new MutationObserver(() => {
+      const value = document.querySelector(
+        '[role="dialog"] [aria-label="Search for"]'
+      )?.textContent;
+      if (value !== undefined && seen.at(-1) !== value) seen.push(value);
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  const again = await reopen(page);
+  await expect(
+    again.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText(extracted);
+  await page.waitForTimeout(1000);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { searchForSeen: string[] }).searchForSeen
+    )
+  ).toEqual([extracted]);
+});
+
 test('keeps the extracted Search for while formatting leaves the words as they were', async ({
   page,
 }) => {
