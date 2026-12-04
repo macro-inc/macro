@@ -855,9 +855,11 @@ async fn folder_thread_state(
         .inbox_visible;
     let mut labels: Vec<_> = repo
         .labels_by_message_ids(&[FOLDER_MESSAGE], Some(owner))
-        .await?[&FOLDER_MESSAGE]
-        .iter()
-        .map(|label| label.provider_label_id.clone())
+        .await?
+        .remove(&FOLDER_MESSAGE)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|label| label.provider_label_id)
         .collect();
     labels.sort_unstable();
     let gmail = sqlx::query_as::<_, (String, bool)>(
