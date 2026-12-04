@@ -1,0 +1,21 @@
+crates/agent_language/src/rules/scopes.rs
+  s_63213cb608e169::t_6c6806426adae3 2,727
+crates/agent_language/src/rules.rs
+  s_63213cb608e169::t_6c6806426adae3 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "40e4f38a5b7418a543614ca484abb796389908fe",
+  "prompts": {},
+  "sessions": {
+    "s_63213cb608e169": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f64d62d-a443-47dc-b3fc-80782a3cba4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
