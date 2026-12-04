@@ -38,6 +38,7 @@ import {
   KnownFoldersProvider,
 } from '@entity';
 import { TagSetsProvider } from '@property/tags/tag-sets-context';
+import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
@@ -221,6 +222,34 @@ const INITIAL_FOLDERS: DriveFolderMetadata[] = [
 
 const LONG_FILENAME =
   'Quarterly Executive Business Review — Enterprise Expansion & Platform Architecture Notes (Final v4.2 Revised Edition).md';
+
+// One tag far longer than a menu row, to hold the Tags menu to its width.
+const FIXTURE_TAG_SETS = [
+  {
+    scope: 'user',
+    definition: { id: 'tags-definition' },
+    options: [
+      {
+        id: 'tag-launch',
+        propertyDefinitionId: 'tags-definition',
+        displayOrder: 0,
+        color: '#3b82f6',
+        value: { type: 'string', value: 'Launch' },
+      },
+      {
+        id: 'tag-long',
+        propertyDefinitionId: 'tags-definition',
+        displayOrder: 1,
+        color: '#22c55e',
+        value: {
+          type: 'string',
+          value:
+            'Quarterly planning follow-ups for the platform and infrastructure working group',
+        },
+      },
+    ],
+  },
+] as TagSetResponse[];
 
 function makeInitialDocs(): EntityData[] {
   const docs: EntityData[] = [
@@ -946,7 +975,7 @@ function DriveRedesignFixture() {
         <EmailLinksContextProvider>
           <SplitRouter.Root router={router}>
             <SplitRouter.Scope pane={router.panes()[0]!}>
-              <TagSetsProvider tagSets={() => []}>
+              <TagSetsProvider tagSets={() => FIXTURE_TAG_SETS}>
                 <DragDropProvider>
                   <DragDropSensors />
                   <KnownFoldersProvider value={knownFolders}>

@@ -558,8 +558,10 @@ existing workspace intact when the flag is off.
   choices, creating in the open folder.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
-  items), then the **Type**, **People**, **Modified**, **Source** and, when
-  tags exist, **Tags** filters. On **Shared with me** it adds an **All** /
+  items), then **Filter files** (the app's shared filter menu, with **Tags**
+  when tags exist, **Type**, **People**, **Modified** and **Source**
+  submenus) and a chip per active filter, whose value reopens its options and
+  whose × removes it. On **Shared with me** it adds an **All** /
   **Shared directly** / **Team & Channels** switcher. Soup filters the listed
   documents, databases and forms on the server; folders and text-search
   results are sorted into a source once their provenance arrives. The list

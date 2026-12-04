@@ -346,7 +346,7 @@ test('desktop large folder, empty folder, folder-scoped search with Search all o
     page.getByRole('row', { name: /Employee Handbook\.pdf/ })
   ).toBeVisible();
   // Widening the search lists every owner's files, not only the viewer's.
-  await expect(page.getByTestId('drive-filter-source')).toContainText(
+  await expect(page.getByTestId('drive-filter-scope')).toContainText(
     'All files'
   );
   await searchInput.fill('Board Review');
@@ -384,10 +384,17 @@ test('desktop filter bar surfaces Ask AI, sort header affordances, Modified, and
   await page.getByTestId('drive-ask-ai').click();
   await expect(page.locator('[data-ask-ai-calls="1"]')).toHaveCount(1);
 
-  // People -> My agents filters to agent-authored documents even from My Drive.
-  await page.getByTestId('drive-filter-people').getByRole('button').click();
-  await page.getByRole('menuitemcheckbox', { name: /My agents/ }).click();
+  // The shared filter menu: People -> My agents filters to agent-authored
+  // documents even from My Drive, and shows the Soup filter chip.
+  const filterMenu = page.getByTestId('drive-filter-menu').getByRole('button');
+  await filterMenu.click();
+  await page.getByRole('menuitem', { name: 'People' }).hover();
+  await page.getByRole('option', { name: /My agents/ }).click();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByTestId('drive-filter-created-by')).toContainText(
+    'My agents'
+  );
   await expect(
     page.getByRole('row', { name: /Daily Research Digest\.md/ })
   ).toBeVisible();
@@ -395,18 +402,84 @@ test('desktop filter bar surfaces Ask AI, sort header affordances, Modified, and
     page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
   ).toHaveCount(0);
 
-  // Clear people filter via inline x button.
+  // Clear the people filter from its chip.
   await page.getByRole('button', { name: 'Remove People filter' }).click();
+  await expect(page.getByTestId('drive-filter-created-by')).toHaveCount(0);
   await expect(
     page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
   ).toBeVisible();
 
   // Modified -> Today keeps recently updated docs.
-  await page.getByTestId('drive-filter-modified').getByRole('button').click();
+  await filterMenu.click();
+  await page.getByRole('menuitem', { name: 'Modified' }).hover();
   await page.getByRole('menuitemradio', { name: 'Today' }).click();
+  await expect(page.getByTestId('drive-filter-modified')).toContainText(
+    'Today'
+  );
   await expect(
     page.getByRole('row', { name: /Q3 Operating Plan\.md/ })
   ).toBeVisible();
+
+  // Picking the source already shown keeps the other filters.
+  await page.getByRole('button', { name: 'Remove Modified filter' }).click();
+  await filterMenu.click();
+  await page.getByRole('menuitem', { name: 'Source' }).hover();
+  await page.getByRole('menuitemradio', { name: 'All files' }).click();
+  await page.keyboard.press('Escape');
+  await filterMenu.click();
+  await page.getByRole('menuitem', { name: 'Modified' }).hover();
+  await page.getByRole('menuitemradio', { name: 'Today' }).click();
+  await page.keyboard.press('Escape');
+  const sourceChip = page.getByTestId('drive-filter-scope');
+  await sourceChip.getByRole('button').first().click();
+  await page.getByRole('menuitem', { name: 'All files' }).click();
+  await expect(sourceChip).toContainText('All files');
+  await expect(page.getByTestId('drive-filter-modified')).toContainText(
+    'Today'
+  );
+});
+
+test('desktop Tags filter keeps its menu and chip to their width with a long tag name', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+
+  const filterMenu = page.getByTestId('drive-filter-menu').getByRole('button');
+  await expect(filterMenu).toBeVisible({ timeout: 15_000 });
+  await filterMenu.click();
+  await page.getByRole('menuitem', { name: 'Tags' }).hover();
+  const longTag = page.getByRole('option', { name: /Quarterly planning/ });
+  await expect(longTag).toBeVisible();
+  // The tag list keeps its fixed width; the long name truncates in its row.
+  const listBox = await page.getByRole('listbox').boundingBox();
+  expect(listBox?.width ?? 0).toBeLessThanOrEqual(270);
+  await longTag.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  const chip = page.getByTestId('drive-filter-tags');
+  await expect(chip).toContainText('Quarterly planning');
+  const chipBox = await chip.boundingBox();
+  expect(chipBox?.width ?? 0).toBeLessThanOrEqual(260);
+
+  // The chip's value reopens the same searchable tag picker.
+  await chip.getByRole('button').first().click();
+  const launch = page.getByRole('option', { name: 'Launch' });
+  await expect(launch).toBeVisible();
+
+  // Only swaps the sole tag in one step: the chip stays mounted and its
+  // picker stays open.
+  await chip.evaluate((element) => {
+    element.dataset.mark = 'kept';
+  });
+  await launch.hover();
+  await launch.getByRole('button', { name: 'Only' }).click();
+  await expect(chip).toContainText('Launch');
+  await expect(chip).not.toContainText('Quarterly planning');
+  await expect(chip).toHaveAttribute('data-mark', 'kept');
+  await expect(launch).toBeVisible();
+  await page.keyboard.press('Escape');
 });
 
 test('desktop Shared with me groups Direct vs Team & Channels with provenance badges and filters', async ({
