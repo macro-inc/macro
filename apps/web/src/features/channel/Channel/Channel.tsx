@@ -433,39 +433,51 @@ export function Channel(props: ChannelProps) {
   });
 
   // The call's row reaches a timeline read before the call started only by its
-  // live event, and another view of the channel keeps that timeline from being
-  // read again as the panel opens. Without the row the panel shows nothing of
-  // the call, so read the newest page once; a long-running call's row can
-  // instead be further back, which only older pages reach.
-  // Whether the panel opened on a timeline already loaded (read once, at
-  // mount), which can predate the call; one it loads itself cannot.
-  const [newestPage, setNewestPage] = createSignal<
+  // live event: the query never goes stale, so the panel opening on it reads
+  // nothing again unless the timeline was invalidated or dropped meanwhile.
+  // Without the row the panel shows nothing of the call, so read the loaded
+  // pages again once; a long-running call's row can instead be further back,
+  // which only older pages reach. Each step is a phase of the panel's flow.
+  // The panel opened on a timeline already loaded (read once, at mount) can
+  // predate the call; one it loads itself cannot.
+  const callFlow = useFlow();
+  const [loadedPages, setLoadedPages] = createSignal<
     'stale' | 'reading' | 'read'
-  >(messagesQuery.isSuccess ? 'stale' : 'read');
-  const rereadNewestPage = async () => {
-    setNewestPage('reading');
+  >(queryReadyGate(messagesQuery) ? 'stale' : 'read');
+  const searchForCallRoot = (step: 'reread' | 'older', rootId: string) =>
+    callFlow.task(`call.root_search.${step}`, async (span) => {
+      await (step === 'reread'
+        ? messagesQuery.refetch()
+        : messagesQuery.fetchNextPage());
+      span.setAttr('call.root_found', messageById().has(rootId));
+    });
+  const rereadLoadedPages = async (rootId: string) => {
+    setLoadedPages('reading');
     try {
-      await messagesQuery.refetch();
+      await searchForCallRoot('reread', rootId);
     } finally {
-      setNewestPage('read');
+      setLoadedPages('read');
     }
   };
-  const callRootSearch = (): 'newest' | 'older' | undefined => {
-    if (!callPanel || !messagesQuery.isSuccess || messagesQuery.isFetching)
-      return;
+  const callRootSearch = (): 'reread' | 'older' | undefined => {
+    // A failed read keeps its data: search on through it.
+    if (!callPanel || !queryReadyGate(messagesQuery)) return;
+    if (messagesQuery.isFetching) return;
     if (messageById().has(callPanel.rootId)) return;
-    // Paging older while the newest page is read again would cancel it.
-    if (newestPage() === 'reading') return;
-    if (newestPage() === 'stale') return 'newest';
+    // Paging older while the pages are read again would cancel that read.
+    if (loadedPages() === 'reading') return;
+    if (loadedPages() === 'stale') return 'reread';
     return messagesQuery.hasNextPage ? 'older' : undefined;
   };
   createEffect(
     on(callRootSearch, (search) => {
-      if (search === 'newest') {
-        fireAndForget(rereadNewestPage(), 'channel-call');
-      } else if (search === 'older') {
-        fireAndForget(messagesQuery.fetchNextPage(), 'channel-call');
-      }
+      if (!search || !callPanel) return;
+      fireAndForget(
+        search === 'reread'
+          ? rereadLoadedPages(callPanel.rootId)
+          : searchForCallRoot('older', callPanel.rootId),
+        'channel-call'
+      );
     })
   );
 

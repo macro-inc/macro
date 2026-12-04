@@ -88,6 +88,12 @@ type Scenario = {
   startsLater?: boolean;
   /** The channel has a page of history older than the first one read. */
   olderPage?: boolean;
+  /** The call's row is on that older page: a call that has run a while. */
+  rootInOlderPage?: boolean;
+  /** Every read of the newest page after the first one fails. */
+  failsReread?: boolean;
+  /** The channel opens first and the call's panel from it. */
+  opensFromChannel?: boolean;
 };
 
 async function open(
@@ -103,19 +109,17 @@ async function open(
   const replies = scenario.replies ?? [];
   const posted: unknown[] = [];
   let started = !scenario.startsLater;
+  let newestReads = 0;
+  const callEntry = () => ({
+    type: 'call',
+    message: listItem(root, replies),
+    status: scenario.status,
+  });
   const entries = () => [
     ...(scenario.outside
       ? [{ type: 'message', message: listItem(after(), []) }]
       : []),
-    ...(started
-      ? [
-          {
-            type: 'call',
-            message: listItem(root, replies),
-            status: scenario.status,
-          },
-        ]
-      : []),
+    ...(started && !scenario.rootInOlderPage ? [callEntry()] : []),
     ...Array.from({ length: scenario.historyCount ?? 1 }, (_, index) => ({
       type: 'message',
       message: listItem(
@@ -142,11 +146,19 @@ async function open(
       if (scenario.olderPage && selection.cursor) {
         await route.fulfill({
           json: {
-            entries: [{ type: 'message', message: listItem(oldest, []) }],
+            entries: [
+              ...(scenario.rootInOlderPage ? [callEntry()] : []),
+              { type: 'message', message: listItem(oldest, []) },
+            ],
             next_cursor: null,
             previous_cursor: null,
           },
         });
+        return;
+      }
+      newestReads += 1;
+      if (scenario.failsReread && newestReads > 1) {
+        await route.fulfill({ status: 500, json: {} });
         return;
       }
       await route.fulfill({
@@ -204,7 +216,7 @@ async function open(
     ? PATH.replace('call-thread.html', 'call-overlay.html')
     : PATH;
   await page.goto(
-    `${path}?view=${view}&openCall=${scenario.startsLater ?? false}&shell=${scenario.shell ?? ''}&chat=${scenario.chat ?? 'on'}&baseline=${scenario.baseline ? 'main' : 'branch'}&unread=${scenario.unread ?? false}&theme=${scenario.theme ?? 'dark'}${scenario.headerWidth ? `&headerWidth=${scenario.headerWidth}` : ''}`
+    `${path}?view=${view}&openCall=${!!(scenario.startsLater || scenario.opensFromChannel)}&shell=${scenario.shell ?? ''}&chat=${scenario.chat ?? 'on'}&baseline=${scenario.baseline ? 'main' : 'branch'}&unread=${scenario.unread ?? false}&theme=${scenario.theme ?? 'dark'}${scenario.headerWidth ? `&headerWidth=${scenario.headerWidth}` : ''}`
   );
   // Let the cold entry-module graph mount before timing an interaction.
   await page.getByRole('main').waitFor({ state: 'attached', timeout: 60_000 });
@@ -369,6 +381,28 @@ for (const olderPage of [false, true]) {
     ).toBeVisible();
   });
 }
+
+test('a failed read of the newest page still pages older to a long call', async ({
+  page,
+}) => {
+  await open(page, 'messages', {
+    status: { state: 'live' },
+    opensFromChannel: true,
+    olderPage: true,
+    rootInOlderPage: true,
+    failsReread: true,
+  });
+  await expect(page.getByText('Earlier in the channel')).toBeVisible({
+    timeout: 30_000,
+  });
+
+  await page.getByRole('button', { name: 'Open the call' }).click();
+
+  const panel = page.getByTestId('call-panel');
+  await expect(
+    panel.locator(`[data-message-id="${CALL_ID}"]`).first()
+  ).toContainText('started a call', { timeout: 30_000 });
+});
 
 test('a thread with messages opens at the newest, and a reply quotes in place', async ({
   page,
