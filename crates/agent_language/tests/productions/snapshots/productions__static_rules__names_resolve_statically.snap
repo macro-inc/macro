@@ -1,0 +1,99 @@
+---
+source: crates/agent_language/tests/productions/static_rules.rs
+expression: "reject_bodies(&[\"n = missing;\",\n\"const res = await fetch('https://example.com');\", \"n = globalThis;\",\n\"n = later; const later = 1;\", \"const f = () => later; const later = 1;\",\n\"const x = x + 1;\", \"const [y = y] = [];\", \"{ const inner = 1; } n = inner;\",\n\"for (const x of x) {}\", \"n = session;\", \"eval('1');\",\n\"setTimeout(() => 1, 10);\",])"
+---
+=== n = missing;
+error[E-NAME] 7:5
+    n = missing;
+        ^^^^^^^
+found: `missing`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: declare it first (`const missing = …;`), or pass it as a parameter
+
+=== const res = await fetch('https://example.com');
+error[E-NAME] 7:19
+    const res = await fetch('https://example.com');
+                      ^^^^^
+found: `fetch`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: use the SDK (`macro.web.fetch(url)` for web pages), or move the request into `module`
+
+=== n = globalThis;
+error[E-NAME] 7:5
+    n = globalThis;
+        ^^^^^^^^^^
+found: `globalThis`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: this is not available; use the SDK, or move the work into `module`
+
+=== n = later; const later = 1;
+error[E-NAME] 7:5
+    n = later; const later = 1;
+        ^^^^^
+found: `later` used before its declaration at 7:18
+why:   a `const` or `let` is declared earlier in the text than every use of it, closures included
+write: move the declaration of `later` above this use
+
+=== const f = () => later; const later = 1;
+error[E-NAME] 7:17
+    const f = () => later; const later = 1;
+                    ^^^^^
+found: `later` used before its declaration at 7:30
+why:   a `const` or `let` is declared earlier in the text than every use of it, closures included
+write: move the declaration of `later` above this use
+
+=== const x = x + 1;
+error[E-NAME] 7:11
+    const x = x + 1;
+              ^
+found: `x` used in its own initializer
+why:   the value does not exist until its initializer has finished
+write: compute the value from other names first
+
+=== const [y = y] = [];
+error[E-NAME] 7:12
+    const [y = y] = [];
+               ^
+found: `y` used in its own initializer
+why:   the value does not exist until its initializer has finished
+write: compute the value from other names first
+
+=== { const inner = 1; } n = inner;
+error[E-NAME] 7:26
+    { const inner = 1; } n = inner;
+                             ^^^^^
+found: `inner`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: declare it first (`const inner = …;`), or pass it as a parameter
+
+=== for (const x of x) {}
+error[E-NAME] 7:17
+    for (const x of x) {}
+                    ^
+found: `x` used in its own initializer
+why:   the value does not exist until its initializer has finished
+write: compute the value from other names first
+
+=== n = session;
+error[E-NAME] 7:5
+    n = session;
+        ^^^^^^^
+found: `session`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: add `session` to main's parameter (`export async function main({ macro, session }: CodeContext)`), and pass it to helpers as a parameter
+
+=== eval('1');
+error[E-NAME] 7:1
+    eval('1');
+    ^^^^
+found: `eval`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: this is not available; use the SDK, or move the work into `module`
+
+=== setTimeout(() => 1, 10);
+error[E-NAME] 7:1
+    setTimeout(() => 1, 10);
+    ^^^^^^^^^^
+found: `setTimeout`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: this is not available; use the SDK, or move the work into `module`

@@ -1,0 +1,115 @@
+---
+source: crates/agent_language/tests/productions/program.rs
+expression: "reject_programs(&[\"\",\n\"console.log(1);\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"if (true) {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"import Handlebars from 'handlebars';\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"import type { Task } from '@macro-inc/sdk';\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"type Item = { id: string };\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"interface Item { id: string }\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"enum Color { Red }\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"declare const x: number;\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"namespace N {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"class A {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"var x = 1;\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"@decorate\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"export async function main({ macro }: CodeContext) {}\\n}\\n\",])"
+---
+=== 
+error[E-CONTEXT] 1:1
+    
+    ^
+found: no `export async function main`
+why:   the host imports `main` and calls it with what the program needs
+write: export async function main({ macro }: CodeContext) { … }
+
+=== console.log(1);⏎export async function main({ macro }: CodeContext) {}
+error[E-TOPLEVEL] 1:1
+    console.log(1);
+    ^^^^^^^
+found: a statement outside any function
+why:   nothing runs before `main` except the initializers of top-level `const`s and `let`s
+write: move it into `main` or a helper function
+
+=== if (true) {}⏎export async function main({ macro }: CodeContext) {}
+error[E-TOPLEVEL] 1:1
+    if (true) {}
+    ^^
+found: a statement outside any function
+why:   nothing runs before `main` except the initializers of top-level `const`s and `let`s
+write: move it into `main` or a helper function
+
+=== import Handlebars from 'handlebars';⏎export async function main({ macro }: CodeContext) {}
+error[E-IMPORT] 1:1
+    import Handlebars from 'handlebars';
+    ^^^^^^
+found: an import
+why:   an SDK program can reach only `macro`, `session`, `execution` and `module`
+write: put code that needs a library in the `module` argument and call it as `await module.render(data)`; SDK class names such as `Task` are already available as types
+
+=== import type { Task } from '@macro-inc/sdk';⏎export async function main({ macro }: CodeContext) {}
+error[E-IMPORT] 1:1
+    import type { Task } from '@macro-inc/sdk';
+    ^^^^^^
+found: an import
+why:   an SDK program can reach only `macro`, `session`, `execution` and `module`
+write: put code that needs a library in the `module` argument and call it as `await module.render(data)`; SDK class names such as `Task` are already available as types
+
+=== type Item = { id: string };⏎export async function main({ macro }: CodeContext) {}
+error[E-TYPEDECL] 1:1
+    type Item = { id: string };
+    ^^^^
+found: a `type` declaration
+why:   it is not part of this language
+write: inline the type where it is used: `(item: { id: string; done: boolean }) => …`
+
+=== interface Item { id: string }⏎export async function main({ macro }: CodeContext) {}
+error[E-TYPEDECL] 1:1
+    interface Item { id: string }
+    ^^^^^^^^^
+found: an `interface` declaration
+why:   it is not part of this language
+write: inline the type where it is used: `(item: { id: string; done: boolean }) => …`
+
+=== enum Color { Red }⏎export async function main({ macro }: CodeContext) {}
+error[E-TYPEDECL] 1:1
+    enum Color { Red }
+    ^^^^
+found: an `enum` declaration
+why:   it is not part of this language
+write: inline the type where it is used: `(item: { id: string; done: boolean }) => …`
+
+=== declare const x: number;⏎export async function main({ macro }: CodeContext) {}
+error[E-TYPEDECL] 1:1
+    declare const x: number;
+    ^^^^^^^
+found: a `declare` declaration
+why:   it is not part of this language
+write: inline the type where it is used: `(item: { id: string; done: boolean }) => …`
+
+=== namespace N {}⏎export async function main({ macro }: CodeContext) {}
+error[E-TYPEDECL] 1:1
+    namespace N {}
+    ^^^^^^^^^
+found: a `namespace` declaration
+why:   it is not part of this language
+write: inline the type where it is used: `(item: { id: string; done: boolean }) => …`
+
+=== class A {}⏎export async function main({ macro }: CodeContext) {}
+error[E-CLASS] 1:1
+    class A {}
+    ^^^^^
+found: a class
+why:   classes bring `this`, prototypes and constructors, which the checker cannot follow
+write: use plain objects and functions
+
+=== var x = 1;⏎export async function main({ macro }: CodeContext) {}
+error[E-VAR] 1:1
+    var x = 1;
+    ^^^
+found: a `var` declaration
+why:   it is not part of this language
+write: `const`, or `let` when the value changes
+
+=== @decorate⏎export async function main({ macro }: CodeContext) {}
+error[E-DECORATOR] 1:1
+    @decorate
+    ^
+found: a decorator `@`
+why:   it is not part of this language
+write: call the function directly
+
+=== export async function main({ macro }: CodeContext) {}⏎}
+error[E-TOPLEVEL] 2:1
+    }
+    ^
+found: a statement outside any function
+why:   nothing runs before `main` except the initializers of top-level `const`s and `let`s
+write: move it into `main` or a helper function

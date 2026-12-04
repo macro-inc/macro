@@ -1,0 +1,71 @@
+---
+source: crates/agent_language/tests/productions/members_calls.rs
+expression: "reject_bodies(&[\"const t = macro.tasks.byId?.('x');\", \"const t = macro?.();\",\n\"const t = s.at`x`;\", \"const t = s?.at`x`;\", \"const t = macro.#client;\",\n\"const t = macro.;\", \"const t = Math.max(1 2);\", \"const t = Math.max(1,,2);\",\n\"const t = xs[0;\",])"
+---
+=== const t = macro.tasks.byId?.('x');
+error[E-OPTCALL] 7:27
+    const t = macro.tasks.byId?.('x');
+                              ^^^
+found: an optional call `?.()`
+why:   a member either exists or it does not; the checker has to know which method is called
+write: call it directly: `item.name()` (read the symbol with ReadCodeDocs if unsure)
+
+=== const t = macro?.();
+error[E-OPTCALL] 7:16
+    const t = macro?.();
+                   ^^^
+found: an optional call `?.()`
+why:   a member either exists or it does not; the checker has to know which method is called
+write: call it directly: `item.name()` (read the symbol with ReadCodeDocs if unsure)
+
+=== const t = s.at`x`;
+error[E-TAGGED] 7:11
+    const t = s.at`x`;
+              ^^^^^
+found: a tagged template (a template right after an expression)
+why:   it is not part of this language
+write: a normal call with a template argument: `f(`…`)`
+
+=== const t = s?.at`x`;
+error[E-TAGGED] 7:11
+    const t = s?.at`x`;
+              ^^^^^^
+found: a tagged template (a template right after an expression)
+why:   it is not part of this language
+write: a normal call with a template argument: `f(`…`)`
+
+=== const t = macro.#client;
+error[E-CLASS] 7:17
+    const t = macro.#client;
+                    ^
+found: a private name `#…`
+why:   it is not part of this language
+write: a plain object property
+
+=== const t = macro.;
+error[E-SYNTAX] 7:17
+    const t = macro.;
+                    ^
+found: `;`
+why:   expected a name here
+
+=== const t = Math.max(1 2);
+error[E-SYNTAX] 7:22
+    const t = Math.max(1 2);
+                         ^
+found: `2`
+why:   expected `,` or `)` here
+
+=== const t = Math.max(1,,2);
+error[E-SYNTAX] 7:22
+    const t = Math.max(1,,2);
+                         ^
+found: `,`
+why:   expected an expression here
+
+=== const t = xs[0;
+error[E-SYNTAX] 7:15
+    const t = xs[0;
+                  ^
+found: `;`
+why:   expected ] here

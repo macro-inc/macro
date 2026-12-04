@@ -1,0 +1,19 @@
+---
+source: crates/agent_language/tests/productions/static_rules.rs
+expression: "reject_programs(&[\"function main() {}\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"export async function main({ macro }: CodeContext) {\\n  const macro = 1;\\n}\\n\",])"
+---
+=== function main() {}⏎export async function main({ macro }: CodeContext) {}
+error[E-REBIND] 1:10
+    function main() {}
+             ^^^^
+found: a declaration of `main`
+why:   `main` is the function the host calls; the name stays fixed
+write: choose another name
+
+=== export async function main({ macro }: CodeContext) {⏎  const macro = 1;⏎}
+error[E-REDECLARE] 2:9
+      const macro = 1;
+            ^^^^^
+found: `macro` declared again (already a parameter declared at 1:30)
+why:   a name is declared once in a scope
+write: choose another name, or use the parameter

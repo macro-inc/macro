@@ -1,0 +1,74 @@
+---
+source: crates/agent_language/tests/productions/expressions.rs
+expression: "reject_bodies(&[\"n = a ?? b || c;\", \"n = a || b ?? c;\", \"n = a ?? b && c;\",\n\"n = -a ** 2;\", \"n = typeof a ** 2;\", \"n = 'k' in xs ? 1 : 0;\",\n\"const t = xs satisfies number[];\", \"n = a instanceof 'Error';\", \"n = a +;\",])"
+---
+=== n = a ?? b || c;
+error[E-PAREN] 7:5
+    n = a ?? b || c;
+        ^^^^^^^^^^^
+found: `??` mixed with `||` or `&&` without parentheses
+why:   JavaScript does not allow `??` next to `||` or `&&` unless one side is in parentheses
+write: put parentheses around one side: `(a ?? b) || c`
+
+=== n = a || b ?? c;
+error[E-PAREN] 7:5
+    n = a || b ?? c;
+        ^^^^^^^^^^^
+found: `??` mixed with `||` or `&&` without parentheses
+why:   JavaScript does not allow `??` next to `||` or `&&` unless one side is in parentheses
+write: put parentheses around one side: `(a ?? b) || c`
+
+=== n = a ?? b && c;
+error[E-PAREN] 7:5
+    n = a ?? b && c;
+        ^^^^^^^^^^^
+found: `??` mixed with `||` or `&&` without parentheses
+why:   JavaScript does not allow `??` next to `||` or `&&` unless one side is in parentheses
+write: put parentheses around one side: `(a ?? b) || c`
+
+=== n = -a ** 2;
+error[E-PAREN] 7:5
+    n = -a ** 2;
+        ^^^^^
+found: `-a` before `**`
+why:   a unary operator before `**` is ambiguous, so JavaScript requires parentheses
+write: (-a) ** …
+
+=== n = typeof a ** 2;
+error[E-PAREN] 7:5
+    n = typeof a ** 2;
+        ^^^^^^^^^^^
+found: `typeof a` before `**`
+why:   a unary operator before `**` is ambiguous, so JavaScript requires parentheses
+write: (typeof a) ** …
+
+=== n = 'k' in xs ? 1 : 0;
+error[E-IN] 7:9
+    n = 'k' in xs ? 1 : 0;
+            ^^
+found: the `in` operator
+why:   it is not part of this language
+write: `Object.hasOwn(obj, key)`, or a `Map` and `.has(key)`
+
+=== const t = xs satisfies number[];
+error[E-SATISFIES] 7:14
+    const t = xs satisfies number[];
+                 ^^^^^^^^^
+found: TypeScript's `satisfies`
+why:   it is not part of this language
+write: a type annotation on the declaration: `const x: T = …`
+
+=== n = a instanceof 'Error';
+error[E-INSTANCEOF] 7:7
+    n = a instanceof 'Error';
+          ^^^^^^^^^^^^
+found: `instanceof` with something other than a name
+why:   `instanceof` is used only as `e instanceof Error`
+write: error instanceof Error
+
+=== n = a +;
+error[E-SYNTAX] 7:8
+    n = a +;
+           ^
+found: `;`
+why:   expected an expression here

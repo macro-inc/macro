@@ -1,0 +1,59 @@
+---
+source: crates/agent_language/tests/productions/statements.rs
+expression: "reject_bodies(&[\"n = 1\", \"n = 1\\nn = 2\\nn = 3;\", \"n = 1 n = 2;\", \"n = a b;\",\n\"n = 1, n = 2;\", \"n\\n++\\nn;\", \"{ n = 1 }\",])"
+---
+=== n = 1
+error[E-SEMI] 7:6
+    n = 1
+         ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement
+
+=== n = 1⏎n = 2⏎n = 3;
+error[E-SEMI] 7:6
+    n = 1
+         ^
+found: the statement ends without `;` (also at 8:6)
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at each place listed
+
+=== n = 1 n = 2;
+error[E-SYNTAX] 7:7
+    n = 1 n = 2;
+          ^
+found: `n` where the statement should end
+why:   a statement ends with `;`
+write: end the statement with `;`, or fix the expression before it
+
+=== n = a b;
+error[E-SYNTAX] 7:7
+    n = a b;
+          ^
+found: `b` where the statement should end
+why:   a statement ends with `;`
+write: end the statement with `;`, or fix the expression before it
+
+=== n = 1, n = 2;
+error[E-COMMA] 7:6
+    n = 1, n = 2;
+         ^
+found: the comma operator `,`
+why:   it is not part of this language
+write: separate statements
+
+=== n⏎++⏎n;
+error[E-SEMI] 7:2
+    n
+     ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement
+
+=== { n = 1 }
+error[E-SEMI] 7:8
+    { n = 1 }
+           ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement

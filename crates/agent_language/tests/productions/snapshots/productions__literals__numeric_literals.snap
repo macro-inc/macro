@@ -1,0 +1,91 @@
+---
+source: crates/agent_language/tests/productions/literals.rs
+expression: "reject_bodies(&[\"n = 012;\", \"n = 08;\", \"n = 1_;\", \"n = 1__0;\", \"n = 0_1;\",\n\"n = 1._5;\", \"n = 0x;\", \"n = 1e;\", \"n = 3in;\", \"n = 10n;\",\n\"n = 1.toString();\",])"
+---
+=== n = 012;
+error[E-SYNTAX] 7:5
+    n = 012;
+        ^^^
+found: a number with a leading `0`, a legacy octal literal
+why:   strict code has no legacy octal numbers
+write: write `0o17` for octal, or drop the leading zero
+
+=== n = 08;
+error[E-SYNTAX] 7:5
+    n = 08;
+        ^^
+found: a number with a leading `0`, a legacy octal literal
+why:   strict code has no legacy octal numbers
+write: write `0o17` for octal, or drop the leading zero
+
+=== n = 1_;
+error[E-SYNTAX] 7:6
+    n = 1_;
+         ^
+found: a separator `_` that is not between two digits
+why:   `_` in a number goes only between digits
+write: write `1_000`, or drop the `_`
+
+=== n = 1__0;
+error[E-SYNTAX] 7:6
+    n = 1__0;
+         ^
+found: a separator `_` that is not between two digits
+why:   `_` in a number goes only between digits
+write: write `1_000`, or drop the `_`
+
+=== n = 0_1;
+error[E-SYNTAX] 7:5
+    n = 0_1;
+        ^^^
+found: a separator `_` after a leading `0`
+why:   strict code has no legacy octal numbers
+write: write `0o17` for octal, or drop the leading zero
+
+=== n = 1._5;
+error[E-SYNTAX] 7:5
+    n = 1._5;
+        ^^^
+found: a separator `_` next to the decimal point
+why:   this is not a number literal
+write: write a number such as `42`, `3.5`, `1e3` or `0x1f`, with a space or operator after it
+
+=== n = 0x;
+error[E-SYNTAX] 7:5
+    n = 0x;
+        ^^
+found: a `0x`, `0o` or `0b` prefix with no digits
+why:   this is not a number literal
+write: write a number such as `42`, `3.5`, `1e3` or `0x1f`, with a space or operator after it
+
+=== n = 1e;
+error[E-SYNTAX] 7:5
+    n = 1e;
+        ^^
+found: an exponent with no digits
+why:   this is not a number literal
+write: write a number such as `42`, `3.5`, `1e3` or `0x1f`, with a space or operator after it
+
+=== n = 3in;
+error[E-SYNTAX] 7:5
+    n = 3in;
+        ^^
+found: a number directly followed by a letter or digit
+why:   this is not a number literal
+write: write a number such as `42`, `3.5`, `1e3` or `0x1f`, with a space or operator after it
+
+=== n = 10n;
+error[E-SYNTAX] 7:5
+    n = 10n;
+        ^^^
+found: a BigInt literal
+why:   BigInt is not part of this language
+write: use an ordinary number
+
+=== n = 1.toString();
+error[E-SYNTAX] 7:5
+    n = 1.toString();
+        ^^^
+found: a number directly followed by a letter or digit
+why:   this is not a number literal
+write: write a number such as `42`, `3.5`, `1e3` or `0x1f`, with a space or operator after it

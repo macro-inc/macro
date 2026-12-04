@@ -370,10 +370,10 @@ impl Walker {
     /// A function body: its own scope, where a declaration may not repeat a
     /// parameter's name (G6).
     fn function_body(&mut self, body: &Block) -> Checked {
-        let parameters: HashMap<String, Span> = self
+        let parameters: HashMap<String, (Span, BindingKind)> = self
             .scopes
             .last()
-            .map(|scope| scope.names.iter().map(|(name, b)| (name.clone(), b.span)).collect())
+            .map(|scope| scope.names.iter().map(|(name, b)| (name.clone(), (b.span, b.kind))).collect())
             .unwrap_or_default();
         self.scoped(|walker| {
             walker.declare_block(&body.statements)?;
@@ -382,13 +382,15 @@ impl Walker {
                     scope.names.iter().filter(|(name, _)| parameters.contains_key(*name)).collect();
                 repeated.sort_by_key(|(_, binding)| binding.span.start);
                 if let Some((name, binding)) = repeated.first() {
-                    let parameter = parameters.get(*name).copied().unwrap_or_default();
+                    let (parameter, kind) = parameters.get(*name).copied().unwrap_or((Span::default(), BindingKind::Parameter));
                     return Err(Diagnostic::new(
                         ErrorCode::Redeclare,
                         binding.span,
                         format!(
-                            "`{name}` declared again (already a parameter declared at {}:{})",
-                            parameter.line, parameter.col
+                            "`{name}` declared again (already {} declared at {}:{})",
+                            kind.describe(),
+                            parameter.line,
+                            parameter.col
                         ),
                         "a name is declared once in a scope",
                         Some("choose another name, or use the parameter".to_string()),
@@ -702,6 +704,13 @@ impl Walker {
             }
             ExpressionKind::Member { object, property, optional } => {
                 if let Some(name) = self.builtin_name(object)? {
+                    if builtins::is_value_member(&name.name, &property.name) {
+                        return Err(not_value(
+                            call.span,
+                            &format!("`{}.{}` called, which is a value, not a function", name.name, property.name),
+                            &name.name,
+                        ));
+                    }
                     match builtins::method_arity(&name.name, &property.name) {
                         Some(arity) if !*optional && arity.accepts(arguments) => {}
                         Some(_) => {

@@ -223,7 +223,7 @@ pub(crate) fn parse_tree(src: &str) -> Result<Module, Diagnostic> {
 
     match result {
         Ok((_, module)) => Ok(module),
-        Err(nom::Err::Error(error) | nom::Err::Failure(error)) => Err(parser.into_diagnostic(error)),
+        Err(nom::Err::Error(error) | nom::Err::Failure(error)) => Err(parser.diagnostic_of(error)),
         Err(nom::Err::Incomplete(_)) => Err(parser.syntax_error(src.len(), "more input")),
     }
 }
@@ -442,7 +442,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Turns a parse failure into its diagnostic.
-    fn into_diagnostic(&self, error: PError) -> Diagnostic {
+    fn diagnostic_of(&self, error: PError) -> Diagnostic {
         match error {
             PError::Fatal(diagnostic) => *diagnostic,
             PError::Backtrack { rest_len, expected } => {

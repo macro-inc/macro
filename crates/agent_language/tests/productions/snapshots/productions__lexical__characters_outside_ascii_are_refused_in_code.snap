@@ -1,0 +1,43 @@
+---
+source: crates/agent_language/tests/productions/lexical.rs
+expression: "reject_bodies(&[\"const m\\\\u0061cro = 1;\", \"const \\u{0430} = 1;\",\n\"const ab\\u{0441} = 1;\", \"n\\u{200B}= 1;\", \"const x = 1;\\u{3000}\",])"
+---
+=== const m\u0061cro = 1;
+error[E-CHAR] 7:8
+    const m\u0061cro = 1;
+           ^
+found: `\` outside a string, an escape in a name
+why:   names are written with their plain letters so a reader sees what they are
+write: use plain ASCII outside strings and comments
+
+=== const а = 1;
+error[E-CHAR] 7:7
+    const а = 1;
+          ^
+found: `а` (U+0430), a character outside ASCII
+why:   outside strings, comments, templates and regular expressions a program is plain ASCII, so every name and space is one a reader can see
+write: use plain ASCII outside strings and comments
+
+=== const abс = 1;
+error[E-CHAR] 7:9
+    const abс = 1;
+            ^
+found: `с` (U+0441), a character outside ASCII
+why:   outside strings, comments, templates and regular expressions a program is plain ASCII, so every name and space is one a reader can see
+write: use plain ASCII outside strings and comments
+
+=== n​= 1;
+error[E-CHAR] 7:2
+    n​= 1;
+     ^
+found: U+200B, a zero-width character a reader cannot see
+why:   outside strings, comments, templates and regular expressions a program is plain ASCII, so every name and space is one a reader can see
+write: use plain ASCII outside strings and comments
+
+=== const x = 1;
+error[E-CHAR] 7:13
+    const x = 1;　
+                ^
+found: U+3000, a space character other than a plain space
+why:   outside strings, comments, templates and regular expressions a program is plain ASCII, so every name and space is one a reader can see
+write: use plain ASCII outside strings and comments

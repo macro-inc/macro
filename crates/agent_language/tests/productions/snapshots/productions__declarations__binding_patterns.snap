@@ -1,0 +1,94 @@
+---
+source: crates/agent_language/tests/productions/declarations.rs
+expression: "reject_bodies(&[\"const { [s]: v } = { k: 1 };\",\n\"const { ...rest, k } = { k: 1 };\", \"const { ...{ k } } = { k: 1 };\",\n\"const [...[x1]] = xs;\", \"const [...rest, last] = xs;\",\n\"const { constructor } = {};\", \"const { 'prototype': p } = {};\",\n\"const { __proto__: p } = {};\", \"const { let } = { let: 1 };\",\n\"const { k: } = { k: 1 };\", \"const { k = } = { k: 1 };\",\n\"const { a.b } = {};\",])"
+---
+=== const { [s]: v } = { k: 1 };
+error[E-SYNTAX] 7:9
+    const { [s]: v } = { k: 1 };
+            ^
+found: a computed key `[…]` in a destructuring pattern
+why:   a destructuring key is a fixed name
+write: { fixedName: value }
+
+=== const { ...rest, k } = { k: 1 };
+error[E-SYNTAX] 7:16
+    const { ...rest, k } = { k: 1 };
+                   ^
+found: `,`
+why:   expected `}` (the `...` rest comes last) here
+
+=== const { ...{ k } } = { k: 1 };
+error[E-SYNTAX] 7:12
+    const { ...{ k } } = { k: 1 };
+               ^
+found: a pattern after `...`
+why:   a rest element binds one name
+write: ...rest, then destructure `rest` in its own declaration
+
+=== const [...[x1]] = xs;
+error[E-SYNTAX] 7:11
+    const [...[x1]] = xs;
+              ^
+found: a pattern after `...`
+why:   a rest element binds one name
+write: ...rest, then destructure `rest` in its own declaration
+
+=== const [...rest, last] = xs;
+error[E-SYNTAX] 7:15
+    const [...rest, last] = xs;
+                  ^
+found: `,`
+why:   expected `]` (the `...` rest comes last) here
+
+=== const { constructor } = {};
+error[E-BANNED] 7:9
+    const { constructor } = {};
+            ^^^^^^^^^^^
+found: `constructor`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const { 'prototype': p } = {};
+error[E-BANNED] 7:9
+    const { 'prototype': p } = {};
+            ^^^^^^^^^^^
+found: `'prototype'`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const { __proto__: p } = {};
+error[E-BANNED] 7:9
+    const { __proto__: p } = {};
+            ^^^^^^^^^
+found: `__proto__`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const { let } = { let: 1 };
+error[E-RESERVED] 7:9
+    const { let } = { let: 1 };
+            ^^^
+found: `let` as a name
+why:   `let` is a reserved word in a module
+write: choose another name
+
+=== const { k: } = { k: 1 };
+error[E-SYNTAX] 7:12
+    const { k: } = { k: 1 };
+               ^
+found: `}`
+why:   expected a name here
+
+=== const { k = } = { k: 1 };
+error[E-SYNTAX] 7:13
+    const { k = } = { k: 1 };
+                ^
+found: `}`
+why:   expected an expression here
+
+=== const { a.b } = {};
+error[E-SYNTAX] 7:10
+    const { a.b } = {};
+             ^
+found: `.`
+why:   expected `,` or `}` here

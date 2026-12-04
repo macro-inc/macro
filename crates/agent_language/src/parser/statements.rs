@@ -165,7 +165,7 @@ impl<'a> Parser<'a> {
                 if names_something {
                     return removed(
                         ErrorCode::TypeDecl,
-                        format!("a `{word}` declaration"),
+                        format!("{} `{word}` declaration", if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }),
                         "inline the type where it is used: `(item: { id: string; done: boolean }) => …`",
                     );
                 }
@@ -716,7 +716,7 @@ impl<'a> Parser<'a> {
             let at = self.offset(rest);
             return self.removed(ErrorCode::Generator, start, at + 1, "a generator function `function*`", "a loop");
         }
-        if !self.peek_word(rest).is_some() {
+        if self.peek_word(rest).is_none() {
             return self.unexpected(rest, "the function's name");
         }
         let (rest, name) = cut(self.binding_identifier(rest))?;
