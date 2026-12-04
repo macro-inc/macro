@@ -10,6 +10,7 @@ import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { invalidateEmailReminderCollection } from '../reminders/email-collection';
 import { getUnmaintainedGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
 import { updateEntitySharePolicy } from '../storage/entity-mutations';
+import { noteEmailThreadsDone } from './trash-visibility';
 
 /** Provider operations used by email's production adapters alongside shared mutations. */
 export const scheduleEmailMessage = (
@@ -31,6 +32,7 @@ export async function archiveEmailThread({
   id: string;
   value: boolean;
 }): Promise<EmailArchiveDisposition> {
+  if (value) noteEmailThreadsDone([id]);
   const disposition = await setGraphqlEmailThreadArchived(
     getGraphqlSoupClient(),
     id,
@@ -52,6 +54,7 @@ export async function archiveEmailThreads(
   ids: string[],
   value: boolean
 ): Promise<PromiseSettledResult<EmailArchiveDisposition>[]> {
+  if (value) noteEmailThreadsDone(ids);
   const requests: Promise<PromiseSettledResult<EmailArchiveDisposition>[]>[] =
     [];
   for (let start = 0; start < ids.length; start += ARCHIVE_THREADS_PER_REQUEST)

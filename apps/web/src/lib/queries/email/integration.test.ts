@@ -13,6 +13,7 @@ vi.mock('@service-email/client', () => ({ emailClient: {} }));
 vi.mock('@service-storage/client', () => ({ storageServiceClient: {} }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.client ?? { mutation: mocks.mutation },
+  getGraphqlCacheHost: () => undefined,
 }));
 vi.mock('../reminders/email-collection', () => ({
   invalidateEmailReminderCollection: mocks.reminders,
@@ -31,6 +32,12 @@ import {
 import { soupOptimisticResolvers } from '../optimistic-resolvers';
 import { createRevalidatingClient } from '../soup/graphql/revalidating-client.test-helpers';
 import { archiveEmailThread, archiveEmailThreads } from './integration';
+import {
+  emailFolderWrite,
+  emailRestoresKeptInInbox,
+  holdEmailRestore,
+  restoredEmailKeys,
+} from './trash-visibility';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -382,5 +389,36 @@ describe('bulk email archive writes', () => {
       ids.slice(1).map(() => ({ status: 'fulfilled', value: 'committed' }))
     );
     expect(mocks.reminders).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Done right after an Undo', () => {
+  it('takes the thread out of the inbox and leaves the rest of the restore hold', async () => {
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        extensions: {
+          normalizedCacheMutationDisposition: {
+            kind: 'queued',
+            transactionId: 'tx',
+          },
+        },
+      }),
+    });
+    const threads = ['single', 'bulk', 'untouched'];
+    const restore = holdEmailRestore(emailFolderWrite(), threads, threads);
+    try {
+      await archiveEmailThread({ id: 'single', value: false });
+      expect(emailRestoresKeptInInbox()).toEqual(new Set(threads));
+
+      await archiveEmailThread({ id: 'single', value: true });
+      await archiveEmailThreads(['bulk'], true);
+      expect(emailRestoresKeptInInbox()).toEqual(new Set(['untouched']));
+      // The hold stands: its Trash's deletion still waits for the restore.
+      expect(restoredEmailKeys()).toEqual(
+        new Set(threads.map((id) => `GraphqlSoupEmailThread:${id}`))
+      );
+    } finally {
+      restore.release();
+    }
   });
 });

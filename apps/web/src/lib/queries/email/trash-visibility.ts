@@ -2,7 +2,7 @@ import { onEmailTrashAcknowledged } from '@service-storage/email-mailbox-effects
 import { deferEmailThreadDeletions } from '@service-storage/email-restore-deletions';
 import { getGraphqlCacheHost } from '@service-storage/graphql-soup';
 import { ReactiveMap } from '@solid-primitives/map';
-import { createSignal } from 'solid-js';
+import { createMemo, createSignal } from 'solid-js';
 import { queryAccountSession } from '../auth/account-scope';
 
 /** How long a committed Trash keeps hiding its threads, as long as a feed
@@ -15,6 +15,9 @@ type Hold = {
   keys: readonly string[];
   release: () => void;
   write: EmailFolderWrite;
+  /** A restore's threads that count as in the inbox whatever their records
+   * say, until it is answered or a Done takes them out. */
+  inbox?: readonly string[];
 };
 type QueueEvent = { mutationUuid?: string; transactionId?: string };
 
@@ -93,6 +96,45 @@ export function restoredEmailKeys(): ReadonlySet<string> {
   return heldKeys(restoreHolds);
 }
 
+/** Threads a restore is bringing back to the inbox whose records can still
+ * say they left it: an Undo made before the cache queued its Trash still has
+ * that Trash's prediction to land, after the Undo showed them again. */
+export function emailRestoresKeptInInbox(): ReadonlySet<string> {
+  const session = queryAccountSession();
+  return new Set(
+    [...restoreHolds.values()]
+      .filter((hold) => hold.session === session)
+      .flatMap((hold) => hold.inbox ?? [])
+  );
+}
+
+/** Shows a thread a restore is bringing back to the inbox as not done until
+ * the restore is answered, so Mail's inbox views, filters and actions treat
+ * it as the Undo left it. */
+export function createEmailRestoreInboxProjection() {
+  const kept = createMemo(emailRestoresKeptInInbox);
+  return <Entity extends { id: string; done?: boolean }>(
+    entity: Entity
+  ): Entity =>
+    entity.done === true && kept().has(entity.id)
+      ? { ...entity, done: false }
+      : entity;
+}
+
+/** A Done takes these threads out of the inbox again. The restores bringing
+ * them back hold them as before otherwise: their Trash's deletion still waits
+ * for the restore's answer. */
+export function noteEmailThreadsDone(threadIds: readonly ThreadId[]): void {
+  const done = new Set(threadIds.map(String));
+  for (const [uuid, hold] of [...restoreHolds]) {
+    if (!hold.inbox?.some((id) => done.has(id))) continue;
+    restoreHolds.set(uuid, {
+      ...hold,
+      inbox: hold.inbox.filter((id) => !done.has(id)),
+    });
+  }
+}
+
 /** Threads an Undo is bringing back whose restore is not in the cache's
  * queue yet: the cache's lists can still leave them out. */
 export function unqueuedRestoreKeys(): ReadonlySet<string> {
@@ -138,7 +180,12 @@ function releaseFrom(
     const keys = hold.keys.filter((key) => !restored.has(key));
     if (keys.length === hold.keys.length) continue;
     if (keys.length === 0) hold.release();
-    else from.set(uuid, { ...hold, keys });
+    else
+      from.set(uuid, {
+        ...hold,
+        keys,
+        inbox: hold.inbox?.filter((id) => !restored.has(threadKey(id))),
+      });
   }
 }
 
@@ -214,10 +261,13 @@ export function holdEmailTrash(
  * hold shows no row by itself: a list keeps whichever of its sources shows a
  * held thread. A failed or refused restore, a queue reset before the answer
  * and a newer Trash end it at once, and a restore not answered within a
- * Trash hold's time ends it then. */
+ * Trash hold's time ends it then. Until it is answered, the threads of
+ * `toInbox`, those it brings back to the inbox, count as there whatever their
+ * records say (`createEmailRestoreInboxProjection`). */
 export function holdEmailRestore(
   write: EmailFolderWrite,
-  threadIds: readonly ThreadId[]
+  threadIds: readonly ThreadId[],
+  toInbox: readonly ThreadId[] = []
 ): EmailTrashHold {
   const { uuid } = write;
   const host = getGraphqlCacheHost();
@@ -248,6 +298,7 @@ export function holdEmailRestore(
     keys: threadIds.map(threadKey),
     release,
     write,
+    inbox: toInbox.map(String),
   });
 
   // A restore whose answer never reaches this tab (its cache host retired
@@ -265,8 +316,10 @@ export function holdEmailRestore(
       release();
       return;
     }
-    if (keys.length < hold.keys.length)
-      restoreHolds.set(uuid, { ...hold, keys });
+    // Answered, the restore's own prediction or answer is in the cache, so a
+    // record that says a thread left the inbox is current from now on.
+    if (firstAnswer || keys.length < hold.keys.length)
+      restoreHolds.set(uuid, { ...hold, keys, inbox: [] });
     if (firstAnswer) {
       clearTimeout(expiry);
       expiry = setTimeout(release, EMAIL_TRASH_HOLD_MS);
