@@ -153,7 +153,7 @@ export function PropertyChangeValues(props: {
   );
 }
 
-/** Every option of a stored value as a pill, wrapping; else its text. */
+/** Every option of a stored value as a pill, long labels wrapping; else its text. */
 function PropertyValueList(props: {
   raw: unknown;
   definition: PropertyDefinitionDomain | undefined;
@@ -170,7 +170,9 @@ function PropertyValueList(props: {
       {(entries) => (
         <span class="flex min-w-0 flex-wrap items-center gap-1">
           <For each={entries()}>
-            {(entry) => <OptionPill entry={entry} class="max-w-full" />}
+            {(entry) => (
+              <OptionPill entry={entry} class="max-w-full rounded-lg" wrap />
+            )}
           </For>
         </span>
       )}
@@ -221,6 +223,7 @@ function PropertyValueDisplay(props: {
         >
           <Tooltip
             as="span"
+            tabIndex={0}
             class={cn(
               'gap-1 text-xs',
               entries()[0].label.length > SHORT_LABEL
@@ -263,7 +266,12 @@ function FirstOptionPill(props: { entry: SelectOptionEntry }) {
     </Show>
   );
 }
-function OptionPill(props: { entry: SelectOptionEntry; class: string }) {
+/** An option as a pill; `wrap` lets a long label run onto more lines. */
+function OptionPill(props: {
+  entry: SelectOptionEntry;
+  class: string;
+  wrap?: boolean;
+}) {
   return (
     <span
       class={cn(
@@ -275,7 +283,9 @@ function OptionPill(props: { entry: SelectOptionEntry; class: string }) {
       <Show when={props.entry.color}>
         {(color) => <TagDot color={color()} class="size-2" />}
       </Show>
-      <span class="truncate">{props.entry.label}</span>
+      <span class={props.wrap ? 'min-w-0 wrap-anywhere' : 'truncate'}>
+        {props.entry.label}
+      </span>
     </span>
   );
 }

@@ -69,7 +69,7 @@ const REGIONS = [
   'North America enterprise accounts',
   'Europe and Middle East mid-market',
   'Asia Pacific channel partners',
-  'Latin America direct sales',
+  'Latin America direct sales through regional distributors',
 ].map((label, index) => ({
   id: `region-${index}`,
   value: { type: 'string' as const, value: label },

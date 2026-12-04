@@ -68,7 +68,7 @@ const REGIONS = [
   'North America enterprise accounts',
   'Europe and Middle East mid-market',
   'Asia Pacific channel partners',
-  'Latin America direct sales',
+  'Latin America direct sales through regional distributors',
 ];
 
 const DEVICES = [
@@ -254,6 +254,20 @@ for (const device of DEVICES) {
       await page.screenshot({
         path: test.info().outputPath('several-options-screen.png'),
       });
+      await page.mouse.move(0, 0);
+      await expect(page.getByRole('tooltip')).toHaveCount(0);
+      for (let press = 0; press < 40; press++) {
+        await page.keyboard.press('Tab');
+        const focused = await page.evaluate(
+          () => document.activeElement?.textContent ?? ''
+        );
+        if (focused.includes('+3')) break;
+      }
+      await expect(
+        page.locator(':focus'),
+        'the count is reachable by keyboard'
+      ).toContainText('+3');
+      await expect(page.getByRole('tooltip')).toHaveText(REGIONS.join(', '));
     });
 
     test('a narrow Activity screen lists several long options under the line', async ({
