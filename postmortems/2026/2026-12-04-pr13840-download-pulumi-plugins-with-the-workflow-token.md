@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13840
 title: "fix(ci): download Pulumi provider plugins with the workflow token"
 date: 2026-12-04
 area: "ci"
@@ -16,7 +16,7 @@ source: written
 
 # fix(ci): download Pulumi provider plugins with the workflow token
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13840](https://github.com/macro-inc/macro/pull/13840), merged _not yet_.
 
 ## Symptom
 
