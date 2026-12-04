@@ -862,7 +862,9 @@ confirmation deleting the server's copy a created event's details landed on
 (`?follow=created`), and the
 phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
-hiding an hour label the current time would overlap:
+hiding an hour label the current time would overlap, and widening past its
+46px, with the days beside it, to fit a 12-hour label in Japanese or Korean
+on one line (`오전 10시`):
 `just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. The same command
 runs the desktop header's case (`calendar-view/browser-test/header`, its own Vite
@@ -995,6 +997,9 @@ the calendar routes): its ranges, each range button's name, its times and
 their wheels, and what it says once it has copied; the text it copies keeps
 its own format. Settings → Calendar keeps its availability wheels in English
 (`AvailabilityPhoneTime`'s `english`).
+The week's 12-hour clock reads the interface language (an hour label, an
+event's time and the current time in English, German, Japanese and Korean;
+`clock.browser.e2e.ts`), as do Agenda's and the day sheet's times.
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed

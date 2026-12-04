@@ -1,10 +1,10 @@
+import {
+  formatClockRange,
+  formatClockTime,
+} from '@app/components/date-time-range/clock-format';
 import type { GanttDate } from '@app/components/gantt/gantt-date';
 import { toGanttInstant } from '@app/components/gantt/gantt-time';
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
-import {
-  formatCompactCalendarTime,
-  formatCompactCalendarTimeRange,
-} from '@app/features/calendar/utils/time-format';
 import {
   addDays,
   addHours,
@@ -124,13 +124,13 @@ export function formatStartDueCompact(
   const at = (end: DateField, date: Date) =>
     wholeDay === end
       ? day(date)
-      : `${day(date)}, ${formatCompactCalendarTime(date, clock)}`;
+      : `${day(date)}, ${formatClockTime(date, clock, { compact: true })}`;
   if (!start) return due ? at('due', due) : undefined;
   if (!due) return `${at('start', start)} →`;
   if (wholeDay === 'start') return at('due', due);
   if (wholeDay === 'due') return `${at('start', start)} → ${day(due)}`;
   if (start.getTime() === due.getTime()) return at('due', due);
-  return `${day(start)}, ${formatCompactCalendarTimeRange(start, due, clock, '–')}`;
+  return `${day(start)}, ${formatClockRange(start, due, clock, { separator: '–' })}`;
 }
 
 /** `day` at the local clock time `minutes` past its midnight, whatever DST does that day. */

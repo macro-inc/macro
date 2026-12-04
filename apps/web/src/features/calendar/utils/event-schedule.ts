@@ -1,11 +1,11 @@
+import {
+  formatClockRange,
+  formatClockTime,
+} from '@app/components/date-time-range/clock-format';
 import { formatLocale, inEnglish, t } from '@app/lib/i18n';
 import { parseLocalDate } from '@core/util/local-date';
 import type { CalendarEvent, CalendarTimeFormat } from '../types';
 import { isSameLocalDate, isTimedPointEvent } from './calendar-date';
-import {
-  formatCompactCalendarTime,
-  formatCompactCalendarTimeRange,
-} from './time-format';
 
 const DATE_OPTIONS: Intl.DateTimeFormatOptions = {
   weekday: 'short',
@@ -33,6 +33,8 @@ function scheduleLine(
   const date = (value: Date) => value.toLocaleDateString(locale, DATE_OPTIONS);
   const shortDate = (value: Date) =>
     value.toLocaleDateString(locale, SHORT_DATE_OPTIONS);
+  const clock = (value: Date) =>
+    formatClockTime(value, timeFormat, { compact: true, locale });
   const at = (value: Date, time: string) =>
     t('calendar.scheduleAt', { date: date(value), time });
 
@@ -52,15 +54,15 @@ function scheduleLine(
   if (isTimedPointEvent(event)) {
     return t('calendar.scheduleNoDuration', {
       date: date(start),
-      time: formatCompactCalendarTime(start, timeFormat),
+      time: clock(start),
     });
   }
 
   return isSameLocalDate(start, end)
-    ? at(start, formatCompactCalendarTimeRange(start, end, timeFormat))
+    ? at(start, formatClockRange(start, end, timeFormat, { locale }))
     : t('calendar.scheduleRange', {
-        start: at(start, formatCompactCalendarTime(start, timeFormat)),
-        end: at(end, formatCompactCalendarTime(end, timeFormat)),
+        start: at(start, clock(start)),
+        end: at(end, clock(end)),
       });
 }
 

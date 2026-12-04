@@ -32,6 +32,9 @@ export function whenSummary(
   const range = timeRangeFromValue({ start, end, allDay });
   if (!range) return first;
   const { start: from, end: to } = range;
-  if (sameDay) return `${first}${joiner}${formatClockRange(from, to, format)}`;
-  return `${first}${joiner}${formatClockTime(from, format, true)} – ${whenDateLabel(end, locale)}${joiner}${formatClockTime(to, format, true)}`;
+  if (sameDay)
+    return `${first}${joiner}${formatClockRange(from, to, format, { locale })}`;
+  const clock = (date: Date) =>
+    formatClockTime(date, format, { compact: true, locale });
+  return `${first}${joiner}${clock(from)} – ${whenDateLabel(end, locale)}${joiner}${clock(to)}`;
 }

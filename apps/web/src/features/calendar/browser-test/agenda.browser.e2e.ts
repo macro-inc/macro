@@ -11,6 +11,7 @@ const WORDINGS = [
     dayEvents: 'Day events',
     create: 'Create event on selected day',
     monthCalendar: 'Month calendar',
+    meeting: '10 – 11am',
   },
   {
     locale: 'de-DE',
@@ -21,6 +22,7 @@ const WORDINGS = [
     dayEvents: 'Termine des Tages',
     create: 'Termin am ausgewählten Tag erstellen',
     monthCalendar: 'Monatskalender',
+    meeting: '10 – 11am',
   },
   {
     locale: 'ja-JP',
@@ -31,11 +33,15 @@ const WORDINGS = [
     dayEvents: 'この日の予定',
     create: '選択した日に予定を作成',
     monthCalendar: '月間カレンダー',
+    meeting: '午前10時 – 11時',
   },
 ];
 
 /** English words Agenda and the day sheet show for untitled and empty days. */
 const ENGLISH = /All day|Untitled|No events/;
+
+/** English day periods, which a language with its own never shows. */
+const ENGLISH_DAY_PERIOD = /\d\s?(am|pm)\b/i;
 
 /** The text a surface shows, read the way a person sees it. */
 async function shownText(page: Page, selector: string) {
@@ -59,10 +65,18 @@ for (const words of WORDINGS) {
       await expect(agenda.getByText(words.allDay, { exact: true })).toHaveCount(
         3
       );
+      // The planned time block, 10 to 11 o'clock.
+      await expect(
+        agenda.getByText(words.meeting, { exact: true })
+      ).toHaveCount(1);
       if (words.locale !== 'en-US')
         expect(
           await shownText(page, 'section[aria-label="Agenda"]')
         ).not.toMatch(ENGLISH);
+      if (words.locale === 'ja-JP')
+        expect(
+          await shownText(page, 'section[aria-label="Agenda"]')
+        ).not.toMatch(ENGLISH_DAY_PERIOD);
     });
 
     test('the phone Month grid speaks one language', async ({ page }) => {
@@ -95,8 +109,15 @@ for (const words of WORDINGS) {
       ).toBeVisible();
       await expect(sheet.getByText(words.untitled)).toBeVisible();
       await expect(sheet.getByText(words.untitledTask)).toBeVisible();
+      await expect(
+        sheet.getByText(words.meeting, { exact: true }).first()
+      ).toBeVisible();
       if (words.locale !== 'en-US')
         expect(await shownText(page, '[role="dialog"]')).not.toMatch(ENGLISH);
+      if (words.locale === 'ja-JP')
+        expect(await shownText(page, '[role="dialog"]')).not.toMatch(
+          ENGLISH_DAY_PERIOD
+        );
     });
 
     test('an empty day in the day sheet speaks one language', async ({
