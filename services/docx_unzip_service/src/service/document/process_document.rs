@@ -1,4 +1,8 @@
 use anyhow::Context;
+use aws_sdk_s3::error::{ProvideErrorMetadata as _, SdkError};
+use aws_sdk_s3::operation::{
+    RequestId as _, get_object::GetObjectError, put_object::PutObjectError,
+};
 use documents::domain::content::{DocumentContent, DocumentContentFailure};
 use documents::domain::ports::DocumentRepo as _;
 use lambda_runtime::tracing::{self, Level};
@@ -31,11 +35,7 @@ use crate::{
     )
 )]
 /// Create a list of document bom parts from a document key parts and a bucket.
-pub async fn process(
-    ctx: context::Context,
-    bucket: &str,
-    key: &str,
-) -> Result<(), anyhow::Error> {
+pub async fn process(ctx: context::Context, bucket: &str, key: &str) -> Result<(), anyhow::Error> {
     let process_span = tracing::Span::current();
     let document_key_parts = match DocumentKeyParts::from_s3_key(key) {
         Ok(parts) => parts,
@@ -66,9 +66,7 @@ pub async fn process(
     {
         Ok(d) => d,
         Err(e) => {
-            // The client's error names the key, whose owner segment is an
-            // email address: keep only its cause.
-            let error = anyhow::anyhow!("unable to retrieve the upload: {}", e.root_cause());
+            let error = s3_failure("unable to retrieve the upload", &e);
             tracing::error!(error=?error, "unable to retrieve document");
             return Err(error);
         }
@@ -210,7 +208,27 @@ async fn keep_original(
             document_data,
         )
         .await
-        .context("unable to keep the original upload")
+        .map_err(|e| s3_failure("unable to keep the original upload", &e))
+}
+
+/// A failed S3 call as its error code and request id only: the client's
+/// error names the key, and S3's message can quote the object's ARN, and the
+/// key's owner segment is an email address.
+pub(super) fn s3_failure(what: &str, error: &anyhow::Error) -> anyhow::Error {
+    let (code, request_id) = error
+        .downcast_ref::<SdkError<GetObjectError>>()
+        .map(|e| (e.code(), e.request_id()))
+        .or_else(|| {
+            error
+                .downcast_ref::<SdkError<PutObjectError>>()
+                .map(|e| (e.code(), e.request_id()))
+        })
+        .unwrap_or_default();
+    anyhow::anyhow!(
+        "{what}: S3 error {}, request {}",
+        code.unwrap_or("unknown"),
+        request_id.unwrap_or("unknown")
+    )
 }
 
 /// Asks for the `.doc` upgrade's conversion of a legacy Word upload, written

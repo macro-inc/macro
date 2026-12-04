@@ -1,6 +1,10 @@
+use aws_sdk_s3::config::http::HttpResponse;
+use aws_sdk_s3::error::{ErrorMetadata, SdkError};
+use aws_sdk_s3::operation::get_object::GetObjectError;
+use aws_sdk_s3::primitives::SdkBody;
 use model::document::FileType;
 
-use super::{convert_message, upgrade_message};
+use super::{convert_message, s3_failure, upgrade_message};
 use crate::models::{DocumentKeyParts, StagedObject};
 
 const TRACE_ID: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -71,4 +75,28 @@ fn the_upgrade_output_is_never_read_as_an_upload() {
             }
         );
     }
+}
+
+/// S3 refuses access with the object's ARN in its message, and the key in the
+/// ARN carries the owner's email address.
+#[test]
+fn a_refused_read_is_reported_without_the_key() {
+    let key = "macro|someone@example.com/doc-1/42.docx";
+    let refused = SdkError::service_error(
+        GetObjectError::generic(
+            ErrorMetadata::builder()
+                .code("AccessDenied")
+                .message(format!(
+                    "not authorized to perform s3:GetObject on arn:aws:s3:::docx-upload/{key}"
+                ))
+                .build(),
+        ),
+        HttpResponse::new(403.try_into().unwrap(), SdkBody::empty()),
+    );
+    let error = anyhow::Error::new(refused).context(format!("could not get item {key}"));
+
+    let reported = format!("{:?}", s3_failure("unable to retrieve the upload", &error));
+
+    assert!(reported.contains("AccessDenied"), "{reported}");
+    assert!(!reported.contains("someone"), "{reported}");
 }

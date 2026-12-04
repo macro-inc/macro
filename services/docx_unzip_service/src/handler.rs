@@ -40,11 +40,10 @@ pub async fn handler(ctx: Context, event: LambdaEvent<S3Event>) -> Result<(), Er
                 let document_key_parts = match DocumentKeyParts::from_s3_key(&key) {
                     Ok(parts) => parts,
                     Err(e) => {
-                        // The key's owner segment is an email address: log its shape only.
+                        // The key's owner segment is an email address: log the rest.
                         tracing::error!(
                             error=?e,
-                            key_len = key.len(),
-                            key_segments = key.split('/').count(),
+                            key_after_owner = key.split_once('/').map(|(_, rest)| rest),
                             bucket = %bucket,
                             "invalid key format"
                         );
