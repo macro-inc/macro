@@ -1,5 +1,6 @@
 import type { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { toast } from '@core/component/Toast/Toast';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markMessageSent } from '@core/util/message-send-motion';
 import type { CacheHost } from '@graphql-cache/index';
@@ -113,6 +114,7 @@ export async function sendFromDevice(
       attachmentsLength: message.attachments?.length ?? 0,
       isThreadReply,
     });
+    noteAppReviewMoment('channel_message_sent');
   };
   beside(() => trace.run(afterSend));
   return sent;

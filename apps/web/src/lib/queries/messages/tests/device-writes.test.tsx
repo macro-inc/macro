@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   },
   track: vi.fn(),
   bumpTouchedAt: vi.fn(),
+  reviewMoment: vi.fn(),
 }));
 vi.mock('../../client', () => ({
   get queryClient() {
@@ -54,6 +55,9 @@ vi.mock('@queries/soup/normalized-cache', async (importOriginal) => ({
 vi.mock('@queries/soup/crm-association', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@queries/soup/crm-association')>()),
   refreshCrmAssociatedSoupQueries: async () => {},
+}));
+vi.mock('@core/mobile/appReview', () => ({
+  noteAppReviewMoment: mocks.reviewMoment,
 }));
 vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => ({ track: mocks.track }),
@@ -219,6 +223,7 @@ describe('a write the device takes', () => {
       expect.objectContaining({ isThreadReply: false })
     );
     expect(mocks.bumpTouchedAt).toHaveBeenCalledWith(CHANNEL.id);
+    expect(mocks.reviewMoment).toHaveBeenCalledWith('channel_message_sent');
   });
 
   it('tells the composer as the message shows, before the server has it', () => {
@@ -240,6 +245,7 @@ describe('a write the device takes', () => {
       refused
     );
     expect(mocks.bumpTouchedAt).not.toHaveBeenCalled();
+    expect(mocks.reviewMoment).not.toHaveBeenCalled();
     expect(toast.failure).toHaveBeenCalledExactlyOnceWith(
       'Failed to send message'
     );
