@@ -180,8 +180,10 @@ export function createCalendarEventFormController(
     cloneValue(options.initialValue)
   );
   const [state, setState] = createSignal(cloneValue(options.initialValue));
-  let acceptsConferenceDefault =
-    options.conferenceIsDefault === true && options.isEdit !== true;
+  let conferenceDefaultPhase: 'initial' | 'settled' | 'calendar' | 'explicit' =
+    options.conferenceIsDefault === true && options.isEdit !== true
+      ? 'initial'
+      : 'explicit';
   // Invalidate per-edit picker intent when loaded details replace the draft.
   const [detailsRevision, setDetailsRevision] = createSignal(0);
 
@@ -414,10 +416,14 @@ export function createCalendarEventFormController(
     field: Key,
     next: EventEditorInitialValues[Key]
   ) => {
-    if (field === 'conference') acceptsConferenceDefault = false;
+    if (field === 'conference') conferenceDefaultPhase = 'explicit';
     const current = state();
-    if (field === 'calendarId' && next !== current.calendarId)
-      acceptsConferenceDefault = false;
+    if (
+      field === 'calendarId' &&
+      next !== current.calendarId &&
+      conferenceDefaultPhase !== 'explicit'
+    )
+      conferenceDefaultPhase = 'calendar';
     const value = { ...current, [field]: next };
     if (field === 'calendarId') {
       const capabilities = calendarOptionFor(value.calendarId)?.capabilities;
@@ -677,12 +683,32 @@ export function createCalendarEventFormController(
       EventEditorCalendarOption['capabilities']
     >['conferenceProvider']
   ) => {
-    if (!acceptsConferenceDefault) return;
-    acceptsConferenceDefault = false;
-    const unavailable =
-      (preferred === 'google_meet' || preferred === 'microsoft_teams') &&
-      preferred !== provider;
-    const conference = unavailable ? 'macro' : preferred;
+    if (
+      conferenceDefaultPhase !== 'initial' &&
+      conferenceDefaultPhase !== 'calendar'
+    )
+      return;
+    const changedCalendar = conferenceDefaultPhase === 'calendar';
+    conferenceDefaultPhase = 'settled';
+    const requested = changedCalendar ? state().conference : preferred;
+    const providerRequested =
+      requested === 'google_meet' || requested === 'microsoft_teams';
+    let conference = requested;
+    if (providerRequested) {
+      if (
+        changedCalendar &&
+        (provider === 'google_meet' || provider === 'microsoft_teams')
+      )
+        conference = provider;
+      else if (requested !== provider) conference = 'macro';
+    }
+    if (changedCalendar) {
+      if (state().conference !== conference) {
+        setState((current) => ({ ...current, conference }));
+        notifyChange();
+      }
+      return;
+    }
     if (
       state().conference === conference &&
       initialValue().conference === conference

@@ -59,10 +59,16 @@ describe('late calendar conference capabilities', () => {
     });
   });
 
-  it.each([true, false])(
-    'keeps the selected calendar conference after initial capabilities resolve (%s)',
-    (resolved) => {
+  it.each([
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
+  ])(
+    'keeps the selected calendar conference (initial=%s, late=%s)',
+    (resolved, late) => {
       createRoot((dispose) => {
+        const [capabilitiesReady, setCapabilitiesReady] = createSignal(!late);
         const controller = createCalendarEventFormController({
           initialValue: {
             ...defaultEditorInitialValues(new Date('2026-12-04T14:00'), true),
@@ -76,15 +82,17 @@ describe('late calendar conference capabilities', () => {
               id: 'teams',
               label: 'Teams',
               color: '#000000',
-              capabilities: {
-                conferenceProvider: 'microsoft_teams',
-                autoDecline: true,
-                customRecurrence: true,
-                emailReminders: true,
-                guestPolicy: true,
-                removeConference: true,
-                resetRsvp: true,
-              },
+              capabilities: capabilitiesReady()
+                ? {
+                    conferenceProvider: 'microsoft_teams',
+                    autoDecline: true,
+                    customRecurrence: true,
+                    emailReminders: true,
+                    guestPolicy: true,
+                    removeConference: true,
+                    resetRsvp: true,
+                  }
+                : undefined,
             },
           ],
           guestOptions: () => [],
@@ -92,9 +100,13 @@ describe('late calendar conference capabilities', () => {
         if (resolved)
           controller.seedConferenceDefault('google_meet', 'google_meet');
         controller.setField('calendarId', 'teams');
-        expect(controller.state().conference).toBe('microsoft_teams');
+        expect(controller.state().conference).toBe(
+          late ? 'google_meet' : 'microsoft_teams'
+        );
+        setCapabilitiesReady(true);
         controller.seedConferenceDefault('google_meet', 'microsoft_teams');
         expect(controller.state().conference).toBe('microsoft_teams');
+        expect(controller.initialValue().conference).toBe('google_meet');
         dispose();
       });
     }
