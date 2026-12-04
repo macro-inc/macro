@@ -543,7 +543,7 @@ encrypts the secret before calling it.
   old and new tasks overlap, including ones the remaining new tasks publish
   during it; ordinary webhook messages are unaffected.
 - **ChatGPT rollout and rollback.** Roll out this service (with the
-  migration), then the MCP server, then `mcp-chatgpt-worker`. No build from
+  migration), then the MCP server, then `services/mcp_chatgpt_service`. No build from
   before the profile can store a ChatGPT subscription: this service's
   internal route refuses the unknown `profile` field, and the MCP server
   takes ChatGPT's profile only from methods under `com.macro/chatgpt/`,

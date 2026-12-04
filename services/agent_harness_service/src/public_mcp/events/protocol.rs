@@ -47,7 +47,7 @@ const MCP_METHOD_HEADER: &str = "mcp-method";
 pub(crate) const CHATGPT_METHOD_PREFIX: &str = "com.macro/chatgpt/";
 /// Where a result answered under a profile other than MCP's names it, so a
 /// caller that asked for one can tell it from a server that ignored the
-/// header (`mcp-chatgpt-worker` checks and removes it).
+/// header (`services/mcp_chatgpt_service` checks and removes it).
 pub(crate) const PROFILE_META: &str = "com.macro/eventsProfile";
 /// Where the filter a subscription delivers by is returned.
 pub(crate) const FILTER_META: &str = "com.macro/filter";
