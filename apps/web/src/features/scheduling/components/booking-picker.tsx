@@ -121,13 +121,17 @@ export function BookingPicker(props: {
       { defer: true }
     )
   );
+  const dayInZone = createMemo(
+    () =>
+      new Intl.DateTimeFormat('en', {
+        timeZone: zone(),
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      })
+  );
   const today = () => {
-    const parts = new Intl.DateTimeFormat('en', {
-      timeZone: zone(),
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(new Date());
+    const parts = dayInZone().formatToParts(new Date());
     return ['year', 'month', 'day']
       .map((k) => parts.find((p) => p.type === k)?.value)
       .join('-');
@@ -138,6 +142,25 @@ export function BookingPicker(props: {
   // The month grid's Tab stop, held here so it outlives the grid, which
   // remounts on the way back from the details step.
   const [focusedDay, setFocusedDay] = createSignal(todayInGrid());
+  // Left to corvu, a new month keeps the focused date even past its end
+  // (Jan 31 becomes March 3 while February shows), leaving no Tab stop: move
+  // it into the month first, capped at its last day and never before today.
+  const showMonth = (next: Date) => {
+    setMonth(utcDay(next));
+    const day = focusedDay();
+    if (
+      day.getFullYear() === next.getFullYear() &&
+      day.getMonth() === next.getMonth()
+    )
+      return;
+    const last = new Date(next.getFullYear(), next.getMonth() + 1, 0);
+    const kept = new Date(
+      next.getFullYear(),
+      next.getMonth(),
+      Math.min(day.getDate(), last.getDate())
+    );
+    setFocusedDay(kept < todayInGrid() ? todayInGrid() : kept);
+  };
   let refreshButton: HTMLButtonElement | undefined;
   let detailsHeading: HTMLHeadingElement | undefined;
   let timesList: HTMLDivElement | undefined;
@@ -369,8 +392,6 @@ export function BookingPicker(props: {
                 {t('bookingPage.timesInYourZone')}
               </p>
               <div class="mt-6 grid gap-6 @lg/booking-content:grid-cols-[minmax(220px,1fr)_160px]">
-                {/* One Tab stop for the month: the arrow keys, Home/End and
-                    Page Up/Down move between days, as in the app's date pickers. */}
                 <CorvuCalendar
                   mode="single"
                   startOfWeek={0}
@@ -378,7 +399,7 @@ export function BookingPicker(props: {
                     date() ? localDay(new Date(`${date()}T00:00:00Z`)) : null
                   }
                   month={localDay(month())}
-                  onMonthChange={(next) => setMonth(utcDay(next))}
+                  onMonthChange={showMonth}
                   focusedDay={focusedDay()}
                   onFocusedDayChange={setFocusedDay}
                   disabled={(day) => dateKey(utcDay(day)) < today()}
@@ -450,7 +471,7 @@ export function BookingPicker(props: {
                                           day={day()}
                                           month={calendar.month}
                                           type="button"
-                                          class="flex aspect-square w-full items-center justify-center rounded-full border border-transparent text-sm font-medium text-ink-muted transition-colors not-touch:hover:bg-button-tertiary-hover not-touch:hover:text-ink focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-45 data-selected:border-border-secondary data-selected:bg-button-secondary-pressed data-selected:text-ink dark-mode:data-selected:border-transparent motion-reduce:transition-none"
+                                          class="flex aspect-square w-full items-center justify-center rounded-full border border-transparent text-sm font-medium text-ink-muted transition-colors not-touch:not-data-selected:hover:bg-button-tertiary-hover not-touch:not-data-selected:hover:text-ink focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-45 data-selected:border-border-secondary data-selected:bg-button-secondary-pressed data-selected:text-ink dark-mode:data-selected:border-transparent motion-reduce:transition-none"
                                           aria-label={formatGuestDay(
                                             utcDay(day())
                                           )}
