@@ -80,7 +80,6 @@ import {
   registerCallKitCallEndedHandler,
 } from './use-callkit';
 import { CallFullscreenProvider } from './views/call-fullscreen-host';
-import { RecordingConsentHost } from './views/RecordingConsentHost';
 
 type LivekitJsCallController = ReturnType<
   typeof import('./LivekitJsCallController')['createLivekitJsCallController']
@@ -449,8 +448,6 @@ export type CallState = {
   recordingNoticeOpen: () => boolean;
   /** Agree to be recorded in this call and publish the chosen media */
   consentToRecording: () => Promise<void>;
-  /** Stay in the call listen-only, with nothing published */
-  declineRecording: () => void;
   /** Available audio input devices (microphones) */
   audioInputDevices: () => MediaDeviceInfo[];
   /** Available audio output devices (speakers) */
@@ -1533,16 +1530,12 @@ function createCallState() {
         camera: preferences?.cameraEnabled === true,
       };
       // In a call that asks for recording consent, the participant joins
-      // with everything off and sees the notice until they agree; consent
-      // then restores these defaults. Other calls apply them now.
+      // with everything off and sees the notice until they join or
+      // disconnect; joining then restores these defaults. Other calls apply
+      // them now.
       const callId = store.activeCallId;
       const consented = callId !== null && recordingConsent.hasConsent(callId);
-      if (callId && !consented)
-        recordingConsent.joined(
-          callId,
-          defaults,
-          preferences?.recovery === true
-        );
+      if (callId && !consented) recordingConsent.joined(callId, defaults);
       setStore('isAudioMuted', !(consented && defaults.microphone));
       setStore('isVideoMuted', !(consented && defaults.camera));
       if (preferences?.microphoneDeviceId !== undefined)
@@ -1807,15 +1800,6 @@ function createCallState() {
         // Reported by toggleVideo.
       }
     }
-  }
-
-  function declineRecording() {
-    recordingConsent.decline();
-    analytics.track('call_action', {
-      action: 'recording_declined',
-      channelId: store.activeChannelId ?? '',
-      callId: store.activeCallId ?? undefined,
-    });
   }
 
   function setSharedWithTeam(value: boolean) {
@@ -2123,7 +2107,6 @@ function createCallState() {
     recordingNoticeOpen: () =>
       room() !== null && recordingConsent.noticeOpen(store.activeCallId),
     consentToRecording,
-    declineRecording,
     audioInputDevices: () => store.audioInputDevices,
     audioOutputDevices: () => store.audioOutputDevices,
     videoInputDevices: () => store.videoInputDevices,
@@ -2184,7 +2167,6 @@ export function CallProvider(props: ParentProps) {
       <CallVolumeProvider>
         <CallFullscreenProvider callId={state.activeCallId}>
           {props.children}
-          <RecordingConsentHost call={state} />
         </CallFullscreenProvider>
       </CallVolumeProvider>
       <CallAudioSink />

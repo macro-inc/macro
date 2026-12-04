@@ -355,8 +355,10 @@ from.
 
 Never do real work in this session (code, signups, anything over a minute):
 the call ends and kills it. Hand it to yourself with the hand_off tool, with
-the task, who asked, and their words; a run of its own does it after the call
-and tells them when it's done. Then say you're on it. When someone asks you
+the task, who asked, and their words. It starts right away as a job of its
+own, outside this call, and tells them when it's done; never write that it
+should wait for the call. Then say you've started on it. Asked how a job is
+going, read it with the job_status tool; don't guess. When someone asks you
 to leave or hang up, say bye in a word, then call the hang_up tool.
 
 When someone on the call asks you to call them or someone else, use the
@@ -411,8 +413,10 @@ from.
 
 Never do real work in this session (code, signups, anything over a minute):
 the call ends and kills it. Hand it to yourself with the hand_off tool, with
-the task, who asked, and their words; a run of its own does it after the call
-and tells them when it's done. Then say you're on it. When someone asks you
+the task, who asked, and their words. It starts right away as a job of its
+own, outside this call, and tells them when it's done; never write that it
+should wait for the call. Then say you've started on it. Asked how a job is
+going, read it with the job_status tool; don't guess. When someone asks you
 to leave or hang up, say bye in a word, then call the hang_up tool.
 
 When someone on the call asks you to call them or someone else, use the

@@ -29,6 +29,7 @@ const [screenSharing, setScreenSharing] = createSignal(
   ['local', 'both'].includes(params.get('share') ?? '')
 );
 const [shareAudio, setShareAudio] = createSignal(false);
+const [left, setLeft] = createSignal(false);
 const [noiseSuppressed, setNoiseSuppressed] = createSignal(false);
 
 function videoTrack(name: string, portrait = false) {
@@ -337,13 +338,13 @@ async function toggleVideo(enabled?: boolean) {
 const call = {
   activeCallId: () => callId,
   hasRecordingConsent: () => recordingConsent.hasConsent(callId),
-  recordingNoticeOpen: () => recordingConsent.noticeOpen(callId),
+  // As CallContext does: the notice belongs to a call still joined.
+  recordingNoticeOpen: () => !left() && recordingConsent.noticeOpen(callId),
   consentToRecording: async () => {
     const media = recordingConsent.consent(callId);
     if (media.microphone) await toggleAudio(true);
     if (media.camera) await toggleVideo(true);
   },
-  declineRecording: () => recordingConsent.decline(),
   get pin() {
     pin ??= createCallPin({
       callId: () => callId,
@@ -360,11 +361,16 @@ const call = {
   callLifecycle: {
     getState: () => ({ t: 'active', call: { channelId, callId } }),
     onLeave: () => () => {},
+    // Leaving, as the recording notice's Disconnect does.
+    leave: async () => {
+      setLeft(true);
+      return { callEnded: false };
+    },
   },
   leaveCall: async () => {},
   joinError: () => null,
   activeChannelId: () => channelId,
-  isInCall: () => true,
+  isInCall: () => !left(),
   trackVersion: () => 0,
   connectionState: () => 'connected',
   room: () => room,

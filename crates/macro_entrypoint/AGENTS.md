@@ -18,7 +18,8 @@ nearly every Rust service's `main.rs` calls.
   (Datadog) and `otel.trace_id`/`otel.span_id` (W3C hex, which Grafana's ingest links)
   for prod/develop trace-log correlation.
 - `src/grafana.rs`: a second, best-effort span exporter that mirrors spans to
-  Grafana in `develop` without affecting the primary (Datadog) exporter.
+  Grafana where `GRAFANA_OTLP_ENDPOINT` is set (ECS tasks with the Alloy sidecar)
+  without affecting the primary (Datadog) exporter.
 - `src/shutdown.rs`: `shutdown_signal` — the standard graceful-shutdown
   future every service awaits on.
 

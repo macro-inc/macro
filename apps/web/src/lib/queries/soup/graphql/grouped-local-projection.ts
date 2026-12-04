@@ -56,13 +56,15 @@ export function localSoupGroupKeys(
         );
         const value = property?.value;
         if (input.groupBy.bucketing) {
+          const date =
+            value?.__typename === 'GraphqlDatePropertyValue'
+              ? value
+              : undefined;
           return [
-            propertyDateGroupKey(
-              value?.__typename === 'GraphqlDatePropertyValue'
-                ? value.dateValue
-                : undefined,
-              input.groupBy.bucketing
-            ),
+            propertyDateGroupKey(date?.dateValue, input.groupBy.bucketing, {
+              hasTime: date?.dateHasTime,
+              timeZone: input.timeZone,
+            }),
           ];
         }
         if (!value) return [''];

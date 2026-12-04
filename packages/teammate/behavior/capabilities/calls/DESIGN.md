@@ -54,7 +54,7 @@ is built, `capabilities/<name>.ts` holds the capabilities, and
 | `ledger.ts`                   | The append-only ledgers and id lists, each line parsed with its schema.                                                                                               |
 | `peer.ts`                     | Turns between agents over the room's data channel (below).                                                                                                            |
 | `session.ts`                  | What the agent does at LiveKit's hooks: addressing, the brain's text as the reply stream, cancel on interruption, the line said before leaving.                       |
-| `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
+| `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `job_status`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
 | `working.ts`                  | The working sound while tools run.                                                                                                                                    |
 | `voices.ts`                   | The session's options and the voice, in one place.                                                                                                                    |
 | `join.ts`                     | One call (`joinCall`): a seat, the room, the session, the greeting, leaving. Writes `state/log/calls/<id>/`.                                                          |
@@ -426,8 +426,11 @@ A write that blocks the call's one JS thread is silence at the far end.
   says how a voice call works (spoken text, the tools, who gives orders);
   how the agent talks comes from its identity and charter, appended after.
 - **Real work never happens in the call's session**: the call ends and kills
-  it. `hand_off` gives it to the later area's `work.start`, a run of its own
-  that reports back where it was asked.
+  it. `hand_off` gives it to the later area's `work.start`, a job of its own
+  that starts at once, never waits for the call, and reports back where it
+  was asked; `job_status` reads the jobs (`work.inFlight`), so a "how's it
+  going?" isn't answered from a guess or a shell. Each tool the brain runs is
+  a `call.brain.tool` span.
 
 ## Known limits
 
