@@ -1,0 +1,141 @@
+services/document_storage_service/Cargo.toml
+  s_e08c5f5236366b::t_6e3d1340c60947 51
+packages/sdk/generated/storage/sdk.gen.ts
+  s_e08c5f5236366b::t_965b2be4dd2168 5,125-170
+  s_e08c5f5236366b::t_2cb1c94abe4414 171
+packages/sdk/specs/storage.json
+  s_e08c5f5236366b::t_965b2be4dd2168 521-744,36388-36661,52172-52176,61132-61136,65858-65862
+services/document_storage_service/src/api.rs
+  s_e08c5f5236366b::t_6e3d1340c60947 353-355
+services/document_storage_service/src/api/context.rs
+  s_e08c5f5236366b::t_6e3d1340c60947 593-608,1197
+services/document_storage_service/src/outbound/agent_permissions_directory.rs
+  s_e08c5f5236366b::t_d0f89651550f11 1-36
+services/document_storage_service/src/outbound/mod.rs
+  s_e08c5f5236366b::t_d0f89651550f11 6
+packages/sdk/generated/storage/types.gen.ts
+  s_e08c5f5236366b::t_965b2be4dd2168 508-726,10980-10985,16598-16603,19535-19539,28231-28338
+  s_e08c5f5236366b::t_def3cc67637824 28339
+services/document_storage_service/src/api/swagger.rs
+  s_e08c5f5236366b::t_253054148601cb 477-482,1274-1287
+packages/sdk/generated/storage/index.ts
+  s_e08c5f5236366b::t_965b2be4dd2168 4
+services/document_storage_service/src/server.rs
+  s_e08c5f5236366b::t_6e3d1340c60947 2986-2995,3337-3341
+.github/workspace-dep-closures.json
+  s_e08c5f5236366b::t_19193323574ad7 6455
+packages/sdk/src/coverage/skipped.ts
+  s_e08c5f5236366b::t_9a46fc1c847bc9 366-371
+.sqlx/query-05c9cc599d951fb2b2f3ce429c76fc09797858e879b77ae9c49b3e11cf985e14.json
+  s_1448bfc0b2c3bd::t_0dbcdfe26b2052 1-24
+.sqlx/query-07c1e73029c8d42be22b77b904988f75518ae08d2008626a701a530040d9a6fd.json
+  s_1448bfc0b2c3bd::t_b06553e0e7845c 1-18
+.sqlx/query-0b31e8c05eebc083b7d2b60f622e77adbb7cd356e546d0e163edfeea776db320.json
+  s_1448bfc0b2c3bd::t_ec2ab24fae697d 1-16
+.sqlx/query-0d33260c317c7957acabb615f4c537bc0b6ec7763d14ced488b377627868f891.json
+  s_1448bfc0b2c3bd::t_66613fbbb74a81 1-23
+.sqlx/query-0e22bee7afacb8d774601cbb3dd15ddf31bd366e49e17b9b33b26b6108f0155c.json
+  s_1448bfc0b2c3bd::t_5486ceed44187d 1-46
+.sqlx/query-3ac91b005761c8830d761e492efd1048738a112a5f552d4a7aafc3875c0a91ee.json
+  s_1448bfc0b2c3bd::t_57f99385ca0e75 1-23
+.sqlx/query-444dc118c19a1a916469f355d2434eb6c86a27ae08b34cf183514ccf4a957e1d.json
+  s_1448bfc0b2c3bd::t_16b7169ce31dff 1-16
+.sqlx/query-4a2b1dca8f113adcd5cfef8d6629f80978d459c5c20357b896f947c060d6dbf0.json
+  s_1448bfc0b2c3bd::t_2e1bfb12f56bc6 1-15
+.sqlx/query-67a39920a0a8f7068e97836eebb4cbe0e78a71b05a234b5447d0fd349cd214eb.json
+  s_1448bfc0b2c3bd::t_a9a6365eda8fcd 1-18
+.sqlx/query-8727785037cc4ea46a267bf64eb2d2d72bb11759728f3cca8722014745ee70b4.json
+  s_1448bfc0b2c3bd::t_cae39fa86ff873 1-16
+.sqlx/query-879e44194ea0cc46420d95c84bcfa61421a7d2bb90d4a03e4cdd186c5681a3af.json
+  s_1448bfc0b2c3bd::t_7020503a385e27 1-23
+.sqlx/query-bef6c4b3d081a0ab1329d6c3a8373ff51666f8591fb286751ae8706d0277c6c8.json
+  s_1448bfc0b2c3bd::t_2c3d174f0f5215 1-15
+.sqlx/query-c073dd02096cad02cf1ce3c3c275d6b0484f3f1218dc1b54548af33392d07f4f.json
+  s_1448bfc0b2c3bd::t_8f7a09a77702d4 1-29
+.sqlx/query-cde6a326b615a5bba6520dcf7f5af20c56f40fa88e6ce8e80a407ae011db8664.json
+  s_1448bfc0b2c3bd::t_2aa82380fc6c31 1-55
+.sqlx/query-f0fdf4194df5e14ee54f70fb639e9ab68f28dd640d4a18086049e8482522212b.json
+  s_1448bfc0b2c3bd::t_78ce3fad4d5157 1-15
+.sqlx/query-f92d3d63a588fbb5a729fee25277f796dbe7b6b4ec2e77601ad65d58a1dd36fb.json
+  s_1448bfc0b2c3bd::t_2b9e1092d96f50 1-23
+Cargo.lock
+  s_e08c5f5236366b::t_60e23ee6428275 7261
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionAgentPolicy.ts
+  s_e08c5f5236366b::t_4032ec67fcbff1 1-27
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionAgentPolicyFollowsAgentId.ts
+  s_e08c5f5236366b::t_4f1b1bbb6922b6 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionCatalog.ts
+  s_e08c5f5236366b::t_900432a22b1650 1-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionCatalogEntity.ts
+  s_e08c5f5236366b::t_f787df40d291e1 1-21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionCatalogMethod.ts
+  s_e08c5f5236366b::t_8a32e69a6d4bbb 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionEntry.ts
+  s_e08c5f5236366b::t_4fa501da9da930 1-23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionEntryChange.ts
+  s_e08c5f5236366b::t_961ac37ca7e188 1-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionEntryChanges.ts
+  s_e08c5f5236366b::t_20829330e07694 1-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionError.ts
+  s_e08c5f5236366b::t_8064141dc868ee 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionErrorTargets.ts
+  s_e08c5f5236366b::t_2faa86005c10c0 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionKind.ts
+  s_e08c5f5236366b::t_b3923f294d4fae 1-21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionPolicy.ts
+  s_e08c5f5236366b::t_58f7da9c40aba8 1-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionPolicyChoice.ts
+  s_e08c5f5236366b::t_c0141dd85afcef 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionPolicyChoiceFollowAgentId.ts
+  s_e08c5f5236366b::t_0247f0b49d3015 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionPolicyChoiceOwn.ts
+  s_e08c5f5236366b::t_a07fee5588771f 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionSetBy.ts
+  s_e08c5f5236366b::t_7cf20a3ba69140 1-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionState.ts
+  s_e08c5f5236366b::t_0c4a60c18b440d 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionTarget.ts
+  s_e08c5f5236366b::t_49a952ab54de02 1-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionTargetOneOf.ts
+  s_e08c5f5236366b::t_9ecd92920507be 1-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionTargetOneOfThree.ts
+  s_e08c5f5236366b::t_eb7ee5e8ee6d0f 1-15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionTargetOneOfTwo.ts
+  s_e08c5f5236366b::t_0e0c13b54404b4 1-15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/entityName.ts
+  s_e08c5f5236366b::t_6ea854b1f4b5a0 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_e08c5f5236366b::t_ba19250d0611ed 69-89,1526,2313,2732
+apps/web/src/lib/service-clients/service-storage/generated/schemas/methodKey.ts
+  s_e08c5f5236366b::t_9e65cc142830c5 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/policyId.ts
+  s_e08c5f5236366b::t_4b0e374ddee35b 1-11
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_e08c5f5236366b::t_a7c808e2587c80 333-722
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_e08c5f5236366b::t_860eace22f61a0 521-744,36388-36661,52172-52176,61132-61136,65858-65862
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "10b7d799811e9239bfb81839a10638f67af3e0c2",
+  "prompts": {},
+  "sessions": {
+    "s_1448bfc0b2c3bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3f61309-144f-43f0-bd29-b0dcaef686ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e08c5f5236366b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e441cc8c-7cfd-4594-b8e9-266fc0a22f09",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
