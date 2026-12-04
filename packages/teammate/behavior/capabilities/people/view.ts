@@ -88,8 +88,28 @@ export type PersonView = PersonRow & {
 
 const cut = (text: string, length: number): string => text.slice(0, length);
 
+/**
+ * An instant as the answer carries it: RFC 3339 in UTC, whatever form of it
+ * the record holds (`At` takes anything Temporal reads, a bracketed zone or
+ * a missing seconds field among them), so no record's spelling can make
+ * Macro refuse the whole answer.
+ */
+const instant = (text: string): string =>
+  Temporal.Instant.from(text).toString();
+
+/** A count Macro can read, or none: a record may hold any number. */
+const count = (value: number | undefined): number | null =>
+  value !== undefined && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : null;
+
 const newest = (events: readonly Event[]): Event | undefined =>
   [...events].sort(byTime).at(-1);
+
+const lastContact = (person: Person): string | null => {
+  const last = person.seen?.last ?? newest(person.events)?.at;
+  return last === undefined ? null : instant(last);
+};
 
 export const row = (person: Person, now: Temporal.Instant): PersonRow => {
   const feeling = feel(person.events, now);
@@ -102,7 +122,7 @@ export const row = (person: Person, now: Temporal.Instant): PersonRow => {
     known: person.events.some(
       ({ act, forgotten }) => forgotten !== true && !isInert(act)
     ),
-    lastContact: person.seen?.last ?? newest(person.events)?.at ?? null,
+    lastContact: lastContact(person),
     forgotten:
       person.forgottenAt !== undefined ||
       person.events.some(({ forgotten }) => forgotten === true),
@@ -131,7 +151,7 @@ const interaction = (event: Event): Interaction => {
   const hidden = event.private || event.forgotten === true;
   return {
     id: hash(`${event.source}\n${event.act}\n${event.at}`),
-    at: event.at,
+    at: instant(event.at),
     channel: event.channel ?? null,
     summary: hidden ? '' : cut(event.note, maxSummary),
     act: event.act,
@@ -166,14 +186,18 @@ export const view = (person: Person, now: Temporal.Instant): PersonView => {
   const reflection = current(person, base.feeling);
   return {
     ...base,
-    firstMet: person.seen?.first ?? null,
-    interactionCount: person.seen?.count ?? null,
+    firstMet: person.seen === undefined ? null : instant(person.seen.first),
+    interactionCount: count(person.seen?.count),
     byChannel: null,
-    forgottenAt: person.forgottenAt ?? null,
+    forgottenAt:
+      person.forgottenAt === undefined ? null : instant(person.forgottenAt),
     reflection:
       reflection === undefined || reflection.shared === ''
         ? null
-        : { at: reflection.at, text: cut(reflection.shared, maxReflection) },
+        : {
+            at: instant(reflection.at),
+            text: cut(reflection.shared, maxReflection),
+          },
     interactions: [...person.events]
       .sort(byTime)
       .reverse()

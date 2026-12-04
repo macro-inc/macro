@@ -318,3 +318,47 @@ test("an appraised call's event is recorded as the call's", async () => {
   );
   expect((await store.load(ada))?.events[0]?.channel).toBe('call');
 });
+
+test('every instant goes out as RFC 3339 in UTC, and a count that is no whole number as none', () => {
+  const rfc3339 = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
+  const odd = person({
+    events: [event('helped', 2, 1, { at: '2026-11-04T10:00:00Z[UTC]' })],
+    seen: {
+      first: '2026-10-01T09:00+00:00',
+      last: '2026-11-04T10:00:00Z[UTC]',
+      count: 2.5,
+    },
+    forgottenAt: '2026-11-04T11:00:00+01:00',
+    reflection: {
+      at: '2026-11-04T12:00Z',
+      shared: 'Reliable.',
+      private: '',
+      stance: stance(feel([event('helped', 2, 1)], now)),
+    },
+  });
+  // The record is one the store accepts as it is.
+  expect(Person.safeParse(odd).success).toBe(true);
+
+  const shown = view(odd, now);
+  for (const at of [
+    shown.lastContact,
+    shown.firstMet,
+    shown.forgottenAt,
+    shown.reflection?.at,
+    ...shown.interactions.map(({ at }) => at),
+  ])
+    expect(at).toMatch(rfc3339);
+  expect(shown.lastContact).toBe('2026-11-04T10:00:00Z');
+  expect(shown.firstMet).toBe('2026-10-01T09:00:00Z');
+  expect(shown.forgottenAt).toBe('2026-11-04T10:00:00Z');
+  expect(shown.interactionCount).toBeNull();
+  expect(
+    view(person({ seen: { first: ago(2), last: ago(1), count: -1 } }), now)
+      .interactionCount
+  ).toBeNull();
+  expect(
+    view(person({ seen: { first: ago(2), last: ago(1), count: 4 } }), now)
+      .interactionCount
+  ).toBe(4);
+  expect(row(odd, now).lastContact).toBe('2026-11-04T10:00:00Z');
+});
