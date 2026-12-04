@@ -75,6 +75,11 @@ Forward controls go through the panes' own histories. A webview's own Back
 there, such as a mouse back button the webview handles, still reaches removed
 entries.
 
+A pane whose entries are all gone can't drop them, since a pane keeps at least
+one: close it with `close(pane, { replace: true })`, which replaces the browser
+entry that showed it instead of adding one, so no browser entry keeps it, after
+a reload either. A deleted project's split closes this way.
+
 ## Outlets
 
 An outlet outside a pane renders the first available pane. While no pane exists,

@@ -176,12 +176,37 @@ describe('leaveDeletedProject', () => {
     await pane.leave(deleted, beside);
 
     expect(pane.shown()).toEqual(['tasks-projects']);
+    const browserPaths = pane.browser.entries().map((entry) => entry.path);
+    expect(browserPaths.filter((path) => path.includes(deleted))).toEqual([]);
     pane.browser.back();
     await pane.router.settled();
     expect(pane.shown()).toEqual(['tasks-projects']);
     pane.browser.forward();
     await pane.router.settled();
     expect(pane.shown()).toEqual(['tasks-projects']);
+  });
+
+  it('keeps the split of a project whose tab went to the background, so the tab shows again', async () => {
+    const pane = openPane('/tasks/projects');
+    await pane.router.open(`/tasks/projects/${deleted}/overview`, {
+      newPane: true,
+      source: pane.pane,
+    });
+    const beside = pane.router.panes()[1]!;
+    await pane.router.openLayout(
+      pane.router.layoutFromHref(`/home/~/tasks/projects/${other}/overview`)
+    );
+    expect(pane.router.panes()).toHaveLength(2);
+
+    await pane.leave(deleted, beside);
+
+    expect(pane.history(beside)).toEqual({
+      entries: ['tasks-projects'],
+      current: 'tasks-projects',
+    });
+    const shown = await pane.router.showLayout([pane.pane, beside]);
+    expect(shown.status).toBe('committed');
+    expect(pane.router.panes()).toEqual([pane.pane, beside]);
   });
 
   it('returns to the project before it and keeps that one', async () => {

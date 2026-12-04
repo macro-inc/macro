@@ -1,6 +1,11 @@
 import { isProjectSection } from '@app/features/projects/core/project';
 import { parseProjectRoute } from '@app/features/projects/core/route';
-import { type Entry, isRecord, type PaneId } from '@app/lib/split-router';
+import {
+  type Entry,
+  isRecord,
+  type PaneId,
+  type SplitCloseOptions,
+} from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
 import type { SplitContent, SplitHandle } from './layoutManager';
 
@@ -14,7 +19,7 @@ type PaneHistories = Record<
   panes(): readonly PaneId[];
   entry(pane: PaneId): Entry | undefined;
   settled(): Promise<void>;
-  close(pane: PaneId): boolean | Promise<boolean>;
+  close(pane: PaneId, options: SplitCloseOptions): boolean | Promise<boolean>;
 };
 
 function projectDetails(match: unknown) {
@@ -136,9 +141,10 @@ function showsProject(entry: Entry, projectId: string) {
 
 /**
  * After a project is deleted, leaves the page that still shows it the way its
- * Back does. When nothing came before it, its split closes if others are open,
- * so the list beside it never shows twice, and a lone split shows the Projects
- * list. Then drops the project from every pane's history so neither Back nor
+ * Back does. When nothing came before it, its split closes if others are open
+ * beside it, so the list beside it never shows twice, and otherwise shows the
+ * Projects list; either replaces the browser entry that showed the project.
+ * Then drops the project from every pane's history so neither Back nor
  * Forward reopens it.
  */
 export async function leaveDeletedProject(
@@ -152,7 +158,10 @@ export async function leaveDeletedProject(
     await router.settled();
     const current = router.entry(page.pane);
     if (current && shows(current)) {
-      if (router.panes().length > 1) await router.close(page.pane);
+      const open = router.panes();
+      // Closing a parked pane (its tab in the background) would keep that tab from showing again.
+      const beside = open.includes(page.pane) && open.length > 1;
+      if (beside) await router.close(page.pane, { replace: true });
       else await page.openProjects();
     }
   }

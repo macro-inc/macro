@@ -78,6 +78,11 @@ export type SplitPanePolicy = PanePolicy<Entry, SplitLocation>;
 export type SplitCloseAction = CloseAction<Entry, SplitLocation>;
 export type RouterPanes = Panes<Entry, SplitLocation>;
 
+export type SplitCloseOptions = {
+  /** Replace the current browser entry instead of adding one. */
+  replace?: boolean;
+};
+
 export type SplitNavigateOptions = EntryOptions & {
   replace?: boolean;
   search?: Readonly<Record<string, SplitSearchUpdate>>;
