@@ -192,6 +192,7 @@ import {
   type Squiggle,
 } from '../primitives/create-spell-check';
 import { createSpellingPane } from '../primitives/create-spelling-pane';
+import { createStagePan } from '../primitives/create-stage-pan';
 import { createThumbnails } from '../primitives/create-thumbnails';
 import { createViewOptions } from '../primitives/create-view-options';
 import { shapePicture } from '../primitives/export-pictures';
@@ -818,6 +819,20 @@ export function PptxEditor() {
   const [guideHover, setGuideHover] = createSignal<
     'horizontal' | 'vertical' | undefined
   >();
+  const pan = createStagePan({
+    host: () => stageHost,
+    canHoldSpace: () => {
+      if (presenting() !== null || editor.editing()) return false;
+      const active = document.activeElement;
+      return (
+        active === stage ||
+        active === stageHost ||
+        active === root ||
+        active === document.body
+      );
+    },
+  });
+
   const guideCursor = () => {
     const orient = guides.drag()?.orient ?? guideHover();
     return orient === 'vertical'
@@ -2617,7 +2632,9 @@ export function PptxEditor() {
             </Show>
             <div
               ref={stageHost}
+              data-testid="pptx-stage-host"
               class="relative min-h-0 min-w-0 flex-1 overflow-auto bg-inset"
+              style={{ cursor: pan.cursor() }}
               onWheel={(e) => {
                 if (!e.ctrlKey && !e.metaKey) return;
                 e.preventDefault();
@@ -2698,9 +2715,9 @@ export function PptxEditor() {
                             !!editor.editing() && !painter.active(),
                         }}
                         style={{
-                          cursor: painter.active()
-                            ? PAINT_CURSOR
-                            : guideCursor(),
+                          cursor:
+                            pan.cursor() ??
+                            (painter.active() ? PAINT_CURSOR : guideCursor()),
                         }}
                         data-format-painter={painter.active() || undefined}
                         onPointerDown={onPointerDown}
