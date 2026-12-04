@@ -731,12 +731,15 @@ due date immediately, without asking. Due-date writes reuse the task date
 picker's start/due adjustment and property mutation, including optimistic updates,
 rollback and failure toast; neither that picker nor this drop adds an Undo toast.
 The handler reads the dropped task by id, so rows loaded beyond the sidebar's
-first page work too; Escape or another drop cancels a pending read. When both
-dates move, each save waits for the preceding one and a failure stops the rest.
+first page work too; Escape or another drop cancels a pending read. Task reads
+and date saves share a per-viewer/task queue across calendar mounts, and each
+due confirmation rereads the settled task before calculating its changes. When
+both dates move, each save waits for the preceding one and a failure or account
+change stops the rest.
 Planning keeps `time.session.plan` with `time.surface=calendar.drag`; due-date
 drops trace as `calendar.task.drop_due` with the task id and day/time target.
-All of this is desktop-only and under `useCalendarSessionsFlag`; a page that
-can't plan still refuses the row (`dropAccept`). The calendar browser suite's
+All of this is desktop-only and under `useCalendarSessionsFlag`; due-date drops
+remain available when the page's planned-session reads fail. The calendar browser suite's
 `sessions.browser.e2e.ts` exercises both choices, keyboard focus, dismissals,
 past time, replaced due dates, repeated planning, all-day and Month drops.
 A planned or missed block of

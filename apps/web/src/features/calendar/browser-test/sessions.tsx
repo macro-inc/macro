@@ -188,7 +188,7 @@ function Fixture() {
     get blocks() {
       return blocks();
     },
-    canPlan: true,
+    canPlan: !params.has('sessionsUnavailable'),
     canComplete: () => true,
     complete: (blockId) => {
       const taskId = byId().get(blockId)?.taskId;

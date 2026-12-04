@@ -681,9 +681,7 @@ export function CalendarGrid(props: CalendarGridProps) {
               props.eventTimeChangePending !== true;
       }}
       dropAccept={(element) =>
-        props.taskSessions?.canPlan === true &&
-        props.taskDrops !== undefined &&
-        element.matches('[data-calendar-task]')
+        props.taskDrops !== undefined && element.matches('[data-calendar-task]')
       }
       drop={(info) => {
         const taskId = info.draggedEl.dataset.calendarTask;

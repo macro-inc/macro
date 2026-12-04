@@ -340,6 +340,44 @@ test.describe('planned and logged time on the calendar grid', () => {
     expect(await recorded(page, 'due')).toEqual([]);
   });
 
+  test('a failed planned-session read still allows timed and all-day due drops', async ({
+    page,
+  }) => {
+    await openSessions(page, '?sessionsUnavailable');
+    const row = page.locator('[data-calendar-task="task-offsite"]');
+    await dragTo(page, row, await slot(page, '2030-01-03', '14:30:00'));
+    await expect(
+      dropQuestion(page).getByRole('radio', { name: 'Plan time' })
+    ).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(dropQuestion(page)).toHaveCount(0);
+
+    const day = page.locator('td.fc-daygrid-day[data-date="2030-01-04"]');
+    const target = await day.boundingBox();
+    if (!target) throw new Error('no all-day target');
+    await dragTo(page, row, {
+      x: target.x + target.width / 2,
+      y: target.y + target.height / 2,
+    });
+    await expect
+      .poll(() => recorded(page, 'due'))
+      .toEqual([
+        {
+          taskId: 'task-offsite',
+          at: '2030-01-03T19:30:00.000Z',
+          allDay: false,
+        },
+        {
+          taskId: 'task-offsite',
+          at: '2030-01-04T05:00:00.000Z',
+          allDay: true,
+        },
+      ]);
+    expect(await recorded(page, 'planned')).toEqual([]);
+    await expect(dropQuestion(page)).toHaveCount(0);
+  });
+
   // Class web-cal-task-drop-replace: when this fails, a task that already
   // has a due date hides which date it replaces, or keeps its old flag once
   // the new one is set.

@@ -109,3 +109,29 @@ export function droppedDueDates(
     : picked.changed;
   return { dates: picked.dates, changed };
 }
+
+/**
+ * Orders each task's drop reads and writes, including across calendar mounts.
+ * Failures release the next operation without hiding the caller's error.
+ */
+export function createTaskDropQueue() {
+  const pending = new Map<string, Promise<void>>();
+  return async function run<T>(
+    key: string,
+    operation: () => Promise<T>
+  ): Promise<T> {
+    const previous = pending.get(key);
+    let release!: () => void;
+    const settled = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    pending.set(key, settled);
+    try {
+      if (previous) await previous;
+      return await operation();
+    } finally {
+      release();
+      if (pending.get(key) === settled) pending.delete(key);
+    }
+  };
+}

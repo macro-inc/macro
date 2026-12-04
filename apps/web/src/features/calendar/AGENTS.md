@@ -12,7 +12,7 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
 
 ## Gotchas
 
-- Keep desktop task drops under `useCalendarSessionsFlag`: timed drops ask Plan time or Due date, day drops set a whole-day due date, and the `core/task-drop-question.ts` machine owns cancellable reads/planning; keep `task-drop:` previews outside event selection and reuse task date-picker writes.
+- Keep desktop task drops under `useCalendarSessionsFlag`: timed drops ask Plan time or Due date, day drops set a whole-day due date, and the `core/task-drop-question.ts` machine owns cancellable reads/planning; serialize task reads/date saves across mounts, gate due drops independently of session reads, keep `task-drop:` previews outside event selection, and reuse task date-picker writes.
 - Reuse `lib/queries/calendar`, never a parallel event cache; mirror its export
   changes in `calendar-view/browser-test/preview-adapters.tsx`.
 - Agenda stays on the navigation contract and phone Month on `MonthGrid`, never
@@ -48,4 +48,4 @@ From `apps/web`:
 
 - `bun run test src/features/calendar src/features/calendar-view src/components/date-time-range`
 - `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts`
-- `just test-calendar-details-browser` (repo root)
+- `just test-calendar-details-browser`
