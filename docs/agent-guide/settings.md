@@ -943,7 +943,8 @@ count preview and history subpages, and team/personal domain exclusions;
 a `Default stages for new pipelines` section independent of email contribution, read from
 `GET /crm/stages`, with `Customize`, inline rename, reorder by drag handle or arrow
 keys (up/down buttons on touch), delete (confirmed with `Delete`), `Add stage`, and
-`Reset to defaults` (confirmed with `Reset`; closing either confirmation returns focus to its button),
+`Reset to defaults` (confirmed with `Reset`; closing either confirmation returns focus to its button, or after a
+confirmed change to the next stage's delete, `Reset to defaults` or `Customize`),
 editable by the role set as `edit_stages_role`; its edits change no existing pipeline and no company)
 
 `Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
