@@ -22,6 +22,7 @@ import type {
   ResolvedMethod,
   ShowPermissionsResult,
 } from '../core/model';
+import type { PermissionCatalog } from '../core/policy-table';
 
 /** The approval server slug of a hold on an agent's permissions. */
 export const PERMISSION_HOLD_SLUG = 'macro-sdk';
@@ -112,17 +113,17 @@ const CHANGE_RESULT = z.object({
   message: z.string(),
 }) satisfies z.ZodType<ChangePermissionsResult>;
 
+const POLICY_ENTRY = z.object({
+  target: TARGET,
+  state: STATE,
+  setBy: z.enum(['person', 'agent']),
+  updatedAt: z.string(),
+});
+
 export const AGENT_POLICY = z.object({
   agentId: z.string(),
   policyId: z.string(),
-  entries: z.array(
-    z.object({
-      target: TARGET,
-      state: STATE,
-      setBy: z.enum(['person', 'agent']),
-      updatedAt: z.string(),
-    })
-  ),
+  entries: z.array(POLICY_ENTRY),
   sharedWith: z.array(z.string()),
   followsAgentId: z.string().nullish(),
 });
@@ -244,4 +245,64 @@ export function parseAgentPolicy(raw: unknown): AgentPolicy | undefined {
   if (!parsed.success) return undefined;
   const { followsAgentId, ...rest } = parsed.data;
   return followsAgentId ? { ...rest, followsAgentId } : rest;
+}
+
+const POLICY_ENTRIES = z.object({
+  policyId: z.string(),
+  entries: z.array(POLICY_ENTRY),
+});
+
+/** A policy's entries after an edit (`PUT /policies/{policyId}/entries`). */
+export function parsePolicyEntries(
+  raw: unknown
+): z.infer<typeof POLICY_ENTRIES> | undefined {
+  const parsed = POLICY_ENTRIES.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
+// A kind this build doesn't know is dropped, not the whole catalog.
+const CATALOG = z.object({
+  kinds: z.array(z.string()),
+  entities: z.array(
+    z.object({
+      entity: z.string(),
+      label: z.string(),
+      methods: z.array(
+        z.object({ method: z.string(), kind: z.string(), summary: z.string() })
+      ),
+    })
+  ),
+});
+
+/** The policy vocabulary (`GET /agent-permissions/catalog`). */
+export function parseCatalog(raw: unknown): PermissionCatalog | undefined {
+  const parsed = CATALOG.safeParse(raw);
+  if (!parsed.success) return undefined;
+  const kind = (value: string) => {
+    const known = KIND.safeParse(value);
+    return known.success ? known.data : undefined;
+  };
+  return {
+    kinds: parsed.data.kinds.flatMap((value) => kind(value) ?? []),
+    entities: parsed.data.entities.map((entity) => ({
+      entity: entity.entity,
+      label: entity.label,
+      methods: entity.methods.flatMap((method) => {
+        const known = kind(method.kind);
+        return known
+          ? [{ method: method.method, kind: known, summary: method.summary }]
+          : [];
+      }),
+    })),
+  };
+}
+
+const POLICY_ERROR = z.object({ code: z.string(), message: z.string() });
+
+/** The API's `{ code, message }` refusal body, if that's what came back. */
+export function parsePolicyError(
+  raw: unknown
+): { code: string; message: string } | undefined {
+  const parsed = POLICY_ERROR.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
 }
