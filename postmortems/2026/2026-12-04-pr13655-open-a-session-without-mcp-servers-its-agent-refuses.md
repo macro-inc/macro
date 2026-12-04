@@ -40,11 +40,11 @@ refused, so it stopped the session about 30 ms in.
 ## Fix
 
 An opening request that carried MCP servers, refused by an agent that did not
-offer HTTP MCP with an error saying MCP is not supported, is sent once more
-without them. What the refused request carried decides, not the server list
+offer HTTP MCP with an error saying MCP servers are not supported, is sent
+once more without them. What the refused request carried decides, not the server list
 at the time of the refusal. The session runs without Macro's servers until its
-next opening, which offers them again, and its current servers' tools are
-listed for telemetry once an opening hands them over. Any other refusal still
+next opening, which offers them again. The tools of the servers the agent
+took are listed for telemetry once an opening hands them over. Any other refusal still
 stops the session.
 
 ## How it was found
@@ -54,16 +54,21 @@ production to `session/new` refused with the bridge's error. Review of the
 first version found the retry reading the current server list, matching any
 error that mentioned MCP, and skipping the tool listing for good. A second
 review found the check still matching a path such as `/work/mcp-support`, and
-the listing using the servers the session started with.
+the listing using the servers the session started with. A third found the
+check matching an MCP server's unsupported sign-in, and the listing using
+servers replaced while a load was out, which an agent that cannot resume never
+took.
 
 ## Prevention
 
 `session/tests.rs` drives the machine with the bridge's exact error through
 new, resume and load openings, a second refusal, a refusal with no servers to
 drop, servers replaced while the request is out, refusals that do not name MCP
-or only mention it, an agent that offers HTTP MCP, and a reload that offers the
-servers again. `service/test.rs` checks on the actor that the tools of the
-servers a later opening hands over are listed, after the user changed them. The
+or only mention MCP servers or something unsupported, an agent that offers
+HTTP MCP, a reload that offers the servers again, and which servers the session
+has after an opening or refresh the agent took or refused. `service/test.rs`
+checks on the actor that the tools of the servers a later opening hands over
+are listed, after the user changed them before and while it was out. The
 `crates/agent_session/AGENTS.md` note records the retry.
 
 ## Prior art
