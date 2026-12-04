@@ -1,10 +1,7 @@
 import type { ChannelEntity } from '@app/features/entity/types/entity';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableAgentTeammates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isAgentAccount, isDeactivatedAccount, tryMacroId } from '@core/user';
-import { useCurrentTeamQuery } from '@queries/team/teams';
-import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
+import { useCurrentTeamAgents } from '@queries/team-agents/current-team-agents';
 import { createMemo } from 'solid-js';
 import { listedInChat } from '../core/teammate-dms';
 import type { ChannelsDataSource, ChannelsSources } from '../queries';
@@ -15,19 +12,10 @@ import type { ChannelsDataSource, ChannelsSources } from '../queries';
  * teammate (its account deactivated) is listed nowhere.
  */
 export function useListedInChat(): (channel: ChannelEntity) => boolean {
-  const flag = useFeatureFlag(enableAgentTeammates);
-  const enabled = () => !flag().loading && flag().enabled;
-  const team = useCurrentTeamQuery(enabled);
-  const teamId = () => (team.isSuccess ? (team.data?.team.id ?? '') : '');
-  const agents = useTeamAgentsQuery(teamId, enabled);
+  const { agents } = useCurrentTeamAgents();
   const viewerId = useUserId();
   const teammates = createMemo(
-    () =>
-      new Set(
-        enabled() && agents.isSuccess
-          ? agents.data.agents.map((agent) => agent.userId)
-          : []
-      )
+    () => new Set(agents().map((agent) => agent.userId))
   );
 
   const isRemovedAgent = (userId: string) => {
