@@ -1,17 +1,18 @@
-//! Linear GraphQL inventory through the user's Pipedream grant.
+//! Linear GraphQL inventory through the user's connected Linear API.
 
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use connectors::ApiConnectionsService;
 use http::Method;
 use import_tracker::domain::model::{
     Comment, Cycle, Group, GroupKind, Inventory, Issue, ObjectId, TrackerConnections, TrackerError,
+    UpstreamReason,
 };
-use import_tracker::outbound::pipedream::{Connections, Session};
+use import_tracker::outbound::connection::{Connections, Session, graphql_reason};
 use macro_user_id::user_id::MacroUserIdStr;
-use pipedream_mcp::domain::ports::{ConnectedAppProxy, ConnectionStore};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -76,27 +77,31 @@ impl LinearRead {
     }
 }
 
-/// Opens Linear inventories from enabled Pipedream `linear` connections.
-pub struct PipedreamLinearConnections<Store, Proxy>(Connections<Store, Proxy>);
+/// A Linear response that did not have the documented shape.
+const SHAPE: &str = "a Linear response with an unexpected shape";
 
-impl<Store: ConnectionStore, Proxy: ConnectedAppProxy> PipedreamLinearConnections<Store, Proxy> {
+/// Linear's catalog app.
+const LINEAR_APP: &str = "linear";
+
+/// Opens Linear inventories through users' Linear connections that provide
+/// Linear's API.
+pub struct LinearConnections<S>(Connections<S>);
+
+impl<S: ApiConnectionsService> LinearConnections<S> {
     /// One account budget is shared by concurrent imports. One request per
     /// second stays below the OAuth hourly budget; issues include only the
     /// first ten comments and labels, with remaining pages fetched separately.
-    pub fn new(store: Arc<Store>, proxy: Option<Arc<Proxy>>) -> Self {
+    pub fn new(service: Arc<S>) -> Self {
         Self(Connections::new(
-            store,
-            proxy,
-            "linear",
+            service,
+            LINEAR_APP,
             Duration::from_secs(1),
         ))
     }
 }
 
 #[async_trait]
-impl<Store: ConnectionStore, Proxy: ConnectedAppProxy> TrackerConnections
-    for PipedreamLinearConnections<Store, Proxy>
-{
+impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
     #[tracing::instrument(skip_all, err)]
     async fn inventory(
         &self,
@@ -172,7 +177,7 @@ impl<Store: ConnectionStore, Proxy: ConnectedAppProxy> TrackerConnections
                     .comments
                     .page_info
                     .end_cursor
-                    .ok_or_else(|| TrackerError::Decode("missing comment cursor".into()))?;
+                    .ok_or_else(|| TrackerError::Decode("missing comment cursor"))?;
                 comments.extend(
                     client
                         .all_after::<WireComment>(
@@ -189,7 +194,7 @@ impl<Store: ConnectionStore, Proxy: ConnectedAppProxy> TrackerConnections
                     .labels
                     .page_info
                     .end_cursor
-                    .ok_or_else(|| TrackerError::Decode("missing label cursor".into()))?;
+                    .ok_or_else(|| TrackerError::Decode("missing label cursor"))?;
                 labels.extend(
                     client
                         .all_after::<WireLabel>(LinearRead::Labels, Some(&issue.id), Some(cursor))
@@ -214,6 +219,7 @@ impl<Store: ConnectionStore, Proxy: ConnectedAppProxy> TrackerConnections
                 .map(str::to_string),
                 assignee_email: issue.assignee.and_then(|u| u.email),
                 due_date: issue.due_date,
+                due_at: None,
                 labels: labels.into_iter().map(|label| label.name).collect(),
                 estimate: issue.estimate,
                 parent: issue.parent.map(|p| p.id),
@@ -233,6 +239,7 @@ impl<Store: ConnectionStore, Proxy: ConnectedAppProxy> TrackerConnections
                         created_at: Some(comment.created_at),
                     })
                     .collect(),
+                dates: None,
             });
             progress(inventory.issues.len(), inventory.groups.len());
         }
@@ -247,17 +254,23 @@ impl<Store: ConnectionStore, Proxy: ConnectedAppProxy> TrackerConnections
 }
 
 fn optional_unavailable(error: &TrackerError) -> bool {
-    matches!(error, TrackerError::Forbidden(_))
-        || matches!(error, TrackerError::Upstream { message, .. } if message.contains("Cannot query field") || message.contains("not enabled") || message.contains("permission"))
+    matches!(error, TrackerError::Forbidden { .. })
+        || matches!(
+            error,
+            TrackerError::Upstream {
+                reason: UpstreamReason::FeatureUnavailable,
+                ..
+            }
+        )
 }
 
-struct Client<Proxy> {
-    session: Session<Proxy>,
+struct Client<S> {
+    session: Session<S>,
     warnings: std::sync::Mutex<Vec<String>>,
 }
 
-impl<Proxy: ConnectedAppProxy> Client<Proxy> {
-    fn new(session: Session<Proxy>) -> Self {
+impl<S: ApiConnectionsService> Client<S> {
+    fn new(session: Session<S>) -> Self {
         Self {
             session,
             warnings: Default::default(),
@@ -291,27 +304,22 @@ impl<Proxy: ConnectedAppProxy> Client<Proxy> {
                     })),
                 )
                 .await?;
-            if let Some(errors) = value
+            if value
                 .get("errors")
                 .and_then(Value::as_array)
-                .filter(|errors| !errors.is_empty())
+                .is_some_and(|errors| !errors.is_empty())
             {
+                // Classified as the transport classifies a non-2xx answer,
+                // so no caller holds Linear's text.
                 return Err(TrackerError::Upstream {
                     status: 200,
-                    message: errors
-                        .iter()
-                        .filter_map(|e| e.get("message").and_then(Value::as_str))
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                        .chars()
-                        .take(500)
-                        .collect(),
+                    reason: graphql_reason(&value),
                 });
             }
             let data = &value["data"];
             let data = if id.is_some() { &data["issue"] } else { data };
             let page: Page<Value> = serde_json::from_value(data[read.field()].clone())
-                .map_err(|error| TrackerError::Decode(error.to_string()))?;
+                .map_err(|_| TrackerError::Decode(SHAPE))?;
             for node in page.nodes {
                 match serde_json::from_value::<T>(node) {
                     Ok(node) => result.push(node),
@@ -337,9 +345,9 @@ impl<Proxy: ConnectedAppProxy> Client<Proxy> {
                 .page_info
                 .end_cursor
                 .filter(|cursor| !cursor.is_empty())
-                .ok_or_else(|| TrackerError::Decode("missing Linear endCursor".into()))?;
+                .ok_or_else(|| TrackerError::Decode("missing Linear endCursor"))?;
             if !seen.insert(next.clone()) {
-                return Err(TrackerError::Decode("Linear cursor repeated".into()));
+                return Err(TrackerError::Decode("Linear cursor repeated"));
             }
             after = Some(next);
         }

@@ -1,25 +1,43 @@
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { hasLoginCookie } from '@core/util/cookies';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { isTauri } from '@core/util/platform';
 import { getOrCreateCacheScope } from '@graphql-cache/scope';
-import { hashKey, partialMatchKey, type QueryKey } from '@tanstack/query-core';
+import { partialMatchKey, type QueryKey } from '@tanstack/query-core';
 import { authKeys } from './auth/keys';
 import { hasCachedUserIdentity } from './auth/user-info-cache';
 import { calendarKeys } from './calendar/keys';
 import { channelKeys } from './channel/keys';
-import { createPersistenceKey, type PersistScope } from './persistence';
-import { createPerQueryIDBStore } from './persistence/per-query-idb';
-import { soupKeys } from './soup/keys';
+import type { PersistScope } from './persistence';
+import {
+  type AccountScopedStore,
+  accountScopedStoreName,
+} from './persistence/account-scoped-stores';
+import {
+  createPerQueryIDBStore,
+  type StringKeyPrefix,
+} from './persistence/per-query-idb';
+
+/**
+ * The REST channel list and channel activity reads earlier versions saved in
+ * the channel store, under the account and before keys named one. No query
+ * asks for them now, so nothing would ever expire them.
+ */
+const RETIRED_CHANNEL_QUERY_PREFIXES: readonly StringKeyPrefix[] = [
+  ['channel', 'activity'],
+  ['channel', 'listChannels'],
+];
 
 export function shouldPersistChannelQuery(queryKey: QueryKey): boolean {
   if (partialMatchKey(queryKey, channelKeys.mentions._def)) return true;
   // Legacy unscoped payloads and disabled (unknown-account) queries cannot
   // establish ownership, so neither is eligible for persistence.
-  return [channelKeys.activity._def, channelKeys.listChannels._def].some(
-    (prefix) =>
-      partialMatchKey(queryKey, prefix) &&
-      queryKey.length === prefix.length + 1 &&
-      typeof queryKey[prefix.length] === 'string' &&
-      queryKey[prefix.length] !== ''
+  const prefix = channelKeys.directory._def;
+  return (
+    partialMatchKey(queryKey, prefix) &&
+    queryKey.length === prefix.length + 1 &&
+    typeof queryKey[prefix.length] === 'string' &&
+    queryKey[prefix.length] !== ''
   );
 }
 
@@ -37,21 +55,31 @@ export function shouldPersistCalendarQuery(queryKey: QueryKey): boolean {
   );
 }
 
+export function shouldPersistOwnUserNameQuery(queryKey: QueryKey): boolean {
+  // Only a key naming its viewer has an owner to restore it for; the legacy
+  // unscoped key and a disabled (unknown-account) query have none.
+  const prefix = authKeys.userNameSelf._def;
+  return (
+    partialMatchKey(queryKey, prefix) &&
+    typeof queryKey[prefix.length] === 'string' &&
+    queryKey[prefix.length] !== ''
+  );
+}
+
 export function createQueryPersistenceScopes(
-  buster: string
-): readonly PersistScope[] {
+  buster: string,
   // A failed durable logout wipe can rotate this shared scope before relaunch.
-  const accountScope = getOrCreateCacheScope();
-  const scopedKey = (name: string) =>
-    createPersistenceKey(`${name}-${accountScope}`, 1);
+  accountScope: string = getOrCreateCacheScope()
+): readonly PersistScope[] {
+  const scopedKey = (store: AccountScopedStore) =>
+    accountScopedStoreName(store, accountScope);
   const channels = createPerQueryIDBStore({ dbName: scopedKey('channels') });
-  // Saved before keys named their account; no query has these hashes to expire them.
-  for (const key of [
-    channelKeys.activity._def,
-    channelKeys.listChannels._def,
-  ]) {
-    channels.remove(hashKey(key));
-  }
+  // By key range, so a launch with nothing left to delete reads no entry and
+  // the restores queued behind it barely wait.
+  fireAndForget(
+    channels.removeKeyPrefixes(RETIRED_CHANNEL_QUERY_PREFIXES),
+    'query-persistence'
+  );
 
   return [
     {
@@ -62,26 +90,27 @@ export function createQueryPersistenceScopes(
       shouldRestore: hasLoginCookie,
     },
     {
-      store: createPerQueryIDBStore({
-        dbName: scopedKey('email-threads'),
-      }),
+      // Email thread messages are no longer persisted. The scope stays listed
+      // so logout still wipes what earlier versions saved here.
+      store: createPerQueryIDBStore({ dbName: scopedKey('email-threads') }),
       maxAge: { value: 7, unit: 'd' },
       buster,
-      shouldPersist: (queryKey) =>
-        partialMatchKey(queryKey, ['email', 'threadMessages']),
-      shouldRestore: hasLoginCookie,
+      shouldPersist: () => false,
+      shouldRestore: () => false,
     },
     ...(isNativeMobilePlatform()
       ? [
           {
+            // REST Soup list pages are no longer read or persisted. The scope
+            // stays listed so logout still wipes what earlier versions saved
+            // here.
             store: createPerQueryIDBStore({
               dbName: scopedKey('soup-list-queries'),
             }),
             maxAge: { value: 7, unit: 'd' },
             buster,
-            shouldPersist: (queryKey: QueryKey) =>
-              partialMatchKey(queryKey, soupKeys.astItems._def),
-            shouldRestore: hasLoginCookie,
+            shouldPersist: () => false,
+            shouldRestore: () => false,
           } satisfies PersistScope,
           {
             // A cold start draws the periods seen last, in their calendar
@@ -96,6 +125,12 @@ export function createQueryPersistenceScopes(
             // Range keys move with the date: no later session asks again.
             outlivesQuery: true,
           } satisfies PersistScope,
+        ]
+      : []),
+    // Native apps relaunch offline: without a restored identity every
+    // account-gated view waits on a fetch that cannot succeed.
+    ...(isTauri()
+      ? [
           {
             store: createPerQueryIDBStore({
               dbName: scopedKey('user-info'),
@@ -107,6 +142,17 @@ export function createQueryPersistenceScopes(
             // Keep persisting logout to supersede the old identity, but never
             // hydrate that marker into a new login (which would clear its cookie).
             shouldRestoreData: hasCachedUserIdentity,
+          } satisfies PersistScope,
+          {
+            // The viewer's own editable name: without it an offline relaunch
+            // shows Account settings' name fields empty, as if unset.
+            store: createPerQueryIDBStore({
+              dbName: scopedKey('user-name-self'),
+            }),
+            maxAge: { value: 7, unit: 'd' },
+            buster,
+            shouldPersist: shouldPersistOwnUserNameQuery,
+            shouldRestore: hasLoginCookie,
           } satisfies PersistScope,
         ]
       : []),

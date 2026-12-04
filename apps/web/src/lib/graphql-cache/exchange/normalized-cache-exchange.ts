@@ -1,3 +1,7 @@
+import { perfMark } from '@app/observability/perf-marks';
+import { StaleCacheAuthorityError } from '../authority';
+import { UNKNOWN_CACHE_GENERATION } from '../generation-mirror';
+import { cacheSessionGeneration } from '../session-generation';
 import { externalWriteVersion, predatesExternalWrite } from './external-writes';
 /**
  * urql exchange backed by the normalized wasm cache (via a `CacheHost`).
@@ -30,6 +34,10 @@ import { externalWriteVersion, predatesExternalWrite } from './external-writes';
  *   head receives a synthetic `queued` disposition instead of waiting.
  * - Without one: forwarded normally; successful responses are normalized
  *   through the standard write path so dependent cached queries update.
+ *   The caller receives the result once those writes finish.
+ * - A mutation whose context names a trace (`TRACE_PARENT_CONTEXT_KEY`) is
+ *   enqueued, attempted and sent in that trace. Without optimism, its cache
+ *   writes are that trace's `graphql.mutation.cache_effects` phase.
  *
  * Cache failures normally degrade to the network. An admitted optimistic
  * enqueue with an unknown durable outcome emits an error instead, because
@@ -37,7 +45,11 @@ import { externalWriteVersion, predatesExternalWrite } from './external-writes';
  */
 
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type Span, Telemetry } from '@macro-inc/observability';
+import {
+  type Span,
+  Telemetry,
+  type TraceContext,
+} from '@macro-inc/observability';
 import {
   type Client,
   CombinedError,
@@ -64,35 +76,57 @@ import {
   map,
   merge,
   mergeMap,
+  onEnd,
   pipe,
   type Source,
   share,
   tap,
 } from 'wonka';
 import { supportsStoreReconciliation } from '../../urql-solid/reactive-selection';
+import {
+  firstRequestIn,
+  mutationTraceParentOf,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '../../urql-solid/trace-parent-exchange';
+import { CacheWriteSupersededError } from '../host/errors';
+import { isCacheNavigationCancellation } from '../host/navigation-error';
 import type { CacheHost } from '../host/types';
 import {
+  type CacheReadPriority,
   type CacheRevision,
   type ClaimedMutation,
   type EnqueueOptimisticMutationResult,
   isAdmittedEnqueueUncertainError,
-  isCacheRevision,
-  isOwnerEpochLostError,
+  isCacheOutageError,
+  isEngineAbsentError,
   isOwnerLockUnavailableError,
+  isWriteNotAdmittedError,
   type QueryRevalidationWire,
   type ReadResult,
 } from '../protocol';
 import { classifyCacheError } from '../telemetry';
+import {
+  type NormalizedCacheResultMetadata,
+  normalizedCacheResultMetadata,
+  withResultMetadata,
+} from './cache-result-metadata';
 import { createDeferredQueryRereads } from './deferred-query-rereads';
 import {
   createDocumentQueryReader,
   QueryReadInvalidatedError,
 } from './document-query-reader';
+import { serverCommitted } from './effect-errors';
 import {
   compileEntityResolvers,
   type EntityResolverConfig,
 } from './entity-resolvers';
-import { isQueryObject, LiveQuery, withLiveQueryData } from './live-query';
+import {
+  isQueryObject,
+  LiveQuery,
+  withKeptLiveQueryData,
+  withLiveQueryData,
+} from './live-query';
+import { createMutationQueueOwner } from './mutation-queue-owner';
 import {
   createMutationQueueRunner,
   QUEUE_LEASE_MS,
@@ -118,8 +152,13 @@ import { runSubscriptionCacheEffects } from './subscription-cache-trace';
 /** Server writes acknowledged since this query left for the network. */
 const QUERY_MUTATION_VERSION_CONTEXT_KEY =
   'normalizedCacheQueryMutationVersion';
+/** When this query last left for the network, in epoch milliseconds. */
+const QUERY_FORWARDED_AT_CONTEXT_KEY = 'normalizedCacheQueryForwardedAt';
 /** Marks dependency-pushed reads as latency-sensitive worker work. */
 const AFFECTED_READ_CONTEXT_KEY = 'normalizedCacheAffectedRead';
+/** Collects the registered operations a link repair's write changed. */
+const LINK_REPAIR_AFFECTED_OPS_CONTEXT_KEY =
+  'normalizedCacheLinkRepairAffectedOps';
 
 // Below every hashed operation key, so a link repair shares none of them.
 let lastLinkRepairKey = -(2 ** 40);
@@ -135,17 +174,29 @@ function revalidationQuery(
   client: Client,
   document: DocumentNode,
   variables: Record<string, unknown>,
-  isLinkRepair: boolean
+  linkRepairAffectedOps: Set<string> | undefined,
+  parent: TraceContext | undefined
 ) {
-  if (!isLinkRepair) {
-    return client.query(document, variables, { requestPolicy: 'network-only' });
+  // The read joins the write's trace (or a replay's attempt) when it has one.
+  const traced = parent
+    ? { [TRACE_PARENT_CONTEXT_KEY]: firstRequestIn(parent) }
+    : {};
+  if (!linkRepairAffectedOps) {
+    return client.query(document, variables, {
+      requestPolicy: 'network-only',
+      ...traced,
+    });
   }
   lastLinkRepairKey -= 1;
   return client.executeRequestOperation(
     client.createRequestOperation(
       'query',
       { ...createRequest(document, variables), key: lastLinkRepairKey },
-      { requestPolicy: 'network-only' }
+      {
+        requestPolicy: 'network-only',
+        [LINK_REPAIR_AFFECTED_OPS_CONTEXT_KEY]: linkRepairAffectedOps,
+        ...traced,
+      }
     )
   );
 }
@@ -160,83 +211,27 @@ declare module '@urql/core' {
     persistResult?: false;
     /** Types that can change this query's membership, even in an empty response. */
     externalCacheWriteTypes?: readonly string[];
+    /**
+     * The query feeds app state rather than a list on screen, so its cache
+     * rereads rank as ordinary reads, behind those of mounted views.
+     */
+    backgroundReader?: true;
   }
 }
+
+/** A mounted query is reread ahead of ordinary reads, unless no view shows it. */
+function rereadPriority(operation: Operation): CacheReadPriority | undefined {
+  return operation.context.backgroundReader ? undefined : 'user-visible';
+}
+
+export {
+  type NormalizedCacheResultMetadata,
+  normalizedCacheResultMetadata,
+} from './cache-result-metadata';
 
 export const HYDRATE_ONLY_CONTEXT_KEY = 'normalizedCacheHydrateOnly';
 /** Retains the client-annotated document while the transport uses a stripped copy. */
 const HYDRATION_DOCUMENT_CONTEXT_KEY = 'normalizedCacheHydrationDocument';
-
-const NORMALIZED_CACHE_RESULT_METADATA_KEY = '__macroNormalizedCache';
-
-/** Private authority metadata attached by the normalized-cache exchange. */
-export type NormalizedCacheResultMetadata =
-  | {
-      source: 'live-network';
-      /** Subscription effects finished successfully in this cache generation. */
-      cacheEffectsApplied?: boolean;
-      revision?: CacheRevision;
-      /** Local-only acknowledgement; never rejects or republishes response data. */
-      persistence?: Promise<CacheRevision | undefined>;
-    }
-  | { source: 'normalized-cache-hit' }
-  | { source: 'normalized-cache-patch' }
-  | { source: 'affected-cache-reread' };
-
-/** Reads normalized-cache authority metadata from an urql operation result. */
-export function normalizedCacheResultMetadata(
-  result: Pick<OperationResult, 'extensions'>
-): NormalizedCacheResultMetadata | undefined {
-  const metadata = result.extensions?.[NORMALIZED_CACHE_RESULT_METADATA_KEY];
-  if (metadata === null || typeof metadata !== 'object') return;
-  const source = (metadata as { source?: unknown }).source;
-  if (
-    source === 'normalized-cache-hit' ||
-    source === 'affected-cache-reread' ||
-    source === 'normalized-cache-patch'
-  ) {
-    return { source };
-  }
-  if (source !== 'live-network') return;
-  const { revision, persistence, cacheEffectsApplied } = metadata as {
-    cacheEffectsApplied?: unknown;
-    revision?: unknown;
-    persistence?: unknown;
-  };
-  return {
-    source,
-    ...(typeof cacheEffectsApplied === 'boolean'
-      ? { cacheEffectsApplied }
-      : {}),
-    ...(isCacheRevision(revision) ? { revision } : {}),
-    ...(isThenable(persistence)
-      ? { persistence: persistence as Promise<CacheRevision | undefined> }
-      : {}),
-  };
-}
-
-// zone.js replaces the global Promise, so a native async function's promise
-// fails `instanceof Promise` in the app.
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === 'function'
-  );
-}
-
-function withResultMetadata(
-  result: OperationResult,
-  metadata: NormalizedCacheResultMetadata
-): OperationResult {
-  return {
-    ...result,
-    extensions: {
-      ...result.extensions,
-      [NORMALIZED_CACHE_RESULT_METADATA_KEY]: metadata,
-    },
-  };
-}
 
 const queryTextCache = new WeakMap<object, string>();
 
@@ -413,7 +408,7 @@ function operationCacheEffects(data: unknown): CacheEffect[] {
   );
 }
 
-function uncertainEnqueueResult(op: Operation, error: Error): OperationResult {
+function unsentEnqueueResult(op: Operation, error: Error): OperationResult {
   return {
     operation: op,
     data: undefined,
@@ -425,6 +420,8 @@ function uncertainEnqueueResult(op: Operation, error: Error): OperationResult {
 }
 
 export interface NormalizedCacheExchangeOptions {
+  /** Ends owner and generation subscriptions when a client is replaced. */
+  signal?: AbortSignal;
   /** Advances after writes made outside GraphQL, fencing older network responses. */
   externalMutationVersion?: () => number;
   /**
@@ -448,15 +445,27 @@ export interface NormalizedCacheExchangeOptions {
   ) => Promise<void>;
   /** Domain-specific deletions inferred from a successful server response. */
   deletedRecordKeys?: (result: OperationResult) => string[];
-  /** Return true to transfer a committed query refresh to an active reader's queue.
-   * Persisted descriptors without an owner retain the normal network fallback. */
-  delegateRevalidation?: (client: Client, query: QueryRevalidation) => boolean;
+  /** Return true to transfer a committed query refresh to an active reader's
+   * queue, or to a later write that reads it again. Persisted descriptors
+   * without an owner retain the normal network fallback. */
+  delegateRevalidation?: (
+    client: Client,
+    query: QueryRevalidation,
+    trace?: TraceContext,
+    mutation?: Operation
+  ) => boolean;
   /** Recover membership dependencies for imperative or durably replayed queries. */
   externalWriteTypes?: (operation: Operation) => readonly string[] | undefined;
   /** Schema-typed singular entity relations derived from field arguments. */
   entityResolvers?: EntityResolverConfig;
   /** Called when cache work fails; the operation may degrade or emit uncertainty. */
   onCacheError?: (error: unknown, op: Operation) => void;
+  /**
+   * Subscribes a function that asks the network again for every mounted query,
+   * to call after updates pushed to this client were missed: they are in
+   * neither the cache nor what the queries show.
+   */
+  onUpdatesMissed?: (refetch: () => void) => () => void;
   /**
    * Extracts the session identity (e.g. viewer id, `data.user.id`) from a
    * response. The extracted value is passed to the cache as an opaque tag;
@@ -478,6 +487,20 @@ export interface NormalizedCacheExchangeOptions {
   ) => boolean | Promise<boolean>;
   /** Spans, bounded logs, and counters for the durable mutation queue. */
   mutationQueueTelemetry?: MutationQueueTelemetry;
+  /**
+   * Web Locks for the queue's lease owners. The page holds a lock while it
+   * lives, so a page loaded after a reload or close can tell its predecessor
+   * has gone and release the claim it left on the queue head. Without them,
+   * that claim holds the queue until its lease runs out.
+   */
+  mutationQueueLocks?: LockManager;
+  /**
+   * True for a subscription whose payloads no reader takes from the cache,
+   * such as a signal that only tells queries to refetch. Its results are
+   * delivered without a cache write: every write advances the revision, and
+   * open lists and broadly registered live queries then read again.
+   */
+  isUncachedSubscription?: (operation: Operation) => boolean;
 }
 
 export function normalizedCacheExchange(
@@ -488,6 +511,8 @@ export function normalizedCacheExchange(
   return ({ forward, client }) => {
     /** Operations registered with the host, for push-driven re-execution. */
     const activeOps = new Map<number, Operation>();
+    // Asked for while urql still waits for their answer, which drops the ask.
+    const owedRefetches = new Map<number, Operation>();
     const documentReader = createDocumentQueryReader(host);
     // Teardown and generation changes cancel document reads in flight. The
     // read is already stale then, so the cancellation is not a cache failure.
@@ -499,7 +524,7 @@ export function normalizedCacheExchange(
     let mutationVersion = 0;
     const currentMutationVersion = () =>
       mutationVersion + (options.externalMutationVersion?.() ?? 0);
-    host.onMutationSettled((settlement) => {
+    const stopSettlements = host.onMutationSettled((settlement) => {
       // Another tab's durable queue runner can commit into this same cache.
       if (settlement.status !== 'permanently-failed') mutationVersion += 1;
     });
@@ -512,6 +537,7 @@ export function normalizedCacheExchange(
     type RetainedReplacementFallback = {
       version: number;
       writeArgs: Parameters<CacheHost['writeQuery']>[0];
+      outage: boolean;
       readyPending: boolean;
       recovering: boolean;
       invalidated: boolean;
@@ -521,7 +547,8 @@ export function normalizedCacheExchange(
       /** Includes background persistence for dependency/replacement ordering. */
       networkBoundQueries: number;
       networkRequestsInFlight: number;
-      replacementFallback: boolean;
+      /** Why the network answers for the cache, until an engine serves it again. */
+      replacementFallback?: 'replacement' | 'outage';
       deferredAffected: boolean;
       completedReplacementFallback: boolean;
       networkRegistrationSatisfied: boolean;
@@ -534,13 +561,19 @@ export function normalizedCacheExchange(
     // that unsubscribe as soon as the early network result reaches toPromise().
     const queryResultTurns = new Map<number, Promise<void>>();
     const queryStates = new Map<number, QueryState>();
+    const fallbackAfter = (
+      error: unknown,
+      state: QueryState
+    ): QueryState['replacementFallback'] =>
+      state.replacementFallback === 'outage' || isCacheOutageError(error)
+        ? 'outage'
+        : 'replacement';
     const queryState = (key: number): QueryState => {
       let state = queryStates.get(key);
       if (!state) {
         state = {
           networkBoundQueries: 0,
           networkRequestsInFlight: 0,
-          replacementFallback: false,
           deferredAffected: false,
           completedReplacementFallback: false,
           networkRegistrationSatisfied: false,
@@ -620,6 +653,20 @@ export function normalizedCacheExchange(
       );
     };
 
+    const refetchAfterOutage = (key: number): void => {
+      const op = activeOps.get(key);
+      if (!op) return;
+      client.reexecuteOperation(
+        makeOperation(op.kind, op, {
+          ...op.context,
+          requestPolicy:
+            op.context.requestPolicy === 'cache-only'
+              ? 'cache-only'
+              : 'network-only',
+        })
+      );
+    };
+
     const recoverRetainedReplacementFallback = (key: number): void => {
       const state = queryStates.get(key);
       const retained = state?.retainedReplacementFallback;
@@ -627,6 +674,14 @@ export function normalizedCacheExchange(
         return;
       retained.readyPending = true;
       if (retained.recovering || state.networkBoundQueries > 0) return;
+      if (retained.outage) {
+        // An outage has no bound, and another page may have served again and
+        // written a newer answer since this one: ask again.
+        retained.invalidated = true;
+        state.retainedReplacementFallback = undefined;
+        refetchAfterOutage(key);
+        return;
+      }
       retained.recovering = true;
       const recovery = (async () => {
         while (
@@ -657,7 +712,7 @@ export function normalizedCacheExchange(
               return;
             }
             state.retainedReplacementFallback = undefined;
-            state.replacementFallback = false;
+            state.replacementFallback = undefined;
             state.deferredAffected = false;
             state.completedReplacementFallback = false;
             state.networkRegistrationSatisfied = false;
@@ -668,6 +723,13 @@ export function normalizedCacheExchange(
               state.retainedReplacementFallback !== retained ||
               retained.invalidated
             ) {
+              return;
+            }
+            if (error instanceof CacheWriteSupersededError) {
+              // A mutation changed its records since: ask again.
+              retained.invalidated = true;
+              state.retainedReplacementFallback = undefined;
+              refetchAfterOutage(key);
               return;
             }
             const active = activeOps.get(key);
@@ -700,9 +762,9 @@ export function normalizedCacheExchange(
       );
     };
 
-    const pendingAffectedReads = new Set<Promise<void>>();
-    const trackAffectedRead = (read: Promise<void>): void => {
-      pendingAffectedReads.add(read);
+    const pendingAffectedReads = new Map<Promise<void>, number>();
+    const trackAffectedRead = (key: number, read: Promise<void>): void => {
+      pendingAffectedReads.set(read, key);
       const settled = () => pendingAffectedReads.delete(read);
       void read.then(settled, settled);
     };
@@ -723,7 +785,7 @@ export function normalizedCacheExchange(
           query: queryText(operation),
           operationName: operationName(operation),
           variables: operation.variables as Record<string, unknown> | undefined,
-          priority: 'user-visible',
+          priority: rereadPriority(operation),
           entityResolvers,
         })
         .then((read) => {
@@ -762,7 +824,7 @@ export function normalizedCacheExchange(
           query: queryText(operation),
           operationName: operationName(operation),
           variables: operation.variables as Record<string, unknown> | undefined,
-          priority: 'user-visible',
+          priority: rereadPriority(operation),
           entityResolvers,
         });
       } catch (error) {
@@ -802,7 +864,7 @@ export function normalizedCacheExchange(
         } else if (state && state.networkBoundQueries > 0) {
           state.deferredAffected = true;
           if (!state.replacementFallback)
-            trackAffectedRead(emitAffectedWhileNetworkBound(key));
+            trackAffectedRead(key, emitAffectedWhileNetworkBound(key));
         } else if (
           host.watchQuery &&
           !registrationOnly &&
@@ -810,7 +872,7 @@ export function normalizedCacheExchange(
           !liveQueries.get(key)?.result.error &&
           !liveQueries.get(key)?.result.hasNext
         ) {
-          trackAffectedRead(emitWatchedQuery(key));
+          trackAffectedRead(key, emitWatchedQuery(key));
         } else {
           reexecuteAffected(key, registrationOnly);
         }
@@ -834,7 +896,7 @@ export function normalizedCacheExchange(
           }
           const registrationOnly = state.completedReplacementFallback;
           state.completedReplacementFallback = false;
-          state.replacementFallback = false;
+          state.replacementFallback = undefined;
           if (state.retainedReplacementFallback) {
             recoverRetainedReplacementFallback(key);
             continue;
@@ -848,8 +910,16 @@ export function normalizedCacheExchange(
       const shared = pipe(ops$, share);
 
       // Async cache reads re-inject network-bound operations here.
-      const { source: forwardQueue$, next: enqueueForward } =
+      const { source: forwardQueue$, next: forwardNext } =
         makeSubject<Operation>();
+      const enqueueForward = (op: Operation) =>
+        forwardNext(
+          makeOperation(op.kind, op, {
+            ...op.context,
+            cacheSessionGeneration: cacheSessionGeneration.capture(),
+            [QUERY_FORWARDED_AT_CONTEXT_KEY]: Date.now(),
+          })
+        );
       const hydrationRequests = new Set<number>();
 
       const atMutationVersion = (op: Operation): Operation =>
@@ -889,7 +959,10 @@ export function normalizedCacheExchange(
       const refreshObsoleteQuery = (op: Operation): void => {
         const active = activeOps.get(op.key);
         if (active && active.context.requestPolicy !== 'cache-only') {
-          enqueueQueryForward(active);
+          // This read pays any reread owed after a write, in its trace.
+          const owed = owedRefetches.get(op.key);
+          owedRefetches.delete(op.key);
+          enqueueQueryForward(owed ?? active);
         }
       };
 
@@ -908,7 +981,7 @@ export function normalizedCacheExchange(
         const deferred = state.deferredAffected;
         state.deferredAffected = false;
         const replacementFallback = state.replacementFallback;
-        state.replacementFallback = false;
+        state.replacementFallback = undefined;
         if (deferred) {
           state.completedReplacementFallback = false;
           if (!replacementRegistrationSatisfied) {
@@ -926,7 +999,10 @@ export function normalizedCacheExchange(
         }
       };
 
-      const queueOwner = `exchange:${host.clientId}`;
+      const queueOwner = createMutationQueueOwner(
+        host.clientId,
+        options.mutationQueueLocks
+      );
       const queueTelemetry =
         options.mutationQueueTelemetry ?? NOOP_MUTATION_QUEUE_TELEMETRY;
       const mutationQueue = createMutationQueueRunner({
@@ -937,6 +1013,10 @@ export function normalizedCacheExchange(
         forward: enqueueForward,
         writeThrough,
         cacheDocument: (op) => ({
+          generation:
+            typeof op.context.cacheSessionGeneration === 'string'
+              ? op.context.cacheSessionGeneration
+              : UNKNOWN_CACHE_GENERATION,
           query: queryText(op),
           operationName: operationName(op),
           variables: op.variables as Record<string, unknown> | undefined,
@@ -960,8 +1040,13 @@ export function normalizedCacheExchange(
 
       async function revalidateAfterSettlement(
         revalidations: QueryRevalidationWire[],
-        mutation?: Operation
+        mutation?: Operation,
+        affectedOps?: readonly string[],
+        refetchAll = false
       ): Promise<void> {
+        // The reads join the write's trace when its caller named one, or the
+        // replayed attempt's after a reload.
+        const parent = mutation && mutationTraceParentOf(mutation);
         const reportError = (error: unknown, operation = mutation) => {
           // Diagnostics cannot turn a durably settled attempt back into a retry.
           if (!operation) return;
@@ -971,8 +1056,7 @@ export function normalizedCacheExchange(
             // The settlement is already final.
           }
         };
-        const repairs: Promise<void>[] = [];
-        async function refresh(revalidation: QueryRevalidationWire) {
+        const reads = revalidations.flatMap((revalidation) => {
           try {
             const variables: unknown = JSON.parse(revalidation.variablesJson);
             if (
@@ -982,22 +1066,70 @@ export function normalizedCacheExchange(
             ) {
               throw new Error('cache revalidation variables are not an object');
             }
-            const document = replayDocument(
-              revalidation.query,
-              revalidation.operationName
-            );
-            if (
-              options.delegateRevalidation?.(client, {
-                document,
-                variables: variables as Record<string, unknown>,
-              })
+            const query = {
+              document: replayDocument(
+                revalidation.query,
+                revalidation.operationName
+              ),
+              variables: variables as Record<string, unknown>,
+            };
+            // Delegated recovery keeps the attempt's trace through its retry.
+            const delegated =
+              options.delegateRevalidation?.(
+                client,
+                query,
+                refetchAll ? parent : undefined,
+                mutation
+              ) === true;
+            return [{ revalidation, ...query, delegated }];
+          } catch (error) {
+            reportError(error);
+            return [];
+          }
+        });
+        // A saved list has one sender: its coordinator, or its own read below,
+        // which still answers when its mounted reader closes first. The full
+        // reread leaves the list to that sender.
+        if (refetchAll)
+          refetchActiveQueries(
+            parent,
+            new Set(
+              reads
+                .filter(({ revalidation }) => !revalidation.onlyOnLinkFailure)
+                .map(
+                  ({ document, variables }) =>
+                    createRequest(document, variables).key
+                )
             )
-              return;
+          );
+        const repairs: Promise<void>[] = [];
+        // A failed link leaves its parent's readers out of the operations the
+        // commit changed. The repair's own write is what names them.
+        const repairedOps = new Set<string>();
+        async function refresh({
+          revalidation,
+          document,
+          variables,
+        }: (typeof reads)[number]) {
+          try {
+            if (refetchAll && !revalidation.onlyOnLinkFailure) {
+              // While the reader's own request is in flight, urql keeps it
+              // instead of this read; the reader sends again once it answers
+              // (stale), and that send joins the write's trace.
+              const mounted = activeOps.get(
+                createRequest(document, variables).key
+              );
+              if (mounted && mounted.context.requestPolicy !== 'cache-only') {
+                const owed = withTraceParent(mounted, parent);
+                owedRefetches.set(owed.key, owed);
+              }
+            }
             const result = await revalidationQuery(
               client,
               document,
-              variables as Record<string, unknown>,
-              revalidation.onlyOnLinkFailure === true
+              variables,
+              revalidation.onlyOnLinkFailure ? repairedOps : undefined,
+              parent
             ).toPromise();
             if (result.error)
               reportError(result.error, mutation ?? result.operation);
@@ -1007,18 +1139,39 @@ export function normalizedCacheExchange(
             reportError(error);
           }
         }
-        for (const revalidation of revalidations) {
-          const pending = refresh(revalidation);
+        for (const read of reads) {
+          if (read.delegated) continue;
+          const pending = refresh(read);
           // Ordinary membership refreshes continue in the background.
-          if (revalidation.onlyOnLinkFailure) repairs.push(pending);
+          if (read.revalidation.onlyOnLinkFailure) repairs.push(pending);
         }
-        if (repairs.length === 0 && pendingAffectedReads.size === 0) return;
+        // A committed write names the observers it changed, and each awaited
+        // link repair adds the ones its write changed. An unrelated held
+        // publication must not withhold this mutation's outcome or the next
+        // queue head.
+        const affected = affectedOps ? new Set(affectedOps) : undefined;
+        const pendingPublications = () =>
+          [...pendingAffectedReads]
+            .filter(([, key]) => {
+              const operation = `${host.clientId}:${key}`;
+              return (
+                !affected ||
+                affected.has(operation) ||
+                repairedOps.has(operation)
+              );
+            })
+            .map(([read]) => read);
+        if (repairs.length === 0 && pendingPublications().length === 0) return;
         const deliver = async () => {
           await Promise.all(repairs);
           // Persistence schedules subscriber reads but does not publish their
           // values. Even a healthy commit must hand off optimism to those reads.
-          while (pendingAffectedReads.size > 0) {
-            await Promise.allSettled([...pendingAffectedReads]);
+          for (
+            let pending = pendingPublications();
+            pending.length > 0;
+            pending = pendingPublications()
+          ) {
+            await Promise.allSettled(pending);
           }
         };
         let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -1070,7 +1223,7 @@ export function normalizedCacheExchange(
             entityResolvers,
             priority:
               op.context[AFFECTED_READ_CONTEXT_KEY] === true
-                ? 'user-visible'
+                ? rereadPriority(op)
                 : undefined,
           });
           // Admit the cache read first, but never wait for the worker's queue
@@ -1087,11 +1240,11 @@ export function normalizedCacheExchange(
         } catch (error) {
           reportReadError(error, op);
           if (
-            isOwnerEpochLostError(error) &&
+            isEngineAbsentError(error) &&
             queryStates.get(op.key) === readState &&
             (readVersion.isCurrent() || readState.networkBoundQueries > 0)
           ) {
-            readState.replacementFallback = true;
+            readState.replacementFallback = fallbackAfter(error, readState);
           }
         }
         if (!readVersion.isCurrent()) {
@@ -1157,6 +1310,8 @@ export function normalizedCacheExchange(
           return undefined;
         }
         const args = {
+          generation:
+            optimistic.authorizationEpoch ?? cacheSessionGeneration.capture(),
           uuid: optimistic.uuid,
           query: queryText(op),
           operationName: operationName(op),
@@ -1170,22 +1325,30 @@ export function normalizedCacheExchange(
         };
         const now = Date.now();
         const claim = {
-          owner: queueOwner,
+          owner: epoch.leaseOwner,
           nowMs: now,
           leaseExpiresAtMs: now + QUEUE_LEASE_MS,
         };
         const enqueueTelemetry = queueTelemetry.enqueue({
           uuid: args.uuid,
           operationName: args.operationName,
+          parent: mutationTraceParentOf(op),
         });
         let enqueue: EnqueueOptimisticMutationResult;
         let linkPatchesDegraded = false;
         try {
           enqueue = await host.enqueueOptimisticMutation(args, claim);
         } catch (error) {
+          // Whatever else changed meanwhile, this write is nowhere. Sending it
+          // now would put it ahead of writes its caller has made since.
+          if (isWriteNotAdmittedError(error)) {
+            enqueueTelemetry.failed('not-admitted');
+            options.onCacheError?.(error, op);
+            return unsentEnqueueResult(op, error);
+          }
           if (!mutationQueue.isCurrent(epoch)) {
             enqueueTelemetry.failed('storage-changed');
-            return uncertainEnqueueResult(
+            return unsentEnqueueResult(
               op,
               new Error('cache storage changed during enqueue', {
                 cause: error,
@@ -1197,7 +1360,7 @@ export function normalizedCacheExchange(
             options.onCacheError?.(error, op);
             // Fencing the old engine does not remove a committed queue entry.
             // Never forward or retry an enqueue whose reply was lost.
-            return uncertainEnqueueResult(op, error);
+            return unsentEnqueueResult(op, error);
           }
           // Another context holds the database, so the enqueue never reached
           // an engine. Send it as a disabled cache would.
@@ -1227,7 +1390,9 @@ export function normalizedCacheExchange(
             { cause: error }
           );
           console.warn(`[graphql-cache] ${degraded.message}`, error);
-          options.onCacheError?.(degraded, op);
+          // A page leaving refused the patches, not the cache: nothing degraded.
+          if (!isCacheNavigationCancellation(error))
+            options.onCacheError?.(degraded, op);
           try {
             enqueue = await host.enqueueOptimisticMutation(
               {
@@ -1249,9 +1414,14 @@ export function normalizedCacheExchange(
               claim
             );
           } catch (fallbackError) {
+            if (isWriteNotAdmittedError(fallbackError)) {
+              enqueueTelemetry.failed('not-admitted');
+              options.onCacheError?.(fallbackError, op);
+              return unsentEnqueueResult(op, fallbackError);
+            }
             if (!mutationQueue.isCurrent(epoch)) {
               enqueueTelemetry.failed('storage-changed');
-              return uncertainEnqueueResult(
+              return unsentEnqueueResult(
                 op,
                 new Error('cache storage changed during enqueue', {
                   cause: fallbackError,
@@ -1261,7 +1431,7 @@ export function normalizedCacheExchange(
             options.onCacheError?.(fallbackError, op);
             if (isAdmittedEnqueueUncertainError(fallbackError)) {
               enqueueTelemetry.failed('uncertain');
-              return uncertainEnqueueResult(op, fallbackError);
+              return unsentEnqueueResult(op, fallbackError);
             }
             enqueueTelemetry.failed('rejected');
             enqueueForward(op);
@@ -1270,7 +1440,7 @@ export function normalizedCacheExchange(
         }
         if (!mutationQueue.isCurrent(epoch)) {
           enqueueTelemetry.failed('storage-changed');
-          return uncertainEnqueueResult(
+          return unsentEnqueueResult(
             op,
             new Error('cache storage changed during enqueue')
           );
@@ -1280,51 +1450,70 @@ export function normalizedCacheExchange(
           replaced: enqueue.upsertKind.kind === 'replaced-pending',
           claimed: enqueue.initialClaim.kind === 'claimed',
           linkPatchesDegraded,
+          engine: enqueue.engine,
         });
         return await mutationQueue.admit(op, enqueue, epoch);
       }
 
-      /** Applies operation cache effects serially and isolates every failure. */
+      /**
+       * Applies operation cache effects serially and isolates every failure.
+       * With a span, each effect is a child span named for `phase`, and the
+       * host's own spans for it start inside that child.
+       */
       async function applyOperationCacheEffects(
         op: Operation,
         effects: CacheEffect[],
         isCurrent: () => boolean = () => true,
-        span?: Span
+        span?: Span,
+        phase: 'subscription' | 'mutation' = 'subscription'
       ): Promise<boolean> {
         let applied = true;
+        const generation =
+          typeof op.context.cacheSessionGeneration === 'string'
+            ? op.context.cacheSessionGeneration
+            : UNKNOWN_CACHE_GENERATION;
+        const current = () =>
+          isCurrent() && cacheSessionGeneration.isCurrent(generation);
         span?.setAttr('cache.effect_count', effects.length);
         for (const effect of effects) {
-          if (!isCurrent()) return false;
+          if (!current()) return false;
           const effectSpan = span?.span(
             effect.kind === 'write'
-              ? 'graphql.subscription.cache_write'
-              : 'graphql.subscription.cache_delete'
+              ? `graphql.${phase}.cache_write`
+              : `graphql.${phase}.cache_delete`
           );
+          const send = () =>
+            effect.kind === 'write'
+              ? host.writeQuery({
+                  generation,
+                  query: queryText(op),
+                  operationName: operationName(op),
+                  variables: op.variables as
+                    | Record<string, unknown>
+                    | undefined,
+                  data: effect.data,
+                })
+              : host.deleteRecords([effect.key], generation);
+          const failure =
+            phase === 'mutation'
+              ? 'Mutation cache effect failed'
+              : 'Subscription cache effect failed';
           try {
-            if (effect.kind === 'write') {
-              await host.writeQuery({
-                query: queryText(op),
-                operationName: operationName(op),
-                variables: op.variables as Record<string, unknown> | undefined,
-                data: effect.data,
-              });
-            } else {
-              await host.deleteRecords([effect.key]);
-            }
+            await (effectSpan ? effectSpan.run(send) : send());
           } catch (error) {
             applied = false;
-            span?.error('Subscription cache effect failed');
+            span?.error(failure);
             span?.setAttr('cache.failure', classifyCacheError(error));
             effectSpan?.setAttr('cache.failure', classifyCacheError(error));
             // One failed cache effect must neither skip later effects nor
             // prevent delivery of the original operation result.
-            effectSpan?.error('Subscription cache effect failed');
+            effectSpan?.error(failure);
             options.onCacheError?.(error, op);
           } finally {
             effectSpan?.end();
           }
         }
-        return applied && isCurrent();
+        return applied && current();
       }
 
       // Persistence is still ordered/durable, but foreground query consumers do
@@ -1367,6 +1556,10 @@ export function normalizedCacheExchange(
             queryStates.get(op.key) === state && activeOps.has(op.key);
           const writeArgs = {
             opKey: op.key,
+            generation:
+              typeof op.context.cacheSessionGeneration === 'string'
+                ? op.context.cacheSessionGeneration
+                : UNKNOWN_CACHE_GENERATION,
             query: queryText(op),
             operationName: operationName(op),
             variables: op.variables as Record<string, unknown> | undefined,
@@ -1374,12 +1567,16 @@ export function normalizedCacheExchange(
             data: result.data,
             identity: options.extractIdentity?.(result.data),
             registerDependencies: isActive(),
+            // Nobody awaits it; a native host refuses it once a newer commit
+            // changed its records.
+            background: true,
           };
           const retained: RetainedReplacementFallback | undefined =
             result.error === undefined && result.hasNext !== true && isActive()
               ? {
                   version: resultVersion,
                   writeArgs,
+                  outage: state.replacementFallback === 'outage',
                   readyPending: false,
                   recovering: false,
                   invalidated: false,
@@ -1390,6 +1587,12 @@ export function normalizedCacheExchange(
           }
           try {
             const write = await host.writeQuery(writeArgs);
+            const linkRepairAffectedOps: unknown =
+              op.context[LINK_REPAIR_AFFECTED_OPS_CONTEXT_KEY];
+            if (linkRepairAffectedOps instanceof Set) {
+              for (const operation of write.affectedOps)
+                linkRepairAffectedOps.add(operation);
+            }
             const deletion = await deleteReportedRecords(result);
             state.networkRegistrationSatisfied = writeArgs.registerDependencies;
             if (host.watchQuery && isActive()) {
@@ -1420,16 +1623,57 @@ export function normalizedCacheExchange(
             }
             return deletion?.revision ?? write.revision;
           } catch (error) {
+            if (error instanceof CacheWriteSupersededError) {
+              // A mutation committed after this response was sent changed its
+              // records: the same as predating it, found natively.
+              if (state.retainedReplacementFallback === retained)
+                state.retainedReplacementFallback = undefined;
+              refreshObsoleteQuery(op);
+              return undefined;
+            }
             reportError(error);
+            if (
+              error instanceof StaleCacheAuthorityError &&
+              op.context.cacheGenerationRecovery !== true &&
+              isActive() &&
+              state.networkResultVersion === resultVersion
+            ) {
+              // A stale startup hint may render from memory, but never lands
+              // in shared storage. Recover that query once with a fresh read;
+              // an owner notification may already have replaced its observer.
+              await host.authority?.current().catch(reportError);
+              const active = activeOps.get(op.key);
+              if (
+                active &&
+                isActive() &&
+                state.networkRequestsInFlight === 0 &&
+                state.networkResultVersion === resultVersion
+              ) {
+                perfMark('cache.generation-recovery', {
+                  reason: 'write-rejected',
+                });
+                // urql can replace or deduplicate this recovery behind cache
+                // rereads. Dispatch here so this page registers dependencies
+                // and can receive later mutations while its old rows stay up.
+                enqueueQueryForward(
+                  makeOperation('query', active, {
+                    ...active.context,
+                    requestPolicy: 'network-only',
+                    cacheGenerationRecovery: true,
+                  })
+                );
+              }
+            }
             // An old-owner failure can arrive after this write started. Retain
             // only the latest successful response for replacement registration.
             if (
               retained &&
               isActive() &&
               state.networkResultVersion === resultVersion &&
-              (state.replacementFallback || isOwnerEpochLostError(error))
+              (state.replacementFallback || isEngineAbsentError(error))
             ) {
-              state.replacementFallback = true;
+              state.replacementFallback = fallbackAfter(error, state);
+              retained.outage = state.replacementFallback === 'outage';
               state.retainedReplacementFallback = retained;
             }
             return undefined;
@@ -1452,34 +1696,187 @@ export function normalizedCacheExchange(
         }
       }
 
-      async function deleteReportedRecords(result: OperationResult) {
+      /** With a span, the host's own spans for the deletion start inside it. */
+      async function deleteReportedRecords(
+        result: OperationResult,
+        span?: Span
+      ) {
         const op = result.operation;
-        if (result.error || result.hasNext || result.data == null) return;
+        if (result.error || result.hasNext || result.data == null)
+          return { attempted: false, revision: undefined };
         try {
           const keys = options.deletedRecordKeys?.(result) ?? [];
-          if (keys.length) return await host.deleteRecords(keys);
+          span?.setAttr('cache.deleted_record_count', keys.length);
+          if (keys.length === 0)
+            return { attempted: false, revision: undefined };
+          const send = () =>
+            host.deleteRecords(
+              keys,
+              typeof op.context.cacheSessionGeneration === 'string'
+                ? op.context.cacheSessionGeneration
+                : UNKNOWN_CACHE_GENERATION
+            );
+          const deletion = await (span ? span.run(send) : send());
+          return { ...deletion, attempted: true };
         } catch (error) {
+          span?.error('Mutation cache deletion failed');
+          span?.setAttr('cache.failure', classifyCacheError(error));
           options.onCacheError?.(error, op);
         }
+        return { attempted: true, revision: undefined };
+      }
+
+      /**
+       * A successful unqueued mutation's cache effects and reported
+       * deletions, as one `graphql.mutation.cache_effects` phase of the trace
+       * its caller named, so a trace shows how long the caller waited on the
+       * cache after the server answered.
+       */
+      /** Whether a direct mutation's rows and deletions all reached the cache. */
+      async function applyUntracedMutationCacheEffects(
+        result: OperationResult
+      ): Promise<boolean> {
+        const applied = await applyOperationCacheEffects(
+          result.operation,
+          operationCacheEffects(result.data)
+        );
+        const deletion = await deleteReportedRecords(result);
+        return (
+          applied && (!deletion.attempted || deletion.revision !== undefined)
+        );
+      }
+
+      async function applyTracedMutationCacheEffects(
+        result: OperationResult,
+        parent: TraceContext
+      ): Promise<boolean> {
+        const op = result.operation;
+        const effects = operationCacheEffects(result.data);
+        return parent.run(() =>
+          Telemetry.span('graphql.mutation.cache_effects', async (span) => {
+            span.setAttr(
+              'graphql.operation.name',
+              operationName(op) ?? 'unknown'
+            );
+            const applied = await applyOperationCacheEffects(
+              op,
+              effects,
+              undefined,
+              span,
+              'mutation'
+            );
+            const deletion = await deleteReportedRecords(result, span);
+            // A failed deletion reports no revision.
+            const deleted =
+              !deletion.attempted || deletion.revision !== undefined;
+            span.setAttr('cache.effects_applied', applied && deleted);
+            return applied && deleted;
+          })
+        );
+      }
+
+      /** `readElsewhere` names network reads another sender owns. */
+      function refetchActiveQueries(
+        parent?: TraceContext,
+        readElsewhere?: ReadonlySet<number>
+      ) {
+        for (const active of activeOps.values()) {
+          const network = active.context.requestPolicy !== 'cache-only';
+          if (network && readElsewhere?.has(active.key)) continue;
+          const operation = withTraceParent(active, parent);
+          // A query already in flight sends again once it answers.
+          if (network) owedRefetches.set(operation.key, operation);
+          refetchActiveQuery(operation);
+        }
+      }
+
+      /** An owed send carries the trace too; only one send joins it. */
+      function withTraceParent(operation: Operation, parent?: TraceContext) {
+        return parent
+          ? makeOperation(operation.kind, operation, {
+              ...operation.context,
+              [TRACE_PARENT_CONTEXT_KEY]: firstRequestIn(parent),
+            })
+          : operation;
+      }
+
+      function refetchActiveQuery(operation: Operation) {
+        client.reexecuteOperation(
+          makeOperation('query', operation, {
+            ...operation.context,
+            requestPolicy:
+              operation.context.requestPolicy === 'cache-only'
+                ? 'cache-only'
+                : 'network-only',
+            cacheSessionGeneration: cacheSessionGeneration.capture(),
+          })
+        );
+      }
+
+      /** Asks again once `result` has reached its subscribers. */
+      function refetchOwed({ operation, hasNext, stale }: OperationResult) {
+        // A stale result says that its network answer is still on its way.
+        if (hasNext || stale || !owedRefetches.has(operation.key)) return;
+        queueMicrotask(() => {
+          const owed = owedRefetches.get(operation.key);
+          if (owed) refetchActiveQuery(owed);
+        });
       }
 
       async function writeThrough(
         result: OperationResult
       ): Promise<OperationResult | undefined> {
+        const frameGeneration = result.extensions?.cacheSessionGeneration;
+        if (typeof frameGeneration === 'string')
+          result = {
+            ...result,
+            operation: makeOperation(result.operation.kind, result.operation, {
+              ...result.operation.context,
+              cacheSessionGeneration: frameGeneration,
+            }),
+          };
         const op = result.operation;
         if (
           op.kind === 'mutation' &&
-          result.data != null &&
-          !result.error &&
+          serverCommitted(result) &&
           !result.hasNext
         ) {
           mutationVersion += 1;
         }
+        const generation = op.context.cacheSessionGeneration;
+        const stale =
+          typeof generation === 'string' &&
+          !cacheSessionGeneration.isCurrent(generation);
+        if (stale && !queueAttemptOf(op)) {
+          if (op.kind === 'mutation') {
+            refetchActiveQueries();
+            if (optimisticContextOf(op))
+              return withOptimisticMutationDisposition(result, {
+                kind: serverCommitted(result)
+                  ? 'committed'
+                  : 'permanently-failed',
+              });
+            return result;
+          }
+          if (op.kind === 'subscription') return undefined;
+          result = {
+            ...result,
+            data: undefined,
+            error: new CombinedError({
+              networkError: new StaleCacheAuthorityError(),
+            }),
+          };
+        }
+
         const output =
           op.kind === 'query'
             ? withResultMetadata(result, { source: 'live-network' })
             : result;
-        if (op.kind === 'subscription' && result.data != null) {
+        if (
+          op.kind === 'subscription' &&
+          result.data != null &&
+          options.isUncachedSubscription?.(op) !== true
+        ) {
           // Serialize effects across every emission for this operation, as
           // well as within buffered payloads, so a slower earlier write cannot
           // overtake a later delete. Subscribers still receive each original
@@ -1532,6 +1929,10 @@ export function normalizedCacheExchange(
           if (result.data == null) return result;
           try {
             const hydration = await host.hydrateQuery({
+              generation:
+                typeof op.context.cacheSessionGeneration === 'string'
+                  ? op.context.cacheSessionGeneration
+                  : UNKNOWN_CACHE_GENERATION,
               query: cacheQueryText(op),
               operationName: operationName(op),
               variables: op.variables as Record<string, unknown> | undefined,
@@ -1597,30 +1998,41 @@ export function normalizedCacheExchange(
             op.context.persistResult === false
               ? Promise.resolve(undefined)
               : persistQueryResult(result, state, version);
+          const requestedAt: unknown =
+            op.context[QUERY_FORWARDED_AT_CONTEXT_KEY];
           return withResultMetadata(result, {
             source: 'live-network',
             persistence,
+            ...(typeof requestedAt === 'number' ? { requestedAt } : {}),
           });
         } else if (op.kind === 'mutation') {
           const attempt = queueAttemptOf(op);
           if (attempt) return await mutationQueue.settle(result, attempt);
 
           const optimistic = optimisticContextOf(op);
-          if (result.data != null && !result.error) {
-            await applyOperationCacheEffects(
-              op,
-              operationCacheEffects(result.data)
-            );
-            await deleteReportedRecords(result);
-          }
-          if (optimistic) {
-            return withOptimisticMutationDisposition(result, {
-              kind:
-                result.data != null && !result.error
-                  ? 'committed'
-                  : 'permanently-failed',
+          const parent = mutationTraceParentOf(op);
+          let settled = result;
+          // A write that committed without some of its rows still applies
+          // the rows and deletions it returned.
+          if (serverCommitted(result)) {
+            // Callers that skip their own reads rely on the rows reaching
+            // the cache; a failed write or deletion says so.
+            const cacheEffectsApplied = parent
+              ? await applyTracedMutationCacheEffects(result, parent)
+              : await applyUntracedMutationCacheEffects(result);
+            settled = withResultMetadata(result, {
+              source: 'live-network',
+              cacheEffectsApplied,
             });
           }
+          if (optimistic) {
+            return withOptimisticMutationDisposition(settled, {
+              kind: serverCommitted(result)
+                ? 'committed'
+                : 'permanently-failed',
+            });
+          }
+          return settled;
         }
         return output;
       }
@@ -1629,16 +2041,25 @@ export function normalizedCacheExchange(
         shared,
         filter((op) => op.kind === 'query'),
         mergeMap((op) => {
-          // A contextless same-key revalidation shares the mounted reader's scope.
+          if (op.context.requestPolicy === 'network-only')
+            owedRefetches.delete(op.key);
+          // A contextless same-key revalidation shares the mounted reader's
+          // scope and its reread rank.
+          const mounted = activeOps.get(op.key)?.context;
           const types =
             op.context.externalCacheWriteTypes ??
-            activeOps.get(op.key)?.context.externalCacheWriteTypes;
+            mounted?.externalCacheWriteTypes;
+          const backgroundReader =
+            op.context.backgroundReader ?? mounted?.backgroundReader;
           const operation =
-            types === undefined
+            types === undefined && backgroundReader === undefined
               ? op
               : makeOperation('query', op, {
                   ...op.context,
-                  externalCacheWriteTypes: types,
+                  ...(types === undefined
+                    ? {}
+                    : { externalCacheWriteTypes: types }),
+                  ...(backgroundReader ? { backgroundReader } : {}),
                 });
           if (!isHydrateOnly(operation))
             activeOps.set(operation.key, operation);
@@ -1675,9 +2096,11 @@ export function normalizedCacheExchange(
             subscriptionGenerations.set(op.key, {});
           }
           if (op.kind === 'teardown') {
+            mutationQueue.abandon(op.key);
             hydrationRequests.delete(op.key);
             subscriptionGenerations.delete(op.key);
             activeOps.delete(op.key);
+            owedRefetches.delete(op.key);
             liveQueries.delete(op.key);
             documentReader.forget(op.key);
             queryStates.delete(op.key);
@@ -1696,23 +2119,60 @@ export function normalizedCacheExchange(
 
       if (!host.disabled) {
         mutationQueue.start();
+      }
+      const cleanups = [
+        unsubscribePush,
+        stopSettlements,
+        mutationQueue.dispose,
+      ];
+      const stopRefetching = options.onUpdatesMissed?.(refetchActiveQueries);
+      if (stopRefetching) cleanups.push(stopRefetching);
+      if (!host.disabled) {
+        cleanups.push(
+          cacheSessionGeneration.onChanged(() => {
+            if (!cacheSessionGeneration.state().paused) return;
+            cacheGeneration += 1;
+            for (const [key] of activeOps) {
+              liveQueries.delete(key);
+              documentReader.forget(key);
+              const state = queryStates.get(key);
+              if (state) {
+                state.cacheReadVersion += 1;
+                state.retainedReplacementFallback = undefined;
+              }
+            }
+          })
+        );
         // Includes BFCache restoration, even with no active query keys. The
         // host gates claims on initialization; durable leases still decide
         // which head is runnable after reconnecting.
-        host.onCacheGenerationChanged((change) => {
-          cacheGeneration += 1;
-          if (change.storage === 'reset') mutationQueue.resetStorage();
-          liveQueries.clear();
-          documentReader.clear();
-          mutationQueue.wake();
-        });
+        cleanups.push(
+          host.onCacheGenerationChanged((change) => {
+            cacheGeneration += 1;
+            if (change.queue === 'reset') mutationQueue.resetStorage();
+            liveQueries.clear();
+            documentReader.clear();
+            mutationQueue.wake();
+          })
+        );
+        // A host that was paused let the queue's poll lapse.
+        if (host.onOwnerReady)
+          cleanups.push(host.onOwnerReady(mutationQueue.wake));
         if (typeof addEventListener === 'function') {
           addEventListener('online', mutationQueue.wake);
+          cleanups.push(() =>
+            removeEventListener('online', mutationQueue.wake)
+          );
         }
       }
-      void unsubscribePush;
+      const dispose = () => {
+        for (const cleanup of cleanups.splice(0)) cleanup();
+        options.signal?.removeEventListener('abort', dispose);
+      };
+      options.signal?.addEventListener('abort', dispose, { once: true });
       return pipe(
         merge([affectedResults$, cacheResults$, mutationPrep$, forwarded$]),
+        tap(refetchOwed),
         map((result) => {
           if (
             result.operation.kind !== 'query' ||
@@ -1730,7 +2190,7 @@ export function normalizedCacheExchange(
             result.error !== undefined &&
             normalizedCacheResultMetadata(result)?.source === 'live-network'
           ) {
-            const liveResult = withLiveQueryData(
+            const liveResult = withKeptLiveQueryData(
               { ...result },
               current.view.data
             );
@@ -1754,7 +2214,8 @@ export function normalizedCacheExchange(
           const liveResult = withLiveQueryData({ ...result }, view.data);
           liveQueries.set(result.operation.key, { view, result: liveResult });
           return liveResult;
-        })
+        }),
+        onEnd(dispose)
       );
     };
   };

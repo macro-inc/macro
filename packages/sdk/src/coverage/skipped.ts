@@ -25,6 +25,12 @@ import type { Sdk as StorageSdk } from '../../generated/storage/sdk.gen';
 import type { Sdk as UnfurlSdk } from '../../generated/unfurl/sdk.gen';
 
 export const agentHarnessExcluded = [
+  // An agent teammate's own connected apps: called by the teammate runtime
+  // (packages/teammate), not by SDK users.
+  'callOwnConnectedAppTool',
+  'listOwnConnectedAppTools',
+  'listOwnConnectedApps',
+  'searchOwnConnectedAppTools',
   'classify', // Command K inference is app-internal.
   'extract', // Command K inference is app-internal.
   'loadAgentModelsHandler',
@@ -37,13 +43,20 @@ export const agentHarnessExcluded = [
   // The connect chip's continuation after an app connects is app-internal.
   'reportAgentSessionAppConnected',
   'claudeSignOut', // Computer account credentials are managed in the app.
+  'createComputerScreenTicket', // Browser-only, person-only ticket for a computer's screen.
   'completeClaudeSignIn', // Computer account credentials are managed in the app.
   'getClaudeMode', // Computer account credentials are managed in the app.
   'startClaudeSignIn', // Computer account credentials are managed in the app.
+  // An agent teammate's computer keeps its browser network: it reads it,
+  // renews its residential proxy lease and reports a failing proxy.
+  'getOwnTeamAgentBrowserNetwork',
+  'renewOwnTeamAgentBrowserProxy',
+  'reportOwnTeamAgentBrowserProxyFailed',
 ] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
-export const agentHarnessBacklog =
-  [] as const satisfies readonly (keyof AgentHarnessSdk)[];
+export const agentHarnessBacklog = [
+  'listTeamAgentBrowserNetworkEvents', // The teammate's Activity pane reads it in the app.
+] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
 export const authExcluded = [
   'appleLogin',
@@ -76,6 +89,10 @@ export const authExcluded = [
   'getCodexConnection',
   'getCursorApiKey',
   'getGithubPullRequestMergeability',
+  // PR page lifecycle controls follow the existing web-only GitHub actions.
+  'getGithubPullRequestMergeOptions',
+  // Internal progress reader for the same web-only PR lifecycle actions.
+  'getGithubPullRequestMergeStatus',
   'getGtmInviteOffer',
   'getLegacyUserPermissions',
   'getPermissions',
@@ -112,7 +129,6 @@ export const authExcluded = [
   'passwordLogin',
   'passwordlessCallback',
   'passwordlessLogin',
-  'patchTeam',
   'patchTeamCrmSettings',
   'patchTeamMemberPlan',
   'patchUserGroup',
@@ -131,6 +147,8 @@ export const authExcluded = [
   'refresh',
   'rejectInvitation',
   'removeUserFromTeam',
+  // An agent teammate's own report that it is up; the starter agent calls it.
+  'reportTeamAgentOnline',
   'resendFusionauthVerifyUserEmail',
   'resolveGtmInviteLink',
   'revokeGtmInviteLink',
@@ -138,6 +156,7 @@ export const authExcluded = [
   'sendTeamDomainNotice',
   'sessionCreation',
   'sessionLogin',
+  'setGithubPullRequestAutoMerge',
   'setGithubPullRequestDraft',
   'setGithubPullRequestState',
   'setSystemStatus',
@@ -153,16 +172,27 @@ export const authExcluded = [
 ];
 
 export const authBacklog = [
-  'cancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
+  'createTeamAgent', // Inviting an agent teammate gets it a computer; an admin app flow for now.
+  'deleteTeamAgent', // Removing an agent teammate releases its computer; an admin app flow for now.
+  'listTeamAgents', // Agent teammates fit a team entity; wrap with the team namespace later.
+  'getTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
+  'setTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
+  'getTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
+  'setTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
+  'updateTeamAgent', // Renaming or re-describing an agent teammate is an admin app flow in its sidebar for now.
+  'getTeamAgentMailbox', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'listTeamAgentMail', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'getTeamAgentMailMessage', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'getTeamAgentCosts', // An agent teammate's costs, shown to team admins in the app's teammate sidebar.
   'completeTeamComputerSetup', // The guided computer setup is an app flow.
-  'listTeamComputerOffers', // Computer checkout offers belong to the app.
-  'listTeamComputers', // Computer billing and lifecycle controls belong to the app.
-  'restoreTeamComputer', // Computer billing and lifecycle controls belong to the app.
-  'purchaseTeamComputer', // Computer checkout belongs to the app.
-  'releaseTeamComputer', // Computer billing and lifecycle controls belong to the app.
+  'listTeamComputerUsage', // Computer usage graphs belong to the app.
+  'getTeamComputerOffer', // The buy dialog's offer belongs to the app.
+  'getTeamComputerRollout', // Whether the app shows computers is an app gate.
+  'listTeamComputers', // Computer lifecycle controls belong to the app.
+  'purchaseTeamComputer', // Getting a computer belongs to the app.
+  'releaseTeamComputer', // Computer lifecycle controls belong to the app.
   'retryTeamComputer', // Computer provisioning recovery belongs to the app.
   'setTeamComputerPower', // Computer lifecycle controls belong to the app.
-  'undoCancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
 ] as const satisfies readonly (keyof AuthSdk)[];
 
 export const calendarExcluded = [
@@ -176,26 +206,31 @@ export const calendarBacklog =
   [] as const satisfies readonly (keyof CalendarSdk)[];
 
 export const cognitionExcluded = [
-  'addMcpServer',
-  'browsePipedreamMcpCatalog',
+  // Connection management (consent, sign-in and its callbacks) is the web
+  // app's; agents connect through the harness's connected-apps routes.
+  'addConnectorServer',
+  'browseConnectorCatalog',
+  'completeConnectorConnect',
+  'connectorOauthCallback',
+  'connectorOauthClientMetadata',
+  'listConnectors',
+  'removeConnector',
+  'startConnectorConnect',
+  'updateConnector',
+  // The same, for an agent teammate's connections, by its owner.
+  'addManagedConnectorServer',
+  'completeManagedConnectorConnect',
+  'listManagedConnectors',
+  'removeManagedConnector',
+  'startManagedConnectorConnect',
+  'updateManagedConnector',
   'callTool',
-  'completePipedreamMcpConnect',
-  'completePipedreamMcpConnection',
-  'createPipedreamMcpToken',
-  'deletePipedreamMcpConnection',
-  'deleteMcpServer',
   'getBatchPreview',
   'getChatHistoryBatchMessagesHandler',
   'getChatsForAttachmentHandler',
   'getCitationHandler',
   'getMemoryHandler',
   'healthHandler',
-  'listMcpServers',
-  'listPipedreamMcpConnections',
-  'listPipedreamMcpOverlays',
-  'mcpAuthCallback',
-  'mcpOauthClientMetadata',
-  'recoverPipedreamMcpConnection',
   'rejectToolCall',
   // Channel discovery shares the app-only import workflow below.
   'discoverHandler',
@@ -214,14 +249,10 @@ export const cognitionExcluded = [
   // Proposes SQL for the web app's in-browser engine to execute.
   'generateDatabaseQuery',
   'setPricingHandler',
-  'startMcpAuth',
   // Display-only message translation belongs to the web reader.
   'translateMessageSegments',
-  'updateMcpServer',
-  'updatePipedreamMcpConnection',
   'updateToolCall',
   'updateToolResponse',
-  'upsertAiProjection',
 ] as const satisfies readonly (keyof CognitionSdk)[];
 
 export const cognitionBacklog =
@@ -273,11 +304,15 @@ export const notificationExcluded = [
   'getTypedNotificationsByEventItemId',
   'getUnsubscribes',
   'healthHandler',
+  // Chat sidebar sections remain app-only navigation, like their storage
+  // endpoints; so do their notification settings.
+  'listSectionNotificationSettings',
   'removeUnsubscribeAll',
   'removeUnsubscribeItems',
   'unsubscribeAll',
   'unsubscribeEmail',
   'unsubscribeItems',
+  'updateSectionNotificationSettings',
 ] as const satisfies readonly (keyof NotificationSdk)[];
 
 export const notificationBacklog =
@@ -293,10 +328,19 @@ export const propertiesBacklog =
 
 export const scheduledActionExcluded = [
   'draftRoutine', // The routine editor's AI drafting; agents use CreateRoutine.
+  'startRoutineDraftJob', // The routine editor's background drafting.
+  'listRoutineDraftJobs', // The routine editor's background drafting.
+  'getRoutineDraftJob', // The routine editor's background drafting.
+  'discardRoutineDraftJob', // The routine editor's background drafting.
   'listScheduledActionCodeUpgrades', // The routine page's review of SDK upgrades.
+  'listScheduledActionUnusableItems', // The routine page's knobs needing a new pick; a run fails the step with the same reason.
   'routineCatalog', // The new-routine flow's templates.
   'listRoutineSuggestions', // The app's suggestion surfaces; agents use CreateRoutine.
-  'generateRoutineSuggestions', // The app starts suggestions once the inbox connects.
+  'startSuggestionGeneration', // Onboarding starts the person's generation once the inbox connects.
+  'recordSuggestionsSeen', // The app records each load; agents have no use for it.
+  'getSuggestionGeneration', // The app polls it while fresh suggestions generate.
+  'regenerateSuggestions', // The app's refresh button, at most hourly; generation sessions may not call it.
+  'recordSuggestionsViewed', // The app records the person opening the feed; an agent's read is not a visit.
   'dismissRoutineSuggestion', // The app's suggestion surfaces.
   'scheduledActionHealth',
 ] as const satisfies readonly (keyof ScheduledActionSdk)[];
@@ -315,7 +359,6 @@ export const staticFilesExcluded = [
   'handleBulkDeleteFile',
   'handleDeleteFile',
   'handleGetMetadata',
-  'putPresignedUrl',
 ] as const satisfies readonly (keyof StaticFilesSdk)[];
 
 export const staticFilesBacklog =
@@ -341,6 +384,17 @@ export const storageExcluded = [
   'requestToJoin',
   // Browser Loro-session initialization/publication; SDK layout writes use putFormLayout.
   'collaborateForm',
+  // The company Team tab's paging; SDK callers read a company's whole contact
+  // list with listCompanyContacts.
+  'listCompanyContactsPage',
+  // Whether a person's calls are recorded is their own app setting; programs
+  // are refused, so it has no SDK surface.
+  'getCallRecordingSettings',
+  'setCallRecordingSettings',
+  // Stopping and resuming a call's recording is its owner's decision, made in
+  // the call; programs are refused, so neither has SDK surface.
+  'stopCallRecording',
+  'resumeCallRecording',
   // Slack archive imports are browser-admin workflows, not SDK surface in v1.
   'cancelSlackImport',
   'completeSlackImportUploads',
@@ -390,11 +444,20 @@ export const storageExcluded = [
   'getPendingProjectsHandler',
   'getProjectsHandler',
   'getRingStatus',
+  // Membership-scoped channel rows used by the email Share dialog.
+  'getThreadChannelShares',
+  // Status of the web app's own folder upload; uploads aren't an SDK surface.
+  'getUploadExtractStatusHandler',
   'getUserDocumentViewLocation',
   'getViewsHandler',
   // Guest chat uses a live RTC session token, not SDK account credentials.
+  'guestCallChatDeleteMessage',
+  'guestCallChatPatchMessage',
   'guestCallChatPost',
+  'guestCallChatPostMessage',
+  'guestCallChatReactMessage',
   'guestCallChatRead',
+  'guestCallChatReadThread',
   'handler',
   'healthHandler',
   'ingestTranscript',
@@ -412,9 +475,13 @@ export const storageExcluded = [
   'meetingLeave',
   'meetingParticipants',
   'mentionPreviews',
-  // The v1 vault requires a normal human session and item access.
-  // Agent SDK credentials cannot access it.
+  // The v1 vault, and the human review of agent access requests, require a
+  // normal human session and item access. Agent SDK credentials cannot access it.
   'passwordsActivity',
+  'passwordsAgentAccessRequests',
+  'passwordsAgentResolveRequest',
+  'passwordsAgentRevoke',
+  'passwordsClearCredentialUse',
   'passwordsCopy',
   'passwordsCopyUsername',
   'passwordsCreate',
@@ -423,23 +490,34 @@ export const storageExcluded = [
   'passwordsFolders',
   'passwordsGrants',
   'passwordsHistory',
+  'passwordsImportBatch',
   'passwordsList',
+  'passwordsMatch',
   'passwordsMoveFolder',
   'passwordsPatch',
   'passwordsRemove',
+  'passwordsRemoveFavorite',
   'passwordsRemoveFolder',
   'passwordsRemoveTotp',
   'passwordsRenameFolder',
   'passwordsReveal',
+  'passwordsSetFavorite',
   'passwordsSetTotp',
   'passwordsShare',
   'passwordsTeams',
   'passwordsTotp',
   'passwordsUpdate',
   'passwordsUsername',
+  'passwordsVaultReadiness',
   'patchViewHandler',
   'postItemsSoup',
   'postItemsSoupAstGrouped',
+  // Names for a pipeline board's chips, a web-app batch preview; SDK pipeline
+  // entries already carry each record's name and detail.
+  'previewCrmPipelineRecords',
+  // Chip titles for a page of CRM records, a web-app batch preview; the SDK
+  // reads companies and contacts by handle.
+  'previewCrmRecords',
   // Live presence between viewers of a database, internal to the web app.
   'shareDatabaseAwareness',
   // Composer dictation is an app-internal, user-only upload flow.
@@ -464,11 +542,8 @@ export const storageExcluded = [
   'whatsappStartLookup',
 ] as const satisfies readonly (keyof StorageSdk)[];
 
-export const storageBacklog = [
-  // CRM privacy settings use the generated client.
-  'getCrmEmailPrivacy',
-  'updateCrmEmailPrivacy',
-] as const satisfies readonly (keyof StorageSdk)[];
+export const storageBacklog =
+  [] as const satisfies readonly (keyof StorageSdk)[];
 
 export const unfurlExcluded = [
   'proxyRequestHandler',

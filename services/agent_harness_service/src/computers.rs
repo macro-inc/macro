@@ -1,17 +1,20 @@
 //! Macro computers' control plane in this process: the fleet operator and
 //! its loops, and macrod presence → lifecycle events.
 //!
-//! Purchases, billing and the team routes live in authentication_service,
-//! which owns Stripe; both share the `hosted_runtime*` tables.
+//! Purchases and the team routes live in authentication_service; both share
+//! the `hosted_runtime*` tables.
 
 use hosted_runtimes::domain::ids::{ComputerId, PairingId};
+use hosted_runtimes::domain::image::GuestImages;
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_harness::domain::ports::{HarnessPresence, RuntimeConnectionId};
+use agent_harness::domain::ports::{
+    ConnectionRecorded, HarnessConnection, HarnessPresence, RuntimeAccepts, RuntimeConnectionId,
+};
 use anyhow::Context;
 use harness_id::HarnessId;
 use harnesses::domain::models::CreateHostedPairing;
@@ -20,26 +23,39 @@ use harnesses::domain::service::HarnessServiceImpl;
 use hosted_runtimes::domain::enrollment::{Deployment, DeploymentSource, DeploymentUnavailable};
 use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
 use hosted_runtimes::domain::operator::ComputerOperator;
+use hosted_runtimes::domain::operator::MacrodConnected;
 use hosted_runtimes::domain::ports::{DefaultAgent, Harnesses, HostedPairing};
 use hosted_runtimes::domain::service::SystemClock;
 use hosted_runtimes::outbound::configured_fleet::ConfiguredFleet;
 use hosted_runtimes::outbound::docker_fleet::{DockerFleet, DockerFleetConfig};
-use hosted_runtimes::outbound::incus_fleet::{IncusFleet, IncusFleetConfig};
-use hosted_runtimes::outbound::pg::PgComputerRepo;
-use incus_client::{ImageReference, ImageSource, IncusEndpoint, IncusTimeouts};
+use hosted_runtimes::outbound::firecracker_fleet;
+use hosted_runtimes::outbound::host_fleets::{FirecrackerSettings, HostFleets};
+use hosted_runtimes::outbound::pg::{PgComputerAgents, PgComputerRepo, PgEffectSignals};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::config::{ComputerFleetConfig, Config};
 
+pub(crate) mod agent_enrollment;
+pub(crate) mod agent_redelivery;
+pub(crate) mod agent_wake;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
 pub(crate) mod default_agent;
 pub mod harnessd;
+mod in_use;
+pub(crate) mod moves;
+pub mod next_wake;
 mod presence;
+pub mod screen;
 pub mod sign_in_ahead;
+pub(crate) mod wake;
+
+#[cfg(test)]
+mod test;
 
 use default_agent::{DefaultAgentRequest, DefaultAgents};
 
@@ -48,13 +64,167 @@ use presence::PresenceGuard;
 const EFFECT_TICK: Duration = Duration::from_secs(2);
 const TIMER_TICK: Duration = Duration::from_secs(5);
 const RECONCILE_TICK: Duration = Duration::from_secs(60);
+/// Memory reports, relief and wakes: well inside the reports' 30 s freshness.
+const OVERCOMMIT_TICK: Duration = Duration::from_secs(10);
+/// Each open computer move advances one step per pass; a final copy round
+/// takes seconds, so the pass is frequent.
+const MOVE_TICK: Duration = Duration::from_secs(5);
+/// An image upgrade advances one step per pass; a step can wait on a
+/// host's system disk replacement (a shutdown and a boot).
+const IMAGE_UPGRADE_TICK: Duration = Duration::from_secs(10);
+/// How often every admitting Firecracker host is checked for the goldens of
+/// the images new computers are created from; a missing one takes a build
+/// of about a minute and a half.
+const GOLDENS_TICK: Duration = Duration::from_secs(60);
 /// How often expiry notices are checked.
 const CLAUDE_SIGN_IN_TICK: Duration = Duration::from_secs(60);
 /// How often every awake computer's harnessd status is read, catching a
 /// sign-in or sign-out made on the computer itself.
 const CLAUDE_STATUS_TICK: Duration = Duration::from_secs(60);
 
-pub type Operator = ComputerOperator<PgComputerRepo, ConfiguredFleet, HostedHarnesses, SystemClock>;
+/// The harness service over the harness table, marking agent teammates'
+/// computers from the computer table.
+pub type PgHarnessService =
+    HarnessServiceImpl<harnesses::outbound::pg_harness_repo::PgHarnessRepo, PgComputerAgents>;
+
+/// [`PgHarnessService`] over `pool`.
+pub fn harness_service(pool: &PgPool) -> PgHarnessService {
+    HarnessServiceImpl::new(
+        harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
+        PgComputerAgents::new(pool.clone()),
+    )
+}
+
+/// The notification ingress the operator's setup notices go through.
+pub type SetupNotifications =
+    notification::domain::service::SqsNotificationIngress<notification::outbound::queue::SqsQueue>;
+
+pub type Operator = ComputerOperator<
+    PgComputerRepo,
+    HostFleets,
+    HostedHarnesses,
+    SystemClock,
+    team_agents::outbound::setup_notices::IngressSetupNotices<SetupNotifications, PgTeamAgentsRepo>,
+>;
+
+/// How long a screen waits for its hibernated computer to wake before it
+/// tries anyway: Xvnc is up well before macrod dials.
+const SCREEN_WAKE_TIMEOUT: Duration = Duration::from_secs(30);
+
+impl screen::tunnel::ScreenWaker for Operator {
+    fn wake(
+        &self,
+        harness: HarnessId,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<screen::tunnel::Woken, screen::tunnel::TunnelError>>
+                + Send
+                + '_,
+        >,
+    > {
+        use hosted_runtimes::domain::operator::DispatchWake;
+        use screen::tunnel::{TunnelError, Woken};
+        Box::pin(async move {
+            match self.wake_for_dispatch(harness, SCREEN_WAKE_TIMEOUT).await {
+                Ok(DispatchWake::NotAComputer) => Err(TunnelError::ComputerOff),
+                Ok(DispatchWake::Awake | DispatchWake::Connected) => Ok(Woken::Up),
+                Ok(DispatchWake::Waiting) => Ok(Woken::StillWaking),
+                Err(error) => Err(TunnelError::Unreachable(error.to_string())),
+            }
+        })
+    }
+
+    fn power(
+        &self,
+        computer: ComputerId,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<screen::tunnel::ComputerPower, screen::tunnel::TunnelError>>
+                + Send
+                + '_,
+        >,
+    > {
+        use screen::tunnel::ComputerPower;
+        // Asked when a screen stopped short.
+        Box::pin(async move {
+            Ok(
+                if screen::tunnel::ScreenWaker::awake(self)
+                    .await?
+                    .contains(&computer)
+                {
+                    ComputerPower::Running
+                } else {
+                    ComputerPower::NotRunning
+                },
+            )
+        })
+    }
+
+    fn awake(
+        &self,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        std::collections::HashSet<ComputerId>,
+                        screen::tunnel::TunnelError,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        use screen::tunnel::TunnelError;
+        // The fleet's whole list: once per reaping round, not per computer.
+        Box::pin(async move {
+            Ok(self
+                .awake_computers()
+                .await
+                .map_err(|error| TunnelError::Unreachable(error.to_string()))?
+                .into_iter()
+                .map(|(_, computer)| computer)
+                .collect())
+        })
+    }
+}
+
+impl screen::tunnel::GuestExec for Operator {
+    fn exec<'a>(
+        &'a self,
+        computer: ComputerId,
+        argv: &'a [&'a str],
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<screen::tunnel::GuestProgram, screen::tunnel::TunnelError>>
+                + Send
+                + 'a,
+        >,
+    > {
+        use hosted_runtimes::domain::ports::{Fleet as _, FleetError as _};
+        use screen::tunnel::{GuestProgram, TunnelError};
+        Box::pin(async move {
+            let (fleet, image) = self
+                .fleet_and_image_of(computer)
+                .await
+                .map_err(|error| TunnelError::Unreachable(error.to_string()))?;
+            if let Some(image) = image {
+                tracing::Span::current().record("computer.guest.image", image.as_str());
+            }
+            let process = fleet.exec(computer, argv).await.map_err(|error| {
+                if error.is_missing() {
+                    TunnelError::ComputerOff
+                } else {
+                    TunnelError::Unreachable(error.to_string())
+                }
+            })?;
+            let exit = process.exit;
+            Ok(GuestProgram {
+                stdin: process.stdin,
+                stdout: process.stdout,
+                exit: Box::pin(async move { exit.await.map_err(|error| error.to_string()) }),
+            })
+        })
+    }
+}
 
 /// Build the operator from explicit config, or `None` when this deployment
 /// has no attached computer fleet (`COMPUTERS_FLEET` is absent).
@@ -64,68 +234,65 @@ pub(crate) async fn operator(
     pool: &PgPool,
     harnesses: Arc<dyn HostedHarnessService>,
     default_agents: Arc<dyn DefaultAgents>,
+    notifications: Arc<SetupNotifications>,
+    runtime_bus: redis::Client,
 ) -> anyhow::Result<Option<Arc<Operator>>> {
     let Some(fleet_config) = fleet_config else {
         tracing::warn!("no computer fleet attached; computer routes are unavailable");
         return Ok(None);
     };
+    // The images Firecracker computers are created from, whose goldens the
+    // goldens pass keeps ready; Docker containers have none.
+    let golden_images = match &fleet_config {
+        ComputerFleetConfig::Firecracker(settings) => vec![
+            hosted_runtimes::domain::image::GuestImage::try_new(&settings.computers_image)?,
+            hosted_runtimes::domain::image::GuestImage::try_new(&settings.computers_agent_image)?,
+        ],
+        ComputerFleetConfig::Docker(_) => Vec::new(),
+    };
     let fleet = match fleet_config {
-        ComputerFleetConfig::Incus(settings) => ConfiguredFleet::Incus(
-            IncusFleet::new(IncusFleetConfig {
-                endpoint: IncusEndpoint {
-                    url: settings.computers_incus_url.clone(),
-                    timeouts: IncusTimeouts {
-                        state_change_secs: settings.computers_incus_state_change_timeout_secs,
-                        request: Duration::from_secs(settings.computers_incus_request_timeout_secs),
-                        connect: Duration::from_secs(settings.computers_incus_connect_timeout_secs),
-                        operation_wait_secs: settings.computers_incus_operation_wait_secs,
-                        operation_waits: settings.computers_incus_operation_waits,
-                    },
-                    client_cert_pem: settings.computers_incus_client_cert.clone(),
-                    client_key_pem: settings.computers_incus_client_key.clone(),
-                    server_cert_pem: settings.computers_incus_server_cert.clone(),
-                },
-                host_name: settings.computers_host_name.clone(),
-                control_plane_id: ControlPlaneId::parse(
-                    settings.computers_control_plane_id.clone(),
-                )?,
-                reserve_gb: settings.computers_host_reserve_gb,
-                oversell_factor: settings.computers_oversell_factor,
-                image: ImageSource {
-                    reference: ImageReference::Alias(incus_client::ImageAlias::try_new(
-                        &settings.computers_image,
-                    )?),
-                    remote: None,
-                },
-                profile: incus_client::ProfileName::try_new(
-                    &settings.computers_incus_profile.clone(),
-                )?,
-                storage_pool: incus_client::StoragePoolName::try_new(
-                    &settings.computers_incus_storage_pool.clone(),
-                )?,
-                shutdown_grace: Duration::from_secs(settings.computers_incus_shutdown_grace_secs),
-            })
-            .context("could not build the Incus fleet")?,
+        ComputerFleetConfig::Firecracker(settings) => HostFleets::new(
+            None,
+            Some(FirecrackerSettings {
+                control_plane_id: ControlPlaneId::try_new(&settings.computers_control_plane_id)?,
+                client_cert_pem: settings.computers_firecracker_client_cert.clone(),
+                client_key_pem: zeroize::Zeroizing::new(
+                    settings.computers_firecracker_client_key.clone(),
+                ),
+                connect_timeout: firecracker_fleet::CONNECT_TIMEOUT,
+                request_timeout: firecracker_fleet::REQUEST_TIMEOUT,
+                images: GuestImages {
+                    regular: settings.computers_image.as_str(),
+                    agent: settings.computers_agent_image.as_str(),
+                }
+                .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
+            }),
         ),
-        ComputerFleetConfig::Docker(settings) => ConfiguredFleet::Docker(
-            DockerFleet::new(
-                DockerFleetConfig {
-                    control_plane_id: ControlPlaneId::parse(
-                        settings.computers_control_plane_id.clone(),
-                    )?,
-                    image: hosted_runtimes::domain::image::GuestImage::try_new(
-                        &settings.computers_image,
-                    )?,
-                    network: settings.computers_docker_network.clone(),
-                    enrollment_dir: settings.computers_docker_enrollment_dir.clone().into(),
-                    host_name: settings.computers_host_name.clone(),
-                    memory_gb: settings.computers_docker_memory_gb,
-                    reserve_gb: settings.computers_host_reserve_gb,
-                    oversell_factor: settings.computers_oversell_factor,
-                },
-                config.environment,
-            )
-            .context("could not build the Docker fleet")?,
+        ComputerFleetConfig::Docker(settings) => HostFleets::new(
+            Some(ConfiguredFleet::Docker(
+                DockerFleet::new(
+                    DockerFleetConfig {
+                        control_plane_id: ControlPlaneId::try_new(
+                            &settings.computers_control_plane_id,
+                        )?,
+                        images: GuestImages {
+                            regular: settings.computers_image.as_str(),
+                            agent: settings.computers_agent_image.as_str(),
+                        }
+                        .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
+                        network: settings.computers_docker_network.clone(),
+                        enrollment_dir: settings.computers_docker_enrollment_dir.clone().into(),
+                        host_name: hosted_runtimes::domain::models::HostName::try_new(
+                            &settings.computers_host_name,
+                        )?,
+                        memory_gb: settings.computers_docker_memory_gb,
+                    },
+                    config.environment,
+                )
+                .context("could not build the Docker fleet")?,
+            )),
+            // A local stack drives no Firecracker hosts.
+            None,
         ),
     };
 
@@ -133,18 +300,47 @@ pub(crate) async fn operator(
     ServiceDeployment.deployment()?;
 
     let operator = ComputerOperator::start(
-        PgComputerRepo::new(pool.clone(), config.computer_billing_policy()?),
+        PgComputerRepo::new(operator_pool(pool)),
         fleet,
         HostedHarnesses {
             service: harnesses,
             default_agents,
+            runtime_bus,
         },
+        team_agents::outbound::setup_notices::IngressSetupNotices::new(
+            notifications,
+            PgTeamAgentsRepo::new(pool.clone()),
+        ),
         SystemClock,
         Arc::new(ServiceDeployment),
     )
     .await
-    .map_err(|error| anyhow::anyhow!("computer operator failed to start: {error}"))?;
+    .map_err(|error| anyhow::anyhow!("computer operator failed to start: {error}"))?
+    .with_computers_in_use(Arc::new(in_use::SessionsInUse::new(
+        PgComputerRepo::new(operator_pool(pool)),
+        pool.clone(),
+    )))
+    .with_golden_images(golden_images);
     Ok(Some(Arc::new(operator)))
+}
+
+/// One connection per concurrent pass. The control plane gets its own pool
+/// so a burst of session traffic (or macrod reconnecting after a deploy)
+/// cannot starve it, and its waits stay short: a pass that cannot get a
+/// connection skips its tick instead of queueing behind the burst.
+const OPERATOR_CONNECTIONS: u32 = 5;
+/// How long a pass waits for a connection before skipping its tick.
+const OPERATOR_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Return idle connections; the database is shared by every service.
+const OPERATOR_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The operator's own pool, on connections made like `pool`'s.
+fn operator_pool(pool: &PgPool) -> PgPool {
+    PgPoolOptions::new()
+        .max_connections(OPERATOR_CONNECTIONS)
+        .acquire_timeout(OPERATOR_ACQUIRE_TIMEOUT)
+        .idle_timeout(OPERATOR_IDLE_TIMEOUT)
+        .connect_lazy_with(pool.connect_options().as_ref().clone())
 }
 
 /// The deployment a computer joins: this service's own typed addresses,
@@ -164,13 +360,39 @@ impl DeploymentSource for ServiceDeployment {
 fn resolve_deployment() -> anyhow::Result<Deployment> {
     use macro_service_urls::{
         AgentHarnessEgressUrl, AgentHarnessServiceUrl, AppServiceUrl, DocumentStorageServiceUrl,
+        TelemetryIntakeUrl,
     };
     Ok(Deployment {
         agent_harness_url: AgentHarnessServiceUrl::new()?.parse_url()?,
         document_storage_url: DocumentStorageServiceUrl::new()?.parse_url()?,
         app_url: AppServiceUrl::new()?.parse_url()?,
         egress_url: AgentHarnessEgressUrl::new()?.parse_url()?,
+        telemetry_url: computer_reachable(TelemetryIntakeUrl::new()?.parse_url()?),
     })
+}
+
+/// `url`, unless it is this machine's loopback (`localhost`, a name under it,
+/// which RFC 6761 keeps on loopback, or a loopback or unspecified address,
+/// as the authentication service's `agent_addresses` judges), which a computer
+/// can't reach (a local stack whose collector isn't wired for computers): the
+/// computer then exports no spans.
+fn computer_reachable(url: macro_service_urls::Url) -> Option<macro_service_urls::Url> {
+    let loopback = url.host_str().is_some_and(|host| {
+        let host = host.to_ascii_lowercase();
+        host == "localhost"
+            || host.ends_with(".localhost")
+            || host
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback() || ip.is_unspecified())
+    });
+    (!loopback).then_some(url)
+}
+
+/// Whether image upgrades run in `environment`: development only, until a
+/// production rollout is approved.
+fn image_upgrades_allowed(environment: macro_env::Environment) -> bool {
+    matches!(environment, macro_env::Environment::Develop)
 }
 
 /// The operator's periodic passes.
@@ -180,6 +402,11 @@ enum Pass {
     Effects,
     Timers,
     Reconcile,
+    Overcommit,
+    Moves,
+    ImageUpgrade,
+    RuntimeUpdate,
+    Goldens,
     ClaudeSignIns,
     ClaudeStatus,
 }
@@ -190,6 +417,10 @@ impl Pass {
             Self::Effects => EFFECT_TICK,
             Self::Timers => TIMER_TICK,
             Self::Reconcile => RECONCILE_TICK,
+            Self::Overcommit => OVERCOMMIT_TICK,
+            Self::Moves => MOVE_TICK,
+            Self::ImageUpgrade | Self::RuntimeUpdate => IMAGE_UPGRADE_TICK,
+            Self::Goldens => GOLDENS_TICK,
             Self::ClaudeSignIns => CLAUDE_SIGN_IN_TICK,
             Self::ClaudeStatus => CLAUDE_STATUS_TICK,
         }
@@ -207,28 +438,41 @@ pub struct ClaudeSignInWatch<Ingress> {
 }
 
 /// [`harnessd::Harnessd`] over the harness table.
-pub type HostedHarnessd =
-    harnessd::Harnessd<HarnessServiceImpl<harnesses::outbound::pg_harness_repo::PgHarnessRepo>>;
+pub type HostedHarnessd = harnessd::Harnessd<PgHarnessService>;
 
-/// Run the operator's passes until `shutdown`.
+/// Run the operator's passes until `shutdown`. The effect pass also runs as
+/// soon as `effect_signals` hears of a queued fleet effect, so a purchase
+/// does not wait out [`EFFECT_TICK`].
 pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
     operator: Arc<Operator>,
     claude_sign_ins: ClaudeSignInWatch<Ingress>,
+    effect_signals: PgEffectSignals,
+    environment: macro_env::Environment,
     tracker: &TaskTracker,
     shutdown: CancellationToken,
 ) {
     let claude_sign_ins = Arc::new(claude_sign_ins);
-    for pass in [
+    let mut passes = vec![
         Pass::Effects,
         Pass::Timers,
         Pass::Reconcile,
+        Pass::Overcommit,
+        Pass::Moves,
+        Pass::Goldens,
         Pass::ClaudeSignIns,
         Pass::ClaudeStatus,
-    ] {
+    ];
+    if image_upgrades_allowed(environment) {
+        passes.push(Pass::ImageUpgrade);
+        passes.push(Pass::RuntimeUpdate);
+    }
+    for pass in passes {
         tracker.spawn(run_pass(
             pass,
             Arc::clone(&operator),
             Arc::clone(&claude_sign_ins),
+            effect_signals.clone(),
+            environment,
             shutdown.clone(),
         ));
     }
@@ -238,15 +482,36 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
     pass: Pass,
     operator: Arc<Operator>,
     claude_sign_ins: Arc<ClaudeSignInWatch<Ingress>>,
+    effect_signals: PgEffectSignals,
+    environment: macro_env::Environment,
     shutdown: CancellationToken,
 ) {
     let mut interval = tokio::time::interval(pass.tick());
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // Consecutive passes skipped because the database had no connection to give.
+    let mut skipped: u32 = 0;
     loop {
+        // The tick stays as the backstop for retries that come due and for
+        // notifications lost while the listener reconnected.
+        let queued = async {
+            match pass {
+                Pass::Effects => effect_signals.fleet_effect_queued().await,
+                Pass::Timers
+                | Pass::Reconcile
+                | Pass::Overcommit
+                | Pass::Moves
+                | Pass::ImageUpgrade
+                | Pass::RuntimeUpdate
+                | Pass::Goldens
+                | Pass::ClaudeSignIns
+                | Pass::ClaudeStatus => std::future::pending().await,
+            }
+        };
         tokio::select! {
             biased;
             () = shutdown.cancelled() => return,
             _ = interval.tick() => {}
+            () = queued => {}
         }
         let outcome: anyhow::Result<()> =
             match pass {
@@ -263,6 +528,36 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .map_err(anyhow::Error::from),
                 Pass::Reconcile => shutdown
                     .run_until_cancelled(operator.reconcile())
+                    .await
+                    .transpose()
+                    .map(|_| ())
+                    .map_err(anyhow::Error::from),
+                Pass::Overcommit => shutdown
+                    .run_until_cancelled(operator.overcommit())
+                    .await
+                    .transpose()
+                    .map(|_| ())
+                    .map_err(anyhow::Error::from),
+                Pass::Moves => shutdown
+                    .run_until_cancelled(operator.advance_moves())
+                    .await
+                    .transpose()
+                    .map(|_| ())
+                    .map_err(anyhow::Error::from),
+                Pass::ImageUpgrade => shutdown
+                    .run_until_cancelled(operator.advance_image_upgrade())
+                    .await
+                    .transpose()
+                    .map(|_| ())
+                    .map_err(anyhow::Error::from),
+                Pass::RuntimeUpdate => shutdown
+                    .run_until_cancelled(operator.advance_runtime_update(environment))
+                    .await
+                    .transpose()
+                    .map(|_| ())
+                    .map_err(anyhow::Error::from),
+                Pass::Goldens => shutdown
+                    .run_until_cancelled(operator.ensure_goldens())
                     .await
                     .transpose()
                     .map(|_| ())
@@ -287,11 +582,36 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .map(|_| ())
                     .map_err(anyhow::Error::from),
             };
-        if let Err(error) = outcome {
-            let name: &'static str = pass.into();
-            tracing::error!(pass = name, error = ?error, "computer pass failed");
+        let name: &'static str = pass.into();
+        match outcome {
+            Ok(()) => {
+                if skipped > 0 {
+                    tracing::info!(pass = name, skipped, "computer pass resumed");
+                }
+                skipped = 0;
+            }
+            // A busy pool is not a failure: skip this tick and try the next,
+            // warning once per outage rather than on every tick.
+            Err(error) if storage_unavailable(&error) => {
+                if skipped == 0 {
+                    tracing::warn!(
+                        pass = name,
+                        "computer storage unavailable; skipping passes until it recovers"
+                    );
+                }
+                skipped = skipped.saturating_add(1);
+            }
+            Err(error) => {
+                tracing::error!(pass = name, error = ?error, "computer pass failed");
+            }
         }
     }
+}
+
+fn storage_unavailable(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<hosted_runtimes::domain::service::ComputerError>()
+        .is_some_and(hosted_runtimes::domain::service::ComputerError::is_storage_unavailable)
 }
 
 /// The slice of [`HarnessService`] the control plane uses; object-safe so
@@ -378,6 +698,8 @@ impl<Service: HarnessService + Send + Sync + 'static> HostedHarnessService for S
 pub struct HostedHarnesses {
     service: Arc<dyn HostedHarnessService>,
     default_agents: Arc<dyn DefaultAgents>,
+    /// Where agent hand-offs go to the replica holding macrod's socket.
+    runtime_bus: redis::Client,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -386,6 +708,8 @@ pub enum HostedHarnessError {
     Harness(#[from] HarnessError),
     #[error(transparent)]
     DefaultAgent(#[from] default_agent::DefaultAgentError),
+    #[error(transparent)]
+    Bus(#[from] crate::runtime_commands::RuntimeBusError),
 }
 
 impl Harnesses for HostedHarnesses {
@@ -433,6 +757,37 @@ impl Harnesses for HostedHarnesses {
         Ok(())
     }
 
+    #[tracing::instrument(skip(self), err)]
+    async fn deliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+    ) -> Result<(), Self::Err> {
+        crate::runtime_commands::publish_deliver_agent(
+            &self.runtime_bus,
+            &crate::runtime_commands::DeliverAgent::new(harness_id, computer_id, generation),
+        )
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn redeliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+    ) -> Result<hosted_runtimes::domain::agent_redelivery::RedeliveryHandOff, Self::Err> {
+        Ok(crate::runtime_commands::request_redelivery(
+            &self.runtime_bus,
+            harness_id,
+            computer_id,
+            generation,
+        )
+        .await?)
+    }
+
     async fn create_default_agent(
         &self,
         computer: &Computer,
@@ -461,11 +816,7 @@ pub struct ComputerPresence<Inner> {
 }
 
 /// [`sign_in_ahead::SignInAhead`] over the harness table.
-pub type SignInAheadHandle = Arc<
-    sign_in_ahead::SignInAhead<
-        HarnessServiceImpl<harnesses::outbound::pg_harness_repo::PgHarnessRepo>,
-    >,
->;
+pub type SignInAheadHandle = Arc<sign_in_ahead::SignInAhead<PgHarnessService>>;
 
 impl<Inner> ComputerPresence<Inner> {
     pub fn new(
@@ -493,30 +844,34 @@ impl<Inner: HarnessPresence> HarnessPresence for ComputerPresence<Inner> {
         self: Arc<Self>,
         harness: HarnessId,
         connection: RuntimeConnectionId,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        accepts: RuntimeAccepts,
+    ) -> Pin<Box<dyn Future<Output = ConnectionRecorded> + Send>> {
         Box::pin(async move {
             let mut guard = match PresenceGuard::lock(&self.presence_pool, harness).await {
                 Ok(guard) => guard,
                 Err(error) => {
                     tracing::error!(%harness, error = ?error, "failed to serialize computer connect");
-                    return;
+                    return ConnectionRecorded::AgentsUnchanged;
                 }
             };
-            Arc::clone(&self.inner).connected(harness, connection).await;
+            let mut recorded = Arc::clone(&self.inner)
+                .connected(harness, connection, accepts)
+                .await;
             match guard.is_connected().await {
                 Ok(true) => {}
-                Ok(false) => return,
+                Ok(false) => return recorded,
                 Err(error) => {
                     tracing::error!(%harness, error = ?error, "failed to observe computer connection");
-                    return;
+                    return recorded;
                 }
             }
-            if let Some(operator) = &self.operator {
-                operator
-                    .macrod_connected(harness)
+            if let Some(operator) = &self.operator
+                && let Ok(MacrodConnected::AgentBound) = operator
+                    .macrod_connected(harness, accepts.apply_agent)
                     .await
                     .inspect_err(|error| tracing::error!(%harness, error = ?error, "computer connect event failed"))
-                    .ok();
+            {
+                recorded = ConnectionRecorded::AgentBound;
             }
             drop(guard);
             // After the presence lock: the command execs harnessd on the computer.
@@ -525,6 +880,7 @@ impl<Inner: HarnessPresence> HarnessPresence for ComputerPresence<Inner> {
                 self.tasks
                     .spawn(async move { ahead.on_connected(harness).await });
             }
+            recorded
         })
     }
 
@@ -563,8 +919,8 @@ impl<Inner: HarnessPresence> HarnessPresence for ComputerPresence<Inner> {
     }
     fn renew(
         self: Arc<Self>,
-        live: Vec<(HarnessId, RuntimeConnectionId)>,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        live: Vec<HarnessConnection>,
+    ) -> Pin<Box<dyn Future<Output = Vec<HarnessConnection>> + Send>> {
         Arc::clone(&self.inner).renew(live)
     }
 }
@@ -599,9 +955,12 @@ impl harnessd::HarnessdTransport for FleetTransport {
 
             let deadline = harnessd::answer_timeout(&request);
             let exchange = async {
-                let process = self
+                let fleet = self
                     .operator
-                    .fleet()
+                    .fleet_of(computer_id)
+                    .await
+                    .map_err(|error| harnessd::HarnessdError::Unreachable(error.to_string()))?;
+                let process = fleet
                     .exec(computer_id, &[harnessd::HARNESSD])
                     .await
                     .map_err(|error| harnessd::HarnessdError::Unreachable(error.to_string()))?;
@@ -611,5 +970,16 @@ impl harnessd::HarnessdTransport for FleetTransport {
                 .await
                 .map_err(|_| harnessd::HarnessdError::Timeout)?
         })
+    }
+}
+
+impl next_wake::NextWakes for Operator {
+    fn set_agent_next_wake(
+        &self,
+        agent: &macro_user_id::user_id::MacroUserIdStr<'static>,
+        at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> impl Future<Output = Result<bool, hosted_runtimes::domain::service::ComputerError>> + Send
+    {
+        Operator::set_agent_next_wake(self, agent, at)
     }
 }

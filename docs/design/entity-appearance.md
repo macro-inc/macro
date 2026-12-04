@@ -3,7 +3,7 @@
 ## Scope
 
 Customize routines, ordinary Markdown documents, snippets, task projects
-(initiatives), forms, and databases. Exclude tasks, skills, internal collab
+(initiatives), forms, databases, and saved views. Exclude tasks, skills, internal collab
 documents, Drive folders, and other file types.
 
 Appearance belongs to the shared entity, not the viewer. Every identity surface,
@@ -30,10 +30,26 @@ writes, and lifecycle.
 Edits require existing edit access; routines remain owner-only. Metadata-only
 writes do not change content timestamps or execution configuration revisions.
 Appearance travels with entity reads, rather than fetching per rendered icon.
+The web editor writes Markdown document, snippet, and initiative appearance
+through `setEntityAppearance`. The editor selects the committed Soup identity
+and appearance from the primary. Mounted lists update from the normalized cache,
+including after offline replay. The editor confirms a queued choice when replay
+commits and restores the prior choice when replay rejects it. If the committed
+appearance row is missing, the mutation keeps the acknowledgement and reports
+an error at its effects field. The uncached exchange and the durable queue
+reread mounted queries after that response. If a direct save received no row
+and the exchange did not complete its rereads, it can read the entity by ID
+from the primary. A worker pause keeps the editor waiting for that host.
 Headers and breadcrumbs use the lightweight preview identity selection, without
 loading document properties.
 Existing duplication/template flows copy appearance; blank creation uses defaults.
+An agent creating or changing a routine may pick its look (`appearance` on the
+configuration), replacing the template's or default look, but never a look the
+owner chose through the appearance endpoint (see `crates/scheduled_action/AGENTS.md`).
 Published routine templates retain snapshot semantics.
+A suggestion's generation session picks its look the same way (`appearance` on
+`suggest` and `rewrite`), from Macro icons only; a routine suggestion shows its
+drafted routine's (see `crates/suggestions/AGENTS.md`).
 
 Generate wire types from the Rust schemas, not hand-written frontend DTOs.
 Unknown wire colors retain the icon and use the type color; unknown icon kinds
@@ -101,12 +117,12 @@ an allowed icon name does not change that schema.
 
 ## Editing
 
-Header icons and existing entity menus open the same lazy editor. Desktop uses
-a 344px anchored popover; mobile uses a bottom sheet. Document header icons are
-editable controls separate from breadcrumb name navigation. Document content
-titles have no leading icon; Add icon appears before the other title pills when
-unset. Row icons retain navigation. Popup loading stays inside the dialog's
-Suspense boundary without suspending the surrounding app.
+Header icons and existing entity menus share the same lazy picker and save path.
+Desktop headers use a 344px anchored popover; desktop menus embed the picker in a
+submenu. Mobile retains the bottom sheet. Document and task-project header icons
+are separate from breadcrumb navigation. Document content titles have no leading
+icon or Add icon pill. Row icons retain navigation. Picker loading stays inside a
+local Suspense boundary without suspending the surrounding app.
 
 Each icon, emoji, color, or Remove pick saves immediately through the existing
 optimistic, per-entity serialized path. The picker stays open; dismissal does
@@ -120,7 +136,7 @@ rows; keyboard navigation reaches unmounted rows, and focused choices survive
 Recent reordering. The Emoji tab groups the shared catalog and pins category
 navigation. Both tabs show a compact shared-visibility footer. Arrow keys move
 between cells and Enter selects. Editing actions read “Change icon” without an
-ellipsis or a leading menu icon.
+ellipsis and with the shared appearance icon.
 
 Colors appear only on Icons. Default is a ring in the entity type color, followed
 by the same twelve fixed colors as tags, in tag-palette order; swatches wrap in

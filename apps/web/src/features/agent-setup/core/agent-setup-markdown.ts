@@ -10,42 +10,20 @@ await macro.me.update({ name: 'Your Name', profilePicture: image });`;
 
 const NEW_TOKEN_SNIPPET = `const { secret } = await macro.apiKeys.create('my token');`;
 
-const MACROD_INSTALL = `curl -fsSL https://raw.githubusercontent.com/macro-inc/macro/main/crates/coding_agent_worker/install/install.sh | sh
-~/.local/bin/macrod detect-agents`;
-
-const MACROD_START = `mkdir -p ~/.macrod && chmod 700 ~/.macrod
-tmux kill-session -t macrod-agent 2>/dev/null
-: > ~/.macrod/agent.log
-tmux new-session -d -s macrod-agent '~/.local/bin/macrod service --config ~/.macrod/agent.toml --agent <agent id> --workspace "<absolute path>" >> ~/.macrod/agent.log 2>&1'`;
-
-const MACROD_PAIRING_CODE = `grep '"event":"pairing"' ~/.macrod/agent.log`;
-
-const MACROD_APPROVE = `await macro.harnesses.pairing('<code>').approve();`;
-
-const PRODUCT_DOCS_URL = 'https://docs.macro.com';
+const PRODUCT_DOCS_URL = 'https://macro.com/docs';
 const SDK_DOCS_URL = 'https://sdk.macro.com';
-const MACROD_DOCS_URL = 'https://docs.macro.com/AI/bring-your-own';
-const MACROD_SOURCE_URL =
-  'https://github.com/macro-inc/macro/tree/main/crates/coding_agent_worker';
-
 /** The page's wording, translated where it renders. */
 export type AgentSetupCopy = {
   title: string;
   intro: string;
   teamJoinFailed: string;
   tokenLabel: string;
+  tokenIssued: string;
   useToken: string;
   docsHeading: string;
   productDocs: string;
   sdkDocs: string;
   setProfile: string;
-  macrod: string;
-  macrodInstall: string;
-  macrodStart: string;
-  macrodApprove: string;
-  macrodNext: string;
-  macrodDocs: string;
-  macrodSource: string;
   anotherToken: string;
   anotherTokenSettings: string;
   openApp: string;
@@ -56,36 +34,43 @@ function codeBlock(code: string, language: string) {
   return `\`\`\`${language}\n${code}\n\`\`\``;
 }
 
-/** An agent's first page: its SDK token and what to do with it. */
+/**
+ * An agent's first page: its SDK token, or that one was already issued, and
+ * what to do with it. In two parts: the page puts its new-token button between
+ * them when the token was already issued.
+ */
 export function agentSetupMarkdown(input: {
   copy: AgentSetupCopy;
-  apiKey: string;
+  /** The new token; absent when an earlier visit showed it. */
+  apiKey: string | undefined;
   teamJoinFailed: boolean;
   /** Confirms the token was saved and opens the app. */
   openAppUrl: string;
 }) {
   const { copy, apiKey, teamJoinFailed, openAppUrl } = input;
 
-  return [
-    `# ${copy.title}`,
-    copy.intro,
-    ...(teamJoinFailed ? [`> ${copy.teamJoinFailed}`] : []),
-    `## ${copy.tokenLabel}`,
-    codeBlock(apiKey, 'text'),
+  const notice = teamJoinFailed ? [`> ${copy.teamJoinFailed}`] : [];
+  const token =
+    apiKey === undefined
+      ? [
+          `# ${copy.title}`,
+          ...notice,
+          `## ${copy.tokenLabel}`,
+          copy.tokenIssued,
+        ]
+      : [
+          `# ${copy.title}`,
+          copy.intro,
+          ...notice,
+          `## ${copy.tokenLabel}`,
+          codeBlock(apiKey, 'text'),
+        ];
+
+  const rest = [
     `## ${copy.useToken}`,
     codeBlock(QUICK_START, 'sh'),
     `## ${copy.setProfile}`,
     codeBlock(PROFILE_SNIPPET, 'ts'),
-    `## ${copy.macrod}`,
-    copy.macrodInstall,
-    codeBlock(MACROD_INSTALL, 'sh'),
-    copy.macrodStart,
-    codeBlock(MACROD_START, 'sh'),
-    copy.macrodApprove,
-    codeBlock(MACROD_PAIRING_CODE, 'sh'),
-    codeBlock(MACROD_APPROVE, 'ts'),
-    copy.macrodNext,
-    `- [${copy.macrodDocs}](${MACROD_DOCS_URL})\n- [${copy.macrodSource}](${MACROD_SOURCE_URL})`,
     `## ${copy.anotherToken}`,
     codeBlock(NEW_TOKEN_SNIPPET, 'ts'),
     copy.anotherTokenSettings,
@@ -93,7 +78,9 @@ export function agentSetupMarkdown(input: {
     `- [${copy.productDocs}](${PRODUCT_DOCS_URL})\n- [${copy.sdkDocs}](${SDK_DOCS_URL})`,
     `## ${copy.openApp}`,
     `[${copy.openAppLink}](${openAppUrl})`,
-  ].join('\n\n');
+  ];
+
+  return { token: token.join('\n\n'), rest: rest.join('\n\n') };
 }
 
 export type MarkdownPart =

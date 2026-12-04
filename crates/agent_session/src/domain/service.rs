@@ -59,7 +59,7 @@ use tracing::instrument::WithSubscriber as _;
 use bots::domain::models::BotId;
 
 use super::coding_preferences::CodingPreferences;
-use super::connection::RuntimeAttachment;
+use super::connection::{RuntimeAttachment, RuntimeConnectionId};
 use super::error::{AgentSessionError, Result};
 use super::lifecycle::session_identity;
 use super::model::{
@@ -119,6 +119,11 @@ struct ActiveSession {
     /// transport is already known to be gone fails immediately instead of
     /// waiting out the full command timeout for nothing.
     transport_closed: Option<CancellationToken>,
+    /// The shared runtime connection the actor is bound to, when it rides on
+    /// one. A redial evicts the old connection long before its actors finish
+    /// winding down, so being attached is not the same as being attached to
+    /// the runtime's current socket.
+    connection: Option<RuntimeConnectionId>,
 }
 
 type ActiveSessions = DashMap<AgentSessionId, ActiveSession>;
@@ -195,6 +200,21 @@ pub trait AgentSessionService: Send + Sync + 'static {
         &self,
         id: AgentSessionId,
         hash: &str,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// SHA-256 hex of the session's current egress token, for checking a
+    /// token a runtime presents; `None` when the session has none.
+    fn egress_token_hash(
+        &self,
+        id: AgentSessionId,
+    ) -> impl Future<Output = Result<Option<String>>> + Send;
+
+    /// Record whether the agent the session's runtime runs holds a replaced
+    /// credential, telling the session's viewers when that changes.
+    fn set_runtime_credential_stale(
+        &self,
+        id: AgentSessionId,
+        stale: bool,
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Get a persisted agent session by id.
@@ -368,6 +388,11 @@ pub trait AgentSessionService: Send + Sync + 'static {
     /// next attach.
     fn attached_mcp_servers(&self, id: AgentSessionId) -> Option<Vec<McpServer>>;
 
+    /// The shared runtime connection the session's live actor on this
+    /// instance is bound to; `None` when none is attached here, or it has a
+    /// transport of its own.
+    fn attached_connection(&self, id: AgentSessionId) -> Option<RuntimeConnectionId>;
+
     /// Hand the session's agent `servers` from now on. The live connection
     /// re-resumes its ACP session with them before the next prompt reaches
     /// the agent, if the agent can resume; an agent that cannot keeps the
@@ -404,10 +429,13 @@ pub trait AgentSessionService: Send + Sync + 'static {
         id: AgentSessionId,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>>> + Send;
 
-    /// The user-message id the next prompt appended to this session will fold to.
+    /// The user-message id the next prompt appended to this session will fold
+    /// to. With the prompt's `action`, a resend of an action whose earlier
+    /// delivery failed after it was logged folds to its first send's turn.
     fn next_prompt_message_id(
         &self,
         id: AgentSessionId,
+        action: Option<AgentActionId>,
     ) -> impl Future<Output = Result<MessageId>> + Send;
 
     /// The effective ACP history of one session, oldest first, with the agent
@@ -425,6 +453,14 @@ pub trait AgentSessionService: Send + Sync + 'static {
         id: AgentSessionId,
         action: AgentActionId,
     ) -> impl Future<Output = Result<Option<super::action_history::RecordedAction>>> + Send;
+
+    /// The turns the durable log recorded up to and including `action`'s,
+    /// oldest first, read from the same snapshot as [`Self::recorded_action`].
+    fn recorded_turns(
+        &self,
+        id: AgentSessionId,
+        action: AgentActionId,
+    ) -> impl Future<Output = Result<Vec<super::action_history::RecordedTurn>>> + Send;
 
     /// The same history as [`Self::session_log`], folded server-side into
     /// renderable messages for readers that do not run the fold themselves,
@@ -639,6 +675,7 @@ impl<R, Folds, Rt, Namer> AgentSessionServiceImpl<R, Folds, Rt, Namer> {
                     deleting: false,
                     stopping: false,
                     transport_closed: None,
+                    connection: None,
                 });
                 Ok(AttachReservation {
                     active: self.active.clone(),
@@ -683,6 +720,7 @@ impl<R, Folds, Rt, Namer> AgentSessionServiceImpl<R, Folds, Rt, Namer> {
         active.commands = Some(commands.clone());
         active.mcp_servers = attachment.mcp_servers.clone();
         active.transport_closed = attachment.closed.clone();
+        active.connection = attachment.connection;
         let (opened, opened_rx) = watch::channel(None);
         active.opened = Some(opened_rx);
         drop(active);
@@ -859,6 +897,7 @@ impl<R, Folds, Rt, Namer> AgentSessionServiceImpl<R, Folds, Rt, Namer> {
                     deleting,
                     stopping: true,
                     transport_closed: None,
+                    connection: None,
                 });
                 (stopped, marker)
             }
@@ -964,6 +1003,23 @@ where
 
     async fn set_egress_token_hash(&self, id: AgentSessionId, hash: &str) -> Result<()> {
         self.repo.set_egress_token_hash(id, hash).await
+    }
+
+    async fn egress_token_hash(&self, id: AgentSessionId) -> Result<Option<String>> {
+        self.repo.egress_token_hash(id).await
+    }
+
+    async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<()> {
+        if self.repo.set_runtime_credential_stale(id, stale).await? {
+            self.realtime
+                .publish_updated(id)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(error = ?error, %id, "failed to publish agent session credential update");
+                })
+                .ok();
+        }
+        Ok(())
     }
 
     async fn get_session(&self, id: AgentSessionId) -> Result<AgentSession> {
@@ -1336,6 +1392,13 @@ where
             .map(|active| active.mcp_servers.clone())
     }
 
+    fn attached_connection(&self, id: AgentSessionId) -> Option<RuntimeConnectionId> {
+        self.active
+            .get(&id)
+            .filter(|active| active.commands.is_some())
+            .and_then(|active| active.connection)
+    }
+
     async fn replace_mcp_servers(&self, id: AgentSessionId, servers: Vec<McpServer>) -> Result<()> {
         let commands = {
             let mut active = self
@@ -1384,9 +1447,13 @@ where
         self.repo.participants(id).await
     }
 
-    async fn next_prompt_message_id(&self, id: AgentSessionId) -> Result<MessageId> {
+    async fn next_prompt_message_id(
+        &self,
+        id: AgentSessionId,
+        action: Option<AgentActionId>,
+    ) -> Result<MessageId> {
         Ok(MessageId {
-            turn: self.folds.next_turn_id(id).await?,
+            turn: self.folds.next_turn_id(id, action).await?,
             author: AuthorKind::User,
         })
     }
@@ -1409,6 +1476,16 @@ where
     ) -> Result<Option<super::action_history::RecordedAction>> {
         let entries = self.repo.list_action_history(id, action).await?;
         Ok(super::action_history::recorded_action(entries, action))
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    async fn recorded_turns(
+        &self,
+        id: AgentSessionId,
+        action: AgentActionId,
+    ) -> Result<Vec<super::action_history::RecordedTurn>> {
+        let entries = self.repo.list_action_history(id, action).await?;
+        Ok(super::action_history::recorded_turns(entries, action))
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -1639,6 +1716,10 @@ where
     fn runtime_closed(&self, id: AgentSessionId) {
         self.observer.runtime_closed(id);
     }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        self.observer.runtime_credential(id, stale);
+    }
 }
 
 fn spawn_agent_session_retitle<R, Folds, Rt, Namer>(
@@ -1816,6 +1897,10 @@ const FIRST_OUTPUT_FLUSH_INTERVAL: std::time::Duration = std::time::Duration::fr
 /// bounding memory, the size of one insert and one publish, and what a crash
 /// could lose.
 const MAX_PENDING_LOG_FRAMES: usize = 256;
+/// How many times a writer holding no claim folds the log again because
+/// another writer appended between its read and its write, before it stores
+/// its frame with no turn state rather than keep chasing a busy session.
+const MAX_STALE_PROJECTIONS: u8 = 3;
 
 /// The [`AgentSessionLogRepo`] a session's actor writes through: the durable
 /// append, then the push to whoever is watching the session right now.
@@ -1872,6 +1957,9 @@ pub struct LiveSessionLogWriter<R, Rt> {
     /// Last turn state stored atomically with its frame. Stream publication
     /// uses this durable value, never a state from buffered frames.
     projected_turn: Option<TurnState>,
+    /// The last stored frame the fold has seen, so a writer holding no claim
+    /// projects its turn state only while no other writer has appended since.
+    folded_through: Option<Uuid>,
     /// Publish the start of each live answer without waiting for the batch.
     first_output: FirstOutput,
 }
@@ -1931,6 +2019,7 @@ impl<R, Rt> LiveSessionLogWriter<R, Rt> {
             flush_due: None,
             projected_model: None,
             projected_turn: None,
+            folded_through: None,
             first_output: FirstOutput::default(),
         }
     }
@@ -1950,6 +2039,7 @@ impl<R, Rt> LiveSessionLogWriter<R, Rt> {
             flush_due: None,
             projected_model: None,
             projected_turn: None,
+            folded_through: None,
             first_output: FirstOutput::default(),
         }
     }
@@ -1980,6 +2070,10 @@ where
         boundary: Option<crate::domain::model::HistoryBoundary>,
     ) -> Result<Appended> {
         let session = log.agent_session_id;
+        let log = AgentSessionLog {
+            content: log.content.redacted().map_err(anyhow::Error::from)?,
+            ..log
+        };
 
         // The wire tap: every frame of every session, both directions,
         // crosses here exactly once. Enable with RUST_LOG=agent_session=trace.
@@ -2002,29 +2096,16 @@ where
         // and a first frame catches the fold up on everything stored plus
         // everything still buffered before it.
         if self.fold.is_none() {
-            match self.catch_up(session).await {
-                Ok(fold) => self.fold = Some(fold),
-                Err(error) => {
-                    tracing::error!(
-                        error = ?error,
-                        %session,
-                        "failed to fold agent session frame"
-                    );
-                }
-            }
+            self.refold(session).await;
         }
-        let pushed = self
+        let mut pushed = self
             .fold
             .as_mut()
             .map(|fold| fold.push(log.clone()))
             .unwrap_or_default();
         let first_output = self.first_output.observe(&pushed.events);
 
-        let turn_state = self
-            .fold
-            .as_ref()
-            .map(|fold| fold.inner().metadata().turn)
-            .filter(|turn| self.projected_turn != Some(*turn));
+        let mut turn_state = self.turn_to_project();
 
         let log_id = match &self.claim {
             Some(_) if boundary.is_none() && turn_state.is_none() && batches(&log.content) => {
@@ -2065,10 +2146,45 @@ where
             // frame at once - the batch exists for streamed output under a
             // claim, nothing else.
             None => {
-                let stored = self
-                    .repo
-                    .create_projected(log.clone(), None, None, turn_state)
-                    .await?;
+                let mut stale_attempts = 0;
+                let stored = loop {
+                    let Some(state) = turn_state else {
+                        break self
+                            .repo
+                            .create_projected(log.clone(), None, None, None)
+                            .await?;
+                    };
+                    if let Some(stored) = self
+                        .repo
+                        .create_projected_if_current(log.clone(), state, self.folded_through)
+                        .await?
+                    {
+                        break stored;
+                    }
+                    // Another writer - the session's actor, ending the turn -
+                    // stored frames after this fold read the log. Fold them in
+                    // and project again, rather than overwrite what they did.
+                    stale_attempts += 1;
+                    if stale_attempts > MAX_STALE_PROJECTIONS {
+                        tracing::warn!(
+                            %session,
+                            attempts = stale_attempts,
+                            turn = ?state,
+                            "agent session log kept moving; storing the frame without a turn state"
+                        );
+                        turn_state = None;
+                        continue;
+                    }
+                    self.fold = None;
+                    self.refold(session).await;
+                    pushed = self
+                        .fold
+                        .as_mut()
+                        .map(|fold| fold.push(log.clone()))
+                        .unwrap_or_default();
+                    turn_state = self.turn_to_project();
+                };
+                self.folded_through = Some(stored.id);
                 self.projected_turn = turn_state.or(self.projected_turn);
                 let id = stored.id;
                 let flush_now = flushes_through(&stored.entry.content);
@@ -2087,7 +2203,7 @@ where
         }
 
         if turn_state.is_some()
-            && let Err(error) = self.realtime.publish_updated(session).await
+            && let Err(error) = self.realtime.publish_turn_updated(session).await
         {
             tracing::error!(error = ?error, %session, "failed to publish agent session turn update");
         }
@@ -2248,6 +2364,14 @@ where
 
     async fn set_egress_token_hash(&self, id: AgentSessionId, hash: &str) -> Result<()> {
         self.repo.set_egress_token_hash(id, hash).await
+    }
+
+    async fn egress_token_hash(&self, id: AgentSessionId) -> Result<Option<String>> {
+        self.repo.egress_token_hash(id).await
+    }
+
+    async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<bool> {
+        self.repo.set_runtime_credential_stale(id, stale).await
     }
 
     async fn set_turn_prompter(&self, id: AgentSessionId, prompter: &TurnPrompter) -> Result<()> {
@@ -2462,11 +2586,12 @@ where
     async fn catch_up(
         &self,
         session: AgentSessionId,
-    ) -> std::result::Result<LifecycleFold, rootcause::Report> {
+    ) -> std::result::Result<(LifecycleFold, Option<Uuid>), rootcause::Report> {
         let log = AgentSessionLogRepo::list_by_session(&self.repo, session)
             .await
             .map_err(|error| rootcause::report!(error))?;
 
+        let folded_through = log.last().map(|stored| stored.id);
         let mut fold = LifecycleFold::new();
         for stored in log {
             let _ = fold.push(stored.entry);
@@ -2474,7 +2599,34 @@ where
         for frame in &self.buffer {
             let _ = fold.push(frame.log.clone());
         }
-        Ok(fold)
+        Ok((fold, folded_through))
+    }
+
+    /// Rebuild the fold from the stored log. A failure leaves it unset: the
+    /// frame is still stored, with nothing projected from it.
+    async fn refold(&mut self, session: AgentSessionId) {
+        match self.catch_up(session).await {
+            Ok((fold, folded_through)) => {
+                self.fold = Some(fold);
+                self.folded_through = folded_through;
+            }
+            Err(error) => {
+                tracing::error!(
+                    error = ?error,
+                    %session,
+                    "failed to fold agent session frame"
+                );
+            }
+        }
+    }
+
+    /// The fold's turn state, when it differs from what this writer last
+    /// stored.
+    fn turn_to_project(&self) -> Option<TurnState> {
+        self.fold
+            .as_ref()
+            .map(|fold| fold.inner().metadata().turn)
+            .filter(|turn| self.projected_turn != Some(*turn))
     }
 }
 

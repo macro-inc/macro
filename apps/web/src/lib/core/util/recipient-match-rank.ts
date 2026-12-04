@@ -1,23 +1,17 @@
-import { normalizeNameText } from './name-match-score';
+import { type NameQuery, nameQuery, startsWordsOf } from './name-match-score';
 
-const WORD_BREAK = /[^\p{Alphabetic}\p{Number}]+/u;
-
-/** Same tiers as subsequence_match::ranking::recipient_match_rank. */
+/** Same tiers as subsequence_match::ranking::recipient_match_rank. A pass
+ * over many rows prepares its query once with `nameQuery`. */
 export function recipientMatchRank(
   text: string,
   email: string | undefined,
-  query: string
+  query: string | NameQuery
 ): number {
-  const term = normalizeNameText(query);
+  const prepared = typeof query === 'string' ? nameQuery(query) : query;
+  const { term } = prepared;
   if (!term) return 0;
   const address = email?.toLowerCase();
   if (address === term) return 3;
   if (address && term.includes('@') && address.startsWith(term)) return 2;
-  const words = text.toLowerCase().split(WORD_BREAK).filter(Boolean);
-  return term
-    .split(WORD_BREAK)
-    .filter(Boolean)
-    .every((part) => words.some((word) => word.startsWith(part)))
-    ? 1
-    : 0;
+  return startsWordsOf(text, prepared) ? 1 : 0;
 }

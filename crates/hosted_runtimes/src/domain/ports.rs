@@ -16,14 +16,27 @@ use crate::domain::enrollment::{
 use crate::domain::ids::{ComputerId, PairingId};
 use crate::domain::image::GuestImage;
 use crate::domain::lifecycle::{
-    Billing as ComputerBilling, BillingPolicy, Effect, EffectWorker, Event, HostId, Rejected,
-    SubscriptionItemId, TimerKind,
+    Effect, EffectWorker, Event, HostId, Rejected, SetupOutcome, TimerKind,
 };
 use crate::domain::models::{
-    BillingInterval, Computer, ComputerRecord, ControlPlaneId, Host, HostAllocation,
-    HostRegistration, NewReservation, Quote, Reservation, Reserved, SubscriptionItem,
+    Computer, ComputerRecord, ControlPlaneId, Host, HostAllocation, HostName, HostRecord,
+    HostRegistration, NewReservation, Reservation, Reserved,
 };
-use crate::domain::size::ComputerSize;
+
+mod overcommit;
+pub use overcommit::{
+    ComputersInUse, ComputersInUseFuture, EveryComputerInUse, GuestUsage, HostLimitsState,
+    HostMemory, OvercommitRepo,
+};
+
+mod release_channels;
+pub use release_channels::{ChannelResult, ReleaseChannels};
+
+mod runtime_releases;
+pub use runtime_releases::RuntimeReleaseCatalog;
+
+mod usage;
+pub use usage::UsageHistory;
 
 /// Supplies advisory fleet operator presence at the caller's time.
 pub trait FleetAttachmentSource: Send + Sync + 'static {
@@ -52,10 +65,22 @@ impl FleetAttachmentSource for StaticFleetAttachment {
     }
 }
 
-/// Classifies a fleet failure that requires replacing a lost guest.
+/// Storage could not be reached at all right now (no connection to be had
+/// from the pool). An adapter reports it as the source of its error; the
+/// passes skip that tick and retry on the next, never counting it as a
+/// failed attempt. See [`crate::domain::service::ComputerError::is_storage_unavailable`].
+#[derive(Debug, thiserror::Error)]
+#[error("computer storage is unavailable right now")]
+pub struct StorageUnavailable(#[source] pub Box<dyn std::error::Error + Send + Sync + 'static>);
+
+/// Classifies a fleet failure: a lost guest is replaced, a permanent
+/// failure fails the computer at once, anything else is retried.
 pub trait FleetError: std::error::Error + Send + Sync + 'static {
     /// True only when the addressed instance no longer exists.
     fn is_missing(&self) -> bool;
+    /// True when retrying the same request cannot succeed, such as a
+    /// request the fleet rejected as invalid.
+    fn is_permanent(&self) -> bool;
 }
 
 /// An effect waiting in the outbox.
@@ -69,6 +94,8 @@ pub struct PendingEffect {
     pub effect: Effect,
     /// Number of failed execution attempts.
     pub attempts: u32,
+    /// When the transition queued it.
+    pub queued_at: DateTime<Utc>,
 }
 
 /// A timer that came due.
@@ -85,12 +112,40 @@ pub struct DueTimer {
 /// Why units could not be reserved.
 #[derive(Debug, thiserror::Error)]
 pub enum ReserveError<Err> {
-    /// No host has enough sale capacity.
-    #[error("no host has room for this size")]
+    /// No host that can run a computer awake has enough sale capacity.
+    #[error("no host has room for a computer")]
     SoldOut,
     /// Reservation storage failed.
     #[error(transparent)]
     Storage(Err),
+}
+
+/// Whose computers a worker serves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostScope {
+    /// Every host's.
+    Every,
+    /// Only these hosts': a control plane drives only the hosts it registered,
+    /// never another control plane's.
+    Only(Vec<HostId>),
+}
+
+impl HostScope {
+    /// Whether a computer on `host` is in scope.
+    pub fn includes(&self, host: HostId) -> bool {
+        match self {
+            Self::Every => true,
+            Self::Only(hosts) => hosts.contains(&host),
+        }
+    }
+
+    /// The hosts, `None` for every host: for storage queries.
+    pub fn hosts(&self) -> Option<&[HostId]> {
+        match self {
+            Self::Every => None,
+            Self::Only(hosts) => Some(hosts),
+        }
+    }
 }
 
 /// What applying an event to a stored computer did.
@@ -111,31 +166,18 @@ pub trait ComputerRepo: Send + Sync + 'static {
     /// Serializes fleet enrollment with the harness claim transaction.
     type EnrollmentGuard: Send;
 
-    /// Serializes everything that changes one computer's billing item.
-    type BillingGuard: Send;
-
-    /// The deployment's retention and past-due grace, used by every transition.
-    fn policy(&self) -> BillingPolicy;
-
     /// Hold the enrollment guard through guest creation and claim checks.
     fn lock_enrollment(
         &self,
         computer_id: ComputerId,
     ) -> impl Future<Output = Result<Self::EnrollmentGuard, Self::Err>> + Send;
 
-    /// Hold the computer's billing guard: undo, restore, item removal and
-    /// stray-item cleanup decide and talk to the billing provider under it,
-    /// so none of them acts on a billing state another is changing.
-    fn lock_billing(
-        &self,
-        computer_id: ComputerId,
-    ) -> impl Future<Output = Result<Self::BillingGuard, Self::Err>> + Send;
-
     /// Under the host lock: return what `reservation.purchase_key` already
-    /// led to, or hold the purchase's units on the host with the most sold
-    /// capacity left (sold capacity minus live computers and
-    /// reservations, expired or not: an expired one may still settle as
-    /// charged) until `expires_at`.
+    /// led to, or hold the purchase's units on the host, among those whose
+    /// awake capacity fits them, with the most sold capacity left (sold
+    /// capacity minus live computers and reservations), until it is
+    /// converted. `expires_at` is recorded for replicas of the billed code
+    /// during a deploy; nothing here reads it.
     fn reserve(
         &self,
         reservation: NewReservation,
@@ -143,17 +185,16 @@ pub trait ComputerRepo: Send + Sync + 'static {
         expires_at: DateTime<Utc>,
     ) -> impl Future<Output = Result<Reserved, ReserveError<Self::Err>>> + Send;
 
-    /// In one transaction: delete the reservation, insert its computer with
-    /// `billing`, starting provisioning, and enqueue its creation. `None`
-    /// when the reservation is gone (another worker converted or deleted it).
+    /// In one transaction: delete the reservation, insert its computer,
+    /// starting provisioning, and enqueue its creation. `None` when the
+    /// reservation is gone (another worker converted or deleted it).
     fn convert_reservation(
         &self,
         reservation_id: ComputerId,
-        billing: ComputerBilling,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<Option<Computer>, Self::Err>> + Send;
 
-    /// Delete a reservation whose charge did not happen; false when it was already gone.
+    /// Delete a reservation of a team being deleted; false when it was already gone.
     fn delete_reservation(
         &self,
         reservation_id: ComputerId,
@@ -207,7 +248,7 @@ pub trait ComputerRepo: Send + Sync + 'static {
         harness_id: HarnessId,
     ) -> impl Future<Output = Result<Option<Computer>, Self::Err>> + Send;
 
-    /// Every awake computer that has a harness, as `(harness, computer)`.
+    /// Every awake, unhibernated computer that has a harness, as `(harness, computer)`.
     fn awake_computers(
         &self,
     ) -> impl Future<Output = Result<Vec<(HarnessId, ComputerId)>, Self::Err>> + Send;
@@ -261,11 +302,13 @@ pub trait ComputerRepo: Send + Sync + 'static {
         host: HostId,
     ) -> impl Future<Output = Result<Vec<ComputerRecord>, Self::Err>> + Send;
 
-    /// Lease up to `limit` due effects for `worker`; a leased effect is
-    /// hidden from other workers until `lease_until`. Exclude quarantined owners before the limit.
+    /// Lease up to `limit` due effects for `worker` of computers in `scope`;
+    /// a leased effect is hidden from other workers until `lease_until`.
+    /// Exclude quarantined owners before the limit.
     fn lease_effects(
         &self,
         worker: EffectWorker,
+        scope: HostScope,
         limit: u32,
         now: DateTime<Utc>,
         lease_until: DateTime<Utc>,
@@ -300,9 +343,11 @@ pub trait ComputerRepo: Send + Sync + 'static {
         retry_at: DateTime<Utc>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// Timers due at `now`, oldest first; exclude quarantined owners before the limit.
+    /// Timers of computers in `scope` due at `now`, oldest first; exclude
+    /// quarantined owners before the limit.
     fn due_timers(
         &self,
+        scope: HostScope,
         now: DateTime<Utc>,
         limit: u32,
     ) -> impl Future<Output = Result<Vec<DueTimer>, Self::Err>> + Send;
@@ -336,147 +381,28 @@ pub trait ComputerRepo: Send + Sync + 'static {
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// Every host with what its computers and reservations hold, by host id.
+    /// Every host purchases may be placed on (admitting hosts), with
+    /// what its computers and reservations hold, by host id.
     fn allocation(&self) -> impl Future<Output = Result<Vec<HostAllocation>, Self::Err>> + Send;
 
-    /// Sizes that no host can sell at `now`.
-    fn sold_out_sizes(
-        &self,
-        catalog: &[crate::domain::size::CatalogEntry],
-        now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<Vec<ComputerSize>, Self::Err>> + Send;
+    /// Every host row, with its backend and connection, oldest first.
+    fn hosts(&self) -> impl Future<Output = Result<Vec<HostRecord>, Self::Err>> + Send;
 }
 
-/// Errors from billing a team.
-#[derive(Debug, thiserror::Error)]
-pub enum BillingError {
-    /// Computer sales are disabled in this environment.
-    #[error("computers are not available in this environment")]
-    NotAvailable,
-    /// The team has no active subscription.
-    #[error("the team has no active subscription")]
-    NoSubscription,
-    /// The subscription interval has no computer price.
-    #[error("computers are not sold on {0:?} billing")]
-    IntervalNotSold(BillingInterval),
-    /// The payment was refused; nothing was charged.
-    #[error("the payment did not go through")]
-    PaymentFailed,
-    /// The team's subscription is in a trial: computers are for paying
-    /// teams only, so nothing is charged or provisioned.
-    #[error("Computers are available on paid plans. Your team is on a trial.")]
-    TeamOnTrial,
-    /// The billing provider failed; the change's outcome is unknown.
-    #[error("billing provider error: {0:?}")]
-    Provider(rootcause::Report),
-}
+/// Takes back an agent teammate whose computer was released after failing
+/// its first start: the agent teammates domain, which depends on this crate,
+/// implements it.
+pub trait AgentInvites: Send + Sync + 'static {
+    /// Undo failure; the effect is retried.
+    type Err: std::error::Error + Send + Sync + 'static;
 
-impl BillingError {
-    /// Whether the change definitely did not happen (as opposed to an unknown outcome).
-    pub fn is_definite(&self) -> bool {
-        match self {
-            Self::NotAvailable
-            | Self::NoSubscription
-            | Self::IntervalNotSold(_)
-            | Self::PaymentFailed
-            | Self::TeamOnTrial => true,
-            Self::Provider(_) => false,
-        }
-    }
-}
-
-/// Where an item change keyed by an idempotency key stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChargeStatus {
-    /// Sent with its outcome unknown; sending it again replays it.
-    Pending,
-    /// It reached the subscription.
-    Applied,
-    /// It was refused or given up, and is never sent again.
-    NotApplied,
-}
-
-/// How an added item bills the part of the period already under way.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ItemCharge {
-    /// Invoice the prorated rest of the period now (a purchase or a restore).
-    Prorated,
-    /// No proration: the period is already paid (undoing a cancellation).
-    NoProration,
-}
-
-/// The team subscription, where each computer is billed as its own item
-/// carrying its computer id in metadata.
-pub trait Billing: Send + Sync + 'static {
-    /// Whether this environment sells computers, before reserving capacity.
-    fn sales_available(&self) -> bool;
-
-    /// The price of one computer of `size` at the team's billing interval.
-    fn quote(
+    /// Remove `agent` from `team_id` as removing an agent does, keeping its
+    /// account. Idempotent: an agent already taken back is done.
+    fn undo_invite(
         &self,
         team_id: Uuid,
-        size: ComputerSize,
-    ) -> impl Future<Output = Result<Quote, BillingError>> + Send;
-
-    /// Add the computer's own item at its saved `price_id`, plus
-    /// `extra_items`, in ONE update that fails rather than leaving an unpaid
-    /// invoice. `idempotency_key` makes a retried call a no-op returning the
-    /// same item.
-    fn add_computer(
-        &self,
-        team_id: Uuid,
-        computer_id: ComputerId,
-        price_id: &stripe::PriceId,
-        extra_items: &[SubscriptionItem],
-        charge: ItemCharge,
-        idempotency_key: &str,
-    ) -> impl Future<Output = Result<SubscriptionItemId, BillingError>> + Send;
-
-    /// Give up on an add whose outcome never became known: no later replay
-    /// may send it, including one never sent (it is fenced). Returns the computer's item if the add (or another)
-    /// put one on the subscription, `None` if nothing was charged.
-    fn settle_computer_add(
-        &self,
-        team_id: Uuid,
-        computer_id: ComputerId,
-        idempotency_key: &str,
-    ) -> impl Future<Output = Result<Option<SubscriptionItemId>, BillingError>> + Send;
-
-    /// Where the change keyed `idempotency_key` stands; `None` if it was never sent.
-    fn charge_status(
-        &self,
-        idempotency_key: &str,
-    ) -> impl Future<Output = Result<Option<ChargeStatus>, BillingError>> + Send;
-
-    /// The item carrying `computer_id`, if the subscription has one.
-    fn computer_item(
-        &self,
-        team_id: Uuid,
-        computer_id: ComputerId,
-    ) -> impl Future<Output = Result<Option<SubscriptionItemId>, BillingError>> + Send;
-
-    /// Remove one computer's item without proration (no refund). An item
-    /// that is already gone counts as removed.
-    fn remove_computer(
-        &self,
-        team_id: Uuid,
-        subscription_item: &SubscriptionItemId,
-        idempotency_key: &str,
-    ) -> impl Future<Output = Result<(), BillingError>> + Send;
-
-    /// Refuse a team whose subscription is trialing with
-    /// [`BillingError::TeamOnTrial`]: every computer item (purchase, undo,
-    /// restore) is for paying teams only.
-    fn require_paid_plan(
-        &self,
-        team_id: Uuid,
-    ) -> impl Future<Output = Result<(), BillingError>> + Send;
-
-    /// When the team's current billing period ends.
-    fn period_end(
-        &self,
-        team_id: Uuid,
-    ) -> impl Future<Output = Result<DateTime<Utc>, BillingError>> + Send;
+        agent: &macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// The VMs (or dev containers) computers run in.
@@ -541,6 +467,24 @@ pub trait Fleet: Send + Sync + 'static {
     /// The host this fleet drives, for registration.
     fn host(&self) -> impl Future<Output = Result<HostRegistration, Self::Err>> + Send;
 
+    /// The host's memory now: its resident memory, the limit on its guests
+    /// and what each of this control plane's guests holds.
+    fn memory(&self) -> impl Future<Output = Result<HostMemory, Self::Err>> + Send;
+
+    /// Have the host enforce `limits` itself. Called only on a fleet whose
+    /// [`HostMemory::limits`] is [`HostLimitsState::Enforced`].
+    fn set_host_limits(
+        &self,
+        limits: crate::domain::overcommit::HostAgentLimits,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Save the guest's memory to its disk and end its process; `start`
+    /// restores it. The computer stays on to the lifecycle.
+    fn hibernate(
+        &self,
+        computer_id: ComputerId,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
     /// Run `argv` in the guest as its [`GUEST_USER`], without a TTY. Resolves
     /// once the program started; a missing guest is [`FleetError::is_missing`].
     fn exec(
@@ -548,6 +492,76 @@ pub trait Fleet: Send + Sync + 'static {
         computer_id: ComputerId,
         argv: &[&str],
     ) -> impl Future<Output = Result<GuestProcess<Self::Err>, Self::Err>> + Send;
+}
+
+/// The fleets one control plane drives: every Firecracker host row, or a
+/// home host its environment configures (the local Docker host), which
+/// registers itself. A single [`Fleet`] is a control plane with only a home
+/// host.
+pub trait Fleets: Send + Sync + 'static {
+    /// The fleet every host is driven through.
+    type Fleet: Fleet;
+    /// Why a host row cannot be driven: no credentials or no connection.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// The home host's fleet; `None` when every host is a row.
+    fn home(&self) -> Option<&Self::Fleet>;
+
+    /// Whether this control plane drives the row `host`, other than the
+    /// home host. A row it drives but cannot reach is reported, never skipped;
+    /// a row it does not drive belongs to another control plane.
+    fn drives(&self, host: &HostRecord) -> bool;
+
+    /// The fleet driving the row `host`, other than the home host. Building
+    /// one makes no request; an unchanged row gets the same fleet back.
+    fn fleet(&self, host: &HostRecord) -> Result<FleetHandle<'_, Self::Fleet>, Self::Err>;
+}
+
+/// A fleet a [`Fleets`] hands out: its home fleet, or a shared one built
+/// from a host row.
+pub enum FleetHandle<'a, Machines> {
+    /// The home host's fleet.
+    Home(&'a Machines),
+    /// Another host's fleet.
+    Host(std::sync::Arc<Machines>),
+}
+
+impl<Machines> std::ops::Deref for FleetHandle<'_, Machines> {
+    type Target = Machines;
+
+    fn deref(&self) -> &Machines {
+        match self {
+            Self::Home(fleet) => fleet,
+            Self::Host(fleet) => fleet,
+        }
+    }
+}
+
+/// A single fleet drives only its home host.
+#[derive(Debug, thiserror::Error)]
+#[error("this control plane drives only its home host, not {host}")]
+pub struct HomeHostOnly {
+    /// The host row that was asked for.
+    pub host: HostName,
+}
+
+impl<Machines: Fleet> Fleets for Machines {
+    type Fleet = Machines;
+    type Err = HomeHostOnly;
+
+    fn home(&self) -> Option<&Machines> {
+        Some(self)
+    }
+
+    fn drives(&self, _host: &HostRecord) -> bool {
+        false
+    }
+
+    fn fleet(&self, host: &HostRecord) -> Result<FleetHandle<'_, Machines>, HomeHostOnly> {
+        Err(HomeHostOnly {
+            host: host.name.clone(),
+        })
+    }
 }
 
 /// The guest account [`Fleet::exec`] runs programs as.
@@ -631,6 +645,35 @@ pub struct HostedPairing {
     pub device_secret: DeviceSecret,
 }
 
+/// What a computer's buyer hears when its first setup ends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetupNotice {
+    /// The computer that was set up.
+    pub computer_id: ComputerId,
+    /// The team that owns the computer.
+    pub team_id: Uuid,
+    /// The computer's harness, once created.
+    pub harness_id: Option<HarnessId>,
+    /// The computer's name when the notice is sent.
+    pub computer_name: String,
+    /// Who bought the computer; for an agent teammate's, its inviter.
+    pub buyer: macro_user_id::user_id::MacroUserIdStr<'static>,
+    /// The agent teammate the computer runs, if it was bought for one.
+    pub agent: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
+    /// Ready, or why setup failed.
+    pub outcome: SetupOutcome,
+}
+
+/// Telling a buyer how setup ended.
+pub trait SetupNotices: Send + Sync + 'static {
+    /// Adapter failure type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Deliver `notice`. Delivering the same notice again (an effect
+    /// retried or redelivered) must not notify twice.
+    fn send(&self, notice: SetupNotice) -> impl Future<Output = Result<(), Self::Err>> + Send;
+}
+
 /// The harness registry macrod pairs with.
 pub trait Harnesses: Send + Sync + 'static {
     /// Adapter failure type.
@@ -659,6 +702,31 @@ pub trait Harnesses: Send + Sync + 'static {
     /// Safe to repeat: a retry still finds agents bound to a deleted harness.
     fn revoke(&self, computer: &Computer) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Ask for the agent teammate of `computer_id` (enrollment `generation`)
+    /// to be handed to macrod on `harness_id`, so the guest starts it.
+    /// Carries no credential: the replica holding macrod's socket issues the
+    /// agent's environment and sends it down that socket. Not confirmed here:
+    /// the agent's own online report is.
+    fn deliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Hand the agent teammate of `computer_id` its environment again, issued
+    /// afresh for its running guest (`generation`), down macrod's socket on
+    /// `harness_id` ([`agent_redelivery`](crate::domain::agent_redelivery)).
+    /// Waits for the replica holding that socket: whether it sent it, or
+    /// that another redelivery of the computer is under way. Carries no
+    /// credential.
+    fn redeliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+    ) -> impl Future<Output = Result<crate::domain::agent_redelivery::RedeliveryHandOff, Self::Err>> + Send;
+
     /// Give the team a coding agent on the computer's harness, created by the
     /// buyer. Skips when an agent is already bound to the harness.
     fn create_default_agent(
@@ -681,28 +749,28 @@ pub enum DefaultAgent {
     AlreadyBound,
 }
 
-/// Server-side eligibility for complimentary computers.
-pub trait CompPolicy: Send + Sync + 'static {
-    /// Adapter failure type.
-    type Err: std::error::Error + Send + Sync + 'static;
-
-    /// Return the server-selected comp reason, if eligible.
-    fn comp_reason(
+/// Who may buy a computer: computers are free, but for paying teams only.
+pub trait PaidPlan: Send + Sync + 'static {
+    /// Refuse a team that isn't on a paid plan.
+    fn require_paid_plan(
         &self,
         team_id: Uuid,
-    ) -> impl Future<Output = Result<Option<String>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<(), PaidPlanError>> + Send;
 }
 
-/// Explicit default policy: every team pays through Stripe.
-#[derive(Debug, Clone, Copy)]
-pub struct NoComps;
-
-impl CompPolicy for NoComps {
-    type Err = std::convert::Infallible;
-
-    async fn comp_reason(&self, _team_id: Uuid) -> Result<Option<String>, Self::Err> {
-        Ok(None)
-    }
+/// Why a team may not buy a computer.
+#[derive(Debug, thiserror::Error)]
+pub enum PaidPlanError {
+    /// The team has no active subscription.
+    #[error("the team has no active subscription")]
+    NoSubscription,
+    /// The team's subscription is in a trial: computers are for paying
+    /// teams only.
+    #[error("Computers are available on paid plans. Your team is on a trial.")]
+    TeamOnTrial,
+    /// The team's plan could not be read.
+    #[error("could not read the team's plan: {0:?}")]
+    Provider(rootcause::Report),
 }
 
 /// A lazy one-time enrollment, requested only after the fleet checks its guest.

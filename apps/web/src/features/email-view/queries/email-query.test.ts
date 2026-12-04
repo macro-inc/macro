@@ -3,19 +3,27 @@ import {
   EMPTY_TAG_FACET_CONTEXT,
 } from '@app/features/soup';
 import type { EntityData, WithNotification } from '@entity';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { describe, expect, it, vi } from 'vitest';
 import { EMAIL_TAB_IDS } from '../constants';
-import type { EmailTab, EmailViewConditions } from '../types';
+import type { EmailSearchScope } from '../search/email-search-scope';
+import type { EmailViewConditions } from '../types';
+import { emailInputCases } from './email-input-cases.fixtures';
 import {
-  buildEmailQuery,
+  buildEmailSoupInput,
   type EmailQueryContext,
   type EmailSavedViewScope,
   emailViewForTab,
 } from './email-query';
 import { groupEmailEntitiesByDate } from './email-results';
-import { buildEmailSearchRequest } from './email-search';
+import {
+  buildEmailSearchRequest,
+  type EmailSearchContext,
+} from './email-search';
 
 vi.mock('@app/features/soup', async () => ({
   ...(await import('@app/features/soup/filters')),
@@ -24,7 +32,6 @@ vi.mock('@entity', async () => ({
   ...(await import('@entity/types/entity')),
   ...(await import('@entity/utils/notification')),
   ...(await import('@entity/utils/task-properties')),
-  ...(await import('@entity/utils/company-properties')),
 }));
 vi.mock('@notifications', async () => await import('@notifications/types'));
 
@@ -70,185 +77,174 @@ const TAG_SETS = [
   },
 ] as TagSetResponse[];
 
-describe('buildEmailQuery', () => {
+describe('buildEmailSoupInput', () => {
+  const inputFor = (
+    overrides: Partial<EmailQueryContext> = {},
+    admittedIds?: readonly string[]
+  ) => buildEmailSoupInput(contextFor(overrides), admittedIds);
+  const treeOf = (
+    overrides: Partial<EmailQueryContext> = {},
+    admittedIds?: readonly string[]
+  ) => serialize(inputFor(overrides, admittedIds).filters?.emailFilter);
+  const leaf = (literal: Record<string, unknown>) => serialize({ literal });
+
+  it('sends the first page and input key each Mail list sent before', () => {
+    const cases = Object.entries(emailInputCases());
+    expect(cases.length).toBeGreaterThan(50);
+    for (const [name, { context, admittedIds, limit }] of cases)
+      expect(
+        firstPageRecord(buildEmailSoupInput(context, admittedIds, { limit })),
+        name
+      ).toEqual(recordedFirstPage(name));
+  });
+
   it('scopes alias mail by inbox and exact address in every direction before pagination', () => {
-    const args = buildEmailQuery(
-      contextFor({
-        aliasFilter: {
-          inboxId: 'owner-inbox',
-          emailAddress: 'Resident@Example.com',
-        },
-      })
-    );
-    const tree = serialize(
-      makeGraphqlSoupInput(args).initial?.filters?.emailFilter
-    );
-    expect(tree).toContain(serialize({ literal: { owner: 'owner-inbox' } }));
+    const tree = treeOf({
+      aliasFilter: {
+        inboxId: 'owner-inbox',
+        emailAddress: 'Resident@Example.com',
+      },
+    });
+    expect(tree).toContain(leaf({ owner: 'owner-inbox' }));
     for (const direction of ['sender', 'recipient', 'cc', 'bcc']) {
       expect(tree).toContain(
-        serialize({
-          literal: { [direction]: { complete: 'resident@example.com' } },
-        })
+        leaf({ [direction]: { complete: 'resident@example.com' } })
       );
     }
     expect(tree).not.toContain('partial');
   });
-  it('filters favorites on the server in both Soup transports, including inbox and read scope', () => {
-    const args = buildEmailQuery(
-      contextFor({
-        tab: 'favorites',
-        favoriteThreadIds: ['starred-a', 'starred-b'],
-        inboxIds: ['inbox-a'],
-        facets: { read: ['unread'] },
-      })
-    );
-    expect(args.transport).toBeUndefined();
-    expect(args.body.emailView).toBe('all');
-    expect(args.body.favorites_only).toBe(true);
-    expect(serialize(args.body)).not.toContain('starred-a');
-    const input = makeGraphqlSoupInput(args);
-    expect(input.initial?.emailView).toBe('ALL');
-    const filter = serialize(input.initial?.filters?.emailFilter);
-    expect(input.initial?.filters?.favoritesOnly).toBe(true);
-    expect(filter).toContain(serialize({ literal: { owner: 'inbox-a' } }));
-    expect(filter).toContain(serialize({ literal: { read: false } }));
+
+  it('filters favorites on the server, including inbox and read scope', () => {
+    const input = inputFor({
+      tab: 'favorites',
+      inboxIds: ['inbox-a'],
+      facets: { read: ['unread'] },
+    });
+    expect(input.emailView).toBe('ALL');
+    expect(input.filters?.favoritesOnly).toBe(true);
+    const filter = serialize(input.filters?.emailFilter);
+    expect(filter).toContain(leaf({ owner: 'inbox-a' }));
+    expect(filter).toContain(leaf({ read: false }));
     expect(filter).not.toContain('inboxVisible');
   });
 
-  it('keeps the Soup query identical as favorite membership changes', () => {
-    const args = buildEmailQuery(contextFor({ tab: 'favorites' }));
-    for (const favoriteThreadIds of [[], ['a'], ['a', 'b']]) {
-      expect(
-        buildEmailQuery(contextFor({ tab: 'favorites', favoriteThreadIds }))
-      ).toEqual(args);
-    }
-    expect(args.body.favorites_only).toBe(true);
-    const admitted = buildEmailQuery(
-      contextFor({ tab: 'favorites', facets: { read: ['unread'] } }),
+  it('leaves favorite membership to the server', () => {
+    expect(inputFor({ tab: 'favorites' }).filters?.favoritesOnly).toBe(true);
+    const admitted = inputFor(
+      { tab: 'favorites', facets: { read: ['unread'] } },
       ['a']
     );
-    expect(admitted.body.favorites_only).toBe(true);
-    expect(serialize(admitted.body.ef)).toContain('a');
-    expect(serialize(admitted.body.ef)).not.toContain('Read');
+    expect(admitted.filters?.favoritesOnly).toBe(true);
+    expect(serialize(admitted.filters?.emailFilter)).toContain(
+      leaf({ threadId: 'a' })
+    );
+    expect(serialize(admitted.filters?.emailFilter)).not.toContain('"read"');
   });
 
-  it('keeps a full admission batch below REST and GraphQL ingress recursion limits', () => {
+  it('keeps a full admission batch below the GraphQL ingress recursion limit', () => {
     const ids = Array.from(
       { length: 100 },
       (_, index) =>
         `00000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`
     );
-    const args = buildEmailQuery(
-      contextFor({ tab: 'important', facets: { read: ['unread'] } }),
+    const input = inputFor(
+      { tab: 'important', facets: { read: ['unread'] } },
       ids
     );
-    const graphql = makeGraphqlSoupInput({ ...args, cursor: null });
     const depth = (value: unknown): number =>
       value && typeof value === 'object'
         ? 1 + Math.max(0, ...Object.values(value).map(depth))
         : 0;
-    expect(depth(args.body)).toBeLessThan(40);
-    expect(depth(graphql)).toBeLessThan(40);
-    for (const id of ids) expect(serialize(graphql)).toContain(id);
-    expect(serialize(args.body.ef)).not.toContain('"Read"');
+    expect(depth(input)).toBeLessThan(40);
+    for (const id of ids) expect(serialize(input)).toContain(id);
+    expect(serialize(input.filters?.emailFilter)).not.toContain('"read"');
   });
 
   it('lists the server view each tab reads from', () => {
     expect(EMAIL_TAB_IDS.map((tab) => [tab, emailViewForTab(tab)])).toEqual([
-      ['important', 'inbox'],
-      ['noise', 'inbox'],
-      ['favorites', 'all'],
-      ['sent', 'sent'],
-      ['scheduled', 'drafts'],
-      ['reminders', 'all'],
-      ['calendar', 'all'],
-      ['drafts', 'drafts'],
-      ['shared', 'all'],
-      ['archived', 'all'],
-      ['all', 'all'],
-      ['focus', 'all'],
-      ['spam', 'spam'],
-      ['trash', 'trash'],
+      ['important', 'INBOX'],
+      ['noise', 'INBOX'],
+      ['favorites', 'ALL'],
+      ['sent', 'SENT'],
+      ['scheduled', 'DRAFTS'],
+      ['reminders', 'ALL'],
+      ['calendar', 'ALL'],
+      ['drafts', 'DRAFTS'],
+      ['shared', 'ALL'],
+      ['archived', 'ALL'],
+      ['all', 'ALL'],
+      ['focus', 'ALL'],
+      ['spam', 'SPAM'],
+      ['trash', 'TRASH'],
     ]);
 
     for (const tab of EMAIL_TAB_IDS) {
-      expect(buildEmailQuery(contextFor({ tab })).body.emailView).toBe(
-        emailViewForTab(tab)
-      );
+      expect(inputFor({ tab }).emailView).toBe(emailViewForTab(tab));
     }
   });
 
   it.each(['spam', 'trash'] as const)(
-    'keeps %s in its provider folder with inbox and alias scope',
+    'lists %s in its provider folder with inbox and alias scope',
     (tab) => {
-      const args = buildEmailQuery(
-        contextFor({
-          tab,
-          inboxIds: ['inbox-a'],
-          aliasFilter: {
-            inboxId: 'inbox-a',
-            emailAddress: 'alias@example.com',
-          },
-        })
+      const input = inputFor({
+        tab,
+        inboxIds: ['inbox-a'],
+        aliasFilter: {
+          inboxId: 'inbox-a',
+          emailAddress: 'alias@example.com',
+        },
+      });
+      expect(input.emailView).toBe(tab === 'spam' ? 'SPAM' : 'TRASH');
+      expect(serialize(input.filters?.emailFilter)).toContain('inbox-a');
+      expect(serialize(input.filters?.emailFilter)).toContain(
+        'alias@example.com'
       );
-      expect(args.transport).toBe('rest');
-      expect(args.body.emailView).toBe(tab);
-      expect(serialize(args.body.ef)).toContain('inbox-a');
-      expect(serialize(args.body.ef)).toContain('alias@example.com');
     }
   );
 
   it('confines every non-email target to nothing', () => {
-    const { body } = buildEmailQuery(contextFor());
+    const { filters } = inputFor();
+    const nil = (field: string) => ({ literal: { [field]: NIL } });
 
-    expect(body.df).toEqual({ l: { id: NIL } });
-    expect(body.chanf).toEqual({ l: { ChannelId: NIL } });
-    expect(body.cthf).toEqual({ l: { ChannelId: NIL } });
-    expect(body.cf).toEqual({ l: { cid: NIL } });
-    expect(body.pf).toEqual({ l: { pid: NIL } });
-    expect(body.calf).toEqual({ l: { id: NIL } });
-    expect(body.callf).toEqual({ l: { CallId: NIL } });
-    expect(body.fef).toEqual({ l: { id: NIL } });
-    expect(body.ccf).toEqual({ l: { id: NIL } });
-    expect(body.ef).toEqual({ '!': { l: { ThreadId: NIL } } });
+    expect(filters?.documentFilter).toEqual(nil('id'));
+    expect(filters?.channelFilter).toEqual(nil('channelId'));
+    expect(filters?.channelThreadFilter).toEqual(nil('channelId'));
+    expect(filters?.chatFilter).toEqual(nil('chatId'));
+    expect(filters?.projectFilter).toEqual(nil('projectId'));
+    expect(filters?.calendarEventFilter).toEqual(nil('id'));
+    expect(filters?.callFilter).toEqual(nil('callId'));
+    expect(filters?.foreignEntityFilter).toEqual(nil('id'));
+    expect(filters?.crmCompanyFilter).toEqual(nil('id'));
+    expect(filters?.emailFilter).toEqual({
+      tree: { not: nil('threadId') },
+    });
   });
 
   it('scopes Signal and Noise by importance and excludes shared threads', () => {
-    const signal = serialize(
-      buildEmailQuery(contextFor({ tab: 'important' })).body.ef
-    );
-    const noise = serialize(
-      buildEmailQuery(contextFor({ tab: 'noise' })).body.ef
-    );
+    const signal = treeOf({ tab: 'important' });
+    const noise = treeOf({ tab: 'noise' });
 
-    expect(signal).toContain(serialize({ l: { Importance: true } }));
-    expect(signal).toContain(serialize({ l: { Shared: 'exclude' } }));
-    expect(noise).toContain(serialize({ l: { Importance: false } }));
-    expect(noise).toContain(serialize({ l: { Shared: 'exclude' } }));
+    expect(signal).toContain(leaf({ importance: true }));
+    expect(signal).toContain(leaf({ shared: 'EXCLUDE' }));
+    expect(noise).toContain(leaf({ importance: false }));
+    expect(noise).toContain(leaf({ shared: 'EXCLUDE' }));
   });
 
   it('scopes Calendar to invite threads and Shared to shared threads', () => {
-    const calendar = serialize(
-      buildEmailQuery(contextFor({ tab: 'calendar' })).body.ef
-    );
-    const shared = buildEmailQuery(contextFor({ tab: 'shared' })).body.ef;
+    const calendar = treeOf({ tab: 'calendar' });
 
-    expect(calendar).toContain(serialize({ l: { CalendarOnly: true } }));
-    expect(calendar).toContain(serialize({ l: { Shared: 'exclude' } }));
-    expect(shared).toEqual({ l: { Shared: 'only' } });
+    expect(calendar).toContain(leaf({ calendarOnly: true }));
+    expect(calendar).toContain(leaf({ shared: 'EXCLUDE' }));
+    expect(inputFor({ tab: 'shared' }).filters?.emailFilter).toEqual({
+      tree: { literal: { shared: 'ONLY' } },
+    });
   });
 
   it('lists archived mail on the All view, done and unshared', () => {
-    const args = buildEmailQuery(contextFor({ tab: 'archived' }));
+    const input = inputFor({ tab: 'archived' });
 
-    expect(args.body.emailView).toBe('all');
-    const ef = serialize(args.body.ef);
-    expect(ef).toContain(serialize({ l: { InboxVisible: false } }));
-    expect(ef).toContain(serialize({ l: { Shared: 'exclude' } }));
-
-    const input = makeGraphqlSoupInput(args);
-    expect(input.initial?.emailView).toBe('ALL');
-    expect(input.initial?.filters?.emailFilter).toEqual({
+    expect(input.emailView).toBe('ALL');
+    expect(input.filters?.emailFilter).toEqual({
       tree: {
         and: {
           left: { literal: { inboxVisible: false } },
@@ -259,57 +255,156 @@ describe('buildEmailQuery', () => {
   });
 
   it('leaves the inbox unscoped when every inbox is selected', () => {
-    const { body } = buildEmailQuery(contextFor());
-
-    expect(serialize(body.ef)).not.toContain('Owner');
+    expect(treeOf()).not.toContain('owner');
   });
 
   it('ORs the selected inbox owners', () => {
-    const { body } = buildEmailQuery(
-      contextFor({ inboxIds: ['link-a', 'link-b'] })
-    );
-
-    expect(body.ef).toEqual({
-      '&': [
-        { '!': { l: { ThreadId: NIL } } },
-        { '|': [{ l: { Owner: 'link-a' } }, { l: { Owner: 'link-b' } }] },
-      ],
+    expect(
+      inputFor({ inboxIds: ['link-a', 'link-b'] }).filters?.emailFilter
+    ).toEqual({
+      tree: {
+        and: {
+          left: { not: { literal: { threadId: NIL } } },
+          right: {
+            or: {
+              left: { literal: { owner: 'link-a' } },
+              right: { literal: { owner: 'link-b' } },
+            },
+          },
+        },
+      },
     });
   });
 
   it('matches nothing when no inbox is selected', () => {
-    const { body } = buildEmailQuery(contextFor({ inboxIds: [] }));
-
-    expect(serialize(body.ef)).toContain(serialize({ l: { Owner: NIL } }));
+    expect(treeOf({ inboxIds: [] })).toContain(leaf({ owner: NIL }));
   });
 
   it('refines by the read, done, and calendar facets on the server', () => {
-    const ef = (facets: EmailQueryContext['facets']) =>
-      serialize(buildEmailQuery(contextFor({ facets })).body.ef);
+    const tree = (facets: EmailQueryContext['facets']) => treeOf({ facets });
 
-    expect(ef({ read: ['unread'] })).toContain(
-      serialize({ l: { Read: false } })
+    expect(tree({ read: ['unread'] })).toContain(leaf({ read: false }));
+    expect(tree({ read: ['read'] })).toContain(leaf({ read: true }));
+    expect(tree({ done: ['done'] })).toContain(leaf({ inboxVisible: false }));
+    expect(tree({ done: ['not-done'] })).toContain(
+      leaf({ inboxVisible: true })
     );
-    expect(ef({ read: ['read'] })).toContain(serialize({ l: { Read: true } }));
-    expect(ef({ done: ['done'] })).toContain(
-      serialize({ l: { InboxVisible: false } })
-    );
-    expect(ef({ done: ['not-done'] })).toContain(
-      serialize({ l: { InboxVisible: true } })
-    );
-    expect(ef({ done: ['done'] })).not.toContain('NotificationState');
-    expect(ef({ calendar: ['has-calendar-invite'] })).toContain(
-      serialize({ l: { CalendarOnly: true } })
+    expect(tree({ done: ['done'] })).not.toContain('notificationState');
+    expect(tree({ calendar: ['has-calendar-invite'] })).toContain(
+      leaf({ calendarOnly: true })
     );
   });
 
-  it('leaves attachment facets to the client on built-in tabs', () => {
-    const plain = buildEmailQuery(contextFor()).body;
-    const withAttachments = buildEmailQuery(
-      contextFor({ facets: { attachments: ['attachment-pdf'] } })
-    ).body;
+  describe('attachment facets on built-in tabs', () => {
+    it.each([
+      ['important', 'INBOX'],
+      ['noise', 'INBOX'],
+      ['all', 'ALL'],
+      ['archived', 'ALL'],
+      ['calendar', 'ALL'],
+      ['favorites', 'ALL'],
+      ['shared', 'ALL'],
+    ] as const)('sends the kind to the server on %s', (tab, view) => {
+      const input = inputFor({
+        tab,
+        facets: { attachments: ['attachment-pdf'] },
+      });
 
-    expect(withAttachments).toEqual(plain);
+      expect(input.emailView).toBe(view);
+      expect(serialize(input.filters?.emailFilter)).toContain(
+        leaf({ attachment: 'PDF' })
+      );
+    });
+
+    it('matches any of several kinds, beside the other filters', () => {
+      const tree = treeOf({
+        tab: 'important',
+        facets: {
+          attachments: ['attachment-image', 'attachment-document'],
+          read: ['unread'],
+        },
+        inboxIds: ['link-a'],
+      });
+
+      expect(tree).toContain(
+        serialize({
+          or: {
+            left: { literal: { attachment: 'IMAGE' } },
+            right: { literal: { attachment: 'DOCUMENT' } },
+          },
+        })
+      );
+      expect(tree).toContain(leaf({ read: false }));
+      expect(tree).toContain(leaf({ owner: 'link-a' }));
+    });
+
+    it("leaves a tab's rows looked up by id to the client", () => {
+      const ids = ['thread-a'];
+      const facets = { attachments: ['attachment-pdf'] };
+
+      expect(inputFor({ facets }, ids)).toEqual(inputFor({}, ids));
+    });
+
+    it.each(['sent', 'drafts', 'spam', 'trash'] as const)(
+      'leaves the kind to the client on %s',
+      (tab) => {
+        expect(
+          inputFor({ tab, facets: { attachments: ['attachment-pdf'] } })
+        ).toEqual(inputFor({ tab }));
+      }
+    );
+
+    it('adds nothing when no kind is selected', () => {
+      expect(treeOf({ tab: 'important', facets: { attachments: [] } })).toBe(
+        treeOf({ tab: 'important', facets: {} })
+      );
+    });
+  });
+
+  describe('label facets', () => {
+    const LARKSPUR = '0199a1b2-0000-7000-8000-0000000000c1';
+    const ACME = '0199a1b2-0000-7000-8000-0000000000c2';
+
+    it.each([
+      'important',
+      'all',
+      'sent',
+      'drafts',
+      'favorites',
+      'archived',
+    ] as const)('sends any of the ticked labels to the server on %s', (tab) => {
+      expect(treeOf({ tab, facets: { labels: [LARKSPUR, ACME] } })).toContain(
+        serialize({
+          or: {
+            left: { literal: { label: LARKSPUR } },
+            right: { literal: { label: ACME } },
+          },
+        })
+      );
+    });
+
+    it('keeps the labels in a folder, in a saved view and on rows looked up by id', () => {
+      const facets = { labels: [LARKSPUR] };
+      const label = leaf({ label: LARKSPUR });
+      const trash = inputFor({ tab: 'trash', facets });
+
+      expect(serialize(trash)).toContain(label);
+      expect(trash.emailView).toBe('TRASH');
+      expect(treeOf({ facets }, ['thread-a'])).toContain(label);
+      expect(
+        treeOf({
+          facets,
+          savedView: {
+            conditions: {
+              participants: [],
+              participantFields: ['from', 'to', 'cc'],
+              subject: [],
+              starred: false,
+            },
+          },
+        })
+      ).toContain(label);
+    });
   });
 
   describe('saved views', () => {
@@ -325,67 +420,64 @@ describe('buildEmailQuery', () => {
       },
     });
 
-    it('matches any chosen person in any chosen field over GraphQL', () => {
-      const args = buildEmailQuery(
-        contextFor({
-          savedView: scope({
-            participants: [
-              { type: 'address', email: 'Me@Example.com' },
-              { type: 'domain', domain: 'example.org' },
-            ],
-            participantFields: ['to', 'cc'],
-          }),
-        })
-      );
-      const tree = serialize(
-        makeGraphqlSoupInput(args).initial?.filters?.emailFilter
-      );
+    it('matches any chosen person in any chosen field', () => {
+      const input = inputFor({
+        savedView: scope({
+          participants: [
+            { type: 'address', email: 'Me@Example.com' },
+            { type: 'domain', domain: 'example.org' },
+          ],
+          participantFields: ['to', 'cc'],
+        }),
+      });
+      const tree = serialize(input.filters?.emailFilter);
 
-      expect(args.transport).toBe('graphql');
-      expect(args.body.emailView).toBe('all');
+      expect(input.emailView).toBe('ALL');
       for (const direction of ['recipient', 'cc']) {
         expect(tree).toContain(
-          serialize({
-            literal: { [direction]: { complete: 'me@example.com' } },
-          })
+          leaf({ [direction]: { complete: 'me@example.com' } })
         );
         expect(tree).toContain(
-          serialize({ literal: { [direction]: { domain: 'example.org' } } })
+          leaf({ [direction]: { domain: 'example.org' } })
         );
       }
       expect(tree).not.toContain('sender');
-      expect(tree).toContain(serialize({ literal: { shared: 'EXCLUDE' } }));
+      expect(tree).toContain(leaf({ shared: 'EXCLUDE' }));
     });
 
     it('matches nothing for people of a kind it does not know, not every thread', () => {
       const unknown = JSON.parse('{"type":"team","id":"later"}');
-      const args = buildEmailQuery(
-        contextFor({ savedView: scope({ participants: [unknown] }) })
-      );
 
-      expect(serialize(args.body.ef)).toContain(
-        serialize({ l: { ThreadId: NIL } })
-      );
+      expect(
+        treeOf({ savedView: scope({ participants: [unknown] }) })
+      ).toContain(leaf({ threadId: NIL }));
+    });
+
+    it('keeps the attachment kinds when looking up admitted rows by id', () => {
+      expect(
+        treeOf(
+          { facets: { attachments: ['attachment-pdf'] }, savedView: scope() },
+          ['thread-a']
+        )
+      ).toContain(leaf({ attachment: 'PDF' }));
     });
 
     it('sends subjects, recency, starred, and attachments to the server', () => {
-      const args = buildEmailQuery(
-        contextFor({
-          facets: { attachments: ['attachment-pdf', 'attachment-document'] },
-          savedView: {
-            ...scope({ subject: ['FYI', 'Heads up'], starred: true }),
-            receivedSince: '2026-10-27T00:00:00.000Z',
-          },
-        })
-      );
-      const ef = serialize(args.body.ef);
+      const input = inputFor({
+        facets: { attachments: ['attachment-pdf', 'attachment-document'] },
+        savedView: {
+          ...scope({ subject: ['FYI', 'Heads up'], starred: true }),
+          receivedSince: '2026-10-27T00:00:00.000Z',
+        },
+      });
+      const tree = serialize(input.filters?.emailFilter);
 
-      expect(ef).toContain(serialize({ l: { Subject: 'FYI' } }));
-      expect(ef).toContain(serialize({ l: { Subject: 'Heads up' } }));
-      expect(ef).toContain(serialize({ l: { Attachment: 'pdf' } }));
-      expect(ef).toContain(serialize({ l: { Attachment: 'document' } }));
-      expect(ef).toContain('2026-10-27T00:00:00.000Z');
-      expect(args.body.favorites_only).toBe(true);
+      expect(tree).toContain(leaf({ subject: 'FYI' }));
+      expect(tree).toContain(leaf({ subject: 'Heads up' }));
+      expect(tree).toContain(leaf({ attachment: 'PDF' }));
+      expect(tree).toContain(leaf({ attachment: 'DOCUMENT' }));
+      expect(tree).toContain('2026-10-27T00:00:00.000Z');
+      expect(input.filters?.favoritesOnly).toBe(true);
     });
 
     it('keeps 100 people below the ingress recursion limit', () => {
@@ -393,75 +485,78 @@ describe('buildEmailQuery', () => {
         type: 'address' as const,
         email: `person${index}@example.com`,
       }));
-      const args = buildEmailQuery(
-        contextFor({
-          savedView: scope({
-            participants,
-            participantFields: ['from', 'to', 'cc', 'bcc'],
-          }),
-        })
-      );
+      const input = inputFor({
+        savedView: scope({
+          participants,
+          participantFields: ['from', 'to', 'cc', 'bcc'],
+        }),
+      });
       const depth = (node: unknown): number =>
         node && typeof node === 'object'
           ? 1 + Math.max(0, ...Object.values(node).map(depth))
           : 0;
 
-      expect(depth(args.body.ef)).toBeLessThan(40);
+      expect(depth(input.filters?.emailFilter)).toBeLessThan(40);
     });
   });
 
   it('refines by selected tags as a property filter', () => {
     const facetContext = createTagFacetContext(TAG_SETS);
-    const { propf } = buildEmailQuery(
-      contextFor({ facets: { tags: ['invoices'] }, facetContext })
-    ).body;
 
-    expect(propf).toEqual({
-      l: { pd: 'tag-definition', v: { so: 'invoices' } },
+    expect(
+      inputFor({ facets: { tags: ['invoices'] }, facetContext }).filters
+        ?.propertiesFilter
+    ).toEqual({
+      literal: {
+        propertyDefinitionId: 'tag-definition',
+        value: { selectOption: 'invoices' },
+      },
     });
   });
 
   it('keeps an unresolved tag selection from filtering', () => {
-    const plain = buildEmailQuery(contextFor()).body;
-    const withUnknownTag = buildEmailQuery(
-      contextFor({ facets: { tags: ['deleted-tag'] } })
-    ).body;
-
-    expect(withUnknownTag).toEqual(plain);
+    expect(inputFor({ facets: { tags: ['deleted-tag'] } })).toEqual(inputFor());
   });
 
   it('pages by latest thread activity, newest first', () => {
-    expect(buildEmailQuery(contextFor()).params).toEqual({
-      expand: true,
+    const { limit, expand, sortMethod, sortDirection } = inputFor();
+
+    expect({ limit, expand, sortMethod, sortDirection }).toEqual({
       limit: 100,
-      sort_method: 'updated_at',
-      sort_direction: 'desc',
+      expand: true,
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
     });
+    expect(
+      buildEmailSoupInput(contextFor(), undefined, { limit: 20 }).limit
+    ).toBe(20);
   });
 });
 
 describe('buildEmailSearchRequest', () => {
   const search = { query: 'invoice', matchType: 'partial' as const };
 
-  it.each(['spam', 'trash'] as const)(
-    'fails closed for %s even with retained IDs',
-    (tab) => {
-      expect(
-        buildEmailSearchRequest(contextFor({ tab }), search, [
-          'retained-thread',
-        ]).body.filters?.email_filters?.email_thread_ids
-      ).toEqual([NIL]);
-    }
-  );
+  const searchContextFor = (
+    overrides: Partial<EmailSearchContext> = {}
+  ): EmailSearchContext => ({
+    scope: 'all',
+    inboxIds: undefined,
+    facets: {},
+    facetContext: EMPTY_TAG_FACET_CONTEXT,
+    ...overrides,
+  });
 
-  const requestFor = (overrides: Partial<EmailQueryContext> = {}) => {
-    const { body } = buildEmailSearchRequest(contextFor(overrides), search);
+  const requestFor = (overrides: Partial<EmailSearchContext> = {}) => {
+    const { body } = buildEmailSearchRequest(
+      searchContextFor(overrides),
+      search
+    );
     if (!body.filters) throw new Error('search request has no filters');
 
     return { ...body, filters: body.filters };
   };
 
-  it('searches only email threads', () => {
+  it('searches only email threads, across all mail by default', () => {
     const body = requestFor();
 
     expect(body.query).toBe('invoice');
@@ -471,10 +566,10 @@ describe('buildEmailSearchRequest', () => {
     expect(body.filters.email_filters).toEqual({});
   });
 
-  it('restricts search and retained results to current favorites before pagination', () => {
-    const context = contextFor({
-      tab: 'favorites',
-      favoriteThreadIds: ['starred-a', 'starred-b'],
+  it('restricts in:favorites search and retained results to current favorites before pagination', () => {
+    const context = searchContextFor({
+      scope: 'favorites',
+      scopeThreadIds: ['starred-a', 'starred-b'],
       inboxIds: ['inbox-a'],
     });
     expect(
@@ -488,46 +583,60 @@ describe('buildEmailSearchRequest', () => {
         .filters?.email_filters?.email_thread_ids
     ).toEqual(['starred-b']);
     expect(
-      requestFor({ tab: 'favorites', favoriteThreadIds: [] }).filters
+      requestFor({ scope: 'favorites', scopeThreadIds: [] }).filters
         .email_filters?.email_thread_ids
     ).toEqual([NIL]);
   });
 
-  it('mirrors the tab scoping the list applies', () => {
-    const filtersFor = (tab: EmailTab) =>
-      requestFor({ tab }).filters.email_filters;
+  it('holds in:focus to the threads Focus lists', () => {
+    expect(
+      requestFor({ scope: 'focus', scopeThreadIds: ['focus-a'] }).filters
+        .email_filters
+    ).toEqual({ email_thread_ids: ['focus-a'] });
+    expect(
+      requestFor({ scope: 'focus', scopeThreadIds: [] }).filters.email_filters
+        ?.email_thread_ids
+    ).toEqual([NIL]);
+  });
 
-    expect(filtersFor('important')).toEqual({
+  it('narrows to what the named view lists, its inbox views to mail still in the inbox', () => {
+    const filtersFor = (scope: EmailSearchScope) =>
+      requestFor({ scope }).filters.email_filters;
+
+    expect(filtersFor('inbox')).toEqual({ done: false });
+    expect(filtersFor('signal')).toEqual({
       importance: true,
       shared: 'exclude',
+      done: false,
     });
     expect(filtersFor('noise')).toEqual({
       importance: false,
       shared: 'exclude',
+      done: false,
     });
     expect(filtersFor('calendar')).toEqual({
       calendar_only: true,
       shared: 'exclude',
     });
     expect(filtersFor('shared')).toEqual({ shared: 'only' });
-    expect(filtersFor('all')).toEqual({});
+    expect(filtersFor('drafts')).toEqual({ view: 'drafts' });
+    expect(filtersFor('sent')).toEqual({ view: 'sent' });
+    expect(filtersFor('archived')).toEqual({ shared: 'exclude', done: true });
   });
 
-  it('leaves Drafts and Sent search unscoped', () => {
-    const filtersFor = (tab: EmailTab) =>
-      requestFor({ tab }).filters.email_filters;
-
-    // Macro-composed drafts are unindexed and unlabeled; the client trims
-    // both tabs' results instead (see tabFilters).
-    expect(filtersFor('drafts')).toEqual({});
-    expect(filtersFor('sent')).toEqual({});
-  });
-
-  it('excludes shared threads from archived search', () => {
-    const filtersFor = (tab: EmailTab) =>
-      requestFor({ tab }).filters.email_filters;
-
-    expect(filtersFor('archived')).toEqual({ shared: 'exclude' });
+  it('matches nothing when a view and the Done filter disagree', () => {
+    expect(
+      requestFor({ scope: 'archived', facets: { done: ['not-done'] } }).filters
+        .email_filters?.email_thread_ids
+    ).toEqual([NIL]);
+    expect(
+      requestFor({ scope: 'inbox', facets: { done: ['done'] } }).filters
+        .email_filters?.email_thread_ids
+    ).toEqual([NIL]);
+    expect(
+      requestFor({ scope: 'archived', facets: { done: ['done'] } }).filters
+        .email_filters
+    ).toEqual({ shared: 'exclude', done: true });
   });
 
   it('restricts to the selected inboxes', () => {
@@ -538,36 +647,37 @@ describe('buildEmailSearchRequest', () => {
     expect(none).toEqual({ link_ids: [NIL] });
   });
 
-  it('maps email read independently of notification state selections', () => {
+  it('maps read status and done to the thread states the list filters by', () => {
     const filters = requestFor({
       facets: { read: ['unread'], done: ['not-done'] },
     }).filters.email_filters;
 
-    expect(filters).toEqual({
-      is_read: false,
-      notification_filters: { states: ['unseen', 'seen'] },
-    });
+    expect(filters).toEqual({ is_read: false, done: false });
     expect(
       requestFor({ facets: { read: ['read'] } }).filters.email_filters
     ).toEqual({ is_read: true });
     expect(
       requestFor({ facets: { read: ['read'], done: ['done'] } }).filters
         .email_filters
-    ).toEqual({
-      is_read: true,
-      notification_filters: { states: ['done'] },
-    });
+    ).toEqual({ is_read: true, done: true });
   });
 
-  it('maps the calendar facet and ignores attachment facets', () => {
+  it('maps the calendar facet and the attachment kinds', () => {
     const filters = requestFor({
       facets: {
         calendar: ['has-calendar-invite'],
-        attachments: ['attachment-pdf'],
+        attachments: ['attachment-pdf', 'attachment-image', 'attachment-pdf'],
       },
     }).filters.email_filters;
 
-    expect(filters).toEqual({ calendar_only: true });
+    expect(filters).toEqual({
+      calendar_only: true,
+      attachments: ['pdf', 'image'],
+    });
+    expect(
+      requestFor({ facets: { attachments: ['attachment-document'] } }).filters
+        .email_filters
+    ).toEqual({ attachments: ['document'] });
   });
 
   it('sends selected tags as an entity-wide filter', () => {

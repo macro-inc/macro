@@ -14,6 +14,7 @@ fn completion(feature: AiFeature, model: &str, input: u64, output: u64) -> Compl
         entity: None,
         agent_api_key_id: None,
         agent_session_id: None,
+        agent_user_id: None,
         cost: Usage {
             amount: UsageAmount::Tokens {
                 input,
@@ -95,6 +96,37 @@ async fn seeded_pricing_is_available(pool: PgPool) {
     .unwrap();
     assert!((cost.total - 0.03873).abs() < 0.000001);
     assert_eq!(repo.get_pricing("nonexistent-model").await.unwrap(), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn gemini_4_global_standard_rates_bill_cached_input_and_thoughts(pool: PgPool) {
+    let repo = PgUsageRepo::new(pool);
+    for (model, input, cached, output, expected_total) in [
+        ("gemini-4-neon", 3.0, 0.15, 15.0, 0.000204),
+        ("gemini-4-carbon", 4.0, 0.20, 20.0, 0.000272),
+    ] {
+        let pricing = repo.get_pricing(model).await.unwrap().unwrap();
+        assert_eq!(
+            pricing,
+            ModelPricing::Tokens {
+                input,
+                output,
+                cache_read: Some(cached),
+                cache_write: None,
+            }
+        );
+        let cost = crate::Price::compute(
+            pricing,
+            UsageAmount::Tokens {
+                input: 30,
+                output: 2 + 5,
+                cache_read: 60,
+                cache_write: 0,
+            },
+        )
+        .unwrap();
+        assert!((cost.total - expected_total).abs() < 0.00000001, "{model}");
+    }
 }
 
 /// Usage on an agent's own key references that key, and forgetting the key
@@ -244,6 +276,24 @@ async fn gemini_3_8_flash_is_priced_like_deepseek_v4p1_flash(pool: PgPool) {
             input: 0.3,
             output: 1.2,
             cache_read: Some(0.03),
+            cache_write: None,
+        })
+    );
+}
+
+/// Gemini 4 Hydrogen bills input and output at Gemini 3.8 Flash's discounted
+/// $0.30 / $1.20. The input discount also applies to its cache reads, which
+/// come to $0.015, half of Flash's $0.03.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn gemini_4_hydrogen_bills_at_its_discounted_rates(pool: PgPool) {
+    let repo = PgUsageRepo::new(pool);
+
+    assert_eq!(
+        repo.get_pricing("google/gemini-4-hydrogen").await.unwrap(),
+        Some(ModelPricing::Tokens {
+            input: 0.3,
+            output: 1.2,
+            cache_read: Some(0.015),
             cache_write: None,
         })
     );
@@ -577,6 +627,7 @@ async fn cached_token_usage_roundtrips_with_its_cache_rates(pool: PgPool) {
         entity: None,
         agent_api_key_id: None,
         agent_session_id: None,
+        agent_user_id: None,
         cost: Usage {
             amount,
             model: "claude-opus-5".to_string(),
@@ -623,6 +674,7 @@ async fn repricing_bills_cache_tokens_and_unprices_them_without_a_cache_rate(poo
             entity: None,
             agent_api_key_id: None,
             agent_session_id: None,
+            agent_user_id: None,
             cost: Usage {
                 amount: UsageAmount::Tokens {
                     input: 1_000_000,
@@ -688,9 +740,13 @@ async fn accelerated_and_long_context_prices_remain_distinct(pool: PgPool) {
     for (model, input, output, cache_read, cache_write) in [
         ("gpt-6.1-sol", 2.0, 10.0, 0.1, 2.5),
         ("gpt-6.1-sol:long", 4.0, 15.0, 0.2, 5.0),
+        ("gpt-6.1-sol:priority", 4.0, 20.0, 0.2, 5.0),
+        ("gpt-6.1-sol:priority:long", 8.0, 30.0, 0.4, 10.0),
         ("gpt-6.1-sol:ultrafast", 12.0, 60.0, 0.6, 15.0),
         ("gpt-6.1-sol:ultrafast:long", 24.0, 90.0, 1.2, 30.0),
         ("gpt-6-astra:long", 20.0, 75.0, 2.0, 25.0),
+        ("gpt-6-astra:priority", 20.0, 100.0, 2.0, 25.0),
+        ("gpt-6-astra:priority:long", 40.0, 150.0, 4.0, 50.0),
         ("gpt-6-astra:ultrafast", 60.0, 300.0, 6.0, 75.0),
         ("gpt-6-astra:ultrafast:long", 120.0, 450.0, 12.0, 150.0),
         ("claude-opus-5-5:fast", 8.0, 40.0, 0.4, 10.0),

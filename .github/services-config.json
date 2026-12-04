@@ -10,7 +10,10 @@
         "crates/agent_runtime_protocol/**",
         "crates/agent_preview/**",
         "crates/agent_egress/**",
-        "crates/scheduled_action/**"
+        "crates/scheduled_action/**",
+        "crates/agent_git/**",
+        "crates/agent_credentials/**",
+        "packages/starter-agent/**"
       ],
       "stack_path": "infra/stacks/agent-harness-service/**",
       "deploy_binaries": [
@@ -22,7 +25,7 @@
         "services/authentication_service/**",
         "crates/referral/**",
         "crates/teams/**",
-        "services/user_link_cleanup_handler/**"
+        "services/user_link_cleanup_service/**"
       ],
       "stack_path": "infra/stacks/authentication-service/**",
       "deploy_binaries": [
@@ -34,8 +37,8 @@
     },
     "bulk-upload": {
       "source_paths": [
-        "services/upload_extractor_lambda_handler/**",
-        "services/upload_extractor_lambda_trigger/**"
+        "services/upload_extractor_service/**",
+        "services/upload_extractor_lambda_trigger_service/**"
       ],
       "stack_path": "infra/stacks/bulk-upload/**",
       "deploy_lambdas": [
@@ -45,7 +48,7 @@
     },
     "call-recording": {
       "source_paths": [
-        "services/call_recording_preview_handler/**"
+        "services/call_recording_preview_service/**"
       ],
       "stack_path": "infra/stacks/call-recording/**",
       "deploy_lambdas": [
@@ -63,7 +66,7 @@
     },
     "connection-gateway": {
       "source_paths": [
-        "services/connection_gateway/**"
+        "services/connection_gateway_service/**"
       ],
       "stack_path": "infra/stacks/connection-gateway/**",
       "deploy_binaries": [
@@ -91,7 +94,7 @@
     },
     "deleted-item-poller": {
       "source_paths": [
-        "services/deleted_item_poller/**"
+        "services/deleted_item_poller_service/**"
       ],
       "stack_path": "infra/stacks/deleted-item-poller/**",
       "deploy_lambdas": [
@@ -105,7 +108,7 @@
     "document-storage-service": {
       "source_paths": [
         "services/document_storage_service/**",
-        "services/slack_import_worker/**",
+        "services/slack_import_service/**",
         "crates/slack_integration/**",
         "crates/channels/**",
         "crates/messages/**",
@@ -120,9 +123,9 @@
         "crates/github/**",
         "crates/initiative/**",
         "crates/reminders/**",
-        "services/delete_chat_handler/**",
-        "services/docx_unzip_handler/**",
-        "services/document_upload_finalizer_handler/**"
+        "services/delete_chat_service/**",
+        "services/docx_unzip_service/**",
+        "services/document_upload_finalizer_service/**"
       ],
       "stack_path": "infra/stacks/cloud-storage-service/**",
       "deploy_binaries": [
@@ -143,7 +146,7 @@
     },
     "document-text-extractor": {
       "source_paths": [
-        "services/document_text_extractor/**"
+        "services/document_text_extractor_service/**"
       ],
       "stack_path": "infra/stacks/document-text-extractor/**",
       "deploy_lambdas": [
@@ -153,9 +156,9 @@
     "email-service": {
       "source_paths": [
         "services/email_service/**",
-        "services/email_refresh_handler/**",
-        "services/email_scheduled_handler/**",
-        "services/email_focus_worker/**"
+        "services/email_refresh_service/**",
+        "services/email_scheduled_service/**",
+        "services/email_focus_service/**"
       ],
       "stack_path": "infra/stacks/email-service/**",
       "deploy_binaries": [
@@ -171,7 +174,7 @@
     "notification-service": {
       "source_paths": [
         "services/notification_service/**",
-        "services/notification_retention_handler/**"
+        "services/notification_retention_service/**"
       ],
       "stack_path": "infra/stacks/notification-service/**",
       "deploy_binaries": [
@@ -183,13 +186,28 @@
     },
     "organization-retention": {
       "source_paths": [
-        "services/organization_retention_handler/**",
-        "services/organization_retention_trigger/**"
+        "services/organization_retention_service/**",
+        "services/organization_retention_trigger_service/**"
       ],
       "stack_path": "infra/stacks/organization-retention/**",
       "deploy_lambdas": [
         "organization_retention_handler",
         "organization_retention_trigger"
+      ]
+    },
+    "search-freshness-probe": {
+      "source_paths": [
+        "services/search_freshness_probe_service/**",
+        "crates/channels/**",
+        "crates/item_filters/**",
+        "crates/messages/**",
+        "crates/model/**",
+        "crates/models_properties/**",
+        "crates/models_search/**"
+      ],
+      "stack_path": "infra/stacks/search-freshness-probe/**",
+      "deploy_binaries": [
+        "search_freshness_probe"
       ]
     },
     "search-processing-service": {
@@ -207,7 +225,7 @@
     },
     "search-upload": {
       "source_paths": [
-        "services/search_upload_handler/**"
+        "services/search_upload_service/**"
       ],
       "stack_path": "infra/stacks/search-upload/**",
       "deploy_lambdas": [
@@ -216,7 +234,7 @@
     },
     "email-sfs-delete-handler": {
       "source_paths": [
-        "services/email_sfs_delete_handler/**"
+        "services/email_sfs_delete_service/**"
       ],
       "stack_path": "infra/stacks/email-sfs-delete-handler/**",
       "deploy_lambdas": [
@@ -226,7 +244,7 @@
     "static-file-service": {
       "source_paths": [
         "services/static_file_service/**",
-        "services/image_optimizer/**"
+        "services/image_optimizer_service/**"
       ],
       "stack_path": "infra/stacks/static-file-service/**",
       "deploy_binaries": [
@@ -238,7 +256,7 @@
     },
     "lexical-service": {
       "source_paths": [
-        "services/lexical-service/**",
+        "services/lexical_service/**",
         "packages/lexical-core/**",
         "docker/lexical-service.Dockerfile"
       ],
@@ -270,7 +288,7 @@
     },
     "email-suppression": {
       "source_paths": [
-        "services/email_suppression_handler/**"
+        "services/email_suppression_service/**"
       ],
       "stack_path": "infra/stacks/email-suppression/**",
       "deploy_lambdas": [
@@ -279,7 +297,7 @@
     },
     "dlp-handler": {
       "source_paths": [
-        "services/dataloss_prevention_handler/**"
+        "services/dataloss_prevention_service/**"
       ],
       "stack_path": "infra/stacks/dlp-handler/**",
       "deploy_lambdas": [

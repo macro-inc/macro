@@ -2,7 +2,7 @@
 //
 // macro-cache-prod climbed from 60% to 100% over a month before writes failed.
 // Memory and evictions also exist in Grafana
-// (infra/stacks/observability/nixos/prod-alerts.nix); change both together.
+// (infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix); change both together.
 // Grafana pages on-call for memory, so it only notifies here.
 import * as datadog from '@pulumi/datadog';
 import { graphGroup, prodMonitor, thresholdGraph } from '../prod-monitor';
@@ -55,7 +55,9 @@ prodMonitor('redis-memory', {
   runbook: 'docs/runbooks/redis.md#memory',
 });
 
-// Datadog only: Grafana alerting has no forecast function.
+// No hand-written Grafana copy. Its shadow rule (`datadog/redis.nix` in the
+// Grafana provisioning) fits a line to the last week in place of Datadog's
+// forecast.
 prodMonitor('redis-memory-forecast', {
   title: 'Redis memory forecast to fill within three days',
   service: 'elasticache',

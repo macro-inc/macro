@@ -9,6 +9,7 @@ use crate::domain::ports::EntityActivityReads;
 
 mod teammate_feed;
 mod transaction;
+mod user_activity;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn sdk_verb_survives_activity_storage_and_read(pool: PgPool) {
@@ -47,6 +48,56 @@ async fn sdk_verb_survives_activity_storage_and_read(pool: PgPool) {
     assert_eq!(
         wire.into_record().unwrap().agent_verb,
         Some(agent_correlation::AgentVerb::Edited)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn presence_counts_touches_inside_the_range_but_not_views(pool: PgPool) {
+    let subject = user("macro|presence@example.com");
+    let day = chrono::DateTime::parse_from_rfc3339("2026-06-17T00:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let next = day + chrono::Duration::days(1);
+    let act = |action, at| {
+        Activity::common(
+            Uuid::now_v7(),
+            0,
+            Actor::new_from_user(subject.clone()),
+            None,
+            EntityType::Document,
+            "presence-document",
+            action,
+            at,
+        )
+    };
+    let repo = PgActivityRepo::new(pool);
+    repo.insert_activities(&[
+        act(CommonAction::Opened, day + chrono::Duration::hours(9)),
+        act(CommonAction::Edited, next),
+        act(CommonAction::Edited, day - chrono::Duration::seconds(1)),
+    ])
+    .await
+    .unwrap();
+    assert!(
+        !repo
+            .touched_between(subject.as_ref(), day, next)
+            .await
+            .unwrap(),
+        "views and edits outside the day do not count"
+    );
+    repo.insert_activities(&[act(CommonAction::Edited, day)])
+        .await
+        .unwrap();
+    assert!(
+        repo.touched_between(subject.as_ref(), day, next)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !repo
+            .touched_between("macro|other@example.com", day, next)
+            .await
+            .unwrap()
     );
 }
 
@@ -169,6 +220,94 @@ async fn purge_removes_only_that_entitys_activities(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(remaining, vec!["doc-kept".to_string()]);
+}
+
+/// Adds `email` as a Macro user in `team`.
+async fn join_team(pool: &PgPool, team: Uuid, email: &str) {
+    let macro_user_id = Uuid::now_v7();
+    let user_id = format!("macro|{email}");
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+        macro_user_id,
+        email,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $2, $3)"#,
+        user_id,
+        email,
+        macro_user_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Team', $2) ON CONFLICT (id) DO NOTHING",
+        team,
+        user_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'member')",
+        user_id,
+        team,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn purge_returns_the_removed_rows_subjects_and_their_teammates(pool: PgPool) {
+    let actors_team = Uuid::now_v7();
+    let other_team = Uuid::now_v7();
+    join_team(&pool, actors_team, "actor@example.com").await;
+    join_team(&pool, actors_team, "teammate@example.com").await;
+    join_team(&pool, other_team, "outsider@example.com").await;
+    let repo = PgActivityRepo::new(pool.clone());
+    repo.insert_activities(&[
+        seed(3, CommonAction::Created, "doc-purged"),
+        seed(4, CommonAction::Edited, "doc-purged"),
+        seed(5, CommonAction::Created, "doc-kept"),
+    ])
+    .await
+    .unwrap();
+
+    let purged = repo
+        .purge_entities(&[(model_entity::EntityType::Document, "doc-purged".to_string())])
+        .await
+        .unwrap();
+
+    assert_eq!(
+        purged.subjects,
+        [(
+            "macro|actor@example.com".to_owned(),
+            [(model_entity::EntityType::Document, "doc-purged".to_owned())].into(),
+        )]
+        .into()
+    );
+    assert_eq!(
+        purged.teammates,
+        [
+            "macro|actor@example.com".to_owned(),
+            "macro|teammate@example.com".to_owned(),
+        ]
+        .into()
+    );
+
+    let replayed = repo
+        .purge_entities(&[(model_entity::EntityType::Document, "doc-purged".to_string())])
+        .await
+        .unwrap();
+    assert_eq!(
+        replayed,
+        PurgedActivity::default(),
+        "a replay finds no rows left"
+    );
 }
 
 fn seed_at(
@@ -691,9 +830,11 @@ async fn subject_overview_filters_subject_and_window_and_orders_sparse_aggregate
 async fn subject_overview_buckets_fifteen_minute_rows_across_havana_midnights(pool: PgPool) {
     let repo = PgActivityRepo::new(pool);
     let subject = "macro|havana@example.com";
+    // Cuba's last spring forward was 2026-03-08 and its next fall back is
+    // 2027-11-07 (IANA tzdata 2026f); both dates hold in older releases too.
     let transition_starts = [
         ("2026-03-08T04:00:00Z", "spring"),
-        ("2026-11-01T04:00:00Z", "fall"),
+        ("2027-11-07T04:00:00Z", "fall"),
     ];
     let mut activities = Vec::new();
     let mut source = 200_u128;
@@ -713,27 +854,34 @@ async fn subject_overview_buckets_fifteen_minute_rows_across_havana_midnights(po
     }
     repo.insert_activities(&activities).await.unwrap();
 
-    let overview = repo
-        .subject_overview(
-            subject,
-            overview_window(chrono_tz::America::Havana, "2026-03-07", "2026-11-02"),
-        )
-        .await
-        .unwrap();
+    let mut days = Vec::new();
+    let mut total = 0;
+    for (start, end) in [("2026-03-07", "2026-03-09"), ("2027-11-06", "2027-11-08")] {
+        let overview = repo
+            .subject_overview(
+                subject,
+                overview_window(chrono_tz::America::Havana, start, end),
+            )
+            .await
+            .unwrap();
+        days.extend(
+            overview
+                .days
+                .iter()
+                .map(|day| (day.day.to_string(), day.count.get())),
+        );
+        total += overview.total();
+    }
 
     assert_eq!(
-        overview
-            .days
-            .iter()
-            .map(|day| (day.day.to_string(), day.count.get()))
-            .collect::<Vec<_>>(),
+        days,
         vec![
             ("2026-03-07".to_owned(), 4),
             ("2026-03-08".to_owned(), 5),
-            ("2026-11-01".to_owned(), 9),
+            ("2027-11-07".to_owned(), 9),
         ]
     );
-    assert_eq!(overview.total(), 18);
+    assert_eq!(total, 18);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -800,7 +948,7 @@ async fn subject_overview_includes_first_havana_midnight_when_window_starts_on_f
 ) {
     let repo = PgActivityRepo::new(pool);
     let subject = "macro|havana-start@example.com";
-    let first_midnight = chrono::DateTime::parse_from_rfc3339("2026-11-01T04:00:00Z")
+    let first_midnight = chrono::DateTime::parse_from_rfc3339("2027-11-07T04:00:00Z")
         .unwrap()
         .with_timezone(&Utc);
     let mut activities = Vec::new();
@@ -830,7 +978,7 @@ async fn subject_overview_includes_first_havana_midnight_when_window_starts_on_f
     let starting_on_fallback = repo
         .subject_overview(
             subject,
-            overview_window(chrono_tz::America::Havana, "2026-11-01", "2026-11-02"),
+            overview_window(chrono_tz::America::Havana, "2027-11-07", "2027-11-08"),
         )
         .await
         .unwrap();
@@ -840,14 +988,14 @@ async fn subject_overview_includes_first_havana_midnight_when_window_starts_on_f
             .iter()
             .map(|day| (day.day.to_string(), day.count.get()))
             .collect::<Vec<_>>(),
-        vec![("2026-11-01".to_owned(), 4)]
+        vec![("2027-11-07".to_owned(), 4)]
     );
     assert_eq!(starting_on_fallback.total(), 4);
 
     let ending_on_fallback = repo
         .subject_overview(
             subject,
-            overview_window(chrono_tz::America::Havana, "2026-10-31", "2026-11-01"),
+            overview_window(chrono_tz::America::Havana, "2027-11-06", "2027-11-07"),
         )
         .await
         .unwrap();
@@ -857,7 +1005,7 @@ async fn subject_overview_includes_first_havana_midnight_when_window_starts_on_f
             .iter()
             .map(|day| (day.day.to_string(), day.count.get()))
             .collect::<Vec<_>>(),
-        vec![("2026-10-31".to_owned(), 1)]
+        vec![("2027-11-06".to_owned(), 1)]
     );
     assert_eq!(ending_on_fallback.total(), 1);
 }

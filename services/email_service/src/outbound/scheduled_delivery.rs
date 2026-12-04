@@ -2,22 +2,28 @@
 use crate::outbound::email_api::GmailApi;
 use crate::util::gmail::send::{
     attachment_snapshot::prepare_delivery_attachments, cleanup_draft_attachments,
-    generate_email_threading_headers,
+    generate_email_threading_headers, threading_headers,
 };
 use anyhow::Context;
 use chrono::Utc;
 use email::domain::events::{
     EmailEventOrigin, EmailMacroEvent, MessageDeletedMetadata, MessageSentMetadata,
 };
+use email::domain::ports::EmailMessageEnqueuer as _;
+use email::domain::scheduled_delivery::parent::{
+    PARENT_RETRY_SECONDS, ParentSchedule, waits_for_parent,
+};
+use email::domain::scheduled_delivery::state::{
+    self as delivery, DeliveryClaim, ProviderAcceptance,
+};
 use email::domain::scheduled_delivery::{
-    ClaimedDelivery, DELIVERY_LEASE_SECONDS, DeliveryMode, DeliveryPause,
-    PREPARATION_RETRY_SECONDS, PreparationError, RECONCILIATION_DELAY_SECONDS,
-    ScheduledDeliveryRepo, ScheduledMessageSender, SubmissionError,
+    ClaimedDelivery, DELIVERY_LEASE_SECONDS, DeliveryPause, PREPARATION_RETRY_SECONDS,
+    PreparationError, RECONCILIATION_DELAY_SECONDS, ScheduledDeliveryRepo, ScheduledMessageSender,
+    SubmissionError,
     attachments::{ApprovedAttachments, AttachmentSnapshotMismatch},
 };
 use email::domain::send_attempt::{PreparedSendContentUnavailable, SendSnapshot};
 use email_api_client::domain::models::{EmailApiError, PreparedSendMessage, SendRequest, SentIds};
-use email_db_client::messages::scheduled::delivery::{self, DeliveryClaim};
 use macro_event_broker::{KafkaEventPublisher, MacroEventBroker, MacroEventBrokerService};
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -25,6 +31,8 @@ use models_email::service::{attachment::AttachmentDraft, link::Link, message::Me
 use std::time::Instant;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
+
+use email::domain::scheduled_delivery::identity::process_sent_message;
 
 mod content;
 
@@ -43,6 +51,8 @@ pub struct ScheduledDeliveryAdapter {
     pub read_receipts: email::domain::read_receipts::ReadReceiptService<
         email::outbound::read_receipts_pg::ReadReceiptPgRepository,
     >,
+    /// Wakes a reply again once it has waited for the message it answers.
+    pub scheduled_queue: sqs_client::SQS,
 }
 
 /// Context obtained only by winning an atomic database claim.
@@ -67,10 +77,11 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
         else {
             return Ok(());
         };
-        if let Some(deleted) = email_db_client::messages::delete::reconcile_deferred_deletion(
-            &self.db, link_id, message_id,
-        )
-        .await?
+        if let Some(deleted) =
+            email::domain::scheduled_delivery::deletion::reconcile_deferred_deletion(
+                &self.db, link_id, message_id,
+            )
+            .await?
         {
             let _ = self.macro_event_broker.send_event(&EmailMacroEvent::message_deleted(MessageDeletedMetadata {
                 link_id,
@@ -104,17 +115,17 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
             delivery::claim_delivery(&self.db, link_id, message_id, DELIVERY_LEASE_SECONDS)
                 .await?
                 .map(|delivery| {
+                    let now = Utc::now();
+                    let mode = delivery.mode(now);
                     tracing::info!(event = "email_send.claim_acquired", %link_id, %message_id,
                         claim_id = %delivery.token.0,
                         reconcile = delivery.requires_reconciliation,
-                        send_lateness_ms = (Utc::now() - delivery.schedule.send_time).num_milliseconds().max(0),
+                        answer_recorded = delivery.accepted.is_some(),
+                        mode = ?mode,
+                        send_lateness_ms = (now - delivery.schedule.send_time).num_milliseconds().max(0),
                         "email delivery claim acquired");
                     ClaimedDelivery {
-                        mode: if delivery.requires_reconciliation {
-                            DeliveryMode::Reconcile
-                        } else {
-                            DeliveryMode::Send
-                        },
+                        mode,
                         claim: ScheduledClaim { link, delivery },
                     }
                 }),
@@ -125,8 +136,40 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
         delivery::begin_submission(&self.db, &claim.delivery, DELIVERY_LEASE_SECONDS).await
     }
 
+    async fn record_acceptance(
+        &self,
+        claim: &ScheduledClaim,
+        sent: &SentDelivery,
+    ) -> anyhow::Result<bool> {
+        let Some(provider_id) = sent.message.provider_id.clone() else {
+            return Ok(false);
+        };
+        let acceptance = ProviderAcceptance {
+            provider_id,
+            provider_thread_id: sent.message.provider_thread_id.clone(),
+        };
+        delivery::record_acceptance(&self.db, &claim.delivery, &acceptance).await
+    }
+
     async fn release(&self, claim: &ScheduledClaim) -> anyhow::Result<()> {
         delivery::release_preparation(&self.db, &claim.delivery, PREPARATION_RETRY_SECONDS).await
+    }
+
+    async fn await_parent(&self, claim: &ScheduledClaim) -> anyhow::Result<()> {
+        delivery::release_preparation(&self.db, &claim.delivery, PARENT_RETRY_SECONDS).await?;
+        // If this is lost, the recovery scan queues the reply once its short lease ends.
+        let _ = self
+            .scheduled_queue
+            .enqueue_scheduled_message(
+                claim.link.id,
+                claim.delivery.schedule.message_id,
+                Some(PARENT_RETRY_SECONDS),
+            )
+            .await
+            .inspect_err(
+                |error| tracing::warn!(error=?error, "failed to queue a waiting reply's next attempt"),
+            );
+        Ok(())
     }
 
     async fn pause(&self, claim: &ScheduledClaim, reason: DeliveryPause) -> anyhow::Result<()> {
@@ -275,13 +318,32 @@ pub struct PreparedDelivery {
     delivery: SentDelivery,
 }
 
+/// What preparation found: a message ready to send, or a reply that waits for
+/// the message it answers.
+enum Preparation {
+    Ready(Box<PreparedDelivery>),
+    AwaitingParent,
+}
+
+/// How a reply joins the conversation it answers.
+struct ReplyThreading {
+    parent_message_id: Option<String>,
+    references: Option<Vec<String>>,
+    provider_thread_id: Option<String>,
+}
+
 impl ScheduledMessageSender<ScheduledClaim, SentDelivery> for ScheduledDeliveryAdapter {
     type Prepared = PreparedDelivery;
 
     async fn prepare(&self, claim: &ScheduledClaim) -> Result<PreparedDelivery, PreparationError> {
-        self.prepare_delivery(claim)
+        match self
+            .prepare_delivery(claim)
             .await
-            .map_err(classify_preparation_error)
+            .map_err(classify_preparation_error)?
+        {
+            Preparation::Ready(prepared) => Ok(*prepared),
+            Preparation::AwaitingParent => Err(PreparationError::AwaitingParent),
+        }
     }
 
     async fn send_prepared(
@@ -299,15 +361,34 @@ impl ScheduledMessageSender<ScheduledClaim, SentDelivery> for ScheduledDeliveryA
     }
 
     async fn reconcile(&self, claim: &ScheduledClaim) -> anyhow::Result<Option<SentDelivery>> {
-        let Some(header) = claim.delivery.message_id_header.as_deref() else {
-            return Ok(None);
-        };
-        let Some(ids) = self
-            .email_api
-            .find_sent_message(claim.link.id, header)
-            .await?
-        else {
-            return Ok(None);
+        let recorded = claim.delivery.accepted.as_ref().and_then(|accepted| {
+            Some(SentIds {
+                provider_message_id: accepted.provider_id.clone(),
+                provider_thread_id: accepted.provider_thread_id.clone()?,
+            })
+        });
+        let ids = match recorded {
+            Some(ids) => {
+                tracing::info!(
+                    event = "email_send.reconciliation_source",
+                    source = "recorded",
+                    "provider answer recorded at acceptance adopted without a lookup"
+                );
+                ids
+            }
+            None => {
+                let Some(header) = claim.delivery.message_id_header.as_deref() else {
+                    return Ok(None);
+                };
+                let Some(ids) = self
+                    .email_api
+                    .find_sent_message(claim.link.id, header)
+                    .await?
+                else {
+                    return Ok(None);
+                };
+                ids
+            }
         };
         let (mut message, _) = email_db_client::messages::get::get_message_to_send(
             &self.db,
@@ -335,14 +416,21 @@ impl ScheduledDeliveryAdapter {
         link_id = %claim.link.id, message_id = %claim.delivery.schedule.message_id,
         claim_id = %claim.delivery.token.0, phase = "load_content",
     ), err)]
-    async fn prepare_delivery(&self, claim: &ScheduledClaim) -> anyhow::Result<PreparedDelivery> {
+    async fn prepare_delivery(&self, claim: &ScheduledClaim) -> anyhow::Result<Preparation> {
         let data = &claim.delivery.schedule;
         let (mut message, sender_contact) =
             content::load_delivery_content(&self.db, &claim.delivery)
                 .await
                 .context("failed to load scheduled message")?;
-        let (parent_message_id, references) =
-            generate_email_threading_headers(&self.db, message.replying_to_id).await;
+        tracing::Span::current().record("phase", "reply_threading");
+        let Some(ReplyThreading {
+            parent_message_id,
+            references,
+            provider_thread_id,
+        }) = self.reply_threading(claim, &message).await?
+        else {
+            return Ok(Preparation::AwaitingParent);
+        };
         let approved = claim
             .delivery
             .approved_snapshot
@@ -401,11 +489,7 @@ impl ScheduledDeliveryAdapter {
         };
         let provider = self
             .email_api
-            .prepare_send(
-                claim.link.id,
-                &request,
-                message.provider_thread_id.as_deref(),
-            )
+            .prepare_send(claim.link.id, &request, provider_thread_id.as_deref())
             .await?;
         tracing::info!(
             event = "email_send.mime_prepared",
@@ -415,13 +499,110 @@ impl ScheduledDeliveryAdapter {
         // The opaque provider request owns MIME, so raw attachment buffers need
         // not be retained while the provider call is in flight.
         message.attachments = None;
-        Ok(PreparedDelivery {
+        Ok(Preparation::Ready(Box::new(PreparedDelivery {
             provider,
             delivery: SentDelivery {
                 message,
                 attachments,
             },
-        })
+        })))
+    }
+
+    /// The reply's threading, or `None` while the message it answers is still
+    /// being sent from this inbox. Gmail replaces the Message-ID a send
+    /// carries, so a parent that was sent but has not synced back yet has its
+    /// real one only at Gmail: one read by the id Gmail gave its send.
+    async fn reply_threading(
+        &self,
+        claim: &ScheduledClaim,
+        message: &MessageToSend,
+    ) -> anyhow::Result<Option<ReplyThreading>> {
+        let Some(parent_id) = message.replying_to_id else {
+            return Ok(Some(ReplyThreading {
+                parent_message_id: None,
+                references: None,
+                provider_thread_id: message.provider_thread_id.clone(),
+            }));
+        };
+        let parent = email_db_client::messages::scheduled::delivery::reply_parent(
+            &self.db,
+            claim.link.id,
+            parent_id,
+        )
+        .await?;
+        let schedule = parent
+            .as_ref()
+            .and_then(|parent| parent.schedule.as_ref())
+            .map(|schedule| ParentSchedule {
+                send_time: schedule.send_time,
+                sent: schedule.sent,
+                delivery_status: schedule.delivery_status.clone(),
+            });
+        if waits_for_parent(
+            schedule.as_ref(),
+            claim.delivery.schedule.send_time,
+            Utc::now(),
+        ) {
+            return Ok(None);
+        }
+        let (parent_provider_id, parent_thread_id) = parent
+            .map(|parent| (parent.provider_id, parent.provider_thread_id))
+            .unwrap_or_default();
+        let provider_thread_id = message.provider_thread_id.clone().or(parent_thread_id);
+        let (parent_message_id, references) =
+            generate_email_threading_headers(&self.db, Some(parent_id)).await;
+        if parent_message_id.is_some() {
+            return Ok(Some(ReplyThreading {
+                parent_message_id,
+                references,
+                provider_thread_id,
+            }));
+        }
+        let Some(parent_provider_id) = parent_provider_id else {
+            return Ok(Some(ReplyThreading {
+                parent_message_id,
+                references,
+                provider_thread_id,
+            }));
+        };
+        let fetched = match self
+            .email_api
+            .get_message(claim.link.id, &parent_provider_id)
+            .await
+        {
+            Ok(fetched) => fetched,
+            Err(EmailApiError::NotFound) => None,
+            Err(error) => return Err(error.into()),
+        };
+        let header = |name: &str| {
+            fetched
+                .as_ref()
+                .and_then(|fetched| fetched.message.headers_json.as_ref())
+                .and_then(|headers| headers.as_array())
+                .and_then(|headers| {
+                    headers.iter().find(|header| {
+                        header["name"]
+                            .as_str()
+                            .is_some_and(|header| header.eq_ignore_ascii_case(name))
+                    })
+                })
+                .and_then(|header| header["value"].as_str())
+                .map(str::to_owned)
+        };
+        tracing::info!(
+            event = "email_send.parent_headers_fetched",
+            found = fetched.is_some(),
+            "reply took its parent's threading headers from the provider"
+        );
+        let (parent_message_id, references) = threading_headers(
+            header("Message-ID").map(|id| id.trim_matches(['<', '>']).to_owned()),
+            header("References"),
+        );
+        Ok(Some(ReplyThreading {
+            parent_message_id,
+            references,
+            provider_thread_id,
+        }))
     }
 }
 
@@ -464,80 +645,6 @@ fn classify_submission_error(error: EmailApiError) -> SubmissionError {
 fn apply_sent_ids(message: &mut MessageToSend, sent_ids: SentIds) {
     message.provider_id = Some(sent_ids.provider_message_id);
     message.provider_thread_id = Some(sent_ids.provider_thread_id);
-}
-
-/// Mark both the scheduled message and the regular message as sent, and update thread metadata
-///
-/// This function handles all database updates in a single transaction
-#[expect(
-    clippy::useless_asref,
-    reason = "We actually need the as_mut so we don't transfer ownership of the transaction"
-)]
-#[tracing::instrument(
-    skip(tx, message),
-    fields(
-        message_db_id = message.db_id.unwrap().to_string(),
-        link_id = message.link_id.to_string()
-    ),
-    err
-)]
-async fn process_sent_message(
-    tx: &mut sqlx::PgConnection,
-    message: &mut MessageToSend,
-) -> anyhow::Result<()> {
-    email_db_client::messages::sent_identity::reconcile_message(
-        tx.as_mut(),
-        message.link_id,
-        message.db_id.context("sent message has no local ID")?,
-        message
-            .provider_id
-            .as_deref()
-            .context("sent message has no provider ID")?,
-    )
-    .await?;
-
-    let thread_db_id = email_db_client::threads::provider_identity::reconcile_sent_thread(
-        tx.as_mut(),
-        message.link_id,
-        message.db_id.context("sent message has no local ID")?,
-        message
-            .provider_thread_id
-            .as_deref()
-            .context("sent message has no provider thread ID")?,
-    )
-    .await?;
-    message.thread_db_id = Some(thread_db_id);
-    // mark message as non-draft
-    email_db_client::messages::update::mark_message_as_sent(
-        tx.as_mut(),
-        &message.provider_id.clone().unwrap_or_default(),
-        &message.provider_thread_id.clone().unwrap_or_default(),
-        message.link_id,
-        message.db_id.unwrap(),
-    )
-    .await?;
-
-    // set provider id of thread - needed in case it's a thread with no other messages, as it wouldn't
-    // have a provider id yet
-    email_db_client::threads::update::update_thread_provider_id(
-        tx.as_mut(),
-        thread_db_id,
-        message.link_id,
-        &message.provider_thread_id.clone().unwrap(),
-    )
-    .await?;
-
-    email_db_client::threads::update::update_thread_metadata(
-        tx.as_mut(),
-        thread_db_id,
-        message.link_id,
-    )
-    .await?;
-
-    email_db_client::threads::update::sync_thread_attachment_flags(tx.as_mut(), thread_db_id)
-        .await?;
-
-    Ok(())
 }
 
 #[cfg(test)]

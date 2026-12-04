@@ -3,7 +3,7 @@ mod tests;
 
 use macro_user_id::lowercased::Lowercase;
 use macro_user_id::user_id::MacroUserId;
-use model::user::UserName;
+use model::user::{AccountStatus, UserName};
 use non_empty::NonEmpty;
 
 #[tracing::instrument(skip(db))]
@@ -15,7 +15,8 @@ pub async fn get_user_name(db: &sqlx::PgPool, macro_user_id: &str) -> anyhow::Re
                 u.macro_user_id,
                 mui.first_name as "first_name?",
                 mui.last_name as "last_name?",
-                BOOL_OR(u."isAgent") as "is_agent!"
+                BOOL_OR(u."isAgent") as "is_agent!",
+                BOOL_OR(u."deactivatedAt" IS NOT NULL) as "deactivated!"
             FROM "User" u
             LEFT JOIN macro_user_info mui ON mui.macro_user_id = u.macro_user_id
             WHERE u.macro_user_id = $1
@@ -28,6 +29,9 @@ pub async fn get_user_name(db: &sqlx::PgPool, macro_user_id: &str) -> anyhow::Re
         first_name: row.first_name,
         last_name: row.last_name,
         is_agent: row.is_agent,
+        status: AccountStatus::from_deactivated(row.deactivated),
+        // The address to show is authentication_service's to decide.
+        email: None,
     })
     .fetch_optional(db)
     .await?;
@@ -40,6 +44,8 @@ pub async fn get_user_name(db: &sqlx::PgPool, macro_user_id: &str) -> anyhow::Re
         first_name: None,
         last_name: None,
         is_agent: false,
+        status: AccountStatus::Active,
+        email: None,
     }))
 }
 
@@ -48,15 +54,18 @@ pub async fn get_user_names(
     db: &sqlx::PgPool,
     user_profile_ids: &Vec<String>,
 ) -> anyhow::Result<Vec<UserName>> {
+    // Every account answers, a nameless one with no names: the info row only
+    // exists once a name or picture was set.
     let user_names = sqlx::query!(
         r#"
-            SELECT 
-                u.id as user_profile_id, 
-                mui.first_name, 
-                mui.last_name,
-                u."isAgent" as is_agent
-            FROM macro_user_info mui
-            JOIN "User" u ON mui.macro_user_id = u.macro_user_id
+            SELECT
+                u.id as user_profile_id,
+                mui.first_name as "first_name?",
+                mui.last_name as "last_name?",
+                u."isAgent" as is_agent,
+                u."deactivatedAt" IS NOT NULL as "deactivated!"
+            FROM "User" u
+            LEFT JOIN macro_user_info mui ON mui.macro_user_id = u.macro_user_id
             WHERE u.id = ANY($1)
         "#,
         user_profile_ids
@@ -66,6 +75,8 @@ pub async fn get_user_names(
         first_name: row.first_name,
         last_name: row.last_name,
         is_agent: row.is_agent,
+        status: AccountStatus::from_deactivated(row.deactivated),
+        email: None,
     })
     .fetch_all(db)
     .await?;
@@ -82,59 +93,21 @@ pub async fn get_user_names_with_email(
 ) -> anyhow::Result<Vec<UserName>> {
     let user_profile_ids_str: Vec<&str> = user_profile_ids.iter().map(|id| id.as_ref()).collect();
 
-    let user_names = sqlx::query!(
-        r#"
-        WITH requested_ids AS (
-            SELECT DISTINCT id
-            FROM UNNEST($2::text[]) AS requested(id)
-        )
-        SELECT
-            req.id as "user_profile_id!",
-            CASE
-                WHEN NULLIF(mui.first_name, 'N/A') IS NOT NULL
-                  OR NULLIF(mui.last_name, 'N/A') IS NOT NULL
-                THEN NULLIF(mui.first_name, 'N/A')
-                ELSE SPLIT_PART(contact.name, ' ', 1)
-            END as "first_name",
-            CASE
-                WHEN NULLIF(mui.first_name, 'N/A') IS NOT NULL
-                  OR NULLIF(mui.last_name, 'N/A') IS NOT NULL
-                THEN NULLIF(mui.last_name, 'N/A')
-                ELSE CASE
-                    WHEN POSITION(' ' IN contact.name) > 0
-                    THEN NULLIF(TRIM(SUBSTRING(contact.name FROM POSITION(' ' IN contact.name) + 1)), '')
-                    ELSE NULL
-                END
-            END as "last_name",
-            COALESCE(u."isAgent", FALSE) as "is_agent!"
-        FROM requested_ids req
-        LEFT JOIN "User" u ON u.id = req.id
-        LEFT JOIN macro_user_info mui ON mui.macro_user_id = u.macro_user_id
-        LEFT JOIN LATERAL (
-            SELECT ec.name
-            FROM email_links li
-            JOIN email_contacts ec
-                ON ec.link_id = li.id
-                AND ec.email_address = REPLACE(req.id, 'macro|', '')
-                AND ec.name IS NOT NULL
-            WHERE li.macro_id = $1
-              AND NULLIF(mui.first_name, 'N/A') IS NULL
-              AND NULLIF(mui.last_name, 'N/A') IS NULL
-            LIMIT 1
-        ) contact ON TRUE
-        WHERE u.id IS NOT NULL OR contact.name IS NOT NULL
-        "#,
+    let user_names = sqlx::query_file!(
+        "src/user/get_user_name/names_with_email.sql",
         macro_user_id,
         &user_profile_ids_str as &[&str]
     )
-        .map(|row| UserName {
-            id: row.user_profile_id,
-            first_name: row.first_name,
-            last_name: row.last_name,
-            is_agent: row.is_agent,
-        })
-        .fetch_all(db)
-        .await?;
+    .map(|row| UserName {
+        id: row.user_profile_id,
+        first_name: row.first_name,
+        last_name: row.last_name,
+        is_agent: row.is_agent,
+        status: AccountStatus::from_deactivated(row.deactivated),
+        email: None,
+    })
+    .fetch_all(db)
+    .await?;
 
     Ok(user_names)
 }

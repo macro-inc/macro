@@ -5,7 +5,19 @@ use super::{
     ports::*,
 };
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
+use model_user::Language;
 use uuid::Uuid;
+
+/// Why a personal booking page cannot be created yet.
+const NO_BOOKING_CALENDAR: &str = "Connect a calendar to create a booking link";
+/// The English page name older versions saved for every new page, as if its
+/// owner had typed it.
+const LEGACY_DEFAULT_NAME: &str = "My calendar";
+
+/// Whether the owner never named the page: a blank name or the old default.
+fn unnamed(name: &str) -> bool {
+    name.trim().is_empty() || name == LEGACY_DEFAULT_NAME
+}
 
 /// Scheduling domain service with replaceable persistence, directory, and calendars.
 pub struct Service<R, C, D> {
@@ -59,7 +71,7 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
         }
         self.validate_booking_hosts(&owner, &event.hosts).await?;
         for host in &event.hosts {
-            self.calendars.ready(host).await?;
+            self.calendars.ready(host, event.email_link_id).await?;
         }
         Ok(())
     }
@@ -126,7 +138,7 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
                 team_id: team,
                 profile: Profile {
                     id,
-                    name: "My calendar".into(),
+                    name: String::new(),
                     description: String::new(),
                     schedules: vec![],
                     default_schedule_id: None,
@@ -135,7 +147,32 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
                 },
             });
         self.authorize(user, &owner, false).await?;
-        Ok(owner.profile)
+        Ok(self.named(owner).await)
+    }
+    /// Whose page it is: the team's name on a team page, the person's on a
+    /// personal one, and none when they have no name.
+    async fn owner_name(&self, owner: &OwnedProfile) -> Result<String, Error> {
+        let name = match (owner.team_id, owner.user_id.as_deref()) {
+            (Some(team), _) => self.directory.team_name(team).await?,
+            (None, Some(user)) => self.directory.user_name(user).await?,
+            (None, None) => None,
+        };
+        Ok(name.unwrap_or_default())
+    }
+    /// A page its owner never named shows whose it is. A failed lookup shows
+    /// no name rather than failing the page.
+    async fn named(&self, owner: OwnedProfile) -> Profile {
+        if !unnamed(&owner.profile.name) {
+            return owner.profile;
+        }
+        let name = self.owner_name(&owner).await.unwrap_or_else(|error| {
+            tracing::warn!(error = ?error, profile_id = %owner.profile.id, "booking page owner name lookup failed");
+            String::new()
+        });
+        Profile {
+            name,
+            ..owner.profile
+        }
     }
     /// Save a validated, revision-protected profile. Any team member may edit team links.
     pub async fn save(
@@ -143,20 +180,107 @@ impl<R: Repository, C, D: Directory> Service<R, C, D> {
         user: &str,
         team: Option<Uuid>,
         profile: Profile,
-    ) -> Result<Profile, Error> {
+    ) -> Result<Profile, Error>
+    where
+        C: BookingAccounts,
+    {
         if profile.id != Self::profile_id(user, team) {
             return Err(Error::Forbidden);
         }
-        validate_profile(&profile, team.is_some())?;
-        let owner = OwnedProfile {
+        let mut owner = OwnedProfile {
             user_id: team.is_none().then(|| user.to_owned()),
             team_id: team,
             profile,
         };
         self.authorize(user, &owner, false).await?;
+        // Reads fill an unnamed page with whose it is, and clients send that
+        // back on every save: keep it unset so the page follows later renames,
+        // and before validating, since that name has no length limit.
+        let owner_name = self.owner_name(&owner).await?;
+        if unnamed(&owner.profile.name) || owner.profile.name.trim() == owner_name.trim() {
+            owner.profile.name = String::new();
+        }
+        validate_profile(&owner.profile, team.is_some())?;
         let previous = self.repository.profile(owner.profile.id).await?;
+        self.validate_personal_start(&owner, previous.as_ref())
+            .await?;
         self.validate_hosts(&owner, previous.as_ref()).await?;
-        self.repository.save_profile(owner).await
+        self.validate_accounts(&owner, previous.as_ref()).await?;
+        let mut saved = self.repository.save_profile(owner).await?;
+        if saved.name.is_empty() {
+            saved.name = owner_name;
+        }
+        Ok(saved)
+    }
+    /// A personal booking page starts only once its owner has connected a
+    /// calendar that can take bookings: without one, its links could neither
+    /// read their availability nor put a booked meeting on a calendar. A page
+    /// already saved keeps saving after its calendars are disconnected.
+    async fn validate_personal_start(
+        &self,
+        owner: &OwnedProfile,
+        previous: Option<&OwnedProfile>,
+    ) -> Result<(), Error>
+    where
+        C: BookingAccounts,
+    {
+        let Some(host) = owner.user_id.as_deref() else {
+            return Ok(());
+        };
+        if previous.is_some() || !self.calendars.booking_accounts(host).await?.is_empty() {
+            return Ok(());
+        }
+        Err(Error::Invalid(NO_BOOKING_CALENDAR.into()))
+    }
+    /// A personal link books only on a connected account its host can write,
+    /// and a video meeting needs an account that can add one. Only a changed
+    /// account, or one newly asked for a video meeting, is checked, so a link
+    /// whose account was removed since does not block saving the profile's
+    /// other links; it takes no bookings until its owner picks another.
+    async fn validate_accounts(
+        &self,
+        owner: &OwnedProfile,
+        previous: Option<&OwnedProfile>,
+    ) -> Result<(), Error>
+    where
+        C: BookingAccounts,
+    {
+        let changed = owner
+            .profile
+            .event_types
+            .iter()
+            .filter(|event| {
+                let old =
+                    previous.and_then(|p| p.profile.event_types.iter().find(|e| e.id == event.id));
+                event.email_link_id.is_some()
+                    && !old.is_some_and(|old| {
+                        old.email_link_id == event.email_link_id
+                            && (old.google_meet || !event.google_meet)
+                    })
+            })
+            .collect::<Vec<_>>();
+        if changed.is_empty() {
+            return Ok(());
+        }
+        let host = owner.user_id.as_deref().ok_or(Error::Forbidden)?;
+        let accounts = self.calendars.booking_accounts(host).await?;
+        for event in changed {
+            let account = accounts
+                .iter()
+                .find(|account| Some(account.email_link_id) == event.email_link_id)
+                .ok_or_else(|| {
+                    Error::Invalid(
+                        "Choose one of your connected accounts for this booking link".into(),
+                    )
+                })?;
+            if event.google_meet && !account.video_meetings {
+                return Err(Error::Invalid(format!(
+                    "{} can't add video meetings. Choose a Macro call or a custom location.",
+                    account.email_address
+                )));
+            }
+        }
+        Ok(())
     }
     async fn validate_hosts(
         &self,
@@ -197,7 +321,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
     /// Publish only enabled event types and public presentation fields.
     pub async fn public_profile(&self, id: Uuid) -> Result<PublicProfile, Error> {
         let owner = self.repository.profile(id).await?.ok_or(Error::NotFound)?;
-        let p = owner.profile;
+        let p = self.named(owner).await;
         Ok(PublicProfile {
             id: p.id,
             name: p.name,
@@ -266,21 +390,26 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
         if end < now || start > now + Duration::days(i64::from(event.horizon_days) + 1) {
             return Ok(vec![]);
         }
-        let records = self.repository.bookings(profile_id, start, end).await?;
-        let count = records
-            .iter()
-            .filter(|r| {
-                r.booking.event_type_id == event_id && r.booking.status != BookingStatus::Cancelled
-            })
-            .count();
-        if event.daily_limit.is_some_and(|n| count >= usize::from(n)) {
-            return Ok(vec![]);
+        if let Some(limit) = event.daily_limit {
+            let count = self
+                .repository
+                .daily_bookings(profile_id, event_id, start, end, None)
+                .await?;
+            if count >= i64::from(limit) {
+                return Ok(vec![]);
+            }
         }
         let busy_start = start - Duration::minutes(i64::from(event.before_minutes));
         let busy_end = end + Duration::minutes(i64::from(event.after_minutes));
         let mut busy = self
             .calendars
-            .busy(&event.hosts, busy_start, busy_end, None)
+            .busy(
+                &event.hosts,
+                busy_start,
+                busy_end,
+                None,
+                event.email_link_id,
+            )
             .await?;
         busy.extend(
             self.repository
@@ -397,21 +526,26 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
         Ok(slots)
     }
     /// Reserve a slot and create the provider event, or hold it for confirmation.
+    #[tracing::instrument(
+        name = "scheduling.book",
+        skip_all,
+        fields(
+            profile_id = %profile_id,
+            event_type_id = %event_id,
+            booking_id = tracing::field::Empty,
+            email_link_id = tracing::field::Empty,
+            status = tracing::field::Empty,
+        ),
+        err(level = tracing::Level::DEBUG)
+    )]
     pub async fn book(
         &self,
         profile_id: Uuid,
         event_id: Uuid,
         request: BookingRequest,
     ) -> Result<BookingRecord, Error> {
-        if let Some(existing) = self.repository.booking_request(request.request_id).await? {
-            if existing.profile_id == profile_id
-                && existing.booking.event_type_id == event_id
-                && existing.booking.email == request.email.trim().to_lowercase()
-                && existing.booking.starts_at == request.starts_at
-            {
-                return Ok(existing);
-            }
-            return Err(Error::Conflict);
+        if let Some(existing) = self.requested(profile_id, event_id, &request).await? {
+            return Ok(existing);
         }
         let owner = self
             .repository
@@ -425,6 +559,9 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             .find(|e| e.id == event_id && e.enabled)
             .ok_or(Error::NotFound)?;
         self.validate_booking_hosts(&owner, &event.hosts).await?;
+        if let Some(inbox) = event.email_link_id {
+            tracing::Span::current().record("email_link_id", tracing::field::display(inbox));
+        }
         if event.requires_confirmation {
             return Err(Error::Invalid(
                 "This booking link is paused until its host enables automatic confirmation.".into(),
@@ -469,12 +606,19 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             .starts_at
             .with_timezone(&schedule.time_zone)
             .date_naive();
-        let mut slot = self
+        let Some(mut slot) = self
             .slots_for_owner(&owner, event_id, date)
             .await?
             .into_iter()
             .find(|s| s.starts_at == request.starts_at)
-            .ok_or(Error::Conflict)?;
+        else {
+            // A resend can miss its own first attempt above and then find the
+            // time taken by it.
+            return self
+                .requested(profile_id, event_id, &request)
+                .await?
+                .ok_or(Error::Conflict);
+        };
         if event.mode == SchedulingMode::RoundRobin {
             let counts = self
                 .repository
@@ -506,12 +650,16 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             calendar_event_id: None,
             calendar_id: Some(
                 self.calendars
-                    .creation_calendar(slot.hosts.first().ok_or(Error::CalendarUnavailable)?)
+                    .creation_calendar(
+                        slot.hosts.first().ok_or(Error::CalendarUnavailable)?,
+                        event.email_link_id,
+                    )
                     .await?,
             ),
             operation: Some(CalendarOperation::new(CalendarOperationKind::Create)),
             busy_start: slot.starts_at - Duration::minutes(i64::from(event.before_minutes)),
             busy_end: slot.ends_at + Duration::minutes(i64::from(event.after_minutes)),
+            language: request.language,
             booking: Booking {
                 id: Uuid::now_v7(),
                 event_type_id: event_id,
@@ -526,6 +674,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
                 attendance: BookingAttendance::Unknown,
                 reschedule_count: 0,
                 rescheduled_at: None,
+                abandoned_at: None,
                 location: event.location.clone(),
                 answers: request.answers,
                 question_labels: event
@@ -536,22 +685,50 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             },
         };
         let reservation_id = record.booking.id;
-        loop {
+        let booked = loop {
             match self
                 .repository
                 .reserve(record.clone(), event.daily_limit, day_start, day_end)
                 .await
             {
-                Ok(reserved) if reserved.booking.id != reservation_id => return Ok(reserved),
-                Ok(reserved) => return self.finish_operation(reserved).await,
+                Ok(reserved) if reserved.booking.id != reservation_id => break reserved,
+                Ok(reserved) => break self.finish_operation(reserved).await?,
                 Err(Error::Conflict) => {
                     let host = backup_hosts.next().ok_or(Error::Conflict)?;
-                    record.calendar_id = Some(self.calendars.creation_calendar(&host).await?);
+                    record.calendar_id = Some(
+                        self.calendars
+                            .creation_calendar(&host, event.email_link_id)
+                            .await?,
+                    );
                     record.booking.hosts = vec![host];
                 }
                 Err(error) => return Err(error),
             }
+        };
+        let span = tracing::Span::current();
+        span.record("booking_id", tracing::field::display(booked.booking.id));
+        span.record("status", tracing::field::debug(booked.booking.status));
+        Ok(booked)
+    }
+    /// The booking an earlier send of this request made, if any; another
+    /// booking under the same request id conflicts.
+    async fn requested(
+        &self,
+        profile_id: Uuid,
+        event_id: Uuid,
+        request: &BookingRequest,
+    ) -> Result<Option<BookingRecord>, Error> {
+        let Some(existing) = self.repository.booking_request(request.request_id).await? else {
+            return Ok(None);
+        };
+        if existing.profile_id == profile_id
+            && existing.booking.event_type_id == event_id
+            && existing.booking.email == request.email.trim().to_lowercase()
+            && existing.booking.starts_at == request.starts_at
+        {
+            return Ok(Some(existing));
         }
+        Err(Error::Conflict)
     }
     /// Read bookings for a profile, with authorization and a bounded range.
     pub async fn bookings(&self, user: &str, team: Option<Uuid>) -> Result<Vec<Booking>, Error> {
@@ -648,6 +825,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
                 record.busy_start,
                 record.busy_end,
                 None,
+                record.event.email_link_id,
             )
             .await?;
         if busy.iter().any(|interval| interval.end < interval.start) {
@@ -668,6 +846,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
                         .hosts
                         .first()
                         .ok_or(Error::CalendarUnavailable)?,
+                    record.event.email_link_id,
                 )
                 .await?,
         );
@@ -762,6 +941,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
                 occupied_start,
                 occupied_end,
                 record.calendar_event_id,
+                event.email_link_id,
             )
             .await?;
         busy.extend(
@@ -776,22 +956,52 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
         let mut slots = vec![];
         let now = Utc::now();
         while host_date <= last {
-            slots.extend(
-                slots_for_date(&event, &record.schedule, host_date, now, &busy)?
-                    .into_iter()
-                    .filter(|s| s.starts_at >= start && s.starts_at < end),
-            );
+            if !self.day_full_for_move(&record, host_date).await? {
+                slots.extend(
+                    slots_for_date(&event, &record.schedule, host_date, now, &busy)?
+                        .into_iter()
+                        .filter(|s| s.starts_at >= start && s.starts_at < end),
+                );
+            }
             host_date = host_date.succ_opt().ok_or(Error::Conflict)?;
         }
         slots.sort_by_key(|s| s.starts_at);
         self.respect_host_hours(&owner, &event, slots).await
     }
-    /// Move a booking while retaining both reservations until the calendar accepts the change.
+    /// Whether the booking link's daily limit leaves no place for `record` on
+    /// this schedule date, counted as the move itself counts it: the booking
+    /// being moved never takes a place from itself.
+    async fn day_full_for_move(
+        &self,
+        record: &BookingRecord,
+        date: NaiveDate,
+    ) -> Result<bool, Error> {
+        let Some(limit) = record.event.daily_limit else {
+            return Ok(false);
+        };
+        let (start, end) = day_bounds(&record.schedule, date)?;
+        let count = self
+            .repository
+            .daily_bookings(
+                record.profile_id,
+                record.booking.event_type_id,
+                start,
+                end,
+                Some(record.booking.id),
+            )
+            .await?;
+        Ok(count >= i64::from(limit))
+    }
+    /// Move a booking while retaining both reservations until the calendar
+    /// accepts the change. A guest moving it from a page in `language` has
+    /// the calendar event's Macro line rewritten in it; `None` keeps the
+    /// language the booking has.
     pub async fn reschedule(
         &self,
         id: Uuid,
         token: Uuid,
         starts_at: DateTime<Utc>,
+        language: Option<Language>,
     ) -> Result<BookingRecord, Error> {
         let mut record = self.receipt(id, token).await?;
         let original_start = record.booking.starts_at;
@@ -811,6 +1021,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             slot.starts_at - Duration::minutes(i64::from(record.event.before_minutes));
         record.busy_end = slot.ends_at + Duration::minutes(i64::from(record.event.after_minutes));
         record.booking.status = BookingStatus::Processing;
+        record.language = language.or(record.language);
         record.operation = Some(CalendarOperation::new(CalendarOperationKind::Move {
             status: original_status,
             original_start,
@@ -843,10 +1054,33 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             return Ok(record.booking);
         }
         let expected = record.booking.status;
-        if expected == BookingStatus::Processing || expected == BookingStatus::Failed {
+        // Recovery owns a failed booking until it abandons the operation; after
+        // that, cancelling is the only way to release its reservations.
+        let abandoned = record
+            .operation
+            .as_ref()
+            .is_some_and(|operation| operation.abandoned_at.is_some());
+        if expected == BookingStatus::Processing
+            || (expected == BookingStatus::Failed && !abandoned)
+        {
             return Err(Error::Conflict);
         }
+        // A create refused on its first attempt never reached the calendar,
+        // so there is no event to remove and the cancellation needs no
+        // calendar change.
+        if expected == BookingStatus::Failed
+            && record.operation.as_ref().is_some_and(|operation| {
+                operation.unsent && matches!(operation.kind, CalendarOperationKind::Create)
+            })
+        {
+            record.booking.status = BookingStatus::Cancelled;
+            record.booking.abandoned_at = None;
+            let cancelled = self.repository.update_booking(record, expected).await?;
+            tracing::info!(booking_id = %cancelled.booking.id, "scheduling booking cancelled; its calendar never received it");
+            return Ok(cancelled.booking);
+        }
         record.booking.status = BookingStatus::Processing;
+        record.booking.abandoned_at = None;
         record.operation = Some(CalendarOperation::new(CalendarOperationKind::Cancel));
         record = self.repository.update_booking(record, expected).await?;
         Ok(self.finish_operation(record).await?.booking)

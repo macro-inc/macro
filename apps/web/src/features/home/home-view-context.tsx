@@ -14,7 +14,10 @@ import {
   homePreviewRoute,
   homeSplitRoute,
 } from '@app/routes/routes';
-import { createPreviewSelectionGuard } from '@components/app/createPreviewSelectionGuard';
+import {
+  createPreviewSelectionGuard,
+  type PreviewYieldOptions,
+} from '@components/app/createPreviewSelectionGuard';
 import {
   type PreviewBlockTarget,
   type PreviewSelection,
@@ -74,6 +77,8 @@ export type HomeViewContext = {
   previewNavigationRequest: Accessor<number>;
   /** Whether the route opens the Calendar view inline. */
   calendarOpen: Accessor<boolean>;
+  /** The event Home's calendar shows, while it shows one. */
+  calendarEventId: Accessor<string | undefined>;
   /** Bumped when the open calendar event is requested again, to re-aim in place. */
   calendarRefocus: Accessor<number>;
   openPreview: (
@@ -90,6 +95,11 @@ export type HomeViewContext = {
   /** The list supplies `focusList` for as long as it is mounted. */
   registerListFocus: (focus: () => boolean) => void;
   closePreview: () => void;
+  /** Open a session the composer just started; the list highlights its row once listed. */
+  openStartedSession: (id: string) => void;
+  /** The started session whose row the list has yet to highlight. */
+  startedSessionToHighlight: Accessor<string | undefined>;
+  clearStartedSessionToHighlight: () => void;
   setTab: (tab: HomeTab) => void;
   setFacets: (facets: FacetSelection) => void;
 };
@@ -163,7 +173,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       tab: state.tab,
     }),
   });
-  const { calendarOpen, calendarRefocus, openCalendarEvent } =
+  const { calendarOpen, calendarEventId, calendarRefocus, openCalendarEvent } =
     useHomeCalendarPreview(withTab);
   const navigateDetail = (
     { params, search }: HomePreviewNavigation,
@@ -186,7 +196,10 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
   };
   const navigateTarget = (target: PreviewBlockTarget, replace = false) =>
     navigateDetail(homePreviewTargetNavigation(target), replace);
+  const [startedSessionToHighlight, setStartedSessionToHighlight] =
+    createSignal<string>();
   const closePreview = () => {
+    setStartedSessionToHighlight(undefined);
     fireAndForget(
       navigate(
         { route: homeSplitRoute, params: {} },
@@ -204,6 +217,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
     entity: PreviewSelection,
     options?: { activate?: boolean }
   ) => {
+    setStartedSessionToHighlight(undefined);
     if (entity.type === 'calendar_event') {
       setComposerFocusRequest(undefined);
       return openCalendarEvent(entity, options);
@@ -219,7 +233,15 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
         ? { channelId: target.blockId, id: ++lastComposerFocusRequestId }
         : undefined
     );
-    return openPreviewTarget(target);
+    // A click or Enter hands the split already showing the item the keyboard.
+    // Anything else follows the keyboard (a cursor move, or moving on from a
+    // done), so the list keeps its keys.
+    const followsKeyboard = options?.activate !== true;
+    return openPreviewTarget(
+      target,
+      followsKeyboard ? { keepActive: true } : { focus: true },
+      followsKeyboard
+    );
   };
   const [listFocus, setListFocus] = createSignal<() => boolean>();
   const registerListFocus = (focus: () => boolean) => {
@@ -228,8 +250,12 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       setListFocus((current) => (current === focus ? undefined : current))
     );
   };
-  const openPreviewTarget = (target: PreviewBlockTarget) => {
-    if (!selectPreview.canSelect(target)) return false;
+  const openPreviewTarget = (
+    target: PreviewBlockTarget,
+    yieldOptions: PreviewYieldOptions,
+    followsKeyboard: boolean
+  ) => {
+    if (!selectPreview.canSelect(target, undefined, yieldOptions)) return false;
     const current = previewTarget();
     if (
       current &&
@@ -238,6 +264,11 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
         homePreviewTargetNavigation(target)
       )
     ) {
+      // Following the keyboard onto the item already shown (Home on the first
+      // row) changes nothing. Asking again locates it afresh, as a click
+      // does, and the preview then sends a focus move inside it to the page:
+      // n in a thread whose Reply had focus dropped the keyboard.
+      if (followsKeyboard) return true;
       setPreviewNavigationRequest((count) => count + 1);
       return true;
     }
@@ -247,7 +278,8 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
 
   createEffect(
     on(previewTarget, (target, previous) => {
-      if (selectPreview(target)) return;
+      // Back and Forward leave focus in the list, as a keyboard move does.
+      if (selectPreview(target, undefined, { keepActive: true })) return;
       if (previous) navigateTarget(previous, true);
       else
         fireAndForget(
@@ -281,12 +313,20 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
     previewTarget,
     previewNavigationRequest,
     calendarOpen,
+    calendarEventId,
     calendarRefocus,
     openPreview,
     composerFocusRequest,
     focusList: () => listFocus()?.() ?? false,
     registerListFocus,
     closePreview,
+    openStartedSession: (id: string) => {
+      openPreview({ type: 'agent_session', id });
+      setStartedSessionToHighlight(id);
+    },
+    startedSessionToHighlight,
+    clearStartedSessionToHighlight: () =>
+      setStartedSessionToHighlight(undefined),
     setTab,
     setFacets,
   };

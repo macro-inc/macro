@@ -1,5 +1,6 @@
 use super::*;
-use crate::domain::model::McpServerSlug;
+use crate::domain::model::{AgentSessionId, McpServerSlug};
+use connectors::Selection;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -72,8 +73,8 @@ impl McpCredentials for &SpyInner {
     async fn resolve(
         &self,
         _owner: &MacroUserIdStr<'static>,
-        _agent: BotId,
-        _session: uuid::Uuid,
+        _caller: McpCaller,
+        _selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
         let McpDestination::Connected(slug) = destination else {
@@ -97,8 +98,11 @@ async fn answers_macros_own_destination_with_a_minted_token() {
     let McpResolution::Connected(call) = credentials
         .resolve(
             &owner(),
-            BotId::TEST_A,
-            uuid::Uuid::nil(),
+            McpCaller::Session {
+                agent: BotId::TEST_A,
+                session: AgentSessionId::new_from_uuid(uuid::Uuid::nil()),
+            },
+            &Selection::All,
             &McpDestination::Macro,
         )
         .await
@@ -126,8 +130,11 @@ async fn reuses_a_token_until_it_nears_expiry() {
         credentials
             .resolve(
                 &owner(),
-                BotId::TEST_A,
-                uuid::Uuid::nil(),
+                McpCaller::Session {
+                    agent: BotId::TEST_A,
+                    session: AgentSessionId::new_from_uuid(uuid::Uuid::nil()),
+                },
+                &Selection::All,
                 &McpDestination::Macro,
             )
             .await
@@ -148,7 +155,15 @@ async fn each_agent_of_one_owner_gets_its_own_token() {
 
     for agent in [BotId::TEST_A, BotId::TEST_B, BotId::TEST_A] {
         credentials
-            .resolve(&owner(), agent, uuid::Uuid::nil(), &McpDestination::Macro)
+            .resolve(
+                &owner(),
+                McpCaller::Session {
+                    agent: agent,
+                    session: AgentSessionId::new_from_uuid(uuid::Uuid::nil()),
+                },
+                &Selection::All,
+                &McpDestination::Macro,
+            )
             .await
             .expect("resolved");
     }
@@ -170,8 +185,11 @@ async fn a_token_about_to_expire_is_replaced() {
         credentials
             .resolve(
                 &owner(),
-                BotId::TEST_A,
-                uuid::Uuid::nil(),
+                McpCaller::Session {
+                    agent: BotId::TEST_A,
+                    session: AgentSessionId::new_from_uuid(uuid::Uuid::nil()),
+                },
+                &Selection::All,
                 &McpDestination::Macro,
             )
             .await
@@ -190,8 +208,11 @@ async fn every_other_slug_delegates_to_the_inner_resolver() {
     let refusal = credentials
         .resolve(
             &owner(),
-            BotId::TEST_A,
-            uuid::Uuid::nil(),
+            McpCaller::Session {
+                agent: BotId::TEST_A,
+                session: AgentSessionId::new_from_uuid(uuid::Uuid::nil()),
+            },
+            &Selection::All,
             &connected("linear"),
         )
         .await
@@ -219,8 +240,11 @@ async fn refuses_a_cleartext_url_unless_local_dev_permits_it() {
     let McpResolution::Connected(call) = permitted
         .resolve(
             &owner(),
-            BotId::TEST_A,
-            uuid::Uuid::nil(),
+            McpCaller::Session {
+                agent: BotId::TEST_A,
+                session: AgentSessionId::new_from_uuid(uuid::Uuid::nil()),
+            },
+            &Selection::All,
             &McpDestination::Macro,
         )
         .await
@@ -255,9 +279,57 @@ async fn sessions_of_the_same_agent_never_share_mcp_credentials() {
     let second = uuid::Uuid::now_v7();
     for session in [first, second, first] {
         credentials
-            .resolve(&owner(), BotId::TEST_A, session, &McpDestination::Macro)
+            .resolve(
+                &owner(),
+                McpCaller::Session {
+                    agent: BotId::TEST_A,
+                    session: AgentSessionId::new_from_uuid(session),
+                },
+                &Selection::All,
+                &McpDestination::Macro,
+            )
             .await
             .unwrap();
     }
     assert_eq!(tokens.minted.load(Ordering::SeqCst), 2);
+}
+
+/// A routine run's token signs its routine and, for a dry run, its scope.
+#[test]
+fn a_routine_token_signs_its_routine_and_scope() {
+    let routine = macro_uuid::Uuid::from_u128(7);
+    assert_eq!(
+        SignedClaims::routine(
+            None,
+            routine,
+            Some(agent_correlation::scope::SessionScope::DryRun)
+        ),
+        SignedClaims {
+            agent_id: None,
+            agent_via: None,
+            agent_session_id: None,
+            agent_correlation_id: None,
+            agent_scope: Some(agent_correlation::scope::SessionScope::DryRun),
+            routine_id: Some(routine),
+        }
+    );
+}
+
+#[tokio::test]
+async fn an_account_never_reaches_macros_own_server() {
+    let tokens = CountingTokens::fresh();
+    let inner = SpyInner::default();
+    let credentials = WithMacroMcp::new(&inner, &tokens, macro_url(), false).unwrap();
+
+    let refused = credentials
+        .resolve(
+            &owner(),
+            McpCaller::Account,
+            &Selection::All,
+            &McpDestination::Macro,
+        )
+        .await;
+
+    assert!(matches!(refused, Err(EgressError::Unroutable(_))));
+    assert_eq!(tokens.minted.load(Ordering::SeqCst), 0);
 }

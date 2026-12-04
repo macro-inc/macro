@@ -1,5 +1,4 @@
 import '@entity/composed/ListEntity.css';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   SwipableRow,
   SwipableRowContext,
@@ -24,11 +23,7 @@ import {
 } from '@entity/composed/list-entity/shared';
 import type { EntityRowConfig } from '@entity/extractors-notification';
 import { EntityReferenceProperties } from '@entity/extractors-property/entity-reference-properties';
-import {
-  BULK_DOCUMENT_WAKEUP_FEATURE_FLAG,
-  enqueueDocumentWakeup,
-  isWakeableDocument,
-} from '@queries/preview';
+import { enqueueDocumentWakeup, isWakeableDocument } from '@queries/preview';
 import {
   getStreamState,
   subscribeToStreamState,
@@ -55,9 +50,13 @@ type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   showUnrollNotifications?: boolean;
   /** Show the Project column (Projects enabled). */
   showProject?: boolean;
+  /** Show the Assignees column; on unless the host says every task has its assignee. */
+  showAssignees?: boolean;
   referencePropertyIds?: readonly string[];
   /** Called when "filter by tag" is clicked on an entity row tag. */
   onFilterByTag?: (optionId: string) => void;
+  /** Called when "Filter by" is clicked in an assignee's hover card. */
+  onFilterByAssignee?: (userId: string) => void;
 };
 
 function MaybeEntityRow(props: {
@@ -88,10 +87,8 @@ function MaybeEntityRow(props: {
 export function TaskListEntity(props: TaskListEntityProps) {
   const unread = () => unreadFilterFn(props.entity);
   const isShared = useIsShared(props.entity);
-  const bulkWakeupEnabled = useFeatureFlag(BULK_DOCUMENT_WAKEUP_FEATURE_FLAG);
 
   createEffect(() => {
-    if (!bulkWakeupEnabled().enabled) return;
     if (!isWakeableDocument(props.entity)) return;
 
     enqueueDocumentWakeup(props.entity);
@@ -134,8 +131,10 @@ export function TaskListEntity(props: TaskListEntityProps) {
     chars: chars(),
     onProjectClick: props.onProjectClick,
     showProject: props.showProject,
+    showAssignees: props.showAssignees,
     referencePropertyIds: props.referencePropertyIds,
     onFilterByTag: props.onFilterByTag,
+    onFilterByAssignee: props.onFilterByAssignee,
   });
 
   const draggable = createEntityDraggable({
@@ -158,6 +157,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
         props.onClick?.(e);
       }}
       ref={mergeRefs(props.ref, draggable)}
+      data-press-surface
       class={cn(
         'soup-list-entity @container/entity w-[calc(100%-0.5rem)] mr-1 relative group/narrow flex flex-col py-0.5 mobile:py-0 rounded-xl',
         {

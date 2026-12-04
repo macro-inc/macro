@@ -12,7 +12,9 @@ use crate::domain::models::{CreateDocumentRepoArgs, DocumentError, NewDocument};
 
 /// Inserts a record into the document table
 /// Returns the document id
-#[tracing::instrument(skip(transaction), err)]
+/// The owner and name are never recorded: a user owner's id is an email,
+/// and a name is content.
+#[tracing::instrument(skip(transaction, owner, document_name), err)]
 #[expect(
     clippy::too_many_arguments,
     reason = "a document row carries its id, owner, name, type, folder and both dates"
@@ -206,7 +208,8 @@ pub async fn set_share_permission(
 }
 
 /// Records the document's last access, and `history_user`'s history when set.
-#[tracing::instrument(skip(transaction), err)]
+/// The user is never recorded: their id is an email.
+#[tracing::instrument(skip(transaction, history_user), fields(has_history_user = history_user.is_some()), err)]
 pub async fn insert_history(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     document_id: &uuid::Uuid,
@@ -354,6 +357,35 @@ pub async fn link_document_email(
     Ok(())
 }
 
+/// Links an email attachment to an existing document only while that document
+/// is outside the Trash, and returns whether it did. The key-share lock waits
+/// for a trash in progress: the released-attachment drain holds `FOR UPDATE` on
+/// the documents it trashes, so one it trashed after a reuse lookup is never
+/// linked, and one linked first is seen as relinked and kept.
+pub async fn link_live_document_email(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    document_id: &str,
+    email_attachment_id: uuid::Uuid,
+) -> Result<bool, sqlx::Error> {
+    let live = sqlx::query_scalar!(
+        r#"
+        SELECT 1 AS "live!"
+        FROM "Document"
+        WHERE id = $1 AND "deletedAt" IS NULL
+        FOR KEY SHARE
+        "#,
+        document_id,
+    )
+    .fetch_optional(transaction.as_mut())
+    .await?;
+    if live.is_none() {
+        return Ok(false);
+    }
+
+    link_document_email(transaction, document_id, email_attachment_id).await?;
+    Ok(true)
+}
+
 /// Maps a failed [`link_document_email`]. An attachment row deleted before the
 /// link commits, e.g. by its message's delete cascade, is not found rather
 /// than an internal error.
@@ -394,8 +426,9 @@ pub async fn reuse_email_document(
         return Ok(Some(document_id));
     }
 
-    if let Some(document_id) = find_live_email_document_id_by_sha(transaction, owner, sha).await? {
-        link_document_email(transaction, &document_id, email_attachment_id).await?;
+    if let Some(document_id) = find_live_email_document_id_by_sha(transaction, owner, sha).await?
+        && link_live_document_email(transaction, &document_id, email_attachment_id).await?
+    {
         return Ok(Some(document_id));
     }
 
@@ -481,6 +514,16 @@ pub async fn insert_new_document<B: BotFacts>(
         )
         .await
         .map_err(|error| DocumentError::Internal(error.into()))?;
+
+    if let Some(project_id) = project_id.as_ref() {
+        entity_access_db_utils::project_grants::refuse_filing(
+            transaction,
+            &document_id,
+            model_entity::EntityType::Document,
+            project_id,
+        )
+        .await?;
+    }
 
     if share_with_team {
         let document_id_string = document_id.to_string();

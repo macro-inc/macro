@@ -83,6 +83,38 @@ describe('GraphQL mutation retries', () => {
     ).toBe(false);
   });
 
+  it('retries an appearance save only when the old server cannot execute it', () => {
+    const mutation = {
+      transactionId: '1',
+      uuid: crypto.randomUUID(),
+      operationName: 'SetEntityAppearance',
+    };
+    const oldSchema = new CombinedError({
+      graphQLErrors: [
+        { message: 'Unknown type "SetEntityAppearanceInput"' },
+        {
+          message:
+            'Unknown field "setEntityAppearance" on type "CompleteMutationRoot".',
+        },
+      ],
+    });
+    expect(shouldRetryGraphqlMutation(oldSchema, mutation)).toBe(true);
+    expect(
+      shouldRetryGraphqlMutation(oldSchema, {
+        ...mutation,
+        operationName: 'MoveEntities',
+      })
+    ).toBe(false);
+    expect(
+      shouldRetryGraphqlMutation(
+        new CombinedError({
+          graphQLErrors: [{ message: 'invalid entity mutation input' }],
+        }),
+        mutation
+      )
+    ).toBe(false);
+  });
+
   describe('email draft writes', () => {
     const fault = (code: string) =>
       new CombinedError({
@@ -109,6 +141,25 @@ describe('GraphQL mutation retries', () => {
         );
       }
     );
+
+    it('retries a busy inbox on a draft write within the same budget', () => {
+      const mutation = write();
+      expect(shouldRetryGraphqlMutation(fault('INBOX_BUSY'), mutation)).toBe(
+        true
+      );
+      expect(shouldRetryGraphqlMutation(fault('INTERNAL'), mutation)).toBe(
+        true
+      );
+      expect(shouldRetryGraphqlMutation(fault('INBOX_BUSY'), mutation)).toBe(
+        false
+      );
+      expect(
+        shouldRetryGraphqlMutation(
+          fault('INBOX_BUSY'),
+          write('SetEmailThreadArchived')
+        )
+      ).toBe(false);
+    });
 
     it('counts each write by itself', () => {
       const first = write();
@@ -151,6 +202,56 @@ describe('GraphQL mutation retries', () => {
         )
       ).toBe(false);
     });
+  });
+
+  describe('calendar writes', () => {
+    const answer = (...retryable: boolean[]) =>
+      new CombinedError({
+        graphQLErrors: retryable.map((flag) => ({
+          message: flag ? 'try again' : 'refused',
+          extensions: {
+            code: flag ? 'retryable' : 'read_only',
+            retryable: flag,
+          },
+        })),
+      });
+    const write = (operationName = 'CreateCalendarEvent') => ({
+      transactionId: '1',
+      uuid: crypto.randomUUID(),
+      operationName,
+    });
+
+    it.each(['CreateCalendarEvent', 'DeleteCalendarEvent'])(
+      'retries a failure the calendar marks retryable on %s twice, then gives up',
+      (operationName) => {
+        const mutation = write(operationName);
+        expect(shouldRetryGraphqlMutation(answer(true), mutation)).toBe(true);
+        expect(shouldRetryGraphqlMutation(answer(true), mutation)).toBe(true);
+        expect(shouldRetryGraphqlMutation(answer(true), mutation)).toBe(false);
+      }
+    );
+
+    it('does not retry a refusal, alone or beside a retryable failure', () => {
+      expect(shouldRetryGraphqlMutation(answer(false), write())).toBe(false);
+      expect(shouldRetryGraphqlMutation(answer(true, false), write())).toBe(
+        false
+      );
+    });
+
+    it.each([
+      'UpdateCalendarEvent',
+      'RespondToCalendarEvent',
+      'InviteCalendarEventGuests',
+      'SetCalendarColor',
+      'SendTeamAgentMail',
+    ])(
+      'fails a retryable failure on %s at once, so its caller reports it',
+      (operationName) => {
+        expect(
+          shouldRetryGraphqlMutation(answer(true), write(operationName))
+        ).toBe(false);
+      }
+    );
   });
 
   it('does not retry a response that also contains a permanent rejection', () => {

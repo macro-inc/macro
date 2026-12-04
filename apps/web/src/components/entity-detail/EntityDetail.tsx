@@ -1,4 +1,8 @@
 import {
+  FileDetailUnavailableHeader,
+  useFileDetailUnavailableHeader,
+} from '@app/features/drive-view/components/FileDetail';
+import {
   CanvasDetail,
   type CanvasDetailContext,
 } from '@app/features/drive-view/views/CanvasDetail';
@@ -35,6 +39,7 @@ import type { ChannelTargetRequest } from '@channel/Channel/ChannelSurface';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { PreviewPanel } from '@components/app/PreviewPanel';
 import { previewBlockTarget } from '@components/app/previewTarget';
+import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import type { BlockAlias, BlockName } from '@core/block';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
@@ -44,11 +49,13 @@ import {
   createMemo,
   type JSX,
   Match,
+  Show,
   Suspense,
   Switch,
   untrack,
 } from 'solid-js';
 import type { EntityDetailTarget } from './entity-detail-target';
+import { FileSplitHeader, UnloadedFileSplitHeader } from './FileSplitHeader';
 
 // PDF.js and its viewer are only needed once a PDF is opened.
 const PdfDetail = lazyNamed(
@@ -78,6 +85,9 @@ export type EntityDetailProps = {
     ChannelDetailProps,
     'autofocus' | 'composerFocusRequest' | 'onEscapeToList'
   >;
+  /** The hosted file menu's Delete and Duplicate. */
+  onClose?: () => void;
+  onDuplicate?: (id: string, name: string) => void;
   children?: (context: EntityDetailContext) => JSX.Element;
 };
 
@@ -141,6 +151,42 @@ export function entityDetailBlockType(
   }
 }
 
+/** Whether the target's detail is {@link MarkdownDetail}; files have their own. */
+export function entityDetailOpensMarkdown(target: EntityDetailTarget) {
+  const blockType = entityDetailBlockType(target);
+  return (
+    blockType === 'md' ||
+    blockType === 'task' ||
+    blockType === 'snippet' ||
+    blockType === 'skill'
+  );
+}
+
+/**
+ * Whether the target's detail contributes a split header, so a touch host
+ * shows it in a `SplitHeaderScope` like the standalone view does. Add a type
+ * here once its detail renders its standalone header.
+ */
+export function entityDetailHostsSplitHeader(target: EntityDetailTarget) {
+  const blockType = entityDetailBlockType(target);
+  if (!blockType) return false;
+  return (
+    entityDetailOpensMarkdown(target) ||
+    FILE_DETAIL_BLOCK_TYPES.includes(blockType)
+  );
+}
+
+/** File details that render {@link FileSplitHeader} in a hosted header. */
+const FILE_DETAIL_BLOCK_TYPES: readonly (BlockName | BlockAlias)[] = [
+  'code',
+  'csv',
+  'canvas',
+  'image',
+  'video',
+  'pdf',
+  'unknown',
+];
+
 type ChannelDetailTarget = {
   channelId: string;
   target: ChannelTargetRequest | undefined;
@@ -176,6 +222,10 @@ export function EntityDetail(props: EntityDetailProps) {
   const documentTarget = () =>
     props.target.type === 'document' ? props.target : undefined;
   const blockType = () => entityDetailBlockType(props.target);
+  const fileBlockType = () => {
+    const type = blockType();
+    return type && FILE_DETAIL_BLOCK_TYPES.includes(type) ? type : undefined;
+  };
   // Resolved once per entry (untracked): a channel row's aim must not shift
   // and re-scroll when its notifications reconcile to read — PreviewPanel
   // applied the same rule by keying navigation on the explicit target only.
@@ -183,99 +233,136 @@ export function EntityDetail(props: EntityDetailProps) {
     const target = props.target;
     return untrack(() => channelDetailTarget(target));
   });
+  // A host showing hosted split headers gets each file's standalone header;
+  // Markdown documents render theirs inside MarkdownDetail.
+  const hostedHeader = useSplitHeaderScope();
+  // A file that can't be shown has no load to bring that header: it names
+  // itself beside its panel, after whatever the enclosing host shows there.
+  const hostUnavailableHeader = useFileDetailUnavailableHeader();
+  const unavailableHeader = () => (
+    <>
+      {hostUnavailableHeader?.()}
+      <Show when={hostedHeader && fileBlockType()}>
+        {(blockType) => (
+          <UnloadedFileSplitHeader
+            blockType={blockType()}
+            documentId={props.target.id}
+            fileType={documentTarget()?.fileType}
+            fallbackName={documentTarget()?.fallbackName}
+            onClose={props.onClose}
+          />
+        )}
+      </Show>
+    </>
+  );
   const renderChildren = (context: DocumentDetailContext) => (
-    <ResolvedEntityDetailChildren
-      render={props.children}
-      context={{ type: 'document', ...context }}
-    />
+    <>
+      <ResolvedEntityDetailChildren
+        render={props.children}
+        context={{ type: 'document', ...context }}
+      />
+      <Show when={hostedHeader && fileBlockType()}>
+        {(blockType) => (
+          <FileSplitHeader
+            blockType={blockType()}
+            documentMetadata={context.documentMetadata}
+            userAccessLevel={context.userAccessLevel}
+            fallbackName={documentTarget()?.fallbackName}
+            operations={context.operations}
+            download={context.download}
+            onClose={props.onClose}
+            onDuplicate={props.onDuplicate}
+          />
+        )}
+      </Show>
+    </>
   );
 
   return (
-    <Switch>
-      <Match
-        when={
-          blockType() === 'md' ||
-          blockType() === 'task' ||
-          blockType() === 'snippet' ||
-          blockType() === 'skill'
-            ? documentTarget()
-            : undefined
-        }
-      >
-        {(target) => (
-          <MarkdownDetail
-            documentId={target().id}
-            kind={markdownKind(blockType()!)}
-            fallbackName={target().fallbackName}
-          >
+    <FileDetailUnavailableHeader value={unavailableHeader}>
+      <Switch>
+        <Match
+          when={
+            entityDetailOpensMarkdown(props.target)
+              ? documentTarget()
+              : undefined
+          }
+        >
+          {(target) => (
+            <MarkdownDetail
+              documentId={target().id}
+              kind={markdownKind(blockType()!)}
+              fallbackName={target().fallbackName}
+            >
+              {(context) => <>{renderChildren(context)}</>}
+            </MarkdownDetail>
+          )}
+        </Match>
+        <Match when={blockType() === 'code' || blockType() === 'csv'}>
+          <CodeDetail documentId={props.target.id}>
             {(context) => <>{renderChildren(context)}</>}
-          </MarkdownDetail>
-        )}
-      </Match>
-      <Match when={blockType() === 'code' || blockType() === 'csv'}>
-        <CodeDetail documentId={props.target.id}>
-          {(context) => <>{renderChildren(context)}</>}
-        </CodeDetail>
-      </Match>
-      <Match when={blockType() === 'canvas'}>
-        <CanvasDetail documentId={props.target.id}>
-          {(context) => <>{renderChildren(context)}</>}
-        </CanvasDetail>
-      </Match>
-      <Match when={blockType() === 'image'}>
-        <ImageDetail documentId={props.target.id}>
-          {(context) => <>{renderChildren(context)}</>}
-        </ImageDetail>
-      </Match>
-      <Match when={blockType() === 'video'}>
-        <VideoDetail documentId={props.target.id}>
-          {(context) => <>{renderChildren(context)}</>}
-        </VideoDetail>
-      </Match>
-      <Match when={blockType() === 'pdf'}>
-        <Suspense>
-          <PdfDetail documentId={props.target.id}>
+          </CodeDetail>
+        </Match>
+        <Match when={blockType() === 'canvas'}>
+          <CanvasDetail documentId={props.target.id}>
             {(context) => <>{renderChildren(context)}</>}
-          </PdfDetail>
-        </Suspense>
-      </Match>
-      <Match when={blockType() === 'unknown'}>
-        <UnknownDetail documentId={props.target.id}>
-          {(context) => <>{renderChildren(context)}</>}
-        </UnknownDetail>
-      </Match>
-      <Match when={channelTarget()}>
-        {(channel) => (
-          <ChannelDetail
-            channelId={channel().channelId}
-            target={channel().target}
-            navigationRequest={props.navigationRequest}
-            fallbackName={channel().fallbackName}
-            autofocus={props.channel?.autofocus}
-            composerFocusRequest={props.channel?.composerFocusRequest}
-            onEscapeToList={props.channel?.onEscapeToList}
-          >
-            {(context) => (
-              <ResolvedEntityDetailChildren
-                render={props.children}
-                context={{ type: 'channel', ...context }}
-                fallback={
-                  <ChannelDetailTopBar
-                    channelId={context.channelId}
-                    fallbackName={channel().fallbackName}
-                  />
-                }
-              />
-            )}
-          </ChannelDetail>
-        )}
-      </Match>
-      <Match when={true}>
-        <PreviewPanelEntityDetail
-          target={props.target}
-          previewHeaderLeading={props.previewHeaderLeading}
-        />
-      </Match>
-    </Switch>
+          </CanvasDetail>
+        </Match>
+        <Match when={blockType() === 'image'}>
+          <ImageDetail documentId={props.target.id}>
+            {(context) => <>{renderChildren(context)}</>}
+          </ImageDetail>
+        </Match>
+        <Match when={blockType() === 'video'}>
+          <VideoDetail documentId={props.target.id}>
+            {(context) => <>{renderChildren(context)}</>}
+          </VideoDetail>
+        </Match>
+        <Match when={blockType() === 'pdf'}>
+          <Suspense>
+            <PdfDetail documentId={props.target.id}>
+              {(context) => <>{renderChildren(context)}</>}
+            </PdfDetail>
+          </Suspense>
+        </Match>
+        <Match when={blockType() === 'unknown'}>
+          <UnknownDetail documentId={props.target.id}>
+            {(context) => <>{renderChildren(context)}</>}
+          </UnknownDetail>
+        </Match>
+        <Match when={channelTarget()}>
+          {(channel) => (
+            <ChannelDetail
+              channelId={channel().channelId}
+              target={channel().target}
+              navigationRequest={props.navigationRequest}
+              fallbackName={channel().fallbackName}
+              autofocus={props.channel?.autofocus}
+              composerFocusRequest={props.channel?.composerFocusRequest}
+              onEscapeToList={props.channel?.onEscapeToList}
+            >
+              {(context) => (
+                <ResolvedEntityDetailChildren
+                  render={props.children}
+                  context={{ type: 'channel', ...context }}
+                  fallback={
+                    <ChannelDetailTopBar
+                      channelId={context.channelId}
+                      fallbackName={channel().fallbackName}
+                    />
+                  }
+                />
+              )}
+            </ChannelDetail>
+          )}
+        </Match>
+        <Match when={true}>
+          <PreviewPanelEntityDetail
+            target={props.target}
+            previewHeaderLeading={props.previewHeaderLeading}
+          />
+        </Match>
+      </Switch>
+    </FileDetailUnavailableHeader>
   );
 }

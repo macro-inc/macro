@@ -1,9 +1,9 @@
 //! Subscription checkout policy, independent of HTTP and the payment provider.
 
-use std::{collections::HashMap, future::Future};
+use std::{collections::HashMap, future::Future, num::NonZeroU64};
 
 use macro_user_id::user_id::MacroUserIdStr;
-use teams::domain::model::SeatPlan;
+use teams::domain::model::{BillingCadence, SeatPlan};
 use thiserror::Error;
 
 #[cfg(test)]
@@ -43,6 +43,11 @@ pub struct CheckoutRequest<'a> {
     pub user_id: MacroUserIdStr<'a>,
     /// Requested seat plan.
     pub plan: SeatPlan,
+    /// How often the subscription bills.
+    pub interval: BillingCadence,
+    /// Seats to buy: one per member when a team owner upgrades the team, so
+    /// the whole team moves to the plan together; one for a person.
+    pub seats: NonZeroU64,
     /// Request the introductory Premium trial instead of immediate billing.
     pub onboarding_trial: bool,
     /// Return destination after successful checkout.
@@ -173,7 +178,11 @@ impl<G: CheckoutGateway> CheckoutService<G> {
         &self,
         request: CheckoutRequest<'_>,
     ) -> Result<CheckoutResult, CheckoutError<G::Error>> {
-        if !SeatPlan::PURCHASABLE.contains(&request.plan) {
+        // Premium is sold monthly only, so an annual checkout starts at
+        // Business.
+        if !SeatPlan::PURCHASABLE.contains(&request.plan)
+            || request.plan < SeatPlan::cheapest_at(request.interval)
+        {
             return Err(CheckoutError::PlanUnavailable);
         }
         let customer = self

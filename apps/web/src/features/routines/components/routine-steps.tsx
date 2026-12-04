@@ -23,7 +23,12 @@ import {
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
-import type { StepAuthor } from '../context/routine-slots';
+import type {
+  StepAuthor,
+  SubRoutineIconPicker,
+  SubRoutineIconRequest,
+} from '../context/routine-slots';
+import type { UnusableItem } from '../core/knobs';
 import type {
   AgentStepDraft,
   RoutineSoFar,
@@ -49,6 +54,8 @@ export type RoutineStepSlots = {
   }>;
   /** AI that adds and changes steps; without it, steps are added by hand. */
   createStepAuthor?(routine: Accessor<RoutineSoFar>): StepAuthor;
+  /** Opens the icon picker for a sub-routine; without it its icon stays. */
+  changeSubRoutineIcon?(request: SubRoutineIconRequest): SubRoutineIconPicker;
 };
 
 type StepsContextValue = {
@@ -60,6 +67,8 @@ type StepsContextValue = {
   fresh: Set<string>;
   /** AI that adds and changes steps, when the host provides it. */
   author?: StepAuthor;
+  /** Picked items its owner can't use now; their knobs need a new pick. */
+  unusableItems: Accessor<readonly UnusableItem[]>;
 };
 
 const StepsContext = createContext<StepsContextValue>();
@@ -76,6 +85,8 @@ export type RoutineStepsProps = {
   triggers: RoutineTriggerDraft[];
   defaultTarget: RoutineTarget;
   slots: RoutineStepSlots;
+  /** Picked items its owner can't use now, on a saved routine's page. */
+  unusableItems?: readonly UnusableItem[];
 };
 
 /** What every step editor reads: slots and the AI that writes steps. */
@@ -94,6 +105,7 @@ export function StepsProvider(
         slots: props.slots,
         fresh: new Set(),
         author,
+        unusableItems: () => props.unusableItems ?? [],
       }}
     >
       {props.children}
@@ -105,6 +117,12 @@ export function StepsProvider(
 export function StepList(props: {
   steps: StepDraft[];
   onChange(steps: StepDraft[]): void;
+  /** What shows under a step: the sub-routines it spawns. */
+  after?: Component<{ step: StepDraft }>;
+  /** Whether `after` shows anything under `step`. */
+  hasAfter?(step: StepDraft): boolean;
+  /** Whether steps can be added here; a sub-routine's can't. */
+  addable?: boolean;
 }) {
   const replace = (id: string, next: StepDraft) =>
     props.onChange(props.steps.map((step) => (step.id === id ? next : step)));
@@ -118,6 +136,11 @@ export function StepList(props: {
     props.onChange(steps);
   };
   const ids = () => props.steps.map((step) => step.id);
+  // The tray tucks under the last card, unless something shows beneath it.
+  const attached = () => {
+    const last = props.steps.at(-1);
+    return last !== undefined && !props.hasAfter?.(last);
+  };
   return (
     <div class="grid min-w-0 gap-2">
       <For each={ids()}>
@@ -126,35 +149,48 @@ export function StepList(props: {
           return (
             <Show when={props.steps[index()]}>
               {(step) => (
-                <StepCard
-                  step={step()}
-                  number={index() + 1}
-                  first={index() === 0}
-                  last={index() === props.steps.length - 1}
-                  onChange={(next) => replace(id, next)}
-                  onMove={(delta) => move(id, delta)}
-                  onDuplicate={(copy) => {
-                    const steps = [...props.steps];
-                    steps.splice(index() + 1, 0, copy);
-                    props.onChange(steps);
-                  }}
-                  onRemove={() =>
-                    props.onChange(props.steps.filter((step) => step.id !== id))
-                  }
-                />
+                <>
+                  <StepCard
+                    step={step()}
+                    number={index() + 1}
+                    first={index() === 0}
+                    last={index() === props.steps.length - 1}
+                    // A sub-routine keeps at least one step: nothing adds one.
+                    removable={
+                      (props.addable ?? true) || props.steps.length > 1
+                    }
+                    onChange={(next) => replace(id, next)}
+                    onMove={(delta) => move(id, delta)}
+                    onDuplicate={(copy) => {
+                      const steps = [...props.steps];
+                      steps.splice(index() + 1, 0, copy);
+                      props.onChange(steps);
+                    }}
+                    onRemove={() =>
+                      props.onChange(
+                        props.steps.filter((step) => step.id !== id)
+                      )
+                    }
+                  />
+                  <Show when={props.after}>
+                    {(after) => <Dynamic component={after()} step={step()} />}
+                  </Show>
+                </>
               )}
             </Show>
           );
         }}
       </For>
       {/* Steps are added from a tray under the last card. */}
-      <RoutineTray
-        attached={props.steps.length > 0}
-        // Into the list's gap, and behind the last card's corners.
-        class={props.steps.length > 0 ? '-mt-5' : undefined}
-      >
-        <AddStep steps={props.steps} onChange={props.onChange} />
-      </RoutineTray>
+      <Show when={props.addable ?? true}>
+        <RoutineTray
+          attached={attached()}
+          // Into the list's gap, and behind the last card's corners.
+          class={attached() ? '-mt-5' : undefined}
+        >
+          <AddStep steps={props.steps} onChange={props.onChange} />
+        </RoutineTray>
+      </Show>
     </div>
   );
 }
@@ -191,6 +227,8 @@ type StepCardProps = {
   number: number;
   first: boolean;
   last: boolean;
+  /** Whether Delete step is offered. */
+  removable: boolean;
   onChange(step: StepDraft): void;
   onMove(delta: number): void;
   onDuplicate(copy: StepDraft): void;
@@ -401,7 +439,9 @@ function StepMenu(
             Move down
             <MenuShortcut>{ALT}↓</MenuShortcut>
           </Dropdown.Item>
+          {/* A routine runs at most one Ask AI step. */}
           <Dropdown.Item
+            disabled={props.step.kind === 'agent'}
             onSelect={() => props.onDuplicate(copyStep(props.step))}
           >
             <CopyIcon class="size-4" />
@@ -409,7 +449,11 @@ function StepMenu(
           </Dropdown.Item>
         </Dropdown.Group>
         <Dropdown.Group>
-          <Dropdown.Item class="text-failure-ink" onSelect={props.onRemove}>
+          <Dropdown.Item
+            class="text-failure-ink"
+            disabled={!props.removable}
+            onSelect={props.onRemove}
+          >
             <TrashIcon class="size-4" />
             Delete step
           </Dropdown.Item>

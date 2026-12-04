@@ -65,10 +65,6 @@ vi.mock('@ui', async (importOriginal) => ({
   ),
 }));
 
-vi.mock('@core/util/useCopyLink', () => ({
-  useCopyLink: () => async () => true,
-}));
-
 vi.mock('@app/features/activity/open-entity-in-split', () => ({
   openEntityInSplit: vi.fn(),
 }));
@@ -129,22 +125,19 @@ function setup(initial: AgentActivityRow[]) {
 }
 
 describe('AgentActivitySection', () => {
-  it('folds consecutive edits and expands a chronological timeline', () => {
+  it('titles the section Agent Activity and folds consecutive edits into one row', () => {
     setup([
       row('3', 'a', 'edited'),
       row('2', 'a', 'edited'),
       row('1', 'a', 'created'),
     ]);
-    expect(screen.getAllByText('Edited (x2)').length).toBeGreaterThan(0);
-    const toggle = screen.getByRole('button', {
-      name: 'Show activity for Example document',
-    });
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    const labels = screen
-      .getAllByText(/Created|Edited/)
-      .map((element) => element.textContent);
-    expect(labels.slice(-2)).toEqual(['Created', 'Edited (x2)']);
+    expect(screen.getByRole('heading').textContent).toBe('Agent Activity (1)');
+    const items = document.querySelectorAll('[data-agent-activity-item]');
+    expect(items).toHaveLength(1);
+    expect(items[0]?.textContent).toContain('Edited (x2)');
+    // The row shows its latest step only: no per-row step count or timeline.
+    expect(items[0]?.querySelector('[aria-expanded]')).toBeNull();
+    expect(screen.queryByText('Created')).toBeNull();
   });
 
   it('holds updates under the pointer and catches up with the pill', () => {
@@ -157,16 +150,12 @@ describe('AgentActivitySection', () => {
     expect(screen.getAllByText('Edited').length).toBeGreaterThan(0);
   });
 
-  it('catches up when the pointer leaves at the top and opens an updated entity', () => {
+  it('catches up when the pointer leaves at the top', () => {
     const { setRows, section } = setup([row('1', 'a', 'created')]);
     fireEvent.pointerEnter(section);
     setRows([row('2', 'a', 'edited'), row('1', 'a', 'created')]);
     fireEvent.pointerLeave(section);
-    expect(
-      screen
-        .getByRole('button', { name: 'Show activity for Example document' })
-        .getAttribute('aria-expanded')
-    ).toBe('true');
+    expect(screen.getAllByText('Edited').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: '1 new' })).toBeNull();
   });
 
@@ -178,15 +167,13 @@ describe('AgentActivitySection', () => {
     expect(screen.getByRole('button', { name: '1 new' })).toBeTruthy();
   });
 
-  it('leaves a new entity closed after catch-up', () => {
+  it('marks a new entity as unseen after catch-up', () => {
     const { setRows } = setup([row('1', 'a', 'created')]);
     expect(screen.queryByLabelText('New activity')).toBeNull();
     setRows([row('2', 'b', 'created'), row('1', 'a', 'created')]);
     const items = document.querySelectorAll('[data-agent-activity-item]');
     expect(items).toHaveLength(2);
     expect(screen.getByLabelText('New activity')).toBeTruthy();
-    // One step has nothing to expand, so the row has no accordion at all.
-    expect(items[0]?.querySelector('[aria-expanded]')).toBeNull();
   });
 
   it('labels an unresolved type without offering an entity link', () => {

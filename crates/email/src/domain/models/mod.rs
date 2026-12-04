@@ -29,11 +29,12 @@ pub use draft::{
     ParsedAddresses, ResolvedDraftInput, SavedUserDraft, SettledDraftIds, SimpleMessageInfo,
     UpsertedContacts, UpsertedRecipient,
 };
-pub use email_filter::{EmailFilter, UpsertEmailFilterInput};
+pub use email_filter::{EmailFilter, EmailFilterWrite, UpsertEmailFilterInput};
 pub use error::EmailErr;
 pub use label::{
     Label, LabelListVisibility, LabelType, LinkLabel, MAX_BULK_ARCHIVE_THREADS, MessageLabel,
-    MessageListVisibility, SetThreadsArchivedResult, StagedLabelChange, UpdateThreadLabelsResult,
+    MessageListVisibility, SetThreadsArchivedResult, StagedGmailLabelWrite, StagedLabelChange,
+    UpdateThreadLabelsResult,
 };
 pub use link::{
     EmailBackfillStatus, EmailInboxDetails, EmailSyncStatus, Link, ResolvedSendingInbox,
@@ -46,8 +47,8 @@ pub use mail_projection::{
 pub use message::{Message, MessageRow, ScheduledSend, ScheduledSendStatus, SimpleMessage};
 pub use parsed_message::{ParsedLabel, ParsedMessage, ParsedThread};
 pub use preview::{
-    EmailThreadPreview, EnrichedEmailThreadPreview, GetEmailsRequest, PreviewCursorQuery,
-    PreviewView, PreviewViewStandardLabel,
+    EmailThreadPreview, EnrichedEmailThreadPreview, GetEmailsRequest, MAX_PREVIEW_PAGE,
+    PreviewCursorPage, PreviewCursorQuery, PreviewView, PreviewViewStandardLabel,
 };
 pub use sender_policy::SenderPolicy;
 pub use thread::{EmailThreadMetadata, Thread, ThreadRow};

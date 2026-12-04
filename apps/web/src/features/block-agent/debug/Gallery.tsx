@@ -49,9 +49,9 @@ import {
   TodoList,
   ToolCard,
   ToolErrorCard,
+  ToolGroup,
   ToolStatusTitle,
 } from '../ui';
-import { LiveToolGroup } from '../views/LiveToolGroup';
 
 /**
  * A Cursor-shaped catalog: long enough to scroll, with one grouped tail. Auto
@@ -230,13 +230,13 @@ function QueuedInFlightDemo() {
       <p class="text-xs text-ink-muted">{note()}</p>
       <QueuedPrompts
         items={items()}
-        onEdit={(id, prompt) =>
+        onEdit={(id, prompt) => {
           setItems((current) =>
             current.map((item) =>
               item.actionId === id ? { ...item, prompt } : item
             )
-          )
-        }
+          );
+        }}
         onRemove={(id) =>
           setItems((current) => current.filter((item) => item.actionId !== id))
         }
@@ -1277,12 +1277,21 @@ export default function AgentUiGallery() {
             <FailureNoticeCard
               notice={{
                 kind: 'provider_usage_limit',
-                title: 'Cursor usage limit reached',
-                body: "Your Cursor account has no background-agent budget left, so this message wasn't sent. Raise the spending limit in your Cursor dashboard, then send it again.",
+                title: 'Cursor billing stopped this message',
+                body: "Your Cursor account is out of prepaid credit, or too close to its spend limit to start a run. Add credit or raise the limit in Cursor's billing settings, then send the message again.",
                 link: {
-                  label: 'Manage Cursor usage',
-                  url: 'https://www.cursor.com/dashboard?tab=settings',
+                  label: 'How to fix this',
+                  url: 'https://macro.com/docs/AI/cursor#cursor-usage-and-billing',
                 },
+              }}
+              onOpenLink={(url) => window.open(url, '_blank', 'noopener')}
+            />
+            <FailureNoticeCard
+              notice={{
+                kind: 'model_unavailable',
+                title: 'DeepSeek V4.1 Flash is unavailable right now',
+                body: 'Choose another model to continue.',
+                link: null,
               }}
               onOpenLink={(url) => window.open(url, '_blank', 'noopener')}
             />
@@ -1310,8 +1319,20 @@ export default function AgentUiGallery() {
             </ToolCard>
           </Item>
 
-          <Item label="ToolGroup (active / settled)">
-            <LiveToolGroup count={3} active={pulse()}>
+          <Item label="ToolGroup (live / settled)">
+            <ToolGroup
+              count={3}
+              live={pulse()}
+              steps={[
+                { id: 'read', label: 'Read fold.rs', status: 'completed' },
+                { id: 'edit', label: 'Edited model.rs', status: 'completed' },
+                {
+                  id: 'shell',
+                  label: 'Running cargo test -p agent_fold',
+                  status: 'running',
+                },
+              ]}
+            >
               <ToolCard
                 title="Read"
                 subtitle="crates/agent_fold/src/domain/fold.rs"
@@ -1327,16 +1348,16 @@ export default function AgentUiGallery() {
                 subtitle="cargo test -p agent_fold"
                 status={pulse() ? 'running' : 'completed'}
               />
-            </LiveToolGroup>
-            <LiveToolGroup count={2} active={false} defaultOpen>
+            </ToolGroup>
+            <ToolGroup count={2} defaultOpen>
               <ToolCard
                 title="Search"
                 subtitle="fold"
                 status="completed"
                 trailing="3 results"
               />
-              <ToolCard title="Read" status="completed" />
-            </LiveToolGroup>
+              <ToolCard title="Read" status="failed" />
+            </ToolGroup>
           </Item>
 
           <Item label="Thought (active / settled)">

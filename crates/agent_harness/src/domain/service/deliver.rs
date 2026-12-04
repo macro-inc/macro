@@ -2,32 +2,36 @@
 //! channel, compose it with channel context, and prompt the runtime.
 
 use super::*;
+use crate::domain::model::SandboxEgress;
 
 /// How long a session goes without user-visible activity before a runtime's
 /// dial stops restoring it.
 const IDLE_SESSION_AFTER: chrono::TimeDelta = chrono::TimeDelta::hours(1);
 
-/// Whether neither Macro nor the runtime has seen activity in `session` for
-/// [`IDLE_SESSION_AFTER`]. `modified_at` moves when a turn starts, runs, is
-/// stopped or blocks, never when it ends, so an unfinished turn is read from
-/// the turn projection instead. `runtime_activity` is the runtime's own
-/// `updatedAt` for it, when its listing carries one; a runtime clock ahead of
-/// ours counts as now, never as the future.
-fn is_idle(
+/// When Macro or the runtime last saw activity in `session`. `modified_at`
+/// moves when a turn starts, runs, is stopped or blocks, never when it ends,
+/// so an unfinished turn is read from the turn projection instead.
+/// `runtime_activity` is the runtime's own `updatedAt` for it, when its
+/// listing carries one; a runtime clock ahead of ours counts as now, never as
+/// the future.
+fn last_activity(
     session: &AgentSession,
     runtime_activity: Option<chrono::DateTime<chrono::Utc>>,
-) -> bool {
-    let now = chrono::Utc::now();
-    let last_activity = runtime_activity.map_or(session.modified_at, |runtime| {
+    now: chrono::DateTime<chrono::Utc>,
+) -> chrono::DateTime<chrono::Utc> {
+    runtime_activity.map_or(session.modified_at, |runtime| {
         runtime.min(now).max(session.modified_at)
-    });
-    now - last_activity >= IDLE_SESSION_AFTER
+    })
 }
 
 /// What a runtime's dial does with a session it listed.
 pub(super) enum DialReattach {
-    /// Restore it now.
-    Eager,
+    /// Restore it now, however many others the dial restores: work is in
+    /// flight or waiting on it.
+    Required,
+    /// Seen active at this time, within [`IDLE_SESSION_AFTER`]: restore it
+    /// now if the dial's eager cap has room, most recent first.
+    Recent(chrono::DateTime<chrono::Utc>),
     /// Leave it to bind on its next prompt or delivery.
     Lazy,
     /// Archived, or not an external session.
@@ -49,7 +53,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 >
     AgentHarnessInner<
@@ -61,7 +64,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -73,7 +75,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     /// Restore the runtime transport without starting a new invocation.
@@ -106,6 +107,24 @@ where
             // replica was gone.
             self.restore_queue(session_id).await?;
         } else {
+            // Ask a live runtime for its running agent's credential before
+            // `bind` claims the session slot (and possibly the connection's
+            // handshake, which would otherwise wait on `attach_session` below).
+            // When no runtime is connected this returns `None` without waking
+            // a computer or touching the stored hash; `bind` still decides
+            // whether the session can attach.
+            let presented = match &session.acp_session_id {
+                Some(acp) => {
+                    self.runtimes
+                        .session_credential(session.bot_id, acp)
+                        .instrument(tracing::info_span!(
+                            "agent.session.credential_ask",
+                            agent.session.id = %session.id
+                        ))
+                        .await
+                }
+                None => None,
+            };
             // An external runtime is not ours to start - only its
             // operator can dial - but a bot whose runtime is already
             // connected just has not had this session bound to it
@@ -122,19 +141,13 @@ where
             if session.harness == harness_id::MACROD_HARNESS_SLUG {
                 attachment = attachment.initial_model(session.model.clone());
             }
-            let egress = self
-                .egress
-                .provision(session_id, session.owner_user()?, &session.mcp_servers)
-                .await?;
-            self.sessions
-                .set_egress_token_hash(session_id, &egress.session_token_hash)
-                .await?;
+            let egress = self.external_egress(&session, presented).await?;
             self.sessions
                 .attach_session(
                     session_id,
                     attachment
                         .permission_policy(permission_policy)
-                        .mcp_servers(self.egress.external_mcp_servers(&egress.sandbox)),
+                        .mcp_servers(self.egress.external_mcp_servers(&egress)),
                 )
                 .await?;
             self.restore_queue(session_id).await?;
@@ -142,15 +155,81 @@ where
         Ok(session)
     }
 
+    /// The egress environment an external session binds with.
+    ///
+    /// The runtime's agent may still be running from an earlier bind, holding
+    /// the token it was launched with; it cannot be handed a new one without
+    /// a relaunch. So the caller asks a live runtime for that token before
+    /// binding, and when it is the session's current one (its hash is the
+    /// stored hash) it is restored, as a container's is: nothing is minted or
+    /// stored, and the servers are listed fresh. Otherwise a new token is
+    /// minted and stored, and any stale-credential mark left from an earlier
+    /// agent is cleared: the runtime reports again after this load. The token
+    /// is never recorded, only whether one was presented and matched.
+    #[tracing::instrument(
+        err,
+        skip_all,
+        fields(
+            agent.session.id = %session.id,
+            agent.session.credential_presented = tracing::field::Empty,
+            agent.session.credential_matched = tracing::field::Empty,
+            agent.session.credential = tracing::field::Empty,
+        )
+    )]
+    async fn external_egress(
+        &self,
+        session: &AgentSession,
+        presented: Option<agent_runtime_protocol::domain::credential::PresentedCredential>,
+    ) -> Result<SandboxEgress> {
+        let span = tracing::Span::current();
+        let owner = session.owner_user()?;
+        span.record("agent.session.credential_presented", presented.is_some());
+        if let Some(presented) = presented {
+            let token = agent_egress::domain::model::SessionToken::new(presented.expose());
+            let matched = self
+                .sessions
+                .egress_token_hash(session.id)
+                .await?
+                .is_some_and(|stored| token.matches_hash(&stored));
+            span.record("agent.session.credential_matched", matched);
+            if matched {
+                span.record("agent.session.credential", "restored");
+                return self
+                    .egress
+                    .restore(owner, token.as_str().to_owned(), &session.mcp_servers)
+                    .await;
+            }
+            tracing::warn!(
+                "the runtime's agent holds a credential that is no longer the session's"
+            );
+        }
+        let egress = self
+            .egress
+            .provision(session.id, owner, &session.mcp_servers)
+            .await?;
+        self.sessions
+            .set_egress_token_hash(session.id, &egress.session_token_hash)
+            .await?;
+        if session.runtime_credential_stale {
+            self.sessions
+                .set_runtime_credential_stale(session.id, false)
+                .await?;
+        }
+        span.record("agent.session.credential", "provisioned");
+        Ok(egress.sandbox)
+    }
+
     /// Load a live external session onto its runtime's new connection.
     ///
-    /// Safe to repeat: a session already attached here keeps its actor, and
+    /// Safe to repeat: a session already attached here on the runtime's
+    /// current connection keeps its actor, one still on a displaced
+    /// connection is stopped and attached afresh, and
     /// an archived or managed one is never started by a runtime's dial.
     /// Answers whether the session is attached here with its durable queue
     /// loaded, so the caller can dispatch what it holds. That holds for a
     /// session an earlier attempt attached before failing to load its queue,
     /// so a retry finishes the job instead of stranding the queue.
-    #[tracing::instrument(err, skip(self), fields(agent.session.id = %session_id, agent.session.reattached = tracing::field::Empty))]
+    #[tracing::instrument(err, skip(self), fields(agent.session.id = %session_id, agent.session.reattached = tracing::field::Empty, agent.session.displaced_connection = tracing::field::Empty))]
     pub(super) async fn reattach(&self, session_id: AgentSessionId) -> Result<bool> {
         let span = tracing::Span::current();
         let session = self.sessions.get_session(session_id).await?;
@@ -161,23 +240,49 @@ where
             return Ok(false);
         }
         if self.sessions.attached_mcp_servers(session_id).is_some() {
-            span.record("agent.session.reattached", false);
-            self.ensure_hydrated(session_id).await?;
-            return Ok(true);
+            if self.on_current_connection(&session).await? {
+                span.record("agent.session.reattached", false);
+                self.ensure_hydrated(session_id).await?;
+                return Ok(true);
+            }
+            // Still bound to the socket this dial displaced: its actor is
+            // winding down but has not left yet. Wait for it to go, or the
+            // session would count as restored while the new connection drops
+            // its frames.
+            span.record("agent.session.displaced_connection", true);
+            self.sessions
+                .close_session(session_id)
+                .instrument(tracing::info_span!("agent.session.close_displaced"))
+                .await?;
         }
         self.reconnect(session_id).await?;
         span.record("agent.session.reattached", true);
         Ok(true)
     }
 
+    /// Whether `session`'s live actor here rides on the connection its
+    /// runtime is connected on now, rather than one a redial displaced.
+    async fn on_current_connection(&self, session: &AgentSession) -> Result<bool> {
+        let Some(attached) = self.sessions.attached_connection(session.id) else {
+            return Ok(false);
+        };
+        let current = self
+            .runtimes
+            .bound_harness(session.bot_id)
+            .await
+            .map_err(AgentSessionError::Unknown)?
+            .and_then(|harness| self.runtimes.connection_of(harness));
+        Ok(current == Some(attached))
+    }
+
     /// What a runtime's dial does with one of the sessions it listed.
     ///
-    /// Only work that would otherwise wait or go unseen is restored at dial
-    /// time: a command in flight here, a turn the durable projection shows
-    /// unfinished (still open, or open when the session disconnected, on any
-    /// replica), a durable queue nobody else dispatches, or a session that
-    /// Macro or the runtime (its listed `updatedAt`) saw active in the last
-    /// hour.
+    /// Work that would otherwise wait or go unseen is always restored at
+    /// dial time: a command in flight here, a turn the durable projection
+    /// shows unfinished (still open, or open when the session disconnected,
+    /// on any replica), or a durable queue nobody else dispatches. A session
+    /// that Macro or the runtime (its listed `updatedAt`) saw active in the
+    /// last hour is restored if the dial's eager cap has room.
     /// Everything else binds on its next prompt or delivery, which reconnects
     /// a detached session anyway; durable notifications and conversation
     /// recovery reach theirs through their own sweeps. Whether the session
@@ -201,19 +306,20 @@ where
             .as_ref()
             .and_then(|acp| runtime_activity.get(acp))
             .copied();
-        if self.busy.is_pending(session_id) || !is_idle(&session, listed_activity) {
-            return Ok(DialReattach::Eager);
-        }
-        if self.sessions.has_unfinished_turn(session_id).await? {
-            return Ok(DialReattach::Eager);
-        }
-        if !self
-            .sessions
-            .list_queued_actions(session_id)
-            .await?
-            .is_empty()
+        if self.busy.is_pending(session_id)
+            || self.sessions.has_unfinished_turn(session_id).await?
+            || !self
+                .sessions
+                .list_queued_actions(session_id)
+                .await?
+                .is_empty()
         {
-            return Ok(DialReattach::Eager);
+            return Ok(DialReattach::Required);
+        }
+        let now = chrono::Utc::now();
+        let last_activity = last_activity(&session, listed_activity, now);
+        if now - last_activity < IDLE_SESSION_AFTER {
+            return Ok(DialReattach::Recent(last_activity));
         }
         Ok(DialReattach::Lazy)
     }
@@ -328,10 +434,25 @@ where
             for context in &batch.producer_contexts {
                 genai_telemetry::propagation::link(&tracing::Span::current(), Some(context));
             }
+            let owner = match self
+                .continuing_owner(session_id, batch.action_id, &batch.notifications)
+                .await
+            {
+                Ok(owner) => owner,
+                Err(error) => {
+                    store.release(batch.lease_id).await?;
+                    return Err(error);
+                }
+            };
             let entry = QueuedEntry {
                 action_id: batch.action_id,
                 action: AgentAction::notification(batch.notifications.clone()),
-                actor: None,
+                prompter: if owner.is_some() {
+                    agent_session::domain::model::PrompterKind::Program
+                } else {
+                    agent_session::domain::model::PrompterKind::User
+                },
+                actor: owner,
                 announce: None,
                 context: None,
                 announced: None,
@@ -343,6 +464,82 @@ where
             break;
         }
         Ok(())
+    }
+
+    /// The owner a waking batch acts for: only a batch that continues their
+    /// own work
+    /// ([`continues_for_owner`](crate::domain::app_connections::continues_for_owner)),
+    /// picking up the turns that asked for those apps: the latest turn acted
+    /// for the owner, and every connected app's button was offered by it or
+    /// by an earlier turn with only prompts for the owner since, so the
+    /// owner may have asked something else before connecting.
+    /// The owner connecting an app is not their word on what a bot or
+    /// someone else asked for, so continuing anyone else's turn, or a button
+    /// with anyone else's turn or a system turn after it, acts for nobody
+    /// and its calls wait for the owner.
+    /// A batch sent again after an interruption already opened its turn, so
+    /// it keeps the authority that turn was given at dispatch.
+    async fn continuing_owner(
+        &self,
+        session_id: AgentSessionId,
+        action_id: AgentActionId,
+        notifications: &[agent_runtime_protocol::domain::notification::Notification],
+    ) -> Result<Option<MacroUserIdStr<'static>>> {
+        if !crate::domain::app_connections::continues_for_owner(notifications) {
+            return Ok(None);
+        }
+        let session = self.sessions.get_session(session_id).await?;
+        let Some(owner) = session.owner_id.as_user() else {
+            return Ok(None);
+        };
+        let Some(previous) = self.sessions.turn_prompter(session_id).await? else {
+            return Ok(None);
+        };
+        if previous.action_id == action_id {
+            let resumed = previous.kind == agent_session::domain::model::PrompterKind::Program
+                && previous.acting_user() == Some(owner);
+            return Ok(resumed.then(|| owner.clone()));
+        }
+        if previous.acting_user() != Some(owner) {
+            return Ok(None);
+        }
+        let mut unoffered: Vec<&str> = notifications
+            .iter()
+            .map(|notification| notification.subject_id.as_str())
+            .collect();
+        let turns = self
+            .sessions
+            .recorded_turns(session_id, previous.action_id)
+            .await?;
+        // Walks the whole log on purpose: a card offered any number of the
+        // owner's turns ago still continues their own work.
+        let mut decided = "not_offered";
+        for (walked, turn) in turns.iter().rev().enumerate() {
+            // The latest turn's authority is its recorded prompter, checked
+            // above; an older one counts only when it was prompted for the
+            // owner, never a system turn.
+            let latest = turn.action == previous.action_id;
+            if !latest && turn.system {
+                decided = "system_turn";
+                break;
+            }
+            if !latest && turn.actor.as_ref() != Some(owner) {
+                decided = "other_prompter";
+                break;
+            }
+            let offered = turn
+                .last_text
+                .as_deref()
+                .map(crate::domain::app_connections::connect_buttons)
+                .unwrap_or_default();
+            unoffered.retain(|app| !offered.iter().any(|button| button == app));
+            if unoffered.is_empty() {
+                tracing::info!(%session_id, turns_walked = walked + 1, "app.connected continues the owner's turn");
+                return Ok(Some(owner.clone()));
+            }
+        }
+        tracing::info!(%session_id, reason = decided, "app.connected continuation acts for nobody");
+        Ok(None)
     }
 
     /// Attach quiet events, or recover the prior turn before dispatching this
@@ -408,6 +605,7 @@ where
             announce: _,
             context: _,
             client: _,
+            prompter: _,
         } = command;
 
         if !matches!(action, AgentAction::Stop)
@@ -472,6 +670,9 @@ where
             return Ok(());
         };
         let session = self.sessions.get_session(session_id).await?;
+        // Every prompt names the agent itself, so it can tell a message that
+        // calls it by name from one meant for someone else.
+        let agent = self.sessions.session_bot(session.bot_id).await?;
         // Every prompt names the owner and its sender, so the agent can tell
         // a request from the person whose access it spends from anyone
         // else's. A session owned by a bot or team has no person to name.
@@ -496,6 +697,7 @@ where
             .compose(
                 &raw_prompt,
                 (!instructions.is_empty()).then_some(instructions.as_str()),
+                Some(&agent),
                 people.as_ref(),
                 context,
             )

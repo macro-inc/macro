@@ -171,6 +171,20 @@ pub fn resolve(
                 "OTEL_EXPORTER_OTLP_ENDPOINT".into(),
                 "http://otel-collector:4317".into(),
             );
+            // Macro computers export OTLP/HTTP to the telemetry intake their
+            // enrollment names; on the compose network that is the collector.
+            env.insert(
+                "OVERRIDE_TELEMETRY_INTAKE_URL".into(),
+                "http://otel-collector:4318".into(),
+            );
+            // Forwarded to the hosted Grafana, a machine's stacks share one
+            // `host.name`: the instance tells them apart.
+            let existing = env.get("OTEL_RESOURCE_ATTRIBUTES").map(String::as_str);
+            if let Some(attributes) =
+                super::grafana_forwarder::resource_attributes(instance, existing)
+            {
+                env.insert("OTEL_RESOURCE_ATTRIBUTES".into(), attributes);
+            }
         }
     }
 
@@ -191,6 +205,42 @@ pub fn resolve(
         {
             env.insert(key, v);
         }
+    }
+
+    // A local stack with no real Google client runs the Gmail emulator in
+    // Google's place. Decided last, on the env the services will see, so a
+    // client from Doppler, `--env-file` or the process env keeps real Google.
+    if super::google_emulator::stands_in(mode, &env) {
+        env.extend(super::google_emulator::env(instance));
+    }
+
+    // A local stack with no real Microsoft client runs the Outlook emulator
+    // in Microsoft's place. Decided last, on the env the services will see,
+    // so a client from Doppler, `--env-file` or the process env keeps real
+    // Microsoft.
+    if super::microsoft_emulator::stands_in(mode, &env) {
+        env.extend(super::microsoft_emulator::env(instance));
+    }
+
+    // A local stack with no real Gemini key runs the model emulator in
+    // Gemini's place. Decided last, on the env the services will see, so a
+    // key from Doppler, `--env-file` or the process env keeps real Gemini.
+    if super::model_emulator::stands_in(mode, &env) {
+        env.extend(super::model_emulator::env());
+    }
+
+    // A local stack with no real CapSolver key runs the CapSolver emulator in
+    // CapSolver's place. Decided last, on the env the services will see, so
+    // a key from Doppler, `--env-file` or the process env keeps real
+    // CapSolver.
+    if super::capsolver_emulator::stands_in(mode, &env) {
+        env.extend(super::capsolver_emulator::env());
+    }
+
+    // A local stack with no real deadsimple.email key runs the fake vendor
+    // for agent mailboxes, decided on the same final env.
+    if super::agent_mailbox_fake_vendor::stands_in(mode, &env) {
+        env.extend(super::agent_mailbox_fake_vendor::env());
     }
 
     // Remote-AWS modes (dev): pin ENVIRONMENT/project, strip any leaked local

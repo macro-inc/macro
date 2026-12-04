@@ -3,6 +3,7 @@ import type { PasswordItemMetadata } from '@service-storage/generated/schemas/pa
 import type { PasswordWriteItem } from '@service-storage/generated/schemas/passwordWriteItem';
 import { ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ImportBatchBody } from '../context/passwords-context';
 import { createPasswordSource } from '../queries/source';
 
 const mocks = vi.hoisted(() => ({
@@ -90,9 +91,7 @@ it('never replays a request under another account after a delayed session refres
     isCurrent: () => current,
     signal: viewer.signal,
   });
-  const pending = source.share('item', [
-    { kind: 'team', id: 'team', permission: 'view' },
-  ]);
+  const pending = source.history('item');
   await refreshing;
   expect(mocks.refresh).toHaveBeenCalledTimes(1);
   // Account A signs out and B signs in while A's refresh is still pending.
@@ -102,8 +101,7 @@ it('never replays a request under another account after a delayed session refres
   const result = await pending;
   expect(result.isErr()).toBe(true);
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
-  expect(await source.list().catch(() => 'refused')).toBe('refused');
-  expect(await source.folders().catch(() => 'refused')).toBe('refused');
+  expect((await source.activity('item')).isErr()).toBe(true);
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
 });
 
@@ -465,19 +463,264 @@ it('fails instead of publishing a code when retries keep crossing a period bound
   expect(mocks.fetch).toHaveBeenCalledTimes(2);
 });
 
-it('marks a failed folder request in its action trace without recording its name', async () => {
-  mocks.fetch.mockResolvedValue(new Response('{}', { status: 503 }));
-  const source = createPasswordSource('fixture-team', CURRENT);
-  const result = await source.createFolder(
-    'Synthetic private folder',
-    'parent-folder'
+it('keeps agent grants out of the human sharing contract', async () => {
+  const humanGrants = [
+    { kind: 'user', id: 'macro|viewer@example.test', permission: 'edit' },
+    { kind: 'team', id: 'team', permission: 'view' },
+  ];
+  mocks.fetch.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify([
+        ...humanGrants,
+        { kind: 'agent', id: 'macro|agent@example.test', permission: 'edit' },
+      ]),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    )
   );
+
+  const result = await createPasswordSource('team', CURRENT).grants('item');
+  expect(result.isOk()).toBe(true);
+  expect(result.isOk() && result.value).toEqual(humanGrants);
+});
+
+it('tells an unreachable vault from a server error and a rejected batch', async () => {
+  const batch = {
+    format: 'bitwarden_json',
+    target: { kind: 'root' },
+    private: false,
+    folders: [],
+    items: [],
+  } satisfies ImportBatchBody;
+  const answers = [
+    [
+      new Response('', { status: 502 }),
+      { retryable: true, reason: 'unreachable' },
+    ],
+    [
+      new Response('', { status: 504 }),
+      { retryable: true, reason: 'unreachable' },
+    ],
+    [
+      new Response('', { status: 500 }),
+      { retryable: true, reason: 'server_error' },
+    ],
+    [
+      new Response('', { status: 503 }),
+      { retryable: true, reason: 'server_error' },
+    ],
+    [
+      new Response(
+        JSON.stringify({ code: PasswordErrorCode.vault_unavailable }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } }
+      ),
+      { retryable: true, reason: 'server_error' },
+    ],
+    [
+      new Response(JSON.stringify({ code: PasswordErrorCode.forbidden }), {
+        status: 403,
+      }),
+      { retryable: false, reason: 'refused' },
+    ],
+    [
+      new Response(
+        JSON.stringify({ code: PasswordErrorCode.vault_not_provisioned }),
+        { status: 409 }
+      ),
+      { retryable: false, reason: 'not_provisioned' },
+    ],
+  ] as const;
+  for (const [response, failure] of answers) {
+    mocks.fetch.mockResolvedValueOnce(response);
+    const result = await createPasswordSource('team', CURRENT).importBatch(
+      'import',
+      batch
+    );
+    expect(result.isErr() && result.error).toEqual(failure);
+  }
+  mocks.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  const offline = await createPasswordSource('team', CURRENT).importBatch(
+    'import',
+    batch
+  );
+  expect(offline.isErr() && offline.error).toEqual({
+    retryable: true,
+    reason: 'unreachable',
+  });
+});
+
+it('keeps username failure visible and records its fixed code on the action span', async () => {
+  mocks.fetch.mockResolvedValue(
+    new Response(JSON.stringify({ code: PasswordErrorCode.version_conflict }), {
+      status: 409,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  );
+  const result = await createPasswordSource('team', CURRENT).username('item');
   expect(result.isErr()).toBe(true);
-  expect(mocks.spanError).toHaveBeenCalledWith(
-    'passwords.folder.create failed'
+  expect(mocks.attributes).toHaveBeenCalledWith(
+    'passwords.error_code',
+    PasswordErrorCode.version_conflict
   );
-  expect(mocks.attributes).toHaveBeenCalledWith('passwords.outcome', 'failed');
-  expect(JSON.stringify(mocks.attributes.mock.calls)).not.toContain(
-    'Synthetic private folder'
+  expect(mocks.spanError).toHaveBeenCalledWith('passwords.username failed');
+});
+
+it('accepts an empty username response without a failure', async () => {
+  mocks.fetch.mockResolvedValue(
+    new Response(JSON.stringify({ username: '', version: 1 }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
   );
+  const result = await createPasswordSource('team', CURRENT).username('item');
+  expect(result.isOk() && result.value).toEqual({ username: '', version: 1 });
+  expect(mocks.spanError).not.toHaveBeenCalled();
+});
+
+it('reports an unreachable vault on a username read as unreachable, with its code on the span', async () => {
+  mocks.fetch.mockResolvedValueOnce(new Response('', { status: 502 }));
+  const gateway = await createPasswordSource('team', CURRENT).username('item');
+  expect(gateway.isErr() && gateway.error).toBe('unreachable');
+  expect(mocks.attributes).toHaveBeenCalledWith(
+    'passwords.error_code',
+    'NETWORK_ERROR'
+  );
+  expect(mocks.spanError).toHaveBeenCalledWith('passwords.username failed');
+  mocks.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  const offline = await createPasswordSource('team', CURRENT).username('item');
+  expect(offline.isErr() && offline.error).toBe('unreachable');
+});
+
+it('refreshes an expired session once and retries the username read', async () => {
+  mocks.fetch
+    .mockResolvedValueOnce(new Response('', { status: 401 }))
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ username: 'account', version: 1 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+  const result = await createPasswordSource('team', CURRENT).username('item');
+  expect(result.isOk() && result.value).toEqual({
+    username: 'account',
+    version: 1,
+  });
+  expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  expect(mocks.spanError).not.toHaveBeenCalledWith('passwords.username failed');
+});
+
+it('tells a gateway that got no answer from a service that answered 503', async () => {
+  const username = async (answer: Response | TypeError) => {
+    if (answer instanceof TypeError) mocks.fetch.mockRejectedValueOnce(answer);
+    else mocks.fetch.mockResolvedValueOnce(answer);
+    const result = await createPasswordSource('team', CURRENT).username('item');
+    return result.isErr() && result.error;
+  };
+  const json = (status: number, code: string) =>
+    new Response(JSON.stringify({ code }), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  expect(await username(new TypeError('Failed to fetch'))).toBe('unreachable');
+  expect(await username(new Response('', { status: 502 }))).toBe('unreachable');
+  expect(await username(new Response('', { status: 504 }))).toBe('unreachable');
+  expect(await username(json(503, PasswordErrorCode.vault_unavailable))).toBe(
+    'serviceUnavailable'
+  );
+  expect(mocks.attributes).toHaveBeenCalledWith(
+    'passwords.error_code',
+    PasswordErrorCode.vault_unavailable
+  );
+  expect(await username(new Response('', { status: 503 }))).toBe(
+    'serviceUnavailable'
+  );
+  expect(mocks.attributes).toHaveBeenCalledWith(
+    'passwords.error_code',
+    'SERVICE_UNAVAILABLE'
+  );
+  expect(await username(json(503, PasswordErrorCode.folder_missing))).toBe(
+    'folderMissing'
+  );
+  expect(await username(json(409, PasswordErrorCode.folder_missing))).toBe(
+    'folderMissing'
+  );
+  expect(await username(json(403, PasswordErrorCode.forbidden))).toBe('failed');
+});
+
+it("tells a team whose vault isn't set up from a failed action", async () => {
+  mocks.fetch.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({ code: PasswordErrorCode.vault_not_provisioned }),
+      { status: 409 }
+    )
+  );
+  const source = createPasswordSource('fixture-team', CURRENT);
+  const result = await source.reveal('fixture-item');
+  expect(result.isErr() && result.error).toBe('notProvisioned');
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+});
+
+it('resends a save while the vault is being set up, with the same payload, and then succeeds', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const bodies: unknown[] = [];
+  const settingUp = () =>
+    new Response(JSON.stringify({ code: PasswordErrorCode.vault_setting_up }), {
+      status: 409,
+    });
+  mocks.fetch
+    .mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      bodies.push(init.body);
+      return settingUp();
+    })
+    .mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      bodies.push(init.body);
+      return settingUp();
+    })
+    .mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      bodies.push(init.body);
+      return new Response(JSON.stringify(disclosed), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+  const pending = createPasswordSource('team', CURRENT).reveal('item');
+  // With no jitter the two waits are 1 and 2 seconds.
+  await vi.advanceTimersByTimeAsync(3000);
+  expect((await pending).isOk()).toBe(true);
+  expect(mocks.fetch).toHaveBeenCalledTimes(3);
+  expect(new Set(bodies).size).toBe(1);
+});
+
+it('stops resending after the setting-up budget and says the vault is still being set up', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(1);
+  mocks.fetch.mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({ code: PasswordErrorCode.vault_setting_up }),
+        { status: 409 }
+      )
+  );
+  const pending = createPasswordSource('team', CURRENT).reveal('item');
+  // The longest jitter waits 3, 6 and 12 seconds.
+  await vi.advanceTimersByTimeAsync(21000);
+  const result = await pending;
+  expect(result.isErr() && result.error).toBe('settingUp');
+  expect(mocks.fetch).toHaveBeenCalledTimes(4);
+});
+
+it('never resends when vault setup failed or the vault needs recovery', async () => {
+  for (const code of [
+    PasswordErrorCode.vault_setup_failed,
+    PasswordErrorCode.vault_needs_recovery,
+  ]) {
+    mocks.fetch.mockReset();
+    mocks.fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code }), { status: 409 })
+    );
+    const result = await createPasswordSource('team', CURRENT).reveal('item');
+    expect(result.isErr() && result.error).toBe('vaultFailed');
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  }
 });

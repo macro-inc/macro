@@ -10,7 +10,7 @@ import type {
   DraftedRoutine,
   DraftRequest,
 } from '@service-scheduled-action/generated/schemas';
-import type { ScheduleDraft } from '../core/draft';
+import type { RoutineApp, ScheduleDraft } from '../core/draft';
 import { createEmptyDraft } from '../core/routine-draft';
 import { stepsFromWire } from '../core/routine-steps';
 import { parseRoutineTriggers } from './routine-trigger-mapping';
@@ -29,7 +29,7 @@ export type ComposerContext = {
   codeSteps: boolean;
 };
 
-const COMPOSE_FAILED = 'Couldn’t draft that routine. Please try again.';
+export const COMPOSE_FAILED = 'Couldn’t draft that routine. Please try again.';
 const TOO_LARGE =
   'This routine is too large for AI to draft. Shorten it and try again.';
 const TIMED_OUT =
@@ -37,9 +37,9 @@ const TIMED_OUT =
 const CONNECTION_LOST =
   'Lost the connection while drafting. Check your connection and try again.';
 /** How long to wait before sending a draft again after its request went unanswered. */
-const RETRY_DELAY_MS = 1_000;
+export const RETRY_DELAY_MS = 1_000;
 
-function draftContext(context: ComposerContext): DraftContext {
+export function draftContext(context: ComposerContext): DraftContext {
   return {
     timezone: context.timezone,
     agentModel: context.defaultModel,
@@ -53,7 +53,7 @@ function draftContext(context: ComposerContext): DraftContext {
  * reports that as a network error; other browsers and the desktop app's
  * native transport as an unknown one.
  */
-function unanswered(errors: ResultError<string>[]): boolean {
+export function unanswered(errors: ResultError<string>[]): boolean {
   return (
     errors.length > 0 &&
     errors.every(
@@ -64,7 +64,7 @@ function unanswered(errors: ResultError<string>[]): boolean {
 }
 
 /** Why a draft request failed, for the dialog; `failure` when it's no known reason. */
-function requestFailure(
+export function requestFailure(
   errors: ResultError<string>[],
   failure: string
 ): string {
@@ -132,25 +132,51 @@ export function draftFromRoutine(
   const steps = stepsFromWire(routine.steps);
   if (!steps) return 'The draft used steps Macro can’t run. Try rephrasing.';
   const drafted = steps.map((step, index) => {
+    // A sub-routine's problems are on its own steps, not the routine's.
     const problems = routine.problems.find(
-      (item) => item.index === index
+      (item) => !item.sub_routine && item.index === index
     )?.problems;
     return step.kind === 'code' && problems?.length
       ? { ...step, problems }
       : step;
   });
+  // Shown on each sub-routine's own steps, by definition id and index.
+  const subRoutineProblems = routine.problems.filter(
+    (item) => item.sub_routine && item.problems.length
+  );
   const base = {
     ...createEmptyDraft(defaultModel),
     created: routine.created,
+    ...(routine.appearance ? { appearance: routine.appearance } : {}),
+    // Apps it needs that aren't connected are required too: the review shows
+    // each one unconnected, to connect before saving or to remove.
+    apps: draftedApps(routine),
     name: routine.name,
     triggers: (routine.trigger && parseRoutineTriggers(routine.trigger)) ?? [],
     enabled: true,
+    ...(routine.subRoutines?.length
+      ? { subRoutines: routine.subRoutines }
+      : {}),
+    ...(subRoutineProblems.length ? { subRoutineProblems } : {}),
   };
   const [only] = drafted;
-  // A single agent step stays the simple form, edited like any agent routine.
-  return drafted.length === 1 && only?.kind === 'agent'
+  // A single agent step stays the simple form, edited like any agent routine;
+  // only a program can define sub-routines.
+  return drafted.length === 1 &&
+    only?.kind === 'agent' &&
+    !routine.subRoutines?.length
     ? { ...base, prompt: only.instructions, target: only.target }
     : { ...base, steps: drafted };
+}
+
+/** The apps a drafted routine requires and those it needs, each slug once. */
+function draftedApps(routine: DraftedRoutine): RoutineApp[] {
+  const apps: RoutineApp[] = [];
+  for (const app of [...(routine.apps ?? []), ...(routine.missingApps ?? [])]) {
+    if (apps.some((seen) => seen.app_slug === app.app_slug)) continue;
+    apps.push({ app_slug: app.app_slug, server_name: app.server_name });
+  }
+  return apps;
 }
 
 /**

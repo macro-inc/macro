@@ -141,9 +141,12 @@ fn channel_reaction_formats_push_copy() {
         reaction
             .format_title(Some(uid("macro|teo@macro.com")))
             .unwrap(),
-        "teo reacted with 👍 to “This is a useful message”"
+        "teo"
     );
-    assert_eq!(reaction.format_body(None).unwrap(), "#general");
+    assert_eq!(
+        reaction.format_body(None).unwrap(),
+        "Reacted 👍 to: “This is a useful message”\n#general"
+    );
     let apns = reaction
         .as_apns(
             Some(uid("macro|teo@macro.com")),
@@ -157,17 +160,70 @@ fn channel_reaction_formats_push_copy() {
             title: Some(ref title),
             body: Some(ref body),
             ..
-        })) if title == "teo reacted with 👍 to “This is a useful message”"
-            && body == "#general"
+        })) if title == "teo"
+            && body == "Reacted 👍 to: “This is a useful message”\n#general"
     ));
 
     let mut multiline = channel_reaction();
     multiline.message_content = "First line\nsecond line".to_string();
     assert_eq!(
-        multiline
-            .format_title(Some(uid("macro|teo@macro.com")))
-            .unwrap(),
-        "teo reacted with 👍 to “First line second line”"
+        multiline.format_body(None).unwrap(),
+        "Reacted 👍 to: “First line second line”\n#general"
+    );
+}
+
+#[test]
+fn channel_reaction_shortens_a_long_message_and_keeps_the_emoji_whole() {
+    let mut long = channel_reaction();
+    long.emoji = "🧑🏽‍💻".to_string();
+    long.message_content = "word ".repeat(40);
+    let body = long.format_body(None).unwrap();
+    let (reacted, place) = body.split_once('\n').unwrap();
+    assert!(reacted.starts_with("Reacted 🧑🏽‍💻 to: “word word"));
+    assert!(reacted.ends_with("…”"));
+    assert_eq!(
+        reacted.chars().count(),
+        "Reacted 🧑🏽‍💻 to: “”…".chars().count() + CHANNEL_REACTION_EXCERPT_MAX_CHARS
+    );
+    assert_eq!(place, "#general");
+}
+
+#[test]
+fn channel_reaction_never_cuts_a_character_in_half() {
+    let mut flag = channel_reaction();
+    flag.message_content = format!("{}🇨🇦 and more", "a".repeat(79));
+    let body = flag.format_body(None).unwrap();
+    assert_eq!(
+        body,
+        format!("Reacted 👍 to: “{}🇨🇦…”\n#general", "a".repeat(79))
+    );
+}
+
+#[test]
+fn channel_reaction_keeps_a_character_of_many_marks_within_the_push_budget() {
+    let mut marks = channel_reaction();
+    marks.message_content = format!("ok a{}", "\u{301}".repeat(2100));
+    let body = marks.format_body(None).unwrap();
+    assert_eq!(body, "Reacted 👍 to: “ok …”\n#general");
+}
+
+#[test]
+fn channel_reaction_to_a_message_without_text_names_your_message() {
+    let mut attachment = channel_reaction();
+    attachment.message_content = String::new();
+    assert_eq!(
+        attachment.format_body(None).unwrap(),
+        "Reacted 👍 to your message\n#general"
+    );
+}
+
+#[test]
+fn channel_reaction_in_a_direct_message_names_no_place() {
+    let mut dm = channel_reaction();
+    dm.common.channel_type = ChannelType::DirectMessage;
+    assert_eq!(
+        dm.format_body(None).unwrap(),
+        "Reacted 👍 to: “This is a useful message”"
     );
 }
 
@@ -1454,6 +1510,7 @@ fn routine_run_finished_names_the_routine_and_its_outcome() {
         routine_id: Uuid::nil(),
         routine_name: "Morning brief".to_string(),
         outcome: RoutineRunOutcome::Failed,
+        apps_to_connect: Vec::new(),
     };
     let succeeded = RoutineRunFinishedMetadata {
         outcome: RoutineRunOutcome::Succeeded,
@@ -1476,6 +1533,43 @@ fn routine_run_finished_names_the_routine_and_its_outcome() {
     }))
     .unwrap();
     assert!(matches!(event, NotifEvent::RoutineRunFinished(_)));
+    assert!(value.get("appsToConnect").is_none());
+}
+
+#[test]
+fn a_routine_run_refused_for_a_disconnected_app_says_which_to_reconnect() {
+    let one = RoutineRunFinishedMetadata {
+        routine_id: Uuid::nil(),
+        routine_name: "Morning brief".to_string(),
+        outcome: RoutineRunOutcome::Failed,
+        apps_to_connect: vec!["Linear".to_string()],
+    };
+    let several = RoutineRunFinishedMetadata {
+        apps_to_connect: vec!["Linear".into(), "Notion".into(), "Slack".into()],
+        ..one.clone()
+    };
+
+    assert_eq!(one.format_title(None).unwrap(), "Morning brief failed");
+    assert_eq!(
+        one.format_body(None).unwrap(),
+        "It needs Linear connected to run. Reconnect it."
+    );
+    assert_eq!(
+        several.format_body(None).unwrap(),
+        "It needs Linear, Notion and Slack connected to run. Reconnect them."
+    );
+    assert_eq!(
+        serde_json::to_value(&one).unwrap()["appsToConnect"],
+        serde_json::json!(["Linear"])
+    );
+    // Payloads stored before the field existed still read.
+    let stored: RoutineRunFinishedMetadata = serde_json::from_value(serde_json::json!({
+        "routineId": Uuid::nil(),
+        "routineName": "Morning brief",
+        "outcome": "failed",
+    }))
+    .unwrap();
+    assert!(stored.apps_to_connect.is_empty());
 }
 
 #[test]
@@ -1560,5 +1654,515 @@ fn agent_sign_in_expiry_titles_name_the_agent_the_computer_and_the_stage() {
     assert_eq!(
         expired.format_title(None).unwrap(),
         "Claude sign-in on Build box expired"
+    );
+}
+
+#[test]
+fn computer_setup_serializes_with_the_computer_and_the_outcome() {
+    let failed = ComputerSetupMetadata {
+        computer_id: Uuid::from_u128(1),
+        harness_id: None,
+        computer_name: "Build box".to_string(),
+        agent: None,
+        outcome: ComputerSetupOutcome::Failed {
+            failure_reason: "The computer kept crashing.".to_string(),
+            released: false,
+        },
+    };
+
+    assert_eq!(
+        serde_json::to_value(&failed).unwrap(),
+        serde_json::json!({
+            "computerId": "00000000-0000-0000-0000-000000000001",
+            "harnessId": null,
+            "computerName": "Build box",
+            "outcome": {
+                "kind": "failed",
+                "failureReason": "The computer kept crashing.",
+            },
+        })
+    );
+
+    let event: NotifEvent = serde_json::from_value(serde_json::json!({
+        "tag": "computer_setup",
+        "content": {
+            "computerId": "00000000-0000-0000-0000-000000000001",
+            "harnessId": "00000000-0000-0000-0000-000000000002",
+            "computerName": "Build box",
+            "outcome": { "kind": "ready" },
+        },
+    }))
+    .unwrap();
+    let NotifEvent::ComputerSetup(metadata) = event else {
+        panic!("expected a computer setup notice, got {event:?}");
+    };
+    assert_eq!(
+        metadata,
+        ComputerSetupMetadata {
+            computer_id: Uuid::from_u128(1),
+            harness_id: Some(Uuid::from_u128(2)),
+            computer_name: "Build box".to_string(),
+            agent: None,
+            outcome: ComputerSetupOutcome::Ready,
+        }
+    );
+}
+
+#[test]
+fn computer_setup_titles_say_ready_or_name_the_computer_and_why_it_failed() {
+    let ready = ComputerSetupMetadata {
+        computer_id: Uuid::nil(),
+        harness_id: Some(Uuid::nil()),
+        computer_name: "Build box".to_string(),
+        agent: None,
+        outcome: ComputerSetupOutcome::Ready,
+    };
+    let failed = ComputerSetupMetadata {
+        computer_id: Uuid::nil(),
+        harness_id: None,
+        computer_name: "Build box".to_string(),
+        agent: None,
+        outcome: ComputerSetupOutcome::Failed {
+            failure_reason: "The computer couldn't be created on the host.".to_string(),
+            released: false,
+        },
+    };
+
+    assert_eq!(
+        ready.format_title(None).unwrap(),
+        "Your computer is ready: connect your AI and finish setup"
+    );
+    assert_eq!(
+        ready.format_body(None).unwrap(),
+        "Build box is up. Bring your AI, then create an agent on it."
+    );
+    assert_eq!(
+        failed.format_title(None).unwrap(),
+        "Build box could not be set up"
+    );
+    assert_eq!(
+        failed.format_body(None).unwrap(),
+        "The computer couldn't be created on the host. Retry from the setup flow."
+    );
+}
+
+#[test]
+fn an_agent_teammates_computer_setup_names_the_agent() {
+    let ready = ComputerSetupMetadata {
+        computer_id: Uuid::from_u128(1),
+        harness_id: Some(Uuid::from_u128(2)),
+        computer_name: "Ada".to_string(),
+        agent: Some(ComputerSetupAgent {
+            user_id: "macro|ada@agents.macro.invalid".to_string(),
+            name: "Ada".to_string(),
+        }),
+        outcome: ComputerSetupOutcome::Ready,
+    };
+    let failed = ComputerSetupMetadata {
+        harness_id: None,
+        outcome: ComputerSetupOutcome::Failed {
+            failure_reason: "The computer couldn't be created on the host.".to_string(),
+            released: false,
+        },
+        ..ready.clone()
+    };
+
+    assert_eq!(
+        serde_json::to_value(&ready).unwrap(),
+        serde_json::json!({
+            "computerId": "00000000-0000-0000-0000-000000000001",
+            "harnessId": "00000000-0000-0000-0000-000000000002",
+            "computerName": "Ada",
+            "agent": { "userId": "macro|ada@agents.macro.invalid", "name": "Ada" },
+            "outcome": { "kind": "ready" },
+        })
+    );
+    assert_eq!(ready.format_title(None).unwrap(), "Ada is ready");
+    assert_eq!(
+        ready.format_body(None).unwrap(),
+        "Message Ada to get started."
+    );
+    assert_eq!(failed.format_title(None).unwrap(), "Ada couldn't be set up");
+    assert_eq!(
+        failed.format_body(None).unwrap(),
+        "The computer couldn't be created on the host. Retry from Ada's row in Members."
+    );
+}
+
+#[test]
+fn pings_push_who_sent_them_what_about_and_the_senders_words() {
+    let metadata = PingMetadata {
+        body: "All 3 services are live.".to_string(),
+        entity_name: Some("Deploy plan".to_string()),
+        agent: Some(PingAgent {
+            id: Uuid::nil(),
+            name: "Macro".to_string(),
+            avatar_url: Some("https://example.com/macro.png".to_string()),
+        }),
+        message: None,
+    };
+    let entity = EntityType::Document.with_entity_str("doc-1");
+
+    let value = serde_json::to_value(NotifEvent::Ping(metadata.clone())).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!({
+            "tag": "ping",
+            "content": {
+                "body": "All 3 services are live.",
+                "entityName": "Deploy plan",
+                "agent": {
+                    "id": "00000000-0000-0000-0000-000000000000",
+                    "name": "Macro",
+                    "avatarUrl": "https://example.com/macro.png",
+                },
+            },
+        })
+    );
+    let event: NotifEvent = serde_json::from_value(value).unwrap();
+    assert!(matches!(event, NotifEvent::Ping(decoded) if decoded == metadata));
+
+    // One line, as a digest shows it.
+    assert_eq!(
+        metadata.format_title(None).unwrap(),
+        "Macro pinged you — Deploy plan"
+    );
+    let apns = metadata.as_apns(None, &entity, Uuid::nil()).unwrap();
+    let Some(Alert::Dictionary(alert)) = apns.aps.alert else {
+        panic!("pings push an alert");
+    };
+    assert_eq!(alert.title.as_deref(), Some("Macro pinged you"));
+    assert_eq!(alert.subtitle.as_deref(), Some("Deploy plan"));
+    assert_eq!(alert.body.as_deref(), Some("All 3 services are live."));
+    assert_eq!(
+        apns.push_notification_data
+            .sender_profile_picture_url
+            .as_deref(),
+        Some("https://example.com/macro.png")
+    );
+
+    let other_words = PingMetadata {
+        body: "One service failed.".to_string(),
+        ..metadata.clone()
+    };
+    assert_ne!(
+        metadata.collapse_key(&entity).into_hashed().into_inner(),
+        other_words.collapse_key(&entity).into_hashed().into_inner()
+    );
+}
+
+#[test]
+fn a_ping_names_its_sender_and_leaves_out_a_name_it_does_not_have() {
+    let from_a_person = PingMetadata {
+        body: "Can you look?".to_string(),
+        entity_name: None,
+        agent: None,
+        message: None,
+    };
+    let sender = MacroUserIdStr::parse_from_str("macro|ada@example.com").unwrap();
+    assert_eq!(
+        from_a_person.format_title(Some(sender.clone())).unwrap(),
+        "ada pinged you"
+    );
+    assert_eq!(
+        from_a_person.format_title(None).unwrap(),
+        "You pinged yourself"
+    );
+
+    let entity = EntityType::Document.with_entity_str("doc-1");
+    let apns = from_a_person
+        .as_apns(Some(sender), &entity, Uuid::nil())
+        .unwrap();
+    let Some(Alert::Dictionary(alert)) = apns.aps.alert else {
+        panic!("pings push an alert");
+    };
+    assert_eq!(alert.subtitle, None);
+    assert_eq!(alert.body.as_deref(), Some("Can you look?"));
+}
+
+#[test]
+fn a_ping_about_a_channel_message_opens_at_the_message() {
+    let message_id = Uuid::from_u128(2);
+    let thread_id = Uuid::from_u128(3);
+    let metadata = PingMetadata {
+        body: "Needs an answer".to_string(),
+        entity_name: Some("#eng".to_string()),
+        agent: None,
+        message: Some(PingMessage {
+            message_id,
+            thread_id: Some(thread_id),
+        }),
+    };
+    let channel_id = Uuid::from_u128(1).to_string();
+    let channel = EntityType::Channel.with_entity_str(&channel_id);
+
+    let value = serde_json::to_value(NotifEvent::Ping(metadata.clone())).unwrap();
+    assert_eq!(
+        value["content"]["message"],
+        serde_json::json!({
+            "messageId": message_id.to_string(),
+            "threadId": thread_id.to_string(),
+        })
+    );
+    let event: NotifEvent = serde_json::from_value(value).unwrap();
+    assert!(matches!(event, NotifEvent::Ping(decoded) if decoded == metadata));
+
+    let apns = metadata.as_apns(None, &channel, Uuid::nil()).unwrap();
+    let Some(Alert::Dictionary(alert)) = &apns.aps.alert else {
+        panic!("pings push an alert");
+    };
+    assert_eq!(alert.subtitle.as_deref(), Some("#eng"));
+    assert_eq!(
+        serde_json::to_value(apns).unwrap()["navigation"],
+        serde_json::json!({
+            "type": "channel",
+            "channelId": channel_id,
+            "messageId": message_id.to_string(),
+            "threadId": thread_id.to_string(),
+        })
+    );
+
+    let other_message = PingMetadata {
+        message: Some(PingMessage {
+            message_id: Uuid::from_u128(4),
+            thread_id: None,
+        }),
+        ..metadata.clone()
+    };
+    assert_ne!(
+        metadata.collapse_key(&channel).into_hashed().into_inner(),
+        other_message
+            .collapse_key(&channel)
+            .into_hashed()
+            .into_inner()
+    );
+}
+
+#[test]
+fn a_crm_email_sharing_notice_names_no_company_or_person() {
+    let notice = CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::CompaniesMerged,
+        trashed_companies: None,
+        trashed_contacts: None,
+    };
+    assert_eq!(
+        notice.format_title(None).unwrap(),
+        "Your CRM email sharing changed"
+    );
+    assert_eq!(
+        notice.format_body(None).unwrap(),
+        "Companies your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(&notice).unwrap(),
+        serde_json::json!({"teamId": "00000000-0000-0000-0000-000000000000", "reason": "companies_merged"})
+    );
+
+    let people = CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::ContactsMerged,
+        trashed_companies: None,
+        trashed_contacts: None,
+    };
+    assert_eq!(
+        people.format_title(None).unwrap(),
+        "Your CRM email sharing changed"
+    );
+    assert_eq!(
+        people.format_body(None).unwrap(),
+        "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(&people).unwrap()["reason"],
+        "contacts_merged"
+    );
+
+    let stopped = CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::StoppedByAdmin,
+        trashed_companies: None,
+        trashed_contacts: None,
+    };
+    assert_eq!(
+        stopped.format_body(None).unwrap(),
+        "A team admin stopped sharing your email with CRM. You can share it again in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(&stopped).unwrap(),
+        serde_json::json!({ "teamId": uuid::Uuid::nil(), "reason": "stopped_by_admin" })
+    );
+}
+
+#[test]
+fn an_admin_stop_says_how_many_records_went_to_the_trash() {
+    let stopped = |companies, contacts| CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::StoppedByAdmin,
+        trashed_companies: Some(companies),
+        trashed_contacts: Some(contacts),
+    };
+    let body = |companies, contacts| stopped(companies, contacts).format_body(None).unwrap();
+    assert_eq!(
+        body(2, 5),
+        "A team admin stopped sharing your email with CRM and moved the 2 companies and 5 people only your mailbox added to the Trash, where admins can restore them. You can share it again in CRM settings."
+    );
+    assert!(body(1, 0).contains(" moved the 1 company only your mailbox added "));
+    assert!(body(0, 1).contains(" moved the 1 person only your mailbox added "));
+    assert_eq!(
+        body(0, 0),
+        "A team admin stopped sharing your email with CRM. You can share it again in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(stopped(2, 5)).unwrap(),
+        serde_json::json!({
+            "teamId": uuid::Uuid::nil(),
+            "reason": "stopped_by_admin",
+            "trashedCompanies": 2,
+            "trashedContacts": 5,
+        })
+    );
+    // Notices stored before the counts existed still read.
+    let stored: CrmEmailSharingChangedMetadata = serde_json::from_value(
+        serde_json::json!({ "teamId": uuid::Uuid::nil(), "reason": "stopped_by_admin" }),
+    )
+    .unwrap();
+    assert_eq!(stored.trashed_companies, None);
+}
+
+/// A reply's leading quote of the message it answers, as the composer writes it.
+const REPLY_TARGET: &str = r#"<m-reply-target>{"parent":{"type":"channel","id":"c1"},"targetMessageId":"m1","targetThreadId":"m1","displayText":"Is a > b?","senderId":"macro|someone@example.com"}</m-reply-target>"#;
+
+fn channel_reply(message_content: &str, has_attachments: bool) -> ChannelReplyMetadata {
+    ChannelReplyMetadata {
+        thread_id: Uuid::nil().to_string(),
+        message_id: Uuid::nil().to_string(),
+        user_id: Some(uid("macro|reply.sender@macro.com")),
+        sender_display_name: None,
+        message_content: message_content.to_string(),
+        has_attachments,
+        thread_parent_sender_id: None,
+        common: CommonChannelMetadata {
+            channel_type: ChannelType::Team,
+            channel_name: "AI Team".to_string(),
+        },
+        sender_profile_picture_url: None,
+    }
+}
+
+fn channel_mention(message_content: &str, has_attachments: bool) -> ChannelMentionMetadata {
+    ChannelMentionMetadata {
+        message_id: Uuid::nil().to_string(),
+        message_content: message_content.to_string(),
+        has_attachments,
+        thread_id: None,
+        sender_display_name: None,
+        common: CommonChannelMetadata {
+            channel_type: ChannelType::Team,
+            channel_name: "AI Team".to_string(),
+        },
+        sender_profile_picture_url: None,
+    }
+}
+
+/// The notification as the ingress queue and the database hand it back.
+fn stored(event: NotifEvent) -> NotifEvent {
+    serde_json::from_value(serde_json::to_value(event).unwrap()).unwrap()
+}
+
+#[test]
+fn channel_reply_body_leaves_out_the_quoted_message() {
+    let reply = NotifEvent::ChannelMessageReply(channel_reply(
+        &format!("{REPLY_TARGET}\n\nOn it, rolling back now"),
+        false,
+    ));
+
+    assert_eq!(reply.format_body(None).unwrap(), "On it, rolling back now");
+
+    let mention =
+        NotifEvent::ChannelMention(channel_mention(&format!("{REPLY_TARGET}\n\nOn it"), false));
+    assert_eq!(mention.format_body(None).unwrap(), "On it");
+}
+
+#[test]
+fn channel_message_without_reply_quotes_keeps_the_rest() {
+    assert_eq!(
+        channel_message_without_reply_quotes(&format!("{REPLY_TARGET}\n\nIs x < y? **On it**"))
+            .as_deref(),
+        Some("Is x < y? **On it**")
+    );
+    assert_eq!(
+        channel_message_without_reply_quotes(&format!("{REPLY_TARGET}\n\n")),
+        None
+    );
+    assert_eq!(channel_message_without_reply_quotes("  "), None);
+}
+
+#[test]
+fn channel_message_of_only_an_attachment_says_so_once_stored() {
+    let mut send = bot_channel_message_send();
+    send.message_content = String::new();
+    send.has_attachments = true;
+    let events = [
+        NotifEvent::ChannelMessageSend(send),
+        NotifEvent::ChannelMessageReply(channel_reply("", true)),
+        // A reply whose only text is its quote of the message it answers.
+        NotifEvent::ChannelMessageReply(channel_reply(&format!("{REPLY_TARGET}\n\n"), true)),
+        NotifEvent::ChannelMention(channel_mention("", true)),
+    ];
+
+    for event in events {
+        assert_eq!(
+            stored(event).format_body(None).unwrap(),
+            "Sent an attachment"
+        );
+    }
+}
+
+#[test]
+fn channel_message_with_text_and_an_attachment_shows_the_text() {
+    let reply = NotifEvent::ChannelMessageReply(channel_reply("Here's the screenshot", true));
+
+    assert_eq!(
+        stored(reply).format_body(None).unwrap(),
+        "Here's the screenshot"
+    );
+}
+
+#[test]
+fn channel_notifications_stored_without_attachment_flag_read_as_none() {
+    let event: NotifEvent = serde_json::from_value(serde_json::json!({
+        "tag": "channel_message_reply",
+        "content": {
+            "threadId": "t1",
+            "messageId": "m1",
+            "userId": "macro|reply.sender@macro.com",
+            "messageContent": "hello",
+            "channelType": "team",
+            "channelName": "AI Team",
+        },
+    }))
+    .unwrap();
+
+    let NotifEvent::ChannelMessageReply(reply) = event else {
+        panic!("expected a channel reply, got {event:?}");
+    };
+    assert!(!reply.has_attachments);
+}
+
+#[test]
+fn whatsapp_messages_follow_the_whatsapp_on_mobile_setting() {
+    let message = ExternalChatMessageMetadata {
+        provider: model_entity::ExternalChatProvider::WhatsApp,
+        chat_name: "Family".into(),
+        message_id: Uuid::nil(),
+    };
+    assert_eq!(
+        message.mobile_push_preference(),
+        Some(MobilePushPreference::WhatsappMobileNotification)
+    );
+    assert_eq!(
+        MobilePushPreference::WhatsappMobileNotification.type_name(),
+        "whatsapp-mobile-notification"
     );
 }

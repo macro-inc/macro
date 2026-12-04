@@ -78,6 +78,7 @@ pub mod task_duplicates;
 pub mod team_share;
 #[cfg(feature = "document_create")]
 pub mod upload_file;
+pub mod upload_ready;
 #[cfg(feature = "ai_tools")]
 pub mod word_document;
 
@@ -188,6 +189,7 @@ impl IntoResponse for DocumentError {
                 StatusCode::NOT_FOUND
             }
             DocumentError::Unauthorized => StatusCode::UNAUTHORIZED,
+            DocumentError::Forbidden(_) => StatusCode::FORBIDDEN,
             DocumentError::Gone => StatusCode::GONE,
             DocumentError::Conflict(_) => StatusCode::CONFLICT,
             DocumentError::BadRequest(_) => StatusCode::BAD_REQUEST,
@@ -301,8 +303,6 @@ pub struct CanvasRouteDeps {
     pub admission: Arc<dyn ai_billing::domain::admission::AiAdmissionService>,
     /// Records model usage of edits by instructions.
     pub recorder: Arc<dyn ai_usage::UsageRecorder>,
-    /// Whether a user has the Canvas artifacts rollout.
-    pub artifacts: crate::domain::canvas::CanvasArtifactsRollout,
     /// Keeps rendered images as the caller's static files.
     pub images: Arc<dyn crate::domain::canvas::CanvasImageStore>,
 }

@@ -78,6 +78,7 @@ async fn metadata_grants_intents_folders_and_deletion_are_team_isolated(pool: Pg
         grants: vec![],
         deleting: false,
         totp_key_id: None,
+        credential_use: None,
         revision: 0,
         metadata: ItemMetadata {
             id: ItemId(Uuid::now_v7()),
@@ -526,7 +527,14 @@ async fn metadata_grants_intents_folders_and_deletion_are_team_isolated(pool: Pg
             .expect("hourly retry deferred")
             .is_empty()
     );
-    repository.finish(operation).await.expect("finish");
+    // Completion is part of `save_reconciled`; mark the journal entry directly.
+    sqlx::query!(
+        "UPDATE password_write_intents SET completed_at=now() WHERE operation_id=$1",
+        operation
+    )
+    .execute(&repository.pool)
+    .await
+    .expect("finish");
     assert_eq!(
         repository
             .staged(first, record.metadata.id, operation)
@@ -708,6 +716,7 @@ async fn stale_totp_setup_and_removal_cannot_override_a_newer_enrollment_or_remo
                 deleting: false,
                 revision: 0,
                 totp_key_id: None,
+                credential_use: None,
                 metadata: ItemMetadata {
                     id: item,
                     team_id: team,
@@ -859,5 +868,8 @@ async fn first_erasure_and_quarantine_are_not_starved_by_repeat_tombstones(pool:
 }
 
 mod access;
-mod support;
+mod name_search;
+pub(crate) mod support;
+mod update_plan;
+mod vault_setup;
 pub(super) use support::{another_team, folder_fixture};

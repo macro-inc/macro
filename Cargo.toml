@@ -1,15 +1,37 @@
 [workspace]
 resolver = "2"
-# Patched third-party crates ([patch.crates-io]), not workspace members.
-exclude = ["vendor"]
+# Patched third-party crates ([patch.crates-io]) and nightly-only cargo-fuzz
+# crates, not workspace members.
+exclude = ["vendor", "crates/password_import/fuzz"]
 
 members = [
+  "crates/pg_conflict_retry",
   "crates/passwords",
+  "crates/password_events",
+  "crates/password_realtime",
+  "crates/agent_mail_events",
+  "crates/agent_mail_realtime",
+  "crates/password_import",
+  "crates/password_import_wasm",
+  "crates/stripe_inbox",
   "crates/openbao_client",
   "crates/access_requests",
+  "crates/source_items",
   "crates/agent_api_keys",
+  "crates/agent_credentials",
+  "crates/agent_git",
+  "crates/team_agents",
+  "crates/agent_wake",
+  "crates/teammate_billing",
+  "crates/teammate_work_log",
+  "crates/agent_mailbox",
+  "crates/agent_mailbox_fake_vendor",
   "crates/routines",
   "crates/routine_program",
+  "crates/shown_text",
+  "crates/suggestions",
+  "crates/suggestions_db_utils",
+  "crates/suggestion_generation",
   "crates/activity",
   "crates/agent", "crates/agent_changes", "crates/agent_egress", "crates/folds/agent_fold", "crates/folds/claude_fold", "crates/folds/codex_fold",
   "crates/agent_harness",
@@ -23,10 +45,10 @@ members = [
   "crates/agent_runtime_protocol", "crates/agent_session", "crates/agent_session_realtime",
   "crates/agent_trigger",
   "crates/ai_billing",
-  "crates/ai_projections",
   "crates/ai_usage",
   "crates/attention_feed",
   "crates/bot_id",
+  "crates/brain_gateway",
   "crates/bot_token",
   "crates/bots",
   "crates/broadcast",
@@ -34,7 +56,10 @@ members = [
   "crates/calendar_scheduling",
   "crates/channel_bots",
   "crates/channel_labels",
+  "crates/client/cache-bench",
   "crates/client/cache-core",
+  "crates/client/cache-diff-fuzz",
+  "crates/client/cache-schema",
   "crates/client/cache-turso",
   "crates/client/cache-wasm",
   "crates/client/turso-opfs",
@@ -65,7 +90,10 @@ members = [
   "crates/message_translation",
   "crates/dictation",
   "crates/email_api_client",
+  "crates/email_e2e",
+  "crates/connectors_e2e",
   "crates/entity_mutation",
+  "crates/entity_templates",
   "crates/entity_registry/entity_registry",
   "crates/entity_registry/entity_registry_db_utils",
   "crates/entity_registry/shared_entity_registry",
@@ -76,6 +104,7 @@ members = [
   "crates/generic_email_domains",
   "crates/git_patch",
   "crates/gmail_client",
+  "crates/gmail_emulator",
   "crates/google_token",
   "crates/graphql_activity",
   "crates/graphql_calendar",
@@ -95,23 +124,37 @@ members = [
   "crates/graphql_scheduled_action",
   "crates/graphql_soup",
   "crates/graphql_soup_filter_input",
+  "crates/graphql_team_agent_mail",
+  "crates/graphql_passwords",
+  "crates/graphql_time_tracking",
   "crates/graphql_registered_work",
   "crates/graphql_work_feed",
   "crates/gtm_invite",
   "crates/computer_id",
+  "crates/computer_screen",
   "crates/pairing_id",
+  "crates/computer_wake_client",
   "crates/harness_id",
   "crates/harness_token",
   "crates/harnessd",
   "crates/harnessd_protocol",
   "crates/harnesses",
   "crates/hosted_runtimes",
-  "crates/incus_client",
+  "crates/firecracker_host_api",
+  "crates/pinned_tls",
+  "crates/computer_types",
+  "services/firecracker_guest_agent_service",
+  "services/firecracker_host_service",
   "crates/import",
   "crates/import_notion",
   "crates/import_tracker",
   "crates/import_linear",
+  "crates/import_hubspot",
+  "crates/import_attio",
+  "crates/import_clickup",
+  "crates/import_drive",
   "crates/import_jira",
+  "crates/import_asana",
   "crates/initiative",
   "crates/initiative_description",
   "crates/item_filter_index",
@@ -125,16 +168,19 @@ members = [
   "crates/macro_sync_service_jwt",
   "crates/maybe_send",
   "crates/memory",
+  "crates/media_shape",
   "crates/messages",
   "crates/model_owner",
-  "crates/mcp_select",
+  "crates/connectors",
   "crates/mcp_toolset",
   "crates/natural_time",
   "crates/notification_inbox",
   "crates/notification_state",
-  "crates/pipedream_mcp",
   "crates/granola_sync",
   "crates/onboarding",
+  "crates/outlook_emulator",
+  "crates/model_emulator",
+  "crates/capsolver_emulator",
   "crates/ai_engine",
   "crates/docx_engine",
   "crates/fig_engine",
@@ -150,12 +196,18 @@ members = [
   "crates/slack_integration",
   "crates/soup_filter_cache_adapter",
   "crates/soup_filter_projection",
+  "crates/soup_sync_stream",
   "crates/soup_realtime",
   "crates/system_skills",
   "crates/system_status",
   "crates/task_dedup",
+  "crates/task_templates",
+  "crates/project_templates",
+  "crates/time_tracking",
   "crates/unfurl",
+  "crates/single_flight",
   "crates/upstream_error",
+  "crates/secret_masking",
   "crates/account_manager",
   "crates/user_api_key",
   "crates/user_events",
@@ -176,49 +228,52 @@ members = [
   "services/agent_trigger_service",
   "services/authentication_service",
   "services/calendar_service",
-  "services/call_recording_preview_handler",
-  "services/connection_gateway",
+  "services/call_recording_preview_service",
+  "services/connection_gateway_service",
   "services/contacts_service",
   "services/convert_service",
-  "services/dataloss_prevention_handler",
-  "services/delete_chat_handler",
-  "services/deleted_item_poller",
+  "services/dataloss_prevention_service",
+  "services/delete_chat_service",
+  "services/deleted_item_poller_service",
   "services/agent_harness_service/load-test",
   "services/document_storage_service",
-  "services/document_text_extractor",
-  "services/document_upload_finalizer_handler",
-  "services/docx_unzip_handler",
-  "services/email_focus_worker",
-  "services/email_refresh_handler",
-  "services/email_scheduled_handler",
+  "services/document_text_extractor_service",
+  "services/document_upload_finalizer_service",
+  "services/docx_unzip_service",
+  "services/email_focus_service",
+  "services/email_refresh_service",
+  "services/email_scheduled_service",
   "services/email_service",
-  "services/email_sfs_delete_handler",
-  "services/email_suppression_handler",
-  "services/image_optimizer",
+  "services/email_sfs_delete_service",
+  "services/email_suppression_service",
+  "services/image_optimizer_service",
   "services/image_proxy_service",
-  "services/mcp_auth_proxy",
-  "services/notification_retention_handler",
+  "services/mcp_auth_proxy_service",
+  "services/notification_retention_service",
   "services/notification_service",
-  "services/organization_retention_handler",
-  "services/organization_retention_trigger",
+  "services/organization_retention_service",
+  "services/organization_retention_trigger_service",
   "crates/scheduled_action",
+  "crates/task_date_firings",
+  "services/search_freshness_probe_service",
   "services/search_processing_service",
-  "services/search_upload_handler",
-  "services/sha_cleanup_worker",
-  "services/slack_import_worker",
+  "services/search_upload_service",
+  "services/sha_cleanup_service",
+  "services/slack_import_service",
   "services/static_file_service",
   "crates/sync_router",
-  "services/sync-service",
-  "services/sync-service/bebop-schema",
+  "services/sync_service",
+  "services/sync_service/bebop-schema",
   "services/unfurl_service",
-  "services/upload_extractor_lambda_handler",
-  "services/upload_extractor_lambda_trigger",
-  "services/user_link_cleanup_handler",
+  "services/upload_extractor_service",
+  "services/upload_extractor_lambda_trigger_service",
+  "services/user_link_cleanup_service",
   "services/whatsapp_session_service",
-  "services/worker_trigger",
+  "services/worker_trigger_service",
   "tooling/native_app_server",
   "tooling/notification_sandbox",
   "tooling/ai_billing_cli",
+  "tooling/teammates_admin",
   "tooling/seed_cli",
   "tooling/xtask",
   "tooling/xtask/crates/*",
@@ -230,6 +285,7 @@ harnessd_protocol = { path = "crates/harnessd_protocol" }
 pairing_id = { path = "crates/pairing_id" }
 openbao_client = { path = "crates/openbao_client" }
 macro_user_id = { path = "crates/macro_user_id" }
+model-entity = { path = "crates/model-entity" }
 aes = "0.8.4"
 aes-gcm = { version = "0.10.3", features = ["zeroize"] }
 anyhow = "1.0.100"
@@ -249,6 +305,7 @@ arboard = { version = "3.6.1", default-features = false, features = ["wayland-da
 # Templates use built-in defaults; omit the unused config parser and basic-toml.
 askama = { version = "0.14", default-features = false, features = ["derive", "std", "urlencode"] }
 async-graphql = "7.2.1"
+async-graphql-parser = "7.2.1"
 async-lock = "3"
 async-openai = { version = "0.36.1", features = [
   "byot",
@@ -264,6 +321,7 @@ aws-msk-iam-sasl-signer = "1.0.1"
 # SDK defaults also enable the deprecated `rustls` feature, which pulls in
 # rustls 0.21 / hyper 0.14. Keep the modern HTTPS client and the other defaults;
 # macro_aws_config uses BehaviorVersion::latest() with this transport.
+aws-sdk-cloudwatch = { version = "1.113.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
 aws-sdk-dynamodb = { version = "1.111.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
 aws-sdk-ecs = { version = "1.124.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
 aws-sdk-kms = { version = "1.104.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
@@ -288,13 +346,16 @@ chrono-tz = { version = "0.10.4", features = ["serde"] }
 clap = { version = "4.5.20", features = ["derive"] }
 cloudfront_sign = "0.3.0"
 cbc = { version = "0.1.2", features = ["std"] }
+cfb = "0.7.3"
 constant_time_eq = "0.3.1"
 console_error_panic_hook = "0.1.7"
 crossterm = "0.28"
 cookie = "0.18.1"
 cron = "0.16.0"
 csv = "1"
+csv-core = "0.1.13"
 dashmap = "6.1.0"
+derive_setters = "0.1.8"
 dateparser = "0.2.1"
 determinator = "0.12.0"
 dotenvy = "0.15.7"
@@ -314,6 +375,7 @@ glob = "0.3.3"
 # hakari release is built against.
 guppy = "0.17.24"
 h2 = "0.4"
+heck = "0.5"
 hex = "0.4.3"
 hkdf = "0.12.4"
 hmac = "0.12.1"
@@ -321,6 +383,7 @@ encoding_rs = "0.8"
 http = "1"
 http-body = "1.0.1"
 http-body-util = "0.1.2"
+httparse = "1.10.1"
 httpdate = "1"
 hyper = "1"
 hyper-util = { version = "0.1", features = ["tokio"] }
@@ -338,6 +401,8 @@ indexmap = "2"
 infer = "0.19.0"
 indoc = "2"
 inquire = "0.7"
+insta = { version = "1.48.0", features = ["json"] }
+isocountry = "0.3.2"
 itertools = "0.14"
 jsonschema = { version = "0.58.6", default-features = false }
 jsonwebtoken = { git = "https://github.com/whutchinson98/jsonwebtoken", features = [
@@ -347,6 +412,7 @@ lambda_runtime = "0.13.0"
 lazy-regex = "3.6.1"
 lazy_static = "1.5.0"
 libc = "0.2"
+memchr = "2"
 # Signal's curve25519 keys and XEdDSA; see crates/whatsmeow_signal/AGENTS.md.
 libsignal-core = { git = "https://github.com/signalapp/libsignal", tag = "v0.105.2" }
 livekit-api = { version = "0.4.16", default-features = false, features = [
@@ -355,15 +421,19 @@ livekit-api = { version = "0.4.16", default-features = false, features = [
   "services-tokio",
   "webhooks",
 ] }
+mail-builder = "0.4.3"
+mailparse = "0.16.1"
 livekit-protocol = "0.7.2"
 log = "0.4.26"
 logos = "0.16"
 lol_html = "2.4.0"
-loro = "1.16.2"
+loro = "=1.19.1"
 lru = "0.16"
 md-5 = "0.10.6"
+merge = "0.2.0"
 mimalloc = { version = "0.1", default-features = false }
 miniz_oxide = { version = "0.8", features = ["with-alloc"] }
+zlib-rs = { version = "0.6.3", default-features = false, features = ["rust-allocator"] }
 mockall = "0.13"
 nutype = { version = "0.8.0", features = ["serde", "derive_unchecked"] }
 nom = "8"
@@ -390,12 +460,16 @@ pgvector = { version = "0.4", features = ["postgres", "sqlx"] }
 png = "0.18"
 postcard = { version = "1", features = ["use-std"] }
 pollster = "0.4"
+pretty_assertions = "1.4.1"
 progenitor-client = "0.15.1"
 proptest = { version = "1.11", default-features = false, features = ["std"] }
+proc-macro2 = "1"
 prost = "0.14"
 prost-build = "0.14"
+psl = "2.1"
 protox = "0.10"
 quote = "1"
+pulldown-cmark = { version = "0.13", default-features = false }
 rand = "0.9.0"
 ratatui = "0.29"
 # uses vendored to fix lambda builds failing.
@@ -418,6 +492,8 @@ reqwest = { version = "0.13", default-features = false, features = [
 rmcp = "3.9.0"
 skrifa = { version = "0.48", default-features = false, features = ["std"] }
 sse-stream = "0.2"
+rrule = "0.14.0"
+rsa = "0.9.10"
 rootcause = { version = "0.12", features = ["compat-anyhow1"] }
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs"] }
 # Mirrors the ACP SDK's own declaration: `coding_agent_worker` ports its
@@ -439,6 +515,7 @@ shell-words = "1.1.1"
 specta = { version = "=2.0.0-rc.25", features = ["derive"] }
 specta-serde = "=0.0.12"
 specta-typescript = "=0.0.12"
+sha1 = "0.10.6"
 sha2 = "0.10.8"
 sqlx = { version = "0.8.6", features = [
   "chrono",
@@ -450,6 +527,7 @@ sqlx-core = { version = "0.8.6" }
 sse-core = { version = "0.2.3", default-features = false, features = ["std"] }
 strsim = "0.11"
 strum = { version = "0.27.1", features = ["derive"] }
+syn = { version = "2", features = ["full"] }
 symphonia = { version = "0.6.1", default-features = false, features = [
   "isomp4",
   "mkv",
@@ -474,6 +552,7 @@ tokio-tungstenite = { version = "0.28", default-features = false, features = [
 tokio-tungstenite-signal = { package = "tokio-tungstenite", version = "0.27", default-features = false, features = ["handshake"] }
 tungstenite-signal = { package = "tungstenite", version = "0.27", default-features = false, features = ["handshake", "deflate"] }
 tokio-util = "0.7.13"
+tokio-vsock = "0.7.2"
 tower = { version = "0.5.1", features = ["util"] }
 tower-service = "0.3"
 tower-http = { version = "0.6.1", features = [
@@ -512,7 +591,7 @@ wiremock = "0.6.5"
 zeroize = "1.8.2"
 zune-core = "0.5"
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
-# worker-build (see services/sync-service/wrangler.toml) refuses to build against
+# worker-build (see services/sync_service/wrangler.toml) refuses to build against
 # anything older than 0.2.123, so keep this floor above that.
 wasm-bindgen = "0.2.123"
 wasm-bindgen-futures = "0.4"
@@ -535,9 +614,12 @@ doppleganger = "0.5"
 doppler-config = "0.1.2"
 js-sys = "0.3"
 scraper = "0.18"
+# The html5ever scraper 0.18 parses with: email_utils wraps its tree sink.
+html5ever = "0.26"
 serde_urlencoded = "0.7.1"
 strum_macros = "0.27.1"
 unicode-segmentation = "1.9.0"
+unicode-normalization = "0.1.25"
 url = "2.5.0"
 zip = { version = "9.0.5", default-features = false, features = [
   "aes-crypto",
@@ -549,15 +631,26 @@ zip = { version = "9.0.5", default-features = false, features = [
   "xz",
   "zstd",
 ] }
-ammonia = "4.1.8"
+# Inflate-only zip for code that also builds for wasm32 (password_import): the
+# full `zip` entry above pulls C codecs (bzip2, zstd, lzma) that don't build there.
+zip-inflate = { package = "zip", version = "9.0.5", default-features = false, features = [
+  "deflate-flate2-zlib-rs",
+] }
+ammonia = "4.1.9"
 html-escape = "0.2"
 subtle = "2.6.1"
+zstd = "0.14.3"
 
 [patch.crates-io]
 # Only replaces tungstenite 0.27 (GraphQL subscriptions); 0.28/0.29 stay upstream.
 tungstenite = { git = "https://github.com/signalapp/tungstenite-rs", rev = "a1837ccfe96b6895a57352d7f0112e4557516c27" }
 # Writes a checkout-independent embed folder; see vendor/utoipa-swagger-ui/README-MACRO.md.
 utoipa-swagger-ui = { path = "vendor/utoipa-swagger-ui" }
+# Bundles a newer IANA tzdata release than crates.io; see vendor/chrono-tz/README-MACRO.md.
+chrono-tz = { path = "vendor/chrono-tz" }
+# A begin dropped mid-flight no longer strands its connection inside a
+# transaction; see vendor/sqlx-postgres/README-MACRO.md.
+sqlx-postgres = { path = "vendor/sqlx-postgres" }
 
 # cache-turso's storage tests load thousands of rows into the embedded SQL engine
 # to assert VM step budgets. Unoptimized, the engine made them the slowest tests

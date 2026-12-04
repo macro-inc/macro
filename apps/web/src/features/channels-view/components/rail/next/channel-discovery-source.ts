@@ -1,19 +1,24 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { usePending } from '@app/observability/flow';
-import { fireAndForget } from '@core/util/fireAndForget';
 import { type ChannelEntity, isChannelEntity } from '@entity';
-import { useCachedChannelsByIds } from '@queries/channel/by-ids';
+import { channelIdWindow, useChannelWindow } from '@queries/channel/window';
 import { queryReadyGate } from '@queries/gate';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
-import { validateSearchServiceText } from '@queries/soup/search';
-import { type Accessor, createEffect, createMemo } from 'solid-js';
+import { useSoupItemsQuery } from '@queries/soup/items';
+import { type Accessor, createMemo } from 'solid-js';
 import { type ChannelsDataSource, deduplicateChannels } from '../../../queries';
 import { createChannelSearchSource } from '../../../queries/channel-search-source';
 import { orderSectionSearchResults } from './channel-discovery';
+
+/** Team channels the viewer can join, newest activity first. */
+export const UNJOINED_TEAM_CHANNELS_INPUT = soupInputFromQuery(
+  defineQueryFilters({
+    include: { channelType: ['team'], channelIsParticipant: [false] },
+  }),
+  { limit: 100, sort: { method: 'UPDATED_AT' } }
+).initial;
 
 /** Flagged sidebar search: discoverable team channels, then the joined recent feed. */
 export function createSectionSearchSource(options: {
@@ -21,18 +26,10 @@ export function createSectionSearchSource(options: {
   text: Accessor<string>;
   recent: Accessor<ChannelsDataSource>;
   localChannels: Accessor<readonly ChannelEntity[]>;
+  viewerId?: Accessor<string | undefined>;
 }): ChannelsDataSource {
-  const unjoined = useSoupAstItemsQuery(
-    () => ({
-      params: { limit: 100, sort_method: 'updated_at' },
-      body: compileToAst(
-        queryStateFrom(
-          defineQueryFilters({
-            include: { channelType: ['team'], channelIsParticipant: [false] },
-          })
-        )
-      ),
-    }),
+  const unjoined = useSoupItemsQuery(
+    () => UNJOINED_TEAM_CHANNELS_INPUT,
     () => ({ enabled: options.enabled(), staleTime: 30_000 })
   );
   usePending(
@@ -44,25 +41,6 @@ export function createSectionSearchSource(options: {
       ? (unjoined.data?.entities ?? []).filter(isChannelEntity)
       : []
   );
-  const localSearch = () =>
-    options.text().trim().length > 0 &&
-    !validateSearchServiceText(options.text());
-  const loadDiscoveryPage = async () => {
-    if (
-      !unjoined.isEnabled ||
-      unjoined.isFetching ||
-      unjoined.error ||
-      unjoined.fetchError ||
-      !unjoined.hasNextPage
-    )
-      return;
-    await unjoined.fetchNextPage();
-  };
-  // Short name searches cannot reach the service; complete their authorized local pool.
-  createEffect(() => {
-    if (!options.enabled() || !localSearch()) return;
-    fireAndForget(loadDiscoveryPage(), 'channels-discovery');
-  });
   const initial: ChannelsDataSource = {
     items: () => deduplicateChannels([discovered(), options.recent().items()]),
     isLoading: () => unjoined.isLoading || options.recent().isLoading(),
@@ -89,17 +67,24 @@ export function createSectionSearchSource(options: {
     scope: () => 'search',
     source: () => initial,
     includeUnjoined: () => true,
+    viewerId: options.viewerId,
     additionalLocalChannels: () =>
       deduplicateChannels([options.localChannels(), discovered()]),
   });
-  const hydration = useCachedChannelsByIds(
-    () =>
-      search
-        .items()
-        .filter((channel) => channel.isParticipant === undefined)
-        .map((channel) => channel.id),
-    options.enabled
+  // Search rows from the server don't say whether the viewer joined; look up
+  // the first results' records, which hold it, so they group correctly.
+  const unknownMembership = createMemo(() =>
+    channelIdWindow([
+      {
+        key: 'search',
+        ids: search
+          .items()
+          .filter((channel) => channel.isParticipant === undefined)
+          .map((channel) => channel.id),
+      },
+    ])
   );
+  const hydration = useChannelWindow(unknownMembership, options.enabled);
   const results = createMemo(() => {
     const byId = new Map(
       hydration.channels().map((channel) => [channel.id, channel])
@@ -111,29 +96,14 @@ export function createSectionSearchSource(options: {
   return {
     ...search,
     items: results,
-    hasMore: () =>
-      options.enabled() &&
-      (search.hasMore() || (localSearch() && unjoined.hasNextPage)),
+    hasMore: () => options.enabled() && search.hasMore(),
     isFetching: () =>
       search.isFetching() || (options.enabled() && unjoined.isFetching),
-    isLoading: () =>
-      search.isLoading() ||
-      (options.enabled() &&
-        localSearch() &&
-        unjoined.isLoading &&
-        search.items().length === 0),
-    isLoadingMore: () =>
-      options.enabled() &&
-      (search.isLoadingMore() ||
-        (localSearch() && unjoined.isFetchingNextPage)),
-    error: () =>
-      options.enabled()
-        ? (search.error() ?? (localSearch() ? unjoined.error : undefined))
-        : undefined,
+    isLoadingMore: () => options.enabled() && search.isLoadingMore(),
+    error: () => (options.enabled() ? search.error() : undefined),
     loadMore: async () => {
       if (!options.enabled()) return;
-      if (localSearch()) await loadDiscoveryPage();
-      else await search.loadMore();
+      await search.loadMore();
     },
   };
 }

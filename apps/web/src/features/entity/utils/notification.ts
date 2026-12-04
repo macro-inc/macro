@@ -1,7 +1,10 @@
 import { providerIdentity } from '@app/features/external-chat/providers/identity';
 import { ENABLE_DOCUMENT_MENTION_NOTIFICATIONS } from '@core/constant/featureFlags';
 import type { Entity, NotificationType } from '@core/types';
-import { stoppedAgentsText } from '@notifications/notification-metadata';
+import {
+  channelMessagePreview,
+  stoppedAgentsText,
+} from '@notifications/notification-metadata';
 import type { NotificationStack } from '@notifications/notification-stacking';
 import type { UnifiedNotification } from '@notifications/types';
 import type { ItemEntity } from '@queries/preview';
@@ -165,17 +168,35 @@ export function muteItemFallbackIconType(
     .otherwise(() => 'default' as const);
 }
 
-export function isMutedItem(
-  muted: readonly UserUnsubscribe[],
+/** The live preference stored for this item, if any. */
+function activePreference(
+  preferences: readonly UserUnsubscribe[],
   item: UserUnsubscribe
-): boolean {
+): UserUnsubscribe | undefined {
   const type = normalizeMuteItemType(item.item_type);
-  return muted.some(
+  return preferences.find(
     (entry) =>
       entry.item_id === item.item_id &&
       normalizeMuteItemType(entry.item_type) === type &&
       (!entry.snoozed_until || Date.parse(entry.snoozed_until) > Date.now())
   );
+}
+
+/** Fully silenced. A mentions-only item still notifies, so it is not muted. */
+export function isMutedItem(
+  muted: readonly UserUnsubscribe[],
+  item: UserUnsubscribe
+): boolean {
+  const preference = activePreference(muted, item);
+  return preference !== undefined && !preference.mentions_only;
+}
+
+/** Silenced except for messages that @mention the viewer directly. */
+export function isMentionsOnlyItem(
+  preferences: readonly UserUnsubscribe[],
+  item: UserUnsubscribe
+): boolean {
+  return activePreference(preferences, item)?.mentions_only === true;
 }
 
 export function entityIsMuted(
@@ -184,6 +205,14 @@ export function entityIsMuted(
 ): boolean {
   const item = muteItemForEntity(entity);
   return item !== undefined && isMutedItem(muted, item);
+}
+
+export function entityIsMentionsOnly(
+  preferences: readonly UserUnsubscribe[],
+  entity: EntityData
+): boolean {
+  const item = muteItemForEntity(entity);
+  return item !== undefined && isMentionsOnlyItem(preferences, item);
 }
 
 /**
@@ -276,7 +305,9 @@ export function getNotificationActionText(n: Notification): string {
     .with('reminder', () => 'reminder')
     .with('calendar_event_reminder', () => 'starting soon')
     .with('calendar_event_join_request', () => 'asked to join')
+    .with('password_access_requested', () => 'requested access to')
     .with('inbox_reauth_required', () => 'needs reconnection')
+    .with('crm_email_sharing_changed', () => 'changed')
     .with('agent_session_settled', () => 'finished')
     .with('agent_session_waiting_for_input', () => 'asked')
     .with('agent_session_mentioned', () => 'mentioned')
@@ -294,6 +325,14 @@ export function getNotificationActionText(n: Notification): string {
         ? 'expired'
         : 'expiring';
     })
+    .with('computer_setup', () => {
+      const meta = n.notification_metadata;
+      return meta.tag === 'computer_setup' &&
+        meta.content.outcome.kind === 'failed'
+        ? 'failed'
+        : 'ready';
+    })
+    .with('ping', () => 'pinged')
     .exhaustive(() => 'notified');
 }
 
@@ -302,18 +341,16 @@ export function extractMessageContent(notification: Notification): string {
   const meta = n.notification_metadata as KnownNotificationMetadata;
 
   return match(meta)
-    .with({ tag: 'channel_mention' }, (m) => m.content.messageContent || '')
     .with(
-      { tag: 'channel_message_send' },
-      (m) => m.content.messageContent || ''
-    )
-    .with(
-      { tag: 'channel_message_reaction' },
-      (m) => m.content.messageContent || ''
-    )
-    .with(
-      { tag: 'channel_message_reply' },
-      (m) => m.content.messageContent || ''
+      {
+        tag: P.union(
+          'channel_mention',
+          'channel_message_send',
+          'channel_message_reaction',
+          'channel_message_reply'
+        ),
+      },
+      (m) => channelMessagePreview(m.content)
     )
     .with({ tag: 'document_mention' }, (m) => m.content.documentName || '')
     .with({ tag: 'mentioned_in_document_comment' }, (m) => m.content.text || '')
@@ -375,7 +412,9 @@ export function extractMessageContent(notification: Notification): string {
     .with({ tag: 'reminder' }, (m) => m.content.description)
     .with({ tag: 'calendar_event_reminder' }, (m) => m.content.title || '')
     .with({ tag: 'calendar_event_join_request' }, (m) => m.content.title || '')
+    .with({ tag: 'password_access_requested' }, (m) => m.content.itemName)
     .with({ tag: 'inbox_reauth_required' }, (m) => m.content.emailAddress || '')
+    .with({ tag: 'crm_email_sharing_changed' }, () => 'Your CRM email sharing')
     .with(
       { tag: 'agent_session_settled' },
       (m) => m.content.excerpt || m.content.sessionName
@@ -384,6 +423,11 @@ export function extractMessageContent(notification: Notification): string {
     .with({ tag: 'agent_session_mentioned' }, (m) => m.content.sessionName)
     .with({ tag: 'routine_run_finished' }, (m) => m.content.routineName)
     .with({ tag: 'agent_sign_in_expiry' }, (m) => m.content.computerName)
+    .with(
+      { tag: 'computer_setup' },
+      (m) => m.content.agent?.name ?? m.content.computerName
+    )
+    .with({ tag: 'ping' }, (m) => m.content.body)
     .exhaustive(() => '');
 }
 

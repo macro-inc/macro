@@ -19,19 +19,21 @@ import {
   adjacentStop,
   nextThreadStop,
   shownStops,
+  stepOverComposer,
   type ThreadStop,
   threadStopFromHover,
 } from '../core/thread-stops';
+import { isUnreadMessage, type NavDirection } from '../core/thread-window';
 import { openEmailReplyComposerForMessage } from '../primitives/reply-actions';
 import {
   hiddenMessagesControl,
   isTruncatedMiddleMessage,
-  isUnreadMessage,
   keyboardRevealDelta,
   leadingThrottle,
   listScrollBehavior,
   messageElement,
   nearestDelta,
+  pageDelta,
   pageThenAdvanceDelta,
   revealMessageAfterLayout,
   type ScrollAlign,
@@ -47,6 +49,12 @@ const TARGET_MESSAGE_HIGHLIGHT_MS = 800;
 /** List navigation — keep within the 300ms UI motion budget (improve-animations). */
 const SCROLL_ANIMATION_MS = 250;
 const KEYBOARD_SCROLL_MS = 250;
+/**
+ * Focused controls whose own Space (activate, toggle, pick) wins over paging.
+ * A focused link is left out: Space on a link scrolls in a browser too.
+ */
+const SPACE_CONTROL_SELECTOR =
+  'button, summary, select, input, textarea, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="combobox"], [role="listbox"], [role="slider"], [role^="menuitem"]';
 
 export function createThreadNavigation(
   props: { threadId: Accessor<string> },
@@ -143,6 +151,18 @@ export function createThreadNavigation(
   const clearSelection = () => {
     releaseKeyboardPointer();
     context.messages.setFocused(undefined);
+    releaseCardFocus();
+  };
+
+  // A clicked card keeps the browser's focus outline after the selection
+  // leaves it. Hand the keyboard back to the thread, as arrows already do
+  // from a button, so the selection is the only mark and its keys still work.
+  const releaseCardFocus = () => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return;
+    if (!active.hasAttribute('data-message-body-id')) return;
+    if (!untrack(context.messagesListRef)?.contains(active)) return;
+    host.focusContainer?.();
   };
 
   const armKeyboardPointer = () => {
@@ -257,13 +277,14 @@ export function createThreadNavigation(
   const showMiddleMessages = createMemo(() => {
     if (userOpenedMiddle()) return true;
     const messages = context.messages.list();
+    const openedLength = context.messages.openedLength();
     const focus = context.messages.focusedId();
     const target = context.messages.targetMessageId();
     for (let i = 0; i < messages.length; i++) {
-      if (!isTruncatedMiddleMessage(i, messages.length)) continue;
+      if (!isTruncatedMiddleMessage(i, openedLength)) continue;
       const id = messages[i]?.db_id;
       if (id && (id === focus || id === target)) return true;
-      if (isUnreadMessage(messages[i])) return true;
+      if (context.messages.shownUnread(messages[i])) return true;
       if (!isTouchDevice() && id && context.drafts.getDraftForMessage(id))
         return true;
     }
@@ -271,6 +292,26 @@ export function createThreadNavigation(
   });
 
   let markdownDomRef!: HTMLDivElement;
+  // The newest open bottom reply: an older card keeps its reply after new mail
+  // arrives. Without one, the last card's composer.
+  const composerIndex = (messages: EmailMessage[]) => {
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const id = messages[index]?.db_id;
+      if (id && context.messages.bottomReplyOpenOn(id)) return index;
+    }
+    return markdownDomRef ? messages.length - 1 : undefined;
+  };
+  const composerEditor = () => {
+    const messages = context.messages.list();
+    const list = context.messagesListRef();
+    const index = composerIndex(messages);
+    const id = index === undefined ? undefined : messages[index]?.db_id;
+    const card = id && list ? messageElement(list, messages, id) : undefined;
+    return (
+      card?.querySelector<HTMLElement>('[contenteditable="true"]') ??
+      markdownDomRef
+    );
+  };
   const tryKeyboardListScroll = leadingThrottle(KEYBOARD_SCROLL_MS);
 
   const scrollListBy = (list: HTMLElement, top: number) => {
@@ -334,13 +375,13 @@ export function createThreadNavigation(
         setListAnchor('composer');
         leaveHiddenChip();
         context.messages.setFocused(undefined);
-        markdownDomRef.focus();
+        composerEditor()?.focus();
         return true;
       })
       .exhaustive();
   };
 
-  const navigateMessage = createCallback((dir: 'prev' | 'next') => {
+  const navigateMessage = createCallback((dir: NavDirection, key?: string) => {
     const messages = context.messages.list();
     const list = context.messagesListRef();
     if (!messages?.length || !list) return false;
@@ -352,11 +393,13 @@ export function createThreadNavigation(
       activeElement.blur();
       host.focusContainer?.();
     }
+    releaseCardFocus();
 
     const stops = shownStops({
       length: messages.length,
+      openedLength: context.messages.openedLength(),
       showMiddle: showMiddleMessages(),
-      hasComposer: Boolean(markdownDomRef),
+      composerAfter: composerIndex(messages),
     });
 
     const keyboard = (() => {
@@ -364,7 +407,11 @@ export function createThreadNavigation(
       if (context.messages.hiddenChipFocused())
         return { kind: 'hidden-chip' } as const;
       const anchor = listAnchor();
-      if (anchor === 'title' || anchor === 'composer') {
+      // A reply that handed the keyboard back selects its message.
+      if (
+        anchor === 'title' ||
+        (anchor === 'composer' && !context.messages.focusedId())
+      ) {
         return { kind: anchor } as const;
       }
       const focusedId = context.messages.focusedId();
@@ -415,14 +462,44 @@ export function createThreadNavigation(
         : undefined);
 
     return applyStop(
-      nextThreadStop({ stops, keyboard, hover: cursor, dir }),
+      stepOverComposer(
+        stops,
+        nextThreadStop({ stops, keyboard, hover: cursor, dir }),
+        dir,
+        key
+      ),
       messages,
       list
     );
   });
 
-  const navigateToPreviousMessage = () => navigateMessage('prev');
-  const navigateToNextMessage = () => navigateMessage('next');
+  const navigateToPreviousMessage = (event?: KeyboardEvent) =>
+    navigateMessage('prev', event?.key);
+  const navigateToNextMessage = (event?: KeyboardEvent) =>
+    navigateMessage('next', event?.key);
+
+  // Space pages the list from wherever the keyboard is in the thread. Focus
+  // usually sits on the host's frame around the list, outside its scroller, so
+  // the browser's own Space has nothing to scroll. Paging is the user's scroll,
+  // not a jump to a message, so older messages still load at the top.
+  const pageList = (dir: 'prev' | 'next', event?: KeyboardEvent) => {
+    // The key's own target, inside an email body's shadow root too. The
+    // command menu runs the command with no event, while its field has focus.
+    const target = event?.composedPath()[0];
+    if (target instanceof Element && target.matches(SPACE_CONTROL_SELECTOR))
+      return false;
+
+    const list = untrack(context.messagesListRef);
+    if (!list) return false;
+
+    const top = pageDelta(list, dir);
+    if (top === 0) return false;
+    // A held key repeats faster than the smooth scroll settles; a tap always
+    // pages, as the browser's Space does.
+    if (!tryKeyboardListScroll() && event?.repeat) return true;
+    list.scrollBy({ top, behavior: listScrollBehavior() });
+    return true;
+  };
 
   const getHotkeyTarget = () => {
     const messages = context.messages.list();
@@ -447,15 +524,11 @@ export function createThreadNavigation(
     const messageId = target.message.db_id;
     if (!messageId) return false;
 
-    const list = context.messages.list();
-    const chronologicalIndex = list.findIndex(
-      (message) => message.db_id === messageId
-    );
-    if (chronologicalIndex < 0) return false;
+    if (!context.messages.list().some((message) => message.db_id === messageId))
+      return false;
 
     return threadMessageIsExpanded({
-      chronologicalIndex,
-      listLength: list.length,
+      shownExpanded: context.messages.shownExpanded(target.message),
       expansionOverride: context.messages.expandedBodyIds[messageId],
       isUnread: isUnreadMessage(target.message),
       hasDraft:
@@ -466,6 +539,8 @@ export function createThreadNavigation(
   const openHotkeyTarget = (replyType: ReplyType) => {
     const target = getHotkeyTarget();
     if (!target) return false;
+    // The reply answers the newest message, not the hidden-messages row.
+    if (context.messages.hiddenChipFocused()) leaveHiddenChip();
 
     return openEmailReplyComposerForMessage({
       ctx: context,
@@ -540,7 +615,7 @@ export function createThreadNavigation(
       });
     }
 
-    // No message focused: reply to the latest message, same as 'r'
+    // No message focused: reply all to the latest message.
     return openHotkeyTarget('reply-all');
   };
   const cancel = () => {
@@ -574,7 +649,12 @@ export function createThreadNavigation(
     }
 
     // If there's an active reply, just clear it (don't collapse the message)
-    if (context.messages.replyingToMessageId() === focusedId) {
+    if (
+      context.messages.sameMessage(
+        context.messages.replyingToMessageId(),
+        focusedId
+      )
+    ) {
       context.messages.setReplyingToMessageId(undefined);
       return true;
     }
@@ -591,6 +671,7 @@ export function createThreadNavigation(
       activeEl.closest(`[data-message-body-id="${CSS.escape(focusedId)}"]`)
     ) {
       activeEl.blur();
+      host.focusContainer?.();
     }
     return true;
   };
@@ -628,8 +709,7 @@ export function createThreadNavigation(
 
   onMount(() =>
     host.registerKeyboard?.({
-      replyToFocusedMessage: () => openHotkeyTarget('reply-all'),
-      replyAllToFocusedMessage: () => openHotkeyTarget('reply-all'),
+      replyToFocusedMessage: () => openHotkeyTarget('reply'),
       forwardFocusedMessage: () => openHotkeyTarget('forward'),
       canActOnSender: context.canActOnSender,
       blockSender: context.blockSender,
@@ -644,6 +724,8 @@ export function createThreadNavigation(
       markSenderNoise: context.markSenderNoise,
       navigateToPreviousMessage,
       navigateToNextMessage,
+      pageDown: (event) => pageList('next', event),
+      pageUp: (event) => pageList('prev', event),
       activate,
       cancel,
       expandFocusedMessage,

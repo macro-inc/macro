@@ -195,6 +195,27 @@ fn requires_explicit_null_to_remove_even_an_unparseable_historical_selection() {
     require_explicit_selection(&json!({"model":"old"}), &json!({"model":"new"})).unwrap();
 }
 
+#[test]
+fn an_update_must_restate_sub_routines_and_keeps_inputs_it_leaves_out() {
+    let steps = json!([{ "type": "agent", "model": "m", "instructions": "Go" }]);
+    let defining = json!({ "steps": steps, "sub_routines": [{ "id": "a" }] });
+    let error = require_explicit_selection(&defining, &json!({ "steps": steps })).unwrap_err();
+    assert_eq!(
+        error.downcast_ref(),
+        Some(&TargetValidationError::ExplicitSubRoutinesRequired)
+    );
+    require_explicit_selection(&defining, &json!({ "steps": steps, "sub_routines": [] })).unwrap();
+    // Not asked of a routine that has none.
+    require_explicit_selection(&json!({ "steps": steps }), &json!({ "steps": steps })).unwrap();
+
+    let inputs = json!([{ "name": "a", "type": "text", "value": "x" }]);
+    let spawned = json!({ "steps": steps, "inputs": inputs });
+    assert_eq!(keep_inputs(&spawned, json!({ "steps": steps })), spawned);
+    // Stated inputs win, and `[]` clears them, stored as no inputs at all.
+    let cleared = json!({ "steps": steps, "inputs": [] });
+    assert_eq!(keep_inputs(&spawned, cleared), json!({ "steps": steps }));
+}
+
 #[tokio::test]
 async fn hands_the_routine_apps_to_the_session_check() {
     let sessions = Arc::new(Sessions::default());
@@ -375,4 +396,47 @@ async fn a_program_hands_its_apps_to_its_agent_and_an_update_must_restate_them()
         error.downcast_ref(),
         Some(&TargetValidationError::ExplicitAppsRequired)
     );
+}
+
+#[tokio::test]
+async fn saving_refuses_an_entity_knob_naming_an_item_its_owner_cant_use() {
+    use crate::domain::knob_entities::test::{Items, posting_step};
+    let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap();
+    let task = |id: &str| json!({ "steps": [posting_step("Post bugs", id)] });
+    let validator =
+        TargetValidation::new(Arc::new(Sessions::default())).with_knob_entities(Arc::new(Items {
+            usable: vec!["channel:mine"],
+            ..Items::default()
+        }));
+    validator
+        .validate_task(&task("mine"), &owner)
+        .await
+        .unwrap();
+    let error = validator
+        .validate_task(&task("not-mine"), &owner)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<TargetValidationError>(),
+        Some(&TargetValidationError::UnusableItems(vec![
+            "\"Post bugs\": the channel picked for \"Channel to post in\" doesn't exist or you can't open it; pick another".into()
+        ]))
+    );
+    // A scheduler that can't look items up refuses them rather than saving
+    // one nobody checked.
+    for error in [
+        TargetValidation::new(Arc::new(Sessions::default()))
+            .validate_task(&task("mine"), &owner)
+            .await
+            .unwrap_err(),
+        ModelOnlyTargets
+            .validate_task(&task("mine"), &owner)
+            .await
+            .unwrap_err(),
+    ] {
+        assert!(
+            error.downcast_ref::<TargetValidationError>().is_some(),
+            "{error}"
+        );
+    }
 }

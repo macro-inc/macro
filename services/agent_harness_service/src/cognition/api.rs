@@ -77,12 +77,9 @@ fn prefixed_openapi() -> utoipa::openapi::OpenApi {
 fn api_router(api_context: ApiContext) -> Router {
     let memory_service = api_context.memory_service.clone();
     let usage_service = api_context.usage_service.clone();
-    let ai_projections_service = api_context.ai_projections_service.clone();
     let import_service = api_context.import_service.clone();
     let onboarding_service = api_context.onboarding_service.clone();
     let authorization_state = api_context.authorization_state.clone();
-
-    let mcp_state = api_context.mcp_state.clone();
 
     let image_generation_state =
         image_generation::inbound::axum_router::ImageGenerationRouterState {
@@ -116,11 +113,7 @@ fn api_router(api_context: ApiContext) -> Router {
     );
 
     let activity_state = activity::inbound::axum_router::ActivityRouterState::new(
-        api_context
-            .tool_service_context
-            .activity_tool_context
-            .service
-            .clone(),
+        api_context.tool_service_context.activity_service.clone(),
         authorization_state.clone(),
     );
 
@@ -141,6 +134,7 @@ fn api_router(api_context: ApiContext) -> Router {
             post(structured_completion::structured_completion),
         )
         .route("/decisions", decisions::route())
+        .route("/decisions/batch", decisions::batch_route())
         .route(
             "/email/send-confirmed",
             post(confirmed_actions::send_confirmed_email),
@@ -182,12 +176,6 @@ fn api_router(api_context: ApiContext) -> Router {
                 authorization_state: authorization_state.clone(),
             },
         ))
-        .merge(ai_projections::inbound::axum_router::ai_projections_router(
-            ai_projections::inbound::axum_router::AiProjectionRouterState {
-                service: ai_projections_service,
-                authorization_state,
-            },
-        ))
         .merge(
             image_generation::inbound::axum_router::image_generation_router(image_generation_state),
         )
@@ -197,27 +185,31 @@ fn api_router(api_context: ApiContext) -> Router {
             activity_state,
         ))
         .merge(skills::inbound::axum_router::skills_router(skill_state))
-        .merge(mcp_client::inbound::mcp_router(mcp_state.clone()))
-        .merge(pipedream_mcp::inbound::pipedream_mcp_router(
-            api_context.pipedream_state.clone(),
+        .merge(connectors::inbound::axum_router::connectors_router(
+            api_context.connectors_state.clone(),
+        ))
+        // An agent teammate's owner connects its apps for it.
+        .merge(connectors::inbound::managed::managed_connectors_router(
+            api_context.connectors_state.clone(),
         ))
         .with_state(api_context.clone());
 
-    // Pipedream calls this one itself, so it sits outside the authenticated
-    // router and is guarded by the secret baked into the configured
-    // `webhook_uri`. If the secret is unset, the route is not mounted.
+    // Authorization servers, Macro Connect and Pipedream call these
+    // themselves, at paths registered with them, so they sit outside the
+    // authenticated router. Pipedream's webhook is guarded by the secret
+    // baked into the configured `webhook_uri`; unset, it is not mounted.
     let app = Router::new()
         .nest("/{version}", internal_router.clone())
         .merge(internal_router)
-        .merge(mcp_client::inbound::mcp_oauth_callback_router(mcp_state))
+        .merge(connectors::inbound::callbacks::callbacks_router(
+            api_context.callbacks_state.clone(),
+        ))
         .merge(granola_sync::inbound::webhook_router(
             api_context.granola_sync.clone(),
-        ))
-        // Macro Connect's consent finishes on this page; it records nothing.
-        .merge(pipedream_mcp::inbound::pipedream_connect_callback_router());
+        ));
 
     match api_context.config.pipedream_webhook_secret.value() {
-        Some(secret) => app.merge(pipedream_mcp::inbound::pipedream_webhook_router(
+        Some(secret) => app.merge(connectors::inbound::callbacks::pipedream_webhook_router(
             secret.to_owned(),
         )),
         None => app,

@@ -1,35 +1,49 @@
+import { EntityPropertiesSection } from '@app/features/property/side-panel/properties/EntityPropertiesSection';
 import { TraceFlow, usePending } from '@app/observability/flow';
 import { SidePanel } from '@components/app/side-panel';
-import { createMemo, Match, onCleanup, Show, Suspense, Switch } from 'solid-js';
+import { createOpenTracker } from '@core/internal/open-tracker';
+import {
+  createEffect,
+  createMemo,
+  Match,
+  onCleanup,
+  Show,
+  Suspense,
+  Switch,
+  untrack,
+} from 'solid-js';
+import { CompanyDiscussionSection } from '../company-discussion-section';
+import { CrmAccessFallback } from '../components/access-denied';
 import { CrmListSkeleton } from '../components/list-state';
+import { RecordLayout } from '../components/record-layout';
 import { RecordOverview } from '../components/record-overview';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmContact as CompanyContact } from '../core/contact';
 import {
   type CompanySection,
   type CrmRecordScope,
+  RECORD_PANEL_ORDER,
   sameRecordScope,
 } from '../core/record';
 import { CompanyContactsSection } from './company-contacts-section';
-import { CompanyDiscussionSection } from './company-discussion-section';
 import { CompanyEmailsSection } from './company-emails-section';
 import { CompanyHeader } from './company-header';
 import { CompanyListsSection } from './company-list-membership';
-import { CompanyPropertiesSection } from './company-properties-section';
 import { CompanySharingSection } from './company-sharing-section';
+import { CompanyRecentEmails } from './recent-emails';
 import {
   RecordCallsSection,
   RecordFilesSection,
   RecordReferencesSection,
 } from './record-associations';
 import { RecordDetailsSection } from './record-details-section';
-import { useCompanyQuery } from './use-crm';
+import { useCompanyQuery, useCrmPermissions } from './use-crm';
 
 /**
  * Root of the company detail view, laid out like a project: the host's top
  * tab row picks the section, Overview shows the company with its description and
- * discussion, and the other sections list its team, emails, files, tasks and
- * calls. Properties, sharing, and references open in the floating
+ * discussion, and the other sections list its team, emails, files, tasks,
+ * projects and calls. Properties, sharing, and references open in the floating
  * information panel.
  */
 type CompanyProps = {
@@ -38,9 +52,13 @@ type CompanyProps = {
   headerToggle?: boolean;
   onOpenContact?: (contact: CompanyContact) => void;
   onOpenPipeline?: (pipelineId: string) => void;
+  onShowEmails?: () => void;
+  /** Shows the company `companyId` was merged into, under its own id. */
+  onMerged?: (survivorId: string) => void;
 };
 
 export function Company(props: CompanyProps) {
+  const context = useCrmContext();
   return (
     <TraceFlow
       name="crm.company"
@@ -50,7 +68,17 @@ export function Company(props: CompanyProps) {
         'crm.section': props.section ?? 'overview',
       }}
     >
-      <CompanyContent {...props} />
+      <Show
+        when={context.canAccess()}
+        fallback={
+          <CrmAccessFallback
+            state={context.accessState()}
+            onRetry={context.retryAccess}
+          />
+        }
+      >
+        <CompanyContent {...props} />
+      </Show>
     </TraceFlow>
   );
 }
@@ -64,9 +92,26 @@ function CompanyContent(props: CompanyProps) {
     }))
   );
   const listsEnabled = context.listsEnabled();
-  const pipelinesEnabled = context.pipelinesEnabled();
-  const { company, contacts, query } = useCompanyQuery(() => props.companyId);
+  const { canEditCrm } = useCrmPermissions();
+  const { company, query } = useCompanyQuery(() => props.companyId);
   usePending('crm.record', () => query.isLoading);
+  // Its sections read by the shown id, which a merged company no longer has.
+  createEffect(() => {
+    const current = company();
+    if (current && current.id.toLowerCase() !== props.companyId.toLowerCase())
+      untrack(() => props.onMerged?.(current.id));
+  });
+  // A merged company's open is recorded by the page it moves to.
+  createOpenTracker(
+    'company',
+    () => {
+      const id = company()?.id;
+      return id?.toLowerCase() === props.companyId.toLowerCase()
+        ? id
+        : undefined;
+    },
+    { ownBlock: true }
+  );
   const section = () => props.section ?? 'overview';
   const scope = createMemo(
     (): CrmRecordScope | undefined => {
@@ -83,30 +128,30 @@ function CompanyContent(props: CompanyProps) {
   );
 
   return (
-    <SidePanel.Layout
-      headerToggle={props.headerToggle}
-      floating
-      defaultOpen={false}
-    >
+    <RecordLayout headerToggle={props.headerToggle}>
       <div class="flex size-full min-h-0 min-w-0 flex-col">
         <div class="min-h-0 min-w-0 flex-1">
           <Switch>
             <Match when={section() === 'overview'}>
               <RecordOverview>
                 <CompanyHeader company={company()} />
-                <Show when={pipelinesEnabled()}>
-                  <context.PipelineEntries
-                    record={{ type: 'company', id: props.companyId }}
-                    onOpenPipeline={props.onOpenPipeline}
-                  />
-                </Show>
-                <CompanyDiscussionSection companyId={props.companyId} />
+                <context.PipelineEntries
+                  record={{ type: 'company', id: props.companyId }}
+                  onOpenPipeline={props.onOpenPipeline}
+                />
+                <CompanyRecentEmails
+                  company={company()}
+                  onViewAll={props.onShowEmails}
+                />
+                <CompanyDiscussionSection
+                  companyId={props.companyId}
+                  headerReady={!query.isPending}
+                />
               </RecordOverview>
             </Match>
             <Match when={section() === 'team'}>
               <CompanyContactsSection
                 company={company()}
-                contacts={contacts()}
                 onOpenContact={props.onOpenContact}
               />
             </Match>
@@ -126,6 +171,16 @@ function CompanyContent(props: CompanyProps) {
                 </Show>
               </Suspense>
             </Match>
+            <Match when={section() === 'projects'}>
+              <Suspense fallback={<CrmListSkeleton label="Loading projects" />}>
+                <Show
+                  when={scope()}
+                  fallback={<CrmListSkeleton label="Loading projects" />}
+                >
+                  {(current) => <context.RecordProjects scope={current()} />}
+                </Show>
+              </Suspense>
+            </Match>
             <Match when={section() === 'calls'}>
               <RecordCallsSection scope={scope()} />
             </Match>
@@ -137,11 +192,13 @@ function CompanyContent(props: CompanyProps) {
       <SidePanel.Section
         id="company-properties"
         title="Properties"
-        order={30}
+        order={RECORD_PANEL_ORDER.properties}
         defaultOpen
         render={(renderSection) => (
-          <CompanyPropertiesSection
-            companyId={props.companyId}
+          <EntityPropertiesSection
+            entityId={props.companyId}
+            entityType="COMPANY"
+            canEdit={canEditCrm()}
             renderSection={renderSection}
           />
         )}
@@ -151,12 +208,26 @@ function CompanyContent(props: CompanyProps) {
           <CompanyListsSection companyId={props.companyId} />
         </Suspense>
       </Show>
-      <SidePanel.Section id="company-sharing" title="Email sharing" order={50}>
+      <SidePanel.Section
+        id="company-sharing"
+        title="Email sharing"
+        order={RECORD_PANEL_ORDER.sharing}
+      >
         <CompanySharingSection company={company()} />
       </SidePanel.Section>
-      <SidePanel.Section id="company-references" title="References" order={20}>
+      <Suspense>
+        <context.RecordActivity
+          record={{ type: 'company', id: props.companyId }}
+          order={RECORD_PANEL_ORDER.activity}
+        />
+      </Suspense>
+      <SidePanel.Section
+        id="company-references"
+        title="References"
+        order={RECORD_PANEL_ORDER.references}
+      >
         <RecordReferencesSection scope={scope()} />
       </SidePanel.Section>
-    </SidePanel.Layout>
+    </RecordLayout>
   );
 }

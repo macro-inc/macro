@@ -1,4 +1,3 @@
-import { TutorialPill } from '@app/features/video-tutorials';
 import { useCodexAgentsAccess } from '@core/codex/flag';
 import { toast } from '@core/component/Toast/Toast';
 import { MACRO_HARNESS_NAME } from '@core/constant/macroAgent';
@@ -18,19 +17,28 @@ import {
   useHarnessesQuery,
   usePatchHarnessMutation,
 } from '@queries/harnesses/harnesses';
+import { isTeamAgentComputer } from '@queries/harnesses/runnable';
 import { useIsTeamOwner } from '@queries/team/teams';
 import type { Harness as RegisteredHarness } from '@service-storage/client';
 import { useSearchParams } from '@solidjs/router';
 import { ApiKeyInput, Button, confirmDialog, Dialog, Input, Panel } from '@ui';
 import { createEffect, createSignal, on, onMount, Show } from 'solid-js';
 import { CodexHarness } from './codex/views/CodexHarness';
-import { ConnectedRuntimesSection } from './components/connected-runtimes-section';
+import {
+  ConnectedRuntimesSection,
+  MachineSection,
+} from './components/connected-runtimes-section';
 import { CursorDefaultModel } from './components/cursor-default-model';
-import { LocalRuntimeCard } from './components/local-runtime-card';
 import { PendingRequestsSection } from './components/pending-requests-section';
 import { SettingsSearchTarget } from './components/settings-search-target';
 import { TeammateRuntimesSection } from './components/teammate-runtimes-section';
+import {
+  COMPUTER_SETUP_PARAM,
+  parseComputerSetupParam,
+  requestComputerSetup,
+} from './computers/primitives/setup-request';
 import { useTeamComputers } from './computers/primitives/team-computers';
+import { GetComputerEntry } from './computers/views/get-computer-entry';
 import { MacroComputers } from './computers/views/MacroComputers';
 import {
   CURSOR_KEY_FORMAT_ERROR,
@@ -89,6 +97,7 @@ export function Harness(
   // The runtime the page points out, and the one whose Share menu is open.
   const [highlight, setHighlight] = createSignal<{ target: string }>();
   const [sharing, setSharing] = createSignal<string>();
+  const [buyingComputer, setBuyingComputer] = createSignal(false);
   // Opened from an access-request notification: point out that runtime and,
   // for a request, open its Share menu, where the request waits.
   createEffect(
@@ -105,6 +114,14 @@ export function Harness(
     if (typeof pair === 'string' && pair.length > 0) {
       setPairingDialog({ initialCode: pair });
       setSearchParams({ pair: undefined }, { replace: true });
+    }
+    // A computer setup notification's link, opened cold.
+    const computerId = parseComputerSetupParam(
+      searchParams[COMPUTER_SETUP_PARAM]
+    );
+    if (computerId) {
+      requestComputerSetup(computerId);
+      setSearchParams({ [COMPUTER_SETUP_PARAM]: undefined }, { replace: true });
     }
   });
 
@@ -175,9 +192,6 @@ export function Harness(
           <SettingsPage
             title="Machines"
             description="Providers and machines your agents can run on."
-            signpost={
-              <TutorialPill tutorial="macrod" class="mt-1 self-start" />
-            }
             onBack={props.onBack}
             backLabel={props.backLabel ?? 'Agents'}
             actions={
@@ -191,6 +205,7 @@ export function Harness(
               </Button>
             }
           >
+            <GetComputerEntry onGet={() => setBuyingComputer(true)} />
             <PendingRequestsSection />
             <ConnectedRuntimesSection
               harnesses={
@@ -198,8 +213,11 @@ export function Harness(
                   ? harnessesQuery.data.filter(
                       // A Macro computer is listed once, under Macro computers;
                       // with that section off it stays an ordinary machine.
+                      // An agent teammate's computer is never one: people
+                      // message the agent instead.
                       (harness) =>
                         harness.access === 'owner' &&
+                        !isTeamAgentComputer(harness) &&
                         !(
                           teamComputers.enabled() &&
                           (harness.computer_id ||
@@ -218,14 +236,17 @@ export function Harness(
               canRemoveShared={isTeamOwner()}
               onRemove={setRemovingHarness}
             />
-            <MacroComputers harnesses={harnesses()} />
-            <LocalRuntimeCard />
+            <MacroComputers
+              harnesses={harnesses()}
+              buying={buyingComputer()}
+              onBuyingChange={setBuyingComputer}
+            />
             <div>
               <h2 class="mb-3 px-6 text-sm font-semibold text-ink">
                 Built-in machines
               </h2>
-              <SettingsCard>
-                <section class="flex gap-4 px-6 py-5">
+              <SettingsCard inset="wide">
+                <MachineSection>
                   <HarnessIcon>
                     <HardDrivesIcon />
                   </HarnessIcon>
@@ -243,9 +264,9 @@ export function Harness(
                       Macro tools and MCPs to get the job done.
                     </p>
                   </div>
-                </section>
+                </MachineSection>
 
-                <section class="flex gap-4 px-6 py-5">
+                <MachineSection>
                   <HarnessIcon>
                     <CursorIcon />
                   </HarnessIcon>
@@ -356,7 +377,7 @@ export function Harness(
                       </Show>
                     </Show>
                   </div>
-                </section>
+                </MachineSection>
 
                 <Show when={canUseCodex()}>
                   <CodexHarness />

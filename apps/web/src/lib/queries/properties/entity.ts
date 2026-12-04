@@ -1,44 +1,38 @@
 import { analytics } from '@app/lib/analytics';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { toast } from '@core/component/Toast/Toast';
-import {
-  enableGraphqlSoup,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimistic';
-import {
-  entityPropertyFromApi,
-  propertyValueToApi,
-} from '@property/api/converters';
+import { entityPropertyFromApi } from '@property/api/converters';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type {
   Property,
   PropertyApiValues,
   PropertyDefinitionDomain,
+  PropertyOption,
 } from '@property/types';
 import { isInstantiatedProperty } from '@property/utils';
+import {
+  needsDefinitionOptions,
+  withDefinitionOptions,
+} from '@property/utils/select-options';
 import { refreshCrmAssociatedSoupQueries } from '@queries/soup/crm-association';
-import { ownTouchStamp } from '@queries/soup/normalized-cache/own-touch';
 import { DeleteEntityPropertyDocument } from '@service-storage/graphql/generated/graphql';
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
+import {
+  getGraphqlSoupClient,
+  hasGraphqlCacheHost,
+} from '@service-storage/graphql-soup';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
-import { type Accessor, batch } from 'solid-js';
+import { type Accessor, batch, createMemo } from 'solid-js';
 import { propertiesServiceClient } from '../../service-clients/service-properties/client';
 import type { EntityType } from '../../service-clients/service-properties/generated/schemas/entityType';
 import type { PropertyTargetEntityType } from '../../service-clients/service-properties/generated/schemas/propertyTargetEntityType';
-import type { SoupProperty } from '../../service-clients/service-storage/generated/schemas/soupProperty';
-import type { SoupPropertyValue } from '../../service-clients/service-storage/generated/schemas/soupPropertyValue';
 import { queryClient } from '../client';
-import {
-  getSoupEntityById,
-  invalidateSoupEntity,
-  optimisticUpdateSoupEntity,
-  type SoupTransaction,
-} from '../soup/cache';
+import { bumpSoupEntityTouchedAt } from '../soup/cache';
 import { refreshPropertyQueries } from '../soup/property-queries';
 import { type MutationCallbacks, withCallbacks } from '../utils';
+import { useListPropertiesQuery } from './definitions';
 import {
   type AddEntityPropertyInput,
   type BulkSaveEntityPropertiesInput,
@@ -54,10 +48,7 @@ import {
   bulkEntityPropertyOptionsKey,
 } from './in-flight-options';
 import { propertiesKeys } from './keys';
-import {
-  type EntityPropertyOptionSelection,
-  getEntityPropertyOptionDeltas,
-} from './option-deltas';
+import type { EntityPropertyOptionSelection } from './option-deltas';
 
 function toPropertyTargetEntityType(
   entityType: EntityType | PropertyTargetEntityType
@@ -67,35 +58,7 @@ function toPropertyTargetEntityType(
     // Not a property target yet; surface a real error instead of a bad request.
     throw new Error('calendar events do not support properties');
   }
-  if (entityType === 'CONTACT') {
-    throw new Error('crm contacts do not support properties');
-  }
   return entityType;
-}
-
-async function setRestEntityProperty(args: {
-  entityType: EntityType | PropertyTargetEntityType;
-  entityId: string;
-  propertyDefinitionId: string;
-  value: ReturnType<typeof propertyValueToApi>;
-}): Promise<EntityPropertyMutationDisposition> {
-  try {
-    await throwOnErr(
-      async () =>
-        await propertiesServiceClient.setEntityProperty({
-          entity_type: toPropertyTargetEntityType(args.entityType),
-          entity_id: args.entityId,
-          property_id: args.propertyDefinitionId,
-          body: { value: args.value },
-        })
-    );
-    return { kind: 'committed' };
-  } catch (error) {
-    return {
-      kind: 'permanently-failed',
-      error: error instanceof Error ? error : new Error(String(error)),
-    };
-  }
 }
 
 /**
@@ -161,17 +124,13 @@ export function useEntityPropertiesQuery(
   entityId: Accessor<string>,
   includeMetadata: boolean
 ) {
-  const graphqlSoupFlag = useFeatureFlag(enableGraphqlSoup);
-
   // Metadata properties are computed by the REST properties endpoint and are
   // not part of the GraphQL Soup property edge. USER is not represented in
   // Soup either. The GraphQL adapter owns those eligibility details.
   const graphqlQuery = createGraphqlEntityPropertiesQuery({
     entityType,
     entityId,
-    enabled: () =>
-      entityType() === 'INITIATIVE' ||
-      (graphqlSoupFlag().enabled && !includeMetadata),
+    enabled: () => entityType() === 'INITIATIVE' || !includeMetadata,
   });
 
   const usesGraphql = graphqlQuery.isEnabled;
@@ -189,6 +148,35 @@ export function useEntityPropertiesQuery(
     () => queryClient
   );
 
+  // GraphQL properties carry a select's option IDs only, and REST ones carry
+  // its options. Custom selects take theirs from every definition the viewer
+  // can see, the list the app's item actions keep loaded, held back until its
+  // first answer so no ID shows meanwhile.
+  const needsOptions = createMemo(() =>
+    (graphqlQuery.result.data ?? []).some(needsDefinitionOptions)
+  );
+  const definitionsQuery = useListPropertiesQuery(
+    () => ({ scope: 'all', includeOptions: true }),
+    () => usesGraphql() && needsOptions()
+  );
+  const optionsByDefinition = createMemo(() => {
+    const options = new Map<string, PropertyOption[]>();
+    if (definitionsQuery.isPending) return options;
+    for (const item of definitionsQuery.data ?? []) {
+      if ('definition' in item) {
+        options.set(item.definition.id, item.property_options);
+      }
+    }
+    return options;
+  });
+  const graphqlProperties = createMemo(() => {
+    const properties = graphqlQuery.result.data;
+    return (
+      properties && withDefinitionOptions(properties, optionsByDefinition())
+    );
+  });
+  const awaitsOptions = () => needsOptions() && definitionsQuery.isLoading;
+
   return {
     get data() {
       if (
@@ -200,14 +188,15 @@ export function useEntityPropertiesQuery(
         )
       )
         return [];
-      return usesGraphql() ? graphqlQuery.result.data : restQuery.data;
+      if (!usesGraphql()) return restQuery.data;
+      return awaitsOptions() ? undefined : graphqlProperties();
     },
     get error() {
       return usesGraphql() ? graphqlQuery.result.error : restQuery.error;
     },
     get isLoading() {
       return usesGraphql()
-        ? graphqlQuery.result.isLoading
+        ? graphqlQuery.result.isLoading || awaitsOptions()
         : restQuery.isLoading;
     },
     get isFetching() {
@@ -218,6 +207,10 @@ export function useEntityPropertiesQuery(
     refetch() {
       if (entityId().length === 0) return Promise.resolve(undefined);
       return usesGraphql() ? graphqlQuery.refetch() : restQuery.refetch();
+    },
+    /** Whether a saved value reaches this query through the cache's own write. */
+    get isCacheMaintained() {
+      return usesGraphql() && hasGraphqlCacheHost();
     },
   };
 }
@@ -246,154 +239,6 @@ function getPropertyDefinitionId(
     : property.id;
 }
 
-function optimisticUpdateSoupEntityProperties(
-  entityId: string,
-  updates: {
-    property: Property | PropertyDefinitionDomain;
-    value: SoupPropertyValue;
-  }[]
-): SoupTransaction | undefined {
-  const current = getSoupEntityById(entityId);
-  if (!current) {
-    // A miss here means the write silently lost its optimism. Expected on the
-    // GraphQL transport, whose rows live in the normalized cache instead and
-    // carry their own optimistic write.
-    if (!isFeatureEnabled(enableGraphqlSoup)) {
-      console.warn(
-        'no soup cache entry for entity; skipping optimistic property update',
-        entityId
-      );
-    }
-    return undefined;
-  }
-  // channel / foreign entity / channel thread rows are property-less; call
-  // records carry properties (tags) and are handled like documents.
-  if (
-    current.tag === 'channel' ||
-    current.tag === 'foreignEntity' ||
-    current.tag === 'channelThread' ||
-    current.tag === 'calendarEvent' ||
-    current.tag === 'harness' ||
-    !current.data.properties
-  ) {
-    return undefined;
-  }
-
-  const nextProperties = [...current.data.properties];
-  for (const { property, value } of updates) {
-    const propertyDefinitionId = getPropertyDefinitionId(property);
-    const index = nextProperties.findIndex(
-      (prop) => prop.definition.id === propertyDefinitionId
-    );
-    const existingProp = nextProperties[index];
-    const nextProp: SoupProperty = existingProp
-      ? {
-          ...existingProp,
-          definition: {
-            ...existingProp.definition,
-            // HACK (seamus): we need to change something other than value in
-            // order to get normy to update the cache. Changing
-            // definition.updated_at is INCORRECT, but it's currently harmless.
-            updated_at: new Date().toISOString(),
-          },
-          value,
-        }
-      : buildSoupProperty(property, value);
-
-    if (index === -1) nextProperties.push(nextProp);
-    else nextProperties[index] = nextProp;
-  }
-
-  return optimisticUpdateSoupEntity({
-    tag: current.tag,
-    data: {
-      ...current.data,
-      properties: nextProperties,
-    },
-    frecency_score: current.frecency_score,
-    // A property change is a PropertyChanged activity, i.e. a touch
-    // (own-touch.ts).
-    touched_at: ownTouchStamp(entityId),
-  });
-}
-
-function optimisticUpdateSoupEntityProperty(
-  entityId: string,
-  property: Property | PropertyDefinitionDomain,
-  value: SoupPropertyValue
-): SoupTransaction | undefined {
-  return optimisticUpdateSoupEntityProperties(entityId, [{ property, value }]);
-}
-
-function buildSoupProperty(
-  property: Property | PropertyDefinitionDomain,
-  value: SoupPropertyValue
-): SoupProperty {
-  const now = new Date().toISOString();
-  const instantiated = isInstantiatedProperty(property);
-  return {
-    id: instantiated ? property.propertyId : property.id,
-    definition: {
-      id: getPropertyDefinitionId(property),
-      display_name: property.displayName,
-      data_type: property.valueType,
-      is_metadata: instantiated
-        ? (property.isMetadata ?? false)
-        : property.isMetadata,
-      is_multi_select: property.isMultiSelect,
-      is_system: instantiated
-        ? (property.isSystemProperty ?? false)
-        : property.isSystem,
-      owner: property.owner,
-      specific_entity_type: property.specificEntityType ?? null,
-      created_at: now,
-      updated_at: now,
-    },
-    value,
-  };
-}
-
-/**
- * Converts PropertyApiValues to the SoupProperty value format for optimistic updates.
- */
-function apiValuesToSoupPropertyValue(
-  apiValues: PropertyApiValues
-): SoupPropertyValue {
-  switch (apiValues.valueType) {
-    case 'STRING':
-      return apiValues.value != null
-        ? { type: 'String', value: apiValues.value }
-        : null;
-    case 'NUMBER':
-      return apiValues.value != null
-        ? { type: 'Number', value: apiValues.value }
-        : null;
-    case 'BOOLEAN':
-      return apiValues.value != null
-        ? { type: 'Boolean', value: apiValues.value }
-        : null;
-    case 'DATE':
-      return apiValues.value != null
-        ? { type: 'Date', value: apiValues.value.toISOString() }
-        : null;
-    case 'SELECT_STRING':
-    case 'SELECT_NUMBER':
-      return apiValues.values != null && apiValues.values.length > 0
-        ? { type: 'SelectOption', value: apiValues.values }
-        : null;
-    case 'ENTITY':
-      return apiValues.refs != null && apiValues.refs.length > 0
-        ? { type: 'EntityReference', value: apiValues.refs }
-        : null;
-    case 'LINK':
-      return apiValues.values != null && apiValues.values.length > 0
-        ? { type: 'Link', value: apiValues.values }
-        : null;
-    default:
-      return null;
-  }
-}
-
 type DeleteEntityPropertyParams = {
   entityPropertyId: string;
   entityType: EntityType;
@@ -405,12 +250,7 @@ export function useDeleteEntityPropertyMutation(
 ) {
   return useMutation(() => ({
     mutationFn: async (vars: DeleteEntityPropertyParams) => {
-      if (
-        vars.entityType === 'INITIATIVE' ||
-        (isFeatureEnabled(enableGraphqlSoup) &&
-          vars.entityType !== 'USER' &&
-          vars.entityType !== 'CALENDAR_EVENT')
-      ) {
+      if (vars.entityType !== 'USER' && vars.entityType !== 'CALENDAR_EVENT') {
         const result = await getGraphqlSoupClient()
           .mutation(DeleteEntityPropertyDocument, {
             entityType: toPropertyTargetEntityType(vars.entityType),
@@ -437,7 +277,6 @@ export function useDeleteEntityPropertyMutation(
         onSuccess: (_data, variables) => {
           // The removed row may have been a Companies or Contacts value.
           fireAndForget(refreshCrmAssociatedSoupQueries(), 'entity-properties');
-          invalidateSoupEntity(variables.entityId);
           // Deletion carries an assignment ID, not its definition; refresh property-dependent lists.
           fireAndForget(refreshPropertyQueries(), 'entity-properties');
           return invalidatePropertiesForEntity(
@@ -461,42 +300,6 @@ export function useDeleteEntityPropertyMutation(
 
 type AddEntityPropertyParams = AddEntityPropertyInput;
 
-function useRestAddEntityPropertyMutation(
-  callbacks?: MutationCallbacks<void, Error, AddEntityPropertyParams>
-) {
-  return useMutation(() => ({
-    mutationFn: async (vars: AddEntityPropertyParams) => {
-      const disposition = await setRestEntityProperty({
-        entityType: vars.entityType,
-        entityId: vars.entityId,
-        propertyDefinitionId: vars.propertyDefinitionId,
-        value: null,
-      });
-      if (disposition.kind === 'permanently-failed') {
-        throw disposition.error;
-      }
-    },
-    ...withCallbacks<void, Error, AddEntityPropertyParams>(
-      {
-        onSuccess: (_data, variables) =>
-          invalidatePropertiesForEntity(
-            variables.entityType,
-            variables.entityId
-          ),
-        onError(error, variables) {
-          console.error('Failed to add property', error);
-          toast.failure('Failed to add property');
-          return invalidatePropertiesForEntity(
-            variables.entityType,
-            variables.entityId
-          );
-        },
-      },
-      callbacks
-    ),
-  }));
-}
-
 /** Transport-neutral mutation interface for property attachments. */
 export type AddEntityPropertyMutation = {
   readonly isPending: boolean;
@@ -505,11 +308,10 @@ export type AddEntityPropertyMutation = {
   mutateAsync(variables: AddEntityPropertyParams): Promise<void>;
 };
 
-/** Adds a property through GraphQL or the REST fallback. */
+/** Adds a property through GraphQL. */
 export function useAddEntityPropertyMutation(
   callbacks?: MutationCallbacks<void, Error, AddEntityPropertyParams>
 ): AddEntityPropertyMutation {
-  const restMutation = useRestAddEntityPropertyMutation(callbacks);
   const graphqlMutation = createGraphqlAddEntityPropertyMutation<unknown>({
     onMutate: (variables) =>
       callbacks?.onMutate?.(variables, undefined as never),
@@ -547,52 +349,32 @@ export function useAddEntityPropertyMutation(
 
   return {
     get isPending() {
-      return graphqlMutation.isPending || restMutation.isPending;
+      return graphqlMutation.isPending;
     },
     get error() {
-      return graphqlMutation.error ?? restMutation.error ?? null;
+      return graphqlMutation.error ?? null;
     },
     mutate(variables) {
-      if (
-        variables.entityType === 'INITIATIVE' ||
-        isFeatureEnabled(enableGraphqlSoup)
-      ) {
-        graphqlMutation.mutate(variables);
-      } else {
-        restMutation.mutate(variables);
-      }
+      graphqlMutation.mutate(variables);
     },
     async mutateAsync(variables) {
-      if (
-        variables.entityType === 'INITIATIVE' ||
-        isFeatureEnabled(enableGraphqlSoup)
-      ) {
-        const result = await graphqlMutation.mutateAsync(variables);
-        if (result.error) throw result.error;
-      } else {
-        await restMutation.mutateAsync(variables);
-      }
+      const result = await graphqlMutation.mutateAsync(variables);
+      if (result.error) throw result.error;
     },
   };
 }
 
-type BulkUpdateEntityPropertyOptionsContext = {
-  soupTxn?: SoupTransaction;
-};
+type BulkUpdateEntityPropertyOptionsContext = unknown;
 
 type BulkUpdateEntityPropertyOptionsResult = {
   selections: EntityPropertyOptionSelection[];
-  transport: 'graphql' | 'rest';
 };
 
 /**
  * Persists a complete multi-select selection across one or more properties in a
- * single transactional request, then reconciles the soup cache from the final
- * option ids the server returns (which may differ from the optimistic value if a
- * concurrent edit merged in). The optimistic soup update is atomic and rolls
- * back as a whole on failure. Commits for the same entity are serialized via a
- * mutation scope, so concurrent edits can't interleave and corrupt optimistic
- * state.
+ * single transactional request, then refreshes the property lists that the
+ * final option ids the server returns affect. Commits for the same entity are
+ * serialized via a mutation scope, so concurrent edits can't interleave.
  */
 export function useBulkUpdateEntityPropertyOptionsMutation(
   entityId: string,
@@ -609,43 +391,10 @@ export function useBulkUpdateEntityPropertyOptionsMutation(
     mutationFn: async (
       variables: BulkUpdateEntityPropertyOptionsParams
     ): Promise<BulkUpdateEntityPropertyOptionsResult> => {
-      // The transport swaps, the mutation shell does not: the per-entity scope
-      // that serializes commits and the in-flight overlay both read this
-      // mutation's state, whichever cache the selection lands in.
-      if (
-        variables.entityType === 'INITIATIVE' ||
-        isFeatureEnabled(enableGraphqlSoup)
-      ) {
-        return {
-          selections: await updateGraphqlEntityPropertyOptions(variables),
-          transport: 'graphql',
-        };
-      }
-      const response = await throwOnErr(async () =>
-        propertiesServiceClient.bulkUpdateEntityPropertyOptions({
-          entity_type: toPropertyTargetEntityType(variables.entityType),
-          entity_id: variables.entityId,
-          body: {
-            properties: variables.properties.map((update) => {
-              const deltas = getEntityPropertyOptionDeltas(
-                update.currentOptionIds,
-                update.nextOptionIds
-              );
-              return {
-                property_id: getPropertyDefinitionId(update.property),
-                add_option_ids: deltas.addOptionIds,
-                remove_option_ids: deltas.removeOptionIds,
-              };
-            }),
-          },
-        })
-      );
+      // The per-entity scope that serializes commits and the in-flight overlay
+      // both read this mutation's state.
       return {
-        selections: response.properties.map((property) => ({
-          propertyDefinitionId: property.property_id,
-          optionIds: property.option_ids,
-        })),
-        transport: 'rest',
+        selections: await updateGraphqlEntityPropertyOptions(variables),
       };
     },
     ...withCallbacks<
@@ -655,53 +404,12 @@ export function useBulkUpdateEntityPropertyOptionsMutation(
       BulkUpdateEntityPropertyOptionsContext
     >(
       {
-        onMutate: (variables) => {
-          const soupTxn = optimisticUpdateSoupEntityProperties(
-            variables.entityId,
-            variables.properties.map((update) => ({
-              property: update.property,
-              value:
-                update.nextOptionIds.length > 0
-                  ? { type: 'SelectOption', value: update.nextOptionIds }
-                  : null,
-            }))
-          );
-          return { soupTxn };
-        },
-        onSuccess: ({ selections, transport }, variables) => {
-          const propertyByDefinitionId = new Map(
-            variables.properties.map((update) => [
-              getPropertyDefinitionId(update.property),
-              update.property,
-            ])
-          );
-          optimisticUpdateSoupEntityProperties(
-            variables.entityId,
-            selections.flatMap((selection) => {
-              const property = propertyByDefinitionId.get(
-                selection.propertyDefinitionId
-              );
-              if (!property) return [];
-              return [
-                {
-                  property,
-                  value:
-                    selection.optionIds.length > 0
-                      ? {
-                          type: 'SelectOption' as const,
-                          value: selection.optionIds,
-                        }
-                      : null,
-                },
-              ];
-            })
-          );
-          invalidateSoupEntity(variables.entityId);
+        onSuccess: ({ selections }, variables) => {
           for (const selection of selections) {
             fireAndForget(
               refreshPropertyQueries(selection.propertyDefinitionId, {
                 includeOptionFilters: true,
-                unmaintainedOnly: transport === 'graphql',
+                unmaintainedOnly: true,
               }),
               'entity-properties'
             );
@@ -711,9 +419,7 @@ export function useBulkUpdateEntityPropertyOptionsMutation(
             variables.entityId
           );
         },
-        onError: (error, variables, context) => {
-          context?.soupTxn?.rollback();
-          invalidateSoupEntity(variables.entityId);
+        onError: (error, variables) => {
           console.error('Failed to update tags', error);
           toast.failure(
             thrownResultErrorHasCode(error, 'FORBIDDEN')
@@ -784,32 +490,40 @@ function trackTaskPropertySave(
     source: 'property_editor',
     ...detail,
   });
+  if (detail.completed === true) noteAppReviewMoment('task_completed');
 }
 
 type BulkSaveEntityPropertiesParams = BulkSaveEntityPropertiesInput;
 
-type BulkSaveEntityPropertiesContext = {
-  /** Index-aligned with `variables.properties`. */
-  soupTxns: Array<SoupTransaction | undefined>;
-};
-
-type BulkSaveEntityPropertiesResult = {
-  /** Index-aligned with the submitted properties. */
-  dispositions: EntityPropertyMutationDisposition[];
-};
-
-class BulkSaveEntityPropertiesError extends Error {
-  constructor(readonly result: BulkSaveEntityPropertiesResult) {
-    super('One or more properties permanently failed to save');
-    this.name = 'BulkSaveEntityPropertiesError';
-  }
-}
+type BulkSaveEntityPropertiesContext = Record<string, never>;
 
 /** Properties whose values decide which items a CRM record lists. */
 const CRM_ASSOCIATION_PROPERTY_IDS: readonly string[] = [
   SYSTEM_PROPERTY_IDS.COMPANIES,
   SYSTEM_PROPERTY_IDS.CONTACTS,
 ];
+
+/**
+ * Whether a property's values decide which items a CRM record lists: the
+ * built-in Companies and Contacts properties, and a custom entity property,
+ * which lists a task on the records it references.
+ */
+function decidesCrmAssociation(
+  property: Property | PropertyDefinitionDomain
+): boolean {
+  if (
+    CRM_ASSOCIATION_PROPERTY_IDS.includes(getPropertyDefinitionId(property))
+  ) {
+    return true;
+  }
+  if (property.valueType !== 'ENTITY') return false;
+
+  // Properties read over GraphQL carry no owner, so the built-in flag decides.
+  const builtIn = isInstantiatedProperty(property)
+    ? (property.isSystemProperty ?? false)
+    : property.isSystem;
+  return !builtIn && property.owner.scope !== 'database';
+}
 
 function invalidatePropertySaveCaches(
   item: BulkSaveEntityPropertiesParams['properties'][number]
@@ -818,17 +532,12 @@ function invalidatePropertySaveCaches(
     invalidatePropertiesForEntity(item.entityType, item.entityId),
     'entity-properties'
   );
-  invalidateSoupEntity(item.entityId);
   fireAndForget(
     refreshPropertyQueries(getPropertyDefinitionId(item.property)),
     'entity-properties'
   );
   // CRM record lists resolve membership on the server, not from these rows.
-  if (
-    CRM_ASSOCIATION_PROPERTY_IDS.includes(
-      getPropertyDefinitionId(item.property)
-    )
-  ) {
+  if (decidesCrmAssociation(item.property)) {
     fireAndForget(refreshCrmAssociatedSoupQueries(), 'entity-properties');
   }
 }
@@ -839,6 +548,9 @@ function handleCommittedPropertySave(
 ): void {
   if (disposition.kind !== 'committed') return;
 
+  // A saved property is the viewer's own touch (a PropertyChanged activity),
+  // so Recent moves the item now rather than after a later refetch.
+  bumpSoupEntityTouchedAt(item.entityId);
   trackTaskPropertySave(
     item.entityId,
     getPropertyDefinitionId(item.property),
@@ -851,88 +563,6 @@ function reportBulkPropertySaveFailure(error: Error): void {
   toast.failure('Failed to save properties');
 }
 
-function rollbackBulkSoupTransactions(
-  context: BulkSaveEntityPropertiesContext | undefined
-): void {
-  if (!context?.soupTxns.length) return;
-  batch(() => {
-    for (let i = context.soupTxns.length - 1; i >= 0; i--) {
-      context.soupTxns[i]?.rollback();
-    }
-  });
-}
-
-function useRestBulkSaveEntityPropertiesMutation(
-  callbacks?: MutationCallbacks<
-    void,
-    Error,
-    BulkSaveEntityPropertiesParams,
-    BulkSaveEntityPropertiesContext
-  >
-) {
-  return useMutation(() => ({
-    mutationFn: async (vars: BulkSaveEntityPropertiesParams): Promise<void> => {
-      const dispositions = await Promise.all(
-        vars.properties.map(async (item) => {
-          const disposition = await setRestEntityProperty({
-            entityType: item.entityType,
-            entityId: item.entityId,
-            propertyDefinitionId: getPropertyDefinitionId(item.property),
-            value: propertyValueToApi(
-              item.apiValues,
-              item.property.isMultiSelect
-            ),
-          });
-          handleCommittedPropertySave(item, disposition);
-          return disposition;
-        })
-      );
-      const result = { dispositions };
-      if (
-        dispositions.some(
-          (disposition) => disposition.kind === 'permanently-failed'
-        )
-      ) {
-        throw new BulkSaveEntityPropertiesError(result);
-      }
-    },
-    ...withCallbacks<
-      void,
-      Error,
-      BulkSaveEntityPropertiesParams,
-      BulkSaveEntityPropertiesContext
-    >(
-      {
-        onMutate: (
-          vars: BulkSaveEntityPropertiesParams
-        ): BulkSaveEntityPropertiesContext => ({
-          soupTxns: batch(() =>
-            vars.properties.map((item) =>
-              optimisticUpdateSoupEntityProperty(
-                item.entityId,
-                item.property,
-                apiValuesToSoupPropertyValue(item.apiValues)
-              )
-            )
-          ),
-        }),
-        onError: (error, _variables, context) => {
-          rollbackBulkSoupTransactions(context);
-          reportBulkPropertySaveFailure(error);
-        },
-        onSettled: (_data, _error, variables) => {
-          batch(() => {
-            for (const item of variables.properties) {
-              invalidatePropertySaveCaches(item);
-            }
-          });
-        },
-      },
-      callbacks
-    ),
-  }));
-}
-
 /** Transport-neutral mutation interface exposed to property consumers. */
 export type BulkSaveEntityPropertiesMutation = {
   readonly isPending: boolean;
@@ -941,7 +571,7 @@ export type BulkSaveEntityPropertiesMutation = {
   mutateAsync(variables: BulkSaveEntityPropertiesParams): Promise<void>;
 };
 
-/** Saves entity properties through GraphQL or the REST fallback. */
+/** Saves entity properties through GraphQL. */
 export function useBulkSaveEntityPropertiesMutation(
   callbacks?: MutationCallbacks<
     void,
@@ -950,20 +580,17 @@ export function useBulkSaveEntityPropertiesMutation(
     BulkSaveEntityPropertiesContext
   >
 ): BulkSaveEntityPropertiesMutation {
-  const restMutation = useRestBulkSaveEntityPropertiesMutation(callbacks);
   const graphqlMutation =
     createGraphqlBulkSaveEntityPropertiesMutation<BulkSaveEntityPropertiesContext>(
       {
         onMutate: async (variables) =>
-          (await callbacks?.onMutate?.(variables, undefined as never)) ?? {
-            soupTxns: [],
-          },
+          (await callbacks?.onMutate?.(variables, undefined as never)) ?? {},
         onCommitted: handleCommittedPropertySave,
         onSuccess: async (variables, context) => {
           await callbacks?.onSuccess?.(
             undefined,
             variables,
-            context ?? { soupTxns: [] },
+            context ?? {},
             undefined as never
           );
         },
@@ -972,7 +599,7 @@ export function useBulkSaveEntityPropertiesMutation(
           await callbacks?.onError?.(
             error,
             variables,
-            context ?? { soupTxns: [] },
+            context ?? {},
             undefined as never
           );
         },
@@ -986,7 +613,7 @@ export function useBulkSaveEntityPropertiesMutation(
             undefined,
             error,
             variables,
-            context ?? { soupTxns: [] },
+            context ?? {},
             undefined as never
           );
         },
@@ -995,31 +622,17 @@ export function useBulkSaveEntityPropertiesMutation(
 
   return {
     get isPending() {
-      return graphqlMutation.isPending || restMutation.isPending;
+      return graphqlMutation.isPending;
     },
     get error() {
-      return graphqlMutation.error ?? restMutation.error ?? null;
+      return graphqlMutation.error ?? null;
     },
     mutate(variables) {
-      if (
-        variables.properties.some((item) => item.entityType === 'INITIATIVE') ||
-        isFeatureEnabled(enableGraphqlSoup)
-      ) {
-        graphqlMutation.mutate(variables);
-      } else {
-        restMutation.mutate(variables);
-      }
+      graphqlMutation.mutate(variables);
     },
     async mutateAsync(variables) {
-      if (
-        variables.properties.some((item) => item.entityType === 'INITIATIVE') ||
-        isFeatureEnabled(enableGraphqlSoup)
-      ) {
-        const result = await graphqlMutation.mutateAsync(variables);
-        if (result.error) throw result.error;
-      } else {
-        await restMutation.mutateAsync(variables);
-      }
+      const result = await graphqlMutation.mutateAsync(variables);
+      if (result.error) throw result.error;
     },
   };
 }

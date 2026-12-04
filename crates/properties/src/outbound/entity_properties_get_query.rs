@@ -2,6 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use chrono::{DateTime, Utc};
+
 use models_properties::service::entity_property::EntityProperty;
 use models_properties::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use models_properties::service::property_definition::PropertyDefinition;
@@ -12,9 +14,7 @@ use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 
 use super::property_option_queries;
-use crate::domain::model::{
-    CRM_TEAM_STAGE_DEFINITION_NAME, EntityPropertyInfo, PropertyOptionInfo,
-};
+use crate::domain::model::{EntityPropertyInfo, PropertyOptionInfo};
 
 /// Database row from the joined query.
 struct PropertyRow {
@@ -639,8 +639,7 @@ WHERE (ep.entity_id, ep.entity_type) IN (
 /// Gets entity properties with their definitions and values for multiple entities, filtered by property definition IDs.
 /// Returns a HashMap where the key is the entity_id and the value is Vec<EntityPropertyWithDefinition>.
 /// Only returns properties matching the specified property_ids. When `viewer_user_id` is set,
-/// also returns TAG properties owned by that user or their team, and the team's CRM stage
-/// definition ([`CRM_TEAM_STAGE_DEFINITION_NAME`]).
+/// also returns TAG properties owned by that user or their team.
 #[tracing::instrument(skip(pool))]
 pub async fn get_bulk_entity_properties_values_filtered(
     pool: &Pool<Postgres>,
@@ -696,23 +695,13 @@ AND (
             OR pd.team_id IN (SELECT tu.team_id FROM team_user tu WHERE tu.user_id = $4)
         )
     )
-    OR (
-        $4::text IS NOT NULL
-        AND pd.is_system = FALSE
-        AND pd.is_multi_select = FALSE
-        AND pd.data_type = $6
-        AND pd.display_name = $7
-        AND pd.team_id IN (SELECT tu.team_id FROM team_user tu WHERE tu.user_id = $4)
-    )
 )
         "#,
         &entity_ids,
         &entity_types as &[EntityType],
         &property_ids,
         viewer_user_id,
-        DataType::Tag as DataType,
-        DataType::SelectString as DataType,
-        CRM_TEAM_STAGE_DEFINITION_NAME
+        DataType::Tag as DataType
     )
     .fetch_all(pool)
     .await?;
@@ -822,7 +811,7 @@ fn flatten_property_for_index(
         PropertyValue::Str(s) => property.values = vec![s],
         PropertyValue::Bool(b) => property.values = vec![b.to_string()],
         PropertyValue::Num(n) => property.number_value = Some(n),
-        PropertyValue::Date(d) => property.date_value = Some(d.timestamp_millis()),
+        PropertyValue::Date(d) => property.date_value = Some(d.at().timestamp_millis()),
         PropertyValue::DateRange(range) => {
             property.date_value = Some(range.start().timestamp_millis())
         }
@@ -864,30 +853,82 @@ pub async fn get_entity_properties_for_index(
         .collect())
 }
 
+/// Which property rows a page of [`get_entity_ids_with_properties`] reads.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EntityIdsWithPropertiesFilter<'a> {
+    /// The page starts after this entity id; `None` starts at the first.
+    pub after_entity_id: Option<&'a str>,
+    /// Only rows written at or after this time count.
+    pub updated_after: Option<DateTime<Utc>>,
+    /// Only rows written before this time count.
+    pub updated_before: Option<DateTime<Utc>>,
+}
+
 /// Page through the distinct entity ids that hold property rows of one
-/// entity type, ordered by entity id so offset pagination is stable. Used by
-/// the search properties backfill.
+/// entity type, in entity id order after the filter's cursor. Used by the
+/// search properties backfill. With a time bound, the block-range index on
+/// `updated_at` finds the window's rows, and each page reads the window
+/// again. The index narrows a recent window to a few block ranges, but rows
+/// updated later land in old ranges too, so the further back a window lies,
+/// the more of the table it reads: a window under a day old is the intended
+/// use. An entity whose property was cleared in the window has no row left
+/// to find.
 #[tracing::instrument(skip(pool), err)]
 pub async fn get_entity_ids_with_properties(
     pool: &Pool<Postgres>,
     entity_type: EntityType,
+    filter: EntityIdsWithPropertiesFilter<'_>,
     limit: i64,
-    offset: i64,
 ) -> anyhow::Result<Vec<String>> {
-    let rows = sqlx::query_scalar!(
-        r#"
-        SELECT DISTINCT entity_id
-        FROM entity_properties
-        WHERE entity_type = $1
-        ORDER BY entity_id
-        LIMIT $2 OFFSET $3
-        "#,
-        entity_type as EntityType,
-        limit,
-        offset,
-    )
-    .fetch_all(pool)
-    .await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '60s'")
+        .execute(&mut *tx)
+        .await?;
+    let rows = if filter.updated_after.is_none() && filter.updated_before.is_none() {
+        sqlx::query_scalar!(
+            r#"
+            SELECT DISTINCT entity_id
+            FROM entity_properties
+            WHERE entity_id > COALESCE($2, '')
+              AND entity_type = $1
+            ORDER BY entity_id
+            LIMIT $3
+            "#,
+            entity_type as EntityType,
+            filter.after_entity_id,
+            limit,
+        )
+        .fetch_all(&mut *tx)
+        .await?
+    } else {
+        // OFFSET 0 keeps the type and the cursor out of the window scan: a
+        // reused (generic) plan cannot tell how few rows they remove and
+        // intersects the window with a scan of the whole entity_id index.
+        sqlx::query_scalar!(
+            r#"
+            SELECT DISTINCT entity_id AS "entity_id!"
+            FROM (
+                SELECT entity_id, entity_type
+                FROM entity_properties
+                WHERE updated_at >= COALESCE($2::timestamptz, '-infinity')
+                  AND updated_at < COALESCE($3::timestamptz, 'infinity')
+                OFFSET 0
+            ) window_rows
+            WHERE entity_type = $1
+              AND entity_id > COALESCE($4, '')
+            ORDER BY 1
+            LIMIT $5
+            "#,
+            entity_type as EntityType,
+            filter.updated_after,
+            filter.updated_before,
+            filter.after_entity_id,
+            limit,
+        )
+        .fetch_all(&mut *tx)
+        .await?
+    };
+    tx.commit().await?;
     Ok(rows)
 }
 

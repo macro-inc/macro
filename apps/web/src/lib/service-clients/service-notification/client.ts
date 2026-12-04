@@ -15,11 +15,20 @@ import type {
   GetAllUserNotificationsResponse,
   NotificationState,
 } from './generated/schemas';
+import type { AgentSessionNotificationSettingsResponse } from './generated/schemas/agentSessionNotificationSettingsResponse';
 import type { ApiUserNotification } from './generated/schemas/apiUserNotification';
+import type { ChannelNotificationSettingsResponse } from './generated/schemas/channelNotificationSettingsResponse';
 import type { DeviceRequest } from './generated/schemas/deviceRequest';
 import { EntityType } from './generated/schemas/entityType';
 import type { GetNotificationTypePreferencesResponse } from './generated/schemas/getNotificationTypePreferencesResponse';
+import type { ListAgentSessionNotificationSettingsResponse } from './generated/schemas/listAgentSessionNotificationSettingsResponse';
+import type { ListChannelNotificationSettingsResponse } from './generated/schemas/listChannelNotificationSettingsResponse';
+import type { ListSectionNotificationSettingsResponse } from './generated/schemas/listSectionNotificationSettingsResponse';
 import type { NotificationBulkRequest } from './generated/schemas/notificationBulkRequest';
+import type { SectionNotificationSettingsResponse } from './generated/schemas/sectionNotificationSettingsResponse';
+import type { UpdateAgentSessionNotificationSettingsRequest } from './generated/schemas/updateAgentSessionNotificationSettingsRequest';
+import type { UpdateChannelNotificationSettingsRequest } from './generated/schemas/updateChannelNotificationSettingsRequest';
+import type { UpdateSectionNotificationSettingsRequest } from './generated/schemas/updateSectionNotificationSettingsRequest';
 import type { UserUnsubscribe } from './generated/schemas/userUnsubscribe';
 
 const notificationHost: string = SERVER_HOSTS['notification-service'];
@@ -94,7 +103,7 @@ export type DocumentMentionLocation = NonNullable<
 >;
 const commentRef = z.union([z.number(), z.string()]);
 
-export const documentMentionMetadata = z.object({
+const documentMentionMetadata = z.object({
   mention_id: z.string(),
   location: z
     .discriminatedUnion('type', [
@@ -188,33 +197,6 @@ export const notificationServiceClient = {
       })
     ).map((result) => result);
   },
-  async bulkMarkNotificationAsSeen(args: NotificationBulkRequest) {
-    const { notificationIds } = args;
-    return (
-      await notificationFetch<any>(`/user_notifications/bulk/seen`, {
-        method: 'PATCH',
-        body: JSON.stringify({ notificationIds }),
-      })
-    ).map((result) => result);
-  },
-  async bulkMarkNotificationAsDone(args: NotificationBulkRequest) {
-    const { notificationIds } = args;
-    return (
-      await notificationFetch<any>(`/user_notifications/bulk/done`, {
-        method: 'PATCH',
-        body: JSON.stringify({ notificationIds }),
-      })
-    ).map((result) => result);
-  },
-  async bulkMarkNotificationAsUndone(args: NotificationBulkRequest) {
-    const { notificationIds } = args;
-    return (
-      await notificationFetch<any>(`/user_notifications/bulk/undone`, {
-        method: 'PATCH',
-        body: JSON.stringify({ notificationIds }),
-      })
-    ).map((result) => result);
-  },
   async markNotificationEntityAsSeen(args: WithEventItemId) {
     const { event_item_id } = args;
     return (
@@ -267,6 +249,56 @@ export const notificationServiceClient = {
       { method: 'PUT' }
     );
   },
+  async listChannelNotificationSettings() {
+    return notificationFetch<ListChannelNotificationSettingsResponse>(
+      '/notification_settings/channels',
+      { method: 'GET' }
+    );
+  },
+  async updateChannelNotificationSettings(
+    channelId: string,
+    change: UpdateChannelNotificationSettingsRequest
+  ) {
+    return notificationFetch<ChannelNotificationSettingsResponse>(
+      `/notification_settings/channels/${encodeURIComponent(channelId)}`,
+      { method: 'PATCH', body: JSON.stringify(change) }
+    );
+  },
+  async resetChannelNotificationSettings(channelId: string) {
+    return notificationFetch<{}>(
+      `/notification_settings/channels/${encodeURIComponent(channelId)}`,
+      { method: 'DELETE' }
+    );
+  },
+  async listAgentSessionNotificationSettings() {
+    return notificationFetch<ListAgentSessionNotificationSettingsResponse>(
+      '/notification_settings/agent_sessions',
+      { method: 'GET' }
+    );
+  },
+  async updateAgentSessionNotificationSettings(
+    sessionId: string,
+    change: UpdateAgentSessionNotificationSettingsRequest
+  ) {
+    return notificationFetch<AgentSessionNotificationSettingsResponse>(
+      `/notification_settings/agent_sessions/${encodeURIComponent(sessionId)}`,
+      { method: 'PUT', body: JSON.stringify(change) }
+    );
+  },
+  async listSectionNotificationSettings() {
+    return notificationFetch<ListSectionNotificationSettingsResponse>(
+      '/notification_settings/sections',
+      { method: 'GET' }
+    );
+  },
+  async updateSectionNotificationSettings(
+    change: UpdateSectionNotificationSettingsRequest
+  ) {
+    return notificationFetch<SectionNotificationSettingsResponse>(
+      '/notification_settings/sections',
+      { method: 'PATCH', body: JSON.stringify(change) }
+    );
+  },
   async getUnsubscribes() {
     return (
       await notificationFetch<UserUnsubscribe[]>('/unsubscribe', {
@@ -302,10 +334,15 @@ export const notificationServiceClient = {
       body: JSON.stringify(body),
     });
   },
-  async unsubscribeItem(args: WithItem & { snoozed_until?: string | null }) {
-    const query = args.snoozed_until
-      ? `?snoozed_until=${encodeURIComponent(args.snoozed_until)}`
-      : '';
+  async unsubscribeItem(
+    args: WithItem & { snoozed_until?: string | null; mentions_only?: boolean }
+  ) {
+    // Both are sent when both are given, so the server refuses the pair
+    // instead of this client choosing one.
+    const params = new URLSearchParams();
+    if (args.mentions_only) params.set('mentions_only', 'true');
+    if (args.snoozed_until) params.set('snoozed_until', args.snoozed_until);
+    const query = params.size > 0 ? `?${params}` : '';
     return notificationFetch<{}>(
       `/unsubscribe/item/${encodeURIComponent(args.item_type)}/${encodeURIComponent(args.item_id)}${query}`,
       {

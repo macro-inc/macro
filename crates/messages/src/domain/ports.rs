@@ -413,6 +413,11 @@ pub struct ReactionResult {
 
 /// Persistence boundary. Implementations enforce parent/thread integrity atomically.
 pub trait MessageRepository: Send + Sync + 'static {
+    /// Profile display names for account senders in a guest-visible thread.
+    fn account_display_names(
+        &self,
+        sender_ids: &[String],
+    ) -> impl Future<Output = Result<HashMap<String, String>, MessageError>> + Send;
     /// Whether the parent still exists and permits messaging lifecycle-wise.
     fn parent_exists(
         &self,
@@ -620,6 +625,55 @@ impl MessageEventPublisher for NoMessageEventPublisher {
     }
 }
 
+/// Uploaded media whose displayed size the server can read from the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StaticMediaKind {
+    /// A `static/image` attachment.
+    Image,
+    /// A `static/video` attachment.
+    Video,
+}
+
+/// The size an uploaded file is shown at, in pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StaticMediaSize {
+    /// Displayed width.
+    pub width: u32,
+    /// Displayed height.
+    pub height: u32,
+}
+
+/// Reads the displayed size of uploaded images and videos, for attachments
+/// whose sender didn't say. Object-safe (the service holds it as `Arc<dyn>`),
+/// hence `async_trait`.
+#[async_trait::async_trait]
+pub trait StaticMediaSizes: Send + Sync + 'static {
+    /// The file's displayed size, or `None` when its headers don't say (a
+    /// format the reader doesn't know). An error means it couldn't be read.
+    async fn size(
+        &self,
+        kind: StaticMediaKind,
+        file_id: Uuid,
+    ) -> Result<Option<StaticMediaSize>, rootcause::Report>;
+}
+
+/// Compositions that never receive uploaded media, such as readers. A
+/// composition that posts or edits messages wires a real reader; one that
+/// doesn't logs every unsized upload as unreadable, naming this cause.
+pub struct NoStaticMediaSizes;
+#[async_trait::async_trait]
+impl StaticMediaSizes for NoStaticMediaSizes {
+    async fn size(
+        &self,
+        _: StaticMediaKind,
+        _: Uuid,
+    ) -> Result<Option<StaticMediaSize>, rootcause::Report> {
+        Err(rootcause::report!(
+            "this message service has no media size reader (with_media_sizes)"
+        ))
+    }
+}
+
 /// Current human membership used to resolve authored channel group mentions.
 #[async_trait::async_trait]
 pub trait MessageGroupRecipients: Send + Sync + 'static {
@@ -720,5 +774,14 @@ pub trait CrmParentReader: Send + Sync + 'static {
                 + Send
                 + '_,
         >,
+    >;
+
+    /// The users in the Owner field of the company's entries in its team's
+    /// live company pipelines: the people who own its deals.
+    fn company_deal_owners(
+        &self,
+        company_id: Uuid,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Vec<String>, rootcause::Report>> + Send + '_>,
     >;
 }

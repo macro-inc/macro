@@ -11,16 +11,99 @@ the gateway `/email` prefix.
 - `src/main.rs` / `src/lib.rs`: entrypoint and `run()`.
 - `src/api.rs` + `src/api/context.rs`: HTTP surface and `ApiContext`.
 - `src/composition/api.rs`: production API dependencies and service wiring.
+  It composes optional activity correlation and the saved-invitation service;
+  `ApiContext` holds services, authentication/router states and configuration;
+  raw database/provider clients belong to the composed adapters.
+  Inject CRM rule discovery into the API EmailPgRepo for selected Team reads;
+  the adapter uses the reader's transaction and owns no additional pool.
+- `src/composition/workers.rs`: shared worker service aliases and invitation
+  extraction composition. Per-worker constructors stay in `worker::context`.
 - `src/outbound/message_reads.rs`: query adapter for the email domain's synced
   read service; handlers retain only extraction and HTTP/error rendering.
+- `src/outbound/inbox_access.rs`, `inbox_contacts.rs`, `scheduled_drafts.rs`,
+  `calendar_disconnect.rs`, and `signature_settings.rs`: adapters for the five
+  inbox-scoped use cases; handlers delegate to their email-domain services.
+  `outbound/signature_settings/gmail_images.rs` performs mailbox/public image reads;
+  source selection and retry handling stay in the signature domain service.
+- `src/outbound/gmail_push.rs` and `user_deletion.rs`: adapters for domain-owned
+  Gmail push authentication/intake and deleted-user inbox removal. The webhook
+  auth feature is selected once in composition; handlers only extract and render.
+- `src/outbound/inbox_connection.rs`: adapters for the domain-owned `/email/init`
+  flow; transaction boundaries, legacy errors, and token-info HTTP are preserved.
+  Scope discovery asks the typed `GoogleOauthTokenInfoUrl`, resolved at startup.
+  The transport failure observer and shared HTTP status rule live in `src/api/email/init.rs`.
+- `src/outbound/backfill_jobs.rs`: the existing job queries and initialization
+  queue send behind the email domain backfill-job service.
+- `src/composition/agent_mailboxes.rs`: agent teammates' own mailboxes
+  (`crates/agent_mailbox`) at `/email/agent-mailbox` and the internal
+  `DELETE /internal/agent-mailboxes/user/{user_id}`, plus the read-only
+  internal `GET`s under it that authentication_service's team_agents serves
+  to the agent's team admins, and the provider's
+  signed webhook at `/email/agent-mailbox/webhooks/deadsimple` with the relay
+  loop (`spawn_relay`) that publishes `mail.received` and wakes the agent's
+  computer, and sends queued sends that are due (`send_due`), and the walker
+  (`spawn_walker`) that indexes each mailbox's provider listing once.
+  `DEADSIMPLE_API_KEY` and `DEADSIMPLE_WEBHOOK_SECRET` are required; local
+  stacks get the fake vendor's key, secret and URL. Startup in dev and prod
+  fails unless the provider's webhook to this email_service exists
+  (`ensure_webhook`), and turns it back on if the provider turned it off. The
+  reconciler (`spawn_reconciler`) makes every seated agent's mailbox and
+  releases unseated agents' ones. A mailbox follows its agent creator's
+  `enable-agent-teammates` (`agent_credentials`), so
+  without `POSTHOG_API_KEY` every agent mailbox call answers `not_an_agent`.
 
 - `src/pubsub/`: SQS pubsub workers, one module per concern — `inbox_sync`,
   `link_manager` (Gmail re-subscribe, health checks, inbox deletion),
   `scheduled` (scheduled sends),
   `sfs_uploader`/`sfs_deleter` (attachment storage), `gmail_ops`, `backfill`,
   `crm_cleanup`, `worker_lifecycle`.
-- `src/backfill_outbox.rs`, `src/backfill_init_service.rs`,
-  `src/backfill_completion_service.rs`: Gmail history backfill orchestration.
+  Each worker's `worker::context` builds a service plus its SQS receive/ack handle.
+  Backfill and inbox sync have separate outbound effect dependencies; there is
+  no shared `PubSubContext`. Scheduled delivery and its forwarded-attachment
+  adapter are composed once at startup, with delivery state and transactions
+  scoped to each call. Gmail operations compose
+  the email domain's `message_labels::gmail_ops` service there; their listener
+  only decodes and acknowledges the domain disposition. Settlement transactions,
+  Gmail calls, and retry publication are in `outbound/message_labels/gmail_ops.rs`.
+  Inbox sync composes `email::domain::mailbox::inbox_sync` with adapters in
+  `outbound/inbox_lifecycle/inbox_sync/`. Backfill's domain worker owns
+  admission, retry/deferral, listing, thread/message import,
+  initialization, completion accounting and leases, metadata, attachment and CRM
+  policy, with adapters in `outbound/backfill_jobs/worker/`. Inbox sync's history and upsert
+  orchestration also live in the domain; these adapters retain the existing
+  journal, invitation, upload, notification and persistence implementations.
+  Link manager composes `email::domain::mailbox::link_manager` for delivery
+  disposition, probes, reconnect notifications and physical deletion; its
+  context holds only the service and receiver. `outbound/link_manager/deletion.rs`
+  implements the cleanup capabilities without owning deletion policy.
+  Backfill and inbox sync reuse the domain's catalog, contact and pending-label
+  rules; inbox sync and link manager share notification-recipient selection.
+  Adapters retain the existing atomic writes and savepoints.
+  SFS deletion composes `email::domain::attachment_cleanup::sfs_deletion` with
+  `outbound/sfs_deletion.rs`; its listener only decodes and acknowledges the
+  domain disposition. The domain deletes the file before its database row and
+  accepts a file-service 404 as an already completed file deletion.
+  SFS uploads compose `email::domain::mailbox::contacts::sfs_upload` with
+  `outbound/sfs_upload.rs`; mapping fallback, best-effort writes, and self-contact
+  refresh decisions live in the domain. Adapters reuse the existing image
+  fetch/upload and gateway helpers with their original spans and failures.
+  CRM cleanup composes `email::domain::crm_cleanup` with `outbound/crm_cleanup.rs`;
+  the domain owns job state, pruning, dispatch, teardown guards and retry policy.
+  Adapters retain the existing SQL and CRM teardown transactions, queue envelope,
+  and UTC reads at the same two decision sites.
+- `src/backfill_outbox.rs`: cancellation-aware polling facade for the domain's
+  durable backfill publication. `outbound/backfill_jobs/outbox.rs` keeps each
+  row lock through the queue send and commits the publication marker afterwards.
+  CRM publication retains captured incarnation/version/work IDs for modern
+  jobs and makes them due again after 15 minutes; legacy publication deletes.
+  Conditional acknowledgement cannot delete a newer generation. Rule activation
+  remains behind a default-off API flag; workers never initialize consent.
+- `src/email_policy_worker.rs`: cancellation-aware source-event poller on the
+  backfill pool. The CRM domain bounds raw reverse references before filtering
+  active selected policies, atomically scheduling history and system audit.
+  A separate cancellation-aware count-preview poller uses the same pool, with
+  its own bounded read-only snapshot and no consent initialization. Neither
+  creates spans for empty polls; preview work must not delay source events.
 - `src/crm_enrichment_worker.rs`: periodic pass that resolves pending CRM
   company directory entries (names/logos) left by binaries without a resolver,
   using the public-homepage `UnfurlCompanyMetadataResolver` wired in
@@ -40,6 +123,17 @@ the gateway `/email` prefix.
   `email_scheduled_handler`, `email_sfs_delete_handler`, `email_refresh_handler`
   (this service consumes the queues they publish to).
 
+## Boundaries
+
+- Read the [backend architecture](../../docs/architecture/email-backend.md) for
+  ownership, startup composition, guard exceptions and remaining legacy helpers.
+- Keep authentication/transport extraction at the edge and use-case authorization
+  in the domain. Call services from handlers and delivery processors; preserve
+  the listener's cancellation, visibility-renewal and acknowledgement boundaries.
+- The `email-*` ast-grep rules guard API/domain/worker I/O and raw client state.
+  Concrete service declarations and `worker::context` are composition; they are
+  not a reason to allow client calls in delivery loops.
+
 ## Recipes
 
 - Add an email API route: `src/api/email.rs` (or `src/api/gmail.rs`,
@@ -47,28 +141,39 @@ the gateway `/email` prefix.
   `src/api/context.rs` → `src/api/swagger.rs`.
 - Add a pubsub consumer: new module under `src/pubsub/` → wire into
   `src/pubsub/mod.rs` and the `pubsub_workers` binary.
-- Add a backfill step: `src/backfill_init_service.rs` →
-  `src/backfill_completion_service.rs` → `src/backfill_outbox.rs`.
+- Add a backfill step in `email::domain::backfill_jobs::worker`; wire its leaf
+  capabilities in `outbound/backfill_jobs/worker/` and its durable publication
+  in `email::domain::backfill_jobs::outbox`.
 
 ## Checks
 
 - `cargo test -p email_service` (`SQLX_OFFLINE` unset; the `label_write_sim`
   tests also need Redis, at `REDIS_URI` or `redis://127.0.0.1:6379`).
-- `just check` (from this directory) runs `cargo check` with `SQLX_OFFLINE=true`.
-
+- `just check` from this directory runs `cargo check` with `SQLX_OFFLINE=true`.
+  Run root `just check` as well for the shared code-rule and privacy checks.
+  Changes to the boundary rules also run their
+  [native ast-grep tests](../../docs/development/style-guide.md#email-backend-boundary-checks).
 - Local SQS: `just create-localstack` / `create-queues` before running
   `pubsub_workers` locally; queue names are in the `justfile`.
 
 ## Gotchas
 
+- A program (`macro_authorization::is_program_run`) reads Macro's own sign-in emails redacted: every API response passes `rewrite_program_json` with `models_email::sign_in_email::hide_sign_in_emails`, and `GET /email/messages/{id}/eml` refuses one with 403. A person reads them whole.
+- The API logs "database pool usage" once a minute (`db_pool_usage.rs`:
+  `db.client.connection.used`, `idle`, `max`). A `used` count that climbs
+  while traffic does not is a pool losing connections; the API's pool is 20
+  per task in production (10 in dev), and once every connection is lost, each
+  request that needs one waits out the 30 s acquire timeout and fails.
 - The API's server spans come from `macro_tower_layers`
   (`api::traced`). tower-http's default `TraceLayer` span is DEBUG, below the
   exporter's INFO filter, so an API wrapped in it sends no server spans.
-- `models_email`'s `Link` `Debug` prints only opaque fields. Keep addresses,
+- `models_email`'s `Link`, `BlockSenderPayload` and `UnblockSenderPayload`
+  `Debug` print only opaque fields. Keep addresses,
   `macro_id`, contact emails and whole messages out of span fields: skip them
   in `#[tracing::instrument]` and record `link_id` or provider ids instead.
 
 - Provider-sync deletions deferred by active sends publish no deletion event; scheduled recovery reconciles the retained marker before trying to claim delivery.
+- Scheduled delivery calls the email domain for durable claims, completion fences, provider identity adoption and retained deletions; its PostgreSQL capabilities are wired by `email::outbound::scheduled_delivery_pg`. The worker adapter retains provider I/O, event publication and attachment cleanup.
 
 - Draft edit routes carry `draft_generation` from the editing lifetime, including attachments, deletion, transfer, and schedules; regenerate OpenAPI clients when this contract changes.
 
@@ -85,12 +190,48 @@ the gateway `/email` prefix.
   client.
 - Long attachment names are truncated to the DSS limit before upload (#7893);
   don't remove that truncation when touching `util/upload_attachment.rs`.
+- A presigned upload URL's query holds AWS credentials and a session token,
+  and the `UploadAttachmentError`s of every attachment upload are logged. Keep
+  them free of it: strip reqwest errors with `without_url()`, and from an S3
+  error body keep only its `<Code>` (`s3_error_code`), since a
+  `SignatureDoesNotMatch` body echoes the signed request.
+- An attachment's file type comes from a Macro file type's extension on its
+  filename (`FileType::split_suffix_match`, as uploads use) unless its MIME
+  type names a different Macro file type, and from the MIME type without such
+  an extension: mail clients send many files as `application/octet-stream`.
+  The Gmail attachment backfill calls the same `determine_file_metadata`; keep
+  the two on it.
 - Scheduled Gmail sends recheck forwarded source inbox access before resolving
   attachment bytes through the provider-aware reader.
 - Preserve the calendar domain's `team_ooo_changed` hint when forwarding a
   calendar refresh so unrelated invitation updates retain teammates' OOO rows.
+- The Outlook sync loop (`mailbox_sync_worker::run`) claims a due folder page
+  before every message read. An import keeps its folders' next pages due, so
+  claiming pages once per cycle would leave a folder with new mail behind
+  every worker's whole cycle of queued messages. A cycle ends when no message
+  is due, so folder catalogs are checked again before more pages are read.
+- Outlook sync flags are PostHog flags for the service context
+  `outlook-mailbox-sync`, each read about once a minute into a domain switch
+  by `outlook_flags::run` (one `outlook.feature_flag.refresh` span per read,
+  `feature_flag.key` names it). `pubsub_workers` reads
+  `enable-outlook-import-live-pass` into the sync's `LiveImportPass`:
+  newest-first imports and the live pass beside each folder's import round
+  ([runbook](../../docs/runbooks/outlook-sync.md#new-mail-during-an-import)).
+  The API server reads `enable-outlook-notified-message-reads` into the
+  webhook's `NotifiedMessageReads`: a notification's message is queued as
+  live work ([runbook](../../docs/runbooks/outlook-sync.md#reading-notified-messages)).
+  Without a `POSTHOG_API_KEY`, or while a read fails, a flag is off and warns
+  once; a local stack's placeholder key reads off.
+- `OUTLOOK_IMPORTS_PAUSED` (read at startup) makes the Outlook sync loop claim
+  only live message work; import rows wait and live changes keep importing.
+  `src/bin/reimport_outlook_folders` re-imports folders whose delta round
+  started at an older reader revision ([runbook](../../docs/runbooks/outlook-folder-reimport.md)).
 - Spawn `run_transfers` regardless of the Outlook flags. Gmail inbox moves
   finish there; with writes off it pauses only the Outlook retire step.
+- Every Graph call takes a permit from `RedisMicrosoftRequestGate`
+  (`email_api_client`). `pubsub_workers` builds the Outlook sync's import
+  gateway with `RequestBudget::Import`; every other Microsoft caller,
+  calendar_service included, uses `RequestBudget::Live`.
 - Every `GmailApi` call takes a permit from `RedisGmailRequestGate`
   (`outbound/email_api/gmail_gate.rs`): per mailbox it caps requests in
   flight and quota units per window, and pauses after a Gmail 429 (live work
@@ -101,8 +242,26 @@ the gateway `/email` prefix.
   requeue or redeliver a rate-limited message, never drop it. Up to twelve
   refused backfill requests per mailbox wait up to 20 s for room so backfill's
   slots don't idle; the rest are sent back as new, delayed messages
-  (`pubsub/backfill/deferral.rs`), because waiting out the visibility timeout
-  would spend the queue's 20 deliveries.
+  (`email::domain::backfill_jobs::worker`), because waiting out the visibility
+  timeout would spend the queue's 20 deliveries. The provider reads behind
+  opening or downloading an attachment (`attachment_reads`) use
+  `RateBudget::LiveQueued` and the Outlook gate's `RequestBudget::LiveQueued`:
+  the live window and one slot fewer than live, left for live work that is
+  refused at once (sends, sync, calendar), and a refused read waits up to 10 s
+  in a line of its own (`live_waiting`; twelve places for Gmail, six for
+  Outlook), so a burst of conversions from an agent is paced rather than
+  refused. One still refused answers 429 with `Retry-After`. Inbox sync and
+  the link manager's maintenance lane use `RateBudget::Sync`: the live
+  window, refused at once, and one slot fewer than live, so the owner's own
+  writes (gmail_ops label writes, settings, sends) find a slot. The gate
+  logs a refused `Live` or `Sync` request at INFO with `link_id`, `origin`
+  (`Gate(Window | Concurrency | Cooldown)`) and `retry_after_ms` only;
+  backfill and `LiveQueued` refusals stay at DEBUG. Like
+  `LiveQueued`, it may take the last slot once Gmail's learned cap is down
+  to one.
+  The Outlook projection releases the upload claims of the attachments a
+  pass did not reach when it stops at a refused download, and the event's
+  next try takes them again.
   Inbox sync releases the upload claims of a refused attachment fetch and
   requeues the upsert, because a claimed attachment is never offered again.
 - An attachment row can be deleted after it is claimed: a Gmail draft gets a
@@ -116,9 +275,10 @@ the gateway `/email` prefix.
   the thread row and all of its messages in one transaction
   (`insert_backfilled_thread`), so a failed write leaves nothing for a retry
   to skip. Each message has its own savepoint: one whose data can never be
-  stored (`db_error::is_unstorable`) is skipped and logged, and the rest of the
-  thread commits. The CRM fan-out is enqueued after the write slot is taken
-  and before the write: after the commit nothing in the handler may request a
+  stored ([`database_error::is_unstorable`](src/outbound/backfill_jobs/worker/database_error.rs))
+  is skipped and logged, and the rest of the thread commits. The CRM fan-out is
+  enqueued after the write slot is taken and before the write: after the commit
+  nothing in the handler may request a
   retry, because a retry would find the thread and skip it, and an operation
   deferred for a busy slot must not repeat the fan-out. Invitation and attachment fan-outs only log their
   failures, and the metadata step is enqueued last. BackfillMessage only drains
@@ -137,11 +297,24 @@ the gateway `/email` prefix.
   so a stalled write can't lose its slot to another writer. Live inbox
   sync writes take no slot. Keep new bulk backfill writes behind the same slots.
 - Each CRM contact population holds one of four per-team Redis slots
-  (`acquire_crm_population_slot`), so one team's consent backfill can't hold a
-  database connection per worker. A refused slot, or a population that timed
-  out on a CRM lock (`CrmError::Contended`), is deferred like a busy write.
+  (`try_acquire_crm_population_slot`), so one team's consent backfill can't
+  hold a database connection per worker. It never waits for one: a refused
+  population (all four taken, as when the team is paused by filling its slot
+  set) is deferred 10 to 15 minutes (`admit_crm_slot`), so a paused team holds
+  no backfill worker. A population that timed out on a CRM lock
+  (`CrmError::Contended`) is deferred like a busy write.
 - `gmail_ops` workers decode both label write forms: single-message
   `ModifyMessageLabels` and `ModifyMessageLabelsBatch` (up to 1,000 messages).
+  A write Gmail or the request gate refuses, or Gmail can't serve, moves to
+  the retry queue delayed by at least the refusal's `retry_after` (up to the
+  cap) and a backoff that doubles from a second, with half of it jittered
+  on top, the whole wait capped at a minute
+  (`gmail_ops::error_policy::retry_delay`). Refused again
+  there, it stays, visible again after its next backoff (the attempt counts
+  the retry queue's `ApproximateReceiveCount`). The queue's 100 receives
+  then span about 70 minutes on average and at least 48 before the write is
+  dead-lettered. Other retryable failures keep the 60 s visibility timeout.
+  Spans record `retry.attempt` and `retry.delay_ms`.
   From ten messages up a batch is one `batchModify`, which a permanent failure
   reverts as a whole. Below that, gmail_ops sends one `messages.modify` per
   message (5 units each against a flat 50), checks the message's turn just
@@ -156,9 +329,12 @@ the gateway `/email` prefix.
   redeploy both services. Before rolling workers back past that release, turn
   it off and let the gmail-ops queues drain. Retire the single-message form
   only after every producer sends batches.
+- Message-label adapters call `email::domain::message_labels::state` with
+  `PgLabelState` for transaction statements and `PgLabelCatalog` for pool reads
+  and catalog statements; preserve the surrounding transaction and lock scope.
 - Gmail label writes leave a marker in `email_gmail_pending_label_writes`.
   Inbox sync keeps the local state of a label marked before or after it reads
-  Gmail (`inbox_sync::operations::pending_labels`); a re-sync or recovery
+  Gmail (`email::domain::mailbox::inbox_sync`); a re-sync or recovery
   backfill of a stored message also keeps labels Gmail's answer agrees with
   the pre-fetch snapshot on. gmail_ops sends only messages its write is the
   newest on, and sends them before an operation with a newer write still on
@@ -177,19 +353,60 @@ the gateway `/email` prefix.
   new race between writes and syncs; its ignored `randomized_shard_*` tests run
   the seeded simulation (`SIM_SEEDS`, `SIM_OVERLAP`, `SIM_BATCHES`, see
   `sim/test.rs`). Scenarios run in both label write forms (`scenario!`).
+  Keep bare unauthenticated `GET /` listener probes out of the fake Gmail
+  request log; retain authenticated, query-bearing, body-bearing and provider requests.
 - Local stacks run debug workers on tokio's 2 MiB worker stacks, where every
   awaited future takes its own stack slot. Pass a Gmail call through a helper
   as a `BoxFuture`, and box an operation the dispatch awaits in several arms;
   a `label_write_sim` test runs the label paths on 1.5 MiB worker stacks.
+- Inbox sync and gmail_ops add the operation as context on a failure's error
+  (`prefix_error_source`), so logs and spans keep its whole chain, and their
+  failure spans record the chain's SQLSTATE as `db.response.status_code`
+  (`pubsub::util::sqlstate`).
 - gmail_ops moves transient Gmail failures to the retry queue like rate limits;
   the primary queue dead-letters after three receives.
+- gmail_ops records why an operation goes back to the retry queue as
+  `retry_reason` (`turn_wait`, `local_quota`, `provider_rate_limited`,
+  `unavailable`, `credentials_unavailable`) on its `inner_process_message`
+  span and on the info event for the move, with `queue` (`primary` or
+  `retry`). Each send of an INBOX, TRASH or SPAM write logs one info event,
+  `Gmail folder label write sent`, with whether a newer write on another of
+  those labels of its messages was already staged (`newer_folder_write`,
+  `newer_labels`): nothing orders writes on different labels, so such a send
+  can reach Gmail after the newer write. Both are unsampled counts; keep them
+  to opaque ids.
+- Every contacts producer (address-book sync, inbox sync, the backfill's sent
+  seed and contacts step, the Outlook projection, `bin/backfill_contacts`)
+  publishes through `composition::ContactsProducer`: the legacy
+  owner-to-contact connections always, then `record_inbox_contacts` with the
+  inbox (`outbound/inbox_source.rs`: owner, link id, provider), which the
+  contacts crate's `ListWritesGate` sends only while the PostHog flag
+  `contacts-list-writes` is on (read with `POSTHOG_API_KEY`; on in a local
+  stack). A disconnect sends `directory_changed` for the owner after the purge,
+  through the same gate. Keep both sends until the legacy graph is retired.
 - Header addresses that Gmail accepts can fail `MacroUserIdStr::try_from_email`.
   Skip the bad address with a WARN that omits it (the parse error echoes it)
-  instead of failing the step; see `pubsub::util::build_contact_connections`.
+  instead of failing the step; see
+  `email::domain::mailbox::inbox_sync::build_contact_connections`.
+- Link-manager messages go to one of two queues by
+  `models_email`'s `LinkManagerMessage::lane(sender)`: the interactive
+  `LinkManagerQueue` (a person's removal, account deletion, reauth notices,
+  health checks a person asked for) or `LinkMaintenanceQueue` (the refresh handler's
+  refreshes, health polls and removal sweeps). Each producer names its
+  `LinkManagerSender`. A sweep removal's purge is re-sent by the lifecycle's
+  effect publisher, so unused and inactive removals keep the maintenance lane
+  by their reason; a new message kind or reason decides its lane there. Each
+  task runs one consumer per lane; `email.link_manager.message` records `lane`,
+  `kind` and `queue_wait_ms` (since SQS accepted the message).
 - The `link_manager` worker receives one message at a time and renews its
   visibility while processing. Don't raise its receive batch: messages queued
-  behind a long mailbox purge would be redelivered and purged twice.
-  `PurgePacing` (`email_db_client::links::delete`) sets the purge's write rate.
+  behind a long mailbox purge would be redelivered and purged twice. A
+  deletion whose inbox stays locked past the lock timeout
+  (`InboxLifecycleError::Contended`) runs again in the same delivery, up to six
+  times 20 s apart, before it goes back to the queue, so a short contention
+  does not spend a receive. Contention that outlasts all six attempts on five
+  deliveries still dead-letters the deletion.
+  `PurgePacing` (`email::domain::mailbox::link_manager::purge`) sets the purge's write rate.
   Refresh and HealthCheck probes are capped at 240 s so a stalled probe is
   redelivered instead of held in flight. A probe returns an error, and so is
   redelivered toward the DLQ, only for transient failures. An `AuthRequired`
@@ -198,17 +415,59 @@ the gateway `/email` prefix.
 - `run_health` runs in every `pubsub_workers` task: each flushes its in-memory
   Outlook import counts every minute, and the task that wins the Redis key
   `outlook:health_snapshot` logs one "outlook mailbox health" line per Outlook
-  mailbox. Its fields, the `outlook.sync.*`, `outlook.graph_request` and
+  mailbox, and one "outlook folder line" for the mail folder claim line they
+  share. Its fields, the `outlook.sync.*`, `outlook.graph_request` and
   `outlook.token.acquire` spans and the import lifecycle logs are read by the
   Outlook sync monitors in `infra/stacks/monitoring`; rename them only
   together. Loops whose domain service logs its own deferrals use `reported`,
   the others `record`, which logs gate refusals at DEBUG.
-- `GET /internal/recent_messages/{user_id}` reads the user's own syncing
-  inboxes straight from Gmail and Outlook (`outbound/recent_inbox.rs`), not
-  the synced mailbox, so it answers before a backfill finishes. Every call
-  spends live provider quota; Gmail reads three messages at a time to stay
-  under the gate's live cap. Don't record message content or addresses on
-  its spans.
+- `GET /internal/recent_messages/{user_id}` reads from the user's own syncing
+  mailboxes straight from Gmail and Outlook (`outbound/recent_inbox.rs`) so
+  it answers before a backfill finishes. It reads the newest `limit` inbox
+  messages (at most 100), or a window with `days` (at most 30 days and 500
+  messages, with snippets on only the newest `texts`). Only a window accepts
+  `folder`, which may be `inbox` (the default) or `sent`. A sent window lists
+  Gmail's `SENT` label or Outlook's `sentitems` folder. Outlook's inbox
+  filters and sorts by `receivedDateTime`, its sent folder by `sentDateTime`,
+  and each message is dated the way its list was filtered. Each call spends provider quota.
+  Gmail reads three messages at a time. The newest-`limit` read takes the
+  live share and is refused at once. A month
+  of 500 is bulk work: a dated list (`after:`, each page its own gated
+  call) and 500 reads, about 2,505 quota units, through a second Gmail
+  client in the `Backfill` share, so sync and user writes keep the slots
+  and units held for them. That is more than one 10-second window of the
+  share, so a window read waits out the gate's refusals for 45 s from its
+  list; a read not started by then is left out, and one still running then
+  finishes, with the list pages or token refresh it is made of (cutting it
+  off could leak a gate slot). A later list page that
+  fails keeps the ids listed before it. Outlook pages through
+  `@odata.nextLink` past empty pages (at most ten pages, never one twice,
+  its query in any order) and keeps what earlier pages read when a later
+  one, or its link, fails. The `email.recent_inbox` span records the folder.
+  Keep message content and addresses off its spans. `macro_tower_layers`
+  keeps the `{user_id}` email address out of `url.path`.
+- Connecting an inbox writes its `email_links` row, which a CRM contact
+  population share-locks for its whole transaction. The connect transactions
+  (`outbound/inbox_connection/transactions.rs`, `outbound/mailbox_init.rs`)
+  open with `outbound::link_lock::begin`, a 5 s `lock_timeout`, and a lock
+  timeout is `InitializationError::Contended`. `/email/init` answers it 503,
+  never 409: web clients released before the coded 409s read any 409 from
+  that route as a sharing conflict to confirm.
+  `set_credential_owner` keeps waiting, because it follows the Google grant's
+  relocation and a give-up would leave the shared inbox's tokens failing.
+  The token-health writes (`email_db_client::links::update::{set,clear}_link_needs_reauth`)
+  give up after 5 s too and are written again on the next token fetch.
+- Every 409 from `/email/init` is an `InitConflictResponse` tagged by `code`;
+  clients offer to share the inbox only for `SHARED_INBOX_CONFLICT`, whose
+  fields stay at the top level for those older clients. A new 409 outcome
+  gets its own variant, never a plain-text body.
+- To run against `crates/gmail_emulator` instead of Google, set the
+  `OVERRIDE_*` variables its AGENTS.md lists; a local stack with no real
+  Google client sets them itself. Without
+  `OVERRIDE_GOOGLE_OAUTH_TOKEN_INFO_URL`, an `/email/init` with no OAuth
+  attempt asks Google about the emulator's token: discovery fails with a
+  warning, no calendar grant is recorded and calendar sync never starts,
+  though init succeeds.
 - `GET /opens/{token}` is public and must return the same uncacheable GIF for
   every token. Gmail sends add the pixel only to the provider copy in
   `outbound/scheduled_delivery.rs`; Outlook adds it through the materializer

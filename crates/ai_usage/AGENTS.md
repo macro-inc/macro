@@ -55,8 +55,8 @@ flexible admin query API.
   — don't conflate the two when adding a new recording path.
 - Read prices from the `ai_effective_pricing` view, never `ai_pricing`
   directly: it applies `ai_pricing_discount`, a per-model input and output
-  percent off (input's also covers cache, audio and provider-credit rates). Gemini 3.8 Flash
-  is discounted to DeepSeek V4.1 Flash's $0.30 / $1.20.
+  percent off (input's also covers cache, audio and provider-credit rates). Gemini 4 Hydrogen,
+  like Gemini 3.8 Flash before it, is discounted to DeepSeek V4.1 Flash's $0.30 / $1.20.
 - `UsageContext::with_agent_api_key` marks usage an agent's own API key paid
   for: it is stored with `agent_api_key_id` and never counted. Set it only
   on calls that actually authenticate with that key.
@@ -65,6 +65,14 @@ flexible admin query API.
   `for_agent_session`, which stamps the session on any event that names
   none. A service that keeps the recorder it was built with (image
   generation) gets no stamp and must carry the session in its request.
+- `UsageContext::with_agent_user` keeps the agent teammate that made a call
+  billed to its creator (`user_id`) in `agent_user_id`, so each call says
+  which agent made it while its creator's allowance, credits and overage
+  pay for it. The tracking
+  journal (`TrackedInvocation.user`) stays the agent that made the call: it
+  attributes, it never funds. `count_usage` says only whether a call counts
+  against an allowance (enforcement on, a billable feature, not the system
+  user, no bot's own key), never what it cost.
 
 ## Related
 

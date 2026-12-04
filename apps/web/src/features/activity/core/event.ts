@@ -15,6 +15,22 @@ export type ActivityAction =
   | { kind: 'participant-removed'; participant: string }
   | { kind: 'task-added'; taskId?: string }
   | { kind: 'task-removed'; taskId?: string }
+  /** Time logged on a task, in whole minutes, for the day the person chose. */
+  | {
+      kind: 'time-logged';
+      minutes: number;
+      entryDate: string;
+      source: 'manual' | 'timer';
+    }
+  /**
+   * Other records were merged into this one (a CRM company or person), with the
+   * team-visible values of theirs that this one's own replaced.
+   */
+  | {
+      kind: 'record-merged';
+      merged: { id: string; name: string | null }[];
+      dropped: { property: string; record: string; value: unknown }[];
+    }
   | { kind: 'unknown'; tag: string };
 
 /**
@@ -33,6 +49,8 @@ export type ActivityEntityType =
   | 'user'
   | 'database'
   | 'form'
+  | 'crm-company'
+  | 'crm-contact'
   | { kind: 'unsupported'; raw: string };
 
 export type ActivityEvent = {
@@ -66,7 +84,9 @@ export type PropertyEntityType =
   | 'CHAT'
   | 'THREAD'
   | 'CHANNEL'
-  | 'USER';
+  | 'USER'
+  | 'COMPANY'
+  | 'CONTACT';
 
 /** Entity kinds the activity UI can resolve a name, icon, and link for. */
 export type ActivityDisplayEntityType =
@@ -88,5 +108,7 @@ export function toDisplayEntityType(
     .with('user', () => 'USER' as const)
     .with('database', () => 'DATABASE' as const)
     .with('form', () => 'FORM' as const)
+    .with('crm-company', () => 'COMPANY' as const)
+    .with('crm-contact', () => 'CONTACT' as const)
     .exhaustive();
 }

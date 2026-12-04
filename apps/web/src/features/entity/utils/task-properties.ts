@@ -1,16 +1,31 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { storedDateInstant } from '@property/utils/whole-day';
 import type { TaskEntityWithProperties } from '../types/entity';
+
+function getTaskDate(
+  entity: TaskEntityWithProperties,
+  definitionId: string
+): string | undefined {
+  const value = entity.properties?.find(
+    (property) => property.definition.id === definitionId
+  )?.value;
+  return value?.type === 'Date' && typeof value.value === 'string'
+    ? storedDateInstant(value.value, value.has_time)
+    : undefined;
+}
 
 /** The stored due-date instant; absent and cleared DATE values are undated. */
 export function getTaskDueDate(
   entity: TaskEntityWithProperties
 ): string | undefined {
-  const value = entity.properties?.find(
-    (property) => property.definition.id === SYSTEM_PROPERTY_IDS.DUE_DATE
-  )?.value;
-  return value?.type === 'Date' && typeof value.value === 'string'
-    ? value.value
-    : undefined;
+  return getTaskDate(entity, SYSTEM_PROPERTY_IDS.DUE_DATE);
+}
+
+/** The stored start-date instant; absent and cleared DATE values are undated. */
+export function getTaskStartDate(
+  entity: TaskEntityWithProperties
+): string | undefined {
+  return getTaskDate(entity, SYSTEM_PROPERTY_IDS.START_DATE);
 }
 
 export const TASK_STATUS_OPTIONS = [
@@ -28,39 +43,9 @@ export const TASK_PRIORITY_OPTIONS = [
   { value: PROPERTY_OPTION_IDS.PRIORITY.LOW, label: 'Low' },
 ] as const;
 
-// Retired from the default stage set, but companies may still carry these
-// values — labels stay resolvable and stage filters still offer them.
-const LEGACY_STAGE_IDS: ReadonlySet<string> = new Set([
-  PROPERTY_OPTION_IDS.STAGE.QUALIFIED,
-  PROPERTY_OPTION_IDS.STAGE.TRIAL,
-  PROPERTY_OPTION_IDS.STAGE.NEGOTIATION,
-]);
-
-/**
- * Every system stage option in canonical pipeline order — fixes the
- * display order of stage filters/columns when legacy stages are shown.
- */
-export const ALL_COMPANY_STAGE_OPTIONS = [
-  { value: PROPERTY_OPTION_IDS.STAGE.LEAD, label: 'Lead' },
-  { value: PROPERTY_OPTION_IDS.STAGE.QUALIFIED, label: 'Qualified' },
-  { value: PROPERTY_OPTION_IDS.STAGE.DEMO, label: 'Demo' },
-  { value: PROPERTY_OPTION_IDS.STAGE.TRIAL, label: 'Trial' },
-  { value: PROPERTY_OPTION_IDS.STAGE.NEGOTIATION, label: 'Negotiation' },
-  { value: PROPERTY_OPTION_IDS.STAGE.CUSTOMER, label: 'Customer' },
-  { value: PROPERTY_OPTION_IDS.STAGE.CHURNED, label: 'Churned' },
-] as const;
-
-/** The default (non-legacy) stage set, in canonical order. */
-export const COMPANY_STAGE_OPTIONS = ALL_COMPANY_STAGE_OPTIONS.filter(
-  (option) => !LEGACY_STAGE_IDS.has(option.value)
-);
-
 const PROPERTY_OPTION_LABELS: Record<string, string> = {
   ...Object.fromEntries(TASK_STATUS_OPTIONS.map((o) => [o.value, o.label])),
   ...Object.fromEntries(TASK_PRIORITY_OPTIONS.map((o) => [o.value, o.label])),
-  ...Object.fromEntries(
-    ALL_COMPANY_STAGE_OPTIONS.map((o) => [o.value, o.label])
-  ),
 };
 
 export const getPropertyOptionLabel = (
@@ -149,6 +134,38 @@ export const getTaskReferencedEntityIds = (
     return [];
   }
   return value.value.map((reference) => reference.entity_id);
+};
+
+/**
+ * Whether one of a task's custom entity properties, a team's or a person's
+ * own, references the entity. Built-in properties and database columns are
+ * not custom properties.
+ */
+export const taskCustomPropertyReferences = (
+  entity: TaskEntityWithProperties,
+  entityType: string,
+  entityId: string
+): boolean => {
+  return (entity.properties ?? []).some(({ definition, value }) => {
+    if (definition.data_type !== 'ENTITY') return false;
+
+    // Rows read over GraphQL carry no owner, so the built-in flag decides.
+    if (definition.is_system || definition.owner.scope === 'database') {
+      return false;
+    }
+
+    if (
+      value?.type !== 'EntityReference' ||
+      !isEntityReferenceArray(value.value)
+    ) {
+      return false;
+    }
+
+    return value.value.some(
+      (reference) =>
+        reference.entity_type === entityType && reference.entity_id === entityId
+    );
+  });
 };
 
 /**

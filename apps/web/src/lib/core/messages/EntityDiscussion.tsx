@@ -9,23 +9,14 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import type { MessageParent } from '@service-storage/messages';
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  Show,
-} from 'solid-js';
+import { createMemo, createSignal, Show } from 'solid-js';
 import { COMMENT_LINK_PARAM } from './comment-link';
 import {
   EntityConversation,
   EntityConversationComposer,
+  type EntityConversationProps,
 } from './EntityConversation';
-import {
-  scrollToRenderedTarget,
-  USER_SCROLL_EVENTS,
-} from './scroll-to-rendered-target';
+import { followMessageLink } from './follow-message-link';
 
 function MobileMessageComposer(props: {
   parent: MessageParent;
@@ -67,12 +58,17 @@ export function EntityDiscussion(props: {
    */
   floatingComposerOnTouch?: boolean;
   editorHasFocus?: boolean;
+  children?: EntityConversationProps['children'];
 }) {
+  // This child is a render callback, not JSX to evaluate before its provider.
+  const renderDiscussion = createMemo(() => props.children);
   const params = useUrlParams({ commentId: COMMENT_LINK_PARAM });
   const commentId = () =>
     props.targetId === undefined ? params.commentId() : props.targetId;
   const floating = () =>
-    props.floatingComposerOnTouch === true && isTouchDevice();
+    props.floatingComposerOnTouch === true &&
+    isTouchDevice() &&
+    !renderDiscussion();
   let container: HTMLDivElement | undefined;
   // Scroll to the linked message once per navigation of `comment_id`, as the
   // margin does for anchored comments. A repeat navigation to the same message
@@ -99,41 +95,22 @@ export function EntityDiscussion(props: {
     const key = scrollRequest()?.key;
     return key !== undefined && key === clearedKey();
   };
-  let scrolledKey: string | undefined;
-  createEffect(
-    on(
-      [scrollRequest, () => props.scrollReady !== false],
-      ([request, ready]) => {
-        if (!request || !container || request.key === scrolledKey) return;
-        const onSettled = () => {
-          scrolledKey = request.key;
-        };
-        if (!ready) {
-          // A reader can take over even before the editor is ready to scroll.
-          const stopWaiting = () => {
-            clearTimeout(timer);
-            for (const type of USER_SCROLL_EVENTS)
-              window.removeEventListener(type, settleWaiting, true);
-          };
-          const settleWaiting = () => {
-            onSettled();
-            stopWaiting();
-          };
-          const timer = setTimeout(settleWaiting, 10_000);
-          for (const type of USER_SCROLL_EVENTS)
-            window.addEventListener(type, settleWaiting, {
-              capture: true,
-              passive: true,
-            });
-          onCleanup(stopWaiting);
-          return;
-        }
-        onCleanup(
-          scrollToRenderedTarget(container, request.commentId, { onSettled })
-        );
-      }
-    )
-  );
+  followMessageLink({
+    container: () => container,
+    // The link opens with the URL, before a host resolves which message it
+    // names (a document first finds whether the comment is anchored).
+    link: () => {
+      const link = params.commentId();
+      return link ? `${commentNavigationCount()}:${link}` : undefined;
+    },
+    request: () => {
+      const request = scrollRequest();
+      return request && { messageId: request.commentId, key: request.key };
+    },
+    ready: () => props.scrollReady !== false,
+    // A composed sheet owns its own scroll root outside this inline container.
+    enabled: () => !renderDiscussion(),
+  });
   return (
     <>
       <div ref={container} class="contents">
@@ -142,9 +119,11 @@ export function EntityDiscussion(props: {
           canWrite={props.canWrite}
           canModerate={props.canModerate}
           targetId={commentId()}
+          targetRequestKey={scrollRequest()?.key}
           targetCleared={targetCleared()}
           onClearTarget={() => setClearedKey(scrollRequest()?.key)}
           label={props.label}
+          children={renderDiscussion()}
           buildLink={(message) =>
             buildSimpleEntityUrl(props.link, {
               [COMMENT_LINK_PARAM]: message.id,

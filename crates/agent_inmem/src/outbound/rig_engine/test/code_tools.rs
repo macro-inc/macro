@@ -13,6 +13,16 @@ async fn remote(
     rmcp::service::RunningService<rmcp::RoleServer, StubServer>,
     RemoteMcpToolSet,
 ) {
+    remote_named("macro_internal", names).await
+}
+
+async fn remote_named(
+    server_name: &str,
+    names: &[&str],
+) -> (
+    rmcp::service::RunningService<rmcp::RoleServer, StubServer>,
+    RemoteMcpToolSet,
+) {
     let (server_io, client_io) = tokio::io::duplex(4096);
     let (server, client) = tokio::join!(
         StubServer.serve(server_io),
@@ -35,9 +45,10 @@ async fn remote(
         .collect();
     let remote = RemoteMcpToolSet::from_listed(
         vec![ListedServer {
-            name: "macro_internal".into(),
+            name: server_name.into(),
             client: Arc::new(client.unwrap()),
             tools,
+            trace_context: mcp_toolset::TraceContext::Withhold,
         }],
         None,
     );
@@ -46,6 +57,7 @@ async fn remote(
 
 fn request(mcp_tools: Option<RemoteMcpToolSet>) -> TurnRequest {
     TurnRequest {
+        gemini: None,
         feature: ai_usage::AiFeature::AgentSession,
         delivery: crate::domain::engine::ReplyDelivery::Streamed,
         purpose: TurnPurpose::Conversation,
@@ -62,7 +74,7 @@ fn request(mcp_tools: Option<RemoteMcpToolSet>) -> TurnRequest {
         cancel: CancellationToken::new(),
         user_input: None,
         reviewer: None,
-        agent_key: None,
+        funding: crate::testing::macro_funding(),
     }
 }
 
@@ -95,4 +107,75 @@ async fn summaries_and_other_owners_need_no_code_tools() {
     let mut team = request(None);
     team.owner = Owner::Team(uuid::Uuid::now_v7());
     assert!(code_tools_listed(&team).is_ok());
+}
+
+/// An unseen turn advertises code mode's three tools and nothing else the
+/// servers list, with `ExecuteCode` stripped of what it would present, and
+/// refuses a call to any other tool.
+#[tokio::test]
+async fn unseen_turns_get_only_code_mode() {
+    let (server, tools) = remote(&[
+        "ExecuteCode",
+        "DescribeCodeTools",
+        "ReadCodeDocs",
+        "PresentReview",
+        "link_task",
+    ])
+    .await;
+    let set = mcp_toolset::CombinedToolSet::new(
+        Arc::new(AsyncToolCollection::<()>::new()),
+        unseen::CodeModeOnly::new(tools),
+    )
+    .with_eager_mcp_tools(crate::domain::mcp::CODE_MODE_MCP_TOOLS);
+
+    let mut advertised: Vec<_> = AiToolSet::<()>::request_schemas(&set)
+        .unwrap()
+        .into_iter()
+        .map(|schema| (schema.name, schema.description))
+        .collect();
+    advertised.sort();
+    let names: Vec<_> = advertised.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "mcp__macro_internal__DescribeCodeTools",
+            "mcp__macro_internal__ExecuteCode",
+            "mcp__macro_internal__ReadCodeDocs",
+        ]
+    );
+    assert_eq!(
+        advertised[1].1,
+        agent_code_mode::inbound::toolset::unseen_execute_code_description()
+    );
+    assert!(!advertised[1].1.contains("Optional reviews"));
+    assert!(!advertised[1].1.contains("execution.reviews"));
+    assert!(AiToolSet::<()>::searchable_catalog(&set).is_empty());
+    assert!(AiToolSet::<()>::searchable_toolset_names(&set).is_empty());
+
+    let refused = AiToolSet::<()>::dispatch_tool_call(
+        &set,
+        (),
+        RequestContext::new(MacroUserIdStr::try_from_email("owner@example.com").unwrap()),
+        "mcp__macro_internal__PresentReview",
+        &serde_json::json!({}),
+    )
+    .await;
+    assert!(matches!(
+        refused,
+        Err(ai_toolset::ToolSetError::NotFound(_))
+    ));
+    server.cancel().await.unwrap();
+}
+
+/// Code tools served by a custom server named to mangle like the internal
+/// one are not the code runner.
+#[tokio::test]
+async fn code_tools_from_a_lookalike_server_are_not_listed() {
+    let (server, tools) = remote_named(
+        "macro_internal_",
+        &["ExecuteCode", "DescribeCodeTools", "ReadCodeDocs"],
+    )
+    .await;
+    assert!(code_tools_listed(&request(Some(tools))).is_err());
+    drop(server);
 }

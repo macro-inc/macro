@@ -1,23 +1,30 @@
 import { t } from '@app/lib/i18n';
-import { toast } from '@core/component/Toast/Toast';
+import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
 import { getDisplayNameParts, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
-import {
-  useComputerOffersQuery,
-  usePurchaseComputerMutation,
-} from '@queries/computers/computers';
+import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { useComputerOfferQuery } from '@queries/computers/computers';
 import { useHarnessesQuery } from '@queries/harnesses/harnesses';
+import { isTeamAgentComputer } from '@queries/harnesses/runnable';
 import type { ClaudeMode } from '@service-agent-harness/generated/schemas';
-import type { ComputerStatus, SizeOffer } from '@service-auth/computers';
-import { ActionDialogShell, Dialog } from '@ui';
-import { createEffect, createSignal, on, Show } from 'solid-js';
+import type { ComputerStatus } from '@service-auth/computers';
+import { ActionDialogShell, Button, Dialog } from '@ui';
+import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
+import { match } from 'ts-pattern';
 import { ComputerPurchaseStep } from '../components/computer-purchase-dialog';
-import { computerFailureMessage } from '../core/computer-display';
+import { computerFailureMessage, offerFailure } from '../core/computer-display';
+import { noRoomStands } from '../core/purchase-refusal';
+import { useBuyComputer } from '../primitives/buy-computer';
+import {
+  holdSetupNotices,
+  showComputerSetupNotice,
+} from '../primitives/setup-notice';
 import { useTeamComputers } from '../primitives/team-computers';
 import {
   ComputerSetupSteps,
   computerConnected,
+  defaultAgentName,
   type SetupStepId,
   StepHeader,
 } from './computer-setup-dialog';
@@ -37,9 +44,57 @@ function defaultComputerName(firstName: string | undefined): string {
 }
 
 /**
- * Guided setup in one modal, from Buy to Try it: Computer · Agent · Claude ·
- * Ready. Opened from Settings → Machines, the Agents list and an agent's
- * Where it runs, or with `computerId` from a row's Finish setup.
+ * Setup resumed from a row's Finish setup, before the team's computer list
+ * has the computer. The dialog can be closed meanwhile.
+ */
+function ResumingStep(props: {
+  step: SetupStepId;
+  steps: boolean;
+  /** The agent Ready sets up, named while the stepless buy waits. */
+  agentName: string;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <ActionDialogShell.Body>
+        <Show when={props.steps}>
+          <StepHeader step={props.step} claude="step" />
+        </Show>
+        <ActionDialogShell.Header>
+          <ActionDialogShell.Title>
+            {props.steps
+              ? t('computers.setupAgentTitle')
+              : t('computers.settingUpAgentTitle', { agent: props.agentName })}
+          </ActionDialogShell.Title>
+        </ActionDialogShell.Header>
+        <p role="status" class="flex items-center gap-2 text-sm text-ink-muted">
+          <SpinnerIcon class="size-4 animate-spin" />
+          {t('common.loading')}
+        </p>
+      </ActionDialogShell.Body>
+      <ActionDialogShell.Footer>
+        <Button type="button" variant="ghost" onClick={props.onClose}>
+          {t('common.close')}
+        </Button>
+      </ActionDialogShell.Footer>
+    </>
+  );
+}
+
+/**
+ * What Buy goes on to once the computer is bought: `ready`, in the same
+ * dialog with no steps, finishes setup on Macro credits with the default
+ * agent and ends on Chat with it (its own Claude account is brought later,
+ * from the row); `guided` goes through Configure agent → Bring your AI →
+ * Create agent.
+ */
+export type AfterPurchase = 'ready' | 'guided';
+
+/**
+ * Buy a computer, and with `afterPurchase="guided"`, its setup in one modal: Buy computer → Configure
+ * agent → Bring your AI → Create agent. Opened from Settings → Machines, the Agents
+ * list and an agent's Where it runs, or with `computerId` from a row's Finish
+ * setup.
  *
  * It keeps its place when closed. Closed while waiting for the Claude
  * sign-in link, it toasts once the link is ready, and the toast reopens it on
@@ -50,24 +105,51 @@ export function ComputerBuyFlow(props: {
   open: boolean;
   /** Resume setup of this computer instead of buying one. */
   computerId?: string;
+  /** Where resuming starts; Configure agent unless a link names a step. */
+  resumeStep?: Exclude<SetupStepId, 'computer'>;
   onClose: () => void;
   onFinished?: (computer: ComputerStatus) => void;
+  /** Opened from an agent's Where it runs, which `onFinished` updates. */
+  selectsForAgent?: boolean;
+  /** Where Buy goes once the computer is bought; `ready` unless given. */
+  afterPurchase?: AfterPurchase;
 }) {
+  const afterPurchase = () => props.afterPurchase ?? 'ready';
+  const guided = () => afterPurchase() === 'guided';
   const firstName = useViewerFirstName();
-  const offers = useComputerOffersQuery(() => props.open && !props.computerId);
+  const offer = useComputerOfferQuery(() => props.open && !props.computerId);
   const { computers } = useTeamComputers();
   const harnesses = useHarnessesQuery();
-  const purchase = usePurchaseComputerMutation();
-  const [error, setError] = createSignal<string>();
-  // One key per Buy dialog, sent again on every retry, so a retried Buy
-  // never charges twice. An error means nothing was charged.
-  const [purchaseKey, setPurchaseKey] = createSignal(crypto.randomUUID());
+  const settings = useSettingsState();
   const [boughtId, setBoughtId] = createSignal<string>();
+  const buyer = useBuyComputer({
+    onBought: ({ computerId }) => {
+      setBoughtId(computerId);
+      match(afterPurchase())
+        .with('guided', () => setStep('agent'))
+        .with('ready', () => finishOnCredits())
+        .exhaustive();
+    },
+  });
+  const buying = () => buyer.state().kind === 'buying';
+  const buyState = buyer.state;
   const [step, setStep] = createSignal<SetupStepId>('computer');
   const [name, setName] = createSignal<string>();
   const [choice, setChoice] = createSignal<ClaudeMode>();
   const [reopened, setReopened] = createSignal(false);
   const [waitingForLink, setWaitingForLink] = createSignal(false);
+  // Choosing credits after opening the sign-in completes Bring your AI
+  // rather than skipping it.
+  const [signInVisited, setSignInVisited] = createSignal(false);
+  createEffect(() => {
+    if (step() === 'claude') setSignInVisited(true);
+  });
+
+  // No steps: the default agent on Macro credits, straight to Ready.
+  const finishOnCredits = () => {
+    setChoice('macro_credits');
+    setStep('ready');
+  };
 
   const computerId = () => props.computerId ?? boughtId();
   const computer = () => computers().find((item) => item.id === computerId());
@@ -78,6 +160,16 @@ export function ComputerBuyFlow(props: {
       : false;
   };
   const up = () => computerConnected(computer(), connected());
+  // An agent teammate's computer runs only its agent: nothing to try or
+  // create on it.
+  const teamAgentComputer = () => {
+    const id = computer()?.harnessId;
+    return harnesses.isSuccess
+      ? harnesses.data.some(
+          (harness) => harness.id === id && isTeamAgentComputer(harness)
+        )
+      : false;
+  };
   const visible = () => props.open || reopened();
   const setupStep = (): Exclude<SetupStepId, 'computer'> => {
     const current = step();
@@ -96,71 +188,86 @@ export function ComputerBuyFlow(props: {
     })
   );
 
-  // Opening from Finish setup starts on the agent step.
+  // Resuming starts where a setup link points (a link for another computer
+  // than the one shown moves there too); otherwise on the agent step when
+  // guided, or on Ready with the default agent on Macro credits.
   createEffect(
     on(
-      () => props.open,
-      (open) => {
-        if (open && props.computerId && step() === 'computer') setStep('agent');
+      () => [props.open, props.computerId, props.resumeStep] as const,
+      ([open, computerId, resumeStep], previous) => {
+        if (!open || !computerId) return;
+        if (
+          resumeStep &&
+          (resumeStep !== previous?.[2] || computerId !== previous?.[1])
+        ) {
+          setStep(resumeStep);
+          return;
+        }
+        if (step() !== 'computer') return;
+        if (guided()) setStep('agent');
+        else finishOnCredits();
       }
     )
   );
 
   const close = () => {
-    if (purchase.isPending) return;
+    if (buying()) return;
     setWaitingForLink(
       step() === 'claude' && choice() === 'own_account' && !up()
     );
     setReopened(false);
-    setError(undefined);
-    setPurchaseKey(crypto.randomUUID());
     const current = computer();
     props.onClose();
     if (current) props.onFinished?.(current);
   };
+
+  const failureMessage = () => {
+    const state = buyState();
+    return state.kind === 'failed'
+      ? computerFailureMessage(state.error, t('computers.purchaseFailed'))
+      : undefined;
+  };
+
+  const noRoomAt = () => {
+    const state = buyState();
+    return state.kind === 'no_room' ? state.at : undefined;
+  };
+
+  // Billing is where a trial ends or a plan starts; the dialog is done.
+  const openBilling = () => {
+    close();
+    settings.openSettings('Billing');
+  };
+
+  // The open dialog shows this computer's progress; no notice says it again.
+  createEffect(() => {
+    const id = computerId();
+    if (visible() && id) onCleanup(holdSetupNotices(id));
+  });
 
   // The link the user was waiting for is ready: say so, once.
   createEffect(() => {
     const current = computer();
     if (!waitingForLink() || visible() || !current || !up()) return;
     setWaitingForLink(false);
-    toast.success(t('computers.signInReadyToast', { name: current.name }), {
-      // Long enough for someone who switched tabs to come back to it.
-      duration: 60_000,
-      actions: [
+    // The same notice the computer's setup notification shows, so the two
+    // never stack; this one reopens this dialog in place.
+    fireAndForget(
+      showComputerSetupNotice(
         {
-          label: t('computers.signInReadyAction'),
-          variant: 'primary',
-          onClick: () => {
-            setStep('claude');
-            setReopened(true);
-          },
+          computerId: current.id,
+          harnessId: current.harnessId ?? null,
+          computerName: current.name,
+          outcome: { kind: 'ready' },
         },
-      ],
-    });
+        () => {
+          setStep('claude');
+          setReopened(true);
+        }
+      ),
+      'macro-computers'
+    );
   });
-
-  const buy = async (offer: SizeOffer, computerName: string | undefined) => {
-    setError(undefined);
-    try {
-      const result = await purchase.mutateAsync({
-        purchaseKey: purchaseKey(),
-        size: offer.size,
-        name: computerName,
-      });
-      setBoughtId(result.computerId);
-      setStep('agent');
-      // Confirming is a success too: the computer shows as purchasing
-      // until its charge is confirmed.
-      toast.success(
-        result.state === 'confirming'
-          ? t('computers.purchaseConfirming')
-          : t('computers.purchased')
-      );
-    } catch (failure) {
-      setError(computerFailureMessage(failure, t('computers.purchaseFailed')));
-    }
-  };
 
   return (
     <Show when={visible()}>
@@ -178,20 +285,49 @@ export function ComputerBuyFlow(props: {
           <Show
             when={step() !== 'computer' && computer()}
             fallback={
-              <Show when={offers.isSuccess && offers.data}>
-                {(offerList) => (
-                  <ComputerPurchaseStep
-                    header={<StepHeader step="computer" skipsClaude={false} />}
-                    offers={offerList()}
-                    defaultName={defaultComputerName(firstName())}
-                    pending={purchase.isPending}
-                    error={error()}
+              <Show
+                when={!computerId()}
+                fallback={
+                  // Resuming, or just bought: wait for the computer in the
+                  // team's list, not for the offer.
+                  <ResumingStep
+                    step={setupStep()}
+                    steps={guided()}
+                    agentName={defaultAgentName(firstName())}
                     onClose={close}
-                    onConfirm={(offer, computerName) =>
-                      fireAndForget(buy(offer, computerName), 'macro-computers')
-                    }
                   />
-                )}
+                }
+              >
+                <ComputerPurchaseStep
+                  header={
+                    guided() ? (
+                      <StepHeader step="computer" claude="step" />
+                    ) : undefined
+                  }
+                  headsUp={
+                    guided()
+                      ? t('computers.buyHeadsUp')
+                      : t('computers.buyReadyHeadsUp')
+                  }
+                  offer={offer.isSuccess ? offer.data : undefined}
+                  failure={
+                    offer.isError ? offerFailure(offer.error) : undefined
+                  }
+                  retrying={offer.isFetching}
+                  defaultName={defaultComputerName(firstName())}
+                  pending={buying()}
+                  error={failureMessage()}
+                  noRoom={noRoomStands(noRoomAt(), offer.dataUpdatedAt)}
+                  onEdit={buyer.edit}
+                  onClose={close}
+                  onRetry={() =>
+                    fireAndForget(offer.refetch(), 'macro-computers')
+                  }
+                  onBilling={openBilling}
+                  onConfirm={(computerName) =>
+                    fireAndForget(buyer.buy(computerName), 'macro-computers')
+                  }
+                />
               </Show>
             }
           >
@@ -207,6 +343,10 @@ export function ComputerBuyFlow(props: {
                 onChoice={setChoice}
                 onStep={setStep}
                 onClose={close}
+                steps={guided()}
+                selectsForAgent={props.selectsForAgent}
+                teamAgentComputer={teamAgentComputer()}
+                signInVisited={signInVisited()}
               />
             )}
           </Show>

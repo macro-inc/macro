@@ -17,6 +17,7 @@ import {
   type Accessor,
   createEffect,
   createMemo,
+  createRenderEffect,
   createSignal,
   on,
   onCleanup,
@@ -60,11 +61,14 @@ import {
 } from './attachment-persistence';
 import { createDraftAutosave } from './draft-autosave';
 import { observeDraftIdentity } from './draft-identity';
+import { focusOnceEditable } from './draft-load-retry';
 import {
+  createAlreadySentSettlement,
   createDraftPersistence,
   deleteDraftForDiscard,
   type KeptAsNewDraftReason,
   recordKeptAsNewDraft,
+  type SentDraft,
 } from './draft-persistence';
 import { observeDraftRestoration } from './draft-restoration';
 import { createDraftSaveNotice } from './draft-save-notice';
@@ -135,6 +139,10 @@ export type ReplyComposerOptions = {
   replyingTo: Accessor<EmailMessage | undefined>;
   isEditingExisting?: boolean;
   draft?: EmailMessage;
+  /** The initial committed read identifies the reply for replacement recovery. */
+  initialSavedDraftId?: string;
+  /** Its draft loaded after the user pressed Retry, and the keyboard is still there. */
+  retriedLoad?: boolean;
   localDraft?: import('../core/local-draft').LocalDraft;
   localAttachments?: DraftFormAttachment[];
   preloadedHtml?: string;
@@ -149,8 +157,12 @@ export type ReplyComposerOptions = {
   onEngaged?: () => void;
   sideEffectOnSend?: (
     newMessageId: string | null,
-    /** Offline sends wait on this device, so the thread cannot show them yet. */
-    sent?: { queuedOffline: boolean }
+    sent?: {
+      /** Offline sends wait on this device, so the thread cannot show them yet. */
+      queuedOffline: boolean;
+      /** A reply asked for while this one was sending, which answers it. */
+      replyNext?: ReplyType;
+    }
   ) => void | Promise<void>;
   onMarkDone?: (opts?: {
     silent?: boolean;
@@ -178,6 +190,7 @@ export function createReplyComposer(
   // Each keyed composer owns a target and draft version. Parent props can already
   // point at the next target when Solid disposes this editor and flushes its save.
   const replyTarget = props.replyingTo();
+  const replyTargetId = () => ctx.replyTargetId?.() ?? replyTarget?.db_id;
   const draftSeed = props.draft;
   const initialThread = ctx.thread();
   const thread = () => {
@@ -200,7 +213,9 @@ export function createReplyComposer(
         : undefined
   );
   const sourceEntityId = props.sourceEntityId;
-  const undoKey = `${sourceEntityId}:${replyTarget?.db_id ?? draftSeed?.replying_to_id ?? draftSeed?.db_id ?? 'new'}`;
+  // The box an Undo reopens shows the id the reply's card shows by then.
+  const undoKey = () =>
+    `${sourceEntityId}:${replyTargetId() ?? draftSeed?.replying_to_id ?? draftSeed?.db_id ?? 'new'}`;
   const userEmail = props.viewerEmail;
 
   const primaryInboxId = props.accounts.primaryId;
@@ -266,13 +281,19 @@ export function createReplyComposer(
   );
   // A pending undo-send restore that belongs to this thread (inline reply
   // remount case). It carries a just-undone send. Consumed below.
-  const restoredSnapshot = replyUndo.takePending(undoKey);
-  let mountFocus = takesFocusOnMount({
-    savedReply: draftSeed !== undefined && replyTarget !== undefined,
-    requested: untrack(() => ctx.replyRequest.replyType()) !== undefined,
-    restoredSend: restoredSnapshot !== undefined,
-    desktop: untrack(props.focusAfterReplyRequest),
-  });
+  const restoredSnapshot = replyUndo.takePending(undoKey());
+  // A retried load takes the keyboard once the reply can be edited, not as it
+  // mounts: editing can still wait on draft readers recovering from the same
+  // failure.
+  const focusWhenEditable = !!props.retriedLoad;
+  let mountFocus =
+    !focusWhenEditable &&
+    takesFocusOnMount({
+      savedReply: draftSeed !== undefined && replyTarget !== undefined,
+      requested: untrack(() => ctx.replyRequest.replyType()) !== undefined,
+      restoredSend: restoredSnapshot !== undefined,
+      desktop: untrack(props.focusAfterReplyRequest),
+    });
 
   // Switching inboxes can move a draft out of the displayed thread. Keep its
   // persisted identity together for subsequent saves, discard, schedule and undo.
@@ -430,18 +451,26 @@ export function createReplyComposer(
   // Register a callback so stale undoSend closures from a previous mount can
   // restore state into this (the live) component instance.
   let hasLocalChanges = false;
-  const restoreMountedReply = (snapshot: UndoReplySnapshot) => {
+  const restoreMountedReply = (
+    snapshot: UndoReplySnapshot,
+    mode?: 'notify'
+  ) => {
     const currentDraftId = savedDraftId();
-    if (
-      hasLocalChanges ||
-      (currentDraftId !== undefined && currentDraftId !== snapshot.draftId)
-    ) {
+    const differentDraft = currentDraftId !== snapshot.draftId;
+    // Durable Undo can already have restored this reply under its server ID.
+    // The ID alone cannot establish that the user wrote another reply.
+    const keptNewerReply =
+      mode === 'notify'
+        ? hasLocalChanges && differentDraft && editor() && collectDraft(true)
+        : hasLocalChanges || (currentDraftId !== undefined && differentDraft);
+    if (keptNewerReply) {
       props.notices.feedback.alert(
         'Your newer reply was kept. The earlier message was not reopened.'
       );
       props.setShowReply?.(true);
       return;
     }
+    if (mode === 'notify') return;
     const draftId = snapshot.draftId;
     hasLocalChanges = false;
     props.onEngaged?.();
@@ -465,10 +494,18 @@ export function createReplyComposer(
     if (snapshot.replyAppended) setQuoteCollapsed(false);
   };
   let mounted = true;
-  const unregisterUndo = replyUndo.register(undoKey, restoreMountedReply);
+  // An Undo can name this box by any id its card has shown since it opened:
+  // the sent reply's composer may have unmounted before the server's copy
+  // took the card's place.
+  const undoRegistrations = new Map<string, () => void>();
+  createRenderEffect(() => {
+    const key = undoKey();
+    if (!undoRegistrations.has(key))
+      undoRegistrations.set(key, replyUndo.register(key, restoreMountedReply));
+  });
   onCleanup(() => {
     mounted = false;
-    unregisterUndo();
+    for (const unregister of undoRegistrations.values()) unregister();
   });
 
   const initialHtml = () =>
@@ -518,9 +555,11 @@ export function createReplyComposer(
       // Keep the recovery snapshot available if restoring the server draft
       // fails. Consume it only after the authoritative restore succeeds.
       replyUndo.take(draftId);
-      // Resolve the live registration after cache updates and unmounts settle.
-      if (!draftRestored)
-        setTimeout(() => replyUndo.restore(undoKey, snapshot), 0);
+      if (draftRestored) replyUndo.notifyMounted(undoKey(), snapshot);
+      else {
+        // Resolve the legacy restore after cache updates and unmounts settle.
+        setTimeout(() => replyUndo.restore(undoKey(), snapshot), 0);
+      }
       props.setShowReply?.(true);
     }
   };
@@ -611,6 +650,17 @@ export function createReplyComposer(
   const submitting = () => sendPhase() !== 'idle';
   let sendOperationVersion = 0;
   const [pendingDeletion, setPendingDeletion] = createSignal(false);
+  // Send refused for want of a recipient: the reply opens its recipients and
+  // says so under To, as the new-email composer does.
+  const [recipientsRefused, setRecipientsRefused] = createSignal(false);
+  const hasRecipients = () => {
+    const { to, cc, bcc } = form.recipients();
+    return to.length + cc.length + bcc.length > 0;
+  };
+  const recipientError = () =>
+    recipientsRefused() && !hasRecipients()
+      ? 'Please select at least one recipient'
+      : undefined;
 
   // A reloaded draft keeps its quoted thread as plain blocks (the server
   // strips the editor's markers), so only the saved body knows it is there.
@@ -640,7 +690,7 @@ export function createReplyComposer(
     const recipients = form.recipients();
     if (
       !hasDraftContent(
-        prepared.bodyText,
+        prepared.hasWrittenContent,
         form.subject(),
         form.attachments.list().length,
         // A forward's recipients are typed in, not derived from the thread,
@@ -659,7 +709,7 @@ export function createReplyComposer(
       body_html: prepared.bodyHtml,
       cc: form.recipients().cc.map(convertEmailRecipientToContactInfo),
       provider_id: draftSeed?.provider_id,
-      replying_to_id: replyTarget?.db_id,
+      replying_to_id: replyTargetId(),
       subject: form.subject(),
       to: form.recipients().to.map(convertEmailRecipientToContactInfo),
       body_macro: forDelivery ? prepareMacroBody(bodyMacro()) : undefined,
@@ -715,28 +765,12 @@ export function createReplyComposer(
     props.notices.feedback.failure(failureMessage);
   }
 
-  // Reset notifications must not autosave the draft that was just discarded.
-  const withDeletionGuard = async (run: () => Promise<void> | void) => {
-    setPendingDeletion(true);
-    autosave.cancel();
-    try {
-      await run();
-    } finally {
-      setTimeout(() => {
-        autosave.cancel();
-        setPendingDeletion(false);
-      }, 0);
-    }
-  };
   function handleAlreadySent() {
+    // Abort an awaiting Send directly, as a failed save that reads the draft
+    // as sent does.
     identityVersion += 1;
-    fireAndForget(
-      withDeletionGuard(() => {
-        resetState();
-        clearDraftState();
-      }),
-      'email-compose'
-    );
+    autosave.cancel();
+    fireAndForget(settleAlreadySent(), 'email-compose');
   }
 
   const persistence = createDraftPersistence({
@@ -780,7 +814,6 @@ export function createReplyComposer(
           thread_db_id: session.threadId() ?? currentThread.db_id,
         },
         inboxId,
-        completingThread,
       });
       if (generation !== identityVersion || !saved) return;
       if (saved.persistence !== 'queued') persistence.saved(revision);
@@ -825,7 +858,9 @@ export function createReplyComposer(
       schedule?.pending() ||
       schedule?.state().type === 'scheduled' ||
       terminalState() !== undefined ||
-      sendLocked(),
+      sendLocked() ||
+      // Until the composer settles a draft the server says was sent.
+      session.alreadySent(),
   });
   observeDraftRestoration({
     storage: props.drafts,
@@ -834,7 +869,8 @@ export function createReplyComposer(
         ? [change.draftId, change.originalDraftId].includes(savedDraftId()!)
         : !hasLocalChanges &&
           change.threadId === thread()?.db_id &&
-          change.replyingToId === replyTarget?.db_id,
+          (change.replyingToId === replyTarget?.db_id ||
+            change.replyingToId === replyTargetId()),
     ready: () => !sendLocked(),
     version: () => `${identityVersion}:${editVersion}:${session.epoch()}`,
     cancelPendingSave: () => {
@@ -922,7 +958,8 @@ export function createReplyComposer(
       schedule.pending() ||
       schedule.state().type === 'scheduled' ||
       terminalState() ||
-      sendLocked()
+      sendLocked() ||
+      session.alreadySent()
     )
       return;
     hasLocalChanges = true;
@@ -1027,11 +1064,18 @@ export function createReplyComposer(
     return true;
   };
 
+  // A reply asked for while this one sends answers the reply being sent.
+  let replyNext: ReplyType | undefined;
   createEffect(() => {
     const requestReplyType = ctx.replyRequest.replyType();
 
     if (!requestReplyType) return;
 
+    if (submitting()) {
+      replyNext = requestReplyType;
+      ctx.replyRequest.clear();
+      return;
+    }
     // Message-card actions reach this path even while composer controls are disabled.
     // Consume the request so cancelling the send cannot apply a stale Forward later.
     if (sendLocked()) {
@@ -1054,6 +1098,7 @@ export function createReplyComposer(
     }
 
     if (form.replyType() !== requestReplyType) {
+      setRecipientsRefused(false);
       form.setReplyType(requestReplyType);
     } else if (requestReplyType === 'forward') {
       // setReplyType is skipped when the type is unchanged, so land the
@@ -1085,6 +1130,8 @@ export function createReplyComposer(
     if (deliveryBlocked()) return;
     if (scheduling() || movingInbox() || terminalState()) return;
     if (submitting() || pendingDeletion()) return;
+    // The composer is settling a draft the server says was sent.
+    if (session.alreadySent()) return;
     // Thread identity can be available before its account/alias catalog. Wait
     // rather than sending a new reply from the temporary primary fallback.
     if (props.accounts.loading() && !form.draft) {
@@ -1092,16 +1139,15 @@ export function createReplyComposer(
       return;
     }
 
+    setRecipientsRefused(!hasRecipients());
+    if (recipientsRefused()) {
+      recipients.setShowExpandedRecipients(true);
+      return;
+    }
+
     const to = form.recipients().to.map(convertEmailRecipientToContactInfo);
     const cc = form.recipients().cc.map(convertEmailRecipientToContactInfo);
     const bcc = form.recipients().bcc.map(convertEmailRecipientToContactInfo);
-
-    if ((to?.length ?? 0) + (cc?.length ?? 0) + (bcc?.length ?? 0) === 0) {
-      props.notices.feedback.failure(
-        'Email failed to send. No recipients provided'
-      );
-      return;
-    }
 
     const currentThread = thread();
     if (!currentThread) {
@@ -1176,7 +1222,7 @@ export function createReplyComposer(
           db_id: snapshotDraftId,
           provider_id: draftSeed?.provider_id,
           provider_thread_id: currentThread.provider_id,
-          replying_to_id: replyTarget?.db_id,
+          replying_to_id: replyTargetId(),
           subject: form.subject(),
           thread_db_id: snapshotThreadId,
           to,
@@ -1193,9 +1239,12 @@ export function createReplyComposer(
     }
     if (scheduleAction === 'schedule' || scheduleAction === 'update') {
       const result = await schedule.submit();
-      if (result === 'scheduled') {
+      // Another composer may have cancelled the schedule while it committed.
+      if (result === 'scheduled' && schedule.state().type === 'scheduled') {
         const scheduledDraftId = savedDraftId();
         rememberCurrentReply();
+        // The confirmed schedule already contains these edits.
+        hasLocalChanges = false;
         // The scheduled draft stays in the thread with its "Scheduled for"
         // bar, as a reload shows it; clearing it hid it until a refresh.
         void Promise.resolve(
@@ -1211,10 +1260,19 @@ export function createReplyComposer(
     // replying from search or the sent view) would be unarchived.
     const willMarkDone = markDone || currentThread.inbox_visible;
 
+    // Before Send is disabled, which drops the keyboard it holds.
+    const handedKeyboard = handKeyboardToThread();
     setSendPhase('preparing');
     const sendOperation = ++sendOperationVersion;
     const sendGeneration = identityVersion;
+    replyNext = undefined;
+    let accepted = false;
     try {
+      // A reply with nothing written has nothing to send, even if an earlier
+      // save gave it draft ids. Refuse before the save, which would drop them.
+      const snapshot = captureSave(willMarkDone);
+      if (!snapshot.draft) return refuseSend(props.notices, 'nothing-to-send');
+
       // Ensure draft is saved before sending so undo-send always has a draft to restore
       const epochBeforeSave = session.epoch();
       try {
@@ -1232,8 +1290,8 @@ export function createReplyComposer(
             ) &&
           (form.attachments.list().length === 0 || session.serverConfirmed())
         )
-          await autosave.saveLocal(captureSave(willMarkDone));
-        else await autosave.save(captureSave(willMarkDone));
+          await autosave.saveLocal(snapshot);
+        else await autosave.save(snapshot);
       } catch (error) {
         props.notices.reportError(error);
         if (session.isStale(epochBeforeSave)) return;
@@ -1328,7 +1386,7 @@ export function createReplyComposer(
           cc,
           provider_id: draftSeed?.provider_id,
           provider_thread_id: currentThread.provider_id,
-          replying_to_id: replyTarget?.db_id,
+          replying_to_id: replyTargetId(),
           subject: form.subject(),
           thread_db_id: currentThread.db_id,
           to,
@@ -1365,6 +1423,10 @@ export function createReplyComposer(
         session.isStale(epochBeforeSave)
       )
         return;
+      accepted = true;
+      // A save still queued behind one on the wire holds the sent text:
+      // after the reset it would make a new draft of it.
+      identityVersion += 1;
       // Clear only after the send is durably accepted, including after unmount.
       try {
         resetState();
@@ -1401,7 +1463,8 @@ export function createReplyComposer(
           onUndone: async (undo) => {
             returnedToInbox = true;
             await restoreAfterUndoSend(
-              draftId,
+              // The outbox may resolve the client ID after we snapshot it.
+              undo?.draftRestored ? (currentDraftId ?? draftId) : draftId,
               result.threadId,
               inboxId,
               undo?.draftRestored
@@ -1459,6 +1522,7 @@ export function createReplyComposer(
           props.sideEffectOnSend?.(draftId ?? null, {
             // Send and mark done already leaves the thread.
             queuedOffline: offline && !markDone,
+            replyNext: markDone ? undefined : replyNext,
           })
         ).catch(props.notices.reportError);
       } catch (error) {
@@ -1467,8 +1531,27 @@ export function createReplyComposer(
     } catch (error) {
       props.notices.reportError(error);
     } finally {
-      if (sendOperation === sendOperationVersion) setSendPhase('idle');
+      if (sendOperation === sendOperationVersion) {
+        setSendPhase('idle');
+        const keyboardStillHanded = () =>
+          mounted &&
+          sendOperation === sendOperationVersion &&
+          !!handedKeyboard &&
+          document.activeElement === handedKeyboard;
+        if (!accepted && keyboardStillHanded())
+          focus.editor(() => {}, keyboardStillHanded);
+      }
     }
+  };
+
+  // The editor can't be typed in while the reply sends, and a focused one
+  // keeps every key from the thread: hand the keyboard to the message the
+  // reply answers, where R reaches this send, and back if it isn't sent.
+  const handKeyboardToThread = () => {
+    if (!props.focusAfterReplyRequest()) return undefined;
+    if (!dom.container()?.contains(document.activeElement)) return undefined;
+    if (!ctx.exitToThread('replied')) return undefined;
+    return document.activeElement ?? undefined;
   };
 
   const resetState = () => {
@@ -1481,6 +1564,7 @@ export function createReplyComposer(
     form.reset();
     schedule.reset();
     setTerminalState(undefined);
+    setRecipientsRefused(false);
     hasLocalChanges = false;
   };
 
@@ -1503,6 +1587,17 @@ export function createReplyComposer(
     setPendingDeletion(true);
     autosave.cancel();
     try {
+      // Recorded before waiting for a save still on its way, which can take
+      // the server's round trip: a page closed meanwhile still discards it.
+      await autosave.flushLocal().catch(props.notices.reportError);
+      const requested = savedDraftId();
+      if (requested)
+        await props.drafts
+          .requestDiscard?.({
+            draftId: requested,
+            threadId: savedDraftThreadId(),
+          })
+          .catch(props.notices.reportError);
       await autosave.settled().catch(() => {});
       await autosave.flushLocal().catch(props.notices.reportError);
       const draftId = savedDraftId();
@@ -1515,10 +1610,15 @@ export function createReplyComposer(
             inboxId: activeInboxId(),
           });
         } catch (error) {
-          await reportPersistenceFailure(error, 'delete');
-          setPendingDeletion(false);
-          void lifecycle.refresh().catch(props.notices.reportError);
-          throw error;
+          // The draft went out meanwhile, so nothing is left to discard: the
+          // discard drops the text as asked instead of failing.
+          if (!session.alreadySent()) {
+            await reportPersistenceFailure(error, 'delete');
+            setPendingDeletion(false);
+            void lifecycle.refresh().catch(props.notices.reportError);
+            throw error;
+          }
+          props.notices.reportError(error);
         }
       }
       identityVersion += 1;
@@ -1603,17 +1703,40 @@ export function createReplyComposer(
   const handleSendTimeChange = (date: Date | null) =>
     scheduleBlocked() ? false : schedule.select(date);
 
+  const changedElsewhereNotice =
+    'The draft changed elsewhere. Your newer text was kept as a new draft.';
   const detachFromObsoleteDraft = (
     reason: KeptAsNewDraftReason,
     unsavedEdits: number,
-    message: string
+    message: string,
+    replacedDraftId?: string
   ) => {
-    recordKeptAsNewDraft(reason, { draftId: session.draftId(), unsavedEdits });
+    recordKeptAsNewDraft(reason, {
+      draftId: replacedDraftId ?? session.draftId(),
+      unsavedEdits,
+    });
     identityVersion += 1;
     autosave.cancel();
-    session.dispatch({ type: 'reset' });
+    if (!replacedDraftId) session.dispatch({ type: 'reset' });
     setDraftGeneration(0);
     const omittedAttachments = attachmentPersistence.detach();
+    if (replacedDraftId) {
+      // The replacement shares the working copy. Fresh file objects keep
+      // its durable save from reusing upload receipts for the deleted row.
+      form.attachments.replace(
+        form.attachments.list().map((attachment) => {
+          if (attachment.type !== 'local') return attachment;
+          const { file } = attachment;
+          return {
+            type: 'local',
+            file: new File([file], file.name, {
+              type: file.type,
+              lastModified: file.lastModified,
+            }),
+          };
+        })
+      );
+    }
     attachmentLinks.detach();
     schedule.detach();
     setTerminalState(undefined);
@@ -1625,6 +1748,54 @@ export function createReplyComposer(
     }
     void autosave.save().catch(() => {});
   };
+
+  // The initial read or working copy can identify the saved row before the
+  // live session confirms it for delivery and lifecycle reads.
+  const mountedServerDraftId =
+    props.initialSavedDraftId ?? props.localDraft?.serverDraftId;
+  const mountedDraftEpoch = session.epoch();
+  const savedReplyIdentity = (state: ReturnType<typeof session.state>) => {
+    const draft = state.identity;
+    if (draft.kind === 'server') return draft;
+    if (
+      draft.kind === 'handle' &&
+      state.epoch === mountedDraftEpoch &&
+      draft.draftId === mountedServerDraftId
+    )
+      return draft;
+  };
+  createEffect(
+    on(session.state, (current, previous) => {
+      // A pending save can recreate a deleted reply before the lifecycle
+      // read sees it go away. Keep the replacement the server already saved.
+      const draft = current.identity;
+      const replaced = previous && savedReplyIdentity(previous);
+      if (
+        !hasLocalChanges ||
+        draft.kind !== 'server' ||
+        !replaced ||
+        current.epoch !== previous?.epoch ||
+        draft.draftId === replaced.draftId ||
+        !draft.threadId ||
+        draft.threadId !== replaced.threadId ||
+        !draft.inboxId ||
+        draft.inboxId !== replaced.inboxId ||
+        restoring() ||
+        movingInbox() ||
+        draftTransfer?.pending() ||
+        sendLocked() ||
+        sendPhase() === 'sending' ||
+        pendingDeletion()
+      )
+        return;
+      detachFromObsoleteDraft(
+        'changed-elsewhere',
+        persistence.unsavedEdits(editVersion),
+        changedElsewhereNotice,
+        replaced.draftId
+      );
+    })
+  );
 
   let lastScheduledTime = schedule.confirmedTime()?.toISOString();
   let handledTerminalIdentity: string | undefined;
@@ -1702,40 +1873,58 @@ export function createReplyComposer(
         if (handledTerminalIdentity === `${state.draftId}:${state.type}`)
           return;
         handledTerminalIdentity = `${state.draftId}:${state.type}`;
-        // Only a confirmed schedule makes a delivery "the scheduled email"; any
-        // other draft was sent from another tab or device.
-        const wasScheduled = schedule.state().type === 'scheduled';
-        const unsavedEdits = persistence.unsavedEdits(
-          editVersion,
-          state.type === 'sent' ? state.sentCopy : undefined
-        );
-        if (unsavedEdits > 0) {
-          detachFromObsoleteDraft(
-            state.type === 'sent' ? 'sent-elsewhere' : 'changed-elsewhere',
-            unsavedEdits,
-            state.type !== 'sent'
-              ? 'The draft changed elsewhere. Your newer text was kept as a new draft.'
-              : wasScheduled
-                ? 'The scheduled email was sent while you were editing. Your newer text was kept as a new draft and was not sent.'
-                : 'This email was already sent. Your newer text was kept as a new draft and was not sent.'
-          );
-          return;
-        }
-
-        identityVersion += 1;
-        autosave.cancel();
-        resetState();
-        setTerminalState(state.type);
-        clearDraftState();
-        if (state.type === 'sent') {
-          if (wasScheduled)
-            props.notices.feedback.success('Scheduled email sent');
-        } else {
-          props.notices.feedback.alert('This draft is no longer available.');
-        }
+        settleTerminal(state);
       }
     )
   );
+
+  /**
+   * The draft was sent or deleted elsewhere. Edits it lacks are kept as a
+   * new draft (true); without any, the reply closes.
+   */
+  function settleTerminal(state: SentDraft | { type: 'missing' }): boolean {
+    // Only a confirmed schedule makes a delivery "the scheduled email"; any
+    // other draft was sent from another tab or device.
+    const wasScheduled = schedule.state().type === 'scheduled';
+    const unsavedEdits = persistence.unsavedEdits(
+      editVersion,
+      state.type === 'sent' ? state.sentCopy : undefined
+    );
+    // Edits that emptied the draft leave nothing to keep. Without its editor
+    // the composer cannot tell, and keeps them.
+    if (unsavedEdits > 0 && (!editor() || collectDraft())) {
+      detachFromObsoleteDraft(
+        state.type === 'sent' ? 'sent-elsewhere' : 'changed-elsewhere',
+        unsavedEdits,
+        state.type !== 'sent'
+          ? changedElsewhereNotice
+          : wasScheduled
+            ? 'The scheduled email was sent while you were editing. Your newer text was kept as a new draft and was not sent.'
+            : 'This email was already sent. Your newer text was kept as a new draft and was not sent.'
+      );
+      return true;
+    }
+
+    identityVersion += 1;
+    autosave.cancel();
+    resetState();
+    setTerminalState(state.type);
+    clearDraftState();
+    if (state.type === 'sent') {
+      if (wasScheduled) props.notices.feedback.success('Scheduled email sent');
+    } else {
+      props.notices.feedback.alert('This draft is no longer available.');
+    }
+    return false;
+  }
+
+  const settleAlreadySent = createAlreadySentSettlement({
+    session,
+    read: lifecycle.refreshIdentity,
+    notices: props.notices,
+    superseded: () => !mounted || pendingDeletion(),
+    settle: settleTerminal,
+  });
 
   const hasBodyText = () => bodyMacro().trim().length > 0;
   const editingDisabled = () =>
@@ -1749,6 +1938,15 @@ export function createReplyComposer(
     schedule.state().type === 'scheduled' ||
     terminalState() !== undefined ||
     sendLocked();
+  if (focusWhenEditable) {
+    focusOnceEditable({
+      editable: () => editorConnected() && !editingDisabled(),
+      focus: (stillWanted) =>
+        untrack(form.replyType) === 'forward'
+          ? focus.forward(stillWanted)
+          : focus.reply(stillWanted),
+    });
+  }
   const sendUnavailableReason = () => {
     if (sendLocked()) return 'Queued to send. Cancel the send before editing.';
     if (terminalState() === 'sent') return 'This email has already been sent.';
@@ -1775,7 +1973,8 @@ export function createReplyComposer(
     sendLocked() ||
     attachmentPersistence.uploading() ||
     attachmentLinks.uploading() ||
-    schedule.action() === 'unavailable';
+    schedule.action() === 'unavailable' ||
+    session.alreadySent();
   const toggleQuotedText = () => {
     if (editingDisabled()) return;
     const replyingTo = replyTarget;
@@ -1830,6 +2029,7 @@ export function createReplyComposer(
     setQuoteCollapsed,
     savedDraftId,
     handleEditorConnect,
+    cancelPendingFocus: focus.cancel,
     isSending: () =>
       submitting() || scheduling() || operationSending(currentOperation()),
     recipients,
@@ -1853,6 +2053,7 @@ export function createReplyComposer(
       scheduleBlocked() || schedule.pickerDisabled(),
     editingDisabled,
     sendUnavailableReason,
+    recipientError,
     hasBodyText,
     sendActionDisabled,
     toggleQuotedText,

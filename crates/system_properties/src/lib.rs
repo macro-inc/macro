@@ -44,6 +44,9 @@ pub mod domain;
 /// Outbound adapters for database implementations.
 pub mod outbound;
 
+/// The Time logged total on a task, written inside the time tracking repository's transactions.
+pub mod time_logged;
+
 // Re-export commonly used types for convenience
 pub use domain::model::PropertyRow;
 pub use domain::model::{
@@ -52,7 +55,9 @@ pub use domain::model::{
 };
 pub use domain::port::SystemPropertiesRepository;
 
-/// Name of a team's CRM stage definition. Written by the CRM crate, read by the property loaders.
+/// Name of the team definition customized teams' companies hold their own
+/// Stage on. Nothing writes it since CRM settings keep the team's default
+/// stages; the property loaders still read it.
 pub const CRM_TEAM_STAGE_DEFINITION_NAME: &str = "Deal Stage";
 pub use domain::service::{SystemPropertiesService, SystemPropertiesServiceImpl};
 pub use outbound::pgpool::PgSystemPropertiesRepository;

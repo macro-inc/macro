@@ -7,12 +7,8 @@ import {
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import {
-  enableCalendarUi,
-  enableSnippets,
-  enableSupportedSoupForeignEntities,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
+import { enableSupportedSoupForeignEntities } from '@core/constant/featureFlags';
+import type { EntityData, WithNotification } from '@entity';
 import { revalidateNotificationReaders } from '@queries/notification/revalidation';
 import {
   getGraphqlCacheHost,
@@ -51,6 +47,8 @@ const EMPTY_SCOPE: WorkFeedScope = {
 };
 
 export type WorkFeedHomeDataSource = HomeDataSource & {
+  /** The feed's rows under Home's facets, in Home's order. */
+  entities: Accessor<WithNotification<EntityData>[]>;
   /** Completes Home rows as work feed items. */
   markDoneDelegate: Accessor<MarkDoneDelegate | undefined>;
 };
@@ -71,9 +69,7 @@ export function useWorkFeedHomeDataSource(
 
   const scope = createMemo(() =>
     homeWorkFeedScope(state.facets.type, {
-      calendar: isFeatureEnabled(enableCalendarUi),
       foreignEntities: foreignEntities().enabled,
-      snippets: isFeatureEnabled(enableSnippets),
     })
   );
   const hasScope = () => scope() !== undefined;
@@ -139,9 +135,14 @@ export function useWorkFeedHomeDataSource(
 
   const hasMore = () =>
     enabled() && feed.query.hasNextPage && !feed.query.error;
+  // A loaded page, even an empty one, is what Home last showed: a failed
+  // refresh (offline, say) keeps it and warns instead of replacing it.
+  const shown = () =>
+    entities().items.length > 0 || feed.query.data !== undefined;
 
   return {
     items,
+    entities: () => entities().items,
     // A filter change keeps the previous pages until the new ones arrive;
     // while none of their rows pass the new filter, the list is loading,
     // not empty.
@@ -151,11 +152,11 @@ export function useWorkFeedHomeDataSource(
     isLoadingMore: () => enabled() && feed.query.isFetchingNextPage,
     hasMore,
     error: () =>
-      enabled() && entities().items.length === 0 && !hasMore()
+      enabled() && !shown() && !hasMore()
         ? (feed.query.error ?? undefined)
         : undefined,
     warning: () =>
-      enabled() && feed.query.error && entities().items.length > 0
+      enabled() && feed.query.error && shown()
         ? 'Home could not be refreshed.'
         : undefined,
     loadMore: async () => {

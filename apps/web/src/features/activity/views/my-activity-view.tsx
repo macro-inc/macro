@@ -1,7 +1,11 @@
-import { ViewSidebar } from '@app/components/view-shell';
+import { useViewTabHotkeys, ViewSidebar } from '@app/components/view-shell';
 import { SoupSectionHeader } from '@app/features/next-soup/soup-view/section-header';
 import { usePending } from '@app/observability/flow';
 import { SplitHeaderLeft } from '@components/app/split-layout/components/SplitHeader';
+import {
+  splitRootScope,
+  useSplitPanel,
+} from '@components/app/split-layout/layoutUtils';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createElementSize } from '@solid-primitives/resize-observer';
@@ -22,6 +26,7 @@ import { ActionGraph } from '../components/action-graph';
 import {
   ActivityScopePills,
   ActivityScopeTabs,
+  SCOPE_TABS,
 } from '../components/activity-scope-tabs';
 import { ActivityTimelineRow as ActivityTimelineRowView } from '../components/activity-timeline-row';
 import { TopEntitiesSection, TopEntityChip } from '../components/top-entities';
@@ -44,6 +49,7 @@ import {
   createMyActivityState,
   type MyActivityState,
 } from '../primitives/my-activity';
+import { createValuesBelow } from '../primitives/values-below';
 import { ActivityTimelineRow } from './activity-timeline-row';
 
 /** Pixels of rows virtua keeps mounted beyond the viewport on each side. */
@@ -88,6 +94,20 @@ export function MyActivityView(props: {
 }) {
   const context = useActivityContext();
   const state = createMyActivityState(context, () => props.scope);
+  const [scopeTabs, setScopeTabs] = createSignal<HTMLElement>();
+  const panel = useSplitPanel();
+  if (panel) {
+    useViewTabHotkeys<ActivityScope>({
+      scopeId: splitRootScope(panel),
+      enabled: panel.isPanelActive,
+      tabs: scopeTabs,
+      ids: () => SCOPE_TABS.map((tab) => tab.value),
+      activeId: () => props.scope,
+      setActiveId: props.onScopeChange,
+      label: (scope) =>
+        SCOPE_TABS.find((tab) => tab.value === scope)?.label ?? scope,
+    });
+  }
   usePending('activity.feed', () => state.feed().t === 'loading');
   usePending(
     'activity.overview',
@@ -96,6 +116,8 @@ export function MyActivityView(props: {
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
   const [topSpacer, setTopSpacer] = createSignal<HTMLDivElement>();
   const topSpacerSize = createElementSize(topSpacer);
+  const [list, setList] = createSignal<HTMLDivElement>();
+  const valuesBelow = createValuesBelow(list);
   const [startIndex, setStartIndex] = createSignal(0);
   const [scrollOffset, setScrollOffset] = createSignal(0);
   let handle: VirtualizerHandle | undefined;
@@ -155,6 +177,7 @@ export function MyActivityView(props: {
           <ViewSidebar.Title caret={false}>Activity</ViewSidebar.Title>
           <Show when={!isTouchDevice()}>
             <ActivityScopeTabs
+              ref={setScopeTabs}
               value={props.scope}
               onChange={props.onScopeChange}
             />
@@ -182,7 +205,7 @@ export function MyActivityView(props: {
               </div>
             </Show>
           </div>
-          <div class="mx-auto w-full max-w-[1000px]">
+          <div ref={setList} class="mx-auto w-full max-w-[1000px]">
             <Virtualizer
               data={state.rows()}
               scrollRef={scroller()}
@@ -198,6 +221,7 @@ export function MyActivityView(props: {
                   row={row}
                   state={state}
                   scope={props.scope}
+                  valuesBelow={valuesBelow()}
                   onOpen={props.onOpen}
                 />
               )}
@@ -217,6 +241,7 @@ function FeedRowView(props: {
   row: FeedRow;
   state: MyActivityState;
   scope: ActivityScope;
+  valuesBelow: boolean;
   onOpen: (target: OpenEntityTarget) => void;
 }) {
   return match(props.row)
@@ -230,6 +255,7 @@ function FeedRowView(props: {
       <NamedActivityRow
         entry={row.entry}
         rail={row.rail}
+        valuesBelow={props.valuesBelow}
         onOpen={props.onOpen}
       />
     ))
@@ -335,6 +361,7 @@ function OverviewRow(props: {
 function NamedActivityRow(props: {
   entry: FeedEntry;
   rail: RailEnds;
+  valuesBelow: boolean;
   onOpen: (target: OpenEntityTarget) => void;
 }) {
   const context = useActivityContext();
@@ -353,6 +380,7 @@ function NamedActivityRow(props: {
         entry={props.entry}
         actorName={name()}
         rail={props.rail}
+        valuesBelow={props.valuesBelow}
         onOpen={props.onOpen}
       />
     </Suspense>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeActivityEvent } from './decode';
+import { decodeActivityEvent, decodeToolEntityType } from './decode';
 import {
   callStartedEvent,
   createdEvent,
@@ -12,7 +12,9 @@ import {
   participantAddedEvent,
   participantRemovedEvent,
   propertyChangedEvent,
+  recordMergedEvent,
   sentEvent,
+  timeLoggedEvent,
   unknownActionEvent,
   unsupportedEntityEvent,
 } from './fixtures';
@@ -50,6 +52,15 @@ describe('decodeActivityEvent', () => {
         participant: 'macro|sarah@example.com',
       },
     ],
+    [
+      timeLoggedEvent,
+      {
+        kind: 'time-logged' as const,
+        minutes: 90,
+        entryDate: '2026-11-20',
+        source: 'timer' as const,
+      },
+    ],
   ] as const)('decodes $0.id', (fragment, action) => {
     expect(decodeActivityEvent(fragment).action).toEqual(action);
   });
@@ -81,6 +92,17 @@ describe('decodeActivityEvent', () => {
     });
   });
 
+  it('decodes CRM people and companies, so their rows can name them', () => {
+    expect(
+      decodeActivityEvent({ ...createdEvent, entityType: 'CRM_CONTACT' })
+        .entityType
+    ).toBe('crm-contact');
+    expect(
+      decodeActivityEvent({ ...createdEvent, entityType: 'CRM_COMPANY' })
+        .entityType
+    ).toBe('crm-company');
+  });
+
   it('decodes database activity now that its editor is available', () => {
     expect(
       decodeActivityEvent({ ...createdEvent, entityType: 'DATABASE' })
@@ -103,4 +125,35 @@ describe('decodeActivityEvent', () => {
 
 it('decodes a form as its own entity type', () => {
   expect(decodeActivityEvent(formRespondedEvent).entityType).toBe('form');
+});
+
+describe('decodeActivityEvent merges', () => {
+  it('keeps what a merge merged and the values it dropped', () => {
+    expect(decodeActivityEvent(recordMergedEvent)?.action).toEqual({
+      kind: 'record-merged',
+      merged: [
+        { id: 'company-old', name: 'Old Co' },
+        { id: 'company-other', name: null },
+      ],
+      dropped: [
+        {
+          property: 'tier',
+          record: 'company-old',
+          value: { type: 'String', value: 'Silver' },
+        },
+      ],
+    });
+  });
+});
+
+describe('decodeToolEntityType', () => {
+  it("reads the agent tool's snake-case names, CRM records included", () => {
+    expect(decodeToolEntityType('email_thread')).toBe('email-thread');
+    expect(decodeToolEntityType('crm_contact')).toBe('crm-contact');
+    expect(decodeToolEntityType('crm_company')).toBe('crm-company');
+    expect(decodeToolEntityType('team')).toEqual({
+      kind: 'unsupported',
+      raw: 'team',
+    });
+  });
 });

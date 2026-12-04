@@ -273,6 +273,9 @@ fn call_record(
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
+        recording_stopped_at: None,
+        recording_parts: Vec::new(),
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: Vec::new(),
@@ -1483,6 +1486,124 @@ async fn grouped_properties_are_populated_by_the_service() {
     });
 }
 
+/// Two groups, two rows in the first: what the grouped candidate query
+/// returns for the without-properties comparison below.
+fn grouped_rows() -> Vec<ItemGroupingInfo> {
+    [
+        ("todo", 2, 1, "doc-1"),
+        ("todo", 2, 2, "doc-2"),
+        ("done", 1, 1, "doc-3"),
+    ]
+    .into_iter()
+    .map(|(key, total, index, id)| ItemGroupingInfo {
+        sort_key: None,
+        display_order: None,
+        document_server_facts: None,
+        item: SoupItem::Document(soup_document(id)),
+        key: key.to_string(),
+        total_group_count: total,
+        index_in_group: index,
+    })
+    .collect()
+}
+
+fn grouped_service(
+    populate_calls: usize,
+) -> SoupImpl<
+    MockSoupRepo,
+    FrecencyQueryServiceImpl<MockFrecencyStorage>,
+    NoopEmailPreviewService,
+    NoopCommsService,
+    NoopCallRecordQueryService,
+    NoOpCrmService,
+    NoopPullRequestListing,
+> {
+    let mut repo = MockSoupRepo::new();
+    repo.expect_expanded_grouped_cursor_soup()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(grouped_rows().into_iter()) }));
+    repo.expect_populate_properties()
+        .times(populate_calls)
+        .returning(|_, items| {
+            Box::pin(async move {
+                Ok(items
+                    .into_iter()
+                    .map(|item| item.map_extra(|()| SoupPropertiesField::default()))
+                    .collect())
+            })
+        });
+    SoupImpl::new(
+        repo,
+        FrecencyQueryServiceImpl::new(MockFrecencyStorage::new()),
+        NoopEmailPreviewService,
+        NoopCommsService,
+        NoopCallRecordQueryService,
+        NoOpCrmService,
+        NoopPullRequestListing,
+    )
+}
+
+fn grouped_request() -> GroupedSortRequest<'static> {
+    GroupedSortRequest {
+        limit: 20,
+        cursor: Query::Sort(
+            SimpleSortMethod::UpdatedAt.into(),
+            EntityFilterAst::mock_empty(),
+        ),
+        user_id: MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap(),
+        grouping: GroupingConfig {
+            field: GroupByField::EntityType,
+            group_key: None,
+            per_group_limit: None,
+        },
+    }
+}
+
+fn placement<T>(
+    key: &str,
+    total: usize,
+    index: usize,
+    item: &SoupItem<T>,
+) -> (String, usize, usize, Uuid) {
+    let SoupItem::Document(document) = item else {
+        panic!("document row")
+    };
+    (key.to_string(), total, index, document.id)
+}
+
+/// Grouped pages without properties never read them, and place the same
+/// items in the same groups, counts and order as the grouped read.
+#[tokio::test]
+async fn grouped_without_properties_skips_the_property_read() {
+    let without: Vec<_> = grouped_service(0)
+        .get_user_soup_grouped_without_properties(grouped_request())
+        .await
+        .unwrap()
+        .map(|item| {
+            placement(
+                &item.key,
+                item.total_group_count,
+                item.index_in_group,
+                &item.item,
+            )
+        })
+        .collect();
+    let with: Vec<_> = grouped_service(1)
+        .get_user_soup_grouped(grouped_request())
+        .await
+        .unwrap()
+        .map(|item| {
+            placement(
+                &item.key,
+                item.total_group_count,
+                item.index_in_group,
+                &item.item,
+            )
+        })
+        .collect();
+    assert_eq!(without.len(), 3);
+    assert_eq!(without, with);
+}
 #[tokio::test]
 async fn it_should_query_frecency() {
     let mut frecency_mock = MockFrecencyStorage::new();
@@ -1553,7 +1674,7 @@ async fn it_should_query_frecency() {
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
-            limit: u16::MAX,
+            limit: 500,
             cursor: SoupQuery::new_sort_frecency(Frecency, EntityFilters::default()),
             user: MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap(),
         },
@@ -1638,7 +1759,7 @@ async fn it_should_sort_frecency_descending() {
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
-            limit: u16::MAX,
+            limit: 500,
             cursor: SoupQuery::new_sort_frecency(Frecency, EntityFilters::default()),
             user: MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap(),
         },
@@ -2651,7 +2772,8 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
         });
     // Hydration is intentionally out of touched order. The authoritative
     // relation facts must stay attached to their candidates when order is
-    // restored; GraphQL uses these values to build cacheProjection.
+    // restored; GraphQL uses these values to build cacheProjection, and the
+    // touched times to stamp the page.
     soup_mock
         .expect_expanded_soup_by_ids_with_projection()
         .times(1)
@@ -2686,7 +2808,9 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
             })
         });
 
-    let page = SoupImpl::new(
+    // GraphQL holds the service in an `Arc`, so read through its forwarding
+    // impl: without it the unstamped default would answer.
+    let service = Arc::new(SoupImpl::new(
         soup_mock,
         FrecencyQueryServiceImpl::new(MockFrecencyStorage::new()),
         NoopEmailPreviewService,
@@ -2694,8 +2818,9 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
         NoopCallRecordQueryService,
         NoOpCrmService,
         NoopPullRequestListing,
-    )
-    .get_user_soup_with_projection(
+    ));
+    let page = <Arc<_> as SoupService>::get_user_soup_with_stamps_and_projection(
+        &service,
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
@@ -2714,8 +2839,14 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
     .into_touched()
     .unwrap();
 
-    let ids: Vec<Uuid> = page.items.iter().map(|item| item.item.id()).collect();
+    let ids: Vec<Uuid> = page.items.iter().map(|item| item.item.item.id()).collect();
     assert_eq!(ids, vec![attachment, ordinary_document]);
+    // GraphQL stamps each item with the own-mutation time it was ordered on.
+    let touched: Vec<_> = page.items.iter().map(|item| item.item.touched_at).collect();
+    assert_eq!(
+        touched,
+        vec![Some(base + Days::new(2)), Some(base + Days::new(1))]
+    );
     assert_eq!(
         page.items[0].document_server_facts,
         Some(SoupDocumentServerFacts {
@@ -3423,4 +3554,142 @@ async fn notified_soup_rejects_unfoldable_calendar_filters() {
     .unwrap_err();
 
     assert_matches!(err, SoupErr::NotifiedUnsupportedFilter("calendar_event"));
+}
+
+/// An email read that spent its walk: no threads, and a cursor below the
+/// last thread it walked.
+struct ContinuingEmailPreviewService {
+    walked_to: (DateTime<Utc>, Uuid),
+}
+
+impl EmailPreviewServiceReadOnly for ContinuingEmailPreviewService {
+    async fn get_email_thread_previews(
+        &self,
+        _req: email::domain::models::GetEmailsRequest,
+    ) -> Result<
+        PaginatedCursor<EnrichedEmailThreadPreview, Uuid, SimpleSortMethod, ()>,
+        email::domain::models::EmailErr,
+    > {
+        let (last_val, id) = self.walked_to;
+        Ok(models_pagination::Paginated::from_parts(
+            Vec::new(),
+            Some(models_pagination::Base64Str::encode_json(Cursor {
+                id,
+                limit: 20,
+                val: CursorVal {
+                    sort_type: SimpleSortMethod::UpdatedAt,
+                    last_val,
+                },
+                filter: (),
+            })),
+        ))
+    }
+}
+
+fn email_list_request(user: MacroUserIdStr<'static>) -> SoupRequest<EntityFilters> {
+    SoupRequest {
+        sort_direction: SoupSortDirection::default(),
+        email_preview_view: PreviewView::StandardLabel(
+            email::domain::models::PreviewViewStandardLabel::All,
+        ),
+        link_ids: vec![Uuid::from_u128(8)],
+        soup_type: SoupType::UnExpanded,
+        limit: 20,
+        cursor: SoupQuery::new_sort_simple(SimpleSortMethod::UpdatedAt, EntityFilters::default()),
+        user,
+    }
+}
+
+/// A Mail list page the email read cut short goes on below where it walked,
+/// so the list reads on instead of ending on an empty page.
+#[tokio::test]
+async fn a_short_email_page_goes_on_below_where_the_read_walked() {
+    let user = MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap();
+    let walked_to = (DateTime::default() + Days::new(3), Uuid::from_u128(9));
+    let mut soup_mock = MockSoupRepo::new();
+    soup_mock
+        .expect_unexpanded_generic_cursor_soup()
+        .times(1)
+        .returning(|_params| Box::pin(async move { Ok(Vec::new()) }));
+
+    let page = SoupImpl::new(
+        soup_mock,
+        FrecencyQueryServiceImpl::new(MockFrecencyStorage::new()),
+        ContinuingEmailPreviewService { walked_to },
+        NoopCommsService,
+        NoopCallRecordQueryService,
+        NoOpCrmService,
+        NoopPullRequestListing,
+    )
+    .get_user_soup(email_list_request(user), None)
+    .await
+    .unwrap()
+    .into_simple()
+    .unwrap();
+
+    assert!(page.items.is_empty());
+    let cursor: CursorWithValAndFilter<String, SimpleSortMethod, EntityFilters> = page
+        .next_cursor
+        .expect("the list goes on")
+        .decode_json()
+        .unwrap();
+    assert_eq!(cursor.id, walked_to.1.to_string());
+    assert_eq!(cursor.val.last_val, walked_to.0);
+}
+
+/// One cursor serves every leg, so a page holding another entity's rows
+/// stops where the email read walked: rows below it wait for the next page,
+/// which goes on from there for every leg.
+#[tokio::test]
+async fn a_page_with_other_rows_stops_where_the_email_read_walked() {
+    let user = MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap();
+    let walked_to = (DateTime::default() + Days::new(3), Uuid::from_u128(9));
+    let newer = Uuid::from_u128(0xaaa1);
+    let comms_service = RecordingCommsService::new(vec![
+        channel_thread_message(
+            newer,
+            Uuid::from_u128(0xbbb1),
+            Uuid::from_u128(0xccc1),
+            DateTime::default() + Days::new(4),
+        ),
+        channel_thread_message(
+            Uuid::from_u128(0xaaa2),
+            Uuid::from_u128(0xbbb2),
+            Uuid::from_u128(0xccc2),
+            DateTime::default() + Days::new(2),
+        ),
+    ]);
+    let mut soup_mock = MockSoupRepo::new();
+    soup_mock
+        .expect_unexpanded_generic_cursor_soup()
+        .times(1)
+        .returning(|_params| Box::pin(async move { Ok(Vec::new()) }));
+
+    let page = SoupImpl::new(
+        soup_mock,
+        FrecencyQueryServiceImpl::new(MockFrecencyStorage::new()),
+        ContinuingEmailPreviewService { walked_to },
+        comms_service,
+        NoopCallRecordQueryService,
+        NoOpCrmService,
+        NoopPullRequestListing,
+    )
+    .get_user_soup(email_list_request(user), None)
+    .await
+    .unwrap()
+    .into_simple()
+    .unwrap();
+
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(
+        page.items[0].updated_at(),
+        DateTime::<Utc>::default() + Days::new(4)
+    );
+    let cursor: CursorWithValAndFilter<String, SimpleSortMethod, EntityFilters> = page
+        .next_cursor
+        .expect("the list goes on")
+        .decode_json()
+        .unwrap();
+    assert_eq!(cursor.id, walked_to.1.to_string());
+    assert_eq!(cursor.val.last_val, walked_to.0);
 }

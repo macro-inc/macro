@@ -1,6 +1,8 @@
 //! Integration tests for entity property reads, deletes, and option batch queries.
 
+use super::properties_pg_repo::PropertiesPgRepo;
 use super::{entity_properties_get_query, entity_property_queries, property_option_queries};
+use crate::domain::ports::PropertiesRepo;
 use chrono::Datelike;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use models_properties::service::property_value::PropertyValue;
@@ -8,6 +10,90 @@ use models_properties::{DataType, EntityReference, EntityType};
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
+async fn requested_property_values_are_scoped_to_entity_and_ids(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = PropertiesPgRepo::new(pool);
+    let description = Uuid::parse_str("88888888-8888-8888-8888-888888888888")?;
+    let completed = Uuid::parse_str("55555555-5555-5555-5555-555555555555")?;
+    let missing = Uuid::from_u128(0);
+
+    assert_eq!(
+        repo.get_entity_property_values("doc1", EntityType::Document, &[description, missing])
+            .await?,
+        std::collections::HashMap::from([(
+            description,
+            PropertyValue::Str("Important document for testing".into()),
+        )])
+    );
+    assert!(
+        repo.get_entity_property_values(
+            "doc1",
+            EntityType::Document,
+            &[Uuid::from_u128(u128::MAX)]
+        )
+        .await?
+        .is_empty()
+    );
+    assert!(
+        repo.get_entity_property_values("missing", EntityType::Document, &[description])
+            .await?
+            .is_empty()
+    );
+    assert!(
+        repo.get_entity_property_values("doc2", EntityType::Document, &[description])
+            .await?
+            .is_empty()
+    );
+    assert!(
+        repo.get_entity_property_values("doc1", EntityType::Project, &[description])
+            .await?
+            .is_empty()
+    );
+    assert!(
+        repo.get_entity_property_values("doc3", EntityType::Document, &[completed])
+            .await?
+            .is_empty()
+    );
+    assert!(
+        repo.get_entity_property_values("doc1", EntityType::Document, &[])
+            .await?
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
+async fn requested_property_values_preserve_date_precision(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let date_id = Uuid::parse_str("66666666-6666-6666-6666-666666666666")?;
+    sqlx::query!(
+        r#"UPDATE entity_properties SET values = '{"type":"Date","value":"2025-12-31T23:59:59.123456789Z","has_time":true}'::jsonb
+           WHERE entity_id = 'doc1' AND entity_type = 'DOCUMENT' AND property_definition_id = $1"#,
+        date_id
+    )
+    .execute(&pool)
+    .await?;
+
+    let repo = PropertiesPgRepo::new(pool);
+    let values = repo
+        .get_entity_property_values("doc1", EntityType::Document, &[date_id])
+        .await?;
+    let Some(PropertyValue::Date(date)) = values.get(&date_id) else {
+        panic!("expected stored date value");
+    };
+    assert_eq!(date.at().timestamp_subsec_nanos(), 123_456_789);
+    assert!(date.has_time());
+    Ok(())
+}
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("properties"))
@@ -80,7 +166,11 @@ async fn get_entity_properties_values_value_kinds(pool: Pool<Postgres>) -> anyho
     let Some(PropertyValue::Date(date)) = &date_prop.value else {
         panic!("Expected Date value");
     };
-    assert_eq!((date.year(), date.month(), date.day()), (2025, 12, 31));
+    assert_eq!(
+        (date.at().year(), date.at().month(), date.at().day()),
+        (2025, 12, 31)
+    );
+    assert!(!date.has_time());
 
     Ok(())
 }
@@ -607,67 +697,23 @@ async fn company1_definition_ids(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("properties", "team_stage"))
 )]
-async fn get_bulk_filtered_includes_viewer_team_deal_stage(
-    pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
-    let team1_stage = Uuid::parse_str("dd111111-1111-1111-1111-111111111111")?;
-    let team2_stage = Uuid::parse_str("dd222222-2222-2222-2222-222222222222")?;
+async fn get_bulk_filtered_leaves_out_team_deal_stage(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let team1_region = Uuid::parse_str("dd333333-3333-3333-3333-333333333333")?;
-    let customer_option = Uuid::parse_str("0dd11111-1111-1111-1111-111111111112")?;
     let user1 =
         macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user1@test.com").unwrap();
-    let user2 =
-        macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user2@test.com").unwrap();
-    let user3 =
-        macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user3@test.com").unwrap();
 
-    // Each viewer sees only their own team's Deal Stage.
-    assert_eq!(
-        company1_definition_ids(&pool, &[], Some(&user1)).await?,
-        vec![team1_stage]
-    );
-    assert_eq!(
-        company1_definition_ids(&pool, &[], Some(&user3)).await?,
-        vec![team1_stage]
-    );
-    assert_eq!(
-        company1_definition_ids(&pool, &[], Some(&user2)).await?,
-        vec![team2_stage]
-    );
-
-    // Options come with it.
-    let entity_refs = vec![EntityReference {
-        entity_id: "company1".to_string(),
-        entity_type: EntityType::Company,
-        specific_message_id: None,
-    }];
-    let map = entity_properties_get_query::get_bulk_entity_properties_values_filtered(
-        &pool,
-        &entity_refs,
-        &[],
-        Some(&user1),
-    )
-    .await?;
-    let stage = &map["company1"][0];
-    assert_eq!(stage.definition.display_name, "Deal Stage");
+    // Companies' own stages live on pipeline entries: a viewer gets no Deal Stage.
     assert!(
-        stage
-            .options
-            .as_deref()
-            .unwrap_or_default()
-            .iter()
-            .any(|option| option.id == customer_option)
+        company1_definition_ids(&pool, &[], Some(&user1))
+            .await?
+            .is_empty()
     );
 
-    // Requested ids still come back too.
-    let mut expected = vec![team1_stage, team1_region];
-    expected.sort();
+    // Requested ids still come back.
     assert_eq!(
         company1_definition_ids(&pool, &[team1_region], Some(&user1)).await?,
-        expected
+        vec![team1_region]
     );
-
-    // No viewer, nothing extra.
     assert!(company1_definition_ids(&pool, &[], None).await?.is_empty());
 
     Ok(())

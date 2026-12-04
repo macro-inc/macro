@@ -29,8 +29,8 @@ MacroDB migrations.
 
 ## Boundaries
 
-- Depends on: `calendar_events`, `teams`, `email_validator`; optionally `call`
-  via `calendar_events` (meeting links).
+- Depends on: `calendar_events`, `teams`, `email_validator`, `model_user` (the
+  interface `Language`); optionally `call` via `calendar_events` (meeting links).
 - Used by: `forms`, `ai_tools`, `calendar_service` (router, mounted at `/scheduling`).
 
 ## Interfaces
@@ -61,6 +61,35 @@ MacroDB migrations.
   link config.
 - Reschedule counts only increase after a successful move; old records default
   to zero rather than reconstructing unknown history.
+- The calendar event's "Manage this booking" line follows the record's
+  `language` (`macro_services/manage_link.rs`, one label per interface
+  language). A reschedule reads the event's stored details
+  (`CalendarEventDetailsReader`) and patches the relabeled description with
+  the new time in one update; a second update would send the guest a second
+  updated invitation.
+- Availability, reschedule slots, the agent's booking tools, forms bookings and
+  form attachment all gate on `macro_services/sync_health.rs`: only calendars
+  with Busy on count, a transient failure serves stored events for
+  `STALE_AVAILABILITY_WINDOW` after the next sync was due (the last good sync,
+  or a day after it for a calendar synced daily: Google's system calendars and
+  an Outlook mailbox's own read-only ones), and the creation calendar refuses
+  only a permanent or reauthorization failure. Change them together.
+- `Service::save` refuses to create a personal profile until its owner has a
+  booking account (a primary, writable calendar on a connected inbox): a page
+  without one can't read availability or book. A saved profile keeps saving
+  after its calendars are gone; team profiles are not gated.
+- A personal link's `emailLinkId` pins the inbox its bookings land on: the
+  creation calendar, availability and form attachment all require that
+  inbox's primary calendar and never fall back to another, so the booker
+  never sees the primary address the owner chose to hide. Booker-facing
+  responses drop `hosts` for the same reason.
+- A page name that is blank, or exactly the old default "My calendar", is
+  unset: `Service::named` gives every read (settings, public page) the team's
+  or owner's name instead, or none when that lookup fails. `Service::save`
+  stores a name equal to that one as unset, because every client sends the
+  filled-in name back (editor, booking-link edits, default-link creation).
+  Never store a default name; it would show untranslated to every visitor and
+  miss later renames.
 
 ## Related
 

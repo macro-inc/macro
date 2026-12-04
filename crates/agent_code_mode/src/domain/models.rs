@@ -118,7 +118,7 @@ pub struct ExecutionRecord {
     /// Original turn, preventing another requester from replaying a saved result.
     #[serde(default)]
     pub turn_id: Option<Uuid>,
-    /// The submitted JavaScript module.
+    /// The submitted TypeScript module.
     pub source: String,
     /// Overall execution state.
     pub status: ExecutionStatus,
@@ -151,6 +151,69 @@ pub struct ExecutionReceipt {
     pub result: Option<Value>,
     /// Safe failure text, when execution did not succeed.
     pub error: Option<String>,
+    /// Pixels of the images `main` returned in `images`, for the model.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub model_media: Vec<ModelImage>,
+}
+
+/// Most images one result may show the model, as for a RenderCanvas result.
+pub const MAX_RESULT_IMAGES: usize = 2;
+
+/// A static file `main` returned in `images`, such as `await canvas.render()`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ReturnedImage {
+    /// Static file id; other serialized fields of the SDK image are ignored.
+    pub id: StaticFileId,
+}
+
+/// A static file id: a path component, never a URL or path.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct StaticFileId(String);
+
+impl TryFrom<String> for StaticFileId {
+    type Error = &'static str;
+    fn try_from(id: String) -> Result<Self, Self::Error> {
+        if lazy_regex::regex_is_match!(r"^[A-Za-z0-9_-]{1,128}$", &id) {
+            Ok(Self(id))
+        } else {
+            Err("an image id is a static file id")
+        }
+    }
+}
+
+impl AsRef<str> for StaticFileId {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Base64 PNG pixels the model sees as an image block, never a URL.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelImage {
+    /// Always an image.
+    pub r#type: ModelMediaType,
+    /// Always a PNG.
+    pub media_type: ModelImageMediaType,
+    /// Base64 PNG bytes.
+    pub data: String,
+}
+
+/// The kind of model media; only images.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ModelMediaType {
+    /// An image block.
+    Image,
+}
+
+/// The media type of a model image; only PNG.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+pub enum ModelImageMediaType {
+    /// image/png.
+    #[serde(rename = "image/png")]
+    Png,
 }
 
 /// Safe service errors, separate from failures returned by a running program.
@@ -169,12 +232,31 @@ pub enum CodeModeError {
     /// Upstream details stay in server diagnostics.
     #[error("the connected app could not be reached; try again later")]
     ConnectedAppUnreachable,
+    /// The account's calls to a connected app exceeded its budget: the
+    /// app kept answering HTTP 429 after the harness paced and retried the
+    /// call, or the queue ahead of it outlasted its deadline. It did not run.
+    #[error(
+        "too many calls to this connected app for this account; this call did not run. Make fewer calls (page or limit results, call per item only for the few items you need) and try again later"
+    )]
+    ConnectedAppRateLimited {
+        /// How long the app last asked callers to wait.
+        retry_after: Option<std::time::Duration>,
+    },
     /// A submitted identity cannot replay an execution or replace its journal.
     #[error("execution_id was already used; execution was not started")]
     Duplicate,
     /// Invalid source, deadline, or discovery arguments.
     #[error("{0}")]
     Invalid(String),
+    /// A saved review can never be presented (an import whose plan failed);
+    /// the message says why. Unlike other presentation failures it is not
+    /// retried: the review is settled as dismissed.
+    #[error("{0}")]
+    Unpresentable(String),
+    /// A submit refused because the review's action cannot start now (an
+    /// import whose plan is not ready for it); nothing was started.
+    #[error("{0}")]
+    NotApprovable(String),
     /// Admission is bounded before starting work.
     #[error("code execution is busy; try again later")]
     Busy,
@@ -187,6 +269,10 @@ pub enum CodeModeError {
     /// The supervised request task failed unexpectedly.
     #[error("code execution task failed")]
     Task(#[source] tokio::task::JoinError),
+    /// An agent teammate's connected apps could not be read
+    /// or changed for now: a store or the teammate directory failed.
+    #[error("the teammate's connected apps are unavailable; try again later")]
+    TeammateAppsUnavailable,
 }
 
 /// A bounded SDK operation observed during execution; not an authorization or write receipt.

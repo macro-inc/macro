@@ -10,6 +10,7 @@
  */
 
 import '../../../../../index.css';
+import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import type { CollabSurfaceLoroManager } from '@core/collab-surface/createCollabSurface';
@@ -38,8 +39,10 @@ import {
   SyncSourceStatus,
 } from '@macro-inc/collaboration/collab/source';
 import {
+  $createImageNode,
   $getId,
   $isCustomCodeNode,
+  $isImageNode,
   createPeerIdValidator,
   INTERNAL_TRANSFORMERS,
   NodeReplacements,
@@ -47,6 +50,7 @@ import {
 } from '@macro-inc/lexical-core';
 import { MARKDOWN_LORO_SCHEMA } from '@macro-inc/lexical-core/markdown-loro-schema';
 import { markdownToLoroSnapshot } from '@macro-inc/lexical-core/markdown-loro-snapshot';
+import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { DragDropProvider } from '@thisbeyond/solid-dnd';
 import {
@@ -71,6 +75,7 @@ import {
 import { render } from 'solid-js/web';
 import { match } from 'ts-pattern';
 import { CollabProvider } from '../collaboration/CollabProvider';
+import { DecoratorRenderer } from '../component/core/DecoratorRenderer';
 import type { MarkdownEditorErrors } from '../constants';
 import {
   createLexicalWrapper,
@@ -78,6 +83,7 @@ import {
   LexicalWrapperContext,
 } from '../context/LexicalWrapperContext';
 import { registerMarkdownEditing } from '../editing/registerMarkdownEditing';
+import { initializeLexical } from '../init';
 import {
   editorFocusSignal,
   editorStateAsMarkdown,
@@ -90,6 +96,7 @@ import type {
   FuzzWire,
   LexFuzzApi,
 } from './bridge';
+import { $insertEveryDecorator, missingDecoratorTypes } from './decorators';
 
 const fuzzWindow: FuzzWindow = window;
 
@@ -363,7 +370,13 @@ function Peer() {
     ready,
     editorMarkdown: () => editorStateAsMarkdown(editor(), 'internal'),
     loroMarkdown: () => stateToMarkdown(loroJson()),
-    editorJson: () => JSON.stringify(loroSyncState(editor().getEditorState())),
+    // What this editor would write now: searchText follows the stored blocks.
+    editorJson: () =>
+      JSON.stringify(
+        loroSyncState(editor().getEditorState(), {
+          stored: loroManager.doc.toJSON(),
+        })
+      ),
     loroJson,
     blocks: () =>
       editor()
@@ -388,6 +401,48 @@ function Peer() {
       editor().focus();
       return found;
     },
+    insertImageBefore: (prefix, url) => {
+      editor().update(
+        () => {
+          $getRoot()
+            .getChildren()
+            .find((child) => child.getTextContent().startsWith(prefix))
+            ?.insertBefore(
+              $createImageNode({
+                srcType: 'url',
+                url,
+                alt: '',
+                width: 0,
+                height: 0,
+                id: '',
+              })
+            );
+        },
+        { discrete: true }
+      );
+    },
+    scaleImages: (scale) => {
+      editor().update(
+        () => {
+          for (const child of $getRoot().getChildren())
+            if ($isImageNode(child)) child.setScale(scale);
+        },
+        { discrete: true }
+      );
+    },
+    insertEveryDecorator: (prefix) => {
+      let inserted: string[] = [];
+      editor().update(
+        () => {
+          const block = $getRoot()
+            .getChildren()
+            .find((child) => child.getTextContent().startsWith(prefix));
+          if ($isElementNode(block)) inserted = $insertEveryDecorator(block);
+        },
+        { discrete: true }
+      );
+      return { inserted, missing: missingDecoratorTypes() };
+    },
     toMarkdown: stateToMarkdown,
     roundTrip: markdownRoundTrip,
     selection: () => editor().getEditorState().read($caret),
@@ -396,6 +451,13 @@ function Peer() {
 
   return (
     <main class="p-4 text-ink bg-page">
+      {/* Another split's composer, where focus stays while the document syncs. */}
+      <div
+        contentEditable
+        role="textbox"
+        aria-label="Composer"
+        class="mb-4 min-h-8 border border-edge-muted p-2 outline-none"
+      />
       <Show when={syncSource()}>
         <FuzzEditor
           documentId={documentId}
@@ -481,6 +543,7 @@ function FuzzEditor(props: {
           aria-multiline="true"
           class="w-full outline-none"
         />
+        <DecoratorRenderer editor={editor} />
         <Show when={container()}>
           {(element) => (
             <CollabProvider
@@ -505,6 +568,7 @@ function FuzzEditor(props: {
   );
 }
 
+initializeLexical();
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no #root');
 const client = new QueryClient();
@@ -514,9 +578,14 @@ render(
       <PosthogProvider>
         <QueryClientProvider client={client}>
           <UserContextProvider>
-            <DragDropProvider>
-              <Peer />
-            </DragDropProvider>
+            <MobileSettingsProvider>
+              <DragDropProvider>
+                {/* Some decorators (a theme mention) reach for the router. */}
+                <MemoryRouter>
+                  <Route path="*" component={Peer} />
+                </MemoryRouter>
+              </DragDropProvider>
+            </MobileSettingsProvider>
           </UserContextProvider>
         </QueryClientProvider>
       </PosthogProvider>

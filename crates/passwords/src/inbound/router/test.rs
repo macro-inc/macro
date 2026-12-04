@@ -12,7 +12,7 @@ use rootcause::Report;
 use tower::ServiceExt;
 
 #[derive(Clone)]
-struct Authorization;
+pub(crate) struct Authorization;
 impl MacroAuthorizationService for Authorization {
     async fn authorize(&self, token: &str) -> Result<UserContext, Report<MacroAuthorizationError>> {
         Ok(UserContext {
@@ -91,6 +91,8 @@ fn flagged_app(
     let app = router(PasswordRouterState {
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
+            setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
+            changes: Arc::new(crate::domain::ports::NoVaultChanges),
             repository: repository.clone(),
             provider: provider.clone(),
             availability: Arc::new(PasswordAvailability {
@@ -113,10 +115,23 @@ fn routes() -> Vec<(&'static str, String, serde_json::Value)> {
     create["expectedVersion"] = serde_json::Value::Null;
     let mut routes = vec![
         ("GET", "/teams".into(), serde_json::json!({})),
+        ("GET", format!("/teams/{team}/vault"), serde_json::json!({})),
         ("GET", format!("/teams/{team}/items"), serde_json::json!({})),
         ("POST", format!("/teams/{team}/items"), create),
+        (
+            "POST",
+            format!("/teams/{team}/items/match"),
+            serde_json::json!({"names":["Synthetic"]}),
+        ),
+        (
+            "POST",
+            format!("/teams/{team}/imports/{}/items", Uuid::from_u128(4)),
+            serde_json::json!({"format":"bitwarden_json","target":{"kind":"root"},"private":false,"folders":[],"items":[]}),
+        ),
         ("GET", item.clone(), serde_json::json!({})),
         ("GET", format!("{item}/username"), serde_json::json!({})),
+        ("PUT", format!("{item}/favorite"), serde_json::json!({})),
+        ("DELETE", format!("{item}/favorite"), serde_json::json!({})),
         (
             "POST",
             format!("{item}/username/copy"),
@@ -154,6 +169,11 @@ fn routes() -> Vec<(&'static str, String, serde_json::Value)> {
         ),
         ("DELETE", format!("{item}/totp"), serde_json::json!({})),
         ("POST", format!("{item}/totp/code"), serde_json::json!({})),
+        (
+            "DELETE",
+            format!("{item}/credential-use"),
+            serde_json::json!({}),
+        ),
         (
             "GET",
             format!("/teams/{team}/folders"),
@@ -359,6 +379,8 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
         deleting: false,
 
         totp_key_id: None,
+
+        credential_use: None,
         revision: 0,
         metadata: ItemMetadata {
             id: ItemId(Uuid::now_v7()),
@@ -401,6 +423,8 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
     let app: Router = router(PasswordRouterState {
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
+            setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
+            changes: Arc::new(crate::domain::ports::NoVaultChanges),
             repository: repository.clone(),
             provider: provider.clone(),
             availability: Arc::new(Enabled),
@@ -408,6 +432,8 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
     });
     let item = record.metadata.id.0;
     let interaction_service = PasswordService {
+        setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
+        changes: Arc::new(crate::domain::ports::NoVaultChanges),
         repository: repository.clone(),
         provider: provider.clone(),
         availability: Arc::new(Enabled),
@@ -681,6 +707,11 @@ async fn access_and_lease_contention_have_distinct_typed_failures() {
             StatusCode::SERVICE_UNAVAILABLE,
             FailureCode::VaultUnavailable,
         ),
+        (
+            Error::NotProvisioned,
+            StatusCode::CONFLICT,
+            FailureCode::VaultNotProvisioned,
+        ),
     ] {
         let response = ApiError(error).into_response();
         assert_eq!(response.status(), status);
@@ -719,6 +750,8 @@ async fn lifecycle_routes_reject_human_agent_and_api_credentials_before_any_muta
     let app: Router = internal_router(PasswordRouterState {
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
+            setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
+            changes: Arc::new(crate::domain::ports::NoVaultChanges),
             repository: repository.clone(),
             provider: Arc::new(UnavailableProvider),
             availability: Arc::new(Disabled),

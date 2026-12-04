@@ -38,6 +38,8 @@ async function quietly(work: Promise<unknown>) {
 
 export type WorldEvent =
   | { kind: 'toast'; at: number; message: string }
+  /** A composer notice that says what happened, not that something failed. */
+  | { kind: 'notice'; at: number; message: string }
   | { kind: 'banner'; at: number; draftId?: string; state: DraftSyncViewState }
   | { kind: 'sync-failed'; at: number; attributes: Record<string, unknown> }
   | { kind: 'error'; at: number; message: string };
@@ -79,10 +81,6 @@ async function boot(world: WorldCore) {
       dismiss: () => undefined,
     },
   }));
-  vi.doMock('@core/constant/featureFlags', () => ({
-    enableGraphqlSoup: {},
-    isFeatureEnabled: () => true,
-  }));
   vi.doMock('@app/lib/analytics', () => ({
     analytics: { track: () => {}, posthog: { captureException: () => {} } },
   }));
@@ -101,15 +99,10 @@ async function boot(world: WorldCore) {
   }));
   vi.doMock('@queries/soup/cache', () => ({
     invalidateAllSoup: () => {},
-    invalidateSoupEntity: () => {},
-    refetchSoupEntity: async () => {},
   }));
   vi.doMock('@queries/soup/graphql/active-queries', () => ({
     getUnmaintainedGraphqlSoupRevalidations: () => [],
     refreshActiveGraphqlSoupQueries: async () => {},
-  }));
-  vi.doMock('@queries/email/draft-cache', () => ({
-    markThreadDraftSaved: () => {},
   }));
   vi.doMock('@queries/email/thread', () => ({
     fetchAndCacheThread: async () => undefined,
@@ -212,8 +205,14 @@ async function boot(world: WorldCore) {
   const { createDraftSession } = await import(
     '@app/features/email-compose/primitives/draft-session'
   );
-  const { createDraftPersistence, deleteDraftForDiscard } = await import(
-    '@app/features/email-compose/primitives/draft-persistence'
+  const {
+    createAlreadySentSettlement,
+    createDraftPersistence,
+    deleteDraftForDiscard,
+    isAlreadySentRejection,
+  } = await import('@app/features/email-compose/primitives/draft-persistence');
+  const { observeDraftIdentity } = await import(
+    '@app/features/email-compose/primitives/draft-identity'
   );
   const { createDraftAutosave } = await import(
     '@app/features/email-compose/primitives/draft-autosave'
@@ -224,11 +223,16 @@ async function boot(world: WorldCore) {
 
   const host = world.queue.connect(page);
   runtime.host = host;
-  const lifecycle = drafts.localDraftQueueLifecycle(host);
+  const lifecycle = drafts.localDraftQueueLifecycle(
+    host,
+    queue.finishInterruptedDraftDiscard
+  );
   const fetchDrafts: typeof fetch = async (_input, init) => {
     if (!page.alive) return await never();
     world.activity();
     const body = JSON.parse(String(init?.body));
+    if (body.operationName === 'EmailSendAttempt' && world.holdCacheStatusReads)
+      return await never();
     const json = (payload: unknown) =>
       new Response(JSON.stringify(payload), {
         status: 200,
@@ -237,12 +241,18 @@ async function boot(world: WorldCore) {
     try {
       const result = await world.server.handle(
         body.operationName,
-        body.variables?.input,
+        body.variables?.input ?? body.variables,
         page,
         init?.signal
       );
       if ('status' in result)
         return new Response('upstream unavailable', { status: result.status });
+      // The outbox reads status outside the cache; through it, a status read
+      // answers in the query's own shape.
+      if (body.operationName === 'EmailSendAttempt')
+        return json({
+          data: { user: { id: ACCOUNT, emailSendAttempt: result.data } },
+        });
       return json(result);
     } catch (error) {
       if (!page.alive) return await never();
@@ -294,6 +304,8 @@ async function boot(world: WorldCore) {
   const stopActivity = drafts.localDraftStore.subscribe(world.activity);
   const disposers: (() => void)[] = [];
 
+  // A busy local cache holds a composer's saves before the draft queue.
+  let draftSaveGate: Promise<void> | undefined;
   /** What `compose-adapter.ts` gives a composer whose drafts ride the queue. */
   const storageCapabilities: Pick<
     EmailDraftStorage,
@@ -304,6 +316,7 @@ async function boot(world: WorldCore) {
     | 'readDraft'
     | 'watchDrafts'
     | 'saveDraft'
+    | 'requestDiscard'
     | 'deleteDraft'
   > = {
     syncAvailability: () => 'ready' as const,
@@ -317,11 +330,8 @@ async function boot(world: WorldCore) {
     retryDraft: queue.retryEmailDraftSynchronization,
     readDraft: queue.readEmailDraft,
     watchDrafts: queue.watchEmailDrafts,
-    async saveDraft({
-      completingThread,
-      previousThreadId,
-      ...input
-    }: Parameters<EmailDraftStorage['saveDraft']>[0]) {
+    async saveDraft(input: Parameters<EmailDraftStorage['saveDraft']>[0]) {
+      await draftSaveGate;
       const draftId = input.clientHandles?.draftId ?? input.draft.db_id;
       const threadId =
         input.clientHandles?.threadId ?? input.draft.thread_db_id;
@@ -352,8 +362,6 @@ async function boot(world: WorldCore) {
           }),
           localRevision: local?.revision,
         },
-        completingThread,
-        previousThreadId,
       });
       if (outcome.kind === 'rejected')
         throw new DraftPersistRejected(outcome.code);
@@ -366,6 +374,7 @@ async function boot(world: WorldCore) {
             persistence: 'committed' as const,
           };
     },
+    requestDiscard: ({ draftId }) => queue.requestEmailDraftDiscard(draftId),
     async deleteDraft({
       completingThread,
       ...input
@@ -404,7 +413,11 @@ async function boot(world: WorldCore) {
     let text = seed.draft?.text ?? '';
     let edit = 0;
     let busy = false;
+    let discarding = false;
     let serverGeneration = seed.draft?.generation ?? 0;
+    // As in the composers: a save captured for a draft the composer has
+    // since left (sent, discarded, settled) is dropped.
+    let identityVersion = 0;
     const replyThread = seed.reply?.threadId ?? seed.draft?.threadId;
     return solid.createRoot((dispose) => {
       disposers.push(dispose);
@@ -419,6 +432,7 @@ async function boot(world: WorldCore) {
       );
       const snapshot = () => ({
         edit,
+        generation: identityVersion,
         draft: {
           subject: 'Subject',
           to: [{ email: 'you@example.com' }],
@@ -431,6 +445,53 @@ async function boot(world: WorldCore) {
           draft_generation: serverGeneration,
         },
       });
+      const notices = {
+        feedback: {
+          success: () => undefined,
+          failure: (message: string) => {
+            failure(message);
+            return undefined;
+          },
+          alert: (message: string) => {
+            record({ kind: 'notice', at: Date.now(), message });
+            return undefined;
+          },
+          dismiss: () => {},
+        },
+        reportError: (error: unknown) =>
+          record({
+            kind: 'error',
+            at: Date.now(),
+            message: `composer: ${error instanceof Error ? error.message : String(error)}`,
+          }),
+      };
+      // The server refused a save because the draft was sent elsewhere: the
+      // composers keep the text it lacks as a new draft, or drop the draft.
+      const settleAlreadySent = createAlreadySentSettlement({
+        session,
+        read: undefined,
+        notices,
+        superseded: () => discarding,
+        settle: (sent) => {
+          const unsavedEdits = persistence.unsavedEdits(edit, sent.sentCopy);
+          serverGeneration = 0;
+          session.dispatch({ type: 'reset' });
+          if (unsavedEdits > 0) {
+            notices.feedback.alert(
+              'This email was already sent. Your newer text was kept as a new draft and was not sent.'
+            );
+            fireAndForget(quietly(autosave.save()), 'draft-sync-world');
+            return true;
+          }
+          text = '';
+          return false;
+        },
+      });
+      const onAlreadySent = () => {
+        identityVersion += 1;
+        autosave.cancel();
+        fireAndForget(settleAlreadySent(), 'draft-sync-world');
+      };
       const persistence = createDraftPersistence({
         session,
         draftGeneration: () => serverGeneration,
@@ -438,22 +499,38 @@ async function boot(world: WorldCore) {
         attachments: { upload: async () => {} },
         mintThreadHandle: !seed.reply,
         localDraft: seed.draft?.local,
-        onAlreadySent: () => {},
+        onAlreadySent,
+      });
+      observeDraftIdentity({
+        storage: storageCapabilities as EmailDraftStorage,
+        session,
+        notices,
+        recover: () => {},
+        onAlreadySent,
       });
       const autosave = createDraftAutosave({
         capture: snapshot,
-        persist: (captured) =>
-          persistence.save({ draft: captured.draft, inboxId: INBOX }),
-        saveLocalSnapshot: (captured) =>
-          persistence.saveLocally({
+        persist: async (captured) => {
+          if (captured.generation !== identityVersion) return undefined;
+          return await persistence.save({
+            draft: captured.draft,
+            inboxId: INBOX,
+          });
+        },
+        saveLocalSnapshot: async (captured) => {
+          if (captured.generation !== identityVersion) return;
+          await persistence.saveLocally({
             draft: captured.draft,
             inboxId: INBOX,
             attachments: [],
             edit: captured.edit,
-          }),
-        paused: () => busy,
+          });
+        },
+        paused: () => busy || session.alreadySent(),
         // The composers report these; a rejection also latches the session.
+        // They settle an already-sent refusal instead of reporting it.
         onError: (error) =>
+          !isAlreadySentRejection(error) &&
           record({
             kind: 'error',
             at: Date.now(),
@@ -463,23 +540,39 @@ async function boot(world: WorldCore) {
       });
       const discard = async () => {
         busy = true;
+        discarding = true;
         autosave.cancel();
         try {
+          await autosave.flushLocal().catch(() => {});
+          const requested = session.draftId();
+          if (requested)
+            await storageCapabilities.requestDiscard?.({
+              draftId: requested,
+              threadId: session.threadId(),
+            });
           await autosave.settled().catch(() => {});
           await autosave.flushLocal().catch(() => {});
           const draftId = session.draftId();
-          if (draftId)
-            await deleteDraftForDiscard(storageCapabilities, {
-              draftId,
-              draftGeneration: serverGeneration,
-              threadId: session.threadId(),
-              inboxId: INBOX,
-            });
+          if (draftId) {
+            try {
+              await deleteDraftForDiscard(storageCapabilities, {
+                draftId,
+                draftGeneration: serverGeneration,
+                threadId: session.threadId(),
+                inboxId: INBOX,
+              });
+            } catch (error) {
+              // The draft went out meanwhile: nothing is left to discard.
+              if (!session.alreadySent()) throw error;
+            }
+          }
           text = '';
           serverGeneration = 0;
+          identityVersion += 1;
           session.dispatch({ type: 'reset' });
         } finally {
           busy = false;
+          discarding = false;
         }
       };
       const sync = createDraftSyncStatus({
@@ -516,12 +609,27 @@ async function boot(world: WorldCore) {
         /** The Retry button on the sync banner. */
         retry: () => sync.retry(),
         discard,
-        /** Send: capture the newest text as the working copy, then queue it. */
+        /**
+         * Keeps the composer's saves from reaching the draft queue until the
+         * returned release, as a busy local cache does.
+         */
+        holdSaves() {
+          const gate = Promise.withResolvers<void>();
+          draftSaveGate = gate.promise;
+          return () => {
+            draftSaveGate = undefined;
+            gate.resolve();
+          };
+        },
+        /**
+         * Send: capture the newest text as the working copy, then queue it.
+         * Like the composers, it doesn't wait for saves still on their way.
+         */
         async send() {
           busy = true;
           autosave.cancel();
+          const sendGeneration = identityVersion;
           try {
-            await autosave.settled().catch(() => {});
             await autosave.saveLocal();
             const draftId = session.draftId();
             const threadId = session.threadId();
@@ -541,8 +649,13 @@ async function boot(world: WorldCore) {
               forwardedAttachmentIds: [],
             });
             const sent = { attemptId: queued.sendAttemptId, text, draftId };
+            // The draft was settled meanwhile (sent elsewhere): the composer
+            // already holds what the settlement left, as in the composers.
+            if (sendGeneration !== identityVersion) return sent;
             text = '';
             serverGeneration = 0;
+            identityVersion += 1;
+            autosave.cancel();
             session.dispatch({ type: 'reset' });
             return sent;
           } finally {
@@ -616,6 +729,8 @@ type WorldCore = {
   events: WorldEvent[];
   offline: boolean;
   localStallMs: number;
+  /** Status reads through the cache client never answer. */
+  holdCacheStatusReads: boolean;
   activity(): void;
 };
 
@@ -643,6 +758,7 @@ export async function createDraftSyncWorld() {
     events: [],
     offline: false,
     localStallMs: 0,
+    holdCacheStatusReads: false,
     activity: active,
   };
 
@@ -697,6 +813,9 @@ export async function createDraftSyncWorld() {
     },
     set localStallMs(value: number) {
       core.localStallMs = value;
+    },
+    set holdCacheStatusReads(value: boolean) {
+      core.holdCacheStatusReads = value;
     },
     /** Start something the page will not live to finish. */
     abandon(work: Promise<unknown>) {

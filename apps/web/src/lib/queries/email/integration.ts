@@ -1,7 +1,3 @@
-import {
-  enableGraphqlSoup,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { emailClient } from '@service-email/client';
@@ -10,16 +6,11 @@ import {
   setGraphqlEmailThreadArchived,
   setGraphqlEmailThreadsArchived,
 } from '@service-storage/graphql-email-archive-state';
-import {
-  getGraphqlSoupClient,
-  graphqlCacheEnabled,
-} from '@service-storage/graphql-soup';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { invalidateEmailReminderCollection } from '../reminders/email-collection';
-import {
-  getUnmaintainedGraphqlSoupRevalidations,
-  refreshActiveGraphqlSoupQueries,
-} from '../soup/graphql/active-queries';
+import { getUnmaintainedGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
 import { updateEntitySharePolicy } from '../storage/entity-mutations';
+import { noteEmailThreadsDone } from './trash-visibility';
 
 /** Provider operations used by email's production adapters alongside shared mutations. */
 export const scheduleEmailMessage = (
@@ -31,31 +22,29 @@ export type EmailArchiveDisposition = 'committed' | 'queued';
  * GraphQL owns optimistic state and durable replay. The optimistic
  * `inboxVisible` and the committed record update every list the cache
  * maintains (FE-58); only the others, such as grouped lists, are read again
- * when the write commits, including on a replay after reload. */
-export async function archiveEmailThread(
-  ...args: Parameters<typeof emailClient.flagArchived>
-): Promise<EmailArchiveDisposition> {
-  if (isFeatureEnabled(enableGraphqlSoup)) {
-    const [{ id, value }] = args;
-    const disposition = await setGraphqlEmailThreadArchived(
-      getGraphqlSoupClient(),
-      id,
-      value,
-      getUnmaintainedGraphqlSoupRevalidations()
-    );
-    if (disposition === 'committed') {
-      if (!graphqlCacheEnabled()) {
-        await refreshActiveGraphqlSoupQueries({
-          target: { kind: 'email-archive', threadId: id },
-        });
-      }
-      fireAndForget(invalidateEmailReminderCollection(), 'email-reminders');
-    }
-    return disposition;
-  }
-  await throwOnErr(() => emailClient.flagArchived(...args));
-  fireAndForget(invalidateEmailReminderCollection(), 'email-reminders');
-  return 'committed';
+ * when the write commits, including on a replay after reload. Without a
+ * working cache the client's revalidation exchange reads every mounted list
+ * again before the write settles. */
+export async function archiveEmailThread({
+  id,
+  value,
+}: {
+  id: string;
+  value: boolean;
+}): Promise<EmailArchiveDisposition> {
+  const giveBack = value ? noteEmailThreadsDone([id]) : undefined;
+  const disposition = await setGraphqlEmailThreadArchived(
+    getGraphqlSoupClient(),
+    id,
+    value,
+    getUnmaintainedGraphqlSoupRevalidations()
+  ).catch((error: unknown) => {
+    giveBack?.([id]);
+    throw error;
+  });
+  if (disposition === 'committed')
+    fireAndForget(invalidateEmailReminderCollection(), 'email-reminders');
+  return disposition;
 }
 
 /** The email service's per-request cap (`MAX_BULK_ARCHIVE_THREADS`). */
@@ -68,6 +57,7 @@ export async function archiveEmailThreads(
   ids: string[],
   value: boolean
 ): Promise<PromiseSettledResult<EmailArchiveDisposition>[]> {
+  const giveBack = value ? noteEmailThreadsDone(ids) : undefined;
   const requests: Promise<PromiseSettledResult<EmailArchiveDisposition>[]>[] =
     [];
   for (let start = 0; start < ids.length; start += ARCHIVE_THREADS_PER_REQUEST)
@@ -78,6 +68,7 @@ export async function archiveEmailThreads(
       )
     );
   const results = (await Promise.all(requests)).flat();
+  giveBack?.(ids.filter((_, index) => results[index]?.status === 'rejected'));
   if (
     results.some(
       (result) => result.status === 'fulfilled' && result.value === 'committed'
@@ -102,31 +93,15 @@ async function archiveThreadsRequest(
           : { status: 'fulfilled', value: 'committed' }
     );
   try {
-    if (isFeatureEnabled(enableGraphqlSoup)) {
-      const result = await setGraphqlEmailThreadsArchived(
-        getGraphqlSoupClient(),
-        ids,
-        value,
-        getUnmaintainedGraphqlSoupRevalidations()
-      );
-      if (result.kind === 'queued')
-        return ids.map(() => ({ status: 'fulfilled', value: 'queued' }));
-      if (!graphqlCacheEnabled())
-        await Promise.all(
-          ids
-            .filter((threadId) => !result.failedThreadIds.has(threadId))
-            .map((threadId) =>
-              refreshActiveGraphqlSoupQueries({
-                target: { kind: 'email-archive', threadId },
-              })
-            )
-        );
-      return settle(result.failedThreadIds);
-    }
-    const response = await throwOnErr(() =>
-      emailClient.flagArchivedBatch({ thread_ids: ids, value })
+    const result = await setGraphqlEmailThreadsArchived(
+      getGraphqlSoupClient(),
+      ids,
+      value,
+      getUnmaintainedGraphqlSoupRevalidations()
     );
-    return settle(new Set(response.failed_thread_ids));
+    if (result.kind === 'queued' || result.kind === 'committed-without-content')
+      return ids.map(() => ({ status: 'fulfilled', value: 'queued' }));
+    return settle(result.failedThreadIds);
   } catch (reason) {
     return ids.map(() => ({ status: 'rejected', reason }));
   }
@@ -140,8 +115,6 @@ export const restoreEmailDraft = (
 ) => emailClient.createDraft(...args);
 export const getEmailAttachmentDocument = (id: string) =>
   emailClient.getOrCreateAttachmentDocumentId({ id });
-export const getEmailAttachmentMetadata = (documentId: string) =>
-  storageServiceClient.getDocumentMetadata({ documentId });
 
 export async function ensureEmailAttachmentPublic(attachmentId: string) {
   const permissions = await storageServiceClient.getDocumentPermissions({
@@ -153,14 +126,8 @@ export async function ensureEmailAttachmentPublic(attachmentId: string) {
     permissions.value.linkShareAccessLevel === 'view'
   )
     return undefined;
-  if (isFeatureEnabled(enableGraphqlSoup)) {
-    return updateEntitySharePolicy('document', attachmentId, {
-      linkShare: 'PUBLIC',
-      linkShareAccessLevel: 'view',
-    });
-  }
-  return storageServiceClient.editDocument({
-    documentId: attachmentId,
-    sharePermission: { linkShare: 'PUBLIC', linkShareAccessLevel: 'view' },
+  return updateEntitySharePolicy('document', attachmentId, {
+    linkShare: 'PUBLIC',
+    linkShareAccessLevel: 'view',
   });
 }

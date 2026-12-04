@@ -1,54 +1,95 @@
+import { inEnglish, t } from '@app/lib/i18n';
 import ResetIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Slider } from '@kobalte/core/slider';
-import { createSignal, For } from 'solid-js';
+import { cn } from '@ui/utils/classname';
+import { createSignal, For, Show } from 'solid-js';
 import {
   type CalendarColor,
   calendarColorHex,
   normalizeCalendarHex,
   parseCalendarColor,
 } from '../core/calendar-color';
+import { closeMenuWithoutCreatingEvent } from '../utils/open-event-outside-press';
 
 const SWATCHES = [
-  { name: 'Rose', color: '#ed6a86' },
-  { name: 'Tangerine', color: '#f49259' },
-  { name: 'Honey', color: '#edc35a' },
-  { name: 'Sage', color: '#8bbf96' },
-  { name: 'Seafoam', color: '#57b6b0' },
-  { name: 'Sky', color: '#75b7e5' },
-  { name: 'Blue', color: '#5c8aee' },
-  { name: 'Iris', color: '#9382e8' },
-  { name: 'Orchid', color: '#c48dd5' },
-  { name: 'Blush', color: '#dba3b3' },
-  { name: 'Clay', color: '#b39583' },
-  { name: 'Slate', color: '#8d9aa9' },
+  { name: () => t('calendar.swatchRose'), color: '#ed6a86' },
+  { name: () => t('calendar.swatchTangerine'), color: '#f49259' },
+  { name: () => t('calendar.swatchHoney'), color: '#edc35a' },
+  { name: () => t('calendar.swatchSage'), color: '#8bbf96' },
+  { name: () => t('calendar.swatchSeafoam'), color: '#57b6b0' },
+  { name: () => t('calendar.swatchSky'), color: '#75b7e5' },
+  { name: () => t('calendar.swatchBlue'), color: '#5c8aee' },
+  { name: () => t('calendar.swatchIris'), color: '#9382e8' },
+  { name: () => t('calendar.swatchOrchid'), color: '#c48dd5' },
+  { name: () => t('calendar.swatchBlush'), color: '#dba3b3' },
+  { name: () => t('calendar.swatchClay'), color: '#b39583' },
+  { name: () => t('calendar.swatchSlate'), color: '#8d9aa9' },
 ];
 
+/** Keys that move a slider; the color saves once the key is released. */
+const SLIDER_KEYS = [
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+];
+
+/**
+ * Picks a calendar's color. Dragging previews in the picker and saves once on
+ * release, so a drag is one save. `compact` draws the trigger as the small
+ * square calendar rows show beside a calendar's name. `english` keeps the
+ * picker in English on a page not translated yet (Settings → Calendar).
+ */
 export function CalendarColorPicker(props: {
   label: string;
   color: string;
   overridden: boolean;
   onChange: (color: string | undefined) => void;
+  compact?: boolean;
+  english?: boolean;
 }) {
+  // `inEnglish` reads untracked: read reactive values before calling it.
+  const say = (read: () => string) =>
+    props.english ? inEnglish(read) : read();
   const [open, setOpen] = createSignal(false);
   const [color, setColor] = createSignal<CalendarColor>({
     hue: 210,
     saturation: 0.6,
     brightness: 0.9,
   });
+  const fieldValue = () => {
+    const saturation = Math.round(color().saturation * 100);
+    const brightness = Math.round(color().brightness * 100);
+    return say(() =>
+      t('calendar.colorPickerFieldValue', { saturation, brightness })
+    );
+  };
+  const resetLabel = () => {
+    const label = props.label;
+    return say(() => t('calendar.colorPickerResetLabel', { label }));
+  };
   const [draft, setDraft] = createSignal<string>();
   const [invalid, setInvalid] = createSignal(false);
   let swatch!: HTMLSpanElement;
   let dragging: number | undefined;
   const hex = () => calendarColorHex(color());
   const hueColor = () => `hsl(${color().hue} 100% 50%)`;
-  const change = (next: CalendarColor) => {
+  const preview = (next: CalendarColor) => {
     setColor(next);
     setDraft(undefined);
     setInvalid(false);
-    props.onChange(calendarColorHex(next));
+  };
+  const commit = () => props.onChange(hex());
+  const change = (next: CalendarColor) => {
+    preview(next);
+    commit();
   };
   const changeHex = (value: string) => {
     const next = parseCalendarColor(value);
@@ -66,12 +107,12 @@ export function CalendarColorPicker(props: {
     }
     changeHex(normalized);
   };
-  const atPointer = (
+  const colorAtPointer = (
     event: PointerEvent & { currentTarget: HTMLDivElement }
-  ) => {
+  ): CalendarColor | undefined => {
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    change({
+    return {
       ...color(),
       saturation: Math.max(
         0,
@@ -79,12 +120,23 @@ export function CalendarColorPicker(props: {
       ),
       brightness:
         1 - Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)),
-    });
+    };
+  };
+  const previewAtPointer = (
+    event: PointerEvent & { currentTarget: HTMLDivElement }
+  ) => {
+    const next = colorAtPointer(event);
+    if (next) preview(next);
   };
   return (
     <Popover
-      placement="bottom-end"
-      gutter={10}
+      placement={props.compact ? 'bottom-start' : 'bottom-end'}
+      gutter={props.compact ? 6 : 10}
+      // Flip only to the other side, and let overlap slide the picker over
+      // its square when neither side has room for all of it, so its heading
+      // and Reset stay in the window.
+      flip={props.compact ? 'top-start' : 'top-end'}
+      overlap
       open={open()}
       onOpenChange={(value) => {
         if (value) {
@@ -103,20 +155,40 @@ export function CalendarColorPicker(props: {
       <Popover.Trigger
         aria-label={props.label}
         title={props.label}
-        class="flex size-8 shrink-0 items-center justify-center rounded-full outline-none hover:bg-ink/5 focus-visible:ring-2 focus-visible:ring-accent data-expanded:bg-ink/5"
+        class={cn(
+          'flex shrink-0 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-accent',
+          props.compact
+            ? 'size-5 rounded-md not-touch:hover:bg-hover data-expanded:bg-active touch:size-11 touch:rounded-full'
+            : 'size-8 rounded-full hover:bg-hover data-expanded:bg-active'
+        )}
       >
-        <span
-          ref={swatch}
-          class="size-5 rounded-full border border-ink/10 transition-transform hover:scale-110"
-          style={{ 'background-color': props.color }}
-        />
+        <Show
+          when={props.compact}
+          fallback={
+            <span
+              ref={swatch}
+              class="size-5 rounded-full border border-border-secondary transition-transform hover:scale-110"
+              style={{ 'background-color': props.color }}
+            />
+          }
+        >
+          {/* The same square as `CalendarSwatch`, which takes no ref. */}
+          <span
+            ref={swatch}
+            class="inline-block size-3 shrink-0 rounded-[4px]"
+            style={{ 'background-color': props.color }}
+          />
+        </Show>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content class="menu-surface z-action-menu w-72 max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-3 outline-none menu-open-animation">
+        <Popover.Content
+          class="menu-surface z-action-menu w-72 max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-3 outline-none menu-open-animation"
+          onPointerDownOutside={closeMenuWithoutCreatingEvent}
+        >
           <div class="mb-3 flex items-start justify-between gap-2 px-1">
             <div class="min-w-0">
               <Popover.Title class="text-sm font-medium">
-                Calendar color
+                {say(() => t('calendar.color'))}
               </Popover.Title>
               <Popover.Description
                 class="mt-0.5 truncate text-xs text-ink-muted"
@@ -126,7 +198,7 @@ export function CalendarColorPicker(props: {
               </Popover.Description>
             </div>
             <Popover.CloseButton
-              aria-label="Close color picker"
+              aria-label={say(() => t('calendar.colorPickerClose'))}
               class="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
             >
               <CloseIcon class="size-3.5" />
@@ -135,11 +207,11 @@ export function CalendarColorPicker(props: {
           <div
             role="slider"
             tabIndex={0}
-            aria-label="Saturation and brightness"
+            aria-label={say(() => t('calendar.colorPickerField'))}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(color().saturation * 100)}
-            aria-valuetext={`${Math.round(color().saturation * 100)}% saturation, ${Math.round(color().brightness * 100)}% brightness`}
+            aria-valuetext={fieldValue()}
             class="relative h-44 w-full touch-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ring-offset-menu"
             style={{
               background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), ${hueColor()}`,
@@ -150,14 +222,15 @@ export function CalendarColorPicker(props: {
               event.currentTarget.focus({ preventScroll: true });
               event.currentTarget.setPointerCapture(event.pointerId);
               dragging = event.pointerId;
-              atPointer(event);
+              previewAtPointer(event);
             }}
             onPointerMove={(event) => {
-              if (dragging === event.pointerId) atPointer(event);
+              if (dragging === event.pointerId) previewAtPointer(event);
             }}
             onPointerUp={(event) => {
               if (dragging !== event.pointerId) return;
-              atPointer(event);
+              previewAtPointer(event);
+              commit();
               dragging = undefined;
               event.currentTarget.releasePointerCapture(event.pointerId);
             }}
@@ -187,17 +260,18 @@ export function CalendarColorPicker(props: {
                   return;
               }
               event.preventDefault();
-              change(next);
+              preview(next);
+            }}
+            onKeyUp={(event) => {
+              if (SLIDER_KEYS.includes(event.key)) commit();
             }}
           >
             <span
-              class="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-md"
+              class="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-border-secondary shadow-md"
               style={{
                 left: `${color().saturation * 100}%`,
                 top: `${(1 - color().brightness) * 100}%`,
                 'background-color': hex(),
-                'border-color': '#fff',
-                'box-shadow': '0 0 0 1px #0003, 0 2px 5px #0004',
               }}
             />
           </div>
@@ -206,8 +280,12 @@ export function CalendarColorPicker(props: {
             maxValue={360}
             step={1}
             value={[color().hue]}
-            aria-label="Hue"
-            onChange={([hue]) => change({ ...color(), hue: hue ?? 0 })}
+            aria-label={say(() => t('calendar.colorPickerHue'))}
+            onChange={([hue]) => preview({ ...color(), hue: hue ?? 0 })}
+            onChangeEnd={commit}
+            onKeyUp={(event) => {
+              if (SLIDER_KEYS.includes(event.key)) commit();
+            }}
             class="my-4 flex h-5 touch-none items-center px-1.5"
           >
             <Slider.Track
@@ -218,26 +296,24 @@ export function CalendarColorPicker(props: {
               }}
             >
               <Slider.Thumb
-                aria-label="Hue"
-                class="top-1/2 size-4 -translate-y-1/2 rounded-full border-2 outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                aria-label={say(() => t('calendar.colorPickerHue'))}
+                class="top-1/2 size-4 -translate-y-1/2 rounded-full border-2 border-border-secondary shadow-md outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 style={{
                   'background-color': hueColor(),
-                  'border-color': '#fff',
-                  'box-shadow': '0 1px 4px #0006',
                 }}
               >
                 <Slider.Input />
               </Slider.Thumb>
             </Slider.Track>
           </Slider>
-          <div class="flex items-center gap-3 rounded-lg border border-edge-muted px-3 py-2 focus-within:border-accent">
+          <div class="flex items-center gap-3 rounded-lg border border-edge-muted px-3 py-2 keyboard:has-focus-visible:border-input-focus">
             <span
-              class="size-5 shrink-0 rounded-md border border-ink/10"
+              class="size-5 shrink-0 rounded-md border border-border-secondary"
               style={{ 'background-color': hex() }}
             />
             <span class="text-xs text-ink-muted">HEX</span>
             <input
-              aria-label="Hex color"
+              aria-label={say(() => t('calendar.colorPickerHex'))}
               aria-invalid={invalid()}
               class="min-w-0 flex-1 bg-transparent text-right font-mono text-sm uppercase outline-none aria-invalid:text-failure"
               value={draft() ?? hex()}
@@ -257,18 +333,19 @@ export function CalendarColorPicker(props: {
             />
           </div>
           <div
+            role="group"
             class="mt-4 grid grid-cols-6 gap-2"
-            aria-label="Suggested colors"
+            aria-label={say(() => t('calendar.colorPickerSuggested'))}
           >
             <For each={SWATCHES}>
               {(item) => (
                 <button
                   type="button"
-                  aria-label={item.name}
-                  title={item.name}
+                  aria-label={say(item.name)}
+                  title={say(item.name)}
                   aria-pressed={hex().toLowerCase() === item.color}
                   onClick={() => changeHex(item.color)}
-                  class="flex size-8 items-center justify-center justify-self-center rounded-full border border-ink/10 outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ring-offset-menu aria-pressed:ring-2 aria-pressed:ring-ink/40 aria-pressed:ring-offset-2"
+                  class="flex size-8 items-center justify-center justify-self-center rounded-full border border-border-secondary outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ring-offset-menu aria-pressed:ring-2 aria-pressed:ring-accent aria-pressed:ring-offset-2"
                 >
                   <span
                     class="flex size-full items-center justify-center rounded-full"
@@ -292,14 +369,15 @@ export function CalendarColorPicker(props: {
           <button
             type="button"
             disabled={!props.overridden}
-            aria-label={`Reset ${props.label}`}
+            aria-label={resetLabel()}
             onClick={() => {
               props.onChange(undefined);
               setOpen(false);
             }}
             class="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs text-ink-muted hover:bg-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <ResetIcon class="size-3.5" /> Reset to default
+            <ResetIcon class="size-3.5" />{' '}
+            {say(() => t('calendar.colorPickerReset'))}
           </button>
         </Popover.Content>
       </Popover.Portal>

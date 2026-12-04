@@ -2,6 +2,7 @@ import {
   moveAllDayRange,
   moveTimedRange,
 } from '@app/components/date-time-range/time-range';
+import { t } from '@app/lib/i18n';
 import type { OutOfOfficeProperties } from '@service-calendar/generated/schemas/outOfOfficeProperties';
 import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';
@@ -28,8 +29,9 @@ import {
   eventHasEnded,
   guestEmail,
   initialGuestOptions,
-  PAST_EVENT_GUESTS_WARNING,
+  pastEventGuestsWarning,
   type SelectedEventEditorGuest,
+  singleLineTitle,
 } from './event-form-model';
 import {
   type EventEditorEventKind,
@@ -172,6 +174,8 @@ export function createCalendarEventFormController(
     cloneValue(options.initialValue)
   );
   const [state, setState] = createSignal(cloneValue(options.initialValue));
+  // Invalidate per-edit picker intent when loaded details replace the draft.
+  const [detailsRevision, setDetailsRevision] = createSignal(0);
 
   const [initialGuests, setInitialGuests] = createSignal(
     initialGuestOptions(options.initialValue.guests, options.guestOptions())
@@ -376,7 +380,7 @@ export function createCalendarEventFormController(
   const pastEventWarning = createMemo(() => {
     if (selectedGuests().length === 0) return undefined;
     if (!invitesNewGuests() && !timeChanged()) return undefined;
-    return eventHasEnded(state()) ? PAST_EVENT_GUESTS_WARNING : undefined;
+    return eventHasEnded(state()) ? pastEventGuestsWarning() : undefined;
   });
 
   const notifyChange = () => options.onChange?.(value());
@@ -425,16 +429,9 @@ export function createCalendarEventFormController(
     replaceState(value);
   };
 
-  // Until the end is picked in this edit it follows the start, keeping the
-  // event's length; once picked, it stays where the user put it.
-  let endChosen = false;
-
+  // Moving a start always preserves the current length, including an edited end.
   const setStart = (start: string) => {
     const current = state();
-    if (endChosen) {
-      replaceState({ ...current, start });
-      return;
-    }
     replaceState(
       current.allDay
         ? moveAllDayRange(current, start)
@@ -442,14 +439,19 @@ export function createCalendarEventFormController(
     );
   };
 
+  /** Apply a grid resize atomically without changing any other edited field. */
+  const setRange = (start: string, end: string) => {
+    const current = state();
+    if (current.start === start && current.end === end) return;
+    replaceState({ ...current, start, end });
+  };
+
   const setEnd = (end: string) => {
     if (end === state().end) return;
-    endChosen = true;
     setField('end', end);
   };
 
   const setAllDay = (allDay: boolean) => {
-    endChosen = false;
     replaceState(convertTimesForAllDay(state(), allDay));
   };
 
@@ -544,7 +546,7 @@ export function createCalendarEventFormController(
       (requested === 'google_meet' || requested === 'microsoft_teams') &&
       capabilities.conferenceProvider !== requested
     ) {
-      return 'This calendar cannot create the selected meeting link. Choose another calendar or remove the conference.';
+      return t('calendar.conferenceUnsupported');
     }
     return undefined;
   };
@@ -556,6 +558,14 @@ export function createCalendarEventFormController(
       availableCalendarOptions().some(
         (option) => option.id === effectiveCalendarId()
       ));
+
+  // A title the person typed, or one a new event was given, is saved on one
+  // line; an edited event's untouched title stays as its calendar has it, so
+  // saving other fields never rewrites it.
+  const submittedTitle = (title: string) =>
+    options.isEdit === true && title === initialValue().title
+      ? title
+      : singleLineTitle(title);
 
   const submitValues = (): EventEditorSubmitValues | undefined => {
     const time = recurrence.eventTime();
@@ -585,7 +595,7 @@ export function createCalendarEventFormController(
         ? undefined
         : providerConference;
     return {
-      title: current.title,
+      title: submittedTitle(current.title),
       time,
       recurrenceLines: recurrence.recurrenceLines(),
       calendarId: effectiveCalendarId(),
@@ -612,8 +622,8 @@ export function createCalendarEventFormController(
    */
   const resetDetails = () => {
     const initial = initialValue();
-    endChosen = false;
     batch(() => {
+      setDetailsRevision((revision) => revision + 1);
       setState({
         ...state(),
         title: initial.title,
@@ -635,8 +645,8 @@ export function createCalendarEventFormController(
   const replaceFromExternal = (next: EventEditorInitialValues) => {
     const cloned = cloneValue(next);
     const guests = initialGuestOptions(next.guests, options.guestOptions());
-    endChosen = false;
     batch(() => {
+      setDetailsRevision((revision) => revision + 1);
       setInitialValue(cloned);
       setState(cloned);
       setInitialGuests(guests);
@@ -648,6 +658,8 @@ export function createCalendarEventFormController(
 
   return {
     state,
+    initialValue,
+    detailsRevision,
     value,
     calendarOptions: availableCalendarOptions,
     guestOptions: options.guestOptions,
@@ -663,6 +675,7 @@ export function createCalendarEventFormController(
     setField,
     setStart,
     setEnd,
+    setRange,
     setAllDay,
     eventKind,
     isOutOfOffice,

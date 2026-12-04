@@ -28,44 +28,16 @@ fn config_values() -> serde_json::Value {
         "STRIPE_PRICE_ID",
         "INTERNAL_API_KEY",
         "KAFKA_BROKERS",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID",
     ] {
         values[key] = serde_json::json!("test");
     }
     values["AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS"] = serde_json::json!(500);
     values["AI_USAGE_INCLUDED_ALLOWANCE_CENTS"] = serde_json::json!(2_000);
+    values["AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS"] = serde_json::json!(6_000);
     values["AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS"] = serde_json::json!(10_000);
     values["AI_USAGE_OVERAGE_MARKUP_PERCENT"] = serde_json::json!(5);
     values
-}
-
-#[test]
-fn computer_retention_and_past_due_grace_default_to_two_weeks_and_a_week_and_refuse_zero() {
-    let config: Config = serde_json::from_value(config_values()).unwrap();
-    assert_eq!(
-        config.computer_billing_policy().unwrap(),
-        hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(14, 7).unwrap()
-    );
-    for key in ["COMPUTER_RETENTION_DAYS", "COMPUTER_PAST_DUE_GRACE_DAYS"] {
-        let mut missing = config_values();
-        missing.as_object_mut().unwrap().remove(key);
-        let config: Config = serde_json::from_value(missing).unwrap();
-        assert_eq!(
-            config.computer_billing_policy().unwrap(),
-            hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(14, 7).unwrap(),
-            "{key} defaults"
-        );
-        let mut zero = config_values();
-        zero[key] = serde_json::json!(0);
-        let config: Config = serde_json::from_value(zero).unwrap();
-        assert!(
-            config
-                .computer_billing_policy()
-                .unwrap_err()
-                .to_string()
-                .contains(key),
-            "{key}"
-        );
-    }
 }
 
 #[test]
@@ -85,6 +57,7 @@ fn ai_pricing_is_mandatory_and_validated() {
     for key in [
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS",
+        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_OVERAGE_MARKUP_PERCENT",
     ] {
@@ -106,6 +79,7 @@ fn ai_pricing_is_mandatory_and_validated() {
     for key in [
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS",
+        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS",
     ] {
         let mut values = config_values();
@@ -532,100 +506,19 @@ fn cursor_kms_key_required_when_both_absent() {
 }
 
 #[test]
-fn configured_computer_prices_require_the_complete_group_at_startup() {
+fn the_computers_agents_worker_is_off_unless_turned_on() {
     let config: Config = serde_json::from_value(config_values()).unwrap();
-    config.validate_computer_config().unwrap();
+    assert!(!config.computer_agent_effects().unwrap());
 
-    let keys = [
-        "STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID",
-        "STRIPE_COMPUTER_LARGE_MONTHLY_PRICE_ID",
-        "STRIPE_COMPUTER_XL_MONTHLY_PRICE_ID",
-        "STRIPE_COMPUTER_STANDARD_YEARLY_PRICE_ID",
-        "STRIPE_COMPUTER_LARGE_YEARLY_PRICE_ID",
-        "STRIPE_COMPUTER_XL_YEARLY_PRICE_ID",
-    ];
-    let mut values = config_values();
-    for key in keys {
-        values[key] = serde_json::json!("price_test");
-    }
-    let config: Config = serde_json::from_value(values.clone()).unwrap();
-    config.validate_computer_config().unwrap();
-    for key in keys {
-        for missing in [serde_json::Value::Null, serde_json::json!(" ")] {
-            let mut incomplete = values.clone();
-            incomplete[key] = missing;
-            let config: Config = serde_json::from_value(incomplete).unwrap();
-            assert!(
-                config
-                    .validate_computer_config()
-                    .unwrap_err()
-                    .to_string()
-                    .contains(key)
-            );
-        }
-    }
-}
-
-#[test]
-fn computer_prices_reject_malformed_configured_ids_even_without_a_fleet() {
-    for value in [
-        "",
-        " ",
-        "prod_test",
-        "price_",
-        "price_bad id",
-        "price_bad\n",
-    ] {
+    for (value, enabled) in [("true", true), ("false", false)] {
         let mut values = config_values();
-        for key in [
-            "STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID",
-            "STRIPE_COMPUTER_LARGE_MONTHLY_PRICE_ID",
-            "STRIPE_COMPUTER_XL_MONTHLY_PRICE_ID",
-            "STRIPE_COMPUTER_STANDARD_YEARLY_PRICE_ID",
-            "STRIPE_COMPUTER_LARGE_YEARLY_PRICE_ID",
-            "STRIPE_COMPUTER_XL_YEARLY_PRICE_ID",
-        ] {
-            values[key] = serde_json::json!("price_test");
-        }
-        values["STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID"] = serde_json::json!(value);
+        values["COMPUTERS_AGENT_EFFECTS"] = serde_json::json!(value);
         let config: Config = serde_json::from_value(values).unwrap();
-        assert!(config.computer_prices().is_err(), "{value:?}");
+        assert_eq!(config.computer_agent_effects().unwrap(), enabled, "{value}");
     }
-}
 
-#[test]
-fn partial_computer_prices_fail_without_a_fleet() {
-    let keys = [
-        "STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID",
-        "STRIPE_COMPUTER_LARGE_MONTHLY_PRICE_ID",
-        "STRIPE_COMPUTER_XL_MONTHLY_PRICE_ID",
-        "STRIPE_COMPUTER_STANDARD_YEARLY_PRICE_ID",
-        "STRIPE_COMPUTER_LARGE_YEARLY_PRICE_ID",
-        "STRIPE_COMPUTER_XL_YEARLY_PRICE_ID",
-    ];
-    for mask in 0_u8..64 {
-        let mut values = config_values();
-        for (index, key) in keys.iter().enumerate() {
-            if mask & (1 << index) != 0 {
-                values[key] = serde_json::json!("price_test");
-            }
-        }
-        let config: Config = serde_json::from_value(values).unwrap();
-        match mask {
-            0 => assert!(config.computer_prices().unwrap().is_empty()),
-            63 => assert!(!config.computer_prices().unwrap().is_empty()),
-            _ => assert!(config.computer_prices().is_err(), "partial group {mask}"),
-        }
-    }
-}
-
-#[test]
-fn absent_fleet_keeps_optional_computer_prices_and_rejects_partial_prices() {
     let mut values = config_values();
-    let config: Config = serde_json::from_value(values.clone()).unwrap();
-    config.validate_computer_config().unwrap();
-
-    values["STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID"] = serde_json::json!("price_test");
+    values["COMPUTERS_AGENT_EFFECTS"] = serde_json::json!("yes");
     let config: Config = serde_json::from_value(values).unwrap();
-    assert!(config.validate_computer_config().is_err());
+    assert!(config.computer_agent_effects().is_err());
 }

@@ -5,6 +5,7 @@ use entity_access::domain::models::{
     EntityAccessReceipt, EntityPermission, EntityType, MemberParticipantRole, OwnerAccessLevel,
     RequiredPermission, ViewAccessLevel, ViewOnly,
 };
+use model_file_type::{FileAssociation, FileType};
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -44,6 +45,7 @@ pub struct MessageService<R, E> {
     references: std::sync::Arc<dyn MessageReferenceAccess>,
     mentions: std::sync::Arc<dyn MessageMentionExtractor>,
     groups: std::sync::Arc<dyn MessageGroupRecipients>,
+    media_sizes: std::sync::Arc<dyn StaticMediaSizes>,
 }
 
 impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
@@ -56,6 +58,7 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
             references: std::sync::Arc::new(DenyMessageReferences),
             mentions: std::sync::Arc::new(NoMessageMentionExtractor),
             groups: std::sync::Arc::new(NoMessageGroups),
+            media_sizes: std::sync::Arc::new(NoStaticMediaSizes),
         }
     }
 
@@ -77,6 +80,13 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
     /// Supply the reference access boundary for attachments and entity mentions.
     pub fn with_references(mut self, references: impl MessageReferenceAccess) -> Self {
         self.references = std::sync::Arc::new(references);
+        self
+    }
+
+    /// Read the size of uploaded images and videos a sender attached without
+    /// one, so every client can reserve their space before they load.
+    pub fn with_media_sizes(mut self, media_sizes: impl StaticMediaSizes) -> Self {
+        self.media_sizes = std::sync::Arc::new(media_sizes);
         self
     }
 
@@ -359,19 +369,20 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
             input.mentions = self.mentions.extract(&input.content).await?;
         }
         validate_post(&parent, &input)?;
-        if let Some((file_type, error)) = input.anchor.as_ref().and_then(required_file_type)
-            && self
+        if let Some(required) = input.anchor.as_ref().and_then(required_file_type)
+            && !self
                 .repo
                 .document_file_type(&parent.entity_id())
                 .await?
                 .as_deref()
-                != Some(file_type)
+                .is_some_and(required.accepts)
         {
-            return Err(MessageError::Invalid(error));
+            return Err(MessageError::Invalid(required.error));
         }
         input.mentions = self
             .validate_references(&access, input.mentions, &input.attachments)
             .await?;
+        self.fill_media_sizes(&mut input.attachments, &[]).await;
         let canonical_root_id = match parent {
             MessageParent::Call(call_id) => {
                 if input.thread_id.is_some_and(|root| root != call_id) {
@@ -581,6 +592,10 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
                 input.attachments.as_deref().unwrap_or_default(),
             )
             .await?;
+        if let Some(attachments) = input.attachments.as_mut() {
+            self.fill_media_sizes(attachments, &current.attachments)
+                .await;
+        }
         // Reconciliation may repeat a bot's final reply after a process died
         // between patching it and recording success. Identical content must
         // not produce another edit event or completion notification.
@@ -848,6 +863,71 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
         Ok(resolved)
     }
 
+    /// Fill in the size of each uploaded image or video attached without one.
+    /// Sizes a sender gave are kept. A file that can't be measured keeps no
+    /// size and the message still goes out: clients then draw a fallback box.
+    #[tracing::instrument(skip_all, fields(media.unsized = tracing::field::Empty))]
+    async fn fill_media_sizes(
+        &self,
+        attachments: &mut [NewAttachment],
+        existing: &[MessageAttachment],
+    ) {
+        let missing: Vec<_> = attachments
+            .iter_mut()
+            .filter(|attachment| attachment.width.is_none() || attachment.height.is_none())
+            .filter_map(|attachment| {
+                // A file already on the message keeps the size it was stored
+                // with, so an edit that resends it unsized neither reads it
+                // again nor changes its identity (the repository matches
+                // attachments by file and size).
+                if let Some(kept) = existing.iter().find(|kept| {
+                    kept.entity_id == attachment.entity_id
+                        && MessageReferenceKind::parse(&kept.entity_type)
+                            == MessageReferenceKind::parse(&attachment.entity_type)
+                }) {
+                    attachment.width = kept.width;
+                    attachment.height = kept.height;
+                    return None;
+                }
+                let kind = match MessageReferenceKind::parse(&attachment.entity_type)? {
+                    MessageReferenceKind::StaticImage => StaticMediaKind::Image,
+                    MessageReferenceKind::StaticVideo => StaticMediaKind::Video,
+                    _ => return None,
+                };
+                let file_id = Uuid::parse_str(&attachment.entity_id).ok()?;
+                Some((attachment, kind, file_id))
+            })
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        tracing::Span::current().record("media.unsized", missing.len());
+        let media_sizes = &self.media_sizes;
+        futures::future::join_all(missing.into_iter().map(
+            |(attachment, kind, file_id)| async move {
+                match media_sizes.size(kind, file_id).await {
+                    Ok(Some(size)) => {
+                        let side = |n: u32| i32::try_from(n).ok().filter(|n| *n > 0);
+                        match (side(size.width), side(size.height)) {
+                            (Some(width), Some(height)) => {
+                                attachment.width = Some(width);
+                                attachment.height = Some(height);
+                            }
+                            _ => tracing::warn!(%file_id, ?kind, "attachment size out of range"),
+                        }
+                    }
+                    Ok(None) => {
+                        tracing::warn!(%file_id, ?kind, "attachment size unknown");
+                    }
+                    Err(error) => {
+                        tracing::warn!(%file_id, ?kind, error = ?error, "attachment size unreadable");
+                    }
+                }
+            },
+        ))
+        .await;
+    }
+
     /// Rejects malformed references and attachments the sender cannot view, and
     /// returns the mentions to record. A mention of something the sender cannot
     /// view stays in the content but is not recorded, so it shares, notifies,
@@ -899,6 +979,9 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
                     {
                         return Err(MessageError::Invalid("bot mentions require the bot tag"));
                     }
+                    if sender.as_user().is_none() && sender.as_bot().is_none() {
+                        return Err(MessageError::Invalid("invalid mentioned user"));
+                    }
                     continue;
                 }
                 MessageReferenceKind::Bot if mention => {
@@ -908,7 +991,9 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
                 }
                 // Static media is already readable by any authenticated user who
                 // has its UUID, matching static_file_service's read policy.
-                MessageReferenceKind::StaticImage | MessageReferenceKind::StaticVideo
+                MessageReferenceKind::StaticImage
+                | MessageReferenceKind::StaticVideo
+                | MessageReferenceKind::StaticAudio
                     if !mention =>
                 {
                     Uuid::parse_str(id)
@@ -1155,6 +1240,14 @@ fn validate_post(parent: &MessageParent, input: &PostMessage) -> Result<(), Mess
     {
         return Err(MessageError::Invalid("invalid design comment position"));
     }
+    if let Some(NewThreadAnchor::Video {
+        region: Some(region),
+        ..
+    }) = &input.anchor
+        && !region.is_valid()
+    {
+        return Err(MessageError::Invalid("invalid video comment region"));
+    }
     Ok(())
 }
 
@@ -1166,20 +1259,40 @@ const CALL_ROOT_TEXT: &str = "started a call";
 
 const FIG_ANCHOR_ID_LIMIT: usize = 512;
 
-/// The document file type an anchor kind belongs to, with the error for any
-/// other document. Markdown and PDF anchors are tied to their documents by
-/// the annotations and marks they name instead.
-fn required_file_type(anchor: &NewThreadAnchor) -> Option<(&'static str, &'static str)> {
+/// The documents an anchor kind belongs to.
+struct RequiredFileType {
+    /// Whether a document of this file type may carry the anchor.
+    accepts: fn(&str) -> bool,
+    /// The error for any other document.
+    error: &'static str,
+}
+
+/// The documents an anchor kind belongs to. Markdown and PDF anchors are tied
+/// to their documents by the annotations and marks they name instead.
+fn required_file_type(anchor: &NewThreadAnchor) -> Option<RequiredFileType> {
     match anchor {
-        NewThreadAnchor::Spreadsheet { .. } => Some((
-            "spreadsheet",
-            "spreadsheet anchors require a native spreadsheet",
-        )),
-        NewThreadAnchor::Fig { .. } => Some(("fig", "fig anchors require a design")),
+        NewThreadAnchor::Spreadsheet { .. } => Some(RequiredFileType {
+            accepts: |file_type| file_type == "spreadsheet",
+            error: "spreadsheet anchors require a native spreadsheet",
+        }),
+        NewThreadAnchor::Fig { .. } => Some(RequiredFileType {
+            accepts: |file_type| file_type == "fig",
+            error: "fig anchors require a design",
+        }),
+        NewThreadAnchor::Video { .. } => Some(RequiredFileType {
+            accepts: is_video_file_type,
+            error: "video anchors require a video",
+        }),
         NewThreadAnchor::Markdown { .. }
         | NewThreadAnchor::PdfHighlight { .. }
         | NewThreadAnchor::PdfPlaceable { .. } => None,
     }
+}
+
+fn is_video_file_type(file_type: &str) -> bool {
+    file_type
+        .parse::<FileType>()
+        .is_ok_and(|file_type| matches!(file_type.macro_app_path(), FileAssociation::Video(_)))
 }
 
 fn valid_fig_anchor_id(id: &str) -> bool {

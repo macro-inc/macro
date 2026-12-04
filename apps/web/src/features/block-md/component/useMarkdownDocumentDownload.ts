@@ -27,21 +27,23 @@ export function useDownloadDocumentAsMarkdownText() {
   });
 }
 
+/** Copies the document as Markdown, with no success toast; failures toast. */
 export function useCopyDocumentAsMarkdown() {
   const { state } = useMarkdownDocument();
 
   return createCallback(async () => {
     const editor = state.editor.md.editor;
-    if (!editor) return;
+    if (!editor) return false;
 
     try {
       await navigator.clipboard.writeText(
         editorStateAsMarkdown(editor, 'external')
       );
-      toast.success('Markdown copied to clipboard');
+      return true;
     } catch (error) {
       console.error('Failed to copy markdown', error);
       toast.failure('Failed to copy markdown');
+      return false;
     }
   });
 }

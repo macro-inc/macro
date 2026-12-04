@@ -30,9 +30,29 @@ It injects `OPENBAO_ADDRESS`, `PASSWORDS_JWT_SIGNING_KEY`, and
 `PASSWORDS_JWT_ISSUER` into the local service environment. Private keys and generated
 environment files are ignored by git. Applications receive no OpenBao root token.
 
-After the local stack starts, copy the bootstrap credentials into the ignored
-instance directory without printing them. Substitute the instance's actual
-container name and allocated OpenBao host port below:
+## Team vaults
+
+Creating a team does not create its vault namespace. The document storage
+service's provisioner sets it up on the team's first write, once the scoped
+provisioner identity exists: `just run_local` and `just stack up` bootstrap it
+with the service's Passwords public key, and provision every existing team,
+during stack startup through `bring_up` (only when the stack has a team).
+`just stack update` does neither. If the stack had no team at startup, create
+one and run this once (it also sets up that team directly):
+
+```sh
+just passwords_provision                   # default instance
+just passwords_provision --instance <name>
+```
+
+It copies the bootstrap credentials into the ignored instance directory
+(`infra/local/generated/<instance>/openbao-bootstrap.json`, mode `0600`, never
+printed) and runs `bootstrap.py` once with a `--team-id` per team. It is safe to
+repeat: provisioning never deletes or replaces values.
+
+To do the same by hand, copy the bootstrap credentials without printing them.
+Substitute the instance's actual container name and allocated OpenBao host port
+below; repeat `--team-id` for several teams:
 
 ```sh
 docker cp <instance-openbao-container>:/openbao/file/bootstrap.json \
@@ -47,8 +67,7 @@ python3 infra/local/openbao/bootstrap.py \
 ```
 
 The provisioning logic lives in `infra/openbao/openbao_provisioning.py`, shared with the
-hosted dev entrypoint (`infra/openbao/README.md`). Provision each new Macro team
-explicitly. The bootstrap refuses remote origins
+hosted dev entrypoint (`infra/openbao/README.md`). The bootstrap refuses remote origins
 and redirects. It may be repeated: it preserves existing values and versions,
 validates mount types, and reapplies policy/auth configuration.
 It does not create teams or change Postgres.
@@ -126,14 +145,19 @@ Upstream references: [namespaces](https://openbao.org/docs/concepts/namespaces/)
 
 The local bootstrap also provisions JWT auth at `macro-lifecycle` in the parent
 namespace. Role `team-<team-id>` binds lifecycle subject/audience and that team
-claim, with read/delete limited to `sys/namespaces/team-<team-id>` and a 60-second
-maximum TTL. It has no default policy. Services sign short-lived JWTs; the local
+claim (`user_claim=team_id`). The shared templated `passwords-lifecycle` policy
+limits its token to read/delete on `sys/namespaces/team-<team_id claim>`, with a
+60-second maximum TTL and no default policy. `bootstrap.py` sets up these
+root-level pieces with `bootstrap_root` before the teams; pass
+`--provisioner-public-key` and `--provisioner-issuer` (the service's Passwords
+public key and issuer; it trusts `RS256`) to also create the scoped provisioner
+identity (`infra/openbao/README.md`). Services sign short-lived JWTs; the local
 bootstrap token remains local and is never used at runtime. Hosted environments
 require equivalent role provisioning before enabling namespace cleanup.
 
 To include Rust checks, set `PASSWORDS_TEST_OPENBAO_RUST_BIN` to a compiled
 passwords unit-test executable and set `DATABASE_URL` to an explicit disposable
-metadata database when running the lifecycle regression. It runs both ignored Rust provider regressions serially against the
+metadata database when running the lifecycle regression. It runs all ignored Rust provider and import regressions serially against the
 same disposable server, including namespace deletion acknowledgement and delayed
 TOTP retirement with real metadata.
 

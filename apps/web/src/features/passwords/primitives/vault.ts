@@ -1,16 +1,18 @@
 import { t } from '@app/lib/i18n';
+import { makePersistedState } from '@app/lib/persistence';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
 import { catchToResult } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import { useQuery } from '@tanstack/solid-query';
 import { createSignal, onCleanup } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import { v7 as uuidv7 } from 'uuid';
 import {
+  type ConnectionProblem,
   type PasswordFailure,
   usePasswords,
 } from '../context/passwords-context';
-import { KIND_LAYOUTS } from '../core/kinds';
+import { emptyValues, KIND_LAYOUTS, PASSWORD_KINDS } from '../core/kinds';
 import {
   filterItems,
   folderSubtree,
@@ -18,13 +20,19 @@ import {
   type PasswordDraft,
   type PasswordFilter,
   type PasswordGrant,
+  type PasswordGroupBy,
   type PasswordItem,
   type PasswordKind,
   type PasswordValues,
   type PasswordVersion,
   validateDraft,
 } from '../core/types';
-import { passwordKeys } from '../queries/keys';
+import {
+  createPasswordListViewStorage,
+  defaultPasswordListView,
+  type PasswordListView,
+  type PasswordListViewEntry,
+} from '../persistence';
 
 /**
  * An unsaved new item or an in-place edit of an existing one. Drafts live only
@@ -64,26 +72,47 @@ const REVEAL_WINDOW_MS = 60_000;
 
 const editKey = (itemId: string) => `edit:${itemId}`;
 
-export function createVault() {
-  const { scope, source, writeClipboard } = usePasswords();
+/** `entry` keeps the list's type filter and grouping with a split history entry. */
+export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
+  const { scope, source, metadata, writeClipboard } = usePasswords();
+  const [favoritePending, setFavoritePending] = createSignal<
+    ReadonlySet<string>
+  >(new Set());
   /** False once the viewer's account or session changed under this vault. */
   const stale = () => !scope.isCurrent();
-  const items = useQuery(() => ({
-    queryKey: passwordKeys.items(scope.key).queryKey,
-    queryFn: source.list,
-    reconcile: 'id',
-  }));
-  const folders = useQuery(() => ({
-    queryKey: passwordKeys.folders(scope.key).queryKey,
-    queryFn: source.folders,
-    reconcile: 'id',
-  }));
-  const loadedItems = () => (items.isPending ? [] : (items.data ?? []));
-  const loadedFolders = () => (folders.isPending ? [] : (folders.data ?? []));
+  /** The vault list, or undefined while it loads or after it failed without data. */
+  const availableItems = () => {
+    const read = metadata.items();
+    return read.t === 'ready' ? read.value : undefined;
+  };
+  const loadedItems = () => availableItems() ?? [];
+  const loadedFolders = () => {
+    const read = metadata.folders();
+    return read.t === 'ready' ? read.value : [];
+  };
 
   const [selection, setSelection] = createSignal<VaultSelection>();
   const [filter, setFilter] = createSignal<PasswordFilter>('all');
   const [search, setSearch] = createSignal('');
+  const [listView, setListView] = makePersistedState(
+    createStore<PasswordListView>(defaultPasswordListView()),
+    {
+      storages: options.entry
+        ? [createPasswordListViewStorage(options.entry)]
+        : [],
+    }
+  );
+  /** Add or remove one type from the list's type filter. */
+  const setKindSelected = (kind: PasswordKind, selected: boolean) =>
+    setListView('kinds', (kinds) =>
+      selected
+        ? kinds.includes(kind)
+          ? kinds
+          : PASSWORD_KINDS.filter(
+              (each) => each === kind || kinds.includes(each)
+            )
+        : kinds.filter((each) => each !== kind)
+    );
   const [state, setState] = createStore<DraftState>({ drafts: {}, order: [] });
   const bookkeeping = new Map<string, DraftBookkeeping>();
   const [values, setValues] = createSignal<PasswordValues>();
@@ -122,6 +151,7 @@ export function createVault() {
       : state.drafts[editKey(current.id)];
   };
   const dirty = () => Object.keys(state.drafts).length > 0;
+  createAutomaticReloadHold(dirty);
 
   /** Hide revealed values; drafts and the selection are untouched. */
   const conceal = () => {
@@ -167,20 +197,25 @@ export function createVault() {
     if (item?.kind !== 'note' && item)
       fireAndForget(loadUsername(item), 'passwords');
   }
+  /**
+   * No answer from Macro, or a service that answered it can't serve the vault
+   * right now: the last request for the selected item, or the latest list
+   * reload. The list on screen may be out of date until it answers.
+   */
+  const connectionProblem = (): ConnectionProblem | undefined => {
+    const last = failure();
+    if (last === 'unreachable' || last === 'serviceUnavailable') return last;
+    return metadata.connectionProblem();
+  };
+  /** Ask again: reload the list and folders, and the selected item's username. */
+  function retryConnection() {
+    fireAndForget(metadata.refresh(), 'passwords');
+    const current = selection();
+    if (current?.kind === 'item') select(selected());
+  }
   function selectDraft(key: string) {
     resetDetail();
     setSelection({ kind: 'draft', key });
-  }
-  function emptyValues(kind: PasswordKind): PasswordValues {
-    return {
-      username: '',
-      password: '',
-      notes: '',
-      fields: KIND_LAYOUTS[kind].template.map((entry) => ({
-        label: t(`passwords.field_${entry.field}`),
-        value: '',
-      })),
-    };
   }
   /** Start a new item of the chosen kind; any other open draft is kept. */
   function createItem(kind: PasswordKind, folderId: string | null) {
@@ -196,7 +231,7 @@ export function createVault() {
             folderId,
             favorite: false,
             private: false,
-            values: emptyValues(kind),
+            values: emptyValues(kind, (field) => t(`passwords.field_${field}`)),
           },
           totpKey: '',
           busy: false,
@@ -240,9 +275,17 @@ export function createVault() {
   function discardAll() {
     for (const key of Object.keys(state.drafts)) removeDraft(key);
   }
-  async function refreshUsedItem(itemId: string, generation: number) {
-    await items.refetch();
-    if (generation !== requestGeneration || selected()?.id !== itemId) return;
+  /** Revealing or copying moves the item's last use; read it again. */
+  async function refreshUsedItem(itemId: string) {
+    await metadata.refreshItem(itemId);
+  }
+  /**
+   * A REST save answered with metadata the cache does not hold: read the
+   * item again, or the list for a new item, which the list does not hold yet.
+   */
+  async function refreshSaved(itemId: string, isNew: boolean) {
+    if (isNew) await metadata.refresh();
+    else await metadata.refreshItem(itemId);
   }
   function scheduleConceal() {
     if (revealTimer) clearTimeout(revealTimer);
@@ -262,7 +305,7 @@ export function createVault() {
     setFailure(undefined);
     setValues(response.value.values);
     scheduleConceal();
-    await refreshUsedItem(item.id, generation);
+    await refreshUsedItem(item.id);
   }
   /** Open the selected item for in-place editing; needs a fresh reveal. */
   async function edit() {
@@ -353,7 +396,8 @@ export function createVault() {
   }
   async function saveDraft(key: string, entry: VaultDraft, span: Span) {
     span.setAttr('passwords.item.kind', entry.draft.kind);
-    span.setAttr('passwords.item.new', !entry.itemId);
+    const isNew = !entry.itemId;
+    span.setAttr('passwords.item.new', isNew);
     const notes = bookkeeping.get(key) ?? {};
     bookkeeping.set(key, notes);
     const written = await span.run(() => writeDraft(entry, notes));
@@ -365,9 +409,9 @@ export function createVault() {
     }
     if (state.drafts[key])
       setState('drafts', key, { itemId: written.id, version: written.version });
-    if (!(await enrollSeed(key, written.id, span))) return;
+    if (!(await enrollSeed(key, written.id, isNew, span))) return;
     span.setAttr('passwords.outcome', 'saved');
-    await finishSave(key, written.id, notes, span);
+    await finishSave(key, written.id, isNew, notes, span);
   }
   async function keepFailedDraft(
     key: string,
@@ -376,18 +420,23 @@ export function createVault() {
   ) {
     setState('drafts', key, { busy: false, failure });
     if (failure !== 'folderMissing') return;
-    await span.run(() => folders.refetch());
+    await span.run(() => metadata.refresh());
     if (state.drafts[key]) setState('drafts', key, 'draft', 'folderId', null);
   }
   /** Enrolls a pending seed; on failure the draft stays open on the saved item. */
-  async function enrollSeed(key: string, itemId: string, span: Span) {
+  async function enrollSeed(
+    key: string,
+    itemId: string,
+    isNew: boolean,
+    span: Span
+  ) {
     const seed = state.drafts[key]?.totpKey.trim();
     if (!seed) return true;
     const enrolled = await span.run(() => source.setTotp(itemId, seed));
     if (stale()) return false;
     if (enrolled.isOk()) return true;
     span.setAttr('passwords.outcome', 'totp_failed');
-    await span.run(() => items.refetch());
+    await span.run(() => refreshSaved(itemId, isNew));
     if (state.drafts[key])
       setState('drafts', key, { busy: false, failure: 'totp' });
     return false;
@@ -395,19 +444,20 @@ export function createVault() {
   async function finishSave(
     key: string,
     itemId: string,
+    isNew: boolean,
     notes: DraftBookkeeping,
     span: Span
   ) {
     const savedDraft = state.drafts[key];
     if (savedDraft?.draft === notes.saved) removeDraft(key);
     else if (savedDraft) setState('drafts', key, { busy: false, totpKey: '' });
-    const refreshed = await span.run(() => items.refetch());
+    await span.run(() => refreshSaved(itemId, isNew));
     const current = selection();
     const stillShowing =
       (current?.kind === 'draft' && current.key === key) ||
       (current?.kind === 'item' && current.id === itemId);
     if (!stillShowing || state.drafts[key]) return;
-    select(refreshed.data?.find((candidate) => candidate.id === itemId));
+    select(loadedItems().find((candidate) => candidate.id === itemId));
   }
   async function copyPassword() {
     const item = selected();
@@ -426,7 +476,7 @@ export function createVault() {
     if (generation !== requestGeneration) return;
     if (written.isErr()) setFailure('failed');
     else setCopied(true);
-    await refreshUsedItem(item.id, generation);
+    await refreshUsedItem(item.id);
   }
   async function copyUsername() {
     const item = selected();
@@ -457,7 +507,7 @@ export function createVault() {
       setUsername(response.value.username);
       setUsernameCopied(true);
     }
-    await refreshUsedItem(item.id, generation);
+    await refreshUsedItem(item.id);
   }
   /** Copy a revealed value (notes, a custom field, a code). */
   async function copyValue(value: string) {
@@ -494,75 +544,72 @@ export function createVault() {
     setActivity(response.value);
   }
   async function move(item: PasswordItem, folderId: string | null) {
-    const response = await source.move(item, folderId);
+    const response = await metadata.move(item, folderId);
     if (stale()) return;
     if (response.isErr()) {
       setFailure(response.error);
-      if (response.error === 'folderMissing') await folders.refetch();
-      return;
+      if (response.error === 'folderMissing') await metadata.refresh();
     }
-    await items.refetch();
   }
+  /** The star shows at once; a refused one goes back and says why. */
   async function toggleFavorite(item: PasswordItem) {
-    const response = await source.move(
-      { ...item, favorite: !item.favorite },
-      item.folderId
-    );
-    if (stale()) return;
-    if (response.isErr()) {
-      setFailure(response.error);
-      return;
+    const id = item.id;
+    if (stale() || favoritePending().has(id)) return;
+    setFavoritePending((current) => new Set([...current, id]));
+    setFailure(undefined);
+    try {
+      const response = await metadata.setFavorite(id, !item.favorite);
+      if (stale()) return;
+      if (response.isErr()) setFailure(response.error);
+    } finally {
+      setFavoritePending(
+        (current) => new Set([...current].filter((pending) => pending !== id))
+      );
     }
-    await items.refetch();
   }
   async function share(grants: PasswordGrant[]) {
     const item = selected();
     if (!item) return;
     const generation = requestGeneration;
-    const response = await source.share(item.id, grants);
+    const response = await metadata.share(item.id, grants);
     if (stale()) return;
     if (generation !== requestGeneration) return;
     if (response.isErr()) {
       setFailure(response.error);
       return false;
     }
-    await items.refetch();
     return true;
   }
-  /** The new folder; false when the vault refused or failed to create it. */
+  /** False when the vault refused or failed to create the folder. */
   async function createFolder(name: string, parentId: string | null) {
     if (!name.trim()) return;
-    const response = await source.createFolder(name.trim(), parentId);
+    const response = await metadata.createFolder(name.trim(), parentId);
     if (stale()) return;
-    if (response.isErr()) return false;
-    await folders.refetch();
-    return response.value;
+    return response.isOk();
   }
   async function renameFolder(id: string, name: string) {
     if (!name.trim()) return false;
-    const response = await source.renameFolder(id, name.trim());
+    const response = await metadata.renameFolder(id, name.trim());
     if (stale()) return;
     if (response.isErr()) {
       setFailure(response.error);
       return false;
     }
-    await folders.refetch();
     return true;
   }
   async function moveFolder(id: string, parentId: string | null) {
-    const response = await source.moveFolder(id, parentId);
+    const response = await metadata.moveFolder(id, parentId);
     if (stale()) return;
     if (response.isErr()) {
       setFailure(response.error);
       return false;
     }
-    await folders.refetch();
     return true;
   }
   /** Delete a folder and its subfolders; their items move to All items. */
   async function deleteFolder(id: string) {
     const removed = folderSubtree(loadedFolders(), id);
-    const response = await source.deleteFolder(id);
+    const response = await metadata.deleteFolder(id);
     if (stale()) return;
     if (response.isErr()) {
       setFailure(response.error);
@@ -574,26 +621,21 @@ export function createVault() {
     for (const entry of Object.values(state.drafts))
       if (entry.draft.folderId && removed.has(entry.draft.folderId))
         setState('drafts', entry.key, 'draft', 'folderId', null);
-    await Promise.all([folders.refetch(), items.refetch()]);
     return true;
   }
   async function remove() {
     const item = selected();
     if (!item) return;
     const generation = requestGeneration;
-    const response = await source.remove(item.id);
+    const response = await metadata.remove(item.id);
     if (stale()) return;
-    if (generation !== requestGeneration) {
-      await items.refetch();
-      return;
-    }
+    if (generation !== requestGeneration) return;
     if (response.isErr()) {
       setFailure(response.error);
       return;
     }
     removeDraft(editKey(item.id));
     select(undefined);
-    await items.refetch();
   }
   async function setTotp(key: string) {
     const item = selected();
@@ -609,7 +651,20 @@ export function createVault() {
       return;
     }
     setCode(undefined);
-    await items.refetch();
+    await metadata.refreshItem(item.id);
+    return true;
+  }
+  /** Unpin where agents may send the selected item's value. */
+  async function clearCredentialUse() {
+    const item = selected();
+    if (!item?.canEdit || !item.credentialUse) return;
+    const response = await metadata.clearCredentialUse(item.id);
+    if (stale()) return;
+    if (response.isErr()) {
+      setFailure(response.error);
+      return false;
+    }
+    setFailure(undefined);
     return true;
   }
   async function loadCode() {
@@ -647,9 +702,16 @@ export function createVault() {
     window.removeEventListener('beforeunload', beforeUnload);
   });
   return {
-    items,
-    folders,
+    /** No answer yet: an empty list cannot say the vault is empty. */
+    itemsPending: () => metadata.items().t === 'loading',
+    /** The list failed with nothing to show; a failed reload keeps the last list. */
+    itemsFailed: () => metadata.items().t === 'failed',
+    /** A list read is under way. */
+    listLoading: metadata.loading,
+    /** Read the list and folders again. */
+    refreshList: metadata.refresh,
     loadedItems,
+    availableItems,
     loadedFolders,
     selection,
     selected,
@@ -659,6 +721,11 @@ export function createVault() {
     setFilter,
     search,
     setSearch,
+    kinds: () => listView.kinds,
+    setKindSelected,
+    clearKinds: () => setListView('kinds', []),
+    groupBy: () => listView.groupBy,
+    setGroupBy: (groupBy: PasswordGroupBy) => setListView('groupBy', groupBy),
     drafts: () => state.order.map((key) => state.drafts[key]),
     draft: (key: string): VaultDraft | undefined => state.drafts[key],
     activeDraft,
@@ -675,6 +742,8 @@ export function createVault() {
     usernameLoading,
     usernameCopied,
     failure,
+    connectionProblem,
+    retryConnection,
     reveal,
     copy: copyPassword,
     copyUsername,
@@ -690,6 +759,7 @@ export function createVault() {
     share,
     move,
     toggleFavorite,
+    favoritePending: (id: string) => favoritePending().has(id),
     createFolder,
     renameFolder,
     moveFolder,
@@ -699,8 +769,15 @@ export function createVault() {
     codeFailed,
     loadCode,
     setTotp,
+    clearCredentialUse,
     visibleItems: () =>
-      filterItems(loadedItems(), filter(), search(), loadedFolders()),
+      filterItems(
+        loadedItems(),
+        filter(),
+        search(),
+        loadedFolders(),
+        listView.kinds
+      ),
   };
 }
 export type VaultController = ReturnType<typeof createVault>;

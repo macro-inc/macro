@@ -1,18 +1,25 @@
-import { createFakeAttentionFeedClient } from '@queries/attention-feed/tests/fake-client';
-import { createRoot, createSignal } from 'solid-js';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type {
-  InboxFeedSource,
-  InboxScope,
-} from '../context/notifications-inbox-context';
+import type { InboxScope } from '../context/notifications-inbox-context';
 import { ALL_INBOX_ROW_TYPES } from '../core/inbox-filters';
+import {
+  disposeSources,
+  docA,
+  docB,
+  docC,
+  doneResult,
+  flush,
+  loaded,
+  setup,
+  WIRE_SCOPE,
+  wireClear,
+} from '../tests/inbox-source';
 import {
   inboxEntry,
   inboxPage,
   removedPatch,
   upsertedPatch,
 } from '../tests/wire';
-import { createNotificationInboxSource } from './notification-inbox-source';
 
 // Row mapping imports allBlocks, which loads every block module; one of them
 // opens a websocket that jsdom rejects after the test ends.
@@ -20,107 +27,9 @@ vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: () => 'Untitled',
   itemToSafeName: (item: { name?: string }) => item.name ?? 'Untitled',
 }));
+vi.mock('uuid', () => ({ v7: () => '0193b1ea-a542-7589-893b-2b4a509c1e76' }));
 
-const disposals: Array<() => void> = [];
-afterEach(() => {
-  for (const dispose of disposals.splice(0)) dispose();
-  vi.useRealTimers();
-});
-
-/** Let timers at zero and the cache's promise chains run out. */
-const flush = async () => {
-  for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(0);
-};
-
-const WIRE_SCOPE = { rowTypes: [] };
-
-const docA = inboxEntry({
-  docId: 'doc-a',
-  sortAt: '2026-02-01T10:09:00Z',
-  rows: [
-    {
-      id: 'document:doc-a#top_level',
-      latestAt: '2026-02-01T10:09:00Z',
-    },
-    {
-      id: 'document:doc-a#task',
-      rowType: 'TASK',
-      latestAt: '2026-02-01T10:08:00Z',
-    },
-  ],
-});
-const docB = inboxEntry({
-  docId: 'doc-b',
-  sortAt: '2026-02-01T10:05:00Z',
-  rows: [
-    {
-      id: 'document:doc-b#top_level',
-      latestAt: '2026-02-01T10:05:00Z',
-    },
-  ],
-});
-const docC = inboxEntry({
-  docId: 'doc-c',
-  sortAt: '2026-02-01T10:07:00Z',
-  rows: [
-    {
-      id: 'document:doc-c#top_level',
-      latestAt: '2026-02-01T10:07:00Z',
-    },
-  ],
-});
-
-function setup(
-  mutationData: Record<string, unknown> = {},
-  scope: () => InboxScope = () => ({ rowTypes: ALL_INBOX_ROW_TYPES })
-) {
-  const fake = createFakeAttentionFeedClient(mutationData);
-  const revalidateNotifications = vi.fn(async () => {});
-  const restoreNotifications = vi.fn();
-  const overrideNotificationsDone = vi.fn(() => restoreNotifications);
-  let feed!: InboxFeedSource;
-  const dispose = createRoot((rootDispose) => {
-    feed = createNotificationInboxSource({
-      client: () => fake.client,
-      cacheHost: () => fake.host,
-      scope,
-      enabled: () => true,
-      overrideNotificationsDone,
-      revalidateNotifications,
-    });
-    return rootDispose;
-  });
-  disposals.push(dispose);
-  const rowIds = () => feed.rows()?.map((row) => row.id);
-  const row = (id: string) => {
-    const found = feed.rows()?.find((candidate) => candidate.id === id);
-    if (!found) throw new Error(`${id} missing`);
-    return found;
-  };
-  return {
-    fake,
-    feed,
-    rowIds,
-    row,
-    overrideNotificationsDone,
-    restoreNotifications,
-    revalidateNotifications,
-  };
-}
-
-async function loaded(mutationData: Record<string, unknown> = {}) {
-  const context = setup(mutationData);
-  await flush();
-  context.fake.queries[0].resolve(inboxPage([docA, docB]));
-  await flush();
-  return context;
-}
-
-const doneResult = {
-  MarkNotificationInboxRowsDone: {
-    markNotificationInboxRowsDone: { rowIds: [], undoToken: 'undo-1' },
-  },
-};
+afterEach(disposeSources);
 
 describe('createNotificationInboxSource', () => {
   it('reads the inbox and lists every row newest first', async () => {
@@ -142,6 +51,130 @@ describe('createNotificationInboxSource', () => {
       'document:doc-b#top_level',
     ]);
   });
+
+  it('changes the server scope when all known categories become explicitly selected', async () => {
+    vi.useFakeTimers();
+    const [scope, setScope] = createSignal<InboxScope>({
+      rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
+    });
+    const { fake } = setup({}, scope);
+    await flush();
+    expect(fake.queries[0].variables).toEqual({
+      input: { scope: WIRE_SCOPE, limit: 50, cursor: null },
+    });
+
+    setScope({ rowTypes: ALL_INBOX_ROW_TYPES });
+    await flush();
+    const selectedScope = {
+      rowTypes: expect.arrayContaining([
+        'EMAIL',
+        'TASK',
+        'PASSWORD_ACCESS_REQUESTED',
+      ]),
+    };
+    expect(fake.queries.at(-1)?.variables).toEqual({
+      input: { scope: selectedScope, limit: 50, cursor: null },
+    });
+    expect(fake.subscriptions.at(-1)?.variables).toEqual({
+      scope: selectedScope,
+    });
+  });
+
+  it('shows nothing and stops reads when None replaces a loaded or pending scope', async () => {
+    vi.useFakeTimers();
+    const [scope, setScope] = createSignal<InboxScope>({
+      rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
+    });
+    const { fake, feed, rowIds } = setup({}, scope);
+    await flush();
+    fake.queries[0].resolve(inboxPage([docA, docB], 'next'));
+    await flush();
+    expect(rowIds()).toHaveLength(3);
+    setScope({ rowTypes: [] });
+    await flush();
+    expect(rowIds()).toEqual([]);
+    expect(feed.hasMore()).toBe(false);
+    await feed.loadMore();
+    expect(fake.queries).toHaveLength(1);
+    setScope({ rowTypes: ['email'] });
+    await flush();
+    const pending = fake.queries.at(-1)!;
+    setScope({ rowTypes: [] });
+    pending.resolve(inboxPage([docB]));
+    await flush();
+    expect(rowIds()).toEqual([]);
+    expect(feed.isLoading()).toBe(false);
+    const reads = fake.queries.length;
+    await feed.clear({ rowTypes: [], unreadOnly: false });
+    expect(fake.mutations).toHaveLength(0);
+    expect(fake.queries).toHaveLength(reads);
+    setScope({ rowTypes: ALL_INBOX_ROW_TYPES, allKinds: true });
+    await flush();
+    fake.queries.at(-1)!.resolve(inboxPage([docA, docB]));
+    await flush();
+    expect(rowIds()).toHaveLength(3);
+  });
+
+  it.each([500, 1000])(
+    'bounds filtered reads with %i available entries',
+    async (size) => {
+      vi.useFakeTimers();
+      const [scope, setScope] = createSignal<InboxScope>({
+        rowTypes: ['discussion_messages'],
+      });
+      const { fake, feed } = setup({}, scope);
+      const cacheReads = vi.spyOn(fake.host, 'readQuery');
+      const entries = Array.from({ length: size }, (_, index) =>
+        inboxEntry({
+          docId: `cost-${index}`,
+          sortAt: new Date(Date.UTC(2026, 0, 1) - index * 1000).toISOString(),
+          rows: [
+            {
+              id: `document:cost-${index}#top_level`,
+              latestAt: new Date(
+                Date.UTC(2026, 0, 1) - index * 1000
+              ).toISOString(),
+            },
+          ],
+        })
+      );
+      await flush();
+      expect(fake.queries).toHaveLength(1);
+      expect(fake.queries[0].variables).toEqual({
+        input: {
+          scope: { rowTypes: ['DISCUSSION_MESSAGES'] },
+          limit: 50,
+          cursor: null,
+        },
+      });
+      fake.queries[0].resolve(inboxPage(entries.slice(0, 50), 'next'));
+      await flush();
+      expect(feed.rows()).toHaveLength(50);
+      cacheReads.mockClear();
+      await fake.host.writeQuery({
+        query: 'query Other { other }',
+        variables: { other: true },
+        generation: 'test',
+        data: { other: entries.at(-1) },
+      });
+      await flush();
+      expect(cacheReads).toHaveBeenCalledTimes(0);
+      fake.subscriptions[0].next({
+        notificationInboxUpdates: [upsertedPatch(entries[0])],
+      });
+      await flush();
+      expect(cacheReads).toHaveBeenCalledTimes(1);
+      expect(fake.queries).toHaveLength(1);
+      expect(feed.rows()).toHaveLength(50);
+      setScope({ rowTypes: [] });
+      await flush();
+      expect(feed.rows()).toEqual([]);
+      expect(fake.queries).toHaveLength(1);
+      cacheReads.mockRestore();
+    }
+  );
 
   it('writes live changes into the cached pages without a read', async () => {
     vi.useFakeTimers();
@@ -294,78 +327,6 @@ describe('createNotificationInboxSource', () => {
     expect(row('document:doc-s#top_level').count).toBe(3);
   });
 
-  it('clears the inbox in batches, hiding the loaded rows it takes', async () => {
-    vi.useFakeTimers();
-    let batch = 0;
-    const { fake, feed, rowIds } = await loaded({
-      get ClearNotificationInbox() {
-        batch += 1;
-        return {
-          clearNotificationInbox: {
-            rowCount: 2,
-            undoToken: `undo-${batch}`,
-            nextCursor: batch < 3 ? `cursor-${batch}` : null,
-          },
-        };
-      },
-      UndoNotificationInboxRowsDone: {
-        undoNotificationInboxRowsDone: { patches: [] },
-      },
-    });
-
-    const cleared = await feed.clear({
-      rowTypes: ['task'],
-      unreadOnly: false,
-    });
-
-    expect(cleared.count).toBe(6);
-    const clears = fake.mutations.filter(
-      ({ name }) => name === 'ClearNotificationInbox'
-    );
-    expect(clears.map(({ variables }) => variables)).toEqual([
-      {
-        input: {
-          scope: { rowTypes: ['TASK'] },
-          since: null,
-          cursor: null,
-        },
-      },
-      expect.objectContaining({
-        input: expect.objectContaining({ cursor: 'cursor-1' }),
-      }),
-      expect.objectContaining({
-        input: expect.objectContaining({ cursor: 'cursor-2' }),
-      }),
-    ]);
-    // Only the task row matches what was cleared.
-    expect(rowIds()).toEqual([
-      'document:doc-a#top_level',
-      'document:doc-b#top_level',
-    ]);
-
-    await cleared.undo();
-    const undos = fake.mutations.filter(
-      ({ name }) => name === 'UndoNotificationInboxRowsDone'
-    );
-    expect(undos.map(({ variables }) => variables.input)).toEqual([
-      expect.objectContaining({ undoToken: 'undo-1' }),
-      expect.objectContaining({ undoToken: 'undo-2' }),
-      expect.objectContaining({ undoToken: 'undo-3' }),
-    ]);
-    expect(rowIds()).toContain('document:doc-a#task');
-  });
-
-  it('shows the cleared rows again when the clear fails', async () => {
-    vi.useFakeTimers();
-    const { feed, rowIds } = await loaded();
-
-    await expect(
-      feed.clear({ rowTypes: ['task'], unreadOnly: false })
-    ).rejects.toThrow();
-
-    expect(rowIds()).toContain('document:doc-a#task');
-  });
-
   it('shows a done row again when a newer notification reopens it', async () => {
     vi.useFakeTimers();
     const { fake, feed, row, rowIds } = await loaded(doneResult);
@@ -424,6 +385,7 @@ describe('createNotificationInboxSource', () => {
     vi.useFakeTimers();
     const [scope, setScope] = createSignal<InboxScope>({
       rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
     });
     const { fake, feed, row } = setup(
       {
@@ -454,6 +416,7 @@ describe('createNotificationInboxSource', () => {
     vi.useFakeTimers();
     const [scope, setScope] = createSignal<InboxScope>({
       rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
     });
     let answerUndo = (_answer: unknown) => {};
     const undoAnswer = new Promise((resolve) => {
@@ -517,10 +480,35 @@ describe('createNotificationInboxSource', () => {
     expect(row('document:doc-a#top_level').unseen).toBe(false);
   });
 
+  it('marks a row seen without reading it as seen when asked not to show it', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, row } = await loaded({
+      MarkNotificationInboxRowsSeen: {
+        markNotificationInboxRowsSeen: { patches: [] },
+      },
+    });
+
+    const seen = feed.markSeen([row('document:doc-a#top_level')], {
+      showSeen: false,
+    });
+    expect(row('document:doc-a#top_level').unseen).toBe(true);
+    await seen;
+    await flush();
+
+    expect(fake.mutations[0]).toEqual({
+      name: 'MarkNotificationInboxRowsSeen',
+      variables: {
+        input: { rowIds: ['document:doc-a#top_level'], scope: WIRE_SCOPE },
+      },
+    });
+    expect(row('document:doc-a#top_level').unseen).toBe(true);
+  });
+
   it('reads unread rows from the server under Unread, live changes too', async () => {
     vi.useFakeTimers();
     const { fake } = setup({}, () => ({
       rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
       unreadOnly: true,
     }));
     await flush();
@@ -536,6 +524,7 @@ describe('createNotificationInboxSource', () => {
     vi.useFakeTimers();
     const [scope, setScope] = createSignal<InboxScope>({
       rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
       unreadOnly: true,
     });
     const { fake, feed, row, rowIds } = setup(
@@ -558,36 +547,39 @@ describe('createNotificationInboxSource', () => {
     expect(rowIds()).toContain('document:doc-b#top_level');
     expect(row('document:doc-b#top_level').unseen).toBe(false);
 
-    setScope({ rowTypes: ALL_INBOX_ROW_TYPES });
+    setScope({ rowTypes: ALL_INBOX_ROW_TYPES, allKinds: true });
     await flush();
-    setScope({ rowTypes: ALL_INBOX_ROW_TYPES, unreadOnly: true });
+    setScope({
+      rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
+      unreadOnly: true,
+    });
     await flush();
     fake.queries.at(-1)?.resolve(inboxPage([docA]));
     await flush();
     expect(rowIds()).not.toContain('document:doc-b#top_level');
   });
 
-  it('clears unread rows by the scope it sends', async () => {
+  it('names every kind it clears, even when that is all of them', async () => {
     vi.useFakeTimers();
     const { fake, feed } = await loaded({
       ClearNotificationInbox: {
-        clearNotificationInbox: {
-          rowCount: 1,
-          undoToken: 'undo-1',
-          nextCursor: null,
-        },
+        clearNotificationInbox: { clear: wireClear('DONE') },
       },
     });
 
     await feed.clear({ rowTypes: ALL_INBOX_ROW_TYPES, unreadOnly: true });
 
-    expect(fake.mutations[0].variables).toEqual({
-      input: {
-        scope: { rowTypes: [], unreadOnly: true },
-        since: null,
-        cursor: null,
-      },
-    });
+    const input = fake.mutations[0].variables.input as {
+      scope: { rowTypes: string[]; unreadOnly: boolean };
+    };
+    // Passwords requests add a kind; CRM email sharing is cleared as email.
+    expect(input.scope.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length);
+    expect(input.scope.rowTypes).toEqual(
+      expect.arrayContaining(['ACCESS_REQUESTED', 'PASSWORD_ACCESS_REQUESTED'])
+    );
+    expect(input.scope.rowTypes).not.toContain('CRM_EMAIL_SHARING_CHANGED');
+    expect(input.scope.unreadOnly).toBe(true);
   });
 
   it('reads the row as unseen again when marking it seen fails', async () => {
@@ -600,4 +592,27 @@ describe('createNotificationInboxSource', () => {
 
     expect(row('document:doc-a#top_level').unseen).toBe(true);
   });
+});
+
+it('reactively removes gated cached rows without refetching or changing the ordinary rows', async () => {
+  vi.useFakeTimers();
+  const [visible, setVisible] = createSignal(false);
+  const context = setup(
+    {},
+    undefined,
+    (row) => row.content.entity.id !== 'doc-a' || visible()
+  );
+  await flush();
+  context.fake.queries[0].resolve(inboxPage([docA, docB]));
+  await flush();
+  expect(context.rowIds()).toEqual(['document:doc-b#top_level']);
+  setVisible(true);
+  expect(context.rowIds()).toEqual([
+    'document:doc-a#top_level',
+    'document:doc-a#task',
+    'document:doc-b#top_level',
+  ]);
+  setVisible(false);
+  expect(context.rowIds()).toEqual(['document:doc-b#top_level']);
+  expect(context.fake.queries).toHaveLength(1);
 });

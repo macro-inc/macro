@@ -1,40 +1,79 @@
-//! Fenced persistence for recoverable scheduled delivery.
-
-use models_email::service::message::ScheduledMessage;
+//! Statement-sized storage for durable scheduled delivery.
 use sqlx::types::Uuid;
 use sqlx::{PgConnection, PgPool};
 
-/// A unique ownership receipt; replacing it fences every older invocation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DeliveryClaimToken(pub Uuid);
-
-/// Facts acquired atomically before any provider I/O.
-pub struct DeliveryClaim {
-    /// Scheduled message identity and attribution.
-    pub schedule: ScheduledMessage,
-    /// Ownership required by every subsequent transition.
-    pub token: DeliveryClaimToken,
-    /// Stable RFC 5322 Message-ID; absent for uncertain pre-upgrade submissions.
-    pub message_id_header: Option<String>,
-    /// Whether a provider submission may already have happened.
-    pub requires_reconciliation: bool,
-    /// Immutable approved content, when admitted through GraphQL.
-    /// Attachment identities retained for every scheduled send.
+/// Schedule facts, including availability decided atomically by PostgreSQL.
+pub struct ScheduleFacts {
+    pub send_time: chrono::DateTime<chrono::Utc>,
+    pub processing: bool,
+    pub actor_id: Option<String>,
+    pub agent_correlation_id: Option<Uuid>,
+    pub delivery_claim_id: Option<Uuid>,
+    pub delivery_started_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub delivery_message_id: Option<String>,
+    pub delivery_provider_id: Option<String>,
+    pub delivery_provider_thread_id: Option<String>,
+    pub delivery_status: String,
     pub approved_attachments: serde_json::Value,
-    pub approved_snapshot: Option<serde_json::Value>,
-    /// Prepared envelope/body frozen by GraphQL admission; absent for older writes.
+    pub available: bool,
+}
+/// Frozen admission content selected by the existing attempt query.
+pub struct AttemptFacts {
+    pub request: Option<serde_json::Value>,
     pub prepared_content: Option<serde_json::Value>,
 }
+/// The message a reply answers, in the reply's inbox, with its scheduled
+/// send when it has one.
+pub struct ReplyParent {
+    pub provider_id: Option<String>,
+    pub provider_thread_id: Option<String>,
+    pub schedule: Option<ParentScheduleRow>,
+}
+/// The parent's scheduled send.
+pub struct ParentScheduleRow {
+    pub send_time: chrono::DateTime<chrono::Utc>,
+    pub sent: bool,
+    pub delivery_status: String,
+}
 
-/// Acquire a fresh or expired claim under the common message -> schedule lock order.
-#[tracing::instrument(skip(pool), err)]
-pub async fn claim_delivery(
+/// Read the message a reply answers when it is in the same inbox, without
+/// locking it: the reply only decides whether to wait for it.
+pub async fn reply_parent(
     pool: &PgPool,
     link_id: Uuid,
     message_id: Uuid,
-    lease_seconds: i32,
-) -> anyhow::Result<Option<DeliveryClaim>> {
-    let mut tx = pool.begin().await?;
+) -> anyhow::Result<Option<ReplyParent>> {
+    let row = sqlx::query!(
+        r#"SELECT m.provider_id, m.provider_thread_id,
+                  s.send_time AS "send_time?", s.sent AS "sent?", s.delivery_status AS "delivery_status?"
+           FROM email_messages m
+           LEFT JOIN email_scheduled_messages s ON s.link_id = m.link_id AND s.message_id = m.id
+           WHERE m.id = $1 AND m.link_id = $2"#,
+        message_id,
+        link_id,
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|row| ReplyParent {
+        provider_id: row.provider_id,
+        provider_thread_id: row.provider_thread_id,
+        schedule: match (row.send_time, row.sent, row.delivery_status) {
+            (Some(send_time), Some(sent), Some(delivery_status)) => Some(ParentScheduleRow {
+                send_time,
+                sent,
+                delivery_status,
+            }),
+            _ => None,
+        },
+    }))
+}
+
+/// Lock the message before its schedule and return its sent flag.
+pub async fn message_sent(
+    tx: &mut PgConnection,
+    link_id: Uuid,
+    message_id: Uuid,
+) -> anyhow::Result<Option<bool>> {
     let message = sqlx::query!(
         "SELECT is_sent FROM email_messages WHERE id = $1 AND link_id = $2 FOR UPDATE",
         message_id,
@@ -42,12 +81,36 @@ pub async fn claim_delivery(
     )
     .fetch_optional(&mut *tx)
     .await?;
-    if message.is_none_or(|message| message.is_sent) {
-        return Ok(None);
-    }
-    let schedule = sqlx::query!(
+    Ok(message.map(|row| row.is_sent))
+}
+
+/// Lock the message before the completion fence and return its sent flag.
+pub async fn completion_message_sent(
+    tx: &mut PgConnection,
+    link_id: Uuid,
+    message_id: Uuid,
+) -> anyhow::Result<Option<bool>> {
+    let message = sqlx::query!(
+        "SELECT is_sent FROM email_messages WHERE id = $1 AND link_id = $2 FOR UPDATE",
+        message_id,
+        link_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    Ok(message.map(|row| row.is_sent))
+}
+
+/// Lock and read the schedule, without interpreting availability.
+pub async fn schedule_facts(
+    tx: &mut PgConnection,
+    link_id: Uuid,
+    message_id: Uuid,
+    lease_seconds: i32,
+) -> anyhow::Result<Option<ScheduleFacts>> {
+    let row = sqlx::query!(
         r#"SELECT send_time, sent, processing, actor_id, agent_correlation_id, delivery_claim_id,
-                  delivery_started_at, delivery_message_id, delivery_status, approved_attachments,
+                  delivery_started_at, delivery_message_id, delivery_provider_id,
+                  delivery_provider_thread_id, delivery_status, approved_attachments,
                   (send_time <= NOW() AND NOT sent AND delivery_status <> 'failed'
                    AND (CASE WHEN processing THEN
                         COALESCE(delivery_lease_expires_at, updated_at + make_interval(secs => $3)) <= NOW()
@@ -55,84 +118,117 @@ pub async fn claim_delivery(
            FROM email_scheduled_messages WHERE message_id = $1 AND link_id = $2 FOR UPDATE"#,
         message_id, link_id, f64::from(lease_seconds),
     ).fetch_optional(&mut *tx).await?;
-    let Some(schedule) = schedule.filter(|row| row.available) else {
-        return Ok(None);
-    };
-    // Old claims have no submission boundary. Never infer they are safe to resend.
-    let legacy_claim = schedule.processing && schedule.delivery_claim_id.is_none();
-    let reconcile = legacy_claim
-        || schedule.delivery_started_at.is_some()
-        || schedule.delivery_status == "unconfirmed";
-    let header = schedule.delivery_message_id.or_else(|| {
-        (!reconcile).then(|| {
-            format!(
-                "{}.{}@send.macro.com",
-                message_id,
-                macro_uuid::generate_uuid_v7()
-            )
-        })
-    });
-    let token = DeliveryClaimToken(macro_uuid::generate_uuid_v7());
+    Ok(row.map(|row| ScheduleFacts {
+        send_time: row.send_time,
+        processing: row.processing,
+        actor_id: row.actor_id,
+        agent_correlation_id: row.agent_correlation_id,
+        delivery_claim_id: row.delivery_claim_id,
+        delivery_started_at: row.delivery_started_at,
+        delivery_message_id: row.delivery_message_id,
+        delivery_provider_id: row.delivery_provider_id,
+        delivery_provider_thread_id: row.delivery_provider_thread_id,
+        delivery_status: row.delivery_status,
+        approved_attachments: row.approved_attachments,
+        available: row.available,
+    }))
+}
+
+/// Store the caller-selected ownership token and header.
+pub async fn acquire_claim(
+    tx: &mut PgConnection,
+    link_id: Uuid,
+    message_id: Uuid,
+    token: Uuid,
+    lease_seconds: i32,
+    header: Option<&str>,
+    legacy_claim: bool,
+) -> anyhow::Result<()> {
     sqlx::query!(
         r#"UPDATE email_scheduled_messages SET processing = true, delivery_claim_id = $3,
            delivery_lease_expires_at = NOW() + make_interval(secs => $4),
            delivery_message_id = $5,
            delivery_started_at = CASE WHEN $6 THEN COALESCE(delivery_started_at, updated_at) ELSE delivery_started_at END,
            updated_at = NOW() WHERE message_id = $1 AND link_id = $2"#,
-        message_id, link_id, token.0, f64::from(lease_seconds), header, legacy_claim,
+        message_id, link_id, token, f64::from(lease_seconds), header, legacy_claim,
     ).execute(&mut *tx).await?;
-    let attempt = sqlx::query!(
+    Ok(())
+}
+
+/// Read the current attempt without changing its relational selection.
+pub async fn attempt_facts(
+    tx: &mut PgConnection,
+    link_id: Uuid,
+    message_id: Uuid,
+) -> anyhow::Result<Option<AttemptFacts>> {
+    let row = sqlx::query!(
         "SELECT request, prepared_content FROM email_send_attempts WHERE message_id = $1 AND link_id = $2 AND NOT cancelled AND NOT sent ORDER BY send_time DESC NULLS LAST LIMIT 1",
         message_id, link_id,
     ).fetch_optional(&mut *tx).await?;
-    tx.commit().await?;
-    Ok(Some(DeliveryClaim {
-        schedule: ScheduledMessage {
-            link_id,
-            message_id,
-            send_time: schedule.send_time,
-            sent: false,
-            processing: true,
-            actor_id: schedule.actor_id,
-            agent_correlation_id: schedule.agent_correlation_id,
-        },
-        token,
-        message_id_header: header,
-        requires_reconciliation: reconcile,
-        approved_attachments: schedule.approved_attachments,
-        approved_snapshot: attempt.as_ref().and_then(|attempt| attempt.request.clone()),
-        prepared_content: attempt.and_then(|attempt| attempt.prepared_content),
+    Ok(row.map(|row| AttemptFacts {
+        request: row.request,
+        prepared_content: row.prepared_content,
     }))
 }
 
-/// Persist the point after which loss of this invocation requires reconciliation.
-#[tracing::instrument(skip(pool, claim), err)]
+/// Execute the fenced begin_submission statement.
 pub async fn begin_submission(
     pool: &PgPool,
-    claim: &DeliveryClaim,
+    message_id: Uuid,
+    link_id: Uuid,
+    token: Uuid,
     lease_seconds: i32,
-) -> anyhow::Result<bool> {
+) -> anyhow::Result<u64> {
     let changed = sqlx::query!(
         r#"UPDATE email_scheduled_messages SET delivery_started_at = NOW(),
            delivery_lease_expires_at = NOW() + make_interval(secs => $4), updated_at = NOW()
            WHERE message_id = $1 AND link_id = $2 AND delivery_claim_id = $3
              AND processing AND NOT sent AND delivery_status = 'ready'
              AND delivery_started_at IS NULL AND delivery_lease_expires_at > NOW()"#,
-        claim.schedule.message_id,
-        claim.schedule.link_id,
-        claim.token.0,
+        message_id,
+        link_id,
+        token,
         f64::from(lease_seconds),
     )
     .execute(pool)
     .await?;
-    Ok(changed.rows_affected() == 1)
+    Ok(changed.rows_affected())
 }
 
-/// Back off preparation without exposing managed claims to pre-upgrade workers.
-#[tracing::instrument(skip(pool, claim), err)]
+/// Record the provider's ids for the submission that wrote `header`, while the
+/// schedule still holds it unsent. Fenced by the submission rather than the
+/// claim: a worker that answers after its lease passed still leaves the ids for
+/// the one reconciling the same submission.
+pub async fn record_acceptance(
+    pool: &PgPool,
+    message_id: Uuid,
+    link_id: Uuid,
+    header: &str,
+    provider_id: &str,
+    provider_thread_id: Option<&str>,
+) -> anyhow::Result<u64> {
+    let changed = sqlx::query!(
+        r#"UPDATE email_scheduled_messages SET delivery_provider_id = $4,
+           delivery_provider_thread_id = $5, updated_at = NOW()
+           WHERE message_id = $1 AND link_id = $2 AND delivery_message_id = $3
+             AND NOT sent AND delivery_started_at IS NOT NULL"#,
+        message_id,
+        link_id,
+        header,
+        provider_id,
+        provider_thread_id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(changed.rows_affected())
+}
+
+/// Execute the fenced release_preparation statement.
 pub async fn release_preparation(
     pool: &PgPool,
-    claim: &DeliveryClaim,
+    message_id: Uuid,
+    link_id: Uuid,
+    token: Uuid,
     retry_seconds: i32,
 ) -> anyhow::Result<()> {
     sqlx::query!(
@@ -140,16 +236,17 @@ pub async fn release_preparation(
            delivery_lease_expires_at = NOW() + make_interval(secs => $4), updated_at = NOW()
            WHERE message_id = $1 AND link_id = $2 AND delivery_claim_id = $3
              AND processing AND NOT sent AND delivery_started_at IS NULL AND delivery_status = 'ready'"#,
-        claim.schedule.message_id, claim.schedule.link_id, claim.token.0, f64::from(retry_seconds),
+        message_id, link_id, token, f64::from(retry_seconds),
     ).execute(pool).await?;
     Ok(())
 }
 
-/// Persist a paused delivery; unconfirmed outcomes remain eligible only for lookup.
-#[tracing::instrument(skip(pool, claim), err)]
+/// Execute the fenced pause_delivery statement.
 pub async fn pause_delivery(
     pool: &PgPool,
-    claim: &DeliveryClaim,
+    message_id: Uuid,
+    link_id: Uuid,
+    token: Uuid,
     unconfirmed: bool,
     retry_seconds: i32,
 ) -> anyhow::Result<()> {
@@ -158,9 +255,9 @@ pub async fn pause_delivery(
            delivery_status = CASE WHEN $4 THEN 'unconfirmed' ELSE 'failed' END,
            delivery_lease_expires_at = NOW() + make_interval(secs => $5), updated_at = NOW()
            WHERE message_id = $1 AND link_id = $2 AND delivery_claim_id = $3 AND NOT sent"#,
-        claim.schedule.message_id,
-        claim.schedule.link_id,
-        claim.token.0,
+        message_id,
+        link_id,
+        token,
         unconfirmed,
         f64::from(retry_seconds),
     )
@@ -169,35 +266,23 @@ pub async fn pause_delivery(
     Ok(())
 }
 
-/// Fence completion after taking the message lock, before changing message state.
-#[tracing::instrument(skip(tx, claim), err)]
+/// Execute the ownership-fenced completion statement.
 pub async fn complete_delivery(
     tx: &mut PgConnection,
-    claim: &DeliveryClaim,
-) -> anyhow::Result<bool> {
-    let row = sqlx::query!(
-        "SELECT is_sent FROM email_messages WHERE id = $1 AND link_id = $2 FOR UPDATE",
-        claim.schedule.message_id,
-        claim.schedule.link_id,
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
-    if row.is_none_or(|row| row.is_sent) {
-        return Ok(false);
-    }
+    message_id: Uuid,
+    link_id: Uuid,
+    token: Uuid,
+) -> anyhow::Result<u64> {
     let changed = sqlx::query!(
         r#"UPDATE email_scheduled_messages SET sent = true, processing = false,
            delivery_status = 'ready', delivery_lease_expires_at = NULL, updated_at = NOW()
            WHERE message_id = $1 AND link_id = $2 AND delivery_claim_id = $3
              AND processing AND NOT sent AND delivery_started_at IS NOT NULL"#,
-        claim.schedule.message_id,
-        claim.schedule.link_id,
-        claim.token.0,
+        message_id,
+        link_id,
+        token,
     )
     .execute(&mut *tx)
     .await?;
-    Ok(changed.rows_affected() == 1)
+    Ok(changed.rows_affected())
 }
-
-#[cfg(test)]
-mod test;

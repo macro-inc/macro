@@ -134,6 +134,56 @@ export type AgentActor = {
 };
 
 /**
+ * What an agent's computer starts its browser with.
+ */
+export type AgentBrowserNetwork = {
+    /**
+     * Hosts the browser reaches directly: Macro's own, as the computer
+     * addresses them.
+     */
+    bypass: Array<string>;
+    /**
+     * Where the exit is: the proxy's country.
+     */
+    country: ProxyCountry;
+    /**
+     * The lease's generation, which the computer names with the proxy:
+     * a new lease or a new sign-in changes it.
+     */
+    generation: number;
+    /**
+     * The browser's locale, the country's.
+     */
+    locale: string;
+    mode: 'residential';
+    /**
+     * The leased proxy, which the computer names when it renews or
+     * reports it failing.
+     */
+    proxyId: string;
+    /**
+     * The browser's IANA time zone, the country's.
+     */
+    timeZone: string;
+    /**
+     * Where the forwarder connects.
+     */
+    upstream: ProxyUpstream;
+    /**
+     * Seconds the proxy may still be used, by its provider's expiry at
+     * Macro's clock; absent when the provider gave none. The computer
+     * stops using it then, whatever the network does.
+     */
+    validForSeconds?: number | null;
+} | {
+    mode: 'direct';
+    /**
+     * Why.
+     */
+    reason: DirectReason;
+};
+
+/**
  * Type-specific state for one agent session setting.
  */
 export type AgentConfigKindDto = {
@@ -695,6 +745,14 @@ export type AgentSessionResponse = {
      */
     repoUrl?: string | null;
     /**
+     * The agent the session's runtime is running still holds a Macro
+     * credential the session has since replaced: its Macro calls are
+     * rejected until the runtime relaunches it, which it does before a
+     * prompt that finds the agent idle. Omitted while false, so existing
+     * payloads are unchanged.
+     */
+    runtimeCredentialStale?: boolean;
+    /**
      * Compute tier of the managed sandbox.
      */
     sandboxSize: SandboxSize;
@@ -897,6 +955,47 @@ export type AutoArchivePreferencesBody = {
 };
 
 export type BotId = string;
+
+/**
+ * One change of an agent's browser network.
+ */
+export type BrowserNetworkEvent = {
+    /**
+     * When, by the database's clock.
+     */
+    at: string;
+    country?: null | ProxyCountry;
+    /**
+     * Its id (v7), the cursor's tiebreak.
+     */
+    id: string;
+    /**
+     * What.
+     */
+    kind: BrowserNetworkEventKind;
+    reason?: null | BrowserNetworkEventReason;
+};
+
+/**
+ * What happened to an agent's browser network, for its Activity.
+ */
+export type BrowserNetworkEventKind = 'leased' | 'moved' | 'released' | 'direct' | 'resumed';
+
+/**
+ * Why an agent's browser network changed.
+ */
+export type BrowserNetworkEventReason = 'none_free' | 'unreachable' | 'probe_failed' | 'forwarder_exited' | 'country' | 'bad' | 'lapsed' | 'stale' | 'paused_grace';
+
+/**
+ * A page of an agent's browser network events, newest first.
+ */
+export type BrowserNetworkEvents = {
+    /**
+     * The events.
+     */
+    entries: Array<BrowserNetworkEvent>;
+    nextCursor?: null | EventCursor;
+};
 
 /**
  * Editable fields for calendar inference, before submission and identity resolution.
@@ -1218,6 +1317,17 @@ export type ClaudeSignInComplete = {
 };
 
 /**
+ * A failed computer route's body.
+ */
+export type ClaudeSignInError = {
+    code?: null | SignInRecoveryCode;
+    /**
+     * Safe to show, but not to branch on.
+     */
+    message: string;
+};
+
+/**
  * `POST /harnesses/{harness_id}/claude-sign-in` answer.
  */
 export type ClaudeSignInStarted = {
@@ -1310,27 +1420,23 @@ export type ConnectMcpServer = {
  */
 export type ConnectMcpServerResponse = {
     /**
-     * Whether the user already had this server before the call.
-     */
-    alreadyConnected: boolean;
-    /**
-     * Whether the server holds the user's sign-in.
-     */
-    authenticated: boolean;
-    /**
-     * Whether the server's tools are turned on.
+     * Whether its tools are turned on.
      */
     enabled: boolean;
     /**
-     * The server's display name.
+     * The connector's display name.
      */
     serverName: string;
+    /**
+     * Where the user stands with it.
+     */
+    status: ConnectorStatus;
     /**
      * What happened and what the user still has to do.
      */
     summary: string;
     /**
-     * The server's URL.
+     * The server's URL, normalized.
      */
     url: string;
 };
@@ -1428,6 +1534,11 @@ export type ConnectedToolSearch = {
      */
     unsearched: Array<ConnectedApp>;
 };
+
+/**
+ * Where a user stands with an app or server.
+ */
+export type ConnectorStatus = 'connected' | 'disabled' | 'needsReauth' | 'notConnected';
 
 /**
  * An advertised action, not a tool loaded into the current turn.
@@ -1664,9 +1775,31 @@ export type CreateSessionThread = {
 };
 
 /**
+ * Error body for a provider that refused the caller's connected credential.
+ *
+ * JSON rather than the plain text other failures answer with, so a client
+ * can tell this 409 from a disconnected runtime and show `message` as is.
+ */
+export type CredentialRejectedResponse = {
+    /**
+     * Always [`Self::CODE`].
+     */
+    code: string;
+    /**
+     * What to tell the caller, e.g. which kind of key to reconnect with.
+     */
+    message: string;
+};
+
+/**
  * Surface of a review decision.
  */
 export type DecisionVia = 'card' | 'chat' | 'inbox';
+
+/**
+ * Why an agent's browser runs directly from its computer.
+ */
+export type DirectReason = 'noResidentialIp';
 
 /**
  * HTTP request selecting one provider to probe.
@@ -1764,9 +1897,7 @@ export type DiscoveryResult = {
      */
     app: DiscoveredApp;
     /**
-     * Whether this caller has an enabled connection. For an app that
-     * connects through its own MCP server, that connection is checked
-     * there, not in Pipedream.
+     * Whether this caller's connection to the app is usable now.
      */
     connected: boolean;
     operation: 'inspect';
@@ -1784,6 +1915,20 @@ export type DiscoveryResult = {
  * A validated document identifier. Historical document ids need not be UUIDs.
  */
 export type DocumentId = string;
+
+/**
+ * Document search reads who wrote, owns or shared a document; it has no date filter.
+ */
+export type DocumentSearchSuggestions = {
+    /**
+     * Names or supplied addresses of the people who wrote, own or shared the documents.
+     */
+    author: Array<string>;
+    /**
+     * Remaining keyword phrase.
+     */
+    query?: string | null;
+};
 
 /**
  * Request body for editing a queued prompt.
@@ -1887,6 +2032,31 @@ export type EmailSuggestions = {
 export type EntityType = 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
 
 /**
+ * A plain old json error response for use with axum.
+ * yup, thats it.
+ */
+export type ErrorResponse = {
+    /**
+     * Message to explain failure
+     */
+    message: string;
+};
+
+/**
+ * Where a page of events continues: before this event.
+ */
+export type EventCursor = {
+    /**
+     * The last event's time.
+     */
+    at: string;
+    /**
+     * The last event's id.
+     */
+    id: string;
+};
+
+/**
  * A bounded SDK operation observed during execution; not an authorization or write receipt.
  */
 export type ExecutionActivity = {
@@ -1940,7 +2110,7 @@ export type ExecutionRecord = {
      */
     result?: unknown;
     /**
-     * The submitted JavaScript module.
+     * The submitted TypeScript module.
      */
     source: string;
     /**
@@ -2015,6 +2185,39 @@ export type ExtractInputResponse = InputSuggestions & {
      * Revision echoed from the extraction request.
      */
     revision: number;
+};
+
+/**
+ * How a proxy failed on the computer.
+ */
+export type FailureReason = 'probeFailed' | 'forwarderExited';
+
+/**
+ * Why a computer runs its agent's browser directly though residential was
+ * wanted, as it tells Macro.
+ */
+export type FallbackReason = 'unreachable' | 'probeFailed' | 'forwarderExited';
+
+/**
+ * A fallback to direct, as the computer reports it while it lasts.
+ */
+export type FallbackReport = {
+    /**
+     * That lease's generation.
+     */
+    generation?: number | null;
+    /**
+     * Its id, made by the computer when it fell back: recorded once.
+     */
+    id: string;
+    /**
+     * The proxy it fell back from, if it held one.
+     */
+    proxyId?: string | null;
+    /**
+     * Why.
+     */
+    reason: FallbackReason;
 };
 
 /**
@@ -2128,6 +2331,26 @@ export type IntentScore = {
      * Independent probability between zero and one.
      */
     score: number;
+};
+
+/**
+ * What a computer's lease renewal found.
+ */
+export type LeaseRenewal = 'kept' | 'changed' | 'none';
+
+/**
+ * The renewal's answer.
+ */
+export type LeaseRenewed = {
+    /**
+     * What the renewal found.
+     */
+    lease: LeaseRenewal;
+    /**
+     * For a kept lease, the seconds the proxy may still be used by its
+     * provider's expiry at Macro's clock, if it gave one.
+     */
+    validForSeconds?: number | null;
 };
 
 /**
@@ -2322,6 +2545,26 @@ export type MonthlyWeekday = {
 };
 
 /**
+ * Whether it was recorded.
+ */
+export type NextWakeRecorded = {
+    /**
+     * False when no Macro computer runs the caller as its agent.
+     */
+    recorded: boolean;
+};
+
+/**
+ * When the agent next has something scheduled.
+ */
+export type NextWakeRequest = {
+    /**
+     * The earliest scheduled firing, or null when nothing is scheduled.
+     */
+    at?: string | null;
+};
+
+/**
  * Editable fields for note inference, before submission and identity resolution.
  */
 export type NoteSuggestions = {
@@ -2436,6 +2679,66 @@ export type PromptAttachment = {
      * Where the agent can fetch the file.
      */
     uri: string;
+};
+
+/**
+ * A country a residential exit can be in: one of the ISO 3166-1 countries
+ * Macro buys exits in, as its alpha-2 code.
+ */
+export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE' | 'IN' | 'IT' | 'JP' | 'MX' | 'NL' | 'SG' | 'US';
+
+/**
+ * The computer's report that its proxy stopped working.
+ */
+export type ProxyFailed = {
+    /**
+     * The id of the fallback it applied for it: recorded once.
+     */
+    fallbackId: string;
+    /**
+     * The lease generation it ran on; a report for an older one is
+     * ignored.
+     */
+    generation: number;
+    /**
+     * The proxy the browser ran on.
+     */
+    proxyId: string;
+    /**
+     * How it failed; the browser runs directly meanwhile.
+     */
+    reason: FailureReason;
+};
+
+/**
+ * The protocol the computer's forwarder speaks to the pool.
+ */
+export type ProxyScheme = 'http' | 'https' | 'socks5';
+
+/**
+ * Where a leased proxy is and how to sign in to it.
+ */
+export type ProxyUpstream = {
+    /**
+     * The proxy's host.
+     */
+    host: string;
+    /**
+     * The password.
+     */
+    password: string;
+    /**
+     * The proxy's port.
+     */
+    port: number;
+    /**
+     * How the forwarder talks to the proxy.
+     */
+    scheme: ProxyScheme;
+    /**
+     * The username.
+     */
+    username: string;
 };
 
 /**
@@ -2663,6 +2966,22 @@ export type RenameAgentSessionRequest = {
 };
 
 /**
+ * The computer's renewal: the proxy and generation it runs on, or none
+ * while direct.
+ */
+export type RenewLease = {
+    fallback?: null | FallbackReport;
+    /**
+     * The lease generation the browser runs on, or none.
+     */
+    generation?: number | null;
+    /**
+     * The proxy the browser runs on, or none.
+     */
+    proxyId?: string | null;
+};
+
+/**
  * The attempt the user saw and chose to retry; prevents double-click reruns.
  */
 export type RetryAgentConversationTurnRequest = {
@@ -2830,13 +3149,49 @@ export type SandboxSizeBody = {
 };
 
 /**
+ * A single-use screen ticket.
+ */
+export type ScreenTicket = {
+    /**
+     * When it stops working, a minute after it was issued.
+     */
+    expiresAt: string;
+    /**
+     * The ticket, for the socket's `ticket` query parameter. Works once.
+     */
+    ticket: string;
+    /**
+     * The socket's path under the agent harness service.
+     */
+    url: string;
+};
+
+/**
+ * `POST /computers/{harness_id}/screen/tickets` body.
+ */
+export type ScreenTicketRequest = {
+    /**
+     * `view` (watch) or `drive` (watch, and take over when free).
+     */
+    mode: string;
+    /**
+     * What to show: `desktop`.
+     */
+    surface: string;
+    /**
+     * How the screen reaches the browser.
+     */
+    transport: string;
+};
+
+/**
  * Only the selected type's fields can appear in a search suggestion.
  */
 export type SearchSuggestions = (QuerySearchSuggestions & {
     type: 'all';
 }) | (ChannelSearchSuggestions & {
     type: 'channels';
-}) | (QuerySearchSuggestions & {
+}) | (DocumentSearchSuggestions & {
     type: 'document-or-file';
 }) | (TaskSearchSuggestions & {
     type: 'task';
@@ -2977,6 +3332,12 @@ export type SharePermissionV2 = {
     owner: string;
     teamShareAccessLevel?: null | AccessLevel;
 };
+
+/**
+ * How the user recovers from a failed Claude sign-in. The web dialog
+ * chooses its way out from this, never from the message.
+ */
+export type SignInRecoveryCode = 'invalid_code' | 'malformed_code' | 'sign_in_expired' | 'computer_unreachable' | 'computer_busy' | 'rollout_disabled';
 
 /**
  * The session the user is choosing to leave behind.
@@ -3179,6 +3540,32 @@ export type UpdateSharePermissionRequestV2 = {
 };
 
 /**
+ * One voice of the provider's catalog.
+ */
+export type Voice = {
+    /**
+     * The provider's accent label.
+     */
+    accent: string;
+    /**
+     * Languages the voice speaks.
+     */
+    languages: Array<string>;
+    /**
+     * The model to save as the agent's voice.
+     */
+    model: string;
+    /**
+     * The provider's name for the voice.
+     */
+    name: string;
+    /**
+     * The provider's gender and character tags.
+     */
+    tags: Array<string>;
+};
+
+/**
  * A client-minted id deduplicates warm calls without creating a conversation.
  */
 export type WarmAgentSessionRequest = {
@@ -3210,28 +3597,6 @@ export type WithAgentSessionId = {
      * The session id.
      */
     id: string;
-};
-
-/**
- * One account's active registration of one session as its work.
- */
-export type WorkRegistrationResponse = {
-    /**
-     * The account whose work this is.
-     */
-    accountId: string;
-    /**
-     * The session registered.
-     */
-    agentSessionId: string;
-    /**
-     * The registration.
-     */
-    id: string;
-    /**
-     * When the account registered it.
-     */
-    registeredAt: string;
 };
 
 export type GetAgentAutoArchivePreferencesData = {
@@ -3295,9 +3660,9 @@ export type DiscoverAgentCapabilitiesHandlerErrors = {
      */
     403: unknown;
     /**
-     * Macrod machine or Cursor account is not connected
+     * Macrod machine or Cursor account is not connected (plain text), or the provider refused the connected credential (JSON)
      */
-    409: unknown;
+    409: CredentialRejectedResponse;
     /**
      * Provider probe failed
      */
@@ -3307,6 +3672,8 @@ export type DiscoverAgentCapabilitiesHandlerErrors = {
      */
     504: unknown;
 };
+
+export type DiscoverAgentCapabilitiesHandlerError = DiscoverAgentCapabilitiesHandlerErrors[keyof DiscoverAgentCapabilitiesHandlerErrors];
 
 export type DiscoverAgentCapabilitiesHandlerResponses = {
     /**
@@ -3520,9 +3887,9 @@ export type LoadAgentModelsHandlerErrors = {
      */
     403: unknown;
     /**
-     * Macrod machine or Cursor account is not connected
+     * Macrod machine or Cursor account is not connected (plain text), or the provider refused the connected credential (JSON)
      */
-    409: unknown;
+    409: CredentialRejectedResponse;
     /**
      * Provider probe failed
      */
@@ -3532,6 +3899,8 @@ export type LoadAgentModelsHandlerErrors = {
      */
     504: unknown;
 };
+
+export type LoadAgentModelsHandlerError = LoadAgentModelsHandlerErrors[keyof LoadAgentModelsHandlerErrors];
 
 export type LoadAgentModelsHandlerResponses = {
     /**
@@ -4794,7 +5163,7 @@ export type AnswerAgentSessionToolApprovalData = {
 export type AnswerAgentSessionToolApprovalErrors = {
     401: string;
     /**
-     * Not the owner, for approve or deny; or no edit access
+     * Agent run approving, not the owner for approve or deny, or no edit access
      */
     403: string;
     404: string;
@@ -4857,81 +5226,6 @@ export type PresentSessionViewResponses = {
 
 export type PresentSessionViewResponse = PresentSessionViewResponses[keyof PresentSessionViewResponses];
 
-export type UnregisterAgentSessionWorkData = {
-    body?: never;
-    path: {
-        /**
-         * ID of the agent session
-         */
-        session_id: string;
-    };
-    query?: never;
-    url: '/agent-sessions/{session_id}/work-registration';
-};
-
-export type UnregisterAgentSessionWorkErrors = {
-    401: string;
-    500: string;
-};
-
-export type UnregisterAgentSessionWorkError = UnregisterAgentSessionWorkErrors[keyof UnregisterAgentSessionWorkErrors];
-
-export type UnregisterAgentSessionWorkResponses = {
-    /**
-     * The caller has no active registration of the session
-     */
-    204: void;
-};
-
-export type UnregisterAgentSessionWorkResponse = UnregisterAgentSessionWorkResponses[keyof UnregisterAgentSessionWorkResponses];
-
-export type RegisterAgentSessionWorkData = {
-    body?: never;
-    path: {
-        /**
-         * ID of the agent session
-         */
-        session_id: string;
-    };
-    query?: never;
-    url: '/agent-sessions/{session_id}/work-registration';
-};
-
-export type RegisterAgentSessionWorkErrors = {
-    401: string;
-    403: string;
-    409: string;
-    500: string;
-};
-
-export type RegisterAgentSessionWorkError = RegisterAgentSessionWorkErrors[keyof RegisterAgentSessionWorkErrors];
-
-export type RegisterAgentSessionWorkResponses = {
-    200: WorkRegistrationResponse;
-};
-
-export type RegisterAgentSessionWorkResponse = RegisterAgentSessionWorkResponses[keyof RegisterAgentSessionWorkResponses];
-
-export type ListAgentWorkRegistrationsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/agent-work-registrations';
-};
-
-export type ListAgentWorkRegistrationsErrors = {
-    401: string;
-    500: string;
-};
-
-export type ListAgentWorkRegistrationsError = ListAgentWorkRegistrationsErrors[keyof ListAgentWorkRegistrationsErrors];
-
-export type ListAgentWorkRegistrationsResponses = {
-    200: Array<WorkRegistrationResponse>;
-};
-
-export type ListAgentWorkRegistrationsResponse = ListAgentWorkRegistrationsResponses[keyof ListAgentWorkRegistrationsResponses];
-
 export type ListCodingAgentsData = {
     body?: never;
     path?: never;
@@ -4958,6 +5252,55 @@ export type ListCodingAgentsResponses = {
 };
 
 export type ListCodingAgentsResponse = ListCodingAgentsResponses[keyof ListCodingAgentsResponses];
+
+export type SetAgentNextWakeData = {
+    body: NextWakeRequest;
+    path?: never;
+    query?: never;
+    url: '/computers/agents/me/next-wake';
+};
+
+export type SetAgentNextWakeErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    /**
+     * Storage unavailable
+     */
+    503: unknown;
+};
+
+export type SetAgentNextWakeResponses = {
+    200: NextWakeRecorded;
+};
+
+export type SetAgentNextWakeResponse = SetAgentNextWakeResponses[keyof SetAgentNextWakeResponses];
+
+export type CreateComputerScreenTicketData = {
+    body: ScreenTicketRequest;
+    path: {
+        /**
+         * Harness ID
+         */
+        harness_id: string;
+    };
+    query?: never;
+    url: '/computers/{harness_id}/screen/tickets';
+};
+
+export type CreateComputerScreenTicketErrors = {
+    400: unknown;
+    403: unknown;
+    404: unknown;
+    429: unknown;
+};
+
+export type CreateComputerScreenTicketResponses = {
+    200: ScreenTicket;
+};
+
+export type CreateComputerScreenTicketResponse = CreateComputerScreenTicketResponses[keyof CreateComputerScreenTicketResponses];
 
 export type GetClaudeModeData = {
     body?: never;
@@ -4996,14 +5339,17 @@ export type StartClaudeSignInData = {
 };
 
 export type StartClaudeSignInErrors = {
-    400: unknown;
-    403: unknown;
-    404: unknown;
-    409: unknown;
-    422: unknown;
-    503: unknown;
-    504: unknown;
+    400: ClaudeSignInError;
+    403: ClaudeSignInError;
+    404: ClaudeSignInError;
+    409: ClaudeSignInError;
+    410: ClaudeSignInError;
+    422: ClaudeSignInError;
+    503: ClaudeSignInError;
+    504: ClaudeSignInError;
 };
+
+export type StartClaudeSignInError = StartClaudeSignInErrors[keyof StartClaudeSignInErrors];
 
 export type StartClaudeSignInResponses = {
     200: ClaudeSignInStarted;
@@ -5024,14 +5370,17 @@ export type CompleteClaudeSignInData = {
 };
 
 export type CompleteClaudeSignInErrors = {
-    400: unknown;
-    403: unknown;
-    404: unknown;
-    409: unknown;
-    422: unknown;
-    503: unknown;
-    504: unknown;
+    400: ClaudeSignInError;
+    403: ClaudeSignInError;
+    404: ClaudeSignInError;
+    409: ClaudeSignInError;
+    410: ClaudeSignInError;
+    422: ClaudeSignInError;
+    503: ClaudeSignInError;
+    504: ClaudeSignInError;
 };
+
+export type CompleteClaudeSignInError = CompleteClaudeSignInErrors[keyof CompleteClaudeSignInErrors];
 
 export type CompleteClaudeSignInResponses = {
     200: ClaudeSignedIn;
@@ -5065,6 +5414,235 @@ export type ClaudeSignOutResponses = {
 };
 
 export type ClaudeSignOutResponse = ClaudeSignOutResponses[keyof ClaudeSignOutResponses];
+
+export type GetOwnTeamAgentBrowserNetworkData = {
+    body?: never;
+    headers: {
+        /**
+         * The computer's browser network key, issued with its enrollment
+         */
+        'x-macro-browser-network-key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/browser_network';
+};
+
+export type GetOwnTeamAgentBrowserNetworkErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetOwnTeamAgentBrowserNetworkError = GetOwnTeamAgentBrowserNetworkErrors[keyof GetOwnTeamAgentBrowserNetworkErrors];
+
+export type GetOwnTeamAgentBrowserNetworkResponses = {
+    200: AgentBrowserNetwork;
+};
+
+export type GetOwnTeamAgentBrowserNetworkResponse = GetOwnTeamAgentBrowserNetworkResponses[keyof GetOwnTeamAgentBrowserNetworkResponses];
+
+export type ReportOwnTeamAgentBrowserProxyFailedData = {
+    body: ProxyFailed;
+    headers: {
+        /**
+         * The computer's browser network key, issued with its enrollment
+         */
+        'x-macro-browser-network-key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/browser_network/failed';
+};
+
+export type ReportOwnTeamAgentBrowserProxyFailedErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ReportOwnTeamAgentBrowserProxyFailedError = ReportOwnTeamAgentBrowserProxyFailedErrors[keyof ReportOwnTeamAgentBrowserProxyFailedErrors];
+
+export type ReportOwnTeamAgentBrowserProxyFailedResponses = {
+    202: unknown;
+};
+
+export type RenewOwnTeamAgentBrowserProxyData = {
+    body: RenewLease;
+    headers: {
+        /**
+         * The computer's browser network key, issued with its enrollment
+         */
+        'x-macro-browser-network-key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/browser_network/renew';
+};
+
+export type RenewOwnTeamAgentBrowserProxyErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RenewOwnTeamAgentBrowserProxyError = RenewOwnTeamAgentBrowserProxyErrors[keyof RenewOwnTeamAgentBrowserProxyErrors];
+
+export type RenewOwnTeamAgentBrowserProxyResponses = {
+    200: LeaseRenewed;
+};
+
+export type RenewOwnTeamAgentBrowserProxyResponse = RenewOwnTeamAgentBrowserProxyResponses[keyof RenewOwnTeamAgentBrowserProxyResponses];
+
+export type ListTeamAgentBrowserNetworkEventsData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: {
+        /**
+         * The previous page's `nextCursor.at`.
+         */
+        beforeAt?: string;
+        /**
+         * The previous page's `nextCursor.id`.
+         */
+        beforeId?: string;
+        /**
+         * At most this many (default and most: 100).
+         */
+        limit?: number;
+    };
+    url: '/team_agents/{agent_user_id}/browser_network/events';
+};
+
+export type ListTeamAgentBrowserNetworkEventsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListTeamAgentBrowserNetworkEventsError = ListTeamAgentBrowserNetworkEventsErrors[keyof ListTeamAgentBrowserNetworkEventsErrors];
+
+export type ListTeamAgentBrowserNetworkEventsResponses = {
+    200: BrowserNetworkEvents;
+};
+
+export type ListTeamAgentBrowserNetworkEventsResponse = ListTeamAgentBrowserNetworkEventsResponses[keyof ListTeamAgentBrowserNetworkEventsResponses];
+
+export type ListOwnConnectedAppsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/teammates/me/connected-apps';
+};
+
+export type ListOwnConnectedAppsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type ListOwnConnectedAppsError = ListOwnConnectedAppsErrors[keyof ListOwnConnectedAppsErrors];
+
+export type ListOwnConnectedAppsResponses = {
+    200: Array<ConnectedApp>;
+};
+
+export type ListOwnConnectedAppsResponse = ListOwnConnectedAppsResponses[keyof ListOwnConnectedAppsResponses];
+
+export type SearchOwnConnectedAppToolsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Keywords matched against tool names and descriptions, e.g. `linear issue`.
+         */
+        query: string;
+    };
+    url: '/teammates/me/connected-apps/tools';
+};
+
+export type SearchOwnConnectedAppToolsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type SearchOwnConnectedAppToolsError = SearchOwnConnectedAppToolsErrors[keyof SearchOwnConnectedAppToolsErrors];
+
+export type SearchOwnConnectedAppToolsResponses = {
+    200: ConnectedToolSearch;
+};
+
+export type SearchOwnConnectedAppToolsResponse = SearchOwnConnectedAppToolsResponses[keyof SearchOwnConnectedAppToolsResponses];
+
+export type CallOwnConnectedAppToolData = {
+    body: CallConnectedTool;
+    path: {
+        kind: ConnectedAppKind;
+        /**
+         * The app's slug or custom server key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/me/connected-apps/{kind}/{key}/calls';
+};
+
+export type CallOwnConnectedAppToolErrors = {
+    400: ErrorResponse;
+    401: unknown;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    429: ErrorResponse;
+    502: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type CallOwnConnectedAppToolError = CallOwnConnectedAppToolErrors[keyof CallOwnConnectedAppToolErrors];
+
+export type CallOwnConnectedAppToolResponses = {
+    200: ConnectedToolResult;
+};
+
+export type CallOwnConnectedAppToolResponse = CallOwnConnectedAppToolResponses[keyof CallOwnConnectedAppToolResponses];
+
+export type ListOwnConnectedAppToolsData = {
+    body?: never;
+    path: {
+        kind: ConnectedAppKind;
+        /**
+         * The app's slug or custom server key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/me/connected-apps/{kind}/{key}/tools';
+};
+
+export type ListOwnConnectedAppToolsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type ListOwnConnectedAppToolsError = ListOwnConnectedAppToolsErrors[keyof ListOwnConnectedAppToolsErrors];
+
+export type ListOwnConnectedAppToolsResponses = {
+    200: Array<ConnectedTool>;
+};
+
+export type ListOwnConnectedAppToolsResponse = ListOwnConnectedAppToolsResponses[keyof ListOwnConnectedAppToolsResponses];
 
 export type ClassifyData = {
     body: ClassifyInputRequest;
@@ -5129,3 +5707,54 @@ export type ExtractResponses = {
 };
 
 export type ExtractResponse = ExtractResponses[keyof ExtractResponses];
+
+export type GetAgentVoicesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/voices';
+};
+
+export type GetAgentVoicesErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    502: ErrorResponse;
+};
+
+export type GetAgentVoicesError = GetAgentVoicesErrors[keyof GetAgentVoicesErrors];
+
+export type GetAgentVoicesResponses = {
+    200: Array<Voice>;
+};
+
+export type GetAgentVoicesResponse = GetAgentVoicesResponses[keyof GetAgentVoicesResponses];
+
+export type GetAgentVoiceSampleData = {
+    body?: never;
+    path: {
+        /**
+         * An Aura-2 model, such as aura-2-thalia-en
+         */
+        model: string;
+    };
+    query?: never;
+    url: '/voices/{model}/sample';
+};
+
+export type GetAgentVoiceSampleErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    502: ErrorResponse;
+};
+
+export type GetAgentVoiceSampleError = GetAgentVoiceSampleErrors[keyof GetAgentVoiceSampleErrors];
+
+export type GetAgentVoiceSampleResponses = {
+    /**
+     * WAV audio
+     */
+    200: Array<number>;
+};
+
+export type GetAgentVoiceSampleResponse = GetAgentVoiceSampleResponses[keyof GetAgentVoiceSampleResponses];

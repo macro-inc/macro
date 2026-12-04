@@ -208,3 +208,143 @@ async fn guest_tokens_preserve_names_and_only_grant_the_room() {
     assert_eq!(event.guest_identity, Some(guest_id));
     assert_eq!(event.participant_identity, None);
 }
+
+fn receive_egress_ended(status: &str, size: &str) -> crate::domain::models::CallWebhookEvent {
+    receive_egress_event("egress_ended", status, size)
+}
+
+fn receive_egress_event(
+    event: &str,
+    status: &str,
+    size: &str,
+) -> crate::domain::models::CallWebhookEvent {
+    let body = serde_json::json!({
+        "event": event,
+        "id": "EV_egress",
+        "createdAt": 1,
+        "egressInfo": {
+            "egressId": "EG_test",
+            "status": status,
+            "fileResults": [{
+                "filename": "calls/call-1/recording.mp4",
+                "size": size,
+                "location": "https://bucket.example/calls/call-1/recording.mp4"
+            }]
+        }
+    })
+    .to_string();
+    let token = sign_webhook(&body);
+    client()
+        .receive_webhook(&body, &token)
+        .expect("egress webhook")
+}
+
+#[test]
+fn receive_webhook_keeps_file_of_completed_egress() {
+    for status in ["EGRESS_COMPLETE", "EGRESS_LIMIT_REACHED"] {
+        let event = receive_egress_ended(status, "1024");
+        assert_eq!(event.egress_id.as_deref(), Some("EG_test"));
+        assert_eq!(
+            event.file_url.as_deref(),
+            Some("https://bucket.example/calls/call-1/recording.mp4"),
+            "{status}"
+        );
+    }
+}
+
+#[test]
+fn receive_webhook_drops_file_egress_never_uploaded() {
+    for (status, size) in [
+        ("EGRESS_FAILED", "0"),
+        ("EGRESS_ABORTED", "0"),
+        ("EGRESS_FAILED", "1024"),
+        ("EGRESS_COMPLETE", "0"),
+    ] {
+        let event = receive_egress_ended(status, size);
+        assert_eq!(event.egress_id.as_deref(), Some("EG_test"));
+        assert_eq!(event.file_url, None, "{status} size {size}");
+    }
+}
+
+#[test]
+fn receive_webhook_ignores_planned_file_before_egress_ends() {
+    for event in ["egress_started", "egress_updated"] {
+        let event = receive_egress_event(event, "EGRESS_ACTIVE", "0");
+        assert_eq!(event.egress_id.as_deref(), Some("EG_test"));
+        assert_eq!(event.file_url, None);
+    }
+}
+
+#[test]
+fn stopping_an_ended_recorder_is_already_done() {
+    assert!(is_egress_already_ended(&twirp(
+        "failed_precondition",
+        "egress not active"
+    )));
+    assert!(is_egress_already_ended(&twirp(
+        "not_found",
+        "egress not found"
+    )));
+    assert!(!is_egress_already_ended(&twirp("unavailable", "try again")));
+}
+
+#[test]
+fn transcription_agents_come_from_their_jobs_and_the_room() {
+    use livekit_protocol::{AgentDispatchState, Job, JobState};
+
+    let job = |identity: &str| Job {
+        state: Some(JobState {
+            participant_identity: identity.to_string(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let dispatches = vec![AgentDispatch {
+        id: "dispatch".to_string(),
+        agent_name: "macro-transcriber".to_string(),
+        state: Some(AgentDispatchState {
+            jobs: vec![job("agent-job-1"), job("")],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }];
+    let participant = |identity: &str, kind: participant_info::Kind| ParticipantInfo {
+        identity: identity.to_string(),
+        kind: kind as i32,
+        ..Default::default()
+    };
+    let participants = vec![
+        participant("macro|person@example.com", participant_info::Kind::Standard),
+        participant("agent-job-1", participant_info::Kind::Agent),
+        participant("agent-job-2", participant_info::Kind::Agent),
+    ];
+
+    assert_eq!(
+        transcription_agent_identities(&dispatches, &participants),
+        BTreeSet::from(["agent-job-1".to_string(), "agent-job-2".to_string()])
+    );
+}
+
+#[test]
+fn a_resumed_room_says_it_records_again_and_whether_to_ask_consent() {
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&recording_resumed_room_metadata(true)).unwrap(),
+        serde_json::json!({ "recordingStopped": false, "consentRequired": true })
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&recording_resumed_room_metadata(false)).unwrap(),
+        serde_json::json!({ "recordingStopped": false, "consentRequired": false })
+    );
+}
+
+#[test]
+fn a_stopped_room_says_whether_a_failed_resume_stopped_it() {
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&recording_stopped_room_metadata(false)).unwrap(),
+        serde_json::json!({ "recordingStopped": true, "resumeFailed": false })
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&recording_stopped_room_metadata(true)).unwrap(),
+        serde_json::json!({ "recordingStopped": true, "resumeFailed": true })
+    );
+}

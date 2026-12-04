@@ -32,7 +32,7 @@ Every direct edit tool has the same two layers:
 1. **A writer.** For markdown and canvases a model writes the edit:
    `EditDocument` and `EditCanvas` take instructions, and the ai-editing worker
    turns them into ops with nested models. The ops come from a pure op builder:
-   `DocumentEditor` (`services/ai-editing-worker/src/ai-editing/editor/`), about
+   `DocumentEditor` (`services/ai_editing_service/src/ai-editing/editor/`), about
    100 methods that validate arguments and append plain-data `DocumentOp`s, and
    `CanvasEditor` (`src/canvas/editor.ts`) for `CanvasOp`. Spreadsheets
    (`packages/spreadsheet/src/ai-types.ts`), Word
@@ -579,6 +579,6 @@ generated at build time), and adds the direct tool it replaces to
    `ReadCanvas`, `apply(code, { expectedRevision })` over `ApplyCanvasEdits`
    (409 conflict and 422 rejection when nothing committed), `edit(instructions,
    { signal })` over `EditCanvas`, and `render()` returning a stored
-   `StaticImage`. Hides `ReadCanvas`, `EditCanvas` and `ApplyCanvasEdits`.
-   `RenderCanvas` stays direct: an `ExecuteCode` result can't carry an image
-   to the model.
+   `StaticImage`. Hides `ReadCanvas`, `EditCanvas`, `ApplyCanvasEdits` and
+   `RenderCanvas`: a program returns `images: [await canvas.render()]` and the
+   model sees their pixels with the `ExecuteCode` result.

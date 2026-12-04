@@ -3,12 +3,14 @@ import {
   openCalendarEventSplit,
 } from '@app/features/calendar-view/open-calendar-event';
 import { fireAndForget } from '@core/util/fireAndForget';
+import CalendarBlank from '@icon/system/regular/calendar-blank.svg';
 import { useCalendarMentionPreviewQuery } from '@queries/calendar/mention-preview';
 import { queryReadyGate } from '@queries/gate';
 import type { CalendarMentionEvent } from '@service-storage/generated/schemas/calendarMentionEvent';
+import { Item } from '@ui';
 import { Show } from 'solid-js';
 import { dayLabel, eventSchedule } from '../core/event-time';
-import { Card, CardSingle } from './kit/card';
+import { Card, type CardPlacement, CardSingle } from './kit/card';
 import { DateTile } from './kit/parts';
 import { OpenArrow } from './reference-card';
 
@@ -45,26 +47,40 @@ export function eventDetail(event: CalendarMentionEvent): string | undefined {
  * calendar tile, its title, and when and where.
  */
 export function EventCardView(props: {
-  day: Date;
+  /** Its day, for the tile; absent while unknown, which shows the kind. */
+  day?: Date;
   past?: boolean;
   title: string;
   meta: string;
   onOpen?: (event: MouseEvent) => void;
   muted?: boolean;
+  placement?: CardPlacement;
 }) {
   return (
     <Card
       width="compact"
       height={72}
+      placement={props.placement}
       onOpen={props.onOpen}
       label={`Open ${props.title}`}
       muted={props.muted}
       data-agent-card="event"
     >
       <CardSingle
-        tile={<DateTile date={props.day} past={props.past} />}
+        media={
+          <Show
+            when={props.day}
+            fallback={
+              <Item.Media class="grid size-10 shrink-0 place-items-center rounded-md bg-ink/5 text-ink-muted">
+                <CalendarBlank class="size-5" aria-hidden="true" />
+              </Item.Media>
+            }
+          >
+            {(day) => <DateTile date={day()} past={props.past} />}
+          </Show>
+        }
         title={props.title}
-        meta={props.meta}
+        description={props.meta}
         trailing={
           <Show when={props.onOpen}>
             <OpenArrow />
@@ -79,7 +95,11 @@ export function EventCardView(props: {
  * A calendar event, from the viewer's own copy of the meeting: its day as a
  * calendar tile, its title, and when and where on one line.
  */
-export function EventCard(props: { eventId: string; occurrenceKey?: string }) {
+export function EventCard(props: {
+  eventId: string;
+  occurrenceKey?: string;
+  placement?: CardPlacement;
+}) {
   const query = useCalendarMentionPreviewQuery(() => ({
     eventId: props.eventId,
     occurrenceKey: props.occurrenceKey,
@@ -122,12 +142,13 @@ export function EventCard(props: { eventId: string; occurrenceKey?: string }) {
 
   return (
     <EventCardView
-      day={schedule()?.day ?? new Date()}
+      day={schedule()?.day}
       past={schedule()?.past ?? true}
       title={title()}
       meta={meta()}
       onOpen={open()}
       muted={unavailable()}
+      placement={props.placement}
     />
   );
 }

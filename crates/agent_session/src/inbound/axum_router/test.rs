@@ -107,6 +107,7 @@ impl JwtValidator for FakeJwtValidator {
             identity: ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
+                routine_id: None,
                 user_id: jwt.to_string(),
                 fusion_user_id: "fusion-user".to_string(),
                 organization_id: None,
@@ -138,6 +139,7 @@ impl BotAuthorizer for SelfBotAuthorizer {
                     origin: macro_authorization::CredentialOrigin::Bot,
                     agent_id: None,
                     agent_via: None,
+                    routine_id: None,
                     macro_user_id,
                     user_context: model_user::UserContext {
                         user_id,
@@ -187,6 +189,7 @@ impl HarnessAuthorizer for SelfHarnessAuthorizer {
                 origin: macro_authorization::CredentialOrigin::Harness,
                 agent_id: None,
                 agent_via: None,
+                routine_id: None,
                 macro_user_id,
                 user_context: model_user::UserContext {
                     user_id,
@@ -204,6 +207,8 @@ impl HarnessAuthorizer for SelfHarnessAuthorizer {
 struct RecordingOpener {
     opened: Mutex<Vec<OpenExternalAgentSession>>,
     managed: Mutex<Vec<OpenManagedSession>>,
+    /// What a managed open is refused with, when set.
+    refusal: Option<ai_billing::AiAdmissionError>,
 }
 
 impl SessionOpener for RecordingOpener {
@@ -243,6 +248,7 @@ impl SessionOpener for RecordingOpener {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -256,6 +262,9 @@ impl SessionOpener for RecordingOpener {
         &self,
         request: OpenManagedSession,
     ) -> crate::domain::error::Result<AgentSession> {
+        if let Some(refusal) = self.refusal {
+            return Err(refusal.into());
+        }
         session_owner_user(&request.owner)?;
         let bot_id = request
             .profile
@@ -284,6 +293,7 @@ impl SessionOpener for RecordingOpener {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -320,6 +330,7 @@ impl OneBotDirectory {
                 owner_user_id: Some(MacroUserIdStr::try_from(OWNER.to_owned()).unwrap()),
                 owner_team_id: None,
                 harness_id: Some(harness_id::HarnessId::TEST_A),
+                on_team_agent_computer: false,
                 managed_profile: None,
                 selected_channels: false,
             },
@@ -337,6 +348,7 @@ impl OneBotDirectory {
                 owner_user_id: Some(MacroUserIdStr::try_from(OWNER.to_owned()).unwrap()),
                 owner_team_id: None,
                 harness_id: Some(harness_id::HarnessId::TEST_A),
+                on_team_agent_computer: false,
                 managed_profile: Some(crate::domain::ports::ManagedAgentProfile {
                     model: "persona-model".to_owned(),
                     harness: "macrod".to_owned(),
@@ -358,6 +370,7 @@ impl OneBotDirectory {
                 owner_user_id: Some(MacroUserIdStr::try_from(OWNER.to_owned()).unwrap()),
                 owner_team_id: None,
                 harness_id: None,
+                on_team_agent_computer: false,
                 managed_profile: Some(crate::domain::ports::ManagedAgentProfile {
                     model: "persona-model".to_owned(),
                     harness: "in-memory".to_owned(),
@@ -379,6 +392,7 @@ impl OneBotDirectory {
                 owner_user_id: Some(MacroUserIdStr::try_from(OWNER.to_owned()).unwrap()),
                 owner_team_id: None,
                 harness_id: None,
+                on_team_agent_computer: false,
                 managed_profile: Some(crate::domain::ports::ManagedAgentProfile {
                     model: "persona-model".to_owned(),
                     harness: "in-memory".to_owned(),
@@ -400,6 +414,7 @@ impl OneBotDirectory {
                 owner_user_id: Some(MacroUserIdStr::try_from(OWNER.to_owned()).unwrap()),
                 owner_team_id: None,
                 harness_id: None,
+                on_team_agent_computer: false,
                 managed_profile: None,
                 selected_channels: false,
             },
@@ -418,6 +433,7 @@ impl OneBotDirectory {
                 owner_user_id: None,
                 owner_team_id: None,
                 harness_id: None,
+                on_team_agent_computer: false,
                 managed_profile: None,
                 selected_channels: false,
             },
@@ -514,6 +530,7 @@ impl ExternalSessionRequester for RecordingRequester {
             acp_session_id: None,
             external: None,
             status: SessionStatus::NoMessages,
+            runtime_credential_stale: false,
             created_at: Utc::now(),
             modified_at: Utc::now(),
             source: crate::domain::model::SessionSource::User,
@@ -575,6 +592,7 @@ impl AgentSessionNotificationRecipient for RecordingControls {
         _: AgentActionId,
         _: String,
         _: Option<MacroUserIdStr<'static>>,
+        _: crate::domain::model::PrompterKind,
     ) -> crate::domain::error::Result<()> {
         unreachable!()
     }
@@ -892,6 +910,26 @@ async fn a_harness_may_not_open_sessions_for_an_unbound_agent() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert!(opener.opened.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn no_session_opens_on_an_agent_teammates_computer() {
+    let opener = Arc::new(RecordingOpener::default());
+    let mut bots = OneBotDirectory::external_agent();
+    bots.facts.on_team_agent_computer = true;
+    let request = as_harness(body(
+        Some(BotId::TEST_A.as_uuid()),
+        "/srv/agent",
+        Some(OWNER),
+    ));
+
+    let response = router_for(opener.clone(), bots)
+        .oneshot(request)
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CONFLICT);
     assert!(opener.opened.lock().unwrap().is_empty());
 }
 
@@ -1729,11 +1767,13 @@ async fn an_external_open_carries_its_instructions() {
 }
 
 mod coding_preferences;
+mod log_credentials;
 mod owned_purge;
 mod read;
 mod task;
 mod updates;
 mod user_cleanup;
+mod workspace;
 
 /// The client speculates under an id it mints and sends it alongside the
 /// action's own flattened fields, which are tagged under `type`.
@@ -1916,6 +1956,7 @@ fn an_agents_program_is_not_a_user_principal() {
             origin,
             agent_id: agent.then_some(BotId::TEST_A),
             agent_via: None,
+            routine_id: None,
             macro_user_id: MacroUserIdStr::try_from_email("owner@example.com").unwrap(),
             user_context: model_user::UserContext {
                 user_id: "macro|owner@example.com".to_owned(),
@@ -1944,5 +1985,79 @@ fn an_agents_program_is_not_a_user_principal() {
             control_principal(&caller, headers),
             ControlPrincipal::Program
         ));
+    }
+    // A routine code step running as its owner signs `routine_id` and no
+    // `agent_id`; the token alone makes it a program.
+    let UserBotOrHarnessAuthorization::User(owner) = user(CredentialOrigin::MacroApiJwt, false)
+    else {
+        unreachable!()
+    };
+    let routine_step = UserBotOrHarnessAuthorization::User(MacroUserAuthentication {
+        routine_id: Some(macro_uuid::Uuid::from_u128(0x7001)),
+        ..owner
+    });
+    assert!(matches!(
+        control_principal(&routine_step, &plain),
+        ControlPrincipal::Program
+    ));
+}
+
+/// A create the owner's allowance refuses is an answer the caller gets (402),
+/// not a fault: the create handler's span is left without error status. A
+/// create the billing check could not decide (503) still marks it.
+#[tokio::test]
+async fn an_allowance_refusal_leaves_the_create_span_without_error_status() {
+    use ai_billing::{AiAdmissionError, DenyReason};
+    use opentelemetry::trace::{Status, TracerProvider as _};
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    for (refusal, status, is_error) in [
+        (
+            AiAdmissionError::Denied(DenyReason::AllowanceExhausted),
+            StatusCode::PAYMENT_REQUIRED,
+            false,
+        ),
+        (
+            AiAdmissionError::Unavailable,
+            StatusCode::SERVICE_UNAVAILABLE,
+            true,
+        ),
+    ] {
+        let exporter = InMemorySpanExporter::default();
+        let provider = SdkTracerProvider::builder()
+            .with_simple_exporter(exporter.clone())
+            .build();
+        let layer = tracing_opentelemetry::layer().with_tracer(provider.tracer("test"));
+        // The test runtime runs on this thread alone, so the handler runs
+        // under this subscriber.
+        let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+        tracing::callsite::rebuild_interest_cache();
+        let opener = Arc::new(RecordingOpener {
+            refusal: Some(refusal),
+            ..RecordingOpener::default()
+        });
+
+        let response = router(opener)
+            .oneshot(as_user(
+                OWNER,
+                serde_json::json!({ "prompt": "fix it" }).to_string(),
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), status, "{refusal:?}");
+        provider.force_flush().expect("flush");
+        let spans = exporter.get_finished_spans().expect("finished spans");
+        let span = spans
+            .iter()
+            .find(|span| span.name == "create_agent_session_handler")
+            .expect("the create handler's span");
+        assert_eq!(
+            matches!(span.status, Status::Error { .. }),
+            is_error,
+            "{refusal:?}: {:?}",
+            span.status
+        );
     }
 }

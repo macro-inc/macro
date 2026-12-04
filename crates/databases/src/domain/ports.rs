@@ -20,10 +20,10 @@ use crate::domain::models::{
     AppliedOps, Awareness, CardPosition, ChangeId, Column, ColumnCast, ColumnConversion, ColumnId,
     CreateDatabase, Database, DatabaseDetail, DatabaseError, DatabaseId, DatabaseView, FirstTable,
     InferColumnType, InferColumnTypeOutcome, ListedDatabase, OpBatch, PropertyDefinitionId,
-    QueryDefinition, QueryId, RowId, RowRef, SavedQuery, SavedQueryError, Table, TableId,
-    TableVersion, ViewId, Viewer, Writes, WritesOutcome,
+    QueryDefinition, QueryId, ReferencingRow, RowId, RowRef, SavedQuery, SavedQueryError, Table,
+    TableId, TableVersion, ViewId, Viewer, Writes, WritesOutcome,
 };
-use models_databases::{ColumnKind, OpResult};
+use models_databases::{ColumnKind, EntityKind, OpResult};
 
 /// Persistence for databases, tables, column placements and row identities.
 pub trait DatabasesRepo: Send + Sync + 'static {
@@ -41,8 +41,19 @@ pub trait DatabasesRepo: Send + Sync + 'static {
     /// column, granting the creator owner access, all or nothing.
     fn create_database(
         &self,
+        id: DatabaseId,
         command: &CreateDatabase,
         first_table: FirstTable,
+    ) -> impl Future<Output = Result<Database, Self::Error>> + Send;
+
+    /// Create inside a project atomically, granting only the owner; project
+    /// sharing is deliberately not inherited by imported databases.
+    fn create_database_in_project(
+        &self,
+        id: DatabaseId,
+        command: &CreateDatabase,
+        first_table: FirstTable,
+        project_id: &str,
     ) -> impl Future<Output = Result<Database, Self::Error>> + Send;
 
     /// A database and its tables, if it exists.
@@ -102,6 +113,14 @@ pub trait DatabasesRepo: Send + Sync + 'static {
         table_id: TableId,
     ) -> impl Future<Output = Result<Vec<RowRef>, Self::Error>> + Send;
 
+    /// Those of `row_ids` that are rows of one of `table_ids`, by table id,
+    /// then in each table's position order. Reads only the named rows.
+    fn rows_in_tables(
+        &self,
+        table_ids: &[TableId],
+        row_ids: &[RowId],
+    ) -> impl Future<Output = Result<Vec<(TableId, RowRef)>, Self::Error>> + Send;
+
     /// Current versions for a set of tables.
     fn table_versions(
         &self,
@@ -131,6 +150,17 @@ pub trait DatabasesRepo: Send + Sync + 'static {
         &self,
         table_ids: &[TableId],
     ) -> impl Future<Output = Result<Vec<DatabaseView>, Self::Error>> + Send;
+
+    /// Rows of live databases whose cells reference one of `entity_ids` of
+    /// `kind`, at most `limit` for each id, by database name, then table and
+    /// row position. A cell counts only in a column of its row's table. Access
+    /// is the caller's to check.
+    fn rows_referencing(
+        &self,
+        kind: EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<ReferencingRow>, Self::Error>> + Send;
 
     /// Where a board's cards sit, those that have a place.
     fn view_positions(
@@ -376,6 +406,25 @@ pub trait TableEventPublisher: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
+/// Creation for imports that review database sharing independently of folders.
+pub trait DatabasesProjectService: DatabasesService {
+    /// Create a caller-reserved owner-only database at the top level.
+    fn create_database_with_id(
+        &self,
+        id: DatabaseId,
+        command: CreateDatabase,
+    ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+
+    /// Create atomically inside the owner's project, without inheriting its
+    /// grants. Apply the database's reviewed sharing separately afterward.
+    fn create_database_in_project(
+        &self,
+        id: DatabaseId,
+        command: CreateDatabase,
+        project: EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+}
+
 /// The databases domain service.
 pub trait DatabasesService: Send + Sync + 'static {
     /// Create a database with a starter table.
@@ -598,4 +647,32 @@ pub trait DatabaseMetadataReads: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<Database, DatabaseError>> + Send;
+}
+
+/// The rows of databases a viewer can read that reference an entity, for the
+/// entity's own page (a project's Referenced by). A port of its own, like
+/// [`DatabaseRowReads`], so the many `DatabasesService` stand-ins need not
+/// grow it.
+pub trait DatabaseReferenceReads: Send + Sync + 'static {
+    /// Rows of live databases the viewer holds a grant on whose cells
+    /// reference one of `entity_ids` of `kind`, at most
+    /// [`MAX_REFERENCING_ROWS`](crate::domain::models::MAX_REFERENCING_ROWS)
+    /// for each id.
+    fn rows_referencing(
+        &self,
+        viewer: &Viewer,
+        kind: EntityKind,
+        entity_ids: &[String],
+    ) -> impl Future<Output = Result<Vec<ReferencingRow>, DatabaseError>> + Send;
+}
+
+/// Lifecycle facts for trusted backend hosts that already know an entity id.
+/// This returns no content or ownership information and grants no access.
+pub trait DatabaseLifecycleReads: Send + Sync + 'static {
+    /// Whether the database app entity exists outside trash, independently
+    /// of any viewer's current permissions.
+    fn database_is_live(
+        &self,
+        id: DatabaseId,
+    ) -> impl Future<Output = Result<bool, DatabaseError>> + Send;
 }

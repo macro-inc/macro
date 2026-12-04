@@ -31,10 +31,15 @@ const MCP_OAUTH_KMS_PURPOSE = 'mcp-oauth-authorization-code';
 const MCP_OAUTH_KMS_ACTIONS = ['kms:Encrypt', 'kms:Decrypt'];
 const REPO_ROOT = '../../..';
 
+/** Where the service reads `REPO_STORAGE_ROOT`; set to this path in Doppler. */
+const REPO_STORAGE_PATH = '/data/agent-git';
+const REPO_VOLUME_NAME = 'agent-git-repos';
+
 type Args = {
   vpc: {
-    vpcId: pulumi.Output<string> | string;
-    privateSubnetIds: pulumi.Output<string[]> | string[];
+    vpcId: string;
+    // One EFS mount target per subnet, so the list must be known up front.
+    privateSubnetIds: string[];
   };
   tags: { [key: string]: string };
   containerEnvVars: { name: string; value: pulumi.Output<string> | string }[];
@@ -56,6 +61,12 @@ type Args = {
   projectionQueueArn: pulumi.Input<string>;
   /** S3 buckets the service needs access to. */
   bucketArns: (pulumi.Output<string> | string)[];
+  /**
+   * The bucket of teammate runtime releases (`TEAMMATE_RUNTIME_BUCKET`): the
+   * service reads its release records and presigns bundle downloads under
+   * `agent-runtime-bundles/`, and nothing else in it.
+   */
+  teammateRuntimeBucket: string;
 };
 
 /**
@@ -98,12 +109,50 @@ export class AgentHarnessService extends pulumi.ComponentResource {
       secretKeyArns,
       queueArns,
       bucketArns,
+      teammateRuntimeBucket,
     } = args;
 
     this.domain = getServiceUrl(ServiceUrl.AGENT_HARNESS_SERVICE_URL);
     this.egressDomain = getServiceUrl(ServiceUrl.AGENT_HARNESS_EGRESS_URL);
     this.cloudStorageClusterName = cloudStorageClusterName;
     this.tags = tags;
+
+    const serviceSg = this.initializeSecurityGroups({ vpcId: vpc.vpcId });
+    this.serviceSg = serviceSg;
+
+    const repoStorage = this.initializeRepoStorage({
+      vpcId: vpc.vpcId,
+      privateSubnetIds: vpc.privateSubnetIds,
+    });
+
+    const efsPolicy = new aws.iam.Policy(
+      `${BASE_NAME}-efs-policy`,
+      {
+        name: `${BASE_NAME}-efs-policy-${stack}`,
+        policy: {
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Action: [
+                'elasticfilesystem:ClientMount',
+                'elasticfilesystem:ClientWrite',
+                'elasticfilesystem:ClientRootAccess',
+              ],
+              Resource: [repoStorage.fileSystem.arn],
+              Effect: 'Allow',
+              Condition: {
+                StringEquals: {
+                  'elasticfilesystem:AccessPointArn':
+                    repoStorage.accessPoint.arn,
+                },
+              },
+            },
+          ],
+        },
+        tags,
+      },
+      { parent: this }
+    );
 
     const secretsManagerPolicy = new aws.iam.Policy(
       `${BASE_NAME}-secrets-manager-policy`,
@@ -191,6 +240,40 @@ export class AgentHarnessService extends pulumi.ComponentResource {
           )
         : undefined;
 
+    // The release rollout pass lists and reads the release records, and
+    // guests download bundles through URLs it presigns with this role, so
+    // those need GetObject too. Listing is limited to the runtime's prefix,
+    // so the shared bucket's other keys stay hidden; S3 then answers a
+    // missing record with 403, and the catalog confirms it is missing with a
+    // listing of its exact key.
+    const teammateRuntimeBucketArn = `arn:aws:s3:::${teammateRuntimeBucket}`;
+    const teammateRuntimePolicy = new aws.iam.Policy(
+      `${BASE_NAME}-teammate-runtime-policy`,
+      {
+        name: `${BASE_NAME}-teammate-runtime-policy-${stack}`,
+        policy: {
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Effect: 'Allow',
+              Action: ['s3:GetObject'],
+              Resource: [`${teammateRuntimeBucketArn}/agent-runtime-bundles/*`],
+            },
+            {
+              Effect: 'Allow',
+              Action: ['s3:ListBucket'],
+              Resource: [teammateRuntimeBucketArn],
+              Condition: {
+                StringLike: { 's3:prefix': ['agent-runtime-bundles/*'] },
+              },
+            },
+          ],
+        },
+        tags,
+      },
+      { parent: this }
+    );
+
     this.role = new aws.iam.Role(
       `${BASE_NAME}-role`,
       {
@@ -210,6 +293,8 @@ export class AgentHarnessService extends pulumi.ComponentResource {
         managedPolicyArns: [
           secretsManagerPolicy.arn,
           queuePolicy.arn,
+          efsPolicy.arn,
+          teammateRuntimePolicy.arn,
           ...(s3Policy ? [s3Policy.arn] : []),
         ],
         tags,
@@ -227,6 +312,46 @@ export class AgentHarnessService extends pulumi.ComponentResource {
         policyArn: getKafkaClusterPolicy(),
       },
       { parent: this, dependsOn: [this.role] }
+    );
+
+    // Only the task role may mount, only through the access point, and only
+    // over TLS.
+    new aws.efs.FileSystemPolicy(
+      `${BASE_NAME}-efs-file-system-policy`,
+      {
+        fileSystemId: repoStorage.fileSystem.id,
+        policy: pulumi.jsonStringify({
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Sid: 'AllowTaskRoleThroughAccessPoint',
+              Effect: 'Allow',
+              Principal: { AWS: this.role.arn },
+              Action: [
+                'elasticfilesystem:ClientMount',
+                'elasticfilesystem:ClientWrite',
+                'elasticfilesystem:ClientRootAccess',
+              ],
+              Resource: repoStorage.fileSystem.arn,
+              Condition: {
+                StringEquals: {
+                  'elasticfilesystem:AccessPointArn':
+                    repoStorage.accessPoint.arn,
+                },
+              },
+            },
+            {
+              Sid: 'DenyInsecureTransport',
+              Effect: 'Deny',
+              Principal: { AWS: '*' },
+              Action: '*',
+              Resource: repoStorage.fileSystem.arn,
+              Condition: { Bool: { 'aws:SecureTransport': 'false' } },
+            },
+          ],
+        }),
+      },
+      { parent: this }
     );
 
     const mcpOauthKms = this.createMcpOauthKmsKey(tags);
@@ -248,9 +373,6 @@ export class AgentHarnessService extends pulumi.ComponentResource {
       { parent: this }
     );
     this.ecr = image.ecr;
-
-    const serviceSg = this.initializeSecurityGroups({ vpcId: vpc.vpcId });
-    this.serviceSg = serviceSg;
 
     const gatewayTargetGroup = new ServiceTargetGroup(
       `${stack}-${BASE_NAME}`,
@@ -321,6 +443,7 @@ export class AgentHarnessService extends pulumi.ComponentResource {
       [GatewayService.MCP_SERVER, '/mcp'],
       [GatewayService.DOCUMENT_COGNITION_SERVICE, '/cognition'],
       [GatewayService.AGENT_SCHEDULE_SERVICE, '/scheduled-action'],
+      [GatewayService.AGENT_GIT_SERVICE, '/agent-git'],
     ];
     const sharedApiRules = sharedApiRoutes.map(
       ([service, prefix]) =>
@@ -431,6 +554,19 @@ export class AgentHarnessService extends pulumi.ComponentResource {
           executionRole: {
             roleArn: dopplerEcsEnvironment.executionRole.arn,
           },
+          volumes: [
+            {
+              name: REPO_VOLUME_NAME,
+              efsVolumeConfiguration: {
+                fileSystemId: repoStorage.fileSystem.id,
+                transitEncryption: 'ENABLED',
+                authorizationConfig: {
+                  accessPointId: repoStorage.accessPoint.id,
+                  iam: 'ENABLED',
+                },
+              },
+            },
+          ],
           containers: withTelemetry(BASE_NAME, {
             service: {
               name: BASE_NAME,
@@ -449,6 +585,13 @@ export class AgentHarnessService extends pulumi.ComponentResource {
                 },
               ],
               secrets: [...dopplerEcsEnvironment.containerSecrets],
+              mountPoints: [
+                {
+                  sourceVolume: REPO_VOLUME_NAME,
+                  containerPath: REPO_STORAGE_PATH,
+                  readOnly: false,
+                },
+              ],
               logConfiguration: {
                 logDriver: 'awsfirelens',
                 options: {
@@ -494,8 +637,10 @@ export class AgentHarnessService extends pulumi.ComponentResource {
         parent: this,
         // ECS refuses a service whose target group is not yet associated
         // with a load balancer; it is the listener rule that creates that
-        // association.
+        // association. Tasks also fail to start until a mount target exists
+        // in their subnet.
         dependsOn: [
+          ...repoStorage.mountTargets,
           ...args.configurationSecrets,
           ...mcpOauthKms,
           gatewayTargetGroup.listener_rule,
@@ -637,6 +782,94 @@ export class AgentHarnessService extends pulumi.ComponentResource {
     );
 
     return serviceSg;
+  }
+
+  /**
+   * Encrypted EFS for the agent git service's bare repositories, shared by
+   * every replica and reachable on NFS only from the service security group.
+   *
+   * The access point maps every client to root (uid/gid 0), the user the
+   * container already runs as, so the repositories' owner matches the process
+   * and git's `safe.directory` ownership check passes without configuration.
+   * With IAM authorization EFS squashes root unless the task role also has
+   * `elasticfilesystem:ClientRootAccess`, so both policies grant it.
+   */
+  private initializeRepoStorage({
+    vpcId,
+    privateSubnetIds,
+  }: {
+    vpcId: string;
+    privateSubnetIds: string[];
+  }) {
+    const fileSystem = new aws.efs.FileSystem(
+      `${BASE_NAME}-repos`,
+      {
+        encrypted: true,
+        performanceMode: 'generalPurpose',
+        throughputMode: 'elastic',
+        tags: { ...this.tags, Name: `${BASE_NAME}-repos-${stack}` },
+      },
+      // The repositories are user data: never delete them with the stack.
+      { parent: this, retainOnDelete: true }
+    );
+
+    const efsSg = new aws.ec2.SecurityGroup(
+      `${BASE_NAME}-efs-sg-${stack}`,
+      {
+        name: `${BASE_NAME}-efs-sg-${stack}`,
+        vpcId,
+        description: `${BASE_NAME} repository EFS mount targets`,
+        tags: this.tags,
+      },
+      { parent: this }
+    );
+
+    new aws.vpc.SecurityGroupIngressRule(
+      `${BASE_NAME}-efs-nfs-in`,
+      {
+        securityGroupId: efsSg.id,
+        description: 'NFS from the agent-harness-service tasks',
+        referencedSecurityGroupId: this.serviceSg.id,
+        ipProtocol: 'tcp',
+        fromPort: 2049,
+        toPort: 2049,
+        tags: this.tags,
+      },
+      { parent: this }
+    );
+
+    const mountTargets = privateSubnetIds.map(
+      (subnetId, index) =>
+        new aws.efs.MountTarget(
+          `${BASE_NAME}-efs-mount-${index}`,
+          {
+            fileSystemId: fileSystem.id,
+            subnetId,
+            securityGroups: [efsSg.id],
+          },
+          { parent: this }
+        )
+    );
+
+    const accessPoint = new aws.efs.AccessPoint(
+      `${BASE_NAME}-repos-access-point`,
+      {
+        fileSystemId: fileSystem.id,
+        posixUser: { uid: 0, gid: 0 },
+        rootDirectory: {
+          path: '/agent-git',
+          creationInfo: {
+            ownerUid: 0,
+            ownerGid: 0,
+            permissions: '0755',
+          },
+        },
+        tags: this.tags,
+      },
+      { parent: this }
+    );
+
+    return { fileSystem, accessPoint, mountTargets };
   }
 
   private setupServiceAlarms() {

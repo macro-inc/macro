@@ -5,8 +5,7 @@ use std::collections::HashSet;
 
 /// Validate all persisted scheduling rules before accepting configuration.
 pub fn validate_profile(profile: &Profile, team: bool) -> Result<(), Error> {
-    if profile.name.trim().is_empty()
-        || profile.name.len() > 200
+    if profile.name.len() > 200
         || profile.description.len() > 4000
         || profile.schedules.len() > 30
         || profile.event_types.len() > 100
@@ -89,6 +88,9 @@ pub fn validate_profile(profile: &Profile, team: bool) -> Result<(), Error> {
         }
         if event.macro_call && event.google_meet {
             return invalid("Choose either a Macro call or Google Meet");
+        }
+        if team && event.email_link_id.is_some() {
+            return invalid("Team booking links book on each host's primary account");
         }
         if event.questions.len() > 20
             || event

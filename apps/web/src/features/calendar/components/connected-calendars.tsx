@@ -4,11 +4,13 @@ import {
   SettingsRow,
   SettingsSection,
 } from '@app/features/settings/primitives';
+import { t } from '@app/lib/i18n';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Checkbox, ToggleSwitch } from '@ui';
 import { Index, Show } from 'solid-js';
 import type { CalendarSource } from '../types';
 import { CalendarColorPicker } from './calendar-color-picker';
+import { SubscriptionMark } from './SourceControls';
 
 export interface ConnectedCalendarAccount {
   id: string;
@@ -32,7 +34,6 @@ export function ConnectedCalendars(props: {
   isVisible: (id: string) => boolean;
   onVisibilityChange: (ids: string[], visible: boolean) => void;
   accountColor: (id: string) => string | undefined;
-  sourceColor: (id: string) => string | undefined;
   onAccountColor: (id: string, color: string | undefined) => void;
   onSourceColor: (id: string, color: string | undefined) => void;
   /** Whether a calendar counts toward availability, unknown until loaded. */
@@ -142,6 +143,7 @@ export function ConnectedCalendars(props: {
                   </Checkbox>
                   <Show when={account().calendars.length}>
                     <CalendarColorPicker
+                      english
                       label={`Default color for ${account().email}`}
                       color={
                         props.accountColor(account().id) ??
@@ -193,6 +195,14 @@ export function ConnectedCalendars(props: {
                           <Checkbox.Control />
                           <Checkbox.Label class="min-w-0 text-sm text-ink-muted">
                             <span class="break-words">{calendar().name}</span>
+                            <Show when={calendar().isSubscription}>
+                              <SubscriptionMark
+                                label={t(
+                                  'calendar.settingsSubscriptionCalendar'
+                                )}
+                                class="ml-1.5 inline-flex align-middle"
+                              />
+                            </Show>
                             <Show when={calendar().isPrimary}>
                               {' '}
                               <span class="ml-1 text-xs text-ink-extra-muted">
@@ -207,9 +217,10 @@ export function ConnectedCalendars(props: {
                           </Checkbox.Label>
                         </Checkbox>
                         <CalendarColorPicker
+                          english
                           label={`Color for ${calendar().name} (${account().email})`}
                           color={calendar().color}
-                          overridden={!!props.sourceColor(calendar().id)}
+                          overridden={calendar().hasCustomColor === true}
                           onChange={(color) =>
                             props.onSourceColor(calendar().id, color)
                           }
@@ -246,7 +257,8 @@ export function ConnectedCalendars(props: {
       </SettingsCard>
       <Show when={props.accounts.some((account) => account.calendars.length)}>
         <p class="px-6 text-xs text-ink-extra-muted">
-          Visibility and colors are saved in this browser. Busy is saved to your
+          Calendar colors follow your account. Visibility and the account
+          default color are saved in this browser. Busy is saved to your
           account: events on a Busy calendar block your booking links and your
           availability, shown or hidden. Turn Busy off for a calendar that isn't
           your schedule, such as a coworker's you follow. Meetings you're

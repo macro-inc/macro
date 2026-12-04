@@ -184,65 +184,6 @@
         }
       }
     },
-    "/ai-projections": {
-      "post": {
-        "tags": ["ai_projections::inbound::axum_router::upsert_projection"],
-        "summary": "Gets or creates an ai projection and the requesting user's instance,\ntriggering (or awaiting) materialization when needed.",
-        "operationId": "upsert_ai_projection",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpsertProjectionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectionStateResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/attachments/{attachment_id}/chats": {
       "get": {
         "tags": ["get_chats_for_attachment"],
@@ -1161,6 +1102,535 @@
         }
       }
     },
+    "/connectors": {
+      "get": {
+        "tags": ["connectors"],
+        "summary": "Every app and server the user holds, with where they stand with it. A\nconnection that no longer counts shows as `notConnected`.",
+        "operationId": "list_connectors",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Connector"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["connectors"],
+        "summary": "Add a server by URL, enabled and not yet signed in to. A URL the user\nalready has is answered as it stands. A server at an app's address is\nthat app.",
+        "operationId": "add_connector_server",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else manages this account's connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connectors/catalog": {
+      "get": {
+        "tags": ["connectors"],
+        "summary": "Browse or search the apps the user can connect, most popular first.",
+        "operationId": "browse_connector_catalog",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Filter apps by name; omit to browse.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The cursor from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 50 (default 20).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connectors/{kind}/{id}": {
+      "delete": {
+        "tags": ["connectors"],
+        "summary": "Remove a connection, revoking it where its provider can. Removing GitHub\nunlinks the account.",
+        "operationId": "remove_connector",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else manages this account's connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["connectors"],
+        "summary": "Turn a connection on or off, or rename it.",
+        "operationId": "update_connector",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else manages this account's connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connectors/{kind}/{id}/complete": {
+      "post": {
+        "tags": ["connectors"],
+        "summary": "Record the connection the user just finished making, once the connect\npage or dialog is done. Answers 404 until it exists, so it can be polled.\nA server added by URL finishes on its OAuth callback; this answers it as\nit stands.",
+        "operationId": "complete_connector_connect",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else manages this account's connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not connected yet; poll again while the connect page is open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connectors/{kind}/{id}/connect": {
+      "post": {
+        "tags": ["connectors"],
+        "summary": "Begin connecting an app, or signing in to a server added by URL. Answers\nthe step the user takes next.",
+        "operationId": "start_connector_connect",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectStep"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else manages this account's connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/database-query": {
       "post": {
         "tags": ["database_query"],
@@ -1325,6 +1795,101 @@
           },
           "504": {
             "description": "Decision deadline exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/decisions/batch": {
+      "post": {
+        "tags": ["decisions"],
+        "summary": "More than 32 named questions about one input: asked as parallel decisions\nof at most 32 under one deadline, each admitted and metered on its own.",
+        "operationId": "decisions_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Probability of yes for each question answered in time, and the keys of the rest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or oversized compact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "402": {
+            "description": "AI allowance exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "HTTP body exceeds 384 KiB"
+          },
+          "500": {
+            "description": "Every decision of the batch failed in its task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Every decision of the batch failed: the classifier could not produce a valid result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every decision of the batch failed: decision capacity, provider, or usage validation unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "No decision of the batch answered by the deadline",
             "content": {
               "application/json": {
                 "schema": {
@@ -1510,6 +2075,117 @@
         }
       }
     },
+    "/import/entities": {
+      "get": {
+        "tags": ["import"],
+        "summary": "List the caller's import ledger: staged candidates, running and finished\nimports (with the team's imports), and declined items.",
+        "operationId": "list_import_entities",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "description": "Only rows from this source.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ImportSource"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only rows in this status.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ImportStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportEntitiesResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      },
+      "post": {
+        "tags": ["import"],
+        "summary": "Track an external item in the ledger: stage it as a candidate, or record a\nMacro entity already created from it. Says when the item was already\nimported, so callers do not create a duplicate.",
+        "operationId": "track_import_entity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackImportEntityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackImportEntityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid item or metadata"
+          },
+          "422": {
+            "description": "The import service refused the item"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/import/entities/{id}": {
+      "delete": {
+        "tags": ["import"],
+        "summary": "Decline one of the caller's staged candidates; it is remembered as declined\nand not proposed again.",
+        "operationId": "decline_import_entity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Ledger row id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Declined"
+          },
+          "404": {
+            "description": "No such row belongs to the caller"
+          },
+          "409": {
+            "description": "Only staged rows can be declined"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/import/notion": {
       "get": {
         "tags": ["import"],
@@ -1547,6 +2223,44 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/import/notion/pages": {
+      "post": {
+        "tags": ["import"],
+        "summary": "Import one Notion page as a Macro document through the caller's Notion\nconnection, deduplicated against the ledger. Notion databases are not\nimported; a whole workspace goes through a reviewed import instead.",
+        "operationId": "import_notion_page",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportNotionPageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportNotionPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No page given"
+          },
+          "422": {
+            "description": "Not a page that can be imported, or Notion is not connected"
           },
           "500": {
             "description": "Internal server error"
@@ -1695,213 +2409,16 @@
         }
       }
     },
-    "/mcp/servers": {
-      "get": {
-        "tags": ["mcp"],
-        "summary": "List all MCP servers configured for the authenticated user.",
-        "operationId": "list_mcp_servers",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ServerResponse"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": ["mcp"],
-        "summary": "Update an existing MCP server's name or enabled status.",
-        "operationId": "update_mcp_server",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateServerRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": ["mcp"],
-        "summary": "Add a new MCP server for the authenticated user. A URL the user already\nhas is returned as stored, keeping its credentials.",
-        "operationId": "add_mcp_server",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddServerRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": ["mcp"],
-        "summary": "Delete an MCP server by URL.",
-        "operationId": "delete_mcp_server",
-        "parameters": [
-          {
-            "name": "url",
-            "in": "query",
-            "description": "The server URL to delete.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/mcp/servers/auth/callback": {
       "get": {
-        "tags": ["mcp"],
-        "summary": "OAuth callback endpoint — receives code and state, or an error, from the\nauthorization server.",
-        "operationId": "mcp_auth_callback",
+        "tags": ["connectors"],
+        "summary": "Finish signing in to a server by URL: the authorization server redirects\nthe browser here with a code or an error.",
+        "operationId": "connector_oauth_callback",
         "parameters": [
           {
             "name": "code",
             "in": "query",
-            "description": "Authorization code from the OAuth provider. Present on success.",
+            "description": "The authorization code, on success.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1910,7 +2427,7 @@
           {
             "name": "state",
             "in": "query",
-            "description": "CSRF state parameter.",
+            "description": "The one-time state the flow started with.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1919,7 +2436,7 @@
           {
             "name": "error",
             "in": "query",
-            "description": "OAuth error code from the provider, e.g. `access_denied`. Present on failure.",
+            "description": "The provider's error code, e.g. `access_denied`, on failure.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1928,7 +2445,7 @@
           {
             "name": "error_description",
             "in": "query",
-            "description": "Human-readable error description from the provider.",
+            "description": "The provider's description of the error.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1937,10 +2454,10 @@
         ],
         "responses": {
           "200": {
-            "description": "OAuth flow completed successfully"
+            "description": "Signed in"
           },
           "400": {
-            "description": "Provider rejected authorization, or the callback was malformed",
+            "description": "The provider refused, or the redirect was malformed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1964,61 +2481,12 @@
     },
     "/mcp/servers/auth/client-metadata": {
       "get": {
-        "tags": ["mcp"],
-        "summary": "Return Macro's public OAuth Client ID Metadata Document.",
-        "operationId": "mcp_oauth_client_metadata",
+        "tags": ["connectors"],
+        "summary": "Macro's public OAuth Client ID Metadata Document.",
+        "operationId": "connector_oauth_client_metadata",
         "responses": {
           "200": {
-            "description": "Macro OAuth client metadata document"
-          }
-        }
-      }
-    },
-    "/mcp/servers/auth/start": {
-      "post": {
-        "tags": ["mcp"],
-        "summary": "Start the OAuth authorization flow for an MCP server.",
-        "operationId": "start_mcp_auth",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StartAuthRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StartAuthResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "description": "Macro's OAuth client metadata document"
           }
         }
       }
@@ -2231,6 +2699,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Privacy review is unavailable; nothing was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -2336,566 +2814,6 @@
           },
           "500": {
             "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/pipedream/mcp/catalog": {
-      "get": {
-        "tags": ["pipedream-mcp"],
-        "summary": "Browse or search the catalog of connectable apps.",
-        "description": "Results come from Pipedream's app directory, most popular first.",
-        "operationId": "browse_pipedream_mcp_catalog",
-        "parameters": [
-          {
-            "name": "search",
-            "in": "query",
-            "description": "Search query to filter apps by name. Omit to browse.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "description": "Opaque pagination cursor from a previous response.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "Page size (default 20, max 50).",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PipedreamCatalogResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/pipedream/mcp/complete": {
-      "post": {
-        "tags": ["pipedream-mcp"],
-        "summary": "Register a connected account reported by the Pipedream Connect UI.",
-        "description": "Verifies with Pipedream that the account exists and was connected for\nthe authenticated user before persisting anything. An overlaid app is\nrefused with 409: it connects through its own MCP server instead.",
-        "operationId": "complete_pipedream_mcp_connection",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PipedreamCompleteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PipedreamConnectionResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/pipedream/mcp/connect/complete": {
-      "post": {
-        "tags": ["pipedream-mcp"],
-        "summary": "Record an app the user connected through Macro Connect.",
-        "description": "Answers 404 until Connect lists an active connection for this user and\napp, so the frontend can poll it while the consent window is open.",
-        "operationId": "complete_pipedream_mcp_connect",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PipedreamConnectCompleteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PipedreamConnectionResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/pipedream/mcp/connections": {
-      "get": {
-        "tags": ["pipedream-mcp"],
-        "summary": "List the MCP apps connected by the authenticated user.",
-        "operationId": "list_pipedream_mcp_connections",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PipedreamConnectionResponse"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": ["pipedream-mcp"],
-        "summary": "Rename or enable/disable a connected app.",
-        "operationId": "update_pipedream_mcp_connection",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PipedreamUpdateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PipedreamConnectionResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": ["pipedream-mcp"],
-        "summary": "Disconnect an app, revoking its Pipedream account.",
-        "operationId": "delete_pipedream_mcp_connection",
-        "parameters": [
-          {
-            "name": "app_slug",
-            "in": "query",
-            "description": "The app slug to disconnect.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/pipedream/mcp/overlays": {
-      "get": {
-        "tags": ["pipedream-mcp"],
-        "summary": "List the catalog apps that connect through their own MCP server.",
-        "description": "Clients connect these with the native MCP OAuth flow against\n`server_url`; Pipedream refuses to complete a connection for them.",
-        "operationId": "list_pipedream_mcp_overlays",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PipedreamOverlayResponse"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/pipedream/mcp/recover": {
-      "post": {
-        "tags": ["pipedream-mcp"],
-        "summary": "Register an account a Connect flow created but the Connect UI never\nreported.",
-        "description": "Called after the Connect UI closes without a success event. Answers 404\nwhen Pipedream has no new account for this user and app.\nAn overlaid app is refused with 409, as in [`complete_connection`].",
-        "operationId": "recover_pipedream_mcp_connection",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PipedreamRecoverRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PipedreamConnectionResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/pipedream/mcp/token": {
-      "post": {
-        "tags": ["pipedream-mcp"],
-        "summary": "Start a connect flow for the authenticated user.",
-        "description": "By default, a short-lived Pipedream Connect token: the frontend opens\nPipedream's hosted Connect UI with it, and the user picks (or is\ndeep-linked into) an app and authorizes it there. When the body names an\napp Macro Connect serves and the `macro-connect` rollout is on for the\nuser, a Connect URL instead.",
-        "operationId": "create_pipedream_mcp_token",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/PipedreamTokenRequest"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PipedreamTokenResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
           }
         }
       }
@@ -3288,6 +3206,553 @@
         }
       }
     },
+    "/teammates/{account}/connectors": {
+      "get": {
+        "tags": ["connectors"],
+        "summary": "Every app and server a managed account holds.",
+        "operationId": "list_managed_connectors",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Connector"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["connectors"],
+        "summary": "Add a server by URL to a managed account, enabled and not yet signed in\nto. Only an `https` URL: the teammate's calls carry its credentials.",
+        "operationId": "add_managed_connector_server",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/{account}/connectors/{kind}/{id}": {
+      "delete": {
+        "tags": ["connectors"],
+        "summary": "Remove a managed account's connection, revoking it where its provider can.",
+        "operationId": "remove_managed_connector",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["connectors"],
+        "summary": "Turn a managed account's connection on or off, or rename it.",
+        "operationId": "update_managed_connector",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/{account}/connectors/{kind}/{id}/complete": {
+      "post": {
+        "tags": ["connectors"],
+        "summary": "Record the connection just made for a managed account.",
+        "operationId": "complete_managed_connector_connect",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not connected yet; poll again while the connect page is open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/{account}/connectors/{kind}/{id}/connect": {
+      "post": {
+        "tags": ["connectors"],
+        "summary": "Begin connecting an app, or signing in to a server, for a managed account.",
+        "operationId": "start_managed_connector_connect",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectStep"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/translate/segments": {
       "post": {
         "tags": ["translation"],
@@ -3614,16 +4079,16 @@
       },
       "AddServerRequest": {
         "type": "object",
-        "description": "Request body for adding a new MCP server.",
-        "required": ["url", "server_name"],
+        "description": "Adding a server by URL.",
+        "required": ["url", "name"],
         "properties": {
-          "server_name": {
+          "name": {
             "type": "string",
-            "description": "Human-readable name for the server."
+            "description": "Its display name; its tools are listed under it."
           },
           "url": {
             "type": "string",
-            "description": "The MCP server's streamable HTTP URL."
+            "description": "The server's streamable HTTP URL."
           }
         }
       },
@@ -3872,6 +4337,52 @@
         "type": "string",
         "enum": ["document", "image", "channel", "email", "project", "skill"]
       },
+      "BatchDecisionRequest": {
+        "type": "object",
+        "description": "Up to 256 named yes/no questions about one JSON input, asked as parallel\nrequests of at most 32 under one deadline.",
+        "required": ["input", "questions"],
+        "properties": {
+          "input": {
+            "description": "Data to classify, sent with every request of the batch: the input and\nany 32 of the questions must fit in 64 KiB, and the whole batch in 192 KiB."
+          },
+          "questions": {
+            "type": "object",
+            "description": "One to 256 questions, each at most 500 characters. Keys must be nonblank\nand at most 80 UTF-8 bytes; they are preserved in the response.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BatchDecisionResponse": {
+        "type": "object",
+        "description": "The probability of yes for every question that was answered in time, and\nthe keys of those that were not.",
+        "required": ["probabilities", "unanswered"],
+        "properties": {
+          "probabilities": {
+            "type": "object",
+            "description": "Probabilities between zero and one, inclusive, under their original keys.",
+            "additionalProperties": {
+              "type": "number",
+              "format": "float"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "unanswered": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys whose request failed or missed the deadline."
+          }
+        }
+      },
       "CallToolRequest": {
         "type": "object",
         "description": "Request body for executing a pending tool call.",
@@ -3897,6 +4408,58 @@
         "properties": {
           "result": {
             "description": "The tool execution result."
+          }
+        }
+      },
+      "CatalogApp": {
+        "type": "object",
+        "description": "One connectable app.",
+        "required": ["key", "slug", "name", "categories"],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The directory's categories for it."
+          },
+          "description": {
+            "type": ["string", "null"],
+            "description": "One line on what connecting it enables."
+          },
+          "iconUrl": {
+            "type": ["string", "null"],
+            "description": "Its icon."
+          },
+          "key": {
+            "type": "string",
+            "description": "Its connector key, `app/{slug}`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The display name."
+          },
+          "slug": {
+            "type": "string",
+            "description": "Its canonical slug."
+          }
+        }
+      },
+      "CatalogPage": {
+        "type": "object",
+        "description": "A page of the catalog, most popular first.",
+        "required": ["apps"],
+        "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogApp"
+            },
+            "description": "The apps, in display order."
+          },
+          "nextCursor": {
+            "type": ["string", "null"],
+            "description": "The cursor for the next page; absent on the last."
           }
         }
       },
@@ -4355,24 +4918,215 @@
           }
         }
       },
+      "ConfirmedNotionWrites": {
+        "type": "object",
+        "description": "Objects confirmed in the current Notion write's ledger.",
+        "required": [
+          "documents",
+          "databases",
+          "databaseRows",
+          "taskLists",
+          "tasks"
+        ],
+        "properties": {
+          "databaseRows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows inserted into databases, including writes from unfinished copies.",
+            "minimum": 0
+          },
+          "databases": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Copied databases.",
+            "minimum": 0
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Copied pages.",
+            "minimum": 0
+          },
+          "partialDatabaseRows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The subset of database rows written before their source stopped.",
+            "minimum": 0
+          },
+          "partialTasks": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The subset of tasks written before their source stopped.",
+            "minimum": 0
+          },
+          "taskLists": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Databases copied as task lists.",
+            "minimum": 0
+          },
+          "tasks": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Tasks inserted into task lists, including writes from unfinished lists.",
+            "minimum": 0
+          }
+        }
+      },
+      "ConnectStep": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Open this page in a popup or browser tab. When it closes, call\n`POST /connectors/{kind}/{id}/complete`; it answers 404 until the\nconnection exists, so it can be polled while the page is open.",
+            "required": ["url", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["openUrl"]
+              },
+              "url": {
+                "type": "string",
+                "description": "The page."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Open the embedded connect dialog with this short-lived token. When it\nreports success, call `POST /connectors/{kind}/{id}/complete`.",
+            "required": ["token", "expiresAt", "link", "type"],
+            "properties": {
+              "expiresAt": {
+                "type": "string",
+                "description": "RFC 3339 expiry of the token."
+              },
+              "link": {
+                "type": "string",
+                "description": "A page that opens the same flow in a browser tab."
+              },
+              "token": {
+                "type": "string",
+                "description": "The token the dialog opens with."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["embeddedDialog"]
+              }
+            }
+          }
+        ],
+        "description": "What the user must do next to connect. It never says whose flow it is."
+      },
       "ConnectedServer": {
         "type": "object",
-        "description": "One of the user's MCP server connections, as the setup page sees it.",
+        "description": "One of the user's usable connections, an app or a server added by URL,\nas the setup page sees it.",
         "required": ["name", "url", "authenticated"],
         "properties": {
           "authenticated": {
             "type": "boolean",
-            "description": "Whether the user has completed OAuth against it."
+            "description": "Whether it is usable; always true, since only usable connections are\nlisted."
           },
           "name": {
             "type": "string",
-            "description": "The server's display name."
+            "description": "The display name."
           },
           "url": {
             "type": "string",
-            "description": "The server URL."
+            "description": "The app's slug, or the server's URL."
           }
         }
+      },
+      "Connector": {
+        "type": "object",
+        "description": "One app or server and where the user stands with it. It never says\nwhich provider holds the connection.",
+        "required": [
+          "key",
+          "target",
+          "name",
+          "status",
+          "connectable",
+          "mcp",
+          "api",
+          "importAvailable"
+        ],
+        "properties": {
+          "api": {
+            "type": "boolean",
+            "description": "Whether its connection provides the app's REST API."
+          },
+          "connectable": {
+            "type": "boolean",
+            "description": "Whether the user can connect it from here."
+          },
+          "importAvailable": {
+            "type": "boolean",
+            "description": "Whether Macro can import from it through its connection."
+          },
+          "key": {
+            "type": "string",
+            "description": "The stable key, also its path under `/connectors/`."
+          },
+          "mcp": {
+            "type": "boolean",
+            "description": "Whether its connection provides MCP tools."
+          },
+          "name": {
+            "type": "string",
+            "description": "The display name."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectorStatus",
+            "description": "Where the user stands with it."
+          },
+          "target": {
+            "$ref": "#/components/schemas/ConnectorTarget",
+            "description": "What the key names."
+          }
+        }
+      },
+      "ConnectorKind": {
+        "type": "string",
+        "description": "Which kind of connector a key names.",
+        "enum": ["app", "server"]
+      },
+      "ConnectorStatus": {
+        "type": "string",
+        "description": "Where a user stands with an app or server.",
+        "enum": ["connected", "disabled", "needsReauth", "notConnected"]
+      },
+      "ConnectorTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A catalog app.",
+            "required": ["slug", "type"],
+            "properties": {
+              "slug": {
+                "type": "string",
+                "description": "Its canonical slug."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["app"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A server added by URL.",
+            "required": ["url", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["server"]
+              },
+              "url": {
+                "type": "string",
+                "description": "Its normalized URL."
+              }
+            }
+          }
+        ],
+        "description": "What a key names, for display."
       },
       "ConversationRecord": {
         "type": "object",
@@ -4403,6 +5157,127 @@
           "projectId": {
             "type": ["string", "null"],
             "description": "Optional project to associate the chat with."
+          }
+        }
+      },
+      "CrmLoss": {
+        "type": "string",
+        "description": "Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,\ncounted on the review card and in the final report. The serialized names\nare stored on ledger rows: never rename one.",
+        "enum": [
+          "owner_not_member",
+          "deal_without_company",
+          "deal_without_pipeline",
+          "extra_company_links",
+          "domain_rejected",
+          "unsupported_currency",
+          "additional_domains",
+          "company_owner",
+          "merged_company",
+          "merged_contact",
+          "contact_without_company",
+          "deal_people",
+          "archived_stage"
+        ]
+      },
+      "CrmLossCount": {
+        "type": "object",
+        "description": "How many records lost one thing.",
+        "required": ["loss", "count"],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records affected.",
+            "minimum": 0
+          },
+          "loss": {
+            "$ref": "#/components/schemas/CrmLoss",
+            "description": "What was lost."
+          }
+        }
+      },
+      "CrmReport": {
+        "type": "object",
+        "description": "What a CRM plan (HubSpot or Attio) holds, for the review card.",
+        "required": [
+          "pipelines",
+          "companies",
+          "contacts",
+          "deals",
+          "owners",
+          "ownersMatched",
+          "alreadyImported",
+          "losses",
+          "customProperties"
+        ],
+        "properties": {
+          "alreadyImported": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records already in Macro from an earlier import, left as they are.",
+            "minimum": 0
+          },
+          "companies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Companies.",
+            "minimum": 0
+          },
+          "contacts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Contacts (Attio's people).",
+            "minimum": 0
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records this import created in the CRM.",
+            "minimum": 0
+          },
+          "customProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Properties (HubSpot) or attributes (Attio) the source workspace\ndefined itself, as `object.name`; their values stay in the source."
+          },
+          "deals": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Deals, each becoming an entry in its pipeline.",
+            "minimum": 0
+          },
+          "linked": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records this import matched to ones already in the CRM (same domain,\naddress or deal) or to a teammate's import, instead of creating them.",
+            "minimum": 0
+          },
+          "losses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrmLossCount"
+            },
+            "description": "What cannot be carried over, by kind."
+          },
+          "owners": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Source owners named by the planned records.",
+            "minimum": 0
+          },
+          "ownersMatched": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of those, owners matched to a team member by email.",
+            "minimum": 0
+          },
+          "pipelines": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Deal pipelines, each becoming a Macro pipeline.",
+            "minimum": 0
           }
         }
       },
@@ -4649,6 +5524,106 @@
           }
         }
       },
+      "DriveLoss": {
+        "type": "string",
+        "description": "What a Drive item loses, or why it is not imported.",
+        "enum": [
+          "too_large",
+          "unknown_size",
+          "restricted",
+          "unsupported_file_type",
+          "unsupported_google_type",
+          "shortcut"
+        ]
+      },
+      "DriveLossCount": {
+        "type": "object",
+        "description": "How many items lost one thing.",
+        "required": ["loss", "count"],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items affected.",
+            "minimum": 0
+          },
+          "loss": {
+            "$ref": "#/components/schemas/DriveLoss",
+            "description": "What was lost."
+          }
+        }
+      },
+      "DriveReport": {
+        "type": "object",
+        "description": "What a Google Drive plan holds, for the review card.",
+        "required": [
+          "folders",
+          "documents",
+          "files",
+          "bytes",
+          "outsideMyDrive",
+          "alreadyImported",
+          "fileLimit",
+          "losses"
+        ],
+        "properties": {
+          "alreadyImported": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items already in Macro from an earlier import, left as they are.",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of the uploaded files to download, as Drive lists them.\nExported as a number: totals stay far below 2^53.",
+            "minimum": 0
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Google Docs, each becoming a markdown document.",
+            "minimum": 0
+          },
+          "exports": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sheets and Slides among `files`, whose size is known only once they\nare exported (not in `bytes`).",
+            "minimum": 0
+          },
+          "fileLimit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The largest file the import downloads, in bytes.",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files (uploads, and Sheets and Slides exported), each becoming a file.",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Folders, each becoming a Macro folder.",
+            "minimum": 0
+          },
+          "losses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveLossCount"
+            },
+            "description": "What cannot be carried over, by kind."
+          },
+          "outsideMyDrive": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items the Drive account sees outside My Drive (shared with the user\nbut not added, or in shared drives): not imported.",
+            "minimum": 0
+          }
+        }
+      },
       "DynamicSchema": {
         "type": "object",
         "description": "Schema definition for dynamic structured completions.",
@@ -4734,11 +5709,6 @@
             "description": "Message to explain failure"
           }
         }
-      },
-      "Expiry": {
-        "type": "string",
-        "description": "How long a projection remains active without being requested.",
-        "enum": ["day", "week", "month"]
       },
       "ExplicitMemory": {
         "type": "object",
@@ -5214,7 +6184,7 @@
       "FreeTierModel": {
         "type": "string",
         "description": "A `provider/model` id every user may request without professional features.",
-        "enum": ["google/gemini-3.8-flash"]
+        "enum": ["google/gemini-4-hydrogen"]
       },
       "GenerateImageAspectRatio": {
         "type": "string",
@@ -5480,6 +6450,20 @@
           }
         }
       },
+      "ImportEntitiesResponse": {
+        "type": "object",
+        "description": "The caller's ledger rows.",
+        "required": ["entities"],
+        "properties": {
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportEntity"
+            },
+            "description": "The caller's own rows and their team's imported rows, newest first."
+          }
+        }
+      },
       "ImportEntity": {
         "type": "object",
         "description": "One row of the import ledger.",
@@ -5586,7 +6570,62 @@
           "jira_issue",
           "jira_project",
           "jira_epic",
-          "channel"
+          "channel",
+          "hubspot_pipeline",
+          "hubspot_company",
+          "hubspot_contact",
+          "hubspot_deal",
+          "attio_pipeline",
+          "attio_company",
+          "attio_person",
+          "attio_deal",
+          "asana_task",
+          "asana_project",
+          "clickup_workspace",
+          "clickup_space",
+          "clickup_folder",
+          "clickup_list",
+          "clickup_task",
+          "drive_folder",
+          "drive_document",
+          "drive_file"
+        ]
+      },
+      "ImportNotionPageRequest": {
+        "type": "object",
+        "description": "Body for importing one Notion page.",
+        "required": ["page"],
+        "properties": {
+          "page": {
+            "type": "string",
+            "description": "The Notion page URL or 32-character page id."
+          }
+        }
+      },
+      "ImportNotionPageResponse": {
+        "type": "object",
+        "description": "The outcome of importing a Notion page, with its ledger row.",
+        "required": ["outcome", "entity"],
+        "properties": {
+          "entity": {
+            "$ref": "#/components/schemas/ImportEntity",
+            "description": "The row behind the outcome; `entity_id` is the document once imported."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ImportNotionPageResult",
+            "description": "What happened."
+          }
+        }
+      },
+      "ImportNotionPageResult": {
+        "type": "string",
+        "description": "What importing one Notion page did.",
+        "enum": [
+          "imported",
+          "already_imported",
+          "already_imported_by_teammate",
+          "previously_declined",
+          "import_in_progress"
         ]
       },
       "ImportRun": {
@@ -5598,10 +6637,26 @@
             "type": ["string", "null"],
             "description": "Discovery failure detail, when the run failed."
           },
+          "error_kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunErrorKind",
+                "description": "Why the run failed, when it did and the kind was recorded."
+              }
+            ]
+          },
           "review_id": {
             "type": ["string", "null"],
             "format": "uuid",
             "description": "The review presenting the run's plan, once one does. A Notion plan is\npresented while it is still `running`; rows staged after that take it."
+          },
+          "review_session_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The agent session presenting that review."
           },
           "scanned": {
             "oneOf": [
@@ -5632,7 +6687,17 @@
       "ImportSource": {
         "type": "string",
         "description": "External systems items can be imported from.",
-        "enum": ["linear", "jira", "notion", "slack"]
+        "enum": [
+          "linear",
+          "jira",
+          "notion",
+          "slack",
+          "hubspot",
+          "attio",
+          "asana",
+          "clickup",
+          "google_drive"
+        ]
       },
       "ImportState": {
         "type": "object",
@@ -5821,7 +6886,7 @@
       "ModelSpeed": {
         "type": "string",
         "description": "The requested inference speed. Standard is backward compatible with old clients.",
-        "enum": ["standard", "fast", "ultrafast"]
+        "enum": ["standard", "priority", "fast", "ultrafast"]
       },
       "NewAttachment": {
         "type": "object",
@@ -5902,7 +6967,51 @@
           },
           "entityType": {
             "type": "string",
-            "description": "That entity's type (`md`, `project`)."
+            "description": "That entity's type (`md`, `project`, `database`)."
+          }
+        }
+      },
+      "NotionChangedView": {
+        "type": "object",
+        "description": "Changes to one view of an imported database.",
+        "required": ["viewId", "title", "changes"],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotionViewChange"
+            },
+            "description": "Changes ordered by impact."
+          },
+          "title": {
+            "type": "string",
+            "description": "Display title."
+          },
+          "viewId": {
+            "type": "string",
+            "description": "Stable Notion identity, separate from the title."
+          }
+        }
+      },
+      "NotionDatabaseViewChanges": {
+        "type": "object",
+        "description": "Views that changed on one database.",
+        "required": ["databaseId", "title", "views"],
+        "properties": {
+          "databaseId": {
+            "type": "string",
+            "description": "Stable Notion data source identity."
+          },
+          "title": {
+            "type": "string",
+            "description": "Display title."
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotionChangedView"
+            },
+            "description": "Views ordered by their highest impact."
           }
         }
       },
@@ -5973,6 +7082,28 @@
             "description": "Plan objects a teammate already imported and shared with the team;\nthey link to that copy and are not counted as copies.",
             "minimum": 0
           },
+          "attio": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CrmReport",
+                "description": "An Attio plan's counts, owners and losses."
+              }
+            ]
+          },
+          "confirmed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConfirmedNotionWrites",
+                "description": "Actual writes from the completed Notion ledger, excluding reused copies."
+              }
+            ]
+          },
           "copy": {
             "type": "integer",
             "format": "int32",
@@ -5988,7 +7119,7 @@
           "databaseRows": {
             "type": "integer",
             "format": "int32",
-            "description": "Rows those databases hold, every one counted while planning.",
+            "description": "Estimated database rows while planning, confirmed rows once completed.",
             "minimum": 0
           },
           "databases": {
@@ -6003,15 +7134,54 @@
             "description": "Plan objects the decision model has not answered for yet, while\nplanning is still `running`.",
             "minimum": 0
           },
+          "details": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotionReportDetails",
+                "description": "Grouped report details for a Notion workspace review."
+              }
+            ]
+          },
           "documents": {
             "type": "integer",
             "format": "int32",
             "description": "Pages written as documents.",
             "minimum": 0
           },
+          "drive": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DriveReport",
+                "description": "A Google Drive plan's counts, sizes and losses."
+              }
+            ]
+          },
           "error": {
             "type": ["string", "null"],
-            "description": "Why the run failed, when it did."
+            "description": "Why the run failed or what it could not finish, in text Macro wrote\n(a canned reason, a reviewed object's title, or the sentence for its\nkind; never a provider's text): the report keeps it only when the run\nrecorded a kind. The agent's tool answers drop it and read\n`error_kind`."
+          },
+          "errorKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunErrorKind",
+                "description": "The kind of failure, when the run failed and it was recorded. Show\nthe user copy for this, not `error`."
+              }
+            ]
+          },
+          "failureCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Total objects that failed, including those outside the sample.",
+            "minimum": 0
           },
           "failures": {
             "type": "array",
@@ -6033,10 +7203,21 @@
             },
             "description": "Objects that need handling by hand, with reasons."
           },
+          "hubspot": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CrmReport",
+                "description": "A HubSpot plan's counts, owners and losses."
+              }
+            ]
+          },
           "imported": {
             "type": "integer",
             "format": "int32",
-            "description": "Plan objects already imported.",
+            "description": "Plan objects finished so far, or confirmed new copies once completed.",
             "minimum": 0
           },
           "issues": {
@@ -6182,6 +7363,20 @@
               }
             ]
           },
+          "dependencyOf": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Notion objects whose bodies require this external data source."
+          },
+          "inlineOn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Planned objects whose bodies display this source inline."
+          },
           "path": {
             "type": "array",
             "items": {
@@ -6231,6 +7426,73 @@
           }
         }
       },
+      "NotionReportDetails": {
+        "type": "object",
+        "description": "Details alongside the outcome on a Notion import card.",
+        "required": ["notImported", "viewChanges", "tabChoices", "notes"],
+        "properties": {
+          "notImported": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotionReviewOmission"
+            },
+            "description": "A sample of items deliberately left out, with the reviewed reasons."
+          },
+          "noteCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotionReportNoteCount"
+            },
+            "description": "Totals for each kind of notice."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotionReportNote"
+            },
+            "description": "A sample of legacy notices and non-view fidelity changes."
+          },
+          "omissionCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotionReviewOmissionCount"
+            },
+            "description": "Totals for each review choice."
+          },
+          "tabChoiceCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Total number of placements that used a default tab.",
+            "minimum": 0
+          },
+          "tabChoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotionTabChoice"
+            },
+            "description": "A sample of tab selections caused by an unspecified Notion tab."
+          },
+          "viewChangeCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Total number of displayed and undisplayed change lines.",
+            "minimum": 0
+          },
+          "viewChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotionDatabaseViewChanges"
+            },
+            "description": "Saved view differences, sampled by impact and grouped by source and view."
+          },
+          "viewCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Total number of changed views.",
+            "minimum": 0
+          }
+        }
+      },
       "NotionReportItem": {
         "type": "object",
         "description": "One object a workspace import report calls out.",
@@ -6259,6 +7521,127 @@
           }
         }
       },
+      "NotionReportNote": {
+        "type": "object",
+        "description": "A counted content or compatibility note.",
+        "required": ["kind", "count", "message"],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of incidents represented by this notice.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotionReportNoteKind",
+            "description": "Semantic category."
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable text, with affected source and property titles."
+          }
+        }
+      },
+      "NotionReportNoteCount": {
+        "type": "object",
+        "description": "Counts for one kind of content note, including notes outside the sample.",
+        "required": ["kind", "lines", "count"],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of incidents described by the notices.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotionReportNoteKind",
+            "description": "Semantic category."
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of notices.",
+            "minimum": 0
+          }
+        }
+      },
+      "NotionReportNoteKind": {
+        "type": "string",
+        "description": "Content-level notes that do not describe a saved view or a reviewed skip.",
+        "enum": ["omitted", "snapshot", "reference", "other"]
+      },
+      "NotionReviewOmission": {
+        "type": "object",
+        "description": "A review choice and the item it left out.",
+        "required": ["kind", "item"],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/NotionReportItem",
+            "description": "Source title, link and review reason."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotionReviewOmissionKind",
+            "description": "Which review choice led to the omission."
+          }
+        }
+      },
+      "NotionReviewOmissionCount": {
+        "type": "object",
+        "description": "Counts for one review choice, including items outside the sample.",
+        "required": ["kind", "pages", "databases", "other"],
+        "properties": {
+          "databases": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Databases left out.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotionReviewOmissionKind",
+            "description": "The reviewed choice responsible."
+          },
+          "other": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Other objects left out.",
+            "minimum": 0
+          },
+          "pages": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pages left out.",
+            "minimum": 0
+          }
+        }
+      },
+      "NotionReviewOmissionKind": {
+        "type": "string",
+        "description": "Why an item was left for the user in the reviewed plan.",
+        "enum": ["left_out", "excluded", "by_hand"]
+      },
+      "NotionTabChoice": {
+        "type": "object",
+        "description": "A first-tab choice when Notion omitted the view from a reference.",
+        "required": ["containerId", "database", "tab"],
+        "properties": {
+          "containerId": {
+            "type": "string",
+            "description": "Container identity. Different linked placements may choose different tabs."
+          },
+          "containerTitle": {
+            "type": ["string", "null"],
+            "description": "Title of the page or row containing the reference."
+          },
+          "database": {
+            "type": "string",
+            "description": "Database name shown in the reference."
+          },
+          "tab": {
+            "type": "string",
+            "description": "Name of the returned first tab."
+          }
+        }
+      },
       "NotionTaskFields": {
         "type": "object",
         "description": "Which Notion columns hold a task list's task fields, by property name.",
@@ -6280,6 +7663,32 @@
             "description": "The status column."
           }
         }
+      },
+      "NotionViewChange": {
+        "type": "object",
+        "description": "A counted, readable difference in an imported view.",
+        "required": ["kind", "count", "message"],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of changed settings represented in this line.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotionViewChangeKind",
+            "description": "Semantic category used for ordering and grouping."
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable description."
+          }
+        }
+      },
+      "NotionViewChangeKind": {
+        "type": "string",
+        "description": "The kind and severity of a user-visible change to a saved view.",
+        "enum": ["filter", "layout", "sort", "visibility", "display"]
       },
       "OnboardingRow": {
         "type": "object",
@@ -6316,7 +7725,7 @@
             "items": {
               "$ref": "#/components/schemas/ConnectedServer"
             },
-            "description": "The user's MCP server connections."
+            "description": "The user's usable connections."
           },
           "row": {
             "$ref": "#/components/schemas/OnboardingRow",
@@ -6355,198 +7764,6 @@
                 "description": "Share permission updates."
               }
             ]
-          }
-        }
-      },
-      "PipedreamCatalogEntryResponse": {
-        "type": "object",
-        "description": "One connectable app in the catalog.",
-        "required": ["app_slug", "display_name"],
-        "properties": {
-          "app_slug": {
-            "type": "string",
-            "description": "Pipedream app name slug — pass this to the connect flow."
-          },
-          "categories": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Categories assigned by Pipedream."
-          },
-          "description": {
-            "type": ["string", "null"],
-            "description": "One-line description of the app."
-          },
-          "display_name": {
-            "type": "string",
-            "description": "Human-readable name to display."
-          },
-          "icon_url": {
-            "type": ["string", "null"],
-            "description": "URL of the app's icon, when available."
-          }
-        }
-      },
-      "PipedreamCatalogResponse": {
-        "type": "object",
-        "description": "A page of the connector catalog.",
-        "required": ["servers"],
-        "properties": {
-          "next_cursor": {
-            "type": ["string", "null"],
-            "description": "Cursor for the next page. Absent on the last page."
-          },
-          "servers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PipedreamCatalogEntryResponse"
-            },
-            "description": "Catalog entries in display order (most popular first)."
-          }
-        }
-      },
-      "PipedreamCompleteRequest": {
-        "type": "object",
-        "description": "Request body for completing a Pipedream connect flow.",
-        "required": ["account_id"],
-        "properties": {
-          "account_id": {
-            "type": "string",
-            "description": "The connected-account ID reported by the Connect UI on success."
-          },
-          "server_name": {
-            "type": ["string", "null"],
-            "description": "Optional display name for the connector. Defaults to the app's name\nfor new connections; existing connections keep their name."
-          }
-        }
-      },
-      "PipedreamConnectCompleteRequest": {
-        "type": "object",
-        "description": "Request body for recording a finished Macro Connect flow.",
-        "required": ["app_slug"],
-        "properties": {
-          "app_slug": {
-            "type": "string",
-            "description": "The app that was connected, by Pipedream slug."
-          },
-          "server_name": {
-            "type": ["string", "null"],
-            "description": "Optional display name for the connector, as for completion."
-          }
-        }
-      },
-      "PipedreamConnectionResponse": {
-        "type": "object",
-        "description": "A connected MCP app as returned by the API.",
-        "required": ["app_slug", "server_name", "enabled", "provider"],
-        "properties": {
-          "app_slug": {
-            "type": "string",
-            "description": "Pipedream app name slug, e.g. `linear`."
-          },
-          "enabled": {
-            "type": "boolean",
-            "description": "Whether the connector is enabled for tool use."
-          },
-          "provider": {
-            "$ref": "#/components/schemas/PipedreamProviderResponse",
-            "description": "The backend holding the grant."
-          },
-          "server_name": {
-            "type": "string",
-            "description": "Human-readable display name."
-          }
-        }
-      },
-      "PipedreamOverlayResponse": {
-        "type": "object",
-        "description": "A catalog app that connects through its own MCP server instead of\nPipedream.",
-        "required": ["app_slug", "server_url"],
-        "properties": {
-          "app_slug": {
-            "type": "string",
-            "description": "Pipedream app name slug, as it appears in the catalog."
-          },
-          "server_url": {
-            "type": "string",
-            "description": "The MCP server to authorize with the native MCP OAuth flow."
-          }
-        }
-      },
-      "PipedreamProviderResponse": {
-        "type": "string",
-        "description": "Which backend a connection or connect flow uses.",
-        "enum": ["pipedream", "connect"]
-      },
-      "PipedreamRecoverRequest": {
-        "type": "object",
-        "description": "Request body for recovering a connect flow whose result the Connect UI\nnever reported.",
-        "required": ["app_slug"],
-        "properties": {
-          "app_slug": {
-            "type": "string",
-            "description": "The Pipedream app the flow was connecting, by name slug."
-          },
-          "server_name": {
-            "type": ["string", "null"],
-            "description": "Optional display name for the connector, as for completion."
-          }
-        }
-      },
-      "PipedreamTokenRequest": {
-        "type": "object",
-        "description": "Request body for starting a connect flow.",
-        "properties": {
-          "app_slug": {
-            "type": ["string", "null"],
-            "description": "The app to connect, by Pipedream slug. With it, an app Macro Connect\nserves can answer with a Connect URL instead of a Pipedream token."
-          }
-        }
-      },
-      "PipedreamTokenResponse": {
-        "type": "object",
-        "description": "Response from starting a connect flow: a Pipedream Connect token, or for\n`provider = connect` a Macro Connect URL.",
-        "required": ["provider"],
-        "properties": {
-          "connect_link_url": {
-            "type": ["string", "null"],
-            "description": "Shareable link that opens the same connect flow in a browser tab.\nPipedream only."
-          },
-          "connect_url": {
-            "type": ["string", "null"],
-            "description": "URL to open in a popup or browser tab for Macro Connect's consent\nflow; once it finishes, call `/pipedream/mcp/connect/complete`.\nConnect only."
-          },
-          "expires_at": {
-            "type": ["string", "null"],
-            "description": "RFC 3339 expiry of the token. Pipedream only."
-          },
-          "provider": {
-            "$ref": "#/components/schemas/PipedreamProviderResponse",
-            "description": "The backend this flow connects through."
-          },
-          "token": {
-            "type": ["string", "null"],
-            "description": "Short-lived token to open the Pipedream Connect UI with. Pipedream only."
-          }
-        }
-      },
-      "PipedreamUpdateRequest": {
-        "type": "object",
-        "description": "Request body for updating a connected app.",
-        "required": ["app_slug"],
-        "properties": {
-          "app_slug": {
-            "type": "string",
-            "description": "The app slug to update."
-          },
-          "enabled": {
-            "type": ["boolean", "null"],
-            "description": "Enable or disable the connector."
-          },
-          "server_name": {
-            "type": ["string", "null"],
-            "description": "New display name for the connector."
           }
         }
       },
@@ -6592,44 +7809,6 @@
           }
         }
       },
-      "ProjectionStateResponse": {
-        "type": "object",
-        "description": "The current state of a user's projection instance.",
-        "required": ["id", "status"],
-        "properties": {
-          "data": {
-            "type": ["string", "null"],
-            "description": "The cached result, if any. JSON-encoded when the projection defines an\n`output_schema`."
-          },
-          "error": {
-            "type": ["string", "null"],
-            "description": "The most recent materialization error, if any."
-          },
-          "generated_at": {
-            "type": ["string", "null"],
-            "format": "date-time",
-            "description": "When the result was generated."
-          },
-          "id": {
-            "type": "string",
-            "description": "The projection id."
-          },
-          "stale_at": {
-            "type": ["string", "null"],
-            "format": "date-time",
-            "description": "When the result becomes stale."
-          },
-          "status": {
-            "$ref": "#/components/schemas/ProjectionStatus",
-            "description": "The materialization status."
-          }
-        }
-      },
-      "ProjectionStatus": {
-        "type": "string",
-        "description": "The materialization status of a user's projection instance.",
-        "enum": ["loading", "cold", "ready", "refreshing", "error"]
-      },
       "ReadActivityResponse": {
         "type": "object",
         "description": "Response from [`ReadActivity`].",
@@ -6647,11 +7826,6 @@
             "description": "Whether more than 100 events matched the requested range."
           }
         }
-      },
-      "RefreshCadence": {
-        "type": "string",
-        "description": "How frequently an active projection is regenerated.",
-        "enum": ["high", "medium", "low"]
       },
       "RejectToolCallRequest": {
         "type": "object",
@@ -6672,6 +7846,23 @@
         "type": "string",
         "description": "The role of a message participant.",
         "enum": ["user", "assistant", "system"]
+      },
+      "RunErrorKind": {
+        "type": "string",
+        "description": "Why a run failed, as a closed set readers branch on instead of the error\ntext. Stored in `import_run.error_kind`; `None` on runs that failed\nbefore it was recorded.",
+        "enum": [
+          "not_found",
+          "forbidden",
+          "access_lost",
+          "connection_unavailable",
+          "not_connected",
+          "rate_limited",
+          "project_quota",
+          "unreachable",
+          "usage_refused",
+          "interrupted",
+          "internal"
+        ]
       },
       "RunImportOutcome": {
         "type": "object",
@@ -6805,29 +7996,6 @@
           "stream_id": {
             "type": "string",
             "description": "The stream ID that will receive the response chunks (same as message_id)"
-          }
-        }
-      },
-      "ServerResponse": {
-        "type": "object",
-        "description": "An MCP server record as returned by the API.",
-        "required": ["url", "server_name", "enabled", "authenticated"],
-        "properties": {
-          "authenticated": {
-            "type": "boolean",
-            "description": "Whether the server has valid stored credentials."
-          },
-          "enabled": {
-            "type": "boolean",
-            "description": "Whether the server is enabled for tool use."
-          },
-          "server_name": {
-            "type": "string",
-            "description": "Human-readable server name."
-          },
-          "url": {
-            "type": "string",
-            "description": "The MCP server URL."
           }
         }
       },
@@ -7068,32 +8236,6 @@
           }
         }
       },
-      "StartAuthRequest": {
-        "type": "object",
-        "description": "Request body for starting an OAuth authorization flow.",
-        "required": ["server_url", "server_name"],
-        "properties": {
-          "server_name": {
-            "type": "string",
-            "description": "Human-readable name for the server."
-          },
-          "server_url": {
-            "type": "string",
-            "description": "The MCP server URL to authorize against."
-          }
-        }
-      },
-      "StartAuthResponse": {
-        "type": "object",
-        "description": "Response from starting an OAuth authorization flow.",
-        "required": ["authorization_url"],
-        "properties": {
-          "authorization_url": {
-            "type": "string",
-            "description": "The OAuth authorization URL to redirect the user to."
-          }
-        }
-      },
       "StopChatStreamError": {
         "type": "object",
         "description": "Error response for the stop endpoint.",
@@ -7282,11 +8424,6 @@
             "$ref": "#/components/schemas/ToolOutcome"
           }
         }
-      },
-      "TargetType": {
-        "type": "string",
-        "description": "The kind of entity a projection is materialized for.",
-        "enum": ["user", "team"]
       },
       "ToolActivityAction": {
         "oneOf": [
@@ -7603,6 +8740,65 @@
           }
         ]
       },
+      "TrackImportEntityRequest": {
+        "type": "object",
+        "description": "Body for tracking one external item in the ledger.",
+        "required": ["source", "foreignId", "status", "metadata"],
+        "properties": {
+          "entityId": {
+            "type": ["string", "null"],
+            "description": "The Macro entity created from the item; required when `status` is\n`imported`."
+          },
+          "foreignId": {
+            "type": "string",
+            "description": "Stable id of the item in its source: a Linear identifier such as\n`ENG-142`, a Notion page URL or id, or a Slack channel id."
+          },
+          "metadata": {
+            "type": "object",
+            "description": "Per-source metadata. Linear: `{identifier, title, …}`; Notion:\n`{title, url?, summary?}`; Slack: `{name, …}`."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ImportSource",
+            "description": "The external system the item comes from."
+          },
+          "status": {
+            "$ref": "#/components/schemas/TrackImportStatus",
+            "description": "`staged` to propose the item, `imported` to record an entity already\ncreated from it."
+          }
+        }
+      },
+      "TrackImportEntityResponse": {
+        "type": "object",
+        "description": "The outcome of tracking an item, with its ledger row.",
+        "required": ["outcome", "entity"],
+        "properties": {
+          "entity": {
+            "$ref": "#/components/schemas/ImportEntity",
+            "description": "The row behind the outcome."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TrackImportOutcome",
+            "description": "What happened."
+          }
+        }
+      },
+      "TrackImportOutcome": {
+        "type": "string",
+        "description": "What tracking an item did.",
+        "enum": [
+          "staged",
+          "recorded_imported",
+          "already_imported",
+          "already_imported_by_teammate",
+          "previously_declined",
+          "import_in_progress"
+        ]
+      },
+      "TrackImportStatus": {
+        "type": "string",
+        "description": "Whether a tracked item is a candidate or an import already made.",
+        "enum": ["staged", "imported"]
+      },
       "TranslateRequest": {
         "type": "object",
         "description": "HTTP request for a set of segments in source order.",
@@ -7657,6 +8853,20 @@
           }
         }
       },
+      "UpdateConnectorRequest": {
+        "type": "object",
+        "description": "Changing a connection. Each field present is applied.",
+        "properties": {
+          "enabled": {
+            "type": ["boolean", "null"],
+            "description": "Turn it on or off."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "A new display name."
+          }
+        }
+      },
       "UpdateExplicitMemoryRequest": {
         "type": "object",
         "description": "One explicit memory edit at the revision it was based on.",
@@ -7676,25 +8886,6 @@
       "UpdateOperation": {
         "type": "string",
         "enum": ["add", "remove", "replace"]
-      },
-      "UpdateServerRequest": {
-        "type": "object",
-        "description": "Request body for updating an MCP server.",
-        "required": ["url"],
-        "properties": {
-          "enabled": {
-            "type": ["boolean", "null"],
-            "description": "Enable or disable the server."
-          },
-          "server_name": {
-            "type": ["string", "null"],
-            "description": "New name for the server."
-          },
-          "url": {
-            "type": "string",
-            "description": "The server URL to update."
-          }
-        }
       },
       "UpdateSharePermissionRequestV2": {
         "type": "object",
@@ -7775,55 +8966,6 @@
           "toolCallId": {
             "type": "string",
             "description": "The tool call ID whose response should be updated."
-          }
-        }
-      },
-      "UpsertProjectionRequest": {
-        "type": "object",
-        "description": "Request body for getting or creating an ai projection. The concrete target\nid is resolved from the authenticated user, so only the target type is sent.",
-        "required": [
-          "id",
-          "prompt",
-          "target_type",
-          "refresh_cadence",
-          "expiry"
-        ],
-        "properties": {
-          "await": {
-            "type": "boolean",
-            "description": "When `true` and generation is needed (cold instance or `regenerate`),\nthe server generates inline and responds with the finished result\ninstead of returning immediately and pushing an update through the\nconnection gateway."
-          },
-          "expiry": {
-            "$ref": "#/components/schemas/Expiry",
-            "description": "How long the projection remains active without being requested."
-          },
-          "id": {
-            "type": "string",
-            "description": "The frontend-defined projection id (e.g. `notification_important_widget`)."
-          },
-          "model": {
-            "type": ["string", "null"],
-            "description": "Optional `provider/model` id used for generation (e.g.\n`cerebras/llama-3.3-70b`). The default model is used when absent."
-          },
-          "output_schema": {
-            "type": ["object", "null"],
-            "description": "Optional JSON schema the generated result must conform to. When set,\n`data` holds the JSON serialization of a conforming value. Enforcement\nis prompted (non-strict), so it works across providers."
-          },
-          "prompt": {
-            "type": "string",
-            "description": "The prompt used to materialize the projection."
-          },
-          "refresh_cadence": {
-            "$ref": "#/components/schemas/RefreshCadence",
-            "description": "How frequently the projection should be regenerated."
-          },
-          "regenerate": {
-            "type": "boolean",
-            "description": "When `true`, regenerate even if a cached result exists."
-          },
-          "target_type": {
-            "$ref": "#/components/schemas/TargetType",
-            "description": "Whether the projection is materialized for the requesting user or their team."
           }
         }
       },

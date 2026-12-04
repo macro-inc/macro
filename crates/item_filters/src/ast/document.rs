@@ -2,7 +2,7 @@ use crate::{
     DocumentFilters,
     ast::{
         ExpandErr, crm_association::CrmAssociation, date::DateLiteral, email::Email,
-        properties::PropertiesLiteral,
+        properties::PropertiesLiteral, share_source::ShareSource,
     },
 };
 use document_sub_type::DocumentSubType;
@@ -69,7 +69,8 @@ pub enum DocumentLiteral {
     #[serde(rename = "eap")]
     EmailAttachmentParticipant(Email),
     /// the document or task is associated with a CRM record through its
-    /// Companies or Contacts property or a reference to the record. Soup
+    /// Companies or Contacts property or a reference to the record; a task
+    /// also through a custom entity property that names the record. Soup
     /// resolves the record before querying; it composes with the other
     /// document literals the way [`DocumentLiteral::Property`] does. Only
     /// expanded, timestamp-sorted queries accept it.
@@ -78,6 +79,9 @@ pub enum DocumentLiteral {
     /// case-insensitive substring of the document name
     #[serde(rename = "nc")]
     NameContains(String),
+    /// viewer-relative share provenance (direct user/mention/DM vs team/channel)
+    #[serde(rename = "ss")]
+    ShareSource(ShareSource),
 }
 
 fn prefix(s: &str) -> IResult<&str, &str> {

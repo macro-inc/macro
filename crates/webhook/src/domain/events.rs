@@ -207,4 +207,8 @@ pub enum WebhookEvent {
     AgentSession(agent_session::domain::events::AgentSessionLifecycleEvent),
     /// User profile events from the `macro.users` topic.
     User(user_events::UserTopicEvent),
+    /// Vault facts addressed to one account from the `macro.passwords` topic.
+    Password(password_events::PasswordTopicEvent),
+    /// Agent mailbox facts addressed to one agent from the `macro.agent_mail` topic.
+    AgentMail(agent_mail_events::AgentMailWebhookEvent),
 }

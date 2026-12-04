@@ -1,3 +1,8 @@
+import {
+  acceptList,
+  pickUploadFilesOrOpenInput,
+} from '@core/util/desktopUploadPicker';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { type Accessor, onCleanup } from 'solid-js';
 
 interface FileSelectorProps {
@@ -6,6 +11,12 @@ interface FileSelectorProps {
   acceptedFileExtensions?: string[];
   multiple?: boolean;
   id?: string;
+  /**
+   * The picked files go straight to the upload pipeline, so the desktop app
+   * may pick them natively and upload them from disk
+   * (`pickUploadFilesOrOpenInput`).
+   */
+  nativeUpload?: boolean;
 }
 
 declare module 'solid-js' {
@@ -41,6 +52,11 @@ export function fileSelector(
   // Each click opens a picker on its own input. This setup can run again
   // while a picker is open (a Button's tooltip re-runs its ref when it opens
   // or closes), so the input must not be replaced or unhooked by a cleanup.
+  //
+  // The input stays in the document until the picker answers. WebKit drops
+  // the picker's result when it garbage-collects a detached input while the
+  // picker is open, which the iOS app's photo and file pickers give it time
+  // to do, so the picked files would vanish without an error.
   const clickInput = (e: MouseEvent) => {
     e.stopPropagation();
     const options = accessor();
@@ -61,7 +77,11 @@ export function fileSelector(
     }
     input.accept = acceptString;
     input.multiple = options?.multiple ?? false;
+    // Keep the input's own click away from document-level handlers.
+    input.addEventListener('click', (event) => event.stopPropagation());
+    input.addEventListener('cancel', () => input.remove());
     input.addEventListener('change', () => {
+      input.remove();
       // The control was removed while the picker was open.
       if (!element.isConnected) return;
       const validFiles = Array.from(input.files || []).filter(isFileTypeValid);
@@ -69,7 +89,32 @@ export function fileSelector(
         accessor()?.onSelect(validFiles);
       }
     });
-    input.click();
+    const openInput = () => {
+      document.body.append(input);
+      input.click();
+    };
+    if (!options?.nativeUpload) {
+      openInput();
+      return;
+    }
+    fireAndForget(
+      pickNatively(acceptString, options.multiple, openInput),
+      'file-selector'
+    );
+  };
+
+  const pickNatively = async (
+    accept: string,
+    multiple: boolean | undefined,
+    openInput: () => void
+  ) => {
+    const files = await pickUploadFilesOrOpenInput(openInput, {
+      multiple,
+      accept: acceptList(accept),
+    });
+    if (!element.isConnected) return;
+    const validFiles = files.filter(isFileTypeValid);
+    if (validFiles.length > 0) accessor()?.onSelect(validFiles);
   };
 
   element.addEventListener('click', clickInput);

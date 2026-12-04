@@ -27,6 +27,7 @@ email = { path = "../email", default-features = false, features = ["outbound"] }
 github = { path = "../github", default-features = false, features = ["installation_claims"] }
 glob = { workspace = true }
 feature_flags = { path = "../feature_flags" }
+genai_telemetry = { path = "../genai_telemetry" }
 jev = { path = "../jev", features = ["outbound"] }
 lexical_client = { path = "../lexical_client" }
 mention_utils = { path = "../mention_utils" }
@@ -40,6 +41,7 @@ properties = { path = "../properties", default-features = false, features = ["ou
 routine_program = { path = "../routine_program", features = ["schema"] }
 system_properties = { path = "../system_properties" }
 trigger_context = { path = "../trigger_context" }
+task_date_firings = { path = "../task_date_firings" }
 rdkafka = { workspace = true }
 reqwest = { workspace = true }
 rootcause = { workspace = true }
@@ -54,7 +56,9 @@ sqlx = { workspace = true }
 macro_user_id = { path = "../macro_user_id"}
 cron = { workspace = true }
 anyhow = { workspace = true }
-lazy-regex = { workspace = true }
+shown_text = { path = "../shown_text" }
+suggestions_db_utils = { path = "../suggestions_db_utils" }
+suggestions = { path = "../suggestions" }
 macro_uuid = { path = "../macro_uuid"}
 chrono = { workspace = true}
 chrono-tz = { workspace = true }
@@ -62,6 +66,8 @@ tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
 futures = { workspace = true }
 tracing = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
 axum = { workspace = true }
 connection_gateway_client = { path = "../connection_gateway_client" }
 model = { path = "../model" }
@@ -77,3 +83,5 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 [dev-dependencies]
 bot_id = { path = "../bot_id", features = ["test-utils"] }
 macro_db_migrator = { path = "../macro_db_migrator" }
+opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
+tracing-subscriber = { workspace = true }

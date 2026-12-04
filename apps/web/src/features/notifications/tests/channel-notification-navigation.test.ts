@@ -1,4 +1,5 @@
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import { channelFallbackNameFromState } from '@block-channel/utils/link';
 import { createMobilePaneStack } from '@components/app/split-layout/mobile/createMobilePaneStack';
 import { createRoutedSplitLayout } from '@components/app/split-layout/tests/fixtures';
 import { toast } from '@core/component/Toast/Toast';
@@ -57,8 +58,6 @@ afterEach(() => {
 });
 vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
-  enableCalendarUi: false,
-  enableReminders: false,
   isFeatureEnabled: vi.fn(),
   USE_MACRO_PR_SUMMARY_BLOCK: true,
 }));
@@ -166,6 +165,108 @@ it.each([
   }
 );
 
+it.each([
+  [
+    'a mention in a team channel',
+    {
+      tag: 'channel_mention',
+      content: {
+        messageId: 'message',
+        channelName: 'customer-feedback',
+        channelType: 'team',
+      },
+    },
+    'customer-feedback',
+  ],
+  [
+    'an invite to a channel',
+    {
+      tag: 'channel_invite',
+      content: {
+        invitedBy: 'macro|sender@example.com',
+        channelName: 'customer-feedback',
+      },
+    },
+    'customer-feedback',
+  ],
+  [
+    'a direct message',
+    {
+      tag: 'channel_message_send',
+      content: {
+        messageId: 'message',
+        channelName: 'Ada',
+        channelType: 'directMessage',
+      },
+    },
+    undefined,
+  ],
+  [
+    'an unnamed group chat',
+    {
+      tag: 'channel_message_send',
+      content: {
+        messageId: 'message',
+        channelName: 'Ada, Grace, Viewer',
+        channelType: 'private',
+      },
+    },
+    undefined,
+  ],
+  [
+    'an invite to an unnamed group chat',
+    {
+      tag: 'channel_invite',
+      content: {
+        invitedBy: 'macro|sender@example.com',
+        channelName: 'Ada, Grace, Viewer',
+      },
+    },
+    undefined,
+  ],
+  [
+    'a message in a team channel named with a comma',
+    {
+      tag: 'channel_message_send',
+      content: {
+        messageId: 'message',
+        channelName: 'Sales, EMEA',
+        channelType: 'team',
+      },
+    },
+    'Sales, EMEA',
+  ],
+] as const)(
+  'keeps the name %s gives its channel for the phone split it opens',
+  async (_, metadata, name) => {
+    const orchestrator = {
+      createBlockInstance: () => ({
+        element: undefined,
+        dispose: vi.fn(),
+        detach: vi.fn(),
+      }),
+      getBlockHandle: async () => ({ goToLocationFromParams: vi.fn() }),
+    } as unknown as BlockOrchestrator;
+    const layout = createRoot((dispose) => {
+      onTestFinished(dispose);
+      return createRoutedSplitLayout(orchestrator, '/home', true);
+    });
+    const notification = {
+      id: 'notification',
+      entity_id: 'channel',
+      entity_type: 'channel',
+      notification_metadata: metadata,
+    } as unknown as UnifiedNotification;
+
+    const result = await openNotification(notification, layout);
+
+    expect(result.isOk()).toBe(true);
+    const split = layout.getSplitByContent('channel', 'channel');
+    expect(split).toBeDefined();
+    expect(channelFallbackNameFromState(split?.currentEntryState())).toBe(name);
+  }
+);
+
 it('opens a direct push target without looking up the notification or loading the feed', async () => {
   const { layout, navigate } = setup('closed');
   const notifications = vi.fn();
@@ -252,7 +353,8 @@ it('acknowledges a failed lookup and opens the next native tap', async () => {
     onTestFinished(dispose);
     usePendingNotificationNavigationEffect(
       source,
-      () => 'macro|test@example.com'
+      () => 'macro|test@example.com',
+      () => true
     );
   });
   setGlobalSplitManager(layout);
@@ -306,6 +408,102 @@ it('acknowledges a failed lookup and opens the next native tap', async () => {
   expect(pendingNotificationNavigation()).toBeUndefined();
   expect(layout.getSplitByContent('channel', 'channel')).toBeDefined();
 });
+
+// A native tap opens inside the pending-navigation effect, where the stacked
+// layout reorders its panes only after the effect returns. Activating a pane
+// behind the front one there once recursed until the stack overflowed.
+it.each([
+  [
+    'a direct push target',
+    {
+      notificationId: 'push-notification',
+      recipientId: 'macro|test@example.com',
+      navigation: {
+        type: 'channel' as const,
+        channelId: '11111111-1111-4111-8111-111111111111',
+        messageId: '22222222-2222-4222-8222-222222222222',
+        threadId: null,
+      },
+    },
+  ],
+  [
+    'a cached notification for an already open split',
+    { notificationId: 'invite-notification' },
+  ],
+])(
+  'brings a channel open behind the front pane forward for %s',
+  async (_, payload) => {
+    const navigated = Promise.withResolvers<void>();
+    const navigate = vi.fn(() => navigated.resolve());
+    const orchestrator = {
+      createBlockInstance: () => ({
+        element: undefined,
+        dispose: vi.fn(),
+        detach: vi.fn(),
+      }),
+      getBlockHandle: async () => ({ goToLocationFromParams: navigate }),
+    } as unknown as BlockOrchestrator;
+    const layout = createRoot((dispose) => {
+      onTestFinished(dispose);
+      return createRoutedSplitLayout(
+        orchestrator,
+        '/channel/11111111-1111-4111-8111-111111111111/~/home',
+        true
+      );
+    });
+    expect(layout.splits().map((split) => split.content.id)).toEqual([
+      '11111111-1111-4111-8111-111111111111',
+      'home',
+    ]);
+    const invite: UnifiedNotification = {
+      id: 'invite-notification',
+      entity_id: '11111111-1111-4111-8111-111111111111',
+      entity_type: 'channel',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+      notification_event_type: 'channel_invite',
+      notification_metadata: {
+        tag: 'channel_invite',
+        content: { invitedBy: 'macro|sender@example.com' },
+      },
+      state: 'unseen',
+      sent: true,
+    };
+    createRoot((dispose) => {
+      onTestFinished(dispose);
+      usePendingNotificationNavigationEffect(
+        { notifications: () => [invite] },
+        () => 'macro|test@example.com',
+        () => true
+      );
+    });
+    setGlobalSplitManager(layout);
+    const acknowledged = Promise.withResolvers<void>();
+
+    receiveNotificationTap(
+      { type: 'BACKGROUND_TAP', payload, deliveryId: 'delivery' },
+      async () => acknowledged.resolve()
+    );
+    await acknowledged.promise;
+
+    expect(toast.failure).not.toHaveBeenCalled();
+    expect(pendingNotificationNavigation()).toBeUndefined();
+    expect(layout.splits().map((split) => split.content.id)).toEqual([
+      'home',
+      '11111111-1111-4111-8111-111111111111',
+    ]);
+    expect(layout.activeSplit()?.content().id).toBe(
+      '11111111-1111-4111-8111-111111111111'
+    );
+    if ('navigation' in payload) {
+      await navigated.promise;
+      expect(navigate).toHaveBeenCalledWith({
+        channel_message_id: '22222222-2222-4222-8222-222222222222',
+        channel_thread_id: '22222222-2222-4222-8222-222222222222',
+      });
+    }
+  }
+);
 
 it.each(['direct', 'cached'] as const)(
   'reports a rejected %s destination through the error result',

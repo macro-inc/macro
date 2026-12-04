@@ -25,10 +25,16 @@ pub enum AttachmentError {
     Invalid(&'static str),
     #[error("Attachment storage is temporarily unavailable")]
     Infrastructure,
+    /// Another transaction held the inbox's rows past the lock timeout.
+    #[error("inbox is busy; retry the operation")]
+    Contended,
     #[error("Reconnect the source inbox to download this attachment")]
     Reauthorization,
     #[error("The email provider is busy; try again shortly")]
-    RateLimited,
+    RateLimited {
+        /// When to try again, when the provider or its request gate said.
+        retry_after: Option<std::time::Duration>,
+    },
 }
 
 #[derive(Debug, Clone)]

@@ -9,9 +9,12 @@ use rootcause::Report;
 use std::sync::Mutex;
 use tower::ServiceExt;
 
+use crate::domain::models::{ImportEntity, ImportStatus, Initiator};
 use crate::domain::ports::Result;
+use crate::domain::service::{DiscardOutcome, ImportNotionPageOutcome, StageOutcome};
 
 const TEST_USER: &str = "macro|test@example.com";
+const TEST_FUSION_USER_ID: &str = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 
 #[derive(Clone)]
 struct FakeAuthorization;
@@ -26,7 +29,7 @@ impl MacroAuthorizationService for FakeAuthorization {
         }
         Ok(UserContext {
             user_id: TEST_USER.to_string(),
-            fusion_user_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb".to_string(),
+            fusion_user_id: TEST_FUSION_USER_ID.to_string(),
             permissions: None,
             organization_id: None,
         })
@@ -57,6 +60,8 @@ struct FakeImportService {
     calls: Mutex<Vec<(MacroUserIdStr<'static>, ImportSource)>>,
     outcome: Mutex<Option<Result<bool>>>,
     cancels: Mutex<Vec<MacroUserIdStr<'static>>>,
+    /// A cancel finds the ledger busy.
+    busy: std::sync::atomic::AtomicBool,
 }
 
 impl NotionWorkspaceImporter for FakeImportService {
@@ -105,6 +110,9 @@ impl NotionWorkspaceImporter for FakeImportService {
     }
 
     async fn cancel_notion_import(&self, user: &MacroUserIdStr<'static>) -> Result<bool> {
+        if self.busy.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(crate::domain::ports::ImportError::LedgerBusy);
+        }
         self.cancels.lock().unwrap().push(user.clone());
         Ok(true)
     }
@@ -139,6 +147,7 @@ fn discovery_router(outcome: Result<bool>) -> (Router, Arc<FakeImportService>) {
         calls: Mutex::new(Vec::new()),
         outcome: Mutex::new(Some(outcome)),
         cancels: Mutex::new(Vec::new()),
+        busy: std::sync::atomic::AtomicBool::new(false),
     });
     let router = import_router(ImportRouterState {
         service: service.clone(),
@@ -277,6 +286,33 @@ fn other_errors_remain_internal() {
 }
 
 #[tokio::test]
+async fn a_cancel_that_finds_the_import_busy_asks_for_a_retry() {
+    for uri in ["/import/notion/cancel", "/import/workspaces/hubspot/cancel"] {
+        let (router, service) = discovery_router(Ok(true));
+        service
+            .busy
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(uri)
+                    .header("authorization", "Bearer valid")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{uri}");
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        assert_eq!(body, "The import is busy; try cancelling again.", "{uri}");
+    }
+}
+
+#[tokio::test]
 async fn cancelling_a_notion_import_cancels_it_for_the_caller_and_reports_where_it_stopped() {
     let (router, service) = discovery_router(Ok(true));
     let response = router
@@ -307,6 +343,35 @@ async fn cancelling_a_notion_import_cancels_it_for_the_caller_and_reports_where_
 }
 
 impl WorkspaceImporter for FakeImportService {
+    async fn workspace_import_rolled_out(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+    ) -> bool {
+        true
+    }
+
+    async fn approve_workspace_dependencies(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+        _: &[Uuid],
+    ) -> crate::domain::ports::Result<()> {
+        Ok(())
+    }
+
+    async fn review_workspace_dependencies(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+        _: &[Uuid],
+        _: bool,
+    ) -> Result<crate::domain::models::NotionDependencyReview> {
+        unreachable!("router does not save review drafts")
+    }
+
     async fn prepare_workspace_import(
         &self,
         _: &MacroUserIdStr<'static>,
@@ -331,6 +396,14 @@ impl WorkspaceImporter for FakeImportService {
         _: Uuid,
         _: agent_session::domain::model::AgentSessionId,
     ) -> Result<u64> {
+        unreachable!()
+    }
+    async fn release_workspace_review(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+    ) -> Result<()> {
         unreachable!()
     }
     async fn start_workspace_write(
@@ -389,4 +462,297 @@ async fn workspace_routes_authorize_and_forward_the_exact_source() {
             assert!(service.calls.lock().unwrap().is_empty());
         }
     }
+}
+
+fn ledger_row(source: ImportSource, foreign_id: &str, status: ImportStatus) -> ImportEntity {
+    ImportEntity {
+        id: Uuid::nil(),
+        user_id: TEST_USER.to_string(),
+        team_id: None,
+        source,
+        kind: source.default_kind(),
+        foreign_id: foreign_id.to_string(),
+        parent_id: None,
+        review_id: None,
+        status,
+        initiator: Initiator::Chat,
+        metadata: serde_json::json!({ "title": "Roadmap" }),
+        entity_id: None,
+        entity_type: None,
+        last_error: None,
+        waiting_on: None,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+        updated_at: chrono::DateTime::UNIX_EPOCH,
+    }
+}
+
+impl ImportStager for FakeImportService {
+    async fn stage(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        _initiator: Initiator,
+        source: ImportSource,
+        foreign_id: &str,
+        _metadata: serde_json::Value,
+    ) -> Result<StageOutcome> {
+        self.calls.lock().unwrap().push((user.clone(), source));
+        if foreign_id == "ENG-1" {
+            let mut row = ledger_row(source, foreign_id, ImportStatus::Imported);
+            row.user_id = "macro|teammate@example.com".to_string();
+            return Ok(StageOutcome::AlreadyImported {
+                entity: row,
+                by_teammate: true,
+            });
+        }
+        Ok(StageOutcome::Staged(ledger_row(
+            source,
+            foreign_id,
+            ImportStatus::Staged,
+        )))
+    }
+
+    async fn record_imported(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        _initiator: Initiator,
+        source: ImportSource,
+        foreign_id: &str,
+        _metadata: serde_json::Value,
+        entity_id: &str,
+    ) -> Result<ImportEntity> {
+        self.calls.lock().unwrap().push((user.clone(), source));
+        let mut row = ledger_row(source, foreign_id, ImportStatus::Imported);
+        // "document-2" stands for an item an earlier request already mapped to "document-1".
+        row.entity_id = Some(if entity_id == "document-2" {
+            "document-1".to_string()
+        } else {
+            entity_id.to_string()
+        });
+        Ok(row)
+    }
+
+    async fn discard_entity(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> Result<DiscardOutcome> {
+        Ok(if id.is_nil() {
+            DiscardOutcome::NotFound
+        } else {
+            DiscardOutcome::NotDiscardable(ImportStatus::Imported)
+        })
+    }
+
+    async fn list_entities(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: Option<ImportSource>,
+        status: Option<ImportStatus>,
+    ) -> Result<Vec<ImportEntity>> {
+        let source = source.unwrap_or(ImportSource::Notion);
+        self.calls.lock().unwrap().push((user.clone(), source));
+        Ok(vec![ledger_row(
+            source,
+            "page",
+            status.unwrap_or(ImportStatus::Staged),
+        )])
+    }
+}
+
+impl NotionPageImporter for FakeImportService {
+    async fn import_notion_page(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        page_url_or_id: &str,
+    ) -> Result<ImportNotionPageOutcome> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push((user.clone(), ImportSource::Notion));
+        if page_url_or_id == "not-a-page" {
+            return Err(ImportError::Other(anyhow::anyhow!(
+                "not a Notion page URL or id"
+            )));
+        }
+        let mut row = ledger_row(ImportSource::Notion, page_url_or_id, ImportStatus::Imported);
+        row.entity_id = Some("document-1".to_string());
+        Ok(ImportNotionPageOutcome::Imported {
+            entity: row,
+            already_existed: false,
+            by_teammate: false,
+        })
+    }
+}
+
+async fn ledger_call(
+    method: &str,
+    uri: &str,
+    body: Option<serde_json::Value>,
+) -> (StatusCode, serde_json::Value, Arc<FakeImportService>) {
+    let (router, service) = discovery_router(Ok(true));
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("authorization", "Bearer valid")
+        .header("content-type", "application/json");
+    let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
+    let response = router.oneshot(request.body(body).unwrap()).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 16)
+        .await
+        .unwrap();
+    let json = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| serde_json::Value::String(String::from_utf8_lossy(&bytes).into()));
+    (status, json, service)
+}
+
+#[tokio::test]
+async fn ledger_lists_the_callers_rows_with_their_filters() {
+    let (status, body, service) = ledger_call(
+        "GET",
+        "/import/entities?source=linear&status=imported",
+        None,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["entities"][0]["source"], "linear");
+    assert_eq!(body["entities"][0]["status"], "imported");
+    let calls = service.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0.as_ref(), TEST_USER);
+}
+
+#[tokio::test]
+async fn ledger_tracking_reports_a_teammates_import() {
+    let (status, body, _) = ledger_call(
+        "POST",
+        "/import/entities",
+        Some(serde_json::json!({
+            "source": "linear",
+            "foreignId": "ENG-1",
+            "status": "staged",
+            "metadata": { "identifier": "ENG-1", "title": "Roadmap" },
+        })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["outcome"], "already_imported_by_teammate");
+    assert_eq!(body["entity"]["user_id"], "macro|teammate@example.com");
+}
+
+#[tokio::test]
+async fn ledger_recording_an_import_requires_the_entity() {
+    let (status, body, service) = ledger_call(
+        "POST",
+        "/import/entities",
+        Some(serde_json::json!({
+            "source": "notion",
+            "foreignId": "page",
+            "status": "imported",
+            "metadata": { "title": "Roadmap" },
+        })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, "entityId is required when status is imported");
+    assert!(service.calls.lock().unwrap().is_empty());
+
+    let (status, body, _) = ledger_call(
+        "POST",
+        "/import/entities",
+        Some(serde_json::json!({
+            "source": "notion",
+            "foreignId": "page",
+            "status": "imported",
+            "metadata": { "title": "Roadmap" },
+            "entityId": "document-1",
+        })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["outcome"], "recorded_imported");
+    assert_eq!(body["entity"]["entity_id"], "document-1");
+}
+
+#[tokio::test]
+async fn ledger_declining_answers_missing_and_unstaged_rows() {
+    let (status, _, _) =
+        ledger_call("DELETE", &format!("/import/entities/{}", Uuid::nil()), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _, _) =
+        ledger_call("DELETE", &format!("/import/entities/{}", Uuid::max()), None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn ledger_imports_a_notion_page_and_keeps_the_refusal_message() {
+    let (status, body, _) = ledger_call(
+        "POST",
+        "/import/notion/pages",
+        Some(serde_json::json!({ "page": "https://www.notion.so/Roadmap-0123456789abcdef0123456789abcdef" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["outcome"], "imported");
+    assert_eq!(body["entity"]["entity_id"], "document-1");
+
+    let (status, body, _) = ledger_call(
+        "POST",
+        "/import/notion/pages",
+        Some(serde_json::json!({ "page": "not-a-page" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body, "not a Notion page URL or id");
+}
+
+#[tokio::test]
+async fn ledger_recording_reports_an_earlier_mapping() {
+    let (status, body, _) = ledger_call(
+        "POST",
+        "/import/entities",
+        Some(serde_json::json!({
+            "source": "notion",
+            "foreignId": "page",
+            "status": "imported",
+            "metadata": { "title": "Roadmap" },
+            "entityId": "document-2",
+        })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["outcome"], "already_imported");
+    assert_eq!(body["entity"]["entity_id"], "document-1");
+}
+
+#[tokio::test]
+async fn route_spans_record_the_opaque_user_id_not_the_email() {
+    let (fields, _guard) = crate::span_capture::SpanFields::capture();
+    let (router, _service) = discovery_router(Ok(true));
+    let response = router
+        .oneshot(discovery_request("slack", true))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let recorded = fields.recorded();
+    assert!(
+        recorded.contains(&(
+            "fusionauth_user_id".to_string(),
+            TEST_FUSION_USER_ID.to_string()
+        )),
+        "{recorded:?}"
+    );
+    assert!(
+        recorded
+            .iter()
+            .all(|(_, value)| !value.contains("test@example.com")),
+        "{recorded:?}"
+    );
 }

@@ -1,20 +1,20 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
-import { useAddInboxFlow } from '@core/email-link';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
+import { useCalendarFirstSync } from '@queries/calendar/first-sync';
 import {
   getCachedCalendarInvitations,
   useCalendarInvitationsQuery,
   useCopyCalendarInvitationMutation,
 } from '@queries/calendar/invitations';
 import type { EventTime } from '@service-email/generated/schemas/eventTime';
-import { createSignal, Show, Suspense } from 'solid-js';
+import { createSignal, Match, Show, Suspense, Switch } from 'solid-js';
+import { CalendarFirstSyncNotice } from '../calendar/components/CalendarFirstSyncNotice';
 import { EventRsvpScopeDialog } from '../calendar/components/EventRsvpScopeDialog';
 import { createCalendarRsvpController } from '../calendar/hooks/create-calendar-rsvp-controller';
-import {
-  useCalendarAddSharedEventFlag,
-  useCalendarUiFlag,
-} from '../calendar/hooks/use-calendar-ui-flag';
+import { useCalendarAddSharedEventFlag } from '../calendar/hooks/use-calendar-ui-flag';
+import { useConnectCalendar } from '../calendar/hooks/use-connect-calendar';
 import {
   AddToCalendarButton,
   toastAddToCalendarFailure,
@@ -48,7 +48,6 @@ export function EmailCalendarInvitation(props: {
   /** The card is shown inside the calendar file it came from. */
   inCalendarFile?: boolean;
 }) {
-  const calendarEnabled = useCalendarUiFlag();
   const saved = () => (
     <CalendarInviteCard
       invitation={props.invitation}
@@ -56,19 +55,16 @@ export function EmailCalendarInvitation(props: {
       inCalendarFile={props.inCalendarFile}
     />
   );
-  // Without the calendar UI, the saved invitation renders with no calendar lookup.
   return (
-    <Show when={calendarEnabled()} fallback={saved()}>
-      <Suspense fallback={saved()}>
-        <ConnectedInvitation {...props} />
-      </Suspense>
-    </Show>
+    <Suspense fallback={saved()}>
+      <ConnectedInvitation {...props} />
+    </Suspense>
   );
 }
 function ConnectedInvitation(
   props: Parameters<typeof EmailCalendarInvitation>[0]
 ) {
-  const startAddInbox = useAddInboxFlow();
+  const connectCalendar = useConnectCalendar();
   const query = useCalendarInvitationsQuery(() => props.threadId);
   const [showDay, setShowDay] = createSignal(false);
   let dayTrigger: HTMLElement | undefined;
@@ -114,23 +110,29 @@ function ConnectedInvitation(
     const value = state();
     return value.kind === 'resolved' ? value : undefined;
   };
-  const rsvp = createCalendarRsvpController(() => {
-    const value = resolved();
-    return value?.canRespond ? value : undefined;
-  });
+  // The invitation card isn't translated yet, so its RSVP speaks English.
+  const rsvp = createCalendarRsvpController(
+    () => {
+      const value = resolved();
+      return value?.canRespond ? value : undefined;
+    },
+    { english: true }
+  );
   const addSharedEvent = useCalendarAddSharedEventFlag();
   // A forwarded event the viewer does not hold yet is added as a snapshot,
   // like a channel-shared one; once it lands the card resolves to it.
   const copy = useCopyCalendarInvitationMutation({
-    onSuccess: () => toast.success('Added to your calendar'),
+    onSuccess: () => toast.success(t('calendar.addedToCalendar')),
     onError: toastAddToCalendarFailure,
   });
-  // Like the response actions, adding waits for a calendar check that worked.
-  const canAdd = () =>
+  const mayAdd = () =>
     addSharedEvent() &&
     !query.isError &&
-    state().kind === 'no_match' &&
     invitationCanBeAdded(props.invitation);
+  const calendarFirstSync = useCalendarFirstSync(() => {
+    const kind = state().kind;
+    return mayAdd() && (kind === 'no_match' || kind === 'still_syncing');
+  });
   return (
     <>
       <CalendarInviteCard
@@ -138,20 +140,26 @@ function ConnectedInvitation(
         hour12={props.hour12}
         inCalendarFile={props.inCalendarFile}
         addToCalendar={
-          <Show when={canAdd()}>
-            <AddToCalendarButton
-              size="md"
-              pending={copy.isPending}
-              onAdd={(calendarId) =>
-                copy.mutate({
-                  threadId: props.threadId,
-                  messageId: props.messageId,
-                  invitationId: props.invitation.id,
-                  calendarId,
-                })
-              }
-            />
-          </Show>
+          <Switch>
+            <Match when={calendarFirstSync()}>
+              <CalendarFirstSyncNotice />
+            </Match>
+            <Match when={mayAdd() && state().kind === 'no_match'}>
+              <AddToCalendarButton
+                size="md"
+                english
+                pending={copy.isPending}
+                onAdd={(calendarId) =>
+                  copy.mutate({
+                    threadId: props.threadId,
+                    messageId: props.messageId,
+                    invitationId: props.invitation.id,
+                    calendarId,
+                  })
+                }
+              />
+            </Match>
+          </Switch>
         }
         actions={{
           get resolution() {
@@ -175,10 +183,7 @@ function ConnectedInvitation(
             fireAndForget(query.refetch(), 'email-thread');
           },
           connectCalendar: () => {
-            fireAndForget(
-              startAddInbox({ scopes: 'gmail_and_calendar' }),
-              'add-inbox'
-            );
+            fireAndForget(connectCalendar(), 'add-inbox');
           },
           openExternal: (url) => {
             openExternalUrl(url);
@@ -208,6 +213,7 @@ function ConnectedInvitation(
         onScopeChange={rsvp.setScope}
         onClose={rsvp.closeScope}
         onConfirm={rsvp.confirmScope}
+        english
       />
       <Show when={showDay() && resolved()}>
         {(current) => (

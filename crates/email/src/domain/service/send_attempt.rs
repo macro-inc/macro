@@ -4,6 +4,7 @@ use frecency::domain::ports::FrecencyQueryService;
 use macro_event_broker::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::time::Instant;
+use tracing::Instrument;
 use uuid::Uuid;
 
 use super::{EmailServiceImpl, draft::resolve_target_link};
@@ -11,7 +12,7 @@ use crate::domain::{
     events::{
         EmailMacroEvent, MessageSendCancelledMetadata, MessageSendQueuedMetadata, SendCancelReason,
     },
-    models::EmailErr,
+    models::{EmailErr, Link},
     ports::{EmailMessageEnqueuer, EmailRepo},
     send_attempt::{
         EmailSendRepo, EmailSendService, PreparedSend, SendAttempt, SendAttemptId,
@@ -65,7 +66,8 @@ where
         let (senders, recipients, labels) = tokio::try_join!(
             self.email_repo.senders_by_message_ids(&message_ids),
             self.email_repo.recipients_by_message_ids(&message_ids),
-            self.email_repo.labels_by_message_ids(&message_ids),
+            self.email_repo
+                .labels_by_message_ids(&message_ids, Some(&actor)),
         )
         .map_err(anyhow::Error::from)?;
         let mut hydrated: std::collections::HashMap<_, _> = self
@@ -89,7 +91,7 @@ where
             next_cursor,
         })
     }
-    #[tracing::instrument(skip_all, fields(%link_id, attempt_id = %attempt_id.0, phase = "authorization"), err)]
+    #[tracing::instrument(skip_all, fields(%link_id, attempt_id = %attempt_id.0), err)]
     async fn send_email(
         &self,
         actor: MacroUserIdStr<'static>,
@@ -98,22 +100,14 @@ where
         snapshot: SendSnapshot,
     ) -> Result<SendAttempt, EmailErr> {
         let started = Instant::now();
-        let inboxes = self
-            .email_repo
-            .inboxes_for_macro_id(actor.clone())
-            .await
-            .map_err(anyhow::Error::from)?;
-        let link = resolve_target_link(&inboxes, Some(link_id), &actor)?;
-        tracing::Span::current().record("phase", "read_attempt");
+        let (inboxes, link) = self.authorize_send(&actor, link_id).await?;
         if let Some(attempt) = self
-            .email_repo
-            .read_send_attempt(&actor, link_id, attempt_id, Some(&snapshot))
+            .read_attempt(&actor, link_id, attempt_id, Some(&snapshot))
             .await?
         {
             log_attempt_outcome("send", &attempt, started);
-            return self.hydrate_send_attempt(link_id, attempt).await;
+            return self.hydrate_send_attempt(&actor, link_id, attempt).await;
         }
-        tracing::Span::current().record("phase", "prepare");
         let prepare = async {
             if snapshot.message.db_id.is_none()
                 || snapshot.message.to.is_empty()
@@ -133,7 +127,7 @@ where
                 .send_time
                 .or_else(|| Some(Utc::now() + Duration::seconds(self.sent_undo_delay_secs.into())));
             let (message, contacts, new_thread, source_inbox) = self
-                .prepare_message(link, &inboxes, input, false, true)
+                .prepare_message(&link, &inboxes, input, false, true)
                 .await?;
             let restore_html = snapshot
                 .restore_body_html
@@ -162,29 +156,25 @@ where
                     .or_else(|| snapshot.message.body_macro.clone()),
             })
         }
+        .instrument(tracing::info_span!("email.send.prepare"))
         .await;
         let prepared = match prepare {
             Ok(prepared) => prepared,
             Err(error) => {
                 // Another invocation can admit while this one is validating the draft.
                 return match self
-                    .email_repo
-                    .read_send_attempt(&actor, link_id, attempt_id, Some(&snapshot))
+                    .read_attempt(&actor, link_id, attempt_id, Some(&snapshot))
                     .await?
                 {
                     Some(attempt) => {
                         log_attempt_outcome("send", &attempt, started);
-                        self.hydrate_send_attempt(link_id, attempt).await
+                        self.hydrate_send_attempt(&actor, link_id, attempt).await
                     }
                     None => Err(error),
                 };
             }
         };
-        tracing::Span::current().record("phase", "admit");
-        let attempt = self
-            .email_repo
-            .admit_send(&actor, link_id, attempt_id, prepared)
-            .await?;
+        let attempt = self.admit(&actor, link_id, attempt_id, prepared).await?;
         log_attempt_outcome("send", &attempt, started);
         if let (SendAttemptStatus::Accepted, Some(message_id), Some(thread_id), Some(send_time)) = (
             attempt.status,
@@ -193,18 +183,31 @@ where
             attempt.send_time,
         ) && attempt.transitioned
         {
-            tracing::Span::current().record("phase", "notify");
             // The database is the durable handoff. The scheduled scanner repairs a
             // failed notification; returning failure here would misstate admission.
             let delay = (send_time - Utc::now()).num_seconds().max(0) + 2;
-            let _ = self.enqueuer.enqueue_scheduled_message(link_id, message_id, Some(delay.min(900) as i32)).await.map_err(anyhow::Error::from).inspect_err(|error| {
-                tracing::warn!(error=?error, %message_id, "send admitted; scanner will recover notification");
-            });
+            let notify = async {
+                let _ = self
+                    .enqueuer
+                    .enqueue_scheduled_message(link_id, message_id, Some(delay.min(900) as i32))
+                    .await
+                    .map_err(anyhow::Error::from)
+                    .inspect_err(|error| {
+                        tracing::warn!(
+                            error = ?error,
+                            %message_id,
+                            "send admitted; scanner will recover notification"
+                        );
+                    });
+            };
+            notify
+                .instrument(tracing::info_span!("email.send.notify"))
+                .await;
             self.publish_email_event(&EmailMacroEvent::message_send_queued(
                 MessageSendQueuedMetadata {
                     link_id,
                     owner: link.macro_id.clone(),
-                    actor: Some(actor),
+                    actor: Some(actor.clone()),
                     message_id,
                     thread_id,
                     scheduled_send_at: send_time,
@@ -212,10 +215,10 @@ where
                 },
             ));
         }
-        self.hydrate_send_attempt(link_id, attempt).await
+        self.hydrate_send_attempt(&actor, link_id, attempt).await
     }
 
-    #[tracing::instrument(skip_all, fields(%link_id, attempt_id = %attempt_id.0, phase = "authorization"), err)]
+    #[tracing::instrument(skip_all, fields(%link_id, attempt_id = %attempt_id.0), err)]
     async fn cancel_email_send(
         &self,
         actor: MacroUserIdStr<'static>,
@@ -223,17 +226,8 @@ where
         attempt_id: SendAttemptId,
     ) -> Result<SendAttempt, EmailErr> {
         let started = Instant::now();
-        let inboxes = self
-            .email_repo
-            .inboxes_for_macro_id(actor.clone())
-            .await
-            .map_err(anyhow::Error::from)?;
-        let link = resolve_target_link(&inboxes, Some(link_id), &actor)?;
-        tracing::Span::current().record("phase", "cancel");
-        let attempt = self
-            .email_repo
-            .cancel_send(&actor, link_id, attempt_id)
-            .await?;
+        let (_, link) = self.authorize_send(&actor, link_id).await?;
+        let attempt = self.cancel(&actor, link_id, attempt_id).await?;
         log_attempt_outcome("cancel", &attempt, started);
         if let (SendAttemptStatus::Cancelled, Some(message_id), Some(thread_id)) =
             (attempt.status, attempt.message_id, attempt.thread_id)
@@ -243,39 +237,38 @@ where
                 MessageSendCancelledMetadata {
                     link_id,
                     owner: link.macro_id.clone(),
-                    actor: Some(actor),
+                    actor: Some(actor.clone()),
                     message_id,
                     thread_id,
                     reason: SendCancelReason::Undo,
                 },
             ));
         }
-        self.hydrate_send_attempt(link_id, attempt).await
+        self.hydrate_send_attempt(&actor, link_id, attempt).await
     }
 
-    #[tracing::instrument(skip_all, fields(%link_id, attempt_id = %attempt_id.0, phase = "authorization"), err)]
+    #[tracing::instrument(skip_all, fields(%link_id, attempt_id = %attempt_id.0), err)]
     async fn email_send_status(
         &self,
         actor: MacroUserIdStr<'static>,
         link_id: Uuid,
         attempt_id: SendAttemptId,
     ) -> Result<Option<SendAttempt>, EmailErr> {
-        let inboxes = self
-            .email_repo
-            .inboxes_for_macro_id(actor.clone())
-            .await
-            .map_err(anyhow::Error::from)?;
-        resolve_target_link(&inboxes, Some(link_id), &actor)?;
-        tracing::Span::current().record("phase", "read_attempt");
-        match self
-            .email_repo
-            .read_send_attempt(&actor, link_id, attempt_id, None)
-            .await?
-        {
-            Some(attempt) => self.hydrate_send_attempt(link_id, attempt).await.map(Some),
+        self.authorize_send(&actor, link_id).await?;
+        match self.read_attempt(&actor, link_id, attempt_id, None).await? {
+            Some(attempt) => self
+                .hydrate_send_attempt(&actor, link_id, attempt)
+                .await
+                .map(Some),
             None => Ok(None),
         }
     }
+}
+
+fn record_attempt_outcome(attempt: &SendAttempt) {
+    let span = tracing::Span::current();
+    span.record("status", tracing::field::debug(attempt.status));
+    span.record("transitioned", attempt.transitioned);
 }
 
 fn log_attempt_outcome(operation: &'static str, attempt: &SendAttempt, started: Instant) {
@@ -335,12 +328,95 @@ where
     CS: crm::domain::service::CrmService,
     anyhow::Error: From<T::Err>,
 {
+    /// The actor's inboxes and the one this send belongs to, if the actor may
+    /// send from it.
+    #[tracing::instrument(name = "email.send.authorize", skip_all, err)]
+    async fn authorize_send(
+        &self,
+        actor: &MacroUserIdStr<'static>,
+        link_id: Uuid,
+    ) -> Result<(Vec<Link>, Link), EmailErr> {
+        let inboxes = self
+            .email_repo
+            .inboxes_for_macro_id(actor.clone())
+            .await
+            .map_err(anyhow::Error::from)?;
+        let link = resolve_target_link(&inboxes, Some(link_id), actor)?.clone();
+        Ok((inboxes, link))
+    }
+
+    /// The attempt stored for this send, if one was admitted or cancelled.
+    #[tracing::instrument(
+        name = "email.send.read_attempt",
+        skip_all,
+        fields(found = tracing::field::Empty),
+        err
+    )]
+    async fn read_attempt(
+        &self,
+        actor: &MacroUserIdStr<'_>,
+        link_id: Uuid,
+        attempt_id: SendAttemptId,
+        snapshot: Option<&SendSnapshot>,
+    ) -> Result<Option<SendAttempt>, EmailErr> {
+        let attempt = self
+            .email_repo
+            .read_send_attempt(actor, link_id, attempt_id, snapshot)
+            .await?;
+        tracing::Span::current().record("found", attempt.is_some());
+        Ok(attempt)
+    }
+
+    /// Commits the send, or returns the attempt another request admitted.
+    #[tracing::instrument(
+        name = "email.send.admit",
+        skip_all,
+        fields(status = tracing::field::Empty, transitioned = tracing::field::Empty),
+        err
+    )]
+    async fn admit(
+        &self,
+        actor: &MacroUserIdStr<'_>,
+        link_id: Uuid,
+        attempt_id: SendAttemptId,
+        prepared: PreparedSend,
+    ) -> Result<SendAttempt, EmailErr> {
+        let attempt = self
+            .email_repo
+            .admit_send(actor, link_id, attempt_id, prepared)
+            .await?;
+        record_attempt_outcome(&attempt);
+        Ok(attempt)
+    }
+
+    /// Revokes the send, or returns the attempt as delivery left it.
+    #[tracing::instrument(
+        name = "email.send.cancel",
+        skip_all,
+        fields(status = tracing::field::Empty, transitioned = tracing::field::Empty),
+        err
+    )]
+    async fn cancel(
+        &self,
+        actor: &MacroUserIdStr<'_>,
+        link_id: Uuid,
+        attempt_id: SendAttemptId,
+    ) -> Result<SendAttempt, EmailErr> {
+        let attempt = self
+            .email_repo
+            .cancel_send(actor, link_id, attempt_id)
+            .await?;
+        record_attempt_outcome(&attempt);
+        Ok(attempt)
+    }
+
+    #[tracing::instrument(name = "email.send.hydrate_response", skip_all, err)]
     async fn hydrate_send_attempt(
         &self,
+        actor: &MacroUserIdStr<'_>,
         link: Uuid,
         mut attempt: SendAttempt,
     ) -> Result<SendAttempt, EmailErr> {
-        tracing::Span::current().record("phase", "hydrate_response");
         let Some(message_id) = attempt.message_id else {
             return Ok(attempt);
         };
@@ -351,7 +427,7 @@ where
         let (senders, recipients, labels) = tokio::try_join!(
             self.email_repo.senders_by_message_ids(&ids),
             self.email_repo.recipients_by_message_ids(&ids),
-            self.email_repo.labels_by_message_ids(&ids),
+            self.email_repo.labels_by_message_ids(&ids, Some(actor)),
         )
         .map_err(anyhow::Error::from)?;
         attempt.message = self

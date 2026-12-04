@@ -12,6 +12,7 @@ import {
 } from '../home/home-preview-navigation';
 import { homePreviewLegacyTarget, homePreviewTarget } from '../home/home-route';
 import { homeProjectSearch } from '../home/home-route-schema';
+import { applyGraphqlDoneOptimistic } from './actions/graphql-done-optimism';
 
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: vi.fn(() => false),
@@ -48,7 +49,6 @@ const operationMocks = vi.hoisted(() => {
     },
   });
   return {
-    graphql: false,
     archive: vi.fn(
       async (_args: {
         id: string;
@@ -61,14 +61,9 @@ const operationMocks = vi.hoisted(() => {
     bulkMarkNotificationsAsDone: vi.fn(async () => {}),
     bulkMarkNotificationsAsUndone: vi.fn(async () => {}),
     cancelQueries: vi.fn(async () => {}),
-    flagArchived: vi.fn(async () => ({
-      isErr: () => false,
-      value: undefined,
-    })),
     invalidateQueries: vi.fn(
       async (_options: { queryKey?: readonly unknown[] }) => {}
     ),
-    invalidateSoupEntity: vi.fn(async () => {}),
     openExternalUrl: vi.fn(),
     refreshGraphqlSoup: vi.fn(async () => {}),
     updateNotificationsForEntities: vi.fn(
@@ -118,17 +113,6 @@ vi.mock('@queries/notification/entity-mutations', () => ({
 vi.mock('@queries/notification/user-notifications', () => ({
   bulkMarkNotificationsAsDone: operationMocks.bulkMarkNotificationsAsDone,
   bulkMarkNotificationsAsUndone: operationMocks.bulkMarkNotificationsAsUndone,
-  restoreUserNotifications: vi.fn(),
-  snapshotUserNotifications: vi.fn(() => []),
-}));
-vi.mock('@queries/soup/cache', () => ({
-  getSoupEntityById: vi.fn(),
-  invalidateSoupEntity: operationMocks.invalidateSoupEntity,
-  optimisticUpdateSoupEntity: vi.fn(() => ({ rollback: vi.fn() })),
-  removeSoupEntities: vi.fn(() => ({ rollback: vi.fn() })),
-  removeSoupEntitiesFromDoneFilteredQueries: vi.fn(() => ({
-    rollback: vi.fn(),
-  })),
 }));
 const hideGraphqlSoupEntitiesAsDone = vi.hoisted(() =>
   vi.fn(() => ({ release: vi.fn(), setDone: vi.fn(), settle: vi.fn() }))
@@ -139,32 +123,16 @@ vi.mock('@queries/soup/graphql/optimistic-done', () => ({
 vi.mock('@queries/soup/graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries: operationMocks.refreshGraphqlSoup,
 }));
-vi.mock('@service-email/client', () => ({
-  emailClient: { flagArchived: operationMocks.flagArchived },
-}));
-vi.mock('@core/constant/featureFlags', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@core/constant/featureFlags')>();
-  return {
-    ...actual,
-    enableCalendarUi: { key: 'enable-calendar-ui' },
-    enableReminders: { key: 'enable-reminders' },
-    isFeatureEnabled: (flag: Parameters<typeof actual.isFeatureEnabled>[0]) => {
-      if ('key' in flag && flag.key === 'enable-graphql-soup')
-        return operationMocks.graphql;
-      return 'key' in flag &&
-        (flag.key === 'enable-calendar-ui' || flag.key === 'enable-reminders')
-        ? true
-        : actual.isFeatureEnabled(flag);
-    },
-  };
-});
 
 import type { SerializedSearchParams } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
-import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import {
+  globalSplitManager,
+  setGlobalSplitManager,
+} from '@app/signal/splitLayout';
 import type {
   OpenWithSplitOptions,
+  SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
 import {
@@ -175,18 +143,7 @@ import {
 } from '@entity';
 import type { NotificationSource, UnifiedNotification } from '@notifications';
 import { hydrateChannelNotificationSelection } from '@queries/channel/notification-selection';
-import { queryClient } from '@queries/client';
 import {
-  restoreUserNotifications,
-  snapshotUserNotifications,
-} from '@queries/notification/user-notifications';
-import {
-  getSoupEntityById,
-  optimisticUpdateSoupEntity,
-  removeSoupEntitiesFromDoneFilteredQueries,
-} from '@queries/soup/cache';
-import {
-  applyEntitiesDoneOptimistic,
   applyEntitiesNotDoneOptimistic,
   type CalendarPreviewSelection,
   type ChannelPreviewSelection,
@@ -198,6 +155,7 @@ import {
   getDocumentCommentTarget,
   getRowClickFallbackLocation,
   markChannelNotificationsSeenOnOpen,
+  openEntityInNewTab,
   openEntityInSplitFromUnifiedList,
   resolveMarkEntitiesDoneVariables,
 } from './utils';
@@ -213,7 +171,6 @@ function targetSearch(
 }
 
 afterEach(() => {
-  operationMocks.graphql = false;
   setGlobalSplitManager(undefined);
   vi.clearAllMocks();
   vi.mocked(isTouchDevice).mockReturnValue(false);
@@ -271,10 +228,12 @@ describe('agent session search navigation', () => {
     async ({ notify, ...result }) => {
       const openWithSplit = vi.fn(() => result);
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: () => undefined,
         getOrchestrator: () => ({
           getBlockHandle: vi.fn(async () => undefined),
         }),
+        findOpenView: vi.fn(),
         openWithSplit,
       } as unknown as SplitManager);
       await openEntityInSplitFromUnifiedList(entity, {});
@@ -292,6 +251,7 @@ describe('agent session search navigation', () => {
     const goToLocationFromParams = vi.fn();
     const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: () => undefined,
       getOrchestrator: () => ({ getBlockHandle }),
       getSplitByContent: vi.fn(),
@@ -390,11 +350,75 @@ describe('project rows', () => {
     }
   );
 
+  it.each([
+    [false, false, 'reply'],
+    [true, false, undefined],
+    [true, true, 'reply'],
+  ] as const)(
+    'opens a project row at its discussion message on desktop, and on touch only from the notification list (touch: %s, notification list: %s)',
+    async (touch, commentOnTouch, discussionId) => {
+      vi.mocked(isTouchDevice).mockReturnValue(touch);
+      const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+      setGlobalSplitManager({
+        paneShowing: vi.fn(),
+        activeSplit: () => undefined,
+        getOrchestrator: () => ({
+          getBlockHandle: vi.fn(async () => undefined),
+        }),
+        openWithSplit,
+      } as unknown as SplitManager);
+      const notification: UnifiedNotification = {
+        id: 'project-comment-notification',
+        entity_id: projectId,
+        entity_type: 'initiative',
+        sender_id: null,
+        state: 'unseen',
+        created_at: '2026-10-01T12:00:00Z',
+        updated_at: '2026-10-01T12:00:00Z',
+        sent: true,
+        viewed_at: null,
+        notification_event_type: 'initiative_discussion',
+        notification_metadata: {
+          tag: 'initiative_discussion',
+          content: {
+            projectName: 'Roadmap',
+            owner: 'owner',
+            reason: 'reply',
+            messageId: 'reply',
+            threadId: 'root',
+            text: 'Update',
+          },
+        },
+      };
+      const row = { ...entity, notifications: () => [notification] };
+      await openEntityInSplitFromUnifiedList(row, {
+        openInNewSplit: true,
+        commentOnTouch,
+      });
+      expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          type: 'initiative',
+          id: projectId,
+          entryMetadata: expect.objectContaining({
+            search: {
+              tasks: { tab: ['projects'] },
+              ...(discussionId
+                ? { project: { discussionId: [discussionId] } }
+                : {}),
+            },
+          }),
+        }),
+        expect.objectContaining({ preferNewSplit: true })
+      );
+    }
+  );
+
   it.each([false, true])(
     'opens a project through its Tasks-hosted identity (new split: %s)',
     async (openInNewSplit) => {
       const openWithSplit = vi.fn(() => ({ status: 'opened' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: () => undefined,
         getOrchestrator: () => ({
           getBlockHandle: vi.fn(async () => undefined),
@@ -537,6 +561,7 @@ describe('non-blocking latest channel opens', () => {
       (_content: unknown, _options?: OpenWithSplitOptions) => ({ status })
     );
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: () => ({
         getBlockHandle: vi.fn(async () => undefined),
@@ -959,39 +984,6 @@ describe('mark-done orchestration', () => {
         JSON.stringify(options.queryKey) === JSON.stringify(queryKeys.all.email)
     );
 
-  for (const [label, execute] of [
-    ['Done', executeMarkEntitiesDone],
-    ['Undo', executeMarkEntitiesUndone],
-  ] as const) {
-    it(`${label} does not invalidate REST email caches while the archive is queued`, async () => {
-      operationMocks.archive.mockResolvedValueOnce('queued');
-      await execute({ emailIds: ['queued'], notificationIds: [] });
-      expect(invalidatedEmailList()).toBe(false);
-      expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
-    });
-    it(`${label} still reconciles committed and rejected archive writes`, async () => {
-      await execute({ emailIds: ['committed'], notificationIds: [] });
-      expect(invalidatedEmailList()).toBe(true);
-      operationMocks.invalidateQueries.mockClear();
-      operationMocks.archive.mockRejectedValueOnce(new Error('archive failed'));
-      await expect(
-        execute({ emailIds: ['failed'], notificationIds: [] })
-      ).rejects.toThrow('archive failed');
-      expect(invalidatedEmailList()).toBe(true);
-      expect(operationMocks.invalidateSoupEntity).toHaveBeenCalledWith(
-        'failed'
-      );
-    });
-    it(`${label} defers shared-list refresh for mixed committed/queued writes`, async () => {
-      operationMocks.archive
-        .mockResolvedValueOnce('committed')
-        .mockResolvedValueOnce('queued');
-      await execute({ emailIds: ['committed', 'queued'], notificationIds: [] });
-      expect(invalidatedEmailList()).toBe(false);
-      expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
-    });
-  }
-
   for (const [label, execute, notify] of [
     [
       'Done',
@@ -1005,9 +997,8 @@ describe('mark-done orchestration', () => {
     ],
   ] as const) {
     it.each(['committed', 'queued', 'rejected'] as const)(
-      `GraphQL ${label} never cancels or invalidates REST caches (%s)`,
+      `${label} never cancels or invalidates REST caches (%s)`,
       async (outcome) => {
-        operationMocks.graphql = true;
         if (outcome === 'rejected') {
           operationMocks.archive.mockRejectedValueOnce(
             new Error('write failed')
@@ -1025,7 +1016,6 @@ describe('mark-done orchestration', () => {
         expect(notify).toHaveBeenCalledWith(['notification-1']);
         expect(operationMocks.cancelQueries).not.toHaveBeenCalled();
         expect(operationMocks.invalidateQueries).not.toHaveBeenCalled();
-        expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
         expect(operationMocks.refreshGraphqlSoup).not.toHaveBeenCalled();
       }
     );
@@ -1034,7 +1024,6 @@ describe('mark-done orchestration', () => {
   it.each([false, true])(
     'GraphQL mixed rejection does not refetch accepted email state (per-thread=%s)',
     async (perThread) => {
-      operationMocks.graphql = true;
       const failure = new Error('cannot unarchive');
       operationMocks.archive
         .mockResolvedValueOnce('committed')
@@ -1048,7 +1037,6 @@ describe('mark-done orchestration', () => {
         })
       ).rejects.toBe(failure);
       expect(invalidatedEmailList()).toBe(false);
-      expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
       expect(operationMocks.cancelQueries).not.toHaveBeenCalledWith({
         queryKey: queryKeys.all.email,
       });
@@ -1061,38 +1049,15 @@ describe('mark-done orchestration', () => {
   );
 
   it('leaves GraphQL success reconciliation to the normalized writer', async () => {
-    operationMocks.graphql = true;
     await expect(
       executeMarkEntitiesUndone({ emailIds: ['accepted'], notificationIds: [] })
     ).resolves.toBe('committed');
     expect(invalidatedEmailList()).toBe(false);
-    expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
     expect(operationMocks.invalidateQueries).not.toHaveBeenCalled();
     expect(operationMocks.cancelQueries).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])(
-    'preserves REST notification-only cancellation and reconciliation (failure=%s)',
-    async (failure) => {
-      if (failure)
-        operationMocks.bulkMarkNotificationsAsUndone.mockRejectedValueOnce(
-          new Error('failed')
-        );
-      const write = executeMarkEntitiesUndone({
-        emailIds: [],
-        notificationIds: ['notification'],
-      });
-      if (failure) await expect(write).rejects.toThrow('failed');
-      else await write;
-      expect(operationMocks.cancelQueries).toHaveBeenCalledWith({
-        queryKey: queryKeys.all.email,
-      });
-      expect(invalidatedEmailList()).toBe(true);
-    }
-  );
-
   it('reports every unarchive outcome without refreshing over a queued sibling', async () => {
-    operationMocks.graphql = true;
     const failure = new Error('thread has no received messages');
     operationMocks.archive
       .mockResolvedValueOnce('committed')
@@ -1112,7 +1077,6 @@ describe('mark-done orchestration', () => {
       ['queued', { status: 'fulfilled', value: 'queued' }],
     ]);
     expect(invalidatedEmailList()).toBe(false);
-    expect(operationMocks.invalidateSoupEntity).not.toHaveBeenCalled();
   });
 
   it('reports committed email writes even when notification reversal fails', async () => {
@@ -1136,7 +1100,6 @@ describe('mark-done orchestration', () => {
   it.each([false, true])(
     'GraphQL notification-only reversal never refreshes shared email lists (failure=%s)',
     async (failure) => {
-      operationMocks.graphql = true;
       if (failure)
         operationMocks.bulkMarkNotificationsAsUndone.mockRejectedValueOnce(
           new Error('notification failed')
@@ -1156,7 +1119,6 @@ describe('mark-done orchestration', () => {
   );
 
   it('reports every GraphQL write receipt before throwing a sibling failure', async () => {
-    operationMocks.graphql = true;
     const archiveError = new Error('archive failed');
     operationMocks.archive
       .mockResolvedValueOnce('queued')
@@ -1198,7 +1160,6 @@ describe('mark-done orchestration', () => {
   });
 
   it('reports accepted GraphQL reversals even when notification reversal fails', async () => {
-    operationMocks.graphql = true;
     const failure = new Error('notification failed');
     operationMocks.bulkMarkNotificationsAsUndone.mockRejectedValueOnce(failure);
     const onWriteSettled = vi.fn();
@@ -1222,7 +1183,7 @@ describe('mark-done orchestration', () => {
     ]);
   });
 
-  it('executes entity notification writes directly and returns exact ids', async () => {
+  it('executes entity notification writes directly', async () => {
     operationMocks.updateNotificationsForEntities.mockResolvedValueOnce([
       { id: 'entity-notification' },
     ]);
@@ -1233,7 +1194,7 @@ describe('mark-done orchestration', () => {
         notificationIds: [],
         notificationEntities: [{ type: 'document', id: 'document-1' }],
       })
-    ).resolves.toEqual(['entity-notification']);
+    ).resolves.toBeUndefined();
 
     expect(operationMocks.updateNotificationsForEntities).toHaveBeenCalledWith({
       entities: [{ type: 'document', id: 'document-1' }],
@@ -1243,27 +1204,12 @@ describe('mark-done orchestration', () => {
 });
 
 describe('mark-done optimism', () => {
-  const expectNoRestCacheAccess = () => {
-    for (const operation of [
-      queryClient.getQueriesData,
-      getSoupEntityById,
-      optimisticUpdateSoupEntity,
-      removeSoupEntitiesFromDoneFilteredQueries,
-      snapshotUserNotifications,
-      restoreUserNotifications,
-    ])
-      expect(operation).not.toHaveBeenCalled();
-  };
-
-  it('keeps GraphQL Done, Undo, Redo and rollback independent of REST caches', () => {
-    operationMocks.graphql = true;
-    const context = applyEntitiesDoneOptimistic({
+  it('drives GraphQL Done, Undo, Redo and rollback through display intent', () => {
+    const context = applyGraphqlDoneOptimistic({
       entityIds: ['email-1', 'document-1'],
-      emailIds: ['email-1'],
       notificationIds: ['notification-1'],
       scopeChannelThreads: true,
     });
-    expectNoRestCacheAccess();
     expect(hideGraphqlSoupEntitiesAsDone).toHaveBeenCalledWith({
       entityIds: ['email-1', 'document-1'],
       notificationIds: ['notification-1'],
@@ -1290,14 +1236,11 @@ describe('mark-done optimism', () => {
     context.releaseGraphql();
     expect(lease.release).toHaveBeenCalledOnce();
     expect(intent.settle).toHaveBeenCalledWith(['exact-id']);
-    expectNoRestCacheAccess();
   });
 
   it('unwinds the initial GraphQL Done lease when the write fails after early Undo', () => {
-    operationMocks.graphql = true;
-    const context = applyEntitiesDoneOptimistic({
+    const context = applyGraphqlDoneOptimistic({
       entityIds: ['document-1'],
-      emailIds: [],
       notificationIds: ['notification-1'],
     });
     const doneLease = operationMocks.doneOverride.mock.results[0].value;
@@ -1309,11 +1252,9 @@ describe('mark-done optimism', () => {
     expect(undoneLease.mock.invocationCallOrder[0]).toBeLessThan(
       doneLease.mock.invocationCallOrder[0]
     );
-    expectNoRestCacheAccess();
   });
 
-  it('keeps GraphQL Not Done and rollback independent of REST caches', () => {
-    operationMocks.graphql = true;
+  it('drives GraphQL Not Done and rollback through display intent', () => {
     const context = applyEntitiesNotDoneOptimistic({
       emailIds: ['email-1'],
       notificationIds: ['notification-1'],
@@ -1330,48 +1271,11 @@ describe('mark-done optimism', () => {
     expect(
       hideGraphqlSoupEntitiesAsDone.mock.results[0].value.release
     ).toHaveBeenCalledOnce();
-    expectNoRestCacheAccess();
-  });
-
-  it('keeps REST Done rollback behavior without creating GraphQL display intent', () => {
-    const context = applyEntitiesDoneOptimistic({
-      entityIds: ['document-1'],
-      emailIds: [],
-      notificationIds: ['notification-1'],
-    });
-    const lease = operationMocks.doneOverride.mock.results[0].value;
-    context.rollback();
-    context.releaseGraphql();
-    expect(hideGraphqlSoupEntitiesAsDone).not.toHaveBeenCalled();
-    expect(operationMocks.doneOverride).toHaveBeenLastCalledWith(
-      ['notification-1'],
-      undefined
-    );
-    expect(lease).not.toHaveBeenCalled();
-    expect(lease.release).not.toHaveBeenCalled();
-  });
-
-  it('keeps REST Not Done rollback behavior without creating GraphQL display intent', () => {
-    const context = applyEntitiesNotDoneOptimistic({
-      emailIds: ['email-1'],
-      notificationIds: ['notification-1'],
-    });
-    const lease = operationMocks.doneOverride.mock.results[0].value;
-    context.rollback();
-    context.settle();
-    expect(hideGraphqlSoupEntitiesAsDone).not.toHaveBeenCalled();
-    expect(operationMocks.doneOverride).toHaveBeenLastCalledWith(
-      ['notification-1'],
-      undefined
-    );
-    expect(lease).not.toHaveBeenCalled();
   });
 
   it('hides GraphQL rows until a rollback or undo releases them', () => {
-    operationMocks.graphql = true;
-    const context = applyEntitiesDoneOptimistic({
+    const context = applyGraphqlDoneOptimistic({
       entityIds: ['document-1'],
-      emailIds: [],
       notificationIds: ['notification-1'],
     });
     expect(hideGraphqlSoupEntitiesAsDone).toHaveBeenCalledWith({
@@ -1405,6 +1309,7 @@ describe('calendar view navigation', () => {
   it('opens and targets the singleton Calendar route', async () => {
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getSplitByContent: vi.fn(),
       findOpenView: vi.fn(),
@@ -1507,6 +1412,7 @@ describe('Hosted details and Drive document routing', () => {
   it('opens GitHub pull requests as Reviews-hosted content', async () => {
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       openWithSplit,
     } as unknown as SplitManager);
@@ -1543,6 +1449,7 @@ describe('Hosted details and Drive document routing', () => {
     vi.mocked(isTouchDevice).mockReturnValue(true);
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({})),
       openWithSplit,
@@ -1576,6 +1483,7 @@ describe('Hosted details and Drive document routing', () => {
       vi.mocked(isTouchDevice).mockReturnValue(true);
       const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: vi.fn(),
         getOrchestrator: vi.fn(() => ({})),
         openWithSplit,
@@ -1595,6 +1503,7 @@ describe('Hosted details and Drive document routing', () => {
     async (fileType) => {
       const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: vi.fn(),
         getOrchestrator: vi.fn(() => ({})),
         getSplitByContent: vi.fn(),
@@ -1795,6 +1704,28 @@ describe('getChannelEntityTarget', () => {
     }
   );
 
+  it('marks an unseen invite seen when Chat opens the channel', () => {
+    const invite = {
+      ...sendNotification('invite', 'unused'),
+      notification_event_type: 'channel_invite',
+      notification_metadata: {
+        tag: 'channel_invite',
+        content: {
+          invitedBy: 'macro|inviter@example.com',
+          channelName: 'Team',
+        },
+      },
+    } as UnifiedNotification;
+    const seenInvite = asRead({ ...invite, id: 'seen-invite' });
+    const bulkMarkAsRead = vi.fn(async () => {});
+    markChannelNotificationsSeenOnOpen(
+      channelRow({ notifications: [invite, seenInvite] }),
+      notificationSourceWithBulkMarkAsRead(bulkMarkAsRead),
+      { channelReadScope: 'top-level' }
+    );
+    expect(bulkMarkAsRead).toHaveBeenCalledExactlyOnceWith([invite]);
+  });
+
   it('marks top-level notifications on repeated Chat opens, skipping replies and local reads', () => {
     const send = sendNotification('send', 'top-level');
     const root = sendNotification('root', 'root');
@@ -1879,6 +1810,7 @@ describe('getChannelEntityTarget', () => {
     const notification = sendNotification('shared-open', 'message');
     const openWithSplit = vi.fn(() => ({ status: 'opened' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({
         getBlockHandle: vi.fn(async () => undefined),
@@ -1912,7 +1844,10 @@ describe('getChannelEntityTarget', () => {
     const notification = sendNotification('non-member-unread', 'message');
     fetchChannelNotifications.mockResolvedValueOnce([notification]);
     const openWithSplit = vi.fn(() => ({ status: 'opened' }));
-    setGlobalSplitManager({ openWithSplit } as unknown as SplitManager);
+    setGlobalSplitManager({
+      paneShowing: vi.fn(),
+      openWithSplit,
+    } as unknown as SplitManager);
     const bulkMarkAsRead = vi.fn(async () => {});
     const channel = await hydrateChannelNotificationSelection({
       type: 'channel',
@@ -1940,6 +1875,7 @@ describe('getChannelEntityTarget', () => {
     const getBlockHandle = vi.fn(async () => undefined);
     const openWithSplit = vi.fn(() => ({ status: 'navigating' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({ getBlockHandle })),
       getSplitByContent: vi.fn(),
@@ -1992,6 +1928,7 @@ describe('getChannelEntityTarget', () => {
         return { status };
       });
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: vi.fn(),
         getOrchestrator: vi.fn(() => ({
           getBlockHandle: vi.fn(async () => undefined),
@@ -2034,6 +1971,7 @@ describe('getChannelEntityTarget', () => {
     const bulkMarkAsRead = vi.fn(async () => {});
     let onApplied: (() => void) | undefined;
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({
         getBlockHandle: vi.fn(async () => undefined),
@@ -2066,6 +2004,7 @@ describe('getChannelEntityTarget', () => {
     const reply = replyNotification('reply-target', 'reply-message', 'root');
     const openWithSplit = vi.fn(() => ({ status: 'opened' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({
         getBlockHandle: vi.fn(async () => undefined),
@@ -2147,6 +2086,7 @@ describe('getChannelEntityTarget', () => {
       };
       const openWithSplit = vi.fn(() => ({ status: 'opened' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: vi.fn(),
         getOrchestrator: vi.fn(() => ({
           getBlockHandle: vi.fn(async () => undefined),
@@ -2335,6 +2275,7 @@ describe('getDocumentCommentTarget', () => {
 
     const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({})),
       getSplitByContent: vi.fn(),
@@ -2418,6 +2359,7 @@ describe('getDocumentCommentTarget', () => {
     const goToLocationFromParams = vi.fn();
     const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({ getBlockHandle })),
       getSplitByContent: vi.fn(),
@@ -2445,6 +2387,7 @@ describe('getDocumentCommentTarget', () => {
     const goToLocationFromParams = vi.fn();
     const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
     setGlobalSplitManager({
+      paneShowing: vi.fn(),
       activeSplit: vi.fn(),
       getOrchestrator: vi.fn(() => ({ getBlockHandle })),
       getSplitByContent: vi.fn(),
@@ -2461,6 +2404,65 @@ describe('getDocumentCommentTarget', () => {
       expect.objectContaining({ activate: true })
     );
     expect(goToLocationFromParams).not.toHaveBeenCalled();
+  });
+
+  it('from the notification list on touch, opens the document at its comment through its route', async () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+    const getBlockHandle = vi.fn();
+    setGlobalSplitManager({
+      paneShowing: vi.fn(),
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({ getBlockHandle })),
+      getSplitByContent: vi.fn(),
+      openWithSplit,
+    } as unknown as SplitManager);
+
+    await openEntityInSplitFromUnifiedList(
+      documentRow([commentNotification('n1', 'comment-1')]),
+      { commentOnTouch: true }
+    );
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      { type: 'md', id: 'doc-1', params: { comment_id: 'comment-1' } },
+      expect.objectContaining({
+        activate: true,
+        search: {
+          'markdown-detail': {
+            documentId: ['doc-1'],
+            commentId: ['comment-1'],
+            seek: [expect.any(String)],
+          },
+        },
+      })
+    );
+    // A touch page may mount the block twice, so the route carries the comment.
+    expect(getBlockHandle).not.toHaveBeenCalled();
+  });
+
+  it('carries a document comment into the touch fallback of the Inbox preview route', () => {
+    const navigation = homePreviewNavigation(
+      documentRow([commentNotification('n1', 'comment-1')]) as never
+    );
+    expect(
+      homePreviewLegacyTarget(navigation.params, {
+        channel: { messageId: '', threadId: '' },
+        document: { commentId: 'comment-1' },
+      })
+    ).toEqual({
+      type: 'md',
+      id: 'doc-1',
+      params: { comment_id: 'comment-1' },
+      entryMetadata: {
+        search: {
+          'markdown-detail': {
+            documentId: ['doc-1'],
+            commentId: ['comment-1'],
+            seek: [expect.any(String)],
+          },
+        },
+      },
+    });
   });
 
   it('carries the comment through the Inbox preview route', () => {
@@ -2508,7 +2510,7 @@ const callHit = (transcriptId: string) => ({
 });
 
 const searchEntity = (
-  type: 'email' | 'call',
+  type: 'email' | 'call' | 'document' | 'channel_message',
   contentHitData: unknown[] | null
 ): EntityData =>
   ({
@@ -2550,9 +2552,222 @@ describe('getRowClickFallbackLocation', () => {
     expect(getRowClickFallbackLocation(entity)).toBeUndefined();
   });
 
-  it('returns no location for non-snippet entities', () => {
+  it('returns no location for an entity without search data', () => {
     const entity = { type: 'document', id: 'd1' } as unknown as EntityData;
     expect(getRowClickFallbackLocation(entity)).toBeUndefined();
+  });
+
+  it('opens a document at the hit its row shows', () => {
+    const location = { type: 'md', nodeId: 'node-2' };
+    const entity = searchEntity('document', [
+      { type: 'md', content: 'the matched paragraph', location },
+      {
+        type: 'md',
+        content: 'another',
+        location: { type: 'md', nodeId: 'n3' },
+      },
+    ]);
+    expect(getRowClickFallbackLocation(entity)).toEqual(location);
+  });
+
+  it('keeps a channel message on its own message target', () => {
+    const entity = searchEntity('channel_message', [
+      {
+        type: 'channel',
+        content: 'hi',
+        location: { type: 'channel', messageId: 'm1' },
+      },
+    ]);
+    expect(getRowClickFallbackLocation(entity)).toBeUndefined();
+  });
+});
+
+describe('a result already open in another split', () => {
+  const location = { type: 'md', nodeId: 'node-2' };
+  const doc = {
+    ...searchEntity('document', [{ type: 'md', content: 'match', location }]),
+    fileType: 'md',
+  } as EntityData;
+  function splitsWith(openElsewhere: boolean, showingPane = 'split-2') {
+    const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+    const findOpenView = vi.fn(() =>
+      openElsewhere ? { owner: 'split-2' } : undefined
+    );
+    // The pane showing the result, by its claim, outside the list's own.
+    const paneShowing = vi.fn((_content: unknown, exclude?: string) =>
+      openElsewhere && showingPane !== exclude ? { id: showingPane } : undefined
+    );
+    setGlobalSplitManager({
+      paneShowing,
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({})),
+      getSplitByContent: vi.fn(),
+      findOpenView,
+      openWithSplit,
+    } as unknown as SplitManager);
+    return { openWithSplit, findOpenView };
+  }
+  const searchOf = (open: ReturnType<typeof vi.fn>) =>
+    (open.mock.calls.at(-1)?.[1] as OpenWithSplitOptions | undefined)?.search;
+
+  it('opens a row at its first hit while no split shows it', async () => {
+    const { openWithSplit } = splitsWith(false);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-2'],
+    });
+  });
+
+  it('opens a Drive document without its hit when a split shows it, so that split is reused', async () => {
+    const { openWithSplit, findOpenView } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(findOpenView).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'md', id: 'document-1' })
+    );
+    expect(openWithSplit).toHaveBeenCalledOnce();
+    expect(searchOf(openWithSplit)).toBeUndefined();
+  });
+
+  it('with Shift, opens a result another pane shows from the list, so that pane is brought up at its hit', async () => {
+    // Opened without a duplicate from the list's pane, the router's claim
+    // yields to the pane showing it, keeping its route and carrying the hit.
+    const { openWithSplit } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        preferNewSplit: false,
+        allowDuplicate: false,
+        focusShownPane: true,
+      })
+    );
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-2'],
+    });
+    await openEntityInSplitFromUnifiedList(doc, {
+      openInNewSplit: true,
+      location: { type: 'md', nodeId: 'node-5' },
+    });
+    expect(openWithSplit).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ preferNewSplit: false, allowDuplicate: false })
+    );
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-5'],
+    });
+  });
+
+  it('with Shift and no hit, still goes through the router to the pane showing it', async () => {
+    const { openWithSplit } = splitsWith(true);
+    const plain = {
+      ...searchEntity('document', []),
+      fileType: 'md',
+    } as EntityData;
+    await openEntityInSplitFromUnifiedList(plain, { openInNewSplit: true });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        preferNewSplit: false,
+        allowDuplicate: false,
+        search: {},
+      })
+    );
+  });
+
+  it('with Shift, opens a new split while no pane shows it', async () => {
+    const { openWithSplit } = splitsWith(false);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        preferNewSplit: true,
+        allowDuplicate: true,
+        focusShownPane: false,
+      })
+    );
+  });
+
+  it("with Shift, opens a new split when the list's own pane shows it, as Home's preview does", async () => {
+    const { openWithSplit } = splitsWith(true, 'home');
+    await openEntityInSplitFromUnifiedList(doc, {
+      openInNewSplit: true,
+      splitHandle: {
+        id: 'home',
+        content: () => ({ type: 'component', id: 'home' }),
+      } as unknown as SplitHandle,
+    });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ preferNewSplit: true, allowDuplicate: true })
+    );
+  });
+
+  it('with Shift and no list split, does not count the active split showing it', async () => {
+    // Command-K and the universal input open with no list split: the open
+    // starts from the active split, which may itself preview the result.
+    const { openWithSplit } = splitsWith(true, 'home');
+    vi.mocked(globalSplitManager()!.activeSplit).mockReturnValue({
+      id: 'home',
+      content: () => ({ type: 'component', id: 'home' }),
+    } as unknown as SplitHandle);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ preferNewSplit: true })
+    );
+  });
+
+  it('with Shift on touch, opens a new pane as before', async () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const { openWithSplit } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ preferNewSplit: true })
+    );
+  });
+
+  it('keeps the hit for Shift and for a hit that was clicked', async () => {
+    const { openWithSplit } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-2'],
+    });
+    await openEntityInSplitFromUnifiedList(doc, {
+      location: { type: 'md', nodeId: 'node-5' },
+    });
+    expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
+      nodeId: ['node-5'],
+    });
+  });
+
+  it('keeps the hit where the router hands it to the split showing the result', async () => {
+    // An agent session, and a document on touch, aren't hosted: the router
+    // brings up the split that holds them, at the hit.
+    const agent = {
+      type: 'agent_session',
+      id: 'session',
+      search: {
+        nameHighlight: null,
+        senderHighlightTerms: null,
+        source: 'service',
+        contentHitData: [
+          {
+            type: 'agent',
+            content: 'match',
+            location: { type: 'agent', messageTurn: 3, author: 'user' },
+          },
+        ],
+      },
+    } as unknown as EntityData;
+    const { openWithSplit } = splitsWith(true);
+    await openEntityInSplitFromUnifiedList(agent, {});
+    expect(targetSearch(openWithSplit, 'agent-detail')).toMatchObject({
+      messageTurn: ['3'],
+    });
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    await openEntityInSplitFromUnifiedList(doc, {});
+    expect(searchOf(openWithSplit)).toBeDefined();
   });
 });
 
@@ -2563,6 +2778,7 @@ describe('call navigation', () => {
       vi.mocked(isTouchDevice).mockReturnValue(touch);
       const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: () => undefined,
         getOrchestrator: () => ({}),
         openWithSplit,
@@ -2592,6 +2808,7 @@ describe('call navigation', () => {
         status: 'unavailable',
       }));
       setGlobalSplitManager({
+        paneShowing: vi.fn(),
         activeSplit: () => undefined,
         getOrchestrator: () => ({}),
         openWithSplit,
@@ -2624,4 +2841,180 @@ describe('call navigation', () => {
       });
     }
   );
+});
+
+it('notification-only Team cannot open a generic split or construct a generic URL', async () => {
+  const team: EntityData = {
+    type: 'team',
+    id: 'team-1',
+    name: 'Synthetic team',
+    ownerId: 'viewer',
+  };
+  setGlobalSplitManager(undefined);
+  const missingManager = vi.spyOn(console, 'error');
+  try {
+    await openEntityInSplitFromUnifiedList(team, {});
+    openEntityInNewTab({ entity: team });
+    expect(missingManager).not.toHaveBeenCalled();
+    expect(operationMocks.openExternalUrl).not.toHaveBeenCalled();
+  } finally {
+    missingManager.mockRestore();
+  }
+});
+
+const discussionNotification = (
+  record: { type: 'crm_contact' | 'crm_company'; id: string },
+  messageId: string,
+  overrides: Partial<UnifiedNotification> = {}
+) =>
+  ({
+    id: `notification-${messageId}`,
+    entity_id: record.id,
+    entity_type: record.type,
+    state: 'unseen',
+    created_at: '2026-11-30T12:00:00Z',
+    notification_metadata: {
+      tag: 'crm_discussion',
+      content: {
+        recordName: 'Synthetic record',
+        reason: 'mention',
+        messageId,
+        threadId: messageId,
+      },
+    },
+    ...overrides,
+  }) as unknown as UnifiedNotification;
+
+const crmRow = (
+  type: 'crm_contact' | 'crm_company',
+  notifications: UnifiedNotification[]
+) =>
+  ({
+    type,
+    id: `${type}-1`,
+    name: 'Synthetic record',
+    notifications: () => notifications,
+  }) as unknown as EntityData;
+
+describe('company and contact Discussion rows', () => {
+  const blockType = { crm_contact: 'contact', crm_company: 'company' } as const;
+
+  it.each(['crm_contact', 'crm_company'] as const)(
+    'opens a %s row at its Discussion message on touch, also when the page is already open',
+    async (type) => {
+      vi.mocked(isTouchDevice).mockReturnValue(true);
+      const goToLocationFromParams = vi.fn(async () => {});
+      const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
+      const openWithSplit = vi.fn(() => ({ status: 'reused' }));
+      setGlobalSplitManager({
+        paneShowing: vi.fn(),
+        activeSplit: vi.fn(),
+        getOrchestrator: vi.fn(() => ({ getBlockHandle })),
+        openWithSplit,
+      } as unknown as SplitManager);
+      const record = { type, id: `${type}-1` };
+
+      await openEntityInSplitFromUnifiedList(
+        crmRow(type, [discussionNotification(record, 'message-1')]),
+        {}
+      );
+
+      expect(openWithSplit).toHaveBeenCalledWith(
+        {
+          type: blockType[type],
+          id: record.id,
+          params: { comment_id: 'message-1' },
+        },
+        expect.objectContaining({ activate: true })
+      );
+      expect(getBlockHandle).toHaveBeenCalledWith(record.id, blockType[type]);
+      expect(goToLocationFromParams).toHaveBeenCalledWith({
+        comment_id: 'message-1',
+      });
+    }
+  );
+
+  it('opens a desktop row in Customers at its message through the router', async () => {
+    const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
+    setGlobalSplitManager({
+      paneShowing: vi.fn(),
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({})),
+      openWithSplit,
+    } as unknown as SplitManager);
+    const record = { type: 'crm_contact' as const, id: 'crm_contact-1' };
+
+    await openEntityInSplitFromUnifiedList(
+      crmRow('crm_contact', [discussionNotification(record, 'message-1')]),
+      { openInNewSplit: true }
+    );
+
+    const [content, options] = openWithSplit.mock.calls.at(-1) as unknown as [
+      { entryMetadata: { route: unknown } },
+      OpenWithSplitOptions,
+    ];
+    expect(content.entryMetadata.route).toEqual(
+      paneRoute(
+        { id: 'view-companies', params: {} },
+        {
+          id: 'companies-record',
+          params: { recordType: 'contact', recordId: record.id },
+        }
+      )
+    );
+    // A search sends the open through the router, whose claim on the record
+    // hands it to a split that already shows the record; matched by its
+    // Customers shell, it would reuse any split showing Customers.
+    const request = options.search?.['crm-record'] as Record<string, string[]>;
+    expect(request.commentId).toEqual(['message-1']);
+    expect(request.seek).toHaveLength(1);
+    expect(options).toEqual(
+      expect.objectContaining({ preferNewSplit: true, allowDuplicate: false })
+    );
+  });
+
+  it('sends the message only to a touch record page that was already open', async () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const getBlockHandle = vi.fn();
+    const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+    setGlobalSplitManager({
+      paneShowing: vi.fn(),
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({ getBlockHandle })),
+      openWithSplit,
+    } as unknown as SplitManager);
+    const record = { type: 'crm_contact' as const, id: 'crm_contact-1' };
+
+    await openEntityInSplitFromUnifiedList(
+      crmRow('crm_contact', [discussionNotification(record, 'message-1')]),
+      {}
+    );
+
+    // A new page reads the message from its params.
+    expect(getBlockHandle).not.toHaveBeenCalled();
+  });
+
+  it('opens the record without a message when its newest notification is done', async () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
+    setGlobalSplitManager({
+      paneShowing: vi.fn(),
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({})),
+      openWithSplit,
+    } as unknown as SplitManager);
+    const record = { type: 'crm_contact' as const, id: 'crm_contact-1' };
+
+    await openEntityInSplitFromUnifiedList(
+      crmRow('crm_contact', [
+        discussionNotification(record, 'message-done', { state: 'done' }),
+      ]),
+      {}
+    );
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      { type: 'contact', id: record.id, params: undefined },
+      expect.any(Object)
+    );
+  });
 });

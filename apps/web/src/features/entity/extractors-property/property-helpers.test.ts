@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
-import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { Property } from '@property/types';
-import { formatPropertyValue } from '@property/utils/formatting';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { describe, expect, it } from 'vitest';
 import {
@@ -12,15 +11,15 @@ import {
 
 const EPOCH_ZERO = new Date(0).toISOString();
 
-const stageSoupProperty = (optionId: string): SoupProperty => ({
-  id: SYSTEM_PROPERTY_IDS.STAGE,
+const selectSoupProperty = (optionId: string): SoupProperty => ({
+  id: 'labels',
   definition: {
-    id: SYSTEM_PROPERTY_IDS.STAGE,
-    display_name: 'Stage',
+    id: 'labels',
+    display_name: 'Labels',
     data_type: 'SELECT_STRING',
     is_metadata: false,
     is_multi_select: false,
-    is_system: true,
+    is_system: false,
     owner: { scope: 'system' },
     specific_entity_type: null,
     created_at: EPOCH_ZERO,
@@ -29,18 +28,24 @@ const stageSoupProperty = (optionId: string): SoupProperty => ({
   value: { type: 'SelectOption', value: [optionId] },
 });
 
-describe('soupPropertyToProperty stage labels', () => {
-  it.each([
-    ['Lead', PROPERTY_OPTION_IDS.STAGE.LEAD],
-    ['Demo', PROPERTY_OPTION_IDS.STAGE.DEMO],
-    ['Customer', PROPERTY_OPTION_IDS.STAGE.CUSTOMER],
-    ['Churned', PROPERTY_OPTION_IDS.STAGE.CHURNED],
-    ['Qualified', PROPERTY_OPTION_IDS.STAGE.QUALIFIED],
-    ['Trial', PROPERTY_OPTION_IDS.STAGE.TRIAL],
-    ['Negotiation', PROPERTY_OPTION_IDS.STAGE.NEGOTIATION],
-  ] as const)('formats %s from its option id', (label, optionId) => {
-    const property = soupPropertyToProperty(stageSoupProperty(optionId));
-    expect(formatPropertyValue(property, optionId)).toBe(label);
+describe('soupPropertyToProperty tags', () => {
+  const tags = (dataType: 'TAG' | 'SELECT_STRING'): SoupProperty => {
+    const base = selectSoupProperty('launch');
+    return { ...base, definition: { ...base.definition, data_type: dataType } };
+  };
+
+  it('reads a tag set as a select marked as tags', () => {
+    expect(soupPropertyToProperty(tags('TAG'))).toMatchObject({
+      valueType: 'SELECT_STRING',
+      isTag: true,
+      value: ['launch'],
+    });
+  });
+
+  it('leaves other selects unmarked', () => {
+    expect(soupPropertyToProperty(tags('SELECT_STRING'))).not.toHaveProperty(
+      'isTag'
+    );
   });
 });
 
@@ -84,5 +89,44 @@ describe('withTaskProject', () => {
       specificEntityType: 'INITIATIVE',
     });
     expect(placeholder).toEqual(buildTaskProjectDefaultProperty());
+  });
+});
+
+describe('soupPropertyToProperty dates', () => {
+  const dueSoupProperty = (value: SoupProperty['value']): SoupProperty => ({
+    id: SYSTEM_PROPERTY_IDS.DUE_DATE,
+    definition: {
+      id: SYSTEM_PROPERTY_IDS.DUE_DATE,
+      display_name: 'Due Date',
+      data_type: 'DATE',
+      is_metadata: false,
+      is_multi_select: false,
+      is_system: true,
+      owner: { scope: 'system' },
+      specific_entity_type: null,
+      created_at: EPOCH_ZERO,
+      updated_at: EPOCH_ZERO,
+    },
+    value,
+  });
+
+  it('keeps whether a date has its time of day', () => {
+    expect(
+      soupPropertyToProperty(
+        dueSoupProperty({
+          type: 'Date',
+          value: '2026-11-27T09:00:00Z',
+          has_time: true,
+        })
+      )
+    ).toMatchObject({
+      valueType: 'DATE',
+      value: new Date('2026-11-27T09:00:00Z'),
+      hasTime: true,
+    });
+    const day = soupPropertyToProperty(
+      dueSoupProperty({ type: 'Date', value: '2026-11-27T05:00:00Z' })
+    );
+    expect('hasTime' in day).toBe(false);
   });
 });

@@ -1,25 +1,42 @@
 use super::*;
+use crate::sql::Template;
 
+mod agent_session_list_cost;
+mod cold_writes;
 mod conjunction_cost;
 mod conjunction_semantics;
 mod contact_search;
+mod derived_sorts;
+mod durability;
 mod engine_writes;
 mod fact_lookup_cost;
 mod filter_scope_cost;
 mod filter_scope_semantics;
+mod id_list_semantics;
+mod mail_attachments;
+mod migration;
+// Its I/O, CPU and memory counters read Linux's `/proc`.
+#[cfg(target_os = "linux")]
+mod migration_cost;
 mod mutation_retry;
 mod optimistic_atomicity;
 mod page_retention;
+mod permission_retirement;
 mod predicate_cost;
 mod projection_writes;
+mod schema_salvage;
+mod schema_store;
 mod search_bucket_cost;
 mod search_options;
+mod search_prefilter;
 mod search_projection;
 mod search_streaming;
 mod startup;
+mod wal_checkpoint;
+use cache_core::codec::cache_namespace_at;
 use cache_core::normalize::RecordUpdates;
 use pollster::block_on;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use turso_core::io::{FileId, FileSyncType};
 use turso_core::{
     Buffer, Clock, Completion, CompletionError, File, IO, LimboError, MemoryIO, MonotonicInstant,
@@ -146,11 +163,15 @@ fn token(owner: &str, generation: u64) -> MutationClaimToken {
     }
 }
 
-fn raw_execute(storage: &TursoStorage, sql: &str, values: Vec<Value>) -> i64 {
+fn raw_execute<'s>(
+    storage: &TursoStorage,
+    sql: impl Into<Template<'s>>,
+    values: Vec<Value>,
+) -> i64 {
     driver::execute(&storage.connection(), sql, values).unwrap()
 }
 
-fn raw_scalar(storage: &TursoStorage, sql: &str) -> i64 {
+fn raw_scalar<'s>(storage: &TursoStorage, sql: impl Into<Template<'s>>) -> i64 {
     let rows = driver::query(&storage.connection(), sql, Vec::new()).unwrap();
     required_i64(&rows[0], 0).unwrap()
 }
@@ -511,7 +532,7 @@ fn fresh_schema_metadata_foreign_keys_quick_check_and_cascade_are_real() {
         let mut storage = TursoStorage::open_in_memory("schema-scope").unwrap();
         assert_eq!(raw_scalar(&storage, "PRAGMA foreign_keys"), 1);
         storage.check_integrity().unwrap();
-        assert_eq!(raw_scalar(&storage, "SELECT COUNT(*) FROM meta"), 6);
+        assert_eq!(raw_scalar(&storage, "SELECT COUNT(*) FROM meta"), 7);
 
         let violation = driver::execute(
             &storage.connection(),
@@ -1969,7 +1990,7 @@ fn corruption_quota_io_and_uncertain_transactions_have_payload_free_classes() {
     assert!(!error.to_string().contains("secret"));
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 #[repr(u8)]
 enum IoFault {
     None = 0,
@@ -1977,11 +1998,20 @@ enum IoFault {
     Sync = 2,
     CommitCompletion = 3,
     RollbackIoStep = 4,
+    /// The next sync of the main database file, not of its WAL.
+    DatabaseSync = 5,
 }
 
 struct FaultIo {
     inner: MemoryIO,
     fault: Arc<AtomicU8>,
+    /// Reads from every file, so a test can tell a cached page from a read one.
+    reads: Arc<AtomicU64>,
+    database_writes: Arc<AtomicU64>,
+    /// Write requests to every file.
+    writes: Arc<AtomicU64>,
+    /// Syncs of every file.
+    syncs: Arc<AtomicU64>,
 }
 
 impl FaultIo {
@@ -1989,7 +2019,19 @@ impl FaultIo {
         Arc::new(Self {
             inner: MemoryIO::new(),
             fault: Arc::new(AtomicU8::new(IoFault::None as u8)),
+            reads: Arc::new(AtomicU64::new(0)),
+            database_writes: Arc::new(AtomicU64::new(0)),
+            writes: Arc::new(AtomicU64::new(0)),
+            syncs: Arc::new(AtomicU64::new(0)),
         })
+    }
+
+    fn writes(&self) -> u64 {
+        self.writes.load(Ordering::SeqCst)
+    }
+
+    fn syncs(&self) -> u64 {
+        self.syncs.load(Ordering::SeqCst)
     }
 
     fn arm(&self, fault: IoFault) {
@@ -2009,6 +2051,15 @@ impl FaultIo {
 
     fn is_clear(&self) -> bool {
         self.fault.load(Ordering::SeqCst) == IoFault::None as u8
+    }
+
+    fn reads(&self) -> u64 {
+        self.reads.load(Ordering::SeqCst)
+    }
+
+    /// Writes to main database files rather than WALs.
+    fn database_writes(&self) -> u64 {
+        self.database_writes.load(Ordering::SeqCst)
     }
 }
 
@@ -2031,6 +2082,11 @@ impl IO for FaultIo {
     ) -> turso_core::Result<Arc<dyn File>> {
         Ok(Arc::new(FaultFile {
             fault: self.fault.clone(),
+            database: !path.ends_with("-wal"),
+            reads: self.reads.clone(),
+            database_writes: self.database_writes.clone(),
+            writes: self.writes.clone(),
+            syncs: self.syncs.clone(),
             inner: self.inner.open_file(path, flags, direct)?,
         }))
     }
@@ -2063,6 +2119,12 @@ impl IO for FaultIo {
 
 struct FaultFile {
     fault: Arc<AtomicU8>,
+    /// The main database file rather than its WAL.
+    database: bool,
+    reads: Arc<AtomicU64>,
+    database_writes: Arc<AtomicU64>,
+    writes: Arc<AtomicU64>,
+    syncs: Arc<AtomicU64>,
     inner: Arc<dyn File>,
 }
 
@@ -2105,6 +2167,7 @@ impl File for FaultFile {
     }
 
     fn pread(&self, pos: u64, completion: Completion) -> turso_core::Result<Completion> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
         self.inner.pread(pos, completion)
     }
 
@@ -2120,6 +2183,10 @@ impl File for FaultFile {
         if self.take(IoFault::StorageFull) {
             return Err(CompletionError::IOError(std::io::ErrorKind::StorageFull, "write").into());
         }
+        if self.database {
+            self.database_writes.fetch_add(1, Ordering::SeqCst);
+        }
+        self.writes.fetch_add(1, Ordering::SeqCst);
         self.inner.pwrite(pos, buffer, completion)
     }
 
@@ -2135,6 +2202,10 @@ impl File for FaultFile {
         if self.take(IoFault::StorageFull) {
             return Err(CompletionError::IOError(std::io::ErrorKind::StorageFull, "writev").into());
         }
+        if self.database {
+            self.database_writes.fetch_add(1, Ordering::SeqCst);
+        }
+        self.writes.fetch_add(1, Ordering::SeqCst);
         self.inner.pwritev(pos, buffers, completion)
     }
 
@@ -2146,9 +2217,10 @@ impl File for FaultFile {
         if self.deliver_commit_completion_error(&completion) {
             return Ok(completion);
         }
-        if self.take(IoFault::Sync) {
+        if self.take(IoFault::Sync) || (self.database && self.take(IoFault::DatabaseSync)) {
             return Err(CompletionError::IOError(std::io::ErrorKind::Other, "sync").into());
         }
+        self.syncs.fetch_add(1, Ordering::SeqCst);
         self.inner.sync(completion, sync_type)
     }
 
@@ -2179,13 +2251,86 @@ fn fault_storage(io: Arc<FaultIo>) -> TursoStorage {
     let io_trait: Arc<dyn IO> = io;
     let database =
         Database::open(io_trait, &path, OpenOptions::new(Arc::new(SqliteDialect))).unwrap();
-    let connection = database.connect().unwrap();
-    initialize(&connection, "fault-scope", true).unwrap();
+    let connection = Db::cached(database.connect().unwrap());
+    initialize(&connection, "fault-scope", true, OlderStorage::Upgrade).unwrap();
     TursoStorage {
         health: AtomicU8::new(0),
         database,
         connection,
+        storage_upgraded_from: None,
+        attachment_facts: std::sync::Mutex::new(None),
         fault: Mutex::new(None),
+    }
+}
+
+#[test]
+fn incomplete_scope_check_seeks_to_incomplete_states() {
+    let storage = TursoStorage::open_in_memory("incomplete-scope-plan").unwrap();
+    let details = driver::query(
+        &storage.connection(),
+        &format!("EXPLAIN QUERY PLAN {INCOMPLETE_SCOPE_DOCUMENT}"),
+        vec![text("soup-flat-v1"), text("document")],
+    )
+    .unwrap()
+    .into_iter()
+    .map(|row| required_text(&row, 3).unwrap())
+    .collect::<Vec<_>>();
+    for bound in ["state>?", "state<?"] {
+        assert!(
+            details.iter().any(|detail| detail.contains(&format!(
+                "index_documents_scope_idx (profile=? AND partition=? AND {bound})"
+            ))),
+            "{details:#?}"
+        );
+    }
+}
+
+#[test]
+fn any_state_but_complete_makes_the_scope_incomplete() {
+    let storage = TursoStorage::open_in_memory("incomplete-scope-states").unwrap();
+    let token = |value| Token::new(value).unwrap();
+    let owner = || PredicateExpr::Exact {
+        attribute: token("owner"),
+        value: predicate_index::ExactValue::utf8("owner-1").unwrap(),
+    };
+    let query = ValidatedIndexQuery::new(predicate_index::IndexQuery {
+        profile: Profile::new(token("soup-flat-v1")),
+        partitions: vec![
+            predicate_index::PartitionPredicate {
+                partition: token("document"),
+                predicate: owner(),
+            },
+            predicate_index::PartitionPredicate {
+                partition: token("chat"),
+                predicate: owner(),
+            },
+        ],
+        sort_attribute: token("updated-at"),
+        sort_direction: SortDirection::Desc,
+        tie_break_direction: SortDirection::Desc,
+        limit: 20,
+    })
+    .unwrap();
+    let connection = storage.connection();
+    driver::execute(
+        &connection,
+        "INSERT INTO index_documents (record_key, profile, partition, state) VALUES ('GraphqlSoupDocument:1', 'soup-flat-v1', 'document', 0), ('GraphqlSoupChat:1', 'soup-flat-v1', 'chat', 0)",
+        Vec::new(),
+    )
+    .unwrap();
+    assert!(!predicate_scope_is_incomplete(&connection, &query).unwrap());
+    // 1 to 3 are what writers store; the others only a malformed file holds.
+    for state in [1, 2, 3, 7, -1] {
+        driver::execute(
+            &connection,
+            "UPDATE index_documents SET state = ?1 WHERE record_key = 'GraphqlSoupChat:1'",
+            vec![Value::from_i64(state)],
+        )
+        .unwrap();
+        assert!(
+            predicate_scope_is_incomplete(&connection, &query).unwrap(),
+            "state {state}"
+        );
     }
 }
 
@@ -2285,4 +2430,109 @@ fn injected_memory_io_quota_and_sync_failures_require_reset() {
             );
         }
     });
+}
+
+#[test]
+fn raw_record_keys_include_unprojected_records_and_preserve_queued_writes() {
+    block_on(async {
+        let mut storage = TursoStorage::open_in_memory("permission-retirement").unwrap();
+        let typename = "GraphqlSoupCrmContact";
+        let mut records: Vec<_> = (0..1001)
+            .map(|index| {
+                // Intentionally incomplete: there is no searchable name or timestamp.
+                (
+                    key(&format!("{typename}:{index:04}")),
+                    record("private snapshot"),
+                )
+            })
+            .collect();
+        records.push((key("GraphqlSoupDocument:kept"), record("document")));
+        storage.put_batch(records).await.unwrap();
+        storage
+            .enqueue_mutation(queued("PendingDraft"))
+            .await
+            .unwrap();
+        let mut after = None;
+        let mut removed = 0;
+        loop {
+            let keys = storage
+                .record_keys(typename, after.as_deref(), 1000)
+                .await
+                .unwrap();
+            assert!(keys.len() <= 500);
+            let Some(last) = keys.last() else {
+                break;
+            };
+            after = Some(last.id().unwrap().to_owned());
+            removed += keys.len();
+            storage.delete_batch(&keys).await.unwrap();
+        }
+        assert_eq!(removed, 1001);
+        assert!(
+            storage
+                .record_keys(typename, None, 500)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            storage
+                .get_batch(&[key("GraphqlSoupDocument:kept")])
+                .await
+                .unwrap()[0]
+                .is_some()
+        );
+        assert_eq!(storage.load_mutation_queue().await.unwrap().len(), 1);
+        let plan = driver::query(&storage.connection(),
+            "EXPLAIN QUERY PLAN SELECT id FROM records WHERE __typename = ?1 AND id > ?2 ORDER BY id LIMIT ?3",
+            vec![text(typename), text(""), Value::from_i64(500)]).unwrap();
+        let details = plan
+            .iter()
+            .map(|row| required_text(row, 3).unwrap())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            details.contains("SEARCH")
+                && !details.contains("SCAN records")
+                && !details.contains("TEMP B-TREE"),
+            "{details}"
+        );
+    });
+}
+
+/// Rewrites every record as cache format 3 stored it, untagged postcard
+/// bytes, and moves the file to `namespace`.
+fn mark_previous_format(storage: &TursoStorage, namespace: &str) {
+    // One transaction: a production-size cache has hundreds of thousands of
+    // records.
+    raw_execute(storage, "BEGIN", Vec::new());
+    let rows = driver::query(
+        &storage.connection(),
+        "SELECT __typename, id, value FROM records",
+        Vec::new(),
+    )
+    .unwrap();
+    for row in rows {
+        let typename = required_text(&row, 0).unwrap();
+        let id = required_text(&row, 1).unwrap();
+        let Value::Blob(bytes) = required_value(&row, 2).unwrap() else {
+            panic!("records.value must be a blob");
+        };
+        let legacy = match bytes.first() {
+            Some(0) => bytes[1..].to_vec(),
+            Some(1) => miniz_oxide::inflate::decompress_to_vec(&bytes[1..]).unwrap(),
+            other => panic!("unexpected record encoding {other:?} for {typename}:{id}"),
+        };
+        raw_execute(
+            storage,
+            "UPDATE records SET value = ?1 WHERE __typename = ?2 AND id = ?3",
+            vec![Value::from_blob(legacy), text(&typename), text(&id)],
+        );
+    }
+    raw_execute(
+        storage,
+        "UPDATE meta SET value = ?1 WHERE key = 'namespace'",
+        vec![text(namespace)],
+    );
+    raw_execute(storage, "COMMIT", Vec::new());
 }

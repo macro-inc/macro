@@ -1,11 +1,15 @@
+import { lazy } from '@core/util/lazy';
 import { lazyNamed } from '@core/util/lazyNamed';
-import { lazy } from 'solid-js';
 
 /**
  * Every view except Home (the default landing) loads as its own chunk. The
  * split router warms a route's chunks while it navigates, and `AppShell`
  * fetches the likely-next ones once the first screen settles.
  */
+export const ForYouRouteView = lazyNamed(
+  () => import('@app/features/suggestions/route-views'),
+  'ForYouRouteView'
+);
 export const ActivityRouteView = lazyNamed(
   () => import('@app/features/activity/route-views'),
   'ActivityRouteView'
@@ -25,6 +29,10 @@ export const ExternalChatRouteView = lazyNamed(
 export const AgentsRouteView = lazyNamed(
   () => import('@app/features/agents-view/route-views'),
   'AgentsRouteView'
+);
+export const AgentScreenRouteView = lazyNamed(
+  () => import('@app/features/agent-screen/route-views'),
+  'AgentScreenRouteView'
 );
 export const CallDetailRouteView = lazyNamed(
   () => import('@app/features/block-call/route-views'),
@@ -46,6 +54,14 @@ export const NotificationsRouteView = lazyNamed(
 export const PrDetailRouteView = lazyNamed(
   () => import('@app/features/block-pr/route-views'),
   'PrDetailRouteView'
+);
+export const CalendarSearchRouteView = lazyNamed(
+  () => import('@app/features/calendar-view/calendar-search-route'),
+  'CalendarSearchRouteView'
+);
+export const CalendarSettingsRouteView = lazyNamed(
+  () => import('@app/features/calendar-view/calendar-settings-route'),
+  'CalendarSettingsRouteView'
 );
 export const CalendarRouteView = lazyNamed(
   () => import('@app/features/calendar-view/route-views'),
@@ -135,6 +151,10 @@ export const ProjectTaskRouteView = lazyNamed(
   () => import('@app/features/tasks-view/route-views'),
   'ProjectTaskRouteView'
 );
+export const TasksTimeTaskRouteView = lazyNamed(
+  () => import('@app/features/tasks-view/route-views'),
+  'TasksTimeTaskRouteView'
+);
 export const TasksRouteView = lazyNamed(
   () => import('@app/features/tasks-view/route-views'),
   'TasksRouteView'
@@ -174,6 +194,8 @@ export const LIKELY_NEXT_VIEWS = [
  * nobody warmed shows its skeleton while its code loads.
  */
 export const OTHER_APP_VIEWS = [
+  AgentScreenRouteView,
+  ForYouRouteView,
   SearchRouteView,
   NotificationsRouteView,
   NotificationsCalendarRouteView,

@@ -6,13 +6,50 @@ use uuid::Uuid;
 
 /// Approved attachment identity checks shared by delivery adapters.
 pub mod attachments;
+/// Retained deletion resolution and message/thread cleanup sequencing.
+#[cfg(feature = "mailbox")]
+pub mod deletion;
+/// Adoption of provider identities after a confirmed send.
+#[cfg(feature = "mailbox")]
+pub mod identity;
+/// A reply goes out after the message it answers.
+pub mod parent;
 /// Recovery scanning and queue notification policy.
 pub mod recovery;
+/// Durable claim classification and fenced persistence decisions.
+#[cfg(feature = "mailbox")]
+pub mod state;
+
+/// Scheduled delivery composed once with its persistence and provider capabilities.
+pub struct ScheduledDeliveryService<A> {
+    adapter: A,
+}
+
+impl<A> ScheduledDeliveryService<A> {
+    /// Retain the already-constructed adapter for all deliveries.
+    pub fn new(adapter: A) -> Self {
+        Self { adapter }
+    }
+}
+
+impl<A> ScheduledDeliveryService<A>
+where
+    A: ScheduledDeliveryRepo + ScheduledMessageSender<A::Claim, A::Sent>,
+{
+    /// Execute the existing fenced delivery workflow.
+    pub async fn deliver(&self, link_id: Uuid, message_id: Uuid) -> anyhow::Result<()> {
+        deliver_scheduled(&self.adapter, &self.adapter, link_id, message_id).await
+    }
+}
 
 /// A worker must renew ownership before crossing the provider boundary.
 pub const DELIVERY_LEASE_SECONDS: i32 = 300;
 /// Failed lookups and negative searches may be retried without resending mail.
 pub const RECONCILIATION_DELAY_SECONDS: i32 = 300;
+/// How long after its submission a send is looked up at the provider. Past it,
+/// a send whose provider answer was never recorded stays unconfirmed and is not
+/// looked up again.
+pub const RECONCILIATION_WINDOW_SECONDS: i32 = 24 * 60 * 60;
 /// Back off failures that occurred before any provider submission.
 pub const PREPARATION_RETRY_SECONDS: i32 = 60;
 
@@ -23,6 +60,9 @@ pub enum DeliveryMode {
     Send,
     /// Submission may have succeeded; only provider lookup is safe.
     Reconcile,
+    /// Submission may have succeeded, its provider answer was never recorded,
+    /// and the lookup window has passed: the send stays unconfirmed.
+    Unresolved,
 }
 
 /// Opaque repository ownership plus the domain action it permits.
@@ -51,6 +91,9 @@ pub enum PreparationError {
     /// The user must review the message, attachments, or account before retrying.
     #[error(transparent)]
     Failed(anyhow::Error),
+    /// A reply waits until the message it answers has reached the provider.
+    #[error("the message this replies to is still being sent")]
+    AwaitingParent,
 }
 
 /// A failed send response must retain whether delivery might have occurred.
@@ -87,6 +130,14 @@ pub trait ScheduledDeliveryRepo: Sync {
     ) -> impl Future<Output = anyhow::Result<Option<ClaimedDelivery<Self::Claim>>>> + Send;
     /// Persist the submission boundary only while this claim is live.
     fn begin_send(&self, claim: &Self::Claim) -> impl Future<Output = anyhow::Result<bool>> + Send;
+    /// Persist the provider's ids for this submission ahead of completion, so a
+    /// later reconciliation can adopt them without a provider lookup. False
+    /// when the schedule no longer holds this submission.
+    fn record_acceptance(
+        &self,
+        claim: &Self::Claim,
+        sent: &Self::Sent,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
     /// Persist successful delivery only while this receipt still owns the claim.
     fn complete(
         &self,
@@ -95,6 +146,9 @@ pub trait ScheduledDeliveryRepo: Sync {
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
     /// Release preparation that never submitted, with a retry delay.
     fn release(&self, claim: &Self::Claim) -> impl Future<Output = anyhow::Result<()>> + Send;
+    /// Release a reply that waits for the message it answers, and try it again
+    /// after [`parent::PARENT_RETRY_SECONDS`].
+    fn await_parent(&self, claim: &Self::Claim) -> impl Future<Output = anyhow::Result<()>> + Send;
     /// Persist a failure or uncertain outcome without granting permission to resend.
     fn pause(
         &self,
@@ -118,7 +172,8 @@ pub trait ScheduledMessageSender<Claim, Sent>: Sync {
         claim: &Claim,
         prepared: Self::Prepared,
     ) -> impl Future<Output = Result<Sent, SubmissionError>> + Send;
-    /// Find a previously submitted message by its persisted Message-ID.
+    /// Adopt the provider ids recorded at acceptance, or else find a previously
+    /// submitted message by its persisted Message-ID.
     fn reconcile(&self, claim: &Claim)
     -> impl Future<Output = anyhow::Result<Option<Sent>>> + Send;
 }
@@ -143,6 +198,16 @@ where
         return Ok(());
     };
     tracing::Span::current().record("mode", tracing::field::debug(mode));
+    if mode == DeliveryMode::Unresolved {
+        tracing::info!(
+            event = "email_send.reconciliation",
+            outcome = "window_closed",
+            window_secs = RECONCILIATION_WINDOW_SECONDS,
+            "delivery remains unconfirmed; lookup window has passed"
+        );
+        tracing::Span::current().record("phase", "pause");
+        return repo.pause(&claim, DeliveryPause::Unconfirmed).await;
+    }
     if mode == DeliveryMode::Reconcile {
         tracing::Span::current().record("phase", "reconcile");
         let started = Instant::now();
@@ -209,6 +274,16 @@ where
                 duration_ms = started.elapsed().as_millis() as u64, "email preparation needs attention");
             return repo.pause(&claim, DeliveryPause::Failed).await;
         }
+        Err(PreparationError::AwaitingParent) => {
+            tracing::info!(
+                event = "email_send.preparation",
+                outcome = "awaiting_parent",
+                retry_delay_secs = parent::PARENT_RETRY_SECONDS,
+                duration_ms = started.elapsed().as_millis() as u64,
+                "reply waits for the message it answers to be sent"
+            );
+            return repo.await_parent(&claim).await;
+        }
     };
     tracing::Span::current().record("phase", "begin_submission");
     if !repo.begin_send(&claim).await? {
@@ -231,6 +306,21 @@ where
                 duration_ms = started.elapsed().as_millis() as u64,
                 "provider accepted email; database completion pending"
             );
+            tracing::Span::current().record("phase", "record_acceptance");
+            match repo.record_acceptance(&claim, &sent).await {
+                Ok(true) => {}
+                Ok(false) => tracing::info!(
+                    event = "email_send.acceptance_record",
+                    outcome = "fenced",
+                    "schedule no longer holds this submission; provider ids not recorded"
+                ),
+                Err(error) => tracing::warn!(
+                    event = "email_send.acceptance_record",
+                    outcome = "error",
+                    error = ?error,
+                    "provider ids not recorded; completion continues"
+                ),
+            }
             tracing::Span::current().record("phase", "complete");
             repo.complete(&claim, sent).await
         }

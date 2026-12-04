@@ -32,11 +32,10 @@ vi.mock('@block-channel/utils/link', () => ({
 }));
 vi.mock('@core/constant/allBlocks', () => ({
   itemToBlockName: (value: { fileType: string }) => value.fileType,
+  isBlockAlias: (type: string) => type === 'task',
   resolveBlockAlias: (type: string) => (type === 'task' ? 'md' : type),
 }));
 vi.mock('@core/constant/featureFlags', () => ({
-  enableCalendarUi: false,
-  enableReminders: false,
   isFeatureEnabled: vi.fn(),
   USE_MACRO_PR_SUMMARY_BLOCK: true,
 }));

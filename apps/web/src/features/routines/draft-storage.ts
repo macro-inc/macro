@@ -1,4 +1,6 @@
+import type { RoutineSubRoutine } from '@service-scheduled-action/generated/schemas';
 import { z } from 'zod';
+import { APPEARANCE_COLORS } from '../entity-appearance/core/appearance';
 import type { ScheduleDraft } from './core/draft';
 import { stepDraftSchema } from './core/routine-steps';
 import { routineModelSchema, routineTargetSchema } from './core/routine-target';
@@ -13,6 +15,25 @@ const draftFields = {
   id: z.string().optional(),
   triggers: z.array(routineTriggerSchema).max(16).optional(),
   steps: z.array(stepDraftSchema).optional(),
+  // As the scheduler stored them, which checks them again on save.
+  subRoutines: z
+    .array(
+      z.custom<RoutineSubRoutine>(
+        (value) => typeof value === 'object' && value !== null
+      )
+    )
+    .max(32)
+    .optional(),
+  subRoutineProblems: z
+    .array(
+      z.object({
+        index: z.number(),
+        problems: z.array(z.string()),
+        sub_routine: z.string().optional(),
+      })
+    )
+    .max(64)
+    .optional(),
   name: z.string(),
   prompt: z.string(),
   frequency: z.enum(['week', 'month', 'once']),
@@ -38,6 +59,18 @@ const draftFields = {
       })
     )
     .max(64)
+    .optional(),
+  // The look AI picked for a drafted routine; drafts from before have none.
+  appearance: z
+    .strictObject({
+      icon: z
+        .discriminatedUnion('kind', [
+          z.strictObject({ kind: z.literal('macro'), name: z.string() }),
+          z.strictObject({ kind: z.literal('emoji'), value: z.string() }),
+        ])
+        .nullish(),
+      color: z.enum(APPEARANCE_COLORS).nullish(),
+    })
     .optional(),
   // Drafts saved before routines took apps have none.
   apps: z

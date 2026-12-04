@@ -33,8 +33,35 @@ account, Docker, sudo, or local backend stack is required.
 
 ### Expected result
 
-Both suites must pass. The full suite checks native Soup predicate evaluation via
-`graphql_cache_entity_filter`, including filter combinations never fetched online.
+Both suites must pass. Both resize the window to 400px wide while online and
+expect every Email list header control, Search included, inside the header,
+then restore the size and expect the view options (the reading pane toggle) back.
+They then open two more splits beside Email, resize the window to 1000px and
+900px wide (a third each), expect the same, and close the splits again.
+They then open Tasks, narrow the window from 520px to 400px and expect every
+Tasks list header control, New and Search included, inside the header, then
+restore the size and expect the layout switch and Group by back.
+They then open Drive, narrow the window from 440px to 320px and expect every
+Drive list header control, New and Search included, inside the header, then
+restore the size and expect Filter and Sort back.
+They then open Companies, narrow the window from 520px to 320px and expect every
+Companies list header control, Create CRM record and Search included, inside the
+header, then restore the size and expect Views back.
+They then open Home and expect its composer's Auto, Chat and Code switch to
+show each name in full, inside the switch, at 420px, 400px, 360px and 320px
+and at the restored size.
+They then open Calendar and expect its header controls, Search events included
+(a field at the default size, a button in a narrow pane), inside the header and
+uncovered at the default size, at 440px, 400px, 360px and 320px (where Search
+wraps onto its own row, where it is also opened and must leave the other
+controls in view) and at the restored size.
+The full suite checks native Soup predicate evaluation via
+`graphql_cache_entity_filter`, including filter combinations never fetched online,
+then reloads the webview with the API still down and expects All mail to render
+from the native cache (identity comes from the persisted user-info query), with
+the rail avatar still showing the user's initials (`OF`), not the email's first
+letter, and Settings > Account still showing the first and last name (from the
+persisted own-name query), not empty fields.
 Neither IPC nor cache results are replaced. Establish a passing smoke run first
 when diagnosing an environment/startup failure.
 
@@ -56,7 +83,15 @@ hint exists (`user-info-gate.ts`), and reads it once at startup. Unrelated
 app-chrome reads (billing, language, system status, routines, MCP connections,
 calendars, forms, harnesses, saved views, work feed, contacts) return explicit
 empty resources, in `fixtures/bootstrap.ts` and as empty `GraphqlUser` fields in
-`fixtures/server.ts`. Unexpected requests,
+`fixtures/server.ts`. Calendar occurrences, read from the cache and over REST
+(`GET /dss/calendar-events`) when the cache cannot answer in time, list no events.
+The running-timer read (`user.timeTracking`) gets no timer
+and the current server clock. The fixture user joined no channels, so the channel
+backfill lane (`SoupChannelDirectoryBackfill`) and the directory's network
+fallback (`ChannelDirectoryPage`) read an empty directory. The fixture user owns
+and has viewed nothing, so one-shot preview lists (`SoupPreviewPage`: quick-access
+skills, snippets, initiatives, recently viewed) read no items; a preview that asks
+for a Mail view fails. Unexpected requests,
 unknown cursors and GraphQL validation errors are recorded and fail the smoke
 suite; nothing forwards to hosted services. This does not test the Rust HTTP
 server's authorization, SQL, or Gmail synchronization.
@@ -134,7 +169,8 @@ All registered Email and Tasks tabs must have an explicit source classification.
 The nine Soup-backed Email tabs include Favorites and Archived; the three task
 predicate tabs are My tasks, All tasks and Created by me. Scheduled email uses
 the scheduled-message service, Reminders gets membership from its reminder
-collection, Spam and Trash use network-backed provider folder pages, and
+collection, Spam and Trash read GraphQL Soup server pages for provider
+folders (`provider-folder-server-page`), and
 Tasks → My projects, All projects and Created by me use project collections.
 Those separate surfaces are reported in `outsidePredicateMatrix`, not exercised through their
 dormant Soup queries or claimed as offline predicate coverage. They need separate
@@ -217,7 +253,8 @@ native cache reads still work. All external routes are absent for the entire run
 so native HTTP/WebSocket clients cannot bypass browser-only interception.
 
 Vite/WebDriver remain reachable to load lazy frontend chunks and drive controls.
-This models **API transport loss**, not an offline packaged-app cold launch.
+This models **API transport loss** and a webview reload during it, not an
+offline packaged-app cold launch.
 Linux has no iOS `NWPathMonitor`: the test does not fake `navigator.onLine` or
 native reachability notifications. The matrix covers filter evaluation, while
 the smoke scenario drives the real Mail tabs. Clicking every dropdown sequence,

@@ -62,11 +62,10 @@ const earlier = message(
   'Earlier in the channel',
   { created_at: new Date(Date.parse(STARTED_AT) - 60_000).toISOString() }
 );
-const after = message(
-  '00000000-0000-7000-8000-000000000a01',
-  'Posted outside the call',
-  { created_at: new Date(Date.now() + 60_000).toISOString() }
-);
+const after = () =>
+  message('00000000-0000-7000-8000-000000000a01', 'Posted outside the call', {
+    created_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+  });
 
 type Scenario = {
   status: object;
@@ -75,7 +74,6 @@ type Scenario = {
   shell?: 'docked' | 'overlay';
   historyCount?: number;
   fullOverlay?: boolean;
-  work?: 'present' | 'empty' | 'off';
   chat?: 'on' | 'off';
   baseline?: boolean;
   unread?: boolean;
@@ -97,18 +95,7 @@ async function open(
   const posted: unknown[] = [];
   const entries = [
     ...(scenario.outside
-      ? [
-          {
-            type: 'message',
-            message: listItem(
-              {
-                ...after,
-                created_at: new Date(Date.now() + 60_000).toISOString(),
-              },
-              []
-            ),
-          },
-        ]
+      ? [{ type: 'message', message: listItem(after(), []) }]
       : []),
     {
       type: 'call',
@@ -136,32 +123,7 @@ async function open(
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.pathname === '/fixture/work') {
-      await route.fulfill({
-        json: {
-          data: {
-            user: {
-              registeredWork:
-                scenario.work === 'present'
-                  ? [
-                      {
-                        id: 'registration-1',
-                        accountId: 'macro|member@example.com',
-                        registeredAt: STARTED_AT,
-                        session: {
-                          id: '00000000-0000-7000-8000-00000000a001',
-                          sessionName: 'Review the draft',
-                          turnState: 'running',
-                          pullRequestUrl: null,
-                        },
-                      },
-                    ]
-                  : [],
-            },
-          },
-        },
-      });
-    } else if (url.pathname.endsWith('/timeline')) {
+    if (url.pathname.endsWith('/timeline')) {
       await route.fulfill({
         json: { entries, next_cursor: null, previous_cursor: null },
       });
@@ -211,11 +173,28 @@ async function open(
     ? PATH.replace('call-thread.html', 'call-overlay.html')
     : PATH;
   await page.goto(
-    `${path}?view=${view}&shell=${scenario.shell ?? ''}&work=${scenario.work ?? 'off'}&chat=${scenario.chat ?? 'on'}&baseline=${scenario.baseline ? 'main' : 'branch'}&unread=${scenario.unread ?? false}&theme=${scenario.theme ?? 'dark'}${scenario.headerWidth ? `&headerWidth=${scenario.headerWidth}` : ''}`
+    `${path}?view=${view}&shell=${scenario.shell ?? ''}&chat=${scenario.chat ?? 'on'}&baseline=${scenario.baseline ? 'main' : 'branch'}&unread=${scenario.unread ?? false}&theme=${scenario.theme ?? 'dark'}${scenario.headerWidth ? `&headerWidth=${scenario.headerWidth}` : ''}`
   );
   // Let the cold entry-module graph mount before timing an interaction.
   await page.getByRole('main').waitFor({ state: 'attached', timeout: 60_000 });
   return { posted, replies };
+}
+
+/**
+ * Below the docked width the panel would cover the stage, so a desktop call
+ * keeps its participants in view until the viewer opens the panel.
+ */
+async function openNarrowPanel(page: Page) {
+  if (process.env.CALL_FULL_HOST !== 'true') return;
+  const toggle = page.getByRole('button', {
+    name: 'Open chat and participants',
+  });
+  await expect(toggle).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByRole('complementary', { name: 'Call sidebar' })
+  ).toBeHidden();
+  await expect(page.locator('[data-call-participant-stage]')).toBeVisible();
+  await toggle.click();
 }
 
 const callRow = (page: Page) =>
@@ -236,13 +215,12 @@ test('a live call is a row with its thread collapsed under it and a way in', asy
     callRow(page).getByRole('button', { name: 'Join' })
   ).toBeVisible();
   await expect(page.getByText('First reply')).toHaveCount(0);
+  await page.getByRole('button', { name: /1 reply/ }).click();
+  await expect(page.getByText('First reply')).toBeVisible();
   // Touch replies through the one floating composer rather than under the row.
   if (testInfo.project.name === 'desktop') {
     await expect(page.locator('[data-markdown-editable]')).toHaveCount(1);
   }
-
-  await page.getByRole('button', { name: /1 reply/ }).click();
-  await expect(page.getByText('First reply')).toBeVisible();
 });
 
 test('an ended call says how long it lasted and offers no way in', async ({
@@ -441,6 +419,11 @@ for (const shell of ['docked', 'overlay'] as const) {
           ? [reply('00000000-0000-7000-8000-000000000b01', 'A call message')]
           : [],
       });
+      if (
+        page.viewportSize()!.width < 800 &&
+        testInfo.project.name === 'desktop'
+      )
+        await openNarrowPanel(page);
       await expect(
         page.locator('[data-input-id^="thread-reply-input"]')
       ).toBeVisible({
@@ -609,52 +592,6 @@ test('the participant tab keeps its name and phone count', async ({
   ).toBeVisible();
 });
 
-for (const baseline of [false, true]) {
-  for (const work of ['present', 'empty', 'off'] as const) {
-    test(`registered work gating in the real call host: ${baseline ? 'main' : 'branch'} ${work}`, async ({
-      page,
-    }) => {
-      test.skip(process.env.CALL_FULL_HOST !== 'true');
-      await open(page, 'messages', {
-        status: { state: 'live' },
-        fullOverlay: true,
-        work,
-        baseline,
-      });
-      const prompt = page.getByRole('button', { name: 'View active work' });
-      if (work === 'present') {
-        await expect(prompt).toBeVisible({ timeout: 30_000 });
-        const trigger = page.getByRole('button', {
-          name: 'Open chat and participants',
-        });
-        await expect(trigger.locator('.bg-accent')).toBeVisible();
-        if (process.env.CALL_REPRO_DIR)
-          await page.screenshot({
-            path: `${process.env.CALL_REPRO_DIR}/L-79-${baseline ? 'main' : 'branch'}-closed.png`,
-          });
-        await prompt.click();
-        await expect(page.getByRole('radio', { name: 'Work' })).toBeChecked();
-        await expect(
-          page.getByText('Review the draft', { exact: true })
-        ).toBeVisible();
-      } else {
-        await expect(
-          page.getByRole('button', { name: 'Open chat and participants' })
-        ).toBeVisible({ timeout: 30_000 });
-        await expect(prompt).toHaveCount(0);
-        await page
-          .getByRole('button', { name: 'Open chat and participants' })
-          .click();
-        await expect(page.getByRole('radio', { name: 'Work' })).toHaveCount(0);
-      }
-      if (process.env.CALL_REPRO_DIR)
-        await page.screenshot({
-          path: `${process.env.CALL_REPRO_DIR}/L-79-${baseline ? 'main' : 'branch'}-${work}.png`,
-        });
-    });
-  }
-}
-
 for (const width of [1280, 600]) {
   for (const theme of ['dark', 'light']) {
     test(`the real chat toggle has a 20px icon: ${width} ${theme}`, async ({
@@ -754,6 +691,8 @@ test('rebuilt call panel keeps a long thread, bottom composer and draft across t
       )
     ),
   });
+  if (page.viewportSize()!.width < 800 && testInfo.project.name === 'desktop')
+    await openNarrowPanel(page);
   const latest = page.getByText('Call message 60', { exact: true });
   await expect(latest).toBeInViewport({ timeout: 30000 });
   const scroll = page.locator('[data-channel-scroll]');
@@ -832,53 +771,6 @@ test('rebuilt call panel keeps a long thread, bottom composer and draft across t
   await page.getByRole('button', { name: /send/i }).click();
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]).toMatchObject({ thread_id: CALL_ID });
-});
-
-test('rebuilt call discussion survives the conditional Work tab', async ({
-  page,
-}, testInfo) => {
-  test.skip(
-    process.env.CALL_FULL_HOST !== 'true' || testInfo.project.name === 'phone'
-  );
-  await open(page, 'panel', {
-    status: { state: 'live' },
-    fullOverlay: true,
-    work: 'present',
-    replies: [
-      reply(
-        '00000000-0000-7000-8000-000000000b01',
-        'Preserved call discussion'
-      ),
-    ],
-  });
-  await expect(
-    page.getByText('Preserved call discussion', { exact: true })
-  ).toBeVisible({ timeout: 30000 });
-  const composer = page.locator('[data-input-id^="thread-reply-input"]');
-  await composer.locator('[data-markdown-editable]').fill('Draft across Work');
-  await page.getByText('Work', { exact: true }).click();
-  await expect(
-    page.getByText('Review the draft', { exact: true })
-  ).toBeVisible();
-  if (process.env.CALL_REPRO_DIR)
-    await page.screenshot({
-      path: `${process.env.CALL_REPRO_DIR}/L95-8-work.png`,
-    });
-  await page.getByText('Chat', { exact: true }).click();
-  await expect(
-    page.getByText('Preserved call discussion', { exact: true })
-  ).toBeVisible();
-  await expect(composer.locator('[data-markdown-editable]')).toHaveText(
-    'Draft across Work'
-  );
-  const bottom = await page
-    .locator('[data-channel-scroll]')
-    .evaluate((el) => el.getBoundingClientRect().bottom);
-  expect((await composer.boundingBox())!.y).toBeGreaterThanOrEqual(bottom - 1);
-  if (process.env.CALL_REPRO_DIR)
-    await page.screenshot({
-      path: `${process.env.CALL_REPRO_DIR}/L95-8-chat.png`,
-    });
 });
 
 test('call duration pill follows header width, not viewport width', async ({

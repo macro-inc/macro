@@ -71,8 +71,9 @@ does not mean every closure captures every local variable.
 - Use `keepPreviousData` from `@tanstack/solid-query` instead of an inline
   `placeholderData: (p) => p`.
 - The same rule applies to callers of wrapper hooks such as
-  `useSoupAstItemsQuery` and `createGroupedSoupQueries`: `meta.itemFilter` /
-  `meta.insertFilter` passed from a component or view context are cached too, so
+  `useSoupItemsQuery` and `createGroupedSoupQueries`: the entity filters
+  passed from a component or view context (`meta.itemFilter`,
+  `meta.insertFilter`, a grouped view's `entityFilter`) are cached too, so
   build them with a module-scope factory over plain snapshots (see
   [drive-data-source](../../../apps/web/src/features/drive-view/queries/drive-data-source.ts)).
 - Query hooks in `src/lib/urql-solid` are exempt: their observers are created

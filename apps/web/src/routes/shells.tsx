@@ -1,4 +1,5 @@
 import { CreateContextProvider } from '@app/features/command/context/create-context';
+import { useInterfaceLanguageSync } from '@app/lib/i18n/use-interface-language-sync';
 import { SplitRouter, useSplitRouter } from '@app/lib/split-router';
 import { AppProviders } from '@components/app/AppProviders';
 import { dismissBootShell } from '@components/app/boot-shell';
@@ -12,9 +13,11 @@ import {
   NO_SPLITS_TAB_HOST,
 } from '@components/app/tab-layout/DesktopTabsController';
 import { useIsAuthenticated } from '@core/auth';
+import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isTauri } from '@core/util/platform';
 import { releaseNotificationCover } from '@macro/tauri/push-api';
+import { useMeetingMessageSync } from '@queries/messages/meeting-sync';
 import { ImperativeDialogHost } from '@ui';
 import { type JSX, onCleanup, onMount, type ParentProps, Show } from 'solid-js';
 import { LIKELY_NEXT_VIEWS, OTHER_APP_VIEWS } from './lazy-route-views';
@@ -49,11 +52,23 @@ function FocusedPage(props: ParentProps) {
   );
 }
 
-/** Booking links keep a native exit outside the lazy page/loading boundary. */
+function InterfaceLanguageSync() {
+  useInterfaceLanguageSync();
+  return null;
+}
+
+/**
+ * Booking links keep a native exit outside the lazy page/loading boundary.
+ * Guests see the browser's language; a signed-in visitor sees their own.
+ */
 export function FocusedShell(): JSX.Element {
   useDismissBootShell();
+  const isAuthenticated = useIsAuthenticated();
   return (
     <PublicBookingShell>
+      <Show when={isAuthenticated() === true}>
+        <InterfaceLanguageSync />
+      </Show>
       <ImperativeDialogHost />
       <SplitRouter.Outlet />
     </PublicBookingShell>
@@ -96,8 +111,12 @@ export function withFormRespondShell(Page: () => JSX.Element) {
 export function withMeetingShell(Page: () => JSX.Element) {
   return function MeetingShell(): JSX.Element {
     useDismissBootShell();
+    const isAuthenticated = useIsAuthenticated();
     return (
       <PageContent>
+        <Show when={isAuthenticated() === true}>
+          <MeetingMessageSync />
+        </Show>
         <DesktopTabsController
           router={useSplitRouter()}
           manager={NO_SPLITS_TAB_HOST}
@@ -107,6 +126,11 @@ export function withMeetingShell(Page: () => JSX.Element) {
       </PageContent>
     );
   };
+}
+
+function MeetingMessageSync() {
+  useMeetingMessageSync(useUserId());
+  return null;
 }
 
 function AppPage(props: ParentProps) {

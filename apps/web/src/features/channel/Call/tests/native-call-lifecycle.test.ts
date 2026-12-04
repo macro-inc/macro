@@ -57,6 +57,25 @@ function setup(initial: NativeCallSnapshot | null = first) {
         participantId: 'macro|test@example.com',
         started: false,
         shareToken: null,
+        recordingEnabled: true,
+        consentRequired: false,
+        canStopRecording: false,
+        recordingStopped: false,
+        canResumeRecording: false,
+      })),
+      startCall: vi.fn(async () => ({
+        ...identity(first),
+        roomName: 'room-1',
+        token: 'token',
+        serverUrl: 'ws://localhost',
+        participantId: 'macro|test@example.com',
+        started: true,
+        shareToken: null,
+        recordingEnabled: true,
+        consentRequired: false,
+        canStopRecording: false,
+        recordingStopped: false,
+        canResumeRecording: false,
       })),
       connect: vi.fn(async () => {}),
       disconnect: vi.fn<
@@ -108,6 +127,21 @@ describe('native snapshot events and call ownership', () => {
   afterEach(() => {
     for (const cleanup of cleanups.splice(0)) cleanup();
     vi.useRealTimers();
+  });
+
+  it('leaves a native meeting call to its meeting session', () => {
+    const meeting: NativeCallSnapshot = {
+      ...first,
+      channelId: 'meeting:call-3',
+      callId: 'CALL-3',
+    };
+    const { native, lifecycle, ports } = setup(meeting);
+    expect(lifecycle.getState().t).toBe('idle');
+    native.setSnapshot(null);
+    native.setSnapshot(meeting);
+    expect(lifecycle.getState().t).toBe('idle');
+    expect(ports.watch).not.toHaveBeenCalled();
+    expect(ports.onJoined).not.toHaveBeenCalled();
   });
 
   it('adopts an existing native call at setup and preserves its watcher through media updates', () => {
@@ -526,6 +560,11 @@ describe('native snapshot events and call ownership', () => {
           participantId: 'macro|test@example.com',
           started: false,
           shareToken: null,
+          recordingEnabled: true,
+          consentRequired: false,
+          canStopRecording: false,
+          recordingStopped: false,
+          canResumeRecording: false,
         };
       });
       ports.connect.mockReturnValueOnce(connection.promise);
@@ -584,6 +623,11 @@ describe('native snapshot events and call ownership', () => {
       participantId: 'macro|test@example.com',
       started: false,
       shareToken: null,
+      recordingEnabled: true,
+      consentRequired: false,
+      canStopRecording: false,
+      recordingStopped: false,
+      canResumeRecording: false,
     });
     native.setSnapshot(first);
     cleanup.resolve();
@@ -611,8 +655,6 @@ describe('native snapshot events and call ownership', () => {
       const cleanup = deferred();
       ports.connect.mockReturnValueOnce(connection.promise);
       ports.leave.mockReturnValueOnce(cleanup.promise);
-      if (result instanceof Error) ports.lookup.mockRejectedValueOnce(result);
-      else ports.lookup.mockResolvedValueOnce(result);
       const cancelled = expect(lifecycle.join(first.channelId)).rejects.toThrow(
         'cancelled'
       );
@@ -621,6 +663,8 @@ describe('native snapshot events and call ownership', () => {
       native.setSnapshot(null);
       await cancelled;
       await vi.advanceTimersByTimeAsync(0);
+      if (result instanceof Error) ports.lookup.mockRejectedValueOnce(result);
+      else ports.lookup.mockResolvedValueOnce(result);
       native.setSnapshot(first);
       cleanup.resolve();
       await vi.advanceTimersByTimeAsync(300);
@@ -660,6 +704,11 @@ describe('native snapshot events and call ownership', () => {
         participantId: 'macro|test@example.com',
         started: false,
         shareToken: null,
+        recordingEnabled: true,
+        consentRequired: false,
+        canStopRecording: false,
+        recordingStopped: false,
+        canResumeRecording: false,
       };
     });
     ports.disconnect.mockImplementationOnce(async (options) => {
@@ -790,9 +839,7 @@ describe('native snapshot events and call ownership', () => {
       const joining = lifecycle.join(first.channelId);
       await vi.advanceTimersByTimeAsync(300);
       await joining;
-      expect(ports.requestToken).toHaveBeenCalledExactlyOnceWith(
-        first.channelId
-      );
+      expect(ports.requestToken).toHaveBeenCalledExactlyOnceWith(first.callId);
       expect(ports.connect).toHaveBeenCalledOnce();
       expect(lifecycle.getState()).toEqual({
         t: 'active',

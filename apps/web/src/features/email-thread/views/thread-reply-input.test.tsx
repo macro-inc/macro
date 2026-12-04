@@ -1,13 +1,21 @@
+import {
+  publishSessionTurn,
+  resetSessionTurns,
+} from '@core/agent-session/session-turn';
 import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
+import type { ApiMessage, ApiThread } from '@service-email/generated/schemas';
 import { render, waitFor } from '@solidjs/testing-library';
 import { createSignal, type JSX, onCleanup } from 'solid-js';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { EmailReplySession } from '../../email-compose/context/email-form-inputs';
 import type { LocalDraft } from '../../email-compose/core/local-draft';
 import { createComposeContext } from '../../email-compose/tests/capabilities';
 import type { EmailMessage } from '../../email-message/core/email-message';
 import { EmailThreadStateProvider } from '../context/email-thread-state-context';
-import { EmailThreadViewProvider } from '../context/email-thread-view-context';
+import {
+  type EmailThreadViewContext,
+  EmailThreadViewProvider,
+} from '../context/email-thread-view-context';
 import {
   createEmailThreadState,
   type EmailThreadState,
@@ -32,12 +40,14 @@ vi.mock('@queries/email/local-drafts', async (importOriginal) => ({
 }));
 vi.mock('@queries/client', () => ({
   queryClient: {
+    getQueryState: () => undefined,
     getQueryCache: () => ({ subscribe: () => () => {} }),
   },
 }));
 vi.mock('@queries/calendar/invitations', () => ({
   invalidateInvitationScheduling: vi.fn(),
 }));
+afterEach(resetSessionTurns);
 beforeEach(() => {
   lifecycle.mounted.length = 0;
   lifecycle.disposed.length = 0;
@@ -54,6 +64,7 @@ vi.mock('../../email-compose/views/reply-input', () => ({
     session: EmailReplySession;
     preloadedHtml: string;
     sideEffectOnSend?: (id: string) => Promise<void>;
+    footer?: JSX.Element;
   }) => {
     const id = props.replyingTo().db_id;
     lifecycle.mounted.push(id);
@@ -74,6 +85,7 @@ vi.mock('../../email-compose/views/reply-input', () => ({
         >
           Complete send
         </button>
+        {props.footer}
       </>
     );
   },
@@ -86,7 +98,6 @@ it('waits for local reply discovery before mounting an editor and preserves it d
   let source!: ReturnType<typeof createEmailThreadSource>;
   const view = render(() => {
     source = createEmailThreadSource(() => 'thread', {
-      transport: 'graphql',
       isSuccess: true,
       isLoading: false,
       isError: false,
@@ -159,19 +170,24 @@ it('waits for local reply discovery before mounting an editor and preserves it d
 function ThreadTestProvider(props: {
   messages: EmailMessage[];
   refresh?: () => Promise<void>;
+  present?: () => boolean;
+  rendering?: EmailThreadViewContext['rendering'];
   children: (state: EmailThreadState) => JSX.Element;
 }) {
-  const context = createThreadContext({
-    thread: () => thread(props.messages),
-    ...(props.refresh && { refresh: props.refresh }),
-  });
+  const context = {
+    ...createThreadContext({
+      thread: () => thread(props.messages),
+      ...(props.refresh && { refresh: props.refresh }),
+    }),
+    present: props.present,
+  };
   const state = createEmailThreadState(context);
   return (
     <EmailThreadViewProvider
       value={{
         thread: context,
         compose: createComposeContext(),
-        rendering: {},
+        rendering: props.rendering ?? {},
       }}
     >
       <EmailThreadStateProvider value={state}>
@@ -272,3 +288,240 @@ it('returns focus to the owning thread when split panes contain the same message
     vi.unstubAllGlobals();
   }
 });
+
+const replyParent = message('parent');
+const original = message('draft', {
+  is_draft: true,
+  replying_to_id: 'parent',
+  internal_date_ts: undefined,
+  body_html_sanitized: btoa('<p>Original reply</p>'),
+  updated_at: '2026-12-04T04:34:00Z',
+});
+// What the agent's EmailDraft.update writes: a text body only.
+const rewritten = {
+  ...original,
+  body_text: 'Rewritten reply',
+  body_html_sanitized: null,
+  body_macro: null,
+  updated_at: '2026-12-04T04:35:32Z',
+};
+
+function DraftedThread(props: {
+  present?: () => boolean;
+  rendering?: EmailThreadViewContext['rendering'];
+  refresh: () => Promise<void>;
+  messages: () => EmailMessage[];
+}) {
+  return (
+    <ThreadTestProvider
+      messages={props.messages()}
+      refresh={props.refresh}
+      present={props.present}
+      rendering={props.rendering}
+    >
+      {(state) => (
+        <ThreadReplyInput
+          replyingTo={() => replyParent}
+          draft={state.drafts.getDraftForMessage(replyParent.db_id)}
+        />
+      )}
+    </ThreadTestProvider>
+  );
+}
+
+it.each([
+  ['unedited', false, ['parent', 'parent'], 'Rewritten reply'],
+  ['edited', true, ['parent'], 'Original reply'],
+])(
+  'reads the draft again when the person comes back to an %s reply',
+  async (_name, edited, mounted, shown) => {
+    const [messages, setMessages] = createSignal([replyParent, original]);
+    const [present, setPresent] = createSignal(true);
+    const refresh = vi.fn(async () => {
+      setMessages([replyParent, rewritten]);
+    });
+    const view = render(() => (
+      <DraftedThread messages={messages} present={present} refresh={refresh} />
+    ));
+    try {
+      if (edited) view.getByText('parent').click();
+      setPresent(false);
+      setPresent(true);
+      expect(refresh).toHaveBeenCalledTimes(edited ? 0 : 1);
+      await waitFor(() => expect(view.getByText(new RegExp(shown))));
+      expect(lifecycle.mounted).toEqual(mounted);
+    } finally {
+      view.unmount();
+    }
+  }
+);
+
+it('takes the rewrite when the session sent from Rewrite finishes, with the thread still in view', async () => {
+  const [messages, setMessages] = createSignal([replyParent, original]);
+  const refresh = vi.fn(async () => {
+    setMessages([replyParent, rewritten]);
+  });
+  const view = render(() => (
+    <DraftedThread
+      messages={messages}
+      refresh={refresh}
+      rendering={{
+        renderDraftOrigin: (_id, actions) => (
+          <button onClick={actions.onRewrite}>Rewrite</button>
+        ),
+      }}
+    />
+  ));
+  try {
+    view.getByText('Rewrite').click();
+    publishSessionTurn('rewrite-session', 'running');
+    expect(refresh).not.toHaveBeenCalled();
+    publishSessionTurn('rewrite-session', 'idle');
+    expect(refresh).toHaveBeenCalledOnce();
+    await waitFor(() => expect(view.getByText(/Rewritten reply/)));
+    expect(lifecycle.mounted).toEqual(['parent', 'parent']);
+  } finally {
+    view.unmount();
+  }
+});
+
+function apiMessage(id: string, overrides: Partial<ApiMessage>): ApiMessage {
+  return {
+    db_id: id,
+    thread_db_id: 'thread',
+    link_id: 'inbox',
+    created_at: '2026-12-04T04:00:00Z',
+    updated_at: '2026-12-04T04:00:00Z',
+    to: [],
+    cc: [],
+    bcc: [],
+    draft_generation: 0,
+    attachments: [],
+    attachments_draft: [],
+    attachments_forwarded: [],
+    labels: [],
+    is_read: true,
+    is_draft: false,
+    is_sent: false,
+    is_starred: false,
+    has_attachments: false,
+    ...overrides,
+  };
+}
+
+function apiThread(draft: Partial<ApiMessage>): ApiThread {
+  return {
+    db_id: 'thread',
+    link_id: 'inbox',
+    access_level: 'owner',
+    inbox_visible: true,
+    has_received_mail: true,
+    is_read: true,
+    created_at: '2026-12-04T04:00:00Z',
+    updated_at: '2026-12-04T04:00:00Z',
+    messages: [
+      apiMessage('parent', { internal_date_ts: '2026-12-04T04:00:00Z' }),
+      apiMessage('draft', {
+        is_draft: true,
+        replying_to_id: 'parent',
+        ...draft,
+      }),
+    ],
+  };
+}
+
+it.each(['dirty', 'queued', 'unconfirmed'] as const)(
+  'keeps a working copy whose save is %s over a newer server draft',
+  async (status) => {
+    discovery.list.mockResolvedValue([
+      {
+        key: 'draft',
+        accountId: 'owner',
+        generation: 'generation',
+        revision: 2,
+        acknowledgedRevision: 1,
+        draftId: 'draft',
+        serverDraftId: 'draft',
+        threadId: 'thread',
+        serverThreadId: 'thread',
+        content: {
+          subject: 'Re: Review',
+          replying_to_id: 'parent',
+          body_html: btoa('<p>Edited offline</p>'),
+        },
+        attachments: [],
+        status,
+        updatedAt: Date.parse('2026-12-04T04:34:30Z'),
+      },
+    ]);
+    const [data, setData] = createSignal({
+      thread: apiThread({
+        body_html_sanitized: original.body_html_sanitized,
+        updated_at: original.updated_at,
+      }),
+      hasMore: false,
+    });
+    const [present, setPresent] = createSignal(true);
+    const refetch = vi.fn(async () => {
+      setData({
+        thread: apiThread({
+          body_text: rewritten.body_text,
+          updated_at: rewritten.updated_at,
+        }),
+        hasMore: false,
+      });
+    });
+    const view = render(() => {
+      const query: ThreadQueryResult<ThreadQueryData> = {
+        resolvedThreadId: 'thread',
+        isResolvingIdentity: false,
+        get data() {
+          return data();
+        },
+        error: null,
+        isLoading: false,
+        isFetching: false,
+        isFetchingNextPage: false,
+        isError: false,
+        isSuccess: true,
+        isEnabled: true,
+        hasNextPage: false,
+        fetchNextPage: async () => {},
+        refetch,
+      };
+      const source = createEmailThreadSource(() => 'thread', query);
+      const context = { ...createThreadContext(source), present };
+      const state = createEmailThreadState(context);
+      return (
+        <EmailThreadViewProvider
+          value={{
+            thread: context,
+            compose: createComposeContext(),
+            rendering: {},
+          }}
+        >
+          <EmailThreadStateProvider value={state}>
+            <ThreadReplyInput
+              replyingTo={() => replyParent}
+              draft={state.drafts.getDraftForMessage(replyParent.db_id)}
+            />
+          </EmailThreadStateProvider>
+        </EmailThreadViewProvider>
+      );
+    });
+    try {
+      await waitFor(() =>
+        expect(view.getByText('<p>Edited offline</p>')).toBeDefined()
+      );
+      setPresent(false);
+      setPresent(true);
+      await waitFor(() => expect(refetch).toHaveBeenCalledOnce());
+      await Promise.resolve();
+      expect(view.getByText('<p>Edited offline</p>')).toBeDefined();
+      expect(lifecycle.mounted).toEqual(['parent']);
+      expect(lifecycle.disposed).toEqual([]);
+    } finally {
+      view.unmount();
+    }
+  }
+);

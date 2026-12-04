@@ -1,11 +1,15 @@
 import { match, P } from 'ts-pattern';
 import type {
   ActionTrigger,
+  AgentMcpServer,
   AgentTask,
   CodeStep,
   EventFilter,
+  RoutineKnob,
+  RoutineKnobEntityType,
   RoutineModelId,
   RoutineStep,
+  RoutineSubRoutine,
   RoutineTask,
   RoutineTemplate as RoutineTemplateRecord,
   RoutineTrigger,
@@ -19,20 +23,38 @@ import type { MacroClient } from '../../utils/client';
 import { AgentSession } from '../agent-sessions/agent-session';
 import type { Agent } from '../agents/agent';
 import { Chat } from '../chats/chat';
+import type { Label } from '../email/label';
+import { Link } from '../email/link';
 import { MacroEntity } from '../entity';
 import type { EntityReference } from '../reference';
+import type { Task } from '../tasks/task';
 import { User } from '../users/user';
 
 /** An event selector references resources by typed handles. */
-export type RoutineEventFilter = Omit<EventFilter, 'ids' | 'condition'> & {
+export type RoutineEventFilter = Omit<
+  EventFilter,
+  'ids' | 'condition' | 'inboxes' | 'labels'
+> & {
   /**
    * The items these events are watched on, as references to handles the SDK
    * returned, such as `{ type: 'channel', entity: channel }`; never ids.
    * Omit to match all items.
    */
   entities?: EntityReference[];
+  /**
+   * Only for `email.labeled`, alone in its filter: the labels, from
+   * `macro.email.labels()`, one of which a thread must gain. Omit for any label.
+   */
+  labels?: Label[];
   /** Optional yes/no condition on the triggering content. */
   condition?: string;
+  /**
+   * For `email.message_received` or `email.labeled` alone: the inboxes whose
+   * mail starts the routine, from `macro.email.links()`. Omit to watch every
+   * inbox the owner reads, their own and those shared with them; prefer this
+   * to checking the inbox in a code step.
+   */
+  inboxes?: Link[];
 };
 
 /**
@@ -57,15 +79,65 @@ function singleTriggerBody(trigger: SingleRoutineTrigger): RoutineTrigger {
     .with({ type: 'once' }, (value) => value)
     .with({ type: 'events' }, (value) => ({
       type: 'events' as const,
-      filters: value.filters.map(({ entities, ...filter }) => ({
-        ...filter,
-        ids: entities?.map((entity) => entity.entity.id),
-      })),
+      filters: value.filters.map(
+        ({ entities, inboxes, labels, ...filter }) => ({
+          ...filter,
+          ids: entities?.map((entity) => entity.entity.id),
+          inboxes: inboxes?.map((inbox) => inbox.id),
+          labels: labels?.map((label) => label.id),
+        }),
+      ),
     }))
     .exhaustive();
 }
 
-function triggerBody(trigger: RoutineTriggerOptions): ActionTrigger {
+/** An event selector as read back: the inboxes it picked, as handles. */
+export type RoutineEventFilterDetail = Omit<EventFilter, 'inboxes'> & {
+  /** For `email.message_received` alone: the inboxes it watches. Absent: every one. */
+  inboxes?: Link[];
+};
+
+/** A single trigger as read back. */
+export type SingleRoutineTriggerDetail =
+  | Extract<RoutineTrigger, { type: 'cron' }>
+  | Extract<RoutineTrigger, { type: 'once' }>
+  | { type: 'events'; filters: RoutineEventFilterDetail[] };
+
+/** A routine's triggers as read back. */
+export type RoutineTriggerDetail =
+  | SingleRoutineTriggerDetail
+  | { type: 'multiple'; triggers: SingleRoutineTriggerDetail[] };
+
+function singleTriggerDetail(
+  client: MacroClient,
+  trigger: RoutineTrigger,
+): SingleRoutineTriggerDetail {
+  return match(trigger)
+    .with({ type: 'events' }, (value) => ({
+      type: 'events' as const,
+      filters: value.filters.map(({ inboxes, ...filter }) => ({
+        ...filter,
+        inboxes: inboxes?.map((id) => Link.byId(client, id)),
+      })),
+    }))
+    .otherwise((value) => value);
+}
+
+function triggerDetail(
+  client: MacroClient,
+  trigger: ActionTrigger,
+): RoutineTriggerDetail {
+  return trigger.type === 'multiple'
+    ? {
+        type: 'multiple',
+        triggers: trigger.triggers.map((single) =>
+          singleTriggerDetail(client, single),
+        ),
+      }
+    : singleTriggerDetail(client, trigger);
+}
+
+export function triggerBody(trigger: RoutineTriggerOptions): ActionTrigger {
   return match(trigger)
     .with({ type: 'multiple' }, (value) => ({
       type: 'multiple' as const,
@@ -78,12 +150,42 @@ function triggerBody(trigger: RoutineTriggerOptions): ActionTrigger {
 }
 
 /**
+ * The item an entity knob holds, as a reference to the handle the SDK
+ * returned: an {@link EntityReference} of a kind a knob names, or a task,
+ * which references call a document.
+ */
+export type RoutineKnobItem =
+  | Extract<EntityReference, { type: RoutineKnobEntityType }>
+  | { type: 'task'; entity: Task };
+
+/**
+ * A code step's knob. An `entity` knob holds one of the user's items, such
+ * as the channel the step posts in, as a reference to the handle the SDK
+ * returned: `{ type: 'channel', entity: channel }`, never an id. The step's
+ * code reads it as that handle (`knobs.bugs.send(...)`), and the user can
+ * pick another item without new code. A knob with nothing picked yet holds
+ * `null`. A stored routine passed back gives each picked item again as a
+ * handle (`{ type: 'channel', entity: macro.channels.byId(value.id) }`), as
+ * its Ask AI step gives its agent.
+ */
+export type RoutineKnobOptions =
+  | Exclude<RoutineKnob, { type: 'entity' }>
+  | (Omit<Extract<RoutineKnob, { type: 'entity' }>, 'value'> & {
+      value?: RoutineKnobItem | null;
+    });
+
+/** A code step, its entity knobs holding handles. */
+export type CodeStepOptions = Omit<CodeStep, 'knobs'> & {
+  knobs?: readonly RoutineKnobOptions[];
+};
+
+/**
  * A routine step. A `code` step runs TypeScript against this SDK, as the
  * routine's owner; an `agent` ("Ask AI") step hands the run to a model or
  * agent with instructions. A routine has at most one agent step.
  */
 export type RoutineStepOptions =
-  | ({ type: 'code' } & CodeStep)
+  | ({ type: 'code' } & CodeStepOptions)
   | {
       type: 'agent';
       /** What the model or agent should do; it also sees earlier steps' output. */
@@ -93,6 +195,36 @@ export type RoutineStepOptions =
       /** Agent to run the step. Set `model`, `agent`, or both. */
       agent?: Agent;
     };
+
+/** An app outside Macro that a routine's Ask AI step uses. */
+export interface RoutineApp {
+  /**
+   * The app's slug, e.g. `linear`: a connected app's `key`, or a connector's
+   * `slug`.
+   */
+  slug: string;
+  /** Its display name, e.g. `Linear`. */
+  name: string;
+}
+
+/**
+ * A sub-routine a routine defines: a routine its runs spawn, with its own
+ * name, look, trigger, steps and knobs, kept on the routine so its owner
+ * reads and edits it there, and its code type-checked with the routine's.
+ * `inputs` are the values each spawn passes (the thread, the person), read
+ * as `inputs.<name>`; a `value` makes one optional with that default. A
+ * code step of the routine spawns one with
+ * `subRoutines.<id>.spawn({ inputs, at, key })`.
+ */
+export type SubRoutineOptions = Omit<
+  RoutineSubRoutine,
+  'steps' | 'mcp_servers'
+> & {
+  /** Its steps, run in order, as a routine's. */
+  steps: readonly RoutineStepOptions[];
+  /** Apps its Ask AI step uses, as a routine's {@link RoutineCommonOptions.apps}. */
+  apps?: readonly RoutineApp[];
+};
 
 /** What every routine has, whatever it runs. */
 interface RoutineCommonOptions {
@@ -110,9 +242,29 @@ interface RoutineCommonOptions {
    * creation; an update that omits it keeps the stored value.
    */
   runVisibility?: RunVisibility;
+  /**
+   * An icon and color for what the routine does, picked by the agent writing
+   * it: `{ icon: { kind: 'macro', name }, color }`, with `name` from Macro's
+   * icon catalog (a check or save naming another lists the catalog). Saved
+   * on create, and on an update made for the routine's owner, unless the
+   * owner chose the routine's look with {@link Routine.setAppearance}, which
+   * it never replaces; omit it to keep the stored look.
+   */
+  appearance?: EntityAppearance;
+  /**
+   * Apps outside Macro (Linear, GitHub, Notion…) the routine's Ask AI step
+   * uses. The owner must have each connected: saving and every run check.
+   * Only an Ask AI step reaches them, so a routine without one requires
+   * none. An update that omits `apps` is refused while the routine requires
+   * some; pass `[]` to remove them.
+   */
+  apps?: readonly RoutineApp[];
 }
 
-/** A routine that hands each run to one model or agent. */
+/**
+ * A routine that hands each run to one model or agent: the older form, which
+ * runs as one Ask AI step. Write new routines as {@link StepsRoutineOptions}.
+ */
 export interface AgentRoutineOptions extends RoutineCommonOptions {
   /** Instructions delivered to the agent. */
   prompt: string;
@@ -131,6 +283,7 @@ export interface AgentRoutineOptions extends RoutineCommonOptions {
   agent?: Agent;
   steps?: never;
   dangerouslyOperateAsUser?: never;
+  subRoutines?: never;
 }
 
 /** A routine that runs code and Ask AI steps in order. */
@@ -145,13 +298,20 @@ export interface StepsRoutineOptions extends RoutineCommonOptions {
    * for the owner, and an update that omits it turns it off.
    */
   dangerouslyOperateAsUser?: boolean;
+  /**
+   * Routines its runs spawn, defined once here instead of written as
+   * `macro.routines.create` calls inside code: see {@link SubRoutineOptions}.
+   * An update that omits it is refused while the routine defines some; pass
+   * `[]` to remove them.
+   */
+  subRoutines?: readonly SubRoutineOptions[];
   prompt?: never;
   userPrompt?: never;
   model?: never;
   agent?: never;
 }
 
-/** Configuration of a routine: one agent task, or code and Ask AI steps. */
+/** Configuration of a routine: code and Ask AI steps, or the older single agent task. */
 export type RoutineOptions = AgentRoutineOptions | StepsRoutineOptions;
 
 /** A scheduled or event-triggered agent task. */
@@ -210,8 +370,10 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
     );
   }
 
-  /** Configured triggers. */
-  readonly trigger = this.field('trigger');
+  /** Configured triggers; picked inboxes come back as `Link` handles. */
+  readonly trigger = this.mappedField('trigger', (trigger) =>
+    triggerDetail(this.client, trigger),
+  );
 
   /** Whether the routine is enabled. */
   readonly enabled = this.field('enabled');
@@ -248,8 +410,9 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
   );
 
   /**
-   * The run that created this sub-routine, by the id its history record
-   * has once that run ends. `undefined` for a top-level routine.
+   * The run that created this sub-routine, or that last spawned it from a
+   * definition under its key, by the id its history record has once that
+   * run ends. `undefined` for a top-level routine.
    */
   readonly createdByRun: () => Promise<RoutineRun | undefined> =
     this.mappedField('sub_routine', (link): RoutineRun | undefined =>
@@ -418,6 +581,21 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
   }
 
   /**
+   * Stop the run in progress. It ends as stopped shortly after; with none
+   * running, nothing changes.
+   *
+   * @write
+   * @idempotent
+   */
+  async stop(): Promise<void> {
+    unwrap(
+      await this.client.scheduledAction.stopScheduledActionRun({
+        path: { id: this.id },
+      }),
+    );
+  }
+
+  /**
    * Completed executions, with their routine scoped identity.
    *
    * @readonly
@@ -507,7 +685,10 @@ export class RoutineExecution {
     readonly routine: Routine,
     /** Execution snapshot. */
     readonly record: import('../../../generated/scheduled-action/types.gen').ExecutionRecordResponse,
-    /** The sub-routines this run created that still follow the routine. */
+    /**
+     * The sub-routines this run created, or last spawned from a definition
+     * under their key, that still follow the routine.
+     */
     readonly created: Routine[] = [],
   ) {}
 
@@ -522,10 +703,22 @@ export class RoutineExecution {
   }
 }
 
+function knobBody(knob: RoutineKnobOptions): RoutineKnob {
+  if (knob.type !== 'entity') return knob;
+  const { value, ...rest } = knob;
+  return {
+    ...rest,
+    value: value ? { type: value.type, id: value.entity.id } : null,
+  };
+}
+
 function stepBody(step: RoutineStepOptions): RoutineStep {
   return match(step)
     .returnType<RoutineStep>()
-    .with({ type: 'code' }, (code) => code)
+    .with({ type: 'code' }, ({ knobs, ...code }) => ({
+      ...code,
+      ...(knobs ? { knobs: knobs.map(knobBody) } : {}),
+    }))
     .with({ type: 'agent' }, ({ agent, ...rest }) => ({
       ...rest,
       agent: agent ? { bot_id: agent.id } : undefined,
@@ -533,12 +726,36 @@ function stepBody(step: RoutineStepOptions): RoutineStep {
     .exhaustive();
 }
 
+function subRoutineBody({
+  steps,
+  apps,
+  ...definition
+}: SubRoutineOptions): RoutineSubRoutine {
+  return {
+    ...definition,
+    steps: steps.map(stepBody),
+    mcp_servers: appsBody(apps),
+  };
+}
+
+/** The apps a routine requires, as its task stores them; absent when not given. */
+export function appsBody(
+  apps: readonly RoutineApp[] | undefined,
+): AgentMcpServer[] | undefined {
+  return apps?.map((app) => ({ app_slug: app.slug, server_name: app.name }));
+}
+
 function taskBody(options: RoutineOptions): RoutineTask {
+  const mcpServers = appsBody(options.apps);
   return match(options)
     .returnType<RoutineTask>()
     .with({ steps: P.array() }, (program) => ({
       steps: program.steps.map(stepBody),
       dangerously_operate_as_user: program.dangerouslyOperateAsUser,
+      mcp_servers: mcpServers,
+      ...(program.subRoutines
+        ? { sub_routines: program.subRoutines.map(subRoutineBody) }
+        : {}),
     }))
     .with(
       { prompt: P.string },
@@ -547,6 +764,7 @@ function taskBody(options: RoutineOptions): RoutineTask {
         user_prompt: agentTask.userPrompt,
         model: agentTask.model,
         agent: agentTask.agent ? { bot_id: agentTask.agent.id } : undefined,
+        mcp_servers: mcpServers,
       }),
     )
     .exhaustive();
@@ -559,6 +777,7 @@ export function routineBody(options: RoutineOptions) {
     name: options.name,
     enabled: options.enabled,
     run_visibility: options.runVisibility,
+    appearance: options.appearance,
     trigger: triggerBody(options.trigger),
     task: taskBody(options),
   };

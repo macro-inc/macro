@@ -2,7 +2,7 @@ import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import {
   accessRequestsClient,
   fetchAccessRequestState,
-  refreshSharedAccess,
+  refreshAccessRequests,
 } from '@queries/access-requests/requests';
 import { invalidateAgents } from '@queries/agents/agents';
 import { queryClient } from '@queries/client';
@@ -15,6 +15,7 @@ import {
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { harnessKeys } from './keys';
+import { runnableHarnesses } from './runnable';
 
 export type ApproveHarnessPairingParams = {
   allowPermissionBypass?: boolean;
@@ -55,6 +56,23 @@ export function useHarnessesQuery() {
   return useQuery(() => harnessesQueryOptions);
 }
 
+/**
+ * The same list without agent teammates' computers: for everything that
+ * starts an agent or binds one to a runtime. Their agent is reached by
+ * message instead.
+ */
+export function useRunnableHarnessesQuery() {
+  return useQuery(() => ({
+    ...harnessesQueryOptions,
+    select: runnableHarnesses,
+  }));
+}
+
+/** The same list, for code outside components; fresh data is reused. */
+export function fetchHarnesses(): Promise<Harness[]> {
+  return queryClient.fetchQuery(harnessesQueryOptions);
+}
+
 const harnessDirectoryQueryOptions = queryOptions({
   queryKey: harnessKeys.directory.queryKey,
   queryFn: async (): Promise<Harness[]> =>
@@ -71,6 +89,17 @@ export function useHarnessDirectoryQuery(
   return useQuery(() => ({
     ...harnessDirectoryQueryOptions,
     enabled: enabled(),
+  }));
+}
+
+/** The directory without agent teammates' computers, which run only their agent. */
+export function useRunnableHarnessDirectoryQuery(
+  enabled: Accessor<boolean> = () => true
+) {
+  return useQuery(() => ({
+    ...harnessDirectoryQueryOptions,
+    enabled: enabled(),
+    select: runnableHarnesses,
   }));
 }
 
@@ -122,7 +151,7 @@ export async function requestHarnessAccess(
   await throwOnErr(() =>
     accessRequestsClient.submit(entity, 'edit', mine?.revision)
   );
-  refreshSharedAccess(entity);
+  refreshAccessRequests(entity);
   return 'sent';
 }
 
@@ -196,8 +225,8 @@ export function useApproveHarnessPairingMutation() {
 export function useApproveOwnHarnessPairingMutation() {
   return useMutation(() => ({
     gcTime: 0,
-    // Approved as a private runtime that prompts; setup turns bypass on
-    // through the runtime's web setting when the user chose Full access in setup.
+    // Approved as a private runtime that prompts; its owner can turn bypass
+    // on later in the runtime's web setting.
     mutationFn: async (code: string) =>
       await throwOnErr(() =>
         storageServiceClient.approveHarnessPairing({
@@ -211,7 +240,7 @@ export function useApproveOwnHarnessPairingMutation() {
   }));
 }
 
-export async function patchHarness(vars: PatchHarnessParams) {
+async function patchHarness(vars: PatchHarnessParams) {
   const updated = await throwOnErr(() =>
     storageServiceClient.patchHarness({
       harness_id: vars.harnessId,

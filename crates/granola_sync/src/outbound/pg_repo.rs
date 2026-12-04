@@ -9,7 +9,14 @@ use aes_gcm::{
 use async_trait::async_trait;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
+use std::collections::BTreeMap;
 use uuid::Uuid;
+
+/// What new rows store in `account_id`. Sync used to follow one Pipedream
+/// account; it now follows whatever Granola connection the connectors
+/// services count for the user, which names no account, so the column only
+/// keeps older rows' values.
+const CONNECTION_ACCOUNT: &str = "connection";
 
 /// Signing secrets are encrypted at rest and bound to their connection ID.
 pub struct PgSyncRepository {
@@ -71,15 +78,18 @@ impl SyncRepository for PgSyncRepository {
         }
     }
     async fn by_id(&self, id: Uuid) -> Result<Option<Connection>> {
-        let row = sqlx::query!("SELECT * FROM granola_sync_connections WHERE id = $1", id)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row = sqlx::query!(
+            "SELECT id, namespace, user_id, scope, enabled, endpoint_id, signing_secret,
+                started_at, last_synced_at, last_error FROM granola_sync_connections WHERE id = $1",
+            id
+        )
+        .fetch_optional(&self.pool)
+        .await?;
         row.map(|row| {
             Ok(Connection {
                 id: row.id,
                 namespace: row.namespace,
                 user_id: MacroUserIdStr::parse_from_str(&row.user_id)?.into_owned(),
-                account_id: row.account_id,
                 scope: row.scope.parse()?,
                 enabled: row.enabled,
                 endpoint_id: row.endpoint_id,
@@ -107,7 +117,6 @@ impl SyncRepository for PgSyncRepository {
                 Ok(SyncState {
                     id: row.id,
                     user_id: MacroUserIdStr::parse_from_str(&row.user_id)?.into_owned(),
-                    account_id: row.account_id,
                     scope: row.scope.parse()?,
                     enabled: row.enabled,
                     has_endpoint: row.has_endpoint,
@@ -124,12 +133,17 @@ impl SyncRepository for PgSyncRepository {
             VALUES ($1, $2, $3, $4, $5, $6)
             ON CONFLICT (user_id) DO UPDATE SET id = EXCLUDED.id, account_id = EXCLUDED.account_id,
                 scope = EXCLUDED.scope, started_at = EXCLUDED.started_at, enabled = false,
-                endpoint_id = NULL, signing_secret = NULL, last_error = NULL, last_synced_at = NULL
+                endpoint_id = NULL, signing_secret = NULL, last_error = NULL, last_synced_at = NULL,
+                backfill_cursor = NULL, backfill_completed_at = NULL, backfill_available_at = now(),
+                backfill_lease_id = NULL, backfill_attempts = 0, backfill_handled = '{}',
+                backfill_deferrals = 0, backfill_skipped = '[]', backfill_gave_up = NULL,
+                backfill_note_failures = '{}', backfill_seen_cursors = '{}',
+                backfill_listing_failures = 0, backfill_restarted = false
             WHERE granola_sync_connections.endpoint_id IS NOT NULL
                 OR granola_sync_connections.last_error IS NOT NULL
                 OR granola_sync_connections.started_at < now() - interval '2 minutes'
             RETURNING id"#,
-            connection.id, connection.user_id.as_ref(), connection.account_id,
+            connection.id, connection.user_id.as_ref(), CONNECTION_ACCOUNT,
             connection.scope.as_ref(), connection.started_at, connection.namespace
         ).fetch_optional(tx.as_mut()).await?;
         if row.is_some() {
@@ -214,20 +228,27 @@ impl SyncRepository for PgSyncRepository {
             },
         }))
     }
-    async fn finish(&self, job: &Job, success: bool) -> Result<()> {
+    async fn finish(
+        &self,
+        job: &Job,
+        success: bool,
+        retry_after: Option<std::time::Duration>,
+    ) -> Result<()> {
         let mut tx = self.pool.begin().await?;
         let retry_seconds = 5_i32
             .saturating_mul(2_i32.saturating_pow(job.attempts.min(10) as u32))
             .min(3600);
         let changed = sqlx::query!(
             r#"UPDATE granola_sync_events SET completed_at = CASE WHEN $4 THEN now() ELSE NULL END,
-                available_at = now() + make_interval(secs => $5::double precision), lease_id = NULL
+                available_at = now() + make_interval(secs => $5::double precision), lease_id = NULL,
+                attempts = CASE WHEN $6 THEN attempts - 1 ELSE attempts END
             WHERE connection_id = $1 AND event_id = $2 AND lease_id = $3"#,
             job.connection.id,
             job.event.event_id,
             job.lease_id,
             success,
-            f64::from(retry_seconds)
+            retry_after.map_or(f64::from(retry_seconds), |wait| wait.as_secs_f64()),
+            retry_after.is_some(),
         )
         .execute(tx.as_mut())
         .await?
@@ -251,6 +272,215 @@ impl SyncRepository for PgSyncRepository {
         tx.commit().await?;
         Ok(())
     }
+    async fn claim_backfill(&self) -> Result<Option<BackfillJob>> {
+        let lease = macro_uuid::generate_uuid_v7();
+        let row = sqlx::query!(
+            r#"WITH candidate AS (
+                SELECT id FROM granola_sync_connections
+                WHERE enabled AND backfill_completed_at IS NULL AND backfill_available_at <= now()
+                ORDER BY backfill_available_at LIMIT 1 FOR UPDATE SKIP LOCKED
+            )
+            UPDATE granola_sync_connections c SET backfill_lease_id = $1,
+                backfill_attempts = c.backfill_attempts + 1,
+                backfill_available_at = now() + interval '10 minutes'
+            FROM candidate WHERE c.id = candidate.id
+            RETURNING c.id, c.backfill_cursor, c.backfill_attempts, c.backfill_handled,
+                c.backfill_deferrals, c.backfill_note_failures, c.backfill_seen_cursors,
+                c.backfill_listing_failures, c.backfill_restarted"#,
+            lease
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let Some(connection) = self.by_id(row.id).await? else {
+            return Ok(None);
+        };
+        Ok(Some(BackfillJob {
+            connection,
+            cursor: row.backfill_cursor,
+            lease_id: lease,
+            attempts: row.backfill_attempts,
+            handled: row.backfill_handled.into_iter().map(NoteId).collect(),
+            deferrals: row.backfill_deferrals,
+            note_failures: serde_json::from_value(row.backfill_note_failures)?,
+            seen_cursors: row.backfill_seen_cursors,
+            listing_failures: row.backfill_listing_failures,
+            restarted: row.backfill_restarted,
+        }))
+    }
+    async fn admits_backfill(&self, job: &BackfillJob) -> Result<bool> {
+        let matched = sqlx::query_scalar!(
+            r#"SELECT true AS "current!" FROM granola_sync_connections
+             WHERE id = $1 AND enabled AND backfill_lease_id = $2"#,
+            job.connection.id,
+            job.lease_id
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(matched.is_some())
+    }
+    async fn save_backfill_failures(
+        &self,
+        job: &BackfillJob,
+        failures: &BTreeMap<String, NoteFailure>,
+    ) -> Result<()> {
+        let changed = sqlx::query!(
+            "UPDATE granola_sync_connections SET
+                backfill_note_failures = $3
+             WHERE id = $1 AND enabled AND backfill_lease_id = $2",
+            job.connection.id,
+            job.lease_id,
+            serde_json::to_value(failures)?
+        )
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+        require_backfill_lease(changed)
+    }
+    async fn mark_backfilled(&self, job: &BackfillJob, note: &NoteId) -> Result<()> {
+        let changed = sqlx::query!(
+            "UPDATE granola_sync_connections SET backfill_handled = array_append(backfill_handled, $3)
+             WHERE id = $1 AND enabled AND backfill_lease_id = $2",
+            job.connection.id,
+            job.lease_id,
+            note.as_ref()
+        )
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+        require_backfill_lease(changed)
+    }
+    async fn finish_backfill(&self, job: &BackfillJob, step: BackfillStep) -> Result<()> {
+        // A failed page waits 30 s, doubling per attempt, up to an hour. A
+        // throttled page waits as long as Granola asked. A deferred one (the
+        // user is not opted in) waits ten minutes, doubling per deferral in a
+        // row, up to an hour, so an opt-in takes effect within the hour.
+        // Neither of the last two spends the attempt.
+        let mut finished = Finished::default();
+        match step {
+            BackfillStep::Next { cursor, skipped } => {
+                finished.cursor_hash = Some(cursor_hash(&cursor));
+                finished.next_cursor = Some(cursor);
+                finished.page_over = true;
+                finished.skipped = skipped;
+            }
+            BackfillStep::RestartListing => {
+                finished.page_over = true;
+                finished.restart = true;
+            }
+            BackfillStep::Done { skipped } => {
+                finished.done = true;
+                finished.page_over = true;
+                finished.skipped = skipped;
+            }
+            BackfillStep::GaveUp(reason) => {
+                finished.done = true;
+                finished.page_over = true;
+                finished.gave_up = Some(reason);
+            }
+            BackfillStep::Retry | BackfillStep::RetryListing => {
+                finished.listing_failed = step == BackfillStep::RetryListing;
+                let seconds = 30_i32
+                    .saturating_mul(2_i32.saturating_pow(job.attempts.clamp(1, 8) as u32 - 1))
+                    .min(3600);
+                finished.wait_seconds = Some(f64::from(seconds));
+            }
+            BackfillStep::Throttled(wait) => {
+                finished.wait_seconds = Some(wait.as_secs_f64());
+                finished.keep_attempt = true;
+            }
+            BackfillStep::Deferred => {
+                let seconds = 600_i64
+                    .saturating_mul(2_i64.saturating_pow(job.deferrals.clamp(0, 10) as u32))
+                    .min(3600);
+                finished.wait_seconds = Some(seconds as f64);
+                finished.keep_attempt = true;
+                finished.deferred = true;
+            }
+        }
+        let changed = sqlx::query!(
+            r#"UPDATE granola_sync_connections SET
+                backfill_cursor = CASE WHEN $7 AND NOT $4 THEN $3 ELSE backfill_cursor END,
+                backfill_completed_at = CASE WHEN $4 THEN now() ELSE NULL END,
+                backfill_attempts = CASE WHEN $6 THEN backfill_attempts - 1
+                    WHEN $5::double precision IS NULL THEN 0 ELSE backfill_attempts END,
+                backfill_available_at = now() + make_interval(secs => COALESCE($5::double precision, 0)),
+                backfill_handled = CASE WHEN $7 THEN '{}' ELSE backfill_handled END,
+                backfill_skipped = CASE WHEN jsonb_array_length($8::jsonb) = 0 THEN backfill_skipped
+                    ELSE (
+                        WITH combined AS MATERIALIZED (
+                            SELECT backfill_skipped || $8::jsonb AS entries,
+                                jsonb_array_length(backfill_skipped) + jsonb_array_length($8::jsonb) - $11 AS discard
+                        )
+                        SELECT COALESCE(jsonb_agg(entry ORDER BY position), '[]'::jsonb)
+                        FROM combined
+                        CROSS JOIN LATERAL jsonb_array_elements(entries)
+                            WITH ORDINALITY AS kept(entry, position)
+                        WHERE position > discard
+                    )
+                    END,
+                backfill_gave_up = COALESCE($9, backfill_gave_up),
+                backfill_deferrals = CASE WHEN $10 THEN backfill_deferrals + 1 ELSE 0 END,
+                backfill_note_failures = CASE WHEN $7 THEN '{}' ELSE backfill_note_failures END,
+                backfill_seen_cursors = CASE WHEN $4 OR $12 THEN '{}'
+                    WHEN $13::bytea IS NOT NULL THEN array_append(backfill_seen_cursors, $13)
+                    ELSE backfill_seen_cursors END,
+                backfill_restarted = backfill_restarted OR $12,
+                backfill_listing_failures = CASE WHEN $14 THEN backfill_listing_failures + 1
+                    WHEN $6 THEN backfill_listing_failures ELSE 0 END,
+                backfill_lease_id = NULL
+            WHERE id = $1 AND enabled AND backfill_lease_id = $2"#,
+            job.connection.id,
+            job.lease_id,
+            finished.next_cursor,
+            finished.done,
+            finished.wait_seconds,
+            finished.keep_attempt,
+            finished.page_over,
+            serde_json::to_value(&finished.skipped)?,
+            finished.gave_up.as_ref().map(|reason| reason.as_ref()),
+            finished.deferred,
+            BACKFILL_SKIPPED_KEPT,
+            finished.restart,
+            finished.cursor_hash,
+            finished.listing_failed
+        )
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+        require_backfill_lease(changed)
+    }
+}
+
+fn require_backfill_lease(changed: u64) -> Result<()> {
+    if changed != 1 {
+        return Err(rootcause::report!(LostBackfillLease).into());
+    }
+    Ok(())
+}
+
+/// Skipped notes kept per connection; older entries drop off first.
+pub(crate) const BACKFILL_SKIPPED_KEPT: i32 = 1000;
+
+/// The columns one backfill outcome writes.
+#[derive(Default)]
+struct Finished {
+    next_cursor: Option<String>,
+    cursor_hash: Option<Vec<u8>>,
+    restart: bool,
+    listing_failed: bool,
+    /// The backfill is over: completed or given up.
+    done: bool,
+    /// Wait before the next claim; `None` resets the attempts.
+    wait_seconds: Option<f64>,
+    keep_attempt: bool,
+    /// The page moved on, so its handled notes are forgotten.
+    page_over: bool,
+    skipped: Vec<SkippedNote>,
+    gave_up: Option<GiveUpReason>,
+    deferred: bool,
 }
 
 #[cfg(test)]

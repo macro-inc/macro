@@ -7,9 +7,8 @@ Not built yet:
 - Bot joins. Identities, attendance and orphan-room handling are in place, but the routes
   still refuse bot tokens: the `enable-programmatic-calls` flag is keyed on a user, and a
   team-scoped bot token has no acting user.
-- Approved starts. An agent-attributed start is always refused; approval through
-  `execution.reviews` is not wired.
-- Reading other participants' registered work: it has no REST route.
+- Approved starts. Every program is refused a call token (`is_program_run`);
+  approval through `execution.reviews` is not wired.
 
 Screen share has not been run end to end.
 
@@ -178,9 +177,8 @@ Status: **Exists** in the SDK; **Wrap**, the route exists; **New**, needs backen
 | Get a link | `call.meeting()`, `meeting.webUrl()` | Exists |
 | Invite teammates to a standalone call | `meeting.inviteUsers()` | Exists |
 | List and revoke links | `macro.meetings.list()`, `meeting.cancel()` | Exists |
-| Register work, see others' work | `session.registerAsWork()`; add a read of others' work (GraphQL in the app) | Exists, New |
 | Read the transcript and summary | `call.transcript`, `call.summary` | Exists |
-| Download the recording | `call.recording.bytes()`, since code mode cannot reach the presigned URL | New |
+| Download the recording | `call.recording.bytes({ part? })`, since code mode cannot reach the presigned URL; `part` picks one of `call.recordingParts` | New |
 
 No moderation: people have no mute-others, remove or end-for-everyone controls in a call
 today, and programs should not get power people lack. If those arrive, they arrive in the
@@ -200,10 +198,11 @@ All in `crates/call`, in its hexagonal layout.
 | `GET /call/active/all` | Channel and standalone calls in one shape, each with its kind and whether it is ringing for the caller |
 | `GET /call/record/{call_id}/ring` | Ring state for an authenticated user, reusing `get_ring_status`'s logic. The push-token route stays for native clients |
 | `GET /call/record/{call_id}/participants` | Live roster from `list_participants`, with track state and whether each is a program. Same access as join |
-| `GET /call/record/{call_id}/recording` | Recording bytes through a Macro host |
+| `GET /call/record/{call_id}/recording` | Recording bytes through a Macro host; optional `?part=N` for one of `recordingParts` |
 
-**Refuse tokens in code mode.** All token routes return `403` when the request carries
-`x-macro-code-execution`. The sandbox cannot use a token, and it would land in the model's
+**Refuse tokens in code mode.** All token routes return `403` to a program: a credential
+signed for an agent or a routine run (`is_program_run`), or a request carrying
+`x-macro-code-execution`, which a program could drop with a raw `fetch`. The sandbox cannot use a token, and it would land in the model's
 context and the transcript. Tokens live 6 hours and cannot be revoked. `toJSON` on
 `CallConnection` also omits the token, and it is never logged or put on a span.
 
@@ -220,9 +219,9 @@ rule: when only programs have been in the call for 60 seconds, the existing
 that nobody answered within the 30 second ring. `stale_call_sweeper` is the backstop.
 
 **Limit starts.** `channel.startCall()` rings people, so it takes a per-caller rate limit
-through the existing `rate_limit` crate. An agent-attributed credential acting as a person
-(`is_agent_run`) is refused unless approved through `execution.reviews`, as `email.send`
-is. An agent account's own API key acts as itself, and is only rate limited.
+through the existing `rate_limit` crate. A program's credential (signed for an agent or a routine
+run, `is_program_run`) is refused. An agent account's own API key acts as itself, and is
+only rate limited.
 
 **Events.** Add these to `WebhookEvent`, with access checks in fan-out and an SDK hydrator
 (`src/events/hydrate/call.ts`), so `macro.events.on()` and `listen()` receive them:
@@ -231,6 +230,12 @@ is. An agent account's own API key acts as itself, and is only rate limited.
   `call.participant_joined`, `call.participant_left`, `call.recording_ready`,
   `call.summarized`.
 - For one user: `call.ringing`, `call.answered`, `call.declined`, `call.invited`.
+
+A scheduled meeting that empties and is rejoined before its scheduled end resumes as the
+same call id in a new room, so `call.started`, `call.ended` and the participant events can
+repeat for one call, and `call.recording_ready` and `call.summarized`
+arrive again after the later session ends. Each later session's recording is another of
+the record's `recordingParts`, read with `call.recording.bytes({ part })`.
 
 Today the per-user ones are hand-written JSON on the app's websocket and the others are an
 internal broker topic. A program reconciles with `macro.calls.active()` when its stream

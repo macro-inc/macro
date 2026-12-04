@@ -1,5 +1,6 @@
 import type { SortDefinition } from '@app/features/soup';
 import {
+  compareSoupNames,
   type SortSelection,
   sortItems,
 } from '@app/features/soup/collection/transforms';
@@ -9,6 +10,8 @@ import type { TaskEntityWithProperties } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyDefinitionDomain } from '@property/types';
 import { propertyDateSortKey, propertySortKey } from '@property/utils/sort';
+import { match } from 'ts-pattern';
+import type { TaskStartDateBucket } from './core/task-due-date';
 import type { ProjectTab, TaskGroupBy, TaskSortId, TasksTab } from './types';
 
 export type TaskTabItem = {
@@ -83,6 +86,7 @@ export const TASK_GROUP_OPTIONS: {
   { id: 'project', label: 'Project' },
   { id: 'date', label: 'Date' },
   { id: 'due_date', label: 'Due date' },
+  { id: 'start_date', label: 'Start date' },
 ];
 
 export const TASK_SORT_DEFINITIONS: SortDefinition<
@@ -124,10 +128,19 @@ export const TASK_SORT_OPTIONS: {
   id: TaskSortId;
   label: string;
   property?: TaskPropertySort;
+  /** Unselected direction for sorts without a property. */
+  direction?: 'asc' | 'desc';
 }[] = [
   { id: 'viewed_at', label: 'Viewed' },
   { id: 'updated_at', label: 'Updated' },
   { id: 'created_at', label: 'Created' },
+  {
+    id: 'title',
+    get label() {
+      return t('viewMenus.sortTitle');
+    },
+    direction: 'asc',
+  },
   {
     id: 'status',
     label: 'Status',
@@ -160,19 +173,140 @@ export const TASK_SORT_OPTIONS: {
       direction: 'desc',
     },
   },
+  {
+    id: 'start_date_earliest',
+    get label() {
+      return t('viewMenus.sortStartsSoonest');
+    },
+    property: {
+      propertyDefinitionId: SYSTEM_PROPERTY_IDS.START_DATE,
+      direction: 'asc',
+    },
+  },
+  {
+    id: 'start_date_latest',
+    get label() {
+      return t('viewMenus.sortStartsFurthestAway');
+    },
+    property: {
+      propertyDefinitionId: SYSTEM_PROPERTY_IDS.START_DATE,
+      direction: 'desc',
+    },
+  },
 ];
+
+/** A Start date group or filter choice as the interface language reads it. */
+export function taskStartDateBucketLabel(bucket: TaskStartDateBucket): string {
+  return match(bucket)
+    .with('started', () => t('viewMenus.startDateStarted'))
+    .with('today', () => t('viewMenus.startDateToday'))
+    .with('tomorrow', () => t('viewMenus.startDateTomorrow'))
+    .with('next_7_days', () => t('viewMenus.startDateNext7Days'))
+    .with('later', () => t('viewMenus.startDateLater'))
+    .with('no_start_date', () => t('viewMenus.noStartDate'))
+    .exhaustive();
+}
+
+const START_DATE_SORTS: readonly TaskSortId[] = [
+  'start_date_earliest',
+  'start_date_latest',
+];
+
+/** The sort choices offered: Start date ones only with start dates on. */
+export function taskSortOptions(startDates: boolean) {
+  return startDates
+    ? TASK_SORT_OPTIONS
+    : TASK_SORT_OPTIONS.filter(
+        (option) => !START_DATE_SORTS.includes(option.id)
+      );
+}
+
+/** The grouping choices offered: Start date only with start dates on. */
+export function taskGroupOptions(startDates: boolean) {
+  return startDates
+    ? TASK_GROUP_OPTIONS
+    : TASK_GROUP_OPTIONS.filter((option) => option.id !== 'start_date');
+}
+
+/** The grouping a view runs with when start dates are off. */
+export function withoutStartDateGrouping(
+  groupBy: TaskGroupBy,
+  tab: TasksTab
+): TaskGroupBy {
+  return groupBy === 'start_date' ? TASK_DEFAULT_GROUP_BY[tab] : groupBy;
+}
+
+/** The sort a view runs with when start dates are off. */
+export function withoutStartDateSort(
+  sort: SortSelection<TaskSortId>[]
+): SortSelection<TaskSortId>[] {
+  const primary = sort[0];
+  return primary && START_DATE_SORTS.includes(primary.id)
+    ? [{ id: 'updated_at' }]
+    : sort;
+}
+
+/**
+ * Date sorts keep tasks without the date last whichever way they run, so
+ * they are never reversed.
+ */
+export function isTaskDateSort(id: TaskSortId): boolean {
+  return id.startsWith('due_date_') || id.startsWith('start_date_');
+}
+
+/**
+ * Whether a list query rerun for a text search keeps this sort. It swaps a
+ * date sort for Updated, newest first.
+ */
+export function searchKeepsTaskSort(id: TaskSortId): boolean {
+  return !isTaskDateSort(id);
+}
 
 export function taskPropertySort(id: TaskSortId): TaskPropertySort | undefined {
   return TASK_SORT_OPTIONS.find((option) => option.id === id)?.property;
 }
 
-/** Property order matches Soup: missing last, then newest update and descending ID. */
+/** The direction a sort runs in before the viewer reverses it. */
+export function taskSortDirection(id: TaskSortId): 'asc' | 'desc' {
+  const option = TASK_SORT_OPTIONS.find((item) => item.id === id);
+  return option?.property?.direction ?? option?.direction ?? 'desc';
+}
+
+/** Matches the server's `name` order: case-insensitive, then newest update and descending ID. */
+function sortTasksByTitle(
+  items: TaskEntityWithProperties[],
+  ascending: boolean
+): TaskEntityWithProperties[] {
+  return [...items].sort((left, right) => {
+    const names = compareSoupNames(left.name, right.name);
+    // Missing names stay last whichever way the names run.
+    if (names) {
+      const missing = left.name == null || right.name == null;
+      return ascending || missing ? names : -names;
+    }
+    const updated =
+      (propertyDateSortKey(right.updatedAt) ?? 0) -
+      (propertyDateSortKey(left.updatedAt) ?? 0);
+    if (updated) return updated;
+    if (left.id === right.id) return 0;
+    return left.id > right.id ? -1 : 1;
+  });
+}
+
+/**
+ * Property order matches Soup: missing last, then newest update and
+ * descending ID. `timeZone` is the one the list's Soup input sent.
+ */
 export function sortTasks(
   items: TaskEntityWithProperties[],
   selections: SortSelection<TaskSortId>[],
-  definitions?: ReadonlyMap<string, PropertyDefinitionDomain>
+  definitions?: ReadonlyMap<string, PropertyDefinitionDomain>,
+  timeZone?: string
 ): TaskEntityWithProperties[] {
   const selection = selections[0];
+  if (selection?.id === 'title') {
+    return sortTasksByTitle(items, !selection.reversed);
+  }
   const propertySort = selection && taskPropertySort(selection.id);
   if (!propertySort) return sortItems(items, selections, TASK_SORT_DEFINITIONS);
   const definition = definitions?.get(propertySort.propertyDefinitionId);
@@ -181,7 +315,7 @@ export function sortTasks(
     if (!definition?.options) return items;
   }
   let ascending = propertySort.direction === 'asc';
-  if (selection.reversed && !selection.id.startsWith('due_date_'))
+  if (selection.reversed && !isTaskDateSort(selection.id))
     ascending = !ascending;
   const key = (item: TaskEntityWithProperties) =>
     propertySortKey(
@@ -189,7 +323,8 @@ export function sortTasks(
         (property) =>
           property.definition.id === propertySort.propertyDefinitionId
       ),
-      definition?.options
+      definition?.options,
+      timeZone
     );
   return [...items].sort((left, right) => {
     const a = key(left);

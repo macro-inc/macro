@@ -12,6 +12,10 @@ pub type Result<T, E = AgentSessionError> = std::result::Result<T, E>;
 /// runtime: on the session API's 403 and on its `command_rejected` event.
 pub const NO_RUNTIME_ACCESS_CODE: &str = "no_runtime_access";
 
+/// Why no session opens on an agent teammate's computer, as callers show it.
+pub const TEAM_AGENT_COMPUTER_MESSAGE: &str =
+    "This computer belongs to an agent teammate. Message them instead.";
+
 #[derive(Error, Debug)]
 pub enum AgentSessionError {
     /// Invalid session activity paging input.
@@ -58,6 +62,10 @@ pub enum AgentSessionError {
     /// is not in a state to serve it. Says what the operator has to fix.
     #[error("{0}")]
     RuntimeUnavailable(&'static str),
+    /// The bot's harness is an agent teammate's computer: people message the
+    /// agent, and no session is started there.
+    #[error("{}", TEAM_AGENT_COMPUTER_MESSAGE)]
+    TeamAgentComputer,
     #[error("this bot already has a session for this thread")]
     ThreadSessionExists,
     /// A create named an id a session already holds. Ids are minted by the
@@ -145,5 +153,19 @@ impl From<rootcause::Report> for AgentSessionError {
             return Self::Admission(*error);
         }
         Self::Fold(report)
+    }
+}
+
+impl AgentSessionError {
+    /// Whether this is an answer the caller is meant to get, not a fault: the
+    /// owner's AI allowance does not cover the work. Callers log and trace it
+    /// below error, so error spans and error logs stay about faults; an
+    /// unreachable billing check is still a fault.
+    pub fn is_expected_refusal(&self) -> bool {
+        #[cfg(feature = "admission")]
+        if matches!(self, Self::Admission(AiAdmissionError::Denied(_))) {
+            return true;
+        }
+        false
     }
 }

@@ -69,7 +69,7 @@ export function createFormShareInput(options: {
       owner: detail.form.ownerId,
       // The form's own access, as the service answered it.
       userPermissions: getPermissions(detail.access),
-      copyLink: () => fireAndForget(copyLink(link()), 'form-share'),
+      copyLink: () => copyLink(link()),
       linkSharing,
     };
   };

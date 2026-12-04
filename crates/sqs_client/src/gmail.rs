@@ -32,7 +32,7 @@ impl SQS {
         message: InboxSyncPubsubMessage,
     ) -> anyhow::Result<()> {
         if let Some(gmail_inbox_sync_queue) = &self.gmail_inbox_sync_queue {
-            return enqueue_notification(&self.inner, gmail_inbox_sync_queue, &message).await;
+            return enqueue_notification(&self.inner, gmail_inbox_sync_queue, &message, None).await;
         }
         anyhow::bail!("gmail_inbox_sync_queue is not configured")
     }
@@ -44,7 +44,8 @@ impl SQS {
         message: InboxSyncPubsubMessage,
     ) -> anyhow::Result<()> {
         if let Some(gmail_inbox_sync_retry_queue) = &self.gmail_inbox_sync_retry_queue {
-            return enqueue_notification(&self.inner, gmail_inbox_sync_retry_queue, &message).await;
+            return enqueue_notification(&self.inner, gmail_inbox_sync_retry_queue, &message, None)
+                .await;
         }
         anyhow::bail!("gmail_inbox_sync_retry_queue is not configured")
     }
@@ -56,7 +57,7 @@ impl SQS {
         message: GmailOpsPubsubMessage,
     ) -> anyhow::Result<()> {
         if let Some(gmail_ops_queue) = &self.gmail_ops_queue {
-            return enqueue_notification(&self.inner, gmail_ops_queue, &message).await;
+            return enqueue_notification(&self.inner, gmail_ops_queue, &message, None).await;
         }
         anyhow::bail!("gmail_ops_queue is not configured")
     }
@@ -115,14 +116,22 @@ impl SQS {
         Ok(())
     }
 
-    /// Sends a message to the Gmail operations retry queue
+    /// Sends a message to the Gmail operations retry queue, delivered after
+    /// `delay_seconds`.
     #[tracing::instrument(skip(self, message), fields(link_id = %message.link_id), err)]
     pub async fn enqueue_gmail_ops_retry_notification(
         &self,
         message: GmailOpsPubsubMessage,
+        delay_seconds: i32,
     ) -> anyhow::Result<()> {
         if let Some(gmail_ops_retry_queue) = &self.gmail_ops_retry_queue {
-            return enqueue_notification(&self.inner, gmail_ops_retry_queue, &message).await;
+            return enqueue_notification(
+                &self.inner,
+                gmail_ops_retry_queue,
+                &message,
+                Some(delay_seconds).filter(|delay| *delay > 0),
+            )
+            .await;
         }
         anyhow::bail!("gmail_ops_retry_queue is not configured")
     }
@@ -133,14 +142,18 @@ async fn enqueue_notification<T: serde::Serialize + std::fmt::Debug>(
     sqs_client: &aws_sdk_sqs::Client,
     queue_url: &str,
     message: &T,
+    delay_seconds: Option<i32>,
 ) -> anyhow::Result<()> {
     let message_str = serde_json::to_string(message)?;
 
-    sqs_client
+    let mut request = sqs_client
         .send_message()
         .queue_url(queue_url)
         .message_body(message_str)
-        .send()
-        .await?;
+        .set_delay_seconds(delay_seconds);
+    if let Some(context) = crate::email::trace_context::attribute() {
+        request = request.message_attributes(crate::email::trace_context::ATTRIBUTE, context);
+    }
+    request.send().await?;
     Ok(())
 }

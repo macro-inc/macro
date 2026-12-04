@@ -1,14 +1,14 @@
 use async_graphql::{Context, ErrorExtensions, Object};
 use calendar_events::domain::{
     changes::CalendarEventChange,
-    meeting_links::{CreateEventWithMacroCallError, MeetingLinkError},
+    meeting_links::{MacroCallEventError, MeetingLinkError},
     ports::CalendarMutationError,
 };
 use graphql_common::require_authenticated_user;
 use uuid::Uuid;
 
 use crate::{
-    objects::GraphqlCalendarMutationPayload,
+    objects::{GraphqlCalendar, GraphqlCalendarMutationPayload},
     writes::{CalendarGraphqlMutationContext, CalendarGraphqlWrites},
 };
 
@@ -22,7 +22,8 @@ pub use inputs::{
     DeleteCalendarEventInput, GraphqlCalendarAttendeeInput, GraphqlCalendarConferenceChange,
     GraphqlCalendarDeletionScope, GraphqlCalendarOutOfOfficeAutoDeclineMode,
     GraphqlCalendarRsvpScope, GraphqlCalendarUpdateScope, InviteCalendarEventGuestsInput,
-    RespondToCalendarEventInput, TimedEventTimeInput, UpdateCalendarEventInput,
+    RespondToCalendarEventInput, SetCalendarColorInput, TimedEventTimeInput,
+    UpdateCalendarEventInput,
 };
 
 /// Calendar event mutations. Each answers with the event's committed state:
@@ -164,6 +165,32 @@ impl CalendarMutationRoot {
             .map_err(mutation_error)?;
         committed_state(writes.as_ref(), viewer, request.event_id, before).await
     }
+
+    /// Set the viewer's own color for one of their calendars, or clear it to
+    /// show the provider's color again. Macro keeps it; the provider never
+    /// sees it. Answers with the calendar as the viewer now sees it.
+    #[tracing::instrument(skip_all, err(Debug))]
+    async fn set_calendar_color(
+        &self,
+        ctx: &Context<'_>,
+        input: SetCalendarColorInput,
+    ) -> async_graphql::Result<GraphqlCalendar> {
+        let viewer = require_authenticated_user(ctx)?.as_ref().to_owned();
+        let writes = &ctx.data::<CalendarGraphqlMutationContext>()?.writes;
+        let request = input.into_request().map_err(invalid_input)?;
+        writes
+            .set_calendar_color(viewer.clone(), request.calendar_id, request.color)
+            .await
+            .map_err(mutation_error)?;
+        let calendar = writes
+            .calendar(viewer, request.calendar_id)
+            .await
+            .map_err(|error| {
+                mutation_error(CalendarMutationError::PersistFailed(format!("{error:?}")))
+            })?
+            .ok_or_else(|| mutation_error(CalendarMutationError::NotFound))?;
+        Ok(calendar.into())
+    }
 }
 
 /// The event as it stood before a write, so the answer can name the
@@ -290,13 +317,13 @@ pub(crate) fn mutation_error(error: CalendarMutationError) -> async_graphql::Err
 /// Map a failure creating an event together with its Macro call. A meeting
 /// that could not be minted leaves the calendar untouched, so the client may
 /// retry the same create.
-fn macro_call_error(error: CreateEventWithMacroCallError) -> async_graphql::Error {
+fn macro_call_error(error: MacroCallEventError) -> async_graphql::Error {
     match error {
-        CreateEventWithMacroCallError::Calendar(error) => mutation_error(error),
-        CreateEventWithMacroCallError::MeetingLink(MeetingLinkError::InvalidInput(message)) => {
+        MacroCallEventError::Calendar(error) => mutation_error(error),
+        MacroCallEventError::MeetingLink(MeetingLinkError::InvalidInput(message)) => {
             invalid_input(async_graphql::Error::new(message))
         }
-        CreateEventWithMacroCallError::MeetingLink(error) => {
+        MacroCallEventError::MeetingLink(error) => {
             tracing::error!(error = ?error, "calendar event macro call creation failed");
             async_graphql::Error::new(
                 "the Macro call for the event could not be created; the event was not saved",

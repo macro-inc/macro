@@ -10,13 +10,11 @@ import {
   type WithSearch,
 } from '@entity';
 import { queryClient } from '@queries/client';
+import { useNamedPeople } from '@queries/contacts/named-people';
 import { threadRepliesQueryOptions } from '@queries/messages/thread-replies';
 import { messageTimelineQueryOptions } from '@queries/messages/timeline';
-import {
-  useSearchChannelQuery,
-  validateSearchServiceText,
-} from '@queries/soup/search';
-import { ChannelSortTimestamp } from '@service-search/generated/models';
+import { useSearchChannelQuery } from '@queries/soup/search';
+import { ChannelSortTimestamp } from '@service-search/generated/models/channelSortTimestamp';
 import {
   type Accessor,
   createEffect,
@@ -24,6 +22,10 @@ import {
   createSelector,
 } from 'solid-js';
 import type { SearchHighlightTermsLookup } from '../Message/context';
+import {
+  channelFindPersonNames,
+  readChannelFindQuery,
+} from './channel-find-query';
 
 const FIND_BAR_PAGE_SIZE = 50;
 const FIND_BAR_PREFETCH_THRESHOLD = 10;
@@ -32,9 +34,15 @@ const FIND_BAR_MESSAGES_PREFETCH_LOOKAHEAD = 2;
 
 type CreateChannelFindBarOptions = {
   channelId: Accessor<string>;
+  /** Who `from:me` names. */
+  viewerId: Accessor<string | undefined>;
+  /** The channel's members, empty while they load. */
+  members: Accessor<readonly { id: string; name: string }[]>;
   goToMessage: (messageId: string, replyId?: string) => void;
   clearSelection: () => void;
   isMessageLoaded: (messageId: string) => boolean;
+  /** Takes focus when the bar closes with nowhere to give it back to. */
+  focusMessageList: () => void;
 };
 
 export type ChannelFindBar = FindBarController & {
@@ -49,34 +57,54 @@ export function createChannelFindBar(
 ): ChannelFindBar {
   let activeMatch: Accessor<ActiveMatch | undefined> = () => undefined;
 
+  // Asks again the names whose last read failed, as Enter on the same text
+  // would otherwise leave them naming nobody.
+  let retryFailedNames = () => {};
   const controller = createFindBarController<WithSearch<ChannelMessageEntity>>(
     ({ isOpen, submittedQuery, activeIndex }) => {
       // Channel-only search with thread sort so results paginate monotonically
       // through the channel's thread list (replies cluster with their parent
       // thread instead of jumping around when sorted strictly by message_id).
+      // A name after `from:` names the people the Search view's rule names.
+      // The query changes only on Enter, so the names are asked at once.
+      const named = useNamedPeople(
+        options.viewerId,
+        () => channelFindPersonNames(submittedQuery()),
+        0
+      );
+      retryFailedNames = named.retryFailed;
+      const findQuery = createMemo(() =>
+        readChannelFindQuery(submittedQuery(), options.viewerId(), {
+          named,
+          members: options.members,
+        })
+      );
       const searchQuery = useSearchChannelQuery(
         () => {
-          const query = submittedQuery();
+          const read = findQuery();
+          const words = read.kind === 'search' ? read.words : '';
+          const senderIds = read.kind === 'search' ? read.senderIds : [];
           // Exact (phrase) match once more than one word is typed so the query
           // matches the literal phrase; partial (prefix) match for a single
           // word so it still behaves like find-as-you-type.
-          const isMultiWord = query.trim().split(/\s+/).length > 1;
+          const isMultiWord = words.trim().split(/\s+/).length > 1;
           return {
             params: { page_size: FIND_BAR_PAGE_SIZE },
             body: {
               match_type: isMultiWord ? 'exact' : 'partial',
-              query,
+              query: words,
               search_on: 'content',
               channel_ids: [options.channelId()],
+              ...(senderIds.length > 0 ? { sender_ids: senderIds } : {}),
               sort: ChannelSortTimestamp.thread,
             },
           };
         },
-        () => ({ enabled: isOpen() && submittedQuery().length > 0 })
+        () => ({ enabled: isOpen() && findQuery().kind === 'search' })
       );
 
       const results = createMemo<WithSearch<ChannelMessageEntity>[]>(() => {
-        if (!submittedQuery()) return [];
+        if (findQuery().kind !== 'search') return [];
         if (searchQuery.isPlaceholderData) return [];
         if (!searchQuery.isSuccess) return [];
         const data = searchQuery.data;
@@ -106,7 +134,7 @@ export function createChannelFindBar(
       });
 
       const totalCount = createMemo<number | undefined>(() => {
-        if (!submittedQuery()) return undefined;
+        if (findQuery().kind !== 'search') return undefined;
         if (searchQuery.isPlaceholderData) return undefined;
         if (!searchQuery.isSuccess) return undefined;
         return searchQuery.data?.totalCount;
@@ -189,8 +217,9 @@ export function createChannelFindBar(
       return {
         results,
         totalCount,
-        isFetching: () => searchQuery.isFetching,
-        validateText: validateSearchServiceText,
+        // A name still being looked up is searching too, not "0/0".
+        isFetching: () =>
+          searchQuery.isFetching || findQuery().kind === 'waiting',
         // Only wrap past the most recent result once every page is loaded —
         // otherwise wrapping would jump to a "last" result that isn't truly
         // the global oldest hit.
@@ -205,7 +234,11 @@ export function createChannelFindBar(
       };
     },
     {
-      onBeforeSubmit: () => options.clearSelection(),
+      onBeforeSubmit: () => {
+        options.clearSelection();
+        retryFailedNames();
+      },
+      fallbackFocus: options.focusMessageList,
     }
   );
 

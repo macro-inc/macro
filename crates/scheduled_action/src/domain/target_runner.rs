@@ -19,7 +19,10 @@ use trigger_context::{TriggerContext, TriggerOrigin};
 
 use super::{
     execution::ExecutionHandle,
-    models::{ExecutionResource, ExecutionResourceType, ResolvedTaskTarget, ScheduledAction},
+    models::{
+        ExecutionResource, ExecutionResourceType, ResolvedTaskTarget, RoutineAppsError,
+        ScheduledAction,
+    },
     ports::RoutineAgents,
 };
 
@@ -58,6 +61,7 @@ impl<Sessions: RoutineSessions> RoutineAgents for TargetRunner<Sessions> {
             .sessions
             .prepare(PrepareRoutineSession {
                 billing: Default::default(),
+                instructions: None,
                 selection: ValidateRoutineSession {
                     owner: identity.owner.clone(),
                     bot_id,
@@ -82,6 +86,13 @@ impl<Sessions: RoutineSessions> RoutineAgents for TargetRunner<Sessions> {
             // A definitive admission refusal created no session. Preserve the
             // shared type for HTTP mapping and resource-free executor cleanup.
             Err(RoutineSessionError::Admission(error)) => Err(error.into()),
+            // Refused over the routine's apps, before any session: name them.
+            Err(RoutineSessionError::AppNotConnected) => {
+                Err(RoutineAppsError::NotConnected(app_names(apps)).into())
+            }
+            Err(RoutineSessionError::AppsUnsupported) => {
+                Err(RoutineAppsError::Unsupported(app_names(apps)).into())
+            }
             Err(error) => {
                 // ModelMismatch proves the requested owner/session was established.
                 // Other ambiguous failures may have persisted it too; a safe,
@@ -131,6 +142,7 @@ impl<Sessions: RoutineSessions> RoutineAgents for TargetRunner<Sessions> {
                 action: identity.clone(),
                 prompt,
                 context,
+                withhold_content: false,
             })
             .await?;
         if accepted.action_id != identity.action_id {
@@ -202,6 +214,18 @@ fn session_action(
         session_id: AgentSessionId::new_from_uuid(handle.session_id),
         action_id: AgentActionId::from_uuid(handle.action_id),
     }
+}
+
+/// Each app's name once: a routine can require two apps of one name
+/// (`slack` and its alias `slack_v2`).
+fn app_names(apps: &[AgentMcpServer]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for app in apps {
+        if !names.contains(&app.server_name) {
+            names.push(app.server_name.clone());
+        }
+    }
+    names
 }
 
 fn retain_resource(handle: &mut ExecutionHandle) {

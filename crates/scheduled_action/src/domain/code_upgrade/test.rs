@@ -17,7 +17,11 @@ struct Code {
     readers_break: bool,
     rewrite_fails: bool,
     rewrite_still_fails: bool,
+    /// The rewrite holds U+0000 where the code meant its escape.
+    rewrite_holds_nul: bool,
     dry_run_fails: bool,
+    /// The dry run's error quotes U+0000 that the code made at run time.
+    dry_run_error_holds_nul: bool,
     dry_runs: Mutex<Vec<(Value, bool)>>,
     rewrites: Mutex<Vec<(String, Vec<String>)>>,
 }
@@ -48,6 +52,7 @@ impl RoutineCode for Code {
                         && returns_string(*index))
             })
             .map(|(index, step)| StepProblems {
+                sub_routine: None,
                 index,
                 title: step.title.clone(),
                 problems: vec![
@@ -68,7 +73,9 @@ impl RoutineCode for Code {
             .unwrap()
             .push((run.context.clone(), run.dry_run));
         CodeOutcome {
-            result: if self.dry_run_fails {
+            result: if self.dry_run_error_holds_nul {
+                Err("Error: bad\u{0}value".into())
+            } else if self.dry_run_fails {
                 Err("TypeError: cannot read properties of undefined".into())
             } else {
                 Ok(Value::Null)
@@ -107,6 +114,9 @@ impl RoutineCode for Code {
         }
         if self.rewrite_still_fails {
             return Ok("still broken".into());
+        }
+        if self.rewrite_holds_nul {
+            return Ok("await macro.tasks.add(x.replace(/[\u{0}-\\u001f]/g, ''))".into());
         }
         if self.readers_break {
             return Ok("return String(await macro.tasks.add(x))".into());
@@ -335,6 +345,55 @@ async fn a_rewrite_that_fails_its_checks_pauses_the_routine_with_it() {
 }
 
 #[tokio::test]
+async fn a_rewrite_holding_a_nul_pauses_the_routine_without_keeping_it() {
+    let code = Code {
+        rewrite_holds_nul: true,
+        ..Code::default()
+    };
+    let upgrades = Upgrades::default();
+
+    let error = upgrade(&code, &upgrades, &routine("tasks.create", None))
+        .await
+        .unwrap_err();
+
+    let NeedsUpdate(reason) = error.downcast_ref::<NeedsUpdate>().unwrap().clone();
+    assert_eq!(
+        reason,
+        "The routine's code was updated for Macro's current SDK, but the update can't be saved: \
+         the code of step 1 contains a NUL character (U+0000)"
+    );
+    // Neither saved nor kept for review: the store can't hold it.
+    assert_eq!(
+        upgrades.recorded.lock().unwrap()[1..],
+        [Recorded::NeedsUpdate(reason, None)]
+    );
+    assert!(code.dry_runs.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_dry_run_error_holding_a_nul_is_kept_with_it_replaced() {
+    let code = Code {
+        dry_run_error_holds_nul: true,
+        ..Code::default()
+    };
+    let upgrades = Upgrades::default();
+
+    let error = upgrade(&code, &upgrades, &routine("tasks.create", None))
+        .await
+        .unwrap_err();
+
+    let NeedsUpdate(reason) = error.downcast_ref::<NeedsUpdate>().unwrap().clone();
+    assert!(reason.contains("Error: bad\u{FFFD}value"), "{reason}");
+    let recorded = upgrades.recorded.lock().unwrap().clone();
+    let Recorded::NeedsUpdate(recorded_reason, proposal) = &recorded[1] else {
+        panic!("{recorded:?}");
+    };
+    assert_eq!(*recorded_reason, reason);
+    assert!(!recorded_reason.contains('\0'));
+    assert!(proposal.is_some());
+}
+
+#[tokio::test]
 async fn a_rewrite_must_still_suit_the_steps_that_read_its_output() {
     let code = Code {
         readers_break: true,
@@ -378,4 +437,54 @@ async fn a_rewritten_later_step_is_checked_but_not_dry_run() {
         "await macro.tasks.add(steps.count.n)"
     );
     assert!(code.dry_runs.lock().unwrap().is_empty());
+}
+
+/// Code that writes as its owner is never rewritten by a model, so nothing
+/// unreviewed runs under their name: the routine is paused for them with its
+/// code as it was. Code that writes as Macro still upgrades
+/// (`failing_code_is_rewritten_checked_dry_run_and_saved_once`).
+#[tokio::test]
+async fn code_that_writes_as_its_owner_is_paused_for_them_not_rewritten() {
+    let (code, upgrades) = (Code::default(), Upgrades::default());
+    let mut action = routine("await macro.tasks.create(x)", Some("0.2.0+old"));
+    action.task["dangerously_operate_as_user"] = json!(true);
+    let error = upgrade(&code, &upgrades, &action).await.unwrap_err();
+    let NeedsUpdate(reason) = error.downcast_ref::<NeedsUpdate>().unwrap().clone();
+    assert_eq!(
+        reason,
+        "\"File invoices\" doesn't work with Macro's current SDK, and it writes as you, so Macro doesn't rewrite it:\nTS2339 [ERROR]: Property 'create' does not exist on type 'TaskNamespace'."
+    );
+    assert!(code.rewrites.lock().unwrap().is_empty());
+    assert!(code.dry_runs.lock().unwrap().is_empty());
+    assert_eq!(
+        *upgrades.recorded.lock().unwrap(),
+        [
+            Recorded::Claimed(CURRENT.into()),
+            Recorded::NeedsUpdate(reason, None),
+        ]
+    );
+}
+
+/// Once paused, a run of a routine that writes as its owner says why again,
+/// not that an update is on its way.
+#[tokio::test]
+async fn a_paused_owner_routine_says_why_on_its_next_run() {
+    let code = Code::default();
+    let upgrades = Upgrades {
+        claimable: false,
+        ..Upgrades::default()
+    };
+    let mut action = routine("await macro.tasks.create(x)", Some("0.2.0+old"));
+    action.task["dangerously_operate_as_user"] = json!(true);
+    let error = upgrade(&code, &upgrades, &action).await.unwrap_err();
+    let NeedsUpdate(reason) = error.downcast_ref::<NeedsUpdate>().unwrap().clone();
+    assert_eq!(
+        reason,
+        "\"File invoices\" doesn't work with Macro's current SDK, and it writes as you, so Macro doesn't rewrite it:\nTS2339 [ERROR]: Property 'create' does not exist on type 'TaskNamespace'."
+    );
+    assert!(code.rewrites.lock().unwrap().is_empty());
+    assert_eq!(
+        *upgrades.recorded.lock().unwrap(),
+        [Recorded::Claimed(CURRENT.into())]
+    );
 }

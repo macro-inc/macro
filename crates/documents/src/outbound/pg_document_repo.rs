@@ -24,7 +24,7 @@ use sqlx::PgPool;
 use model_entity::{Entity, EntityType};
 use sqlx::Row;
 
-use crate::domain::content::{DocumentContent, DocumentContentState};
+use crate::domain::content::{DocumentContent, DocumentContentLocation, DocumentContentState};
 use crate::domain::models::{
     BranchNameContext, CopyDocumentRepoArgs, CreateDocumentRepoArgs, DocumentError,
     DocumentTeamShare, EditDocumentRepoArgs, EmailImportRepoOutcome, ImportEmailAttachmentRepoArgs,
@@ -82,22 +82,31 @@ impl<B: BotFacts + 'static> PgDocumentRepo<B> {
         create::find_live_email_document_id_by_sha(&mut conn, owner, sha).await
     }
 
+    /// `None` when the document went to the Trash after the lookup.
     async fn link_existing_email_document(
         &self,
         document_id: &str,
         email_attachment_id: uuid::Uuid,
-    ) -> Result<EmailImportRepoOutcome, DocumentError> {
+    ) -> Result<Option<EmailImportRepoOutcome>, DocumentError> {
         let mut transaction = self.pool.begin().await?;
-        match create::link_document_email(&mut transaction, document_id, email_attachment_id).await
+        match create::link_live_document_email(&mut transaction, document_id, email_attachment_id)
+            .await
         {
-            Ok(()) => {
+            Ok(true) => {
                 transaction.commit().await?;
-                self.reused_email_document(document_id.to_string()).await
+                self.reused_email_document(document_id.to_string())
+                    .await
+                    .map(Some)
+            }
+            Ok(false) => {
+                transaction.rollback().await?;
+                Ok(None)
             }
             Err(sqlx::Error::Database(ref db_err)) if db_err.is_unique_violation() => {
                 transaction.rollback().await?;
                 self.reused_linked_email_attachment(email_attachment_id)
                     .await
+                    .map(Some)
             }
             Err(e) => Err(create::email_link_error(e)),
         }
@@ -376,6 +385,9 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         Ok(row.map_or((None, None), |row| (row.first_name, row.last_name)))
     }
 
+    // pg_released_attachments::trash restates these writes, set-based, for
+    // email attachments whose mail is gone, and import_copies::trash_copy
+    // for one stale import copy; change the three together.
     #[tracing::instrument(err, skip(self))]
     async fn soft_delete_document(&self, document_id: &str) -> Result<(), Self::Err> {
         let mut transaction = self.pool.begin().await?;
@@ -546,7 +558,8 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         Ok(content.content)
     }
 
-    #[tracing::instrument(err, skip(self))]
+    // The owner is never recorded: a user owner's id is an email.
+    #[tracing::instrument(err, skip(self, owner))]
     async fn get_owner_team(&self, owner: &Owner) -> Result<Option<OwnerTeam>, Self::Err> {
         let row = sqlx::query!(
             r#"
@@ -605,13 +618,16 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
 
         let owner = Owner::User(owner);
         let owner_principal = owner.principal_id();
+        // A document trashed after the lookup goes on to the locked path,
+        // which looks again and creates a new one if none is left.
         if let Some(existing_id) = self
             .find_reusable_email_document_by_sha(&owner_principal, &document.sha)
             .await?
-        {
-            return self
+            && let Some(outcome) = self
                 .link_existing_email_document(&existing_id, email_attachment_id)
-                .await;
+                .await?
+        {
+            return Ok(outcome);
         }
 
         let mut transaction = self.pool.begin().await?;
@@ -693,6 +709,21 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             FileTypeUpdate::Clear => None,
         });
 
+        let document_uuid = macro_uuid::string_to_uuid(&args.document_id).ok();
+        if document_uuid.is_none()
+            && args.project_id.is_some()
+            && !agent_correlation::context::may_share()
+        {
+            let (owner, from) =
+                edit::get_document_owner_and_folder(&mut transaction, &args.document_id).await?;
+            entity_access_db_utils::project_grants::refuse_unregistered_filing(
+                &mut transaction,
+                &owner,
+                from.as_deref(),
+                args.project_id.as_deref(),
+            )
+            .await?;
+        }
         edit::update_document_metadata(
             &mut transaction,
             &args.document_id,
@@ -701,6 +732,15 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             file_type_db,
         )
         .await?;
+        if let Some(document_uuid) = document_uuid {
+            entity_access_db_utils::project_grants::refuse_filing_in(
+                &mut transaction,
+                &document_uuid,
+                model_entity::EntityType::Document,
+                args.project_id.as_deref(),
+            )
+            .await?;
+        }
 
         if let Some(ref share_permission) = args.share_permission {
             edit::update_share_permission(&mut transaction, &args.document_id, share_permission)
@@ -821,6 +861,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             SET "uploaded" = true,
                 "contentState" = 'ready',
                 "contentLocation" = COALESCE("contentLocation", 'unknown'),
+                "contentFailure" = NULL,
                 "updatedAt" = NOW()
             WHERE id = $1
             "#,
@@ -844,7 +885,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
     ) -> Result<Option<DocumentContent>, Self::Err> {
         let Some(row) = sqlx::query(
             r#"
-            SELECT "contentState", "contentLocation"
+            SELECT "contentState", "contentLocation", "contentFailure"
             FROM "Document"
             WHERE id = $1
             LIMIT 1
@@ -859,8 +900,11 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
 
         let state: Option<String> = row.try_get("contentState")?;
         let location: Option<String> = row.try_get("contentLocation")?;
+        let failure: Option<String> = row.try_get("contentFailure")?;
 
-        Ok(state.and_then(|state| DocumentContent::from_db_columns(&state, location.as_deref())))
+        Ok(state.and_then(|state| {
+            DocumentContent::from_db_columns(&state, location.as_deref(), failure.as_deref())
+        }))
     }
 
     #[tracing::instrument(err, skip(self, content))]
@@ -877,6 +921,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             SET "uploaded" = $2,
                 "contentState" = $3,
                 "contentLocation" = $4,
+                "contentFailure" = $5,
                 "updatedAt" = NOW()
             WHERE id = $1
             "#,
@@ -885,6 +930,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         .bind(uploaded)
         .bind(content.state_db_value())
         .bind(content.location_db_value())
+        .bind(content.failure_db_value())
         .execute(&self.pool)
         .await?;
 
@@ -892,6 +938,37 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
             return Err(sqlx::Error::RowNotFound);
         }
 
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(document_id), err)]
+    async fn ready_imported_document(
+        &self,
+        document_id: &str,
+        edited_at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), Self::Err> {
+        let content = DocumentContent::ready(DocumentContentLocation::SyncService);
+        let result = sqlx::query!(
+            r#"
+            UPDATE "Document"
+            SET "uploaded" = TRUE,
+                "contentState" = $2,
+                "contentLocation" = $3,
+                "contentFailure" = $5,
+                "updatedAt" = $4
+            WHERE id = $1 AND NOT "uploaded"
+            "#,
+            document_id,
+            content.state_db_value(),
+            content.location_db_value(),
+            edited_at.naive_utc(),
+            content.failure_db_value(),
+        )
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(sqlx::Error::RowNotFound);
+        }
         Ok(())
     }
 
@@ -1076,7 +1153,13 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         share::get_team_share(&self.pool, document_id).await
     }
 
-    #[tracing::instrument(err, skip(self))]
+    // The command names the owner, whose id is an email: never recorded.
+    #[tracing::instrument(err, skip(self, command), fields(
+        entity_id = %command.expected().entity.entity_id,
+        owner_team_id = ?command.expected().owner_team_id,
+        target_team_id = ?command.target().map(|grant| grant.team_id),
+        next_revision = command.next_revision(),
+    ))]
     async fn set_team_share(
         &self,
         command: models_permissions::share_permission::team_share::AuthorizedTeamShareCommand,
@@ -1384,5 +1467,16 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         copy::copy_pdf_parts(&mut transaction, new_document_id, original_document_id).await?;
         transaction.commit().await?;
         Ok(())
+    }
+}
+
+impl<B: BotFacts + 'static> crate::domain::ports::DocumentLifecycleReads for PgDocumentRepo<B> {
+    #[tracing::instrument(skip(self), err)]
+    async fn document_is_live(&self, id: uuid::Uuid) -> anyhow::Result<bool> {
+        match self.get_basic_document(&id.to_string()).await {
+            Ok(document) => Ok(document.deleted_at.is_none()),
+            Err(sqlx::Error::RowNotFound) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 }

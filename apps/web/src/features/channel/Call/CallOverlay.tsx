@@ -1,14 +1,10 @@
-import {
-  CallWorkPrompt,
-  CallWorkTab,
-  createCallWork,
-} from '@app/features/agent-work/views/call-work';
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { DEFAULT_SIDE_PANEL_WIDTH } from '@components/app/side-panel/sizing';
 import { Resize } from '@core/component/Resize';
 import type { ResizeZoneCtx } from '@core/component/Resize/types';
+import { toast } from '@core/component/Toast/Toast';
 import { UserIcon } from '@core/component/UserIcon';
 import { useAuthor, useUserId } from '@core/context/user';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
@@ -27,29 +23,29 @@ import { createElementSize } from '@solid-primitives/resize-observer';
 import { Avatar, Button, cn, Dropdown } from '@ui';
 import {
   createEffect,
-  createMemo,
   createSignal,
   createUniqueId,
   For,
   type JSXElement,
-  lazy,
-  Match,
   on,
   onCleanup,
   Show,
-  Suspense,
-  Switch,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { useCallContext } from './CallContext';
 import { CallControls } from './CallControls/CallControls';
-import { CallSharingMenu } from './CallControls/CallSharingMenu';
+import {
+  CallRecordingPill,
+  CallSharingMenu,
+} from './CallControls/CallSharingMenu';
 import { CallParticipantsList } from './CallParticipantsList';
 import { CallChatPanel } from './chat/components/CallChatPanel';
 import { CallMoreMenu } from './components/CallMoreMenu';
 import { CallReactionLayer } from './components/CallReactionLayer';
 import { CallReactionMenu } from './components/CallReactionMenu';
 import { CallWaveform } from './components/CallWaveform';
+import { RecordingChangeDialog } from './components/RecordingChangeDialog';
+import { RecordingIndicator } from './components/RecordingIndicator';
 import { callStageGridStyle } from './core/call-layout';
 import { createControlsVisibility } from './create-controls-visibility';
 import type { CallPanelState } from './discussion/CallDiscussionContent';
@@ -59,6 +55,7 @@ import { createCallFullscreen } from './primitives/call-fullscreen';
 import { createCallHotkeys } from './primitives/call-hotkeys';
 import { createCallPanel } from './primitives/create-call-panel';
 import { createCallReactions } from './primitives/create-call-reactions';
+import { createRecordingChangeConfirm } from './primitives/create-call-recording';
 import { createCallStage } from './primitives/create-call-stage';
 import { useActiveCallTeamShare } from './use-toggle-share-with-team';
 import {
@@ -72,9 +69,6 @@ import {
   useCallFullscreenOptional,
 } from './views/call-fullscreen-host';
 
-const CallChat = lazy(() => import('./chat/CallChat'));
-const GuestCallChat = lazy(() => import('./chat/GuestCallChat'));
-
 export function CallOverlay(props: {
   onLeave: () => void;
   showTeamSharing?: boolean;
@@ -85,9 +79,9 @@ export function CallOverlay(props: {
   showChat?: boolean;
   /** Host-owned action aligned to the left of the media controls. */
   footerLeading?: JSXElement;
-  /** Narrow RTC credential for a guest; never an account bearer. */
-  guestChatSession?: { token: string; participantId: string };
-  /** The host's own discussion, in place of the call's chat. */
+  /** A guest has no account, so nothing may look up Macro profiles. */
+  accessMode?: 'guest' | 'member';
+  /** The host's discussion for this call. */
   discussion?: {
     /** Names the panel's discussion tab. */
     label: () => string | undefined;
@@ -99,6 +93,48 @@ export function CallOverlay(props: {
   };
 }) {
   const callCtx = useCallContext();
+  const stopRecording = createRecordingChangeConfirm({
+    allowed: callCtx.recording.canStop,
+    change: callCtx.recording.stop,
+    onFailed: () => toast.failure(t('calls.stopRecordingFailed')),
+  });
+  const resumeRecording = createRecordingChangeConfirm({
+    allowed: callCtx.recording.canResume,
+    change: callCtx.recording.resume,
+    onFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
+  });
+  // The confirm opens from the pill or a More menu item, which closes as it
+  // opens: once the confirm closes, focus goes back to the pill or to the
+  // menu's button.
+  let recordingConfirmTrigger: HTMLElement | undefined;
+  const requestFromTrigger = (request: () => void) => () => {
+    const active = document.activeElement;
+    const menu = active?.closest('[role="menu"]');
+    const menuButtonId = menu?.getAttribute('aria-labelledby');
+    const trigger = menuButtonId
+      ? document.getElementById(menuButtonId)
+      : active;
+    recordingConfirmTrigger =
+      trigger instanceof HTMLElement && trigger !== document.body
+        ? trigger
+        : undefined;
+    request();
+  };
+  const returnFocusToTrigger = (event: Event) => {
+    if (!recordingConfirmTrigger?.isConnected) return;
+    event.preventDefault();
+    recordingConfirmTrigger.focus({ preventScroll: true });
+  };
+  // The owner keeps their stop and resume through their own change, which
+  // shows before the server answers.
+  const recordingStopAction = () =>
+    callCtx.recording.canStop() || callCtx.recording.pending() === 'resume'
+      ? requestFromTrigger(stopRecording.request)
+      : undefined;
+  const recordingResumeAction = () =>
+    callCtx.recording.canResume() || callCtx.recording.pending() === 'stop'
+      ? requestFromTrigger(resumeRecording.request)
+      : undefined;
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
   const fullscreen =
     useCallFullscreenOptional()?.fullscreen ?? createCallFullscreen(callRoot);
@@ -113,16 +149,21 @@ export function CallOverlay(props: {
   const sharedWithTeam = () =>
     props.sharedWithTeam ?? callCtx.isSharedWithTeam();
   let panelButton: HTMLButtonElement | undefined;
+  const [resizeContext, setResizeContext] = createSignal<ResizeZoneCtx>();
+  const widePanel = () => !isMobile() && (resizeContext()?.size() ?? 0) >= 800;
+  // Below the wide breakpoint the desktop panel covers the stage, so an
+  // automatic open would hide the participants (e.g. a call in a narrow
+  // split). Phone hosts decide for themselves whether to open it.
   const panel = createCallPanel(
     () => props.discussion?.opensByDefault() ?? false,
-    () => panelButton?.focus()
+    () => panelButton?.focus(),
+    () => isMobile() || widePanel()
   );
   const panelOpen = () => panel.state.open;
   const panelMounted = () => panel.state.mounted;
   const selectedTab = () => panel.state.tab;
   const focusChatOnOpen = () => panel.state.focusOnOpen;
   const setSelectedTab = panel.selectTab;
-  const [resizeContext, setResizeContext] = createSignal<ResizeZoneCtx>();
   const [entranceReady, setEntranceReady] = createSignal(false);
   createEffect(
     on(
@@ -139,7 +180,6 @@ export function CallOverlay(props: {
   const [panelWidth, setPanelWidth] = createSignal(DEFAULT_SIDE_PANEL_WIDTH);
   const [sidebarMount, setSidebarMount] = createSignal<HTMLDivElement>();
   const [overlayMount, setOverlayMount] = createSignal<HTMLDivElement>();
-  const widePanel = () => !isMobile() && (resizeContext()?.size() ?? 0) >= 800;
   const stageWidth = () =>
     (resizeContext()?.size() ?? 0) -
     (panelOpen() && widePanel() ? panelWidth() + 12 : 0);
@@ -167,6 +207,11 @@ export function CallOverlay(props: {
   const canChat = () => props.showChat !== false && !!callCtx.activeCallId();
   const canShareWithTeam = () =>
     callCtx.activeChannelId() !== null && props.showTeamSharing !== false;
+  // The pill's name widens the bar, so it shows only while the bar
+  // still fits between the host's footer action and the chat toggle
+  // (measured in English with margin; the bar compacts below 640px).
+  const sharingLabelFits = () =>
+    stageWidth() >= (props.footerLeading ? 880 : 704);
   const teamShareLocked = () =>
     isConnecting() || !teamShare.canToggle() || teamShare.isPending();
 
@@ -194,12 +239,7 @@ export function CallOverlay(props: {
       >
         <ChatIcon class="size-5 mobile:size-6" />
       </Show>
-      <Show
-        when={
-          callWork.showButtonDot() ||
-          (!panelOpen() && props.discussion?.hasUpdates())
-        }
-      >
+      <Show when={!panelOpen() && props.discussion?.hasUpdates()}>
         <span
           aria-hidden="true"
           class="absolute top-[15%] right-[15%] size-1.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-accent"
@@ -211,32 +251,7 @@ export function CallOverlay(props: {
   const participants = () =>
     Array.from(callCtx.remoteParticipants().values()).filter((p) => !p.isAgent);
 
-  const callWork = createCallWork({
-    accountIds: () =>
-      participants().map((participant) => tryMacroId(participant.identity)),
-    selectedTab,
-    panelOpen,
-    canChat,
-  });
-  const work = callWork.work;
-  const hasWork = callWork.hasWork;
-  const activeTab = callWork.activeTab;
-  const workArrivals = callWork.arrivals;
-  const workTab = createMemo(() => {
-    if (!hasWork()) return undefined;
-
-    return (
-      <CallWorkTab
-        accounts={work.accountsWithWork()}
-        itemsFor={(id) => work.byAccount().get(id) ?? []}
-        isSpeaking={isAccountSpeaking}
-      />
-    );
-  });
-  const openWork = () => {
-    workArrivals.dismiss();
-    panel.open(false, 'work');
-  };
+  const activeTab = () => (canChat() ? selectedTab() : 'participants');
 
   const isLocalSpeaking = () => callCtx.isLocalSpeaking();
 
@@ -266,13 +281,6 @@ export function CallOverlay(props: {
     });
   };
 
-  function isAccountSpeaking(accountId: string) {
-    const participant = participants().find(
-      (candidate) => tryMacroId(candidate.identity) === accountId
-    );
-    return participant ? callCtx.isParticipantSpeaking(participant) : false;
-  }
-
   const {
     activePin,
     togglePin,
@@ -294,6 +302,7 @@ export function CallOverlay(props: {
     stripTargets,
     tilePosition,
   } = createCallStage({
+    pin: callCtx.pin,
     participants,
     screens: remoteScreenShares,
     screenSharing: callCtx.isScreenSharing,
@@ -490,6 +499,18 @@ export function CallOverlay(props: {
           ref={setOverlayMount}
           class="relative min-h-0 flex-1 overflow-hidden"
         >
+          {/* Say a recorded call is recorded for as long as it lasts: here
+              on phones, in the control bar's recording pill elsewhere. The
+              owner's chip stays their button through their own change. */}
+          <Show when={isMobile()}>
+            <RecordingIndicator
+              status={callCtx.recording.status()}
+              onStop={recordingStopAction()}
+              onResume={recordingResumeAction()}
+              pending={callCtx.recording.pending() !== null}
+              class="absolute top-2 left-2 z-30"
+            />
+          </Show>
           <Resize.Zone
             direction="horizontal"
             gutter={12}
@@ -508,7 +529,17 @@ export function CallOverlay(props: {
             )}
           >
             <Resize.Panel id="call-stage" minSize={widePanel() ? 320 : 0}>
-              <div class="relative flex h-full min-h-0 min-w-0 flex-col @container/call-stage">
+              <div
+                class={cn(
+                  'relative flex h-full min-h-0 min-w-0 flex-col @container/call-stage',
+                  // Phone tiles keep their actions in their top corners:
+                  // start them below the recording chip (8 px down, 36 px
+                  // tall on touch, then a gap), which never moves or
+                  // changes size while the call is recorded, so it covers
+                  // none of them. Only the stage moves, not the chat.
+                  isMobile() && callCtx.recording.status() !== 'off' && 'pt-13'
+                )}
+              >
                 <div
                   ref={setReactionRoot}
                   data-call-participant-stage
@@ -710,14 +741,6 @@ export function CallOverlay(props: {
                         </For>
                       </div>
 
-                      <Show when={callWork.showPrompt()}>
-                        <CallWorkPrompt
-                          accounts={work.accountsWithWork()}
-                          onView={openWork}
-                          onDismiss={workArrivals.dismiss}
-                        />
-                      </Show>
-
                       {/* Auto alone uses a floating self view; other layouts own a tile. */}
                       <div
                         hidden={false}
@@ -764,8 +787,35 @@ export function CallOverlay(props: {
                         compact={compactControls()}
                         onLeave={props.onLeave}
                         onSettingsOpenChange={setSettingsOpen}
+                        leading={
+                          <Show when={!isMobile()}>
+                            <CallRecordingPill
+                              status={callCtx.recording.status()}
+                              sharing={
+                                canShareWithTeam()
+                                  ? {
+                                      channelName: props.sharingChannelName,
+                                      sharedWithTeam: sharedWithTeam(),
+                                      disabled: teamShareLocked(),
+                                      onToggle: () =>
+                                        fireAndForget(
+                                          teamShare.toggle(),
+                                          'channel-call'
+                                        ),
+                                    }
+                                  : undefined
+                              }
+                              onStop={recordingStopAction()}
+                              onResume={recordingResumeAction()}
+                              pending={callCtx.recording.pending() !== null}
+                              compact={compactControls()}
+                              iconOnly={!sharingLabelFits()}
+                              onOpenChange={setSharingOpen}
+                            />
+                          </Show>
+                        }
                       >
-                        <Show when={canShareWithTeam()}>
+                        <Show when={isMobile() && canShareWithTeam()}>
                           <CallSharingMenu
                             compact={compactControls()}
                             channelName={props.sharingChannelName}
@@ -834,6 +884,18 @@ export function CallOverlay(props: {
                               />
                             </Dropdown.Group>
                             <Dropdown.Group>
+                              <CallMoreMenu.StopRecording
+                                canStop={callCtx.recording.canStop()}
+                                onSelect={requestFromTrigger(
+                                  stopRecording.request
+                                )}
+                              />
+                              <CallMoreMenu.ResumeRecording
+                                canResume={callCtx.recording.canResume()}
+                                onSelect={requestFromTrigger(
+                                  resumeRecording.request
+                                )}
+                              />
                               <CallMoreMenu.Shortcuts />
                             </Dropdown.Group>
                           </CallMoreMenu.Root>
@@ -882,58 +944,50 @@ export function CallOverlay(props: {
               chatAvailable={canChat()}
               participantCount={participants().length + 1}
               participants={
-                <CallParticipantsList localName={props.localName} />
+                <CallParticipantsList
+                  localName={props.localName}
+                  accessMode={props.accessMode}
+                />
               }
-              work={workTab()}
-              workDot={callWork.showTabDot()}
               sidebarMount={widePanel() ? sidebarMount() : undefined}
               overlayMount={overlayMount()}
               returnFocus={panelButton}
+              onInteract={panel.claim}
             >
-              <Show when={canChat() && callCtx.activeCallId()} keyed>
-                {(callId) => (
-                  <Suspense>
-                    <Switch
-                      fallback={
-                        <CallChat
-                          callId={callId}
-                          open={panelOpen() && activeTab() === 'chat'}
-                          focusOnOpen={focusChatOnOpen()}
-                          onClose={closePanel}
-                        />
-                      }
-                    >
-                      <Match when={props.discussion}>
-                        {(discussion) =>
-                          discussion().render({
-                            get open() {
-                              return panelOpen() && activeTab() === 'chat';
-                            },
-                            get focusOnOpen() {
-                              return focusChatOnOpen();
-                            },
-                            onClose: closePanel,
-                          })
-                        }
-                      </Match>
-                      <Match when={props.guestChatSession} keyed>
-                        {(session) => (
-                          <GuestCallChat
-                            callId={callId}
-                            session={session}
-                            open={panelOpen() && activeTab() === 'chat'}
-                            focusOnOpen={focusChatOnOpen()}
-                            onClose={closePanel}
-                          />
-                        )}
-                      </Match>
-                    </Switch>
-                  </Suspense>
-                )}
+              <Show when={canChat() && props.discussion}>
+                {(discussion) =>
+                  discussion().render({
+                    get open() {
+                      return panelOpen() && activeTab() === 'chat';
+                    },
+                    get focusOnOpen() {
+                      return focusChatOnOpen();
+                    },
+                    onClose: closePanel,
+                  })
+                }
               </Show>
             </CallChatPanel>
           </Show>
         </div>
+        <RecordingChangeDialog
+          change="stop"
+          open={stopRecording.open()}
+          onOpenChange={stopRecording.setOpen}
+          onCloseAutoFocus={returnFocusToTrigger}
+          onConfirm={() =>
+            fireAndForget(stopRecording.confirm(), 'call-stop-recording')
+          }
+        />
+        <RecordingChangeDialog
+          change="resume"
+          open={resumeRecording.open()}
+          onOpenChange={resumeRecording.setOpen}
+          onCloseAutoFocus={returnFocusToTrigger}
+          onConfirm={() =>
+            fireAndForget(resumeRecording.confirm(), 'call-resume-recording')
+          }
+        />
       </div>
     </CallFullscreenPortal>
   );

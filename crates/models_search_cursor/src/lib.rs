@@ -21,18 +21,35 @@ pub struct PaginatedResult<T> {
     pub cursor: SearchCursorOption,
 }
 
+/// What [`SearchMethodCursor::search_after`] sends for a cursor without a hit
+/// id, the last hit being the only hit of its entity. Every message id sorts
+/// after it, and the sort puts a hit without a `message_id` before it
+/// (`missing: _first`), so the page resumes after that hit.
+pub const MISSING_HIT_ID: &str = "";
+
 /// Cursor for a single search method. Each variant matches the sort fields
 /// of the search it paginates, so the values can be passed straight to
 /// OpenSearch's `search_after` without re-purposing.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum SearchMethodCursor {
-    /// Sort: `[updated_at_ms desc, entity_id asc]`. Used by name searches and
-    /// the default channel content sort.
+    /// Sort: `[updated_at_ms desc, entity_id asc, message_id asc]`, the
+    /// unified content search and the default channel content sort. Name
+    /// searches read [`SearchMethodCursor::as_updated_at`] and sort by the
+    /// first two.
     UpdatedAt {
         /// Tiebreaker entity id.
         entity_id: uuid::Uuid,
         /// Primary sort timestamp.
         updated_at: chrono::DateTime<chrono::Utc>,
+        /// The hit's own message id where several hits share one entity (a
+        /// channel's or an email thread's messages), so a page that ends
+        /// between two of them in one millisecond resumes after the right
+        /// one. Absent for a hit that is its entity, and on cursors minted
+        /// before it existed, which resume at the start of their tie and can
+        /// repeat a hit there but never skip one; a build without the field
+        /// ignores it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hit_id: Option<uuid::Uuid>,
     },
     /// Sort: `[thread_id desc, message_id desc]`. Used by channel content
     /// search in thread-grouped mode.
@@ -51,9 +68,13 @@ impl SearchMethodCursor {
             Self::UpdatedAt {
                 entity_id,
                 updated_at,
+                hit_id,
             } => vec![
                 serde_json::json!(updated_at.timestamp_millis()),
                 serde_json::json!(entity_id.to_string()),
+                serde_json::json!(
+                    hit_id.map_or_else(|| MISSING_HIT_ID.to_string(), |id| id.to_string())
+                ),
             ],
             Self::Thread {
                 thread_id,
@@ -73,6 +94,7 @@ impl SearchMethodCursor {
             Self::UpdatedAt {
                 entity_id,
                 updated_at,
+                ..
             } => Some((*entity_id, *updated_at)),
             Self::Thread { .. } => None,
         }
@@ -138,6 +160,7 @@ impl SearchCursorOption {
                 Some(last) => SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
                     entity_id: last.entity_id(),
                     updated_at: last.updated_at(),
+                    hit_id: None,
                 })),
                 None => SearchCursorOption::Done,
             }
@@ -147,6 +170,19 @@ impl SearchCursorOption {
 
         PaginatedResult { items, cursor }
     }
+}
+
+/// How the search that minted a cursor matched multi-term document content.
+///
+/// A wire type of its own: the cursor's JSON must not change when the request
+/// or query-builder enums do, and this crate depends on neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CursorTermMatching {
+    /// Every term somewhere in the document.
+    All,
+    /// Most terms in one passage.
+    Dynamic,
 }
 
 /// The search cursor contains all the individual `SearchCursorOption` for each search method.
@@ -166,6 +202,28 @@ pub struct SearchCursor {
     /// channels were name-searched in Postgres still decode.
     #[serde(default)]
     pub channel_name_cursor: SearchCursorOption,
+    /// The matching mode the first page ran with, so every later page runs
+    /// the same one. Absent on cursors minted before it existed and on
+    /// searches dynamic matching could not apply to; the page then decides
+    /// for itself. A mode this build does not know reads as absent, so a
+    /// cursor from a newer build still pages.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "known_term_matching"
+    )]
+    pub document_term_matching: Option<CursorTermMatching>,
+    /// When the first page read the query's relative dates (`newer_than:3d`),
+    /// in epoch milliseconds, so every later page bounds the same instants.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query_time_millis: Option<i64>,
+}
+
+fn known_term_matching<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<CursorTermMatching>, D::Error> {
+    let value: Option<serde_json::Value> = serde::Deserialize::deserialize(deserializer)?;
+    Ok(value.and_then(|value| serde_json::from_value(value).ok()))
 }
 
 impl SearchCursor {
@@ -195,74 +253,4 @@ impl SearchCursor {
 }
 
 #[cfg(test)]
-mod test {
-    use super::*;
-
-    /// A cursor minted before CRM search existed (no `crm_company_cursor`
-    /// field) must still decode, with the new field defaulting to a fresh
-    /// `NotDone(None)` rather than failing.
-    #[test]
-    fn decodes_legacy_cursor_without_crm_field() {
-        let legacy = r#"{"document_name_cursor":"Done","chat_name_cursor":"Done","content_cursor":"Done","project_name_cursor":"Done"}"#;
-        let encoded = BASE64.encode(legacy);
-
-        let cursor = SearchCursor::decode(&encoded).expect("legacy cursor should decode");
-
-        assert!(
-            cursor.crm_company_cursor.has_more(),
-            "missing crm cursor should default to NotDone(None)"
-        );
-        // The four legacy sources are Done, but the defaulted CRM cursor is
-        // NotDone, so the whole cursor is not yet exhausted.
-        assert!(!cursor.is_exhausted());
-    }
-
-    /// A cursor minted before channels were name-searched in Postgres (no
-    /// `channel_name_cursor` field) decodes with a fresh channel cursor, so
-    /// the next page runs the channel search from the start.
-    #[test]
-    fn decodes_legacy_cursor_without_channel_name_field() {
-        let legacy = r#"{"chat_name_cursor":"Done","content_cursor":"Done","project_name_cursor":"Done","crm_company_cursor":"Done"}"#;
-        let encoded = BASE64.encode(legacy);
-
-        let cursor = SearchCursor::decode(&encoded).expect("legacy cursor should decode");
-
-        assert!(cursor.channel_name_cursor.has_more());
-        assert!(!cursor.is_exhausted());
-    }
-
-    #[test]
-    fn crm_cursor_round_trips() {
-        let cursor = SearchCursor {
-            crm_company_cursor: SearchCursorOption::Done,
-            ..Default::default()
-        };
-        let decoded = SearchCursor::decode(&cursor.encode().expect("encode")).expect("decode");
-        assert!(decoded.crm_company_cursor.is_done());
-    }
-
-    #[test]
-    fn is_exhausted_requires_every_source_done() {
-        let mut cursor = SearchCursor {
-            chat_name_cursor: SearchCursorOption::Done,
-            content_cursor: SearchCursorOption::Done,
-            project_name_cursor: SearchCursorOption::Done,
-            crm_company_cursor: SearchCursorOption::Done,
-            channel_name_cursor: SearchCursorOption::Done,
-        };
-        assert!(cursor.is_exhausted());
-
-        cursor.crm_company_cursor = SearchCursorOption::NotDone(None);
-        assert!(
-            !cursor.is_exhausted(),
-            "a not-done CRM cursor must keep the aggregate cursor alive"
-        );
-
-        cursor.crm_company_cursor = SearchCursorOption::Done;
-        cursor.channel_name_cursor = SearchCursorOption::NotDone(None);
-        assert!(
-            !cursor.is_exhausted(),
-            "a not-done channel name cursor must keep the aggregate cursor alive"
-        );
-    }
-}
+mod test;

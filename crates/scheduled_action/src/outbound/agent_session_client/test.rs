@@ -146,6 +146,7 @@ async fn all_commands_use_internal_auth_and_domain_wire_contract_at_both_prefixe
         };
         let prepare = PrepareRoutineSession {
             billing: Default::default(),
+            instructions: None,
             origin: trigger_context::TriggerOrigin::Unknown,
             selection: selection.clone(),
             session_id: identity.session_id,
@@ -173,6 +174,7 @@ async fn all_commands_use_internal_auth_and_domain_wire_contract_at_both_prefixe
                     schedule: "cron `0 0 9 * * *` in UTC".into(),
                 },
             })),
+            withhold_content: false,
         };
         let server = server(vec![
             Reply::json(200, json!({"managed":false})),
@@ -255,6 +257,7 @@ async fn typed_sanitized_domain_errors_are_preserved() {
         let error = client
             .prepare(PrepareRoutineSession {
                 billing: Default::default(),
+                instructions: None,
                 origin: trigger_context::TriggerOrigin::Unknown,
                 selection: selection(),
                 session_id: identity().session_id,
@@ -288,6 +291,7 @@ async fn malformed_and_ambiguous_prompt_responses_never_replay() {
                 action: identity(),
                 prompt: "task".into(),
                 context: None,
+                withhold_content: false,
             })
             .await
             .unwrap_err();
@@ -363,6 +367,7 @@ async fn status_and_prompt_requests_have_bounded_timeouts() {
                         action: identity(),
                         prompt: "task".into(),
                         context: None,
+                        withhold_content: false,
                     })
                     .await
                     .map(|_| ())
@@ -413,6 +418,7 @@ fn prepare_carries_a_non_billable_sessions_billing_and_older_bodies_default_it()
     let identity = identity();
     let prepare = |billing| PrepareRoutineSession {
         billing,
+        instructions: None,
         origin: trigger_context::TriggerOrigin::Unknown,
         selection: selection(),
         session_id: identity.session_id,

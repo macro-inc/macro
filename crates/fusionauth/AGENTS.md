@@ -24,8 +24,14 @@ passwordless/password flows against the FusionAuth HTTP API.
 
 ## Boundaries
 
-- Depends on: `upstream_error` for outage classification; otherwise a plain
-  HTTP client crate.
+- Depends on: `upstream_error` for outage classification, and
+  `macro_service_urls` for Google's OAuth token and revocation endpoints
+  (overridable, so a local stack can use `crates/gmail_emulator`); otherwise a
+  plain HTTP client crate.
+- Microsoft's login and Graph hosts come from `macro_service_urls`
+  (`MicrosoftLoginUrl`, `MicrosoftLoginPageUrl`, `MicrosoftGraphUrl`), so a
+  local stack can use `crates/outlook_emulator`. ID tokens are still only
+  accepted from Microsoft's issuer, which the emulator's tokens carry.
 - Used by: `authentication_service`, `mcp_auth_proxy`, `mcp_service`,
   `tooling/seed_cli`, `github` (for linking).
 
@@ -58,6 +64,10 @@ passwordless/password flows against the FusionAuth HTTP API.
   `auth_code_not_found`.
 - `DELETE /api/jwt/refresh` takes its token as a JSON body; a form body is
   refused with `[InvalidContentType]`.
+- An SSO session (the `fusionauth.sso` cookie) is a refresh token with no
+  `applicationId`. Revoking it by id (`end_sso_sessions`) makes the next
+  `/oauth2/authorize` ask for sign-in again, `idp_hint` included, and leaves
+  application refresh tokens working (checked against 1.69.4).
 - Calls to Google or Microsoft name the provider:
   `FusionAuthClientError::provider_transport("Google", e)`.
 - Link lookup and unlink map HTTP 400 `userId` / `[invalid]userId` errors to

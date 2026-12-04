@@ -4,6 +4,9 @@ import type { ApiLabel } from '@service-email/generated/schemas';
 import type {
   GithubPullRequestCheckRun,
   GithubPullRequestComment,
+  GithubPullRequestReview,
+  GithubPullRequestReviewDecision,
+  GithubPullRequestUser,
   SoupCountedReaction,
   SoupLabel,
   SoupMessageAttachment,
@@ -85,12 +88,24 @@ export type GithubPullRequestEntity = ForeignEntityBase & {
     labels: GithubPullRequestLabel[];
     authorLogin?: string;
     authorId?: number;
-    /** The pull request description (body), when stored. */
+    authorGithubUserId?: string;
+    githubCreatedAt?: string;
+    githubUpdatedAt?: string;
     description?: string;
-    /** The branch carrying the pull request's changes, when stored. */
     headBranch?: string;
-    /** Whether the pull request is a draft, when known. */
+    baseBranch?: string;
+    defaultBranch?: string;
     draft?: boolean;
+    assignees?: GithubPullRequestUser[];
+    requestedReviewers?: GithubPullRequestUser[];
+    requestedReviewerGithubUserIds?: string[];
+    reviews?: GithubPullRequestReview[];
+    reviewDecision?: GithubPullRequestReviewDecision | null;
+    hasConflicts?: boolean;
+    mergedBy?: GithubPullRequestUser | null;
+    closedBy?: GithubPullRequestUser | null;
+    mergedAt?: string | null;
+    closedAt?: string | null;
   };
 };
 
@@ -144,6 +159,13 @@ export type ChannelEntity = EntityBase & {
     id: string;
     state: 'unseen' | 'seen' | 'done';
     createdAt: DateValue;
+  }[];
+  /** The viewer's unread mentions, thread replies included, from an edge
+   * limited to `CHANNEL_MENTION_EDGE_LIMIT` rows. Undefined on rows from other
+   * projections. Never use for bulk reads. */
+  unreadMentions?: {
+    id: string;
+    state: 'unseen' | 'seen' | 'done';
   }[];
   channelType: 'direct_message' | 'private' | 'public' | 'team';
   teamId?: string;
@@ -329,7 +351,7 @@ export type EmailEntity = EntityBase & {
   isSignal?: boolean;
   done: boolean;
   /** Whether any message was received rather than drafted or sent. Only such
-   * threads can return to the inbox. Unknown on REST Soup rows. */
+   * threads can return to the inbox. Unknown when a read does not select it. */
   hasReceivedMail?: boolean;
   projectId?: string;
   participants?: EmailThreadParticipants;
@@ -456,7 +478,10 @@ export type CrmContactEntity = EntityBase & {
   hidden: boolean;
 };
 
-/** A Macro Database. Not a Soup entity: it has no view history, so `createdAt` is its only timestamp. */
+/**
+ * A Macro Database. An opt-in Soup kind: a list gets databases only by naming
+ * them in `databaseFilter`. It has no view history.
+ */
 export type DatabaseEntity = EntityBase & {
   type: 'database';
   /** What the viewer may do with the database. */
@@ -473,7 +498,15 @@ export type HarnessEntity = EntityBase & {
   type: 'harness';
 };
 
-/** A Macro Form. Like a database, not a Soup entity: `createdAt` is its only timestamp. */
+/**
+ * A team. Only the notifications inbox lists it, for team-scoped requests
+ * filed under it (a vault access request); it has no page of its own.
+ */
+export type TeamEntity = EntityBase & {
+  type: 'team';
+};
+
+/** A Macro Form. Like a database, an opt-in Soup kind (`formFilter`) with no view history. */
 export type FormEntity = EntityBase & {
   type: 'form';
   /** What the viewer may do: view responds, edit builds and reads responses. */
@@ -539,6 +572,7 @@ export type EntityData =
   | DatabaseEntity
   | FormEntity
   | HarnessEntity
+  | TeamEntity
   | RoutineEntity
   | CalendarEventEntity
   | ForeignEntity;
@@ -559,6 +593,7 @@ const ENTITY_TYPE_VALUES = new Set<EntityData['type']>([
   'database',
   'form',
   'harness',
+  'team',
   'routine',
   'calendar_event',
   'foreign',

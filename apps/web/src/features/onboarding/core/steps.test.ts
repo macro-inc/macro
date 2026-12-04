@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { canBypassOnboarding, isMacroStaffEmail } from './staff';
 import { restoreOnboardingStep } from './steps';
 
 describe('onboarding resume', () => {
@@ -42,5 +43,33 @@ describe('onboarding resume', () => {
   it('lets a checkout return beat saved progress and the step link', () => {
     expect(restoreOnboardingStep('work', true, 'team')).toBe('plan');
     expect(restoreOnboardingStep(undefined, true, 'welcome')).toBe('plan');
+  });
+});
+
+const testMailbox = 'onboarding-test@';
+
+describe('canBypassOnboarding', () => {
+  it('shows Bypass for @macro.com accounts', () => {
+    expect(canBypassOnboarding(`${testMailbox}macro.com`)).toBe(true);
+    expect(canBypassOnboarding(`${testMailbox.toUpperCase()}Macro.com`)).toBe(
+      true
+    );
+    expect(canBypassOnboarding(`  ${testMailbox}macro.com  `)).toBe(true);
+  });
+
+  it('hides Bypass from everyone else', () => {
+    expect(canBypassOnboarding('test-user@example.com')).toBe(false);
+    expect(canBypassOnboarding(`${testMailbox}notmacro.com`)).toBe(false);
+    expect(canBypassOnboarding(undefined)).toBe(false);
+    expect(canBypassOnboarding('not-an-email')).toBe(false);
+  });
+});
+
+describe('isMacroStaffEmail', () => {
+  it('matches only the macro.com domain', () => {
+    expect(isMacroStaffEmail(`${testMailbox}macro.com`)).toBe(true);
+    expect(isMacroStaffEmail(`${testMailbox}MACRO.com`)).toBe(true);
+    expect(isMacroStaffEmail(`${testMailbox}sub.macro.com`)).toBe(false);
+    expect(isMacroStaffEmail('test-user@example.com')).toBe(false);
   });
 });

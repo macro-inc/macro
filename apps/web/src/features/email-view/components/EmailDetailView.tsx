@@ -1,5 +1,4 @@
 import { useListNavigationHotkeys } from '@app/components/entity-detail/use-list-navigation-hotkeys';
-import { ViewShell } from '@app/components/view-shell';
 import { displaySubject } from '@app/features/email-compose/core/subject-text';
 import type { EmailThreadHost } from '@app/features/email-thread/context/email-thread-context';
 import { createEmailThreadSource } from '@app/features/email-thread/queries/thread-source';
@@ -7,20 +6,13 @@ import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { createSearchParams, useRouteParams } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
 import { emailThreadRoute } from '@app/routes/routes';
-import {
-  EmailThreadControlGroups,
-  EmailThreadHeaderActions,
-} from '@block-email/component/EmailThreadHeaderActions';
 import { EmailThreadLoadGate } from '@block-email/component/EmailThreadLoadGate';
-import {
-  type EmailThreadToolsOptions,
-  useEmailThreadTools,
-} from '@block-email/component/useEmailThreadTools';
-import { EmailThreadHostView } from '@block-email/EmailThreadHostView';
 import { registerEmailHotkeys } from '@block-email/util/emailHotkeys';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SidePanel } from '@components/app/side-panel';
-import { SplitFileMenu } from '@components/app/split-layout/components/SplitFileMenu';
+import { SplitLayoutContext } from '@components/app/split-layout/context';
+import { useEntryState } from '@components/app/split-layout/entry-state';
+import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import {
   useCanAutofocusSplitContent,
   useSplitDisplayName,
@@ -28,94 +20,44 @@ import {
 } from '@components/app/split-layout/layoutUtils';
 import { createSplitAutofocus } from '@components/app/split-layout/utils/createSplitAutofocus';
 import { toEntityLoadError } from '@core/component/EntityLoadGate';
-import { getPermissions } from '@core/component/SharePermissions';
-import { ShareTrigger } from '@core/component/TopBar/ShareButton';
-import { useShareModal } from '@core/component/TopBar/shareModal';
-import { ENABLE_EMAIL_SHARING } from '@core/constant/featureFlags';
 import { TOKENS } from '@core/hotkey/tokens';
 import { registerScopeSignalHotkey } from '@core/hotkey/utils';
+import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildEntityData } from '@entity';
-import ArrowLeftIcon from '@phosphor/arrow-left.svg';
 import { useThreadQuery } from '@queries/email/thread';
 import { representativeThreadMessage } from '@queries/email/thread-subject';
-import { Button } from '@ui';
 import {
   createEffect,
   createMemo,
-  createSignal,
+  type JSX,
   onCleanup,
   Show,
+  untrack,
+  useContext,
 } from 'solid-js';
-import { Portal } from 'solid-js/web';
+import { threadBackStepsThroughHistory } from '../core/thread-back';
 import { emailDetailSearch } from '../email-route';
 import { useEmailView } from '../email-view-context';
 import { useEmailReaderPane } from '../reader-pane';
 import type { EmailThreadTarget } from '../types';
 import { useEmailDetailListNavigation } from '../use-email-detail-list-navigation';
-
-/**
- * Where the title menu sits after the subject's last word. It unsets itself on
- * unmount so a standalone draft, which has no subject line, gets the menu in
- * the header instead.
- */
-function TitleMenuMount(props: {
-  ref: (element: HTMLElement | undefined) => void;
-}) {
-  onCleanup(() => props.ref(undefined));
-  return <span ref={props.ref} class="ml-1.5 inline-flex align-middle" />;
-}
-
-/** The thread's title menu and header controls, which need the loaded thread. */
-function EmailDetailHeader(
-  props: EmailThreadToolsOptions & {
-    titleMenuMount: HTMLElement | undefined;
-    controlsMount: HTMLDivElement | undefined;
-    onEmailReminderSaved: () => void | Promise<void>;
-  }
-) {
-  const { emailEntity, permissions, menuTools, controls } =
-    useEmailThreadTools(props);
-  return (
-    <>
-      <Show when={props.titleMenuMount} keyed>
-        {(mount) => (
-          <Portal mount={mount} ref={(div) => (div.style.display = 'contents')}>
-            <SplitFileMenu
-              id={props.id}
-              itemType="email"
-              entityKind="email"
-              name={props.title}
-              entity={emailEntity()}
-              permissions={permissions()}
-              ops={[]}
-              tools={menuTools}
-              onEmailReminderSaved={props.onEmailReminderSaved}
-            />
-          </Portal>
-        )}
-      </Show>
-      <Show when={props.controlsMount}>
-        {(mount) => (
-          <Portal mount={mount()}>
-            <EmailThreadControlGroups
-              controls={controls}
-              navigation={props.listNavigation}
-            />
-          </Portal>
-        )}
-      </Show>
-    </>
-  );
-}
+import { EmailDetail } from '../views/email-detail';
+import { MobileEmailDetail } from '../views/mobile/email-detail';
 
 export function EmailDetailView(props: {
   thread: EmailThreadTarget;
   targetMessageId?: string;
   targetRequest?: string;
 }) {
-  const { closeThread, selectedThread } = useEmailView();
+  const {
+    closeThread,
+    selectedThread,
+    threadFocusRequest,
+    requestThreadFocus,
+    openedFromList,
+  } = useEmailView();
   const panel = useSplitPanelOrThrow();
   // In the reading pane the thread keeps its keys in the reader's scope, and
   // Escape hands the keyboard back to the list instead of closing it.
@@ -123,14 +65,24 @@ export function EmailDetailView(props: {
   const keyScope = pane?.hotkeyScope ?? panel.splitHotkeyScope;
   const notificationSource = useGlobalNotificationSource();
   const canAutofocus = useCanAutofocusSplitContent();
-  const [controlsMount, setControlsMount] = createSignal<HTMLDivElement>();
-  const [subjectMenuMount, setSubjectMenuMount] = createSignal<HTMLElement>();
-  const [headerMenuMount, setHeaderMenuMount] = createSignal<HTMLElement>();
   const threadId = () => props.thread.id;
   const threadQuery = useThreadQuery(threadId, () => ({
     enabled: !!threadId(),
   }));
-  usePending('email.thread', () => threadQuery.isLoading);
+  // The route keys this view to one thread.
+  const phaseAttributes = { 'email.thread_id': threadId() };
+  usePending(
+    'email.thread.identity',
+    () => threadQuery.isResolvingIdentity,
+    phaseAttributes
+  );
+  // The thread phase covers the lookup too, so the view's flow stays open
+  // from the lookup's answer to the thread request it starts.
+  usePending(
+    'email.thread',
+    () => threadQuery.isResolvingIdentity || threadQuery.isLoading,
+    phaseAttributes
+  );
   const source = createEmailThreadSource(threadId, threadQuery);
   const threadData = source.thread;
   const title = () => {
@@ -146,17 +98,6 @@ export function EmailDetailView(props: {
     );
   };
   useSplitDisplayName(title);
-  const openShare = useShareModal(() => {
-    const thread = threadData();
-    if (!thread) return;
-    return {
-      id: props.thread.id,
-      blockAlias: 'email',
-      itemType: 'email',
-      name: title(),
-      userPermissions: getPermissions(thread.access_level),
-    };
-  });
   const commandEntity = createMemo(() => {
     if (!threadQuery.isSuccess) return undefined;
     const thread = threadData();
@@ -171,14 +112,75 @@ export function EmailDetailView(props: {
       done: !thread.inbox_visible,
     });
   });
+  const splitManager = useContext(SplitLayoutContext)?.manager;
+  // Native Back closes the front pane, so there what came before the thread
+  // is the pane behind it, as for the email block.
+  const previousContent = (): SplitContent | null => {
+    if (!isNativeMobilePlatform()) return panel.handle.previousContent();
+    const splits = splitManager?.splits() ?? [];
+    const index = splits.findIndex((split) => split.id === panel.handle.id);
+    return index > 0 ? splits[index - 1].content : null;
+  };
+  // A native pane with nothing earlier closes, as native Back does. Elsewhere
+  // an entry Back can't reach (shown in another split) leaves for the list.
+  const stepBack = () => {
+    if (panel.handle.canGoBack()) panel.handle.goBack();
+    else if (isNativeMobilePlatform()) panel.handle.close();
+    else closeThread();
+  };
+  const back = () => {
+    if (threadBackStepsThroughHistory(previousContent())) {
+      stepBack();
+      return;
+    }
+    closeThread();
+  };
+  // The reading pane's cursor replaces Mail's history entry, so whether Mail's
+  // list opened the thread is kept on its own entry: read once as it mounts,
+  // since the list also records threads it opens beside, and back on Back and
+  // Forward.
+  const [listOpened, setListOpened] = useEntryState<string | undefined>(
+    'email.listOpenedThread',
+    { default: undefined }
+  );
+  if (untrack(() => openedFromList()?.id === threadId())) {
+    setListOpened(threadId());
+    // A remount without navigating (the pane folding as a split opens
+    // beside it) would otherwise lose it before the entry is next captured.
+    panel.handle.captureEntryState();
+  }
+  // Only a thread reached from Mail is part of Mail's list: its step keys and
+  // controls, the step after Done or a reminder, and the row an undone Trash
+  // returns to. One opened from anywhere else stays out of that list, as a
+  // task opened from Search does, and every way out of it steps back.
+  const reachedFromMail = createMemo(
+    () =>
+      listOpened() === threadId() ||
+      !threadBackStepsThroughHistory(previousContent())
+  );
+  const leave = () => {
+    if (reachedFromMail()) closeThread();
+    else stepBack();
+  };
+  // The Trash closes the thread. Beside the list, the list takes back the
+  // keyboard the thread had, as it does on Escape.
+  const closeTrashed = () => {
+    const toList = reachedFromMail();
+    leave();
+    if (toList && !isTouchDevice()) pane?.focusList();
+  };
+  const returnToRow = (restoredId: string, undone: Promise<void>) => {
+    if (reachedFromMail()) listNavigation.returnToRow(restoredId, undone);
+  };
   useBlockEntityCommands({
     id: props.thread.id,
     scopeId: keyScope,
     resolveEntity: commandEntity,
-    onDeleted: closeThread,
-    onEmailReminderSaved: async () => {
-      await listNavigation.afterReminderSaved?.();
+    onDeleted: closeTrashed,
+    onTrashUndone: ([email], undone) => {
+      if (email) returnToRow(email.id, undone);
     },
+    onEmailReminderSaved: () => afterReminderSaved(),
     extraFavoriteHotkey: { hotkey: 's', hotkeyToken: TOKENS.email.star },
     extraMuteHotkey: { hotkey: 'shift+m', hotkeyToken: TOKENS.email.mute },
   });
@@ -190,15 +192,37 @@ export function EmailDetailView(props: {
     enabled: () => canAutofocus && panel.isPanelActive() && !isTouchDevice(),
   });
   createEffect(() => {
-    if (!pane || pane.focusRequest() !== props.thread.id) return;
-    pane.clearFocusRequest();
+    if (threadFocusRequest() !== props.thread.id) return;
+    requestThreadFocus(undefined);
     focusContainer();
   });
   const listNavigation = useEmailDetailListNavigation(threadId);
+  const mailListNavigation = () =>
+    reachedFromMail() ? listNavigation : undefined;
   const hotkeyScope = () => keyScope;
+  // The rendered thread's own Escape step, while it is on screen.
+  let cancelThread: (() => boolean) | undefined;
+  // Registered here rather than with the thread's keys so Escape still goes
+  // back to the list when the thread failed to load and never rendered.
+  registerScopeSignalHotkey(hotkeyScope, {
+    hotkey: 'escape',
+    description: 'Collapse message or back to list',
+    // Escape unwinds thread state first (reply, expanded body, focused
+    // message). Once nothing is left to unwind it goes back to the list
+    // this thread was opened from.
+    keyDownHandler: () => {
+      if (cancelThread?.()) return true;
+      (pane?.focusList ?? back)();
+      return true;
+    },
+    hotkeyToken: TOKENS.email.cancelReply,
+    hide: true,
+  });
   const host: EmailThreadHost = {
-    returnToList: closeThread,
-    listNavigation,
+    returnToList: leave,
+    get listNavigation() {
+      return mailListNavigation();
+    },
     focusContainer,
     targetMessageId: () => props.targetMessageId,
     targetRequest: () => props.targetRequest,
@@ -207,31 +231,23 @@ export function EmailDetailView(props: {
       registerEmailHotkeys(hotkeyScope(), handlers);
       registerScopeSignalHotkey(hotkeyScope, {
         hotkey: 'enter',
-        description: 'Reply to message',
+        description: 'Reply all to message',
         keyDownHandler: handlers.activate,
         hotkeyToken: TOKENS.block.focus,
         hide: true,
       });
-      registerScopeSignalHotkey(hotkeyScope, {
-        hotkey: 'escape',
-        description: 'Collapse message or back to list',
-        // Escape unwinds thread state first (reply, expanded body, focused
-        // message). Once nothing is left to unwind it goes back to the list
-        // this thread was opened from.
-        keyDownHandler: () => {
-          if (handlers.cancel()) return true;
-          (pane?.focusList ?? closeThread)();
-          return true;
-        },
-        hotkeyToken: TOKENS.email.cancelReply,
-        hide: true,
+      cancelThread = handlers.cancel;
+      onCleanup(() => {
+        if (cancelThread === handlers.cancel) cancelThread = undefined;
       });
     },
   };
   useListNavigationHotkeys({
     scopeId: keyScope,
     enabled: () =>
-      panel.isPanelActive() && selectedThread()?.id === props.thread.id,
+      reachedFromMail() &&
+      panel.isPanelActive() &&
+      selectedThread()?.id === props.thread.id,
     navigation: listNavigation,
     arrowKeys: true,
   });
@@ -242,81 +258,61 @@ export function EmailDetailView(props: {
     isPending: () => threadQuery.isLoading,
   };
 
+  const afterReminderSaved = async () => {
+    await mailListNavigation()?.afterReminderSaved?.();
+  };
+  const threadFrame = (thread: () => JSX.Element) => (
+    <div ref={container} class="relative min-h-0 min-w-0 flex-1" tabIndex={-1}>
+      <EmailThreadLoadGate
+        isLocalDraft={source.isLocalDraft()}
+        result={loadResult}
+        notificationSource={notificationSource}
+        threadId={props.thread.id}
+        onRetry={() => fireAndForget(threadQuery.refetch(), 'email-view')}
+      >
+        {thread()}
+      </EmailThreadLoadGate>
+    </div>
+  );
+
   return (
     <SidePanel.Root floating defaultOpen={false}>
-      <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
-        <ViewShell.TopBar class="touch:flex">
-          {/* The subject sits atop the thread, so the header only goes
-              back; the reading pane already shows the list beside it. */}
-          <Show when={!pane}>
-            <Button
-              variant="ghost"
-              size="icon-md"
-              tooltip="Back"
-              aria-label="Back"
-              onClick={closeThread}
-            >
-              <ArrowLeftIcon class="size-4 touch:size-6" />
-            </Button>
-          </Show>
-          <div ref={setHeaderMenuMount} class="flex items-center" />
-          <EmailThreadHeaderActions
-            controls={<div ref={setControlsMount} class="flex items-center" />}
-            share={
-              <Show when={ENABLE_EMAIL_SHARING}>
-                <ShareTrigger
-                  size="md"
-                  onClick={openShare}
-                  id={props.thread.id}
-                  blockType="email"
-                  hotkeyScope={keyScope}
-                />
-              </Show>
-            }
+      <Show
+        when={isTouchDevice()}
+        fallback={
+          <EmailDetail
+            title={title()}
+            threadId={threadId}
+            source={source}
+            host={host}
+            listNavigation={mailListNavigation()}
+            inReadingPane={!!pane}
+            hotkeyScope={keyScope}
+            onBack={back}
+            onClose={leave}
+            onTrashed={closeTrashed}
+            onTrashUndone={returnToRow}
+            onEmailReminderSaved={afterReminderSaved}
+            frame={threadFrame}
           />
-        </ViewShell.TopBar>
-        <div
-          ref={container}
-          class="relative min-h-0 min-w-0 flex-1"
-          tabIndex={-1}
-        >
-          <EmailThreadLoadGate
-            isLocalDraft={source.isLocalDraft()}
-            result={loadResult}
-            notificationSource={notificationSource}
-            threadId={props.thread.id}
-            linkId={threadData()?.link_id}
-            onRetry={() => fireAndForget(threadQuery.refetch(), 'email-view')}
-          >
-            <EmailThreadHostView
-              title={title()}
-              titleTrailing={<TitleMenuMount ref={setSubjectMenuMount} />}
-              threadId={threadId}
-              source={source}
-              threadTransport={() => threadQuery.transport}
-              host={host}
-              chrome={({ createTask, createEvent, canCreateEvent }) => (
-                <EmailDetailHeader
-                  onEmailReminderSaved={async () => {
-                    await listNavigation.afterReminderSaved?.();
-                  }}
-                  id={props.thread.id}
-                  title={title()}
-                  onCreateTask={createTask}
-                  onCreateEvent={createEvent}
-                  canCreateEvent={canCreateEvent}
-                  onMarkedUnread={closeThread}
-                  onDeleted={closeThread}
-                  listNavigation={listNavigation}
-                  titleMenuMount={subjectMenuMount() ?? headerMenuMount()}
-                  controlsMount={controlsMount()}
-                />
-              )}
-              sidePanelHeaderToggle={false}
-            />
-          </EmailThreadLoadGate>
-        </div>
-      </div>
+        }
+      >
+        <MobileEmailDetail
+          title={title()}
+          threadId={threadId}
+          source={source}
+          host={host}
+          list={{
+            onMarkedUnread: leave,
+            onDeleted: leave,
+            get listNavigation() {
+              return mailListNavigation();
+            },
+            onEmailReminderSaved: afterReminderSaved,
+          }}
+          frame={threadFrame}
+        />
+      </Show>
     </SidePanel.Root>
   );
 }

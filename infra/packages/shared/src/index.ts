@@ -65,6 +65,7 @@ export { DopplerEcsEnvironment } from './doppler_environment';
 export {
   getAiToolsInfra,
   getAiToolsServiceRoleArns,
+  getMcpCredentialsKey,
   type AiToolsInfra,
 } from './ai_tools';
 export { getKafkaClusterPolicy } from './kafka_cluster_policy';
@@ -76,4 +77,5 @@ export * from './service_urls';
 export {
   grafanaTelemetryEnabled,
   grafanaIngestSecretArn,
+  GRAFANA_OTLP_INGEST_URL,
 } from './grafana_telemetry';

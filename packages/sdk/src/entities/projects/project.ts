@@ -198,10 +198,11 @@ export class Project extends PropertiedEntity<ProjectDetail> {
     );
   }
 
-  /** Search projects by name and content, most relevant first, auto-paginated. */
+  /** Search projects by name and content, most relevant first, auto-paginated; `maxItems` caps the total. */
   static search = entitySearch({
     filters: { project_filters: {} },
     type: 'project',
-    make: (client, hit) => new Project(client, hit.id),
+    make: (client, hit) =>
+      new Project(client, hit.id).withListed({ name: hit.name }),
   });
 }

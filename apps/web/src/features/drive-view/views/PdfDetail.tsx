@@ -21,6 +21,7 @@ import {
   downloadPdfDocument,
   printPdfDocument,
 } from '@block-pdf/util/pdf-file-actions';
+import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { SidePanel } from '@components/app/side-panel';
 import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
 import { useIsAuthenticated } from '@core/auth';
@@ -35,10 +36,12 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import Printer from '@icon/system/regular/printer.svg';
 import { Telemetry } from '@macro-inc/observability';
+import { invalidateDocumentLoadBundle } from '@queries/storage/documentLoad/documentLoadBundle';
 import { useSearchParams } from '@solidjs/router';
 import type { JSX } from 'solid-js';
 import { Show } from 'solid-js';
 import { FileDetailLayout, FileDetailLoadGate } from '../components/FileDetail';
+import { PdfDetailFrame } from '../components/pdf-detail-frame';
 import { loadPdfDocument, type PdfDocumentData } from '../queries/pdf-document';
 import type { FileDetailContext } from '../util/file-detail-context';
 
@@ -124,15 +127,17 @@ function PdfDetailContent(props: {
         userAccessLevel: props.data.userAccessLevel,
         operations,
       })}
-      <Show when={pdf.documentProxy()}>
-        <div class="flex min-h-11 shrink-0 items-center gap-2 border-edge-muted border-b px-2">
-          <PdfToolbarControls />
-          <div class="ml-auto">
-            <PdfTabsToggle />
-          </div>
-        </div>
-      </Show>
-      <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
+      <PdfDetailFrame
+        showToolbar={!!pdf.documentProxy()}
+        toolbar={
+          <>
+            <PdfToolbarControls />
+            <div class="ml-auto">
+              <PdfTabsToggle />
+            </div>
+          </>
+        }
+      >
         <Show when={pdf.tabs.isVisible()}>
           <div class="flex min-h-11 items-center justify-between gap-2 px-2">
             <div class="customScrollbar w-0 grow overflow-x-auto overflow-y-hidden">
@@ -141,7 +146,7 @@ function PdfDetailContent(props: {
           </div>
         </Show>
         <PdfDocumentContent />
-      </div>
+      </PdfDetailFrame>
     </>
   );
 }
@@ -162,15 +167,18 @@ export function PdfDetailDocument(props: {
       userAccessLevel={props.data.userAccessLevel}
     >
       <SidePanel.HeaderActions>
-        <AskMacroButton
-          entity={{
-            type: 'document',
-            id: props.documentId,
-            name:
-              props.data.documentMetadata.documentName ?? 'Unknown Filename',
-            fileType: 'pdf',
-          }}
-        />
+        <HeaderActionGroup label="Actions">
+          <AskMacroButton
+            grouped
+            entity={{
+              type: 'document',
+              id: props.documentId,
+              name:
+                props.data.documentMetadata.documentName ?? 'Unknown Filename',
+              fileType: 'pdf',
+            }}
+          />
+        </HeaderActionGroup>
       </SidePanel.HeaderActions>
       <PdfDocument
         documentId={props.documentId}
@@ -198,14 +206,22 @@ export function PdfDetailDocument(props: {
 
 export function PdfDetail(props: {
   documentId: string;
+  /** Off where the host already counted the open, as a block showing it does. */
+  recordsOpen?: boolean;
   children?: (context: PdfDetailContext) => JSX.Element;
 }) {
   return (
     <FileDetailLoadGate
+      recover={invalidateDocumentLoadBundle}
       documentId={props.documentId}
       entityType="pdf"
       label="PDF"
+      offersDownload
       load={loadPdfDocument}
+      recordsOpen={props.recordsOpen}
+      discard={(data) =>
+        fireAndForget(data.documentProxy.destroy(), 'drive-pdf-discard')
+      }
     >
       {(data) => (
         <PdfDetailDocument

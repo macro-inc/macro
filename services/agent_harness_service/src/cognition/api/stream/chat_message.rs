@@ -3,7 +3,9 @@ use super::util::chat_message::ai_request::build_chat_messages;
 use super::util::chat_message::{store_conversation_messages, store_incoming_message};
 use super::util::chat_permissions;
 use crate::cognition::api::context::{ApiContext, DcsAuthorizationService, DcsChatModelAccess};
-use crate::cognition::api::tool_selection::choose_tools_prompt;
+use crate::cognition::api::tool_selection::{
+    choose_tools_prompt, tools_refused_to_current_session,
+};
 use crate::cognition::api::utils::log;
 use crate::cognition::core::constants::DEFAULT_CHAT_NAME;
 use crate::cognition::model::stream::{
@@ -182,17 +184,20 @@ async fn send_chat_message_inner(
     // Determine chat_id - use provided or we'll create a new chat
     let requested_chat_id = request.chat_id.clone().unwrap_or_default();
 
-    // The frontend selects the model; enforce the user's entitlement here.
-    // Free users get Haiku; professional users get everything.
-    if !model_access.has_access(&request.model) {
+    // The frontend selects the model; a client that has not reloaded since a
+    // model retired still sends the old id, which runs on its replacement.
+    // Enforce the user's entitlement here: free users get the free model;
+    // professional users get everything.
+    let model = chat::domain::models::current_model(&request.model).to_owned();
+    if !model_access.has_access(&model) {
         return Err(ChatMessageError {
-            error: format!("No access to model {}", request.model),
+            error: format!("No access to model {model}"),
             stream_id: Some(stream_id.clone()),
             status: Some(StatusCode::FORBIDDEN),
             code: None,
         });
     }
-    if !request.speed.supported(&request.model) {
+    if !request.speed.supported(&model) {
         return Err(ChatMessageError {
             error: "Speed is not supported by the selected model".to_owned(),
             stream_id: Some(stream_id),
@@ -200,7 +205,15 @@ async fn send_chat_message_inner(
             code: None,
         });
     }
-    let model = request.model.clone();
+
+    if tools_refused_to_current_session(&request.toolset) {
+        return Err(ChatMessageError {
+            error: "this session's chats take no tools".to_owned(),
+            stream_id: Some(stream_id),
+            status: Some(StatusCode::FORBIDDEN),
+            code: None,
+        });
+    }
 
     // Resolve existing-chat permissions before admission, without creating anything.
     let existing_chat = if requested_chat_id.is_empty() {
@@ -545,7 +558,7 @@ fn stream_and_save_message(
     tracing::trace!(request=?request, "streaming chat request");
     let tool_context = ctx.tool_service_context.clone();
     let static_tools = ctx.all_tools.clone();
-    let mcp_selector = ctx.mcp_selector.clone();
+    let connectors = ctx.connectors.clone();
 
     let ctx_outer = ctx.clone();
     // Pull the token out so the select below can reference it without moving
@@ -575,7 +588,7 @@ fn stream_and_save_message(
         let toolset = crate::cognition::api::tool_selection::service_tools(
             &tool_selection,
             static_tools,
-            &mcp_selector,
+            &connectors,
             &user_id,
         )
         .await;

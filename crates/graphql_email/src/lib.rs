@@ -12,6 +12,8 @@ pub use send::{
 };
 mod objects;
 mod operation;
+#[cfg(test)]
+mod test_support;
 mod user_objects;
 mod user_query;
 
@@ -21,8 +23,9 @@ pub use focus::{
     load_email_focus_thread_ids, load_email_thread_focus,
 };
 pub use loaders::{
-    EmailContentKey, EmailContentLoad, EmailContentLoader, EmailContentMessage,
-    EmailServiceEmailContentReader, EmailThreadMailProjectionLoad, EmailThreadMailProjectionLoader,
+    EmailContentKey, EmailContentLimits, EmailContentLoad, EmailContentLoader, EmailContentMessage,
+    EmailServiceEmailContentReader, EmailThreadMailProjectionDataLoader,
+    EmailThreadMailProjectionLoad, EmailThreadMailProjectionLoader, EmailThreadMetadataDataLoader,
     EmailThreadMetadataLoad, EmailThreadMetadataLoader, EmailThreadUnavailable,
     NoOpSoupEmailContentEdgeReader, SoupEmailContentEdgeReader, SoupEmailEdgeReader,
     SoupEmailThreadMailProjectionEdgeReader, SoupEmailThreadMetadataEdgeReader,

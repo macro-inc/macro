@@ -3,13 +3,16 @@ use crate::calendar_event::SoupCalendarEvent;
 use crate::call_record::SoupCallRecord;
 use crate::crm_company::SoupCrmCompany;
 use crate::crm_contact::SoupCrmContact;
+use crate::database::SoupDatabase;
 use crate::database_row::SoupDatabaseRow;
 use crate::document::SoupDocument;
 use crate::email_thread::SoupEnrichedEmailThreadPreview;
 use crate::foreign_entity::SoupForeignEntity;
+use crate::form::SoupForm;
 use crate::harness::SoupHarness;
 use crate::initiative::SoupInitiative;
 use crate::project::SoupProject;
+use crate::team::SoupTeam;
 use crate::{
     chat::SoupChat,
     comms::{SoupChannel, SoupChannelThread},
@@ -57,8 +60,14 @@ pub enum SoupItem<T = ()> {
     AgentSession(SoupAgentSession<T>),
     /// Database row item.
     DatabaseRow(SoupDatabaseRow<T>),
+    /// Macro database item.
+    Database(SoupDatabase<T>),
+    /// Macro form item.
+    Form(SoupForm<T>),
     /// Paired runtime, listed only by attention feeds.
     Harness(SoupHarness),
+    /// Team, listed only by attention feeds.
+    Team(SoupTeam),
 }
 
 impl<T> SoupItem<T> {
@@ -107,9 +116,14 @@ impl<T> SoupItem<T> {
             SoupItem::DatabaseRow(row) => {
                 EntityType::DatabaseRow.with_entity_string(row.id.to_string())
             }
+            SoupItem::Database(database) => {
+                EntityType::Database.with_entity_string(database.id.to_string())
+            }
+            SoupItem::Form(form) => EntityType::Form.with_entity_string(form.id.to_string()),
             SoupItem::Harness(harness) => {
                 EntityType::Harness.with_entity_string(harness.id.to_string())
             }
+            SoupItem::Team(team) => EntityType::Team.with_entity_string(team.id.to_string()),
         }
     }
 
@@ -135,7 +149,50 @@ impl<T> SoupItem<T> {
             SoupItem::ForeignEntity(foreign_entity) => foreign_entity.updated_at,
             SoupItem::AgentSession(session) => session.updated_at,
             SoupItem::DatabaseRow(row) => row.updated_at,
+            SoupItem::Database(database) => database.updated_at,
+            SoupItem::Form(form) => form.updated_at,
             SoupItem::Harness(harness) => harness.updated_at,
+            // Teams have no timestamps; only attention feeds list them.
+            SoupItem::Team(_) => DateTime::<Utc>::UNIX_EPOCH,
+        }
+    }
+
+    /// Returns the item's own name, as a name-sorted Soup page orders on it.
+    ///
+    /// `None` for the kinds that have no name of their own; those sort after
+    /// every named item.
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            SoupItem::Document(document) => Some(document.name.as_str()),
+            SoupItem::Chat(chat) => Some(chat.name.as_str()),
+            SoupItem::Project(project) => Some(project.name.as_str()),
+            SoupItem::Initiative(initiative) => Some(initiative.name.as_str()),
+            SoupItem::CalendarEvent(event) => Some(event.title.as_str()),
+            SoupItem::Channel(channel) => channel.channel.channel.name.as_deref(),
+            SoupItem::AgentSession(session) => Some(session.name.as_str()),
+            // The name the CRM lists show, as their name-ordered queries key
+            // it: the trimmed name, else the primary domain or address.
+            SoupItem::CrmCompany(company) => company
+                .name
+                .as_deref()
+                .map(|name| name.trim_matches(' '))
+                .filter(|name| !name.is_empty())
+                .or_else(|| company.domains.first().map(|domain| domain.domain.as_str())),
+            SoupItem::CrmContact(contact) => contact
+                .name
+                .as_deref()
+                .map(|name| name.trim_matches(' '))
+                .filter(|name| !name.is_empty())
+                .or(contact.email.as_deref()),
+            SoupItem::Harness(harness) => Some(harness.name.as_str()),
+            SoupItem::Team(team) => Some(team.name.as_str()),
+            SoupItem::Database(database) => Some(database.name.as_str()),
+            SoupItem::Form(form) => Some(form.name.as_str()),
+            SoupItem::EmailThread(_)
+            | SoupItem::ChannelThread(_)
+            | SoupItem::Call(_)
+            | SoupItem::ForeignEntity(_)
+            | SoupItem::DatabaseRow(_) => None,
         }
     }
 
@@ -256,8 +313,23 @@ impl<T> SoupItem<T> {
                 SoupItem::DatabaseRow(row),
                 SimpleSortMethod::UpdatedAt | SimpleSortMethod::ViewedUpdated,
             ) => row.updated_at,
+            // Databases and forms have no view history: ViewedAt sorts them
+            // last and ViewedUpdated uses updated_at, as for rows.
+            (SoupItem::Database(database), SimpleSortMethod::CreatedAt) => database.created_at,
+            (SoupItem::Database(_), SimpleSortMethod::ViewedAt) => DateTime::default(),
+            (
+                SoupItem::Database(database),
+                SimpleSortMethod::UpdatedAt | SimpleSortMethod::ViewedUpdated,
+            ) => database.updated_at,
+            (SoupItem::Form(form), SimpleSortMethod::CreatedAt) => form.created_at,
+            (SoupItem::Form(_), SimpleSortMethod::ViewedAt) => DateTime::default(),
+            (
+                SoupItem::Form(form),
+                SimpleSortMethod::UpdatedAt | SimpleSortMethod::ViewedUpdated,
+            ) => form.updated_at,
             (SoupItem::Harness(harness), SimpleSortMethod::CreatedAt) => harness.created_at,
             (SoupItem::Harness(harness), _) => harness.updated_at,
+            (SoupItem::Team(_), _) => DateTime::<Utc>::UNIX_EPOCH,
         }
     }
 
@@ -302,9 +374,10 @@ impl<T> SoupItem<T> {
             )),
             SoupItem::CrmContact(_) => None,
             SoupItem::ForeignEntity(_) => None,
-            SoupItem::Harness(_) => None,
-            // Agent sessions have no properties entity type yet.
-            SoupItem::AgentSession(_) => None,
+            SoupItem::Harness(_) | SoupItem::Team(_) => None,
+            // Agent sessions, databases and forms have no properties entity
+            // type yet.
+            SoupItem::AgentSession(_) | SoupItem::Database(_) | SoupItem::Form(_) => None,
             SoupItem::DatabaseRow(row) => Some(EntityReference::new(
                 row.id.to_string(),
                 PropertiesEntityType::DatabaseRow,
@@ -569,6 +642,7 @@ impl<T> SoupItem<T> {
                 SoupItem::ForeignEntity(soup_foreign_entity)
             }
             SoupItem::Harness(harness) => SoupItem::Harness(harness),
+            SoupItem::Team(team) => SoupItem::Team(team),
             SoupItem::AgentSession(SoupAgentSession {
                 id,
                 name,
@@ -587,6 +661,7 @@ impl<T> SoupItem<T> {
                 thread_id,
                 source,
                 visibility,
+                owner_follows,
                 status,
                 created_at,
                 updated_at,
@@ -610,6 +685,7 @@ impl<T> SoupItem<T> {
                 thread_id,
                 source,
                 visibility,
+                owner_follows,
                 status,
                 created_at,
                 updated_at,
@@ -637,6 +713,62 @@ impl<T> SoupItem<T> {
                 updated_at,
                 extra: f(extra),
             }),
+            SoupItem::Database(SoupDatabase {
+                id,
+                name,
+                appearance,
+                owner_id,
+                project_id,
+                is_hidden_in_drive,
+                created_at,
+                updated_at,
+                trashed_at,
+                extra,
+            }) => SoupItem::Database(SoupDatabase {
+                id,
+                name,
+                appearance,
+                owner_id,
+                project_id,
+                is_hidden_in_drive,
+                created_at,
+                updated_at,
+                trashed_at,
+                extra: f(extra),
+            }),
+            SoupItem::Form(SoupForm {
+                id,
+                name,
+                description,
+                appearance,
+                owner_id,
+                database_id,
+                table_id,
+                status,
+                audience,
+                is_hidden_in_drive,
+                project_id,
+                created_at,
+                updated_at,
+                trashed_at,
+                extra,
+            }) => SoupItem::Form(SoupForm {
+                id,
+                name,
+                description,
+                appearance,
+                owner_id,
+                database_id,
+                table_id,
+                status,
+                audience,
+                is_hidden_in_drive,
+                project_id,
+                created_at,
+                updated_at,
+                trashed_at,
+                extra: f(extra),
+            }),
         }
     }
 }
@@ -660,7 +792,10 @@ impl<T> Identify for SoupItem<T> {
             SoupItem::ForeignEntity(foreign_entity) => foreign_entity.id,
             SoupItem::AgentSession(session) => session.id,
             SoupItem::DatabaseRow(row) => row.id,
+            SoupItem::Database(database) => database.id,
+            SoupItem::Form(form) => form.id,
             SoupItem::Harness(harness) => harness.id,
+            SoupItem::Team(team) => team.id,
         }
     }
 }

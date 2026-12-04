@@ -87,7 +87,7 @@ export function createCommandListController<T>(options: {
     if (items.length === 0) return false;
 
     setSelectedIndex(
-      (previous) => (previous - 1 + items.length) % items.length,
+      (previous) => (Math.max(previous, 0) - 1 + items.length) % items.length,
       { scrollIntoView: true }
     );
     return true;
@@ -261,11 +261,10 @@ type CommandTextareaProps = JSX.TextareaHTMLAttributes<HTMLTextAreaElement> & {
   as: 'textarea';
 };
 
-export function CommandMenuSearchInput(props: CommandInputProps): JSX.Element;
-export function CommandMenuSearchInput(
-  props: CommandTextareaProps
-): JSX.Element;
-export function CommandMenuSearchInput(
+export const CommandMenuSearchInput: {
+  (props: CommandInputProps): JSX.Element;
+  (props: CommandTextareaProps): JSX.Element;
+} = function CommandMenuSearchInput(
   props: CommandInputProps | CommandTextareaProps
 ) {
   if (props.as === 'textarea') {
@@ -293,7 +292,7 @@ export function CommandMenuSearchInput(
       {...rest}
     />
   );
-}
+};
 
 export function CommandMenuListItem(
   props: ParentProps<{
@@ -317,6 +316,7 @@ export function CommandMenuListItem(
       aria-selected={props['aria-selected']}
       disabled={props.as === 'div' ? undefined : props.disabled}
       aria-disabled={props.disabled || undefined}
+      data-press-surface={props.disabled ? undefined : ''}
       class={cn(
         'rounded-md group w-full flex items-center h-10 px-2 gap-2 text-sm font-semibold relative scroll-m-1 text-left disabled:opacity-50 disabled:pointer-events-none',
         props.disabled && 'opacity-50 pointer-events-none',
@@ -353,7 +353,12 @@ export function CommandMenuHotkeyHint(
   }>
 ) {
   return (
-    <span class={cn('flex items-center gap-1', props.class)}>
+    <span
+      class={cn(
+        'flex items-center gap-1 shrink-0 whitespace-nowrap h-full',
+        props.class
+      )}
+    >
       <div class="flex border border-edge-muted text-xxs rounded-md items-center px-1.5 py-px font-normal">
         {props.hotkey}
       </div>

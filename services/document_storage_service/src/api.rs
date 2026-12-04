@@ -5,6 +5,7 @@ use axum::extract::FromRef;
 use axum::extract::Request;
 use axum::http::Method;
 use axum::middleware::Next;
+use axum::response::IntoResponse as _;
 use github::inbound::github_sync_router::GithubSyncRouterState;
 use macro_axum_utils::compose_layers;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
@@ -18,8 +19,10 @@ use utoipa_swagger_ui::SwaggerUi;
 
 // Utilities
 pub(crate) mod context;
+mod project_templates;
 mod saved_views;
 mod sync;
+mod task_templates;
 pub(crate) mod util;
 
 // Middleware
@@ -29,7 +32,7 @@ mod middleware;
 mod annotations;
 mod documents;
 mod folders_query;
-mod graphql_soup;
+pub(crate) mod graphql_soup;
 mod health;
 mod history;
 mod instructions;
@@ -72,11 +75,15 @@ pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
                 .layer(
                     macro_cors::cors_layer_with_headers(vec![
                         axum::http::HeaderName::from_static("x-macro-passwords"),
+                        axum::http::HeaderName::from_static(middleware::crm_access::REQUEST_HEADER),
                         axum::http::HeaderName::from_static(
                             complete_graph::MAIL_CACHE_PROFILE_HEADER,
                         ),
                     ])
-                    .expose_headers([axum::http::header::RETRY_AFTER]),
+                    .expose_headers([
+                        axum::http::header::RETRY_AFTER,
+                        axum::http::HeaderName::from_static(middleware::crm_access::HEADER),
+                    ]),
                 )
                 .layer(CompressionLayer::new().gzip(true)),
         )
@@ -107,9 +114,62 @@ pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
     result
 }
 
+/// Where [`items_router`] is mounted.
+pub(crate) const ITEMS_PATH: &str = "/items";
+
 fn items_router(state: ApiContext) -> Router<ApiContext> {
-    soup::inbound::axum_router::soup_router(state.soup_router_state.clone())
-        .merge(graphql_soup::router())
+    hide_sign_in_emails_from_programs(
+        soup::inbound::axum_router::soup_router(state.soup_router_state.clone()),
+        &state,
+    )
+    .merge(refuse_programs(graphql_soup::router(), &state))
+}
+
+/// GraphQL lets a client pick its fields and aliases, so no response
+/// rewrite can find a sign-in email in it; programs use the SDK's REST item
+/// routes instead, which nothing program-side ever stops doing.
+fn refuse_programs<S: Clone + Send + Sync + 'static>(
+    router: Router<S>,
+    state: &ApiContext,
+) -> Router<S> {
+    let authorization = state.authorization_state.clone();
+    router.layer(axum::middleware::from_fn(
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let authorization = authorization.clone();
+            async move {
+                let (request, program) =
+                    macro_authorization::request_is_program(request, &authorization).await;
+                if program {
+                    tracing::warn!("refused GraphQL to a program");
+                    return (
+                        axum::http::StatusCode::FORBIDDEN,
+                        axum::Json(model::response::ErrorResponse {
+                            message: "GraphQL is not available to programs; use the SDK's workspace and search methods.".into(),
+                        }),
+                    )
+                        .into_response();
+                }
+                next.run(request).await
+            }
+        },
+    ))
+}
+
+/// A program reads Macro's own sign-in emails in workspace items and search
+/// results only redacted: one that read the code could sign in as the user.
+fn hide_sign_in_emails_from_programs<S: Clone + Send + Sync + 'static>(
+    router: Router<S>,
+    state: &ApiContext,
+) -> Router<S> {
+    let authorization = state.authorization_state.clone();
+    router.layer(axum::middleware::from_fn(move |request, next| {
+        macro_authorization::rewrite_program_json(
+            authorization.clone(),
+            request,
+            next,
+            models_email::sign_in_email::hide_sign_in_emails,
+        )
+    }))
 }
 
 fn api_router(state: ApiContext) -> Router {
@@ -177,7 +237,7 @@ fn api_router(state: ApiContext) -> Router {
             ]),
         )
         .nest("/instructions", instructions::router())
-        .nest("/items", items_router(state.clone()))
+        .nest(ITEMS_PATH, items_router(state.clone()))
         .nest(
             "/threads",
             threads::router(state.clone()).layer(axum::middleware::from_fn(
@@ -234,7 +294,10 @@ fn api_router(state: ApiContext) -> Router {
         )
         .nest(
             "/search",
-            search_service::search_router().with_state(SearchHandlerState::from_ref(&state)),
+            hide_sign_in_emails_from_programs(
+                search_service::search_router().with_state(SearchHandlerState::from_ref(&state)),
+                &state,
+            ),
         )
         .nest(
             "/sync_service",
@@ -301,6 +364,15 @@ fn api_router(state: ApiContext) -> Router {
             channel_labels::inbound::axum_router::channel_labels_router(
                 state.channel_labels_state.clone(),
             ),
+        )
+        .nest(
+            "/time",
+            time_tracking::inbound::axum_router::time_tracking_router(
+                state.time_tracking_state.clone(),
+            )
+            .merge(time_tracking::inbound::report_router::time_report_router(
+                state.time_report_state.clone(),
+            )),
         )
         .nest(
             "/channel-sections",
@@ -416,6 +488,12 @@ fn api_router(state: ApiContext) -> Router {
                 )
                 .merge(crm::inbound::pipeline_workflows::router(
                     state.pipeline_workflow_state.clone(),
+                ))
+                .merge(crm::inbound::record_merge::router(
+                    state.merge_state.clone(),
+                ))
+                .merge(crm::inbound::mailbox_removal::router(
+                    state.removal_state.clone(),
                 )),
         )
         .merge(
@@ -435,8 +513,11 @@ fn api_router(state: ApiContext) -> Router {
                 )
                 .nest(
                     "/search",
-                    search_service::search_router()
-                        .with_state(SearchHandlerState::from_ref(&state)),
+                    hide_sign_in_emails_from_programs(
+                        search_service::search_router()
+                            .with_state(SearchHandlerState::from_ref(&state)),
+                        &state,
+                    ),
                 )
                 .nest(
                     "/sync_service",
@@ -453,10 +534,27 @@ fn api_router(state: ApiContext) -> Router {
         )
         .nest("/recents", recents::router())
         .nest("/saved_views", saved_views::router())
+        .nest("/task_templates", task_templates::router())
+        .nest("/project_templates", project_templates::router())
         .nest(
             "/passwords",
-            passwords::inbound::router::router(state.passwords_state.clone()),
+            passwords::inbound::router::router(state.passwords_state.clone()).merge(
+                passwords::inbound::agent_router::review_router(
+                    state.passwords_agent_state.clone(),
+                ),
+            ),
         )
+        .nest(
+            "/passwords/agent",
+            passwords::inbound::agent_router::agent_router(state.passwords_agent_state.clone()),
+        )
+        .layer(axum::middleware::from_fn_with_state(
+            (
+                state.clone(),
+                middleware::crm_access::SignalCache::default(),
+            ),
+            middleware::crm_access::handler,
+        ))
         .with_state(state);
     let dss_router = Router::new()
         .nest("/{version}", internal_router.clone())

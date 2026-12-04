@@ -14,7 +14,7 @@ use macro_uuid::Uuid;
 use secretsmanager_client::LocalOrRemoteSecret;
 
 #[cfg(test)]
-mod test;
+pub(crate) mod test;
 
 macro_env_var::env_vars!(
     /// Local static file bucket, read only when using local AWS.
@@ -31,59 +31,72 @@ macro_env_var::env_vars!(
     /// Issuer stamped into minted Macro API tokens; must match what the
     /// validators expect.
     pub struct MacroApiTokenIssuer;
-    /// OAuth client ID for the Pipedream API. The same credentials
-    /// `agent_harness_service::cognition` uses: the connections a sandbox spends
-    /// are the ones the person connected in Macro, in the same rows.
-    pub struct PipedreamClientId;
-    /// OAuth client secret for the Pipedream API.
-    pub struct PipedreamClientSecret;
-    /// The Pipedream Connect project ID (`proj_...`).
-    pub struct PipedreamProjectId;
-    /// AES key the `mcp_servers` rows' OAuth credentials are encrypted with -
-    /// the same one `agent_harness_service::cognition` writes them with, so the
-    /// custom MCP servers a person added in Macro are the ones the egress
-    /// proxy can refresh and stamp for their sandboxes.
-    pub struct McpCredentialsKeySecretName;
     /// Dedicated KMS key the public MCP OAuth broker encrypts the upstream
     /// tokens behind its authorization codes with.
     pub struct McpOauthKmsKeyId;
     /// The authentication service's internal key for billing settlement and
     /// linked GitHub token lookups.
     pub struct AuthenticationServiceSecretKey;
+    /// LiveKit project key the speech gateway signs inference-only tokens
+    /// with.
+    pub struct LivekitApiKey;
+    /// LiveKit project secret; never leaves the speech gateway.
+    pub struct LivekitApiSecret;
+    /// CapSolver account key `/brain/captcha` solves with; never leaves the
+    /// gateway. Required and non-blank: agent teammates can always solve.
+    pub struct CapsolverApiKey;
+    /// Fireworks key `/brain/fireworks` forwards agent teammates' Kimi K3
+    /// calls with (Doppler `shared_ai`); never leaves the gateway. Required
+    /// and non-blank: the CAPTCHA run's model.
+    pub struct FireworkApiKey;
+    /// Macro's OpenAI key, which `/brain/openai` forwards agent teammates'
+    /// Responses calls with (the same key `crates/agent` runs OpenAI
+    /// models on); never leaves the gateway.
+    pub struct OpenaiApiKey;
+    /// Macro's shared Gemini key, which `/brain/google` forwards agent
+    /// teammates' Gemini 4 Hydrogen calls with (the same key `crates/agent`
+    /// runs Gemini on); never leaves the gateway.
+    pub struct GoogleGenerativeAiApiKey;
+    /// KMS key (alias or ARN) that encrypts the sign-ins of the residential
+    /// proxies agent teammates' browsers exit through. Its key policy only
+    /// allows the `agent-browser-proxy` encryption context.
+    pub struct AgentBrowserProxyKmsKeyId;
 );
 
 macro_env_var::maybe_env_vars!(
     /// PostHog project token for feature flags and public MCP analytics. When
     /// unset, both are off.
     pub struct PosthogApiKey;
+    /// PKCS#8 Ed25519 PEM for macrod operational log assertions.
+    pub struct MacrodTelemetrySigningKey;
     /// Regional PostHog ingestion origin; defaults to the US origin.
     pub struct PosthogHost;
-    /// Macro's customer key for the Macro Connect API. When unset, Connect
-    /// is off and every connection goes through Pipedream.
-    pub struct ConnectCustomerKey;
     /// Dedicated KMS key for encrypted per-owner Codex OAuth state.
     pub struct CodexOauthKmsKeyId;
     /// Rollout gate for sessions owned by a bot.
     pub struct EnableNonUserOwners;
+    /// Dedicated Developer API credential for the Gemini 4 catalog.
+    pub struct GoogleGeminiFrontierApiKey;
 );
+
+impl std::fmt::Debug for MacrodTelemetrySigningKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("[REDACTED]")
+    }
+}
 
 /// The shortest idle timeout a deployment may set; see
 /// [`Config::agent_session_idle_timeout`].
 pub const MIN_AGENT_SESSION_IDLE_TIMEOUT_SECS: u64 = 30;
 
-/// The Pipedream project environment matching this deployment: production in
-/// prd, development everywhere else.
-fn default_pipedream_environment() -> String {
-    match Environment::new_or_prod() {
-        Environment::Production => "production".to_owned(),
-        _ => "development".to_owned(),
-    }
-}
-
 /// The configuration parameters for the agent harness service.
 #[derive(macro_config::MacroConfig)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
+    /// PKCS#8 Ed25519 PEM signing key for macrod operational log assertions.
+    pub macrod_telemetry_signing_key: MacrodTelemetrySigningKey,
+    /// The Worker key ID that verifies macrod operational log assertions.
+    pub macrod_telemetry_signing_key_id: Option<String>,
     /// Optional TypeSafe key for Command K classification and for routing
     /// unmentioned thread replies to agents.
     pub typesafe_api_key: jev::outbound::TypesafeApiKey,
@@ -127,9 +140,6 @@ pub struct Config {
     pub posthog_api_key: PosthogApiKey,
     /// Same regional origin as the frontend's PostHog project.
     pub posthog_host: PosthogHost,
-    /// Customer key for Macro Connect; sandboxes reach Connect-held grants
-    /// through its MCP gateway.
-    pub connect_customer_key: ConnectCustomerKey,
     /// Pinned Deno executable. Unset hosts do not advertise code execution.
     pub deno_binary: Option<String>,
     /// Default-off quota admission and prospective usage counting.
@@ -148,6 +158,9 @@ pub struct Config {
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
     pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    /// In-plan AI allowance per Business seat per period, in cents at provider
+    /// cost. Mandatory; set in Doppler.
+    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
     pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
@@ -159,15 +172,9 @@ pub struct Config {
     pub environment: Environment,
     /// Optional physical fleet selection; absence attaches no computer fleet.
     pub computers_fleet: Option<ComputerFleetKind>,
-    /// Days a Macro computer whose billing ended keeps its disk before it is
-    /// destroyed; the timers the fleet operator fires use it. The same value
-    /// authentication_service reads.
-    #[macro_config_default(14)]
-    pub computer_retention_days: u32,
-    /// Days a Macro computer keeps running on a past-due subscription before
-    /// it is turned off.
-    #[macro_config_default(7)]
-    pub computer_past_due_grace_days: u32,
+    /// Dev only: comma-separated Macro user ids that get computers without the
+    /// PostHog flag. Refused in production.
+    pub computers_rollout_allowlist: Option<String>,
     /// Dedicated OAuth encryption key; absent deployments keep Codex unavailable.
     pub codex_oauth_kms_key_id: CodexOauthKmsKeyId,
     /// Comma-separated Kafka bootstrap servers.
@@ -178,6 +185,9 @@ pub struct Config {
     pub redis_uri: RedisUri,
     /// KMS key for the public MCP OAuth broker's authorization codes.
     pub mcp_oauth_kms_key_id: McpOauthKmsKeyId,
+    /// KMS key for agent browser proxy sign-ins (see
+    /// [`AgentBrowserProxyKmsKeyId`]).
+    pub agent_browser_proxy_kms_key_id: AgentBrowserProxyKmsKeyId,
     /// Base URL of the Daytona REST API.
     #[macro_config_default(String::from("https://app.daytona.io/api"))]
     pub daytona_api_url: String,
@@ -198,6 +208,23 @@ pub struct Config {
     /// sandboxes advertise no models and managed sessions cannot prompt.
     #[macro_config_default(String::new())]
     pub anthropic_api_key: String,
+    /// LiveKit project key for agent call speech.
+    pub livekit_api_key: LivekitApiKey,
+    /// LiveKit project secret for agent call speech.
+    pub livekit_api_secret: LivekitApiSecret,
+    /// Fireworks key for agent teammates' CAPTCHA model calls.
+    pub firework_api_key: FireworkApiKey,
+    /// OpenAI key for agent teammates' brains on OpenAI models.
+    pub openai_api_key: OpenaiApiKey,
+    /// Shared Gemini key for agent teammates' brains on Gemini 4 Hydrogen.
+    pub google_generative_ai_api_key: GoogleGenerativeAiApiKey,
+    /// CapSolver key for agent teammates' CAPTCHA solves.
+    pub capsolver_api_key: CapsolverApiKey,
+    /// Opt-in for the Gemini 4 catalog, pending replay and billing readiness.
+    #[macro_config_default(false)]
+    pub enable_gemini_4_models: bool,
+    /// Key for the catalog's dedicated Google Gemini client.
+    pub google_gemini_frontier_api_key: GoogleGeminiFrontierApiKey,
     /// Run sandboxes on the local Docker daemon instead of Daytona.
     ///
     /// Default off: a deployed harness must keep using Daytona even if this
@@ -254,6 +281,13 @@ pub struct Config {
     /// Port the control routes are served on.
     #[macro_config_default(8101)]
     pub port: u16,
+    /// Directory holding agent teammates' bare repos: the EFS volume every
+    /// replica mounts in AWS, a compose volume locally. Must exist.
+    pub repo_storage_root: std::path::PathBuf,
+    /// Pushes to an agent repo are refused once it reaches this size.
+    pub max_repo_size_bytes: u64,
+    /// Push budget per agent repo, shared by every replica.
+    pub pushes_per_minute: u32,
     /// Port the sandbox-facing egress proxy is served on.
     ///
     /// The shared gateway forwards `/agent-harness-egress/*` to this listener.
@@ -262,25 +296,8 @@ pub struct Config {
     pub egress_port: u16,
     /// Optional host-reachable egress origin for external runtimes in local stacks.
     pub external_egress_base_url: Option<String>,
-    /// OAuth client ID for the Pipedream API.
-    pub pipedream_client_id: PipedreamClientId,
-    /// OAuth client secret for the Pipedream API.
-    pub pipedream_client_secret: PipedreamClientSecret,
-    /// The Pipedream Connect project ID.
-    pub pipedream_project_id: PipedreamProjectId,
-    /// The Pipedream project environment (`development` or `production`).
-    #[macro_config_default(default_pipedream_environment())]
-    pub pipedream_environment: String,
-    /// Base URL of the Pipedream API.
-    #[macro_config_default(String::from(pipedream_mcp::outbound::api::DEFAULT_API_URL))]
-    pub pipedream_api_url: String,
-    /// URL of Pipedream's remote MCP server.
-    #[macro_config_default(String::from(pipedream_mcp::outbound::api::DEFAULT_MCP_URL))]
-    pub pipedream_mcp_url: String,
     /// RSA key Macro API tokens are signed with.
     pub macro_api_token_private_secret_key: LocalOrRemoteSecret<MacroApiTokenPrivateSecretKey>,
-    /// AES key the custom MCP servers' stored OAuth credentials are encrypted with.
-    pub mcp_credentials_key_secret_name: LocalOrRemoteSecret<McpCredentialsKeySecretName>,
     /// Issuer stamped into minted Macro API tokens.
     pub macro_api_token_issuer: MacroApiTokenIssuer,
     /// S3 bucket the Changes pane's patches are stored in, one object per
@@ -301,6 +318,23 @@ pub struct Config {
 }
 
 impl Config {
+    /// Require an explicit opt-in and key in each deployed environment.
+    pub(crate) fn gemini_4_api_key(&self) -> Option<&str> {
+        if matches!(self.environment, Environment::Local) || !self.enable_gemini_4_models {
+            return None;
+        }
+        self.google_gemini_frontier_api_key
+            .value()
+            .filter(|key| !key.trim().is_empty())
+    }
+
+    /// Whether Carbon's seeded rate is in effect, after the Developer API promotion.
+    pub(crate) fn gemini_4_carbon_standard_rate_started(today: chrono::NaiveDate) -> bool {
+        const START: chrono::NaiveDate =
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 1).expect("valid start date");
+        today >= START
+    }
+
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
     pub fn ai_pricing(&self) -> ai_billing::AiPricing {
@@ -308,6 +342,7 @@ impl Config {
             ai_billing::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
+                business: self.ai_usage_business_included_allowance_cents,
                 max: self.ai_usage_max_included_allowance_cents,
             },
             self.ai_usage_overage_markup_percent,
@@ -368,18 +403,6 @@ impl Config {
         ))
     }
 
-    /// Reads GitHub account-link tokens, so GitHub's MCP server needs no
-    /// separate authorization.
-    pub fn linked_github_tokens(
-        &self,
-    ) -> anyhow::Result<std::sync::Arc<dyn mcp_client::domain::ports::LinkedGithubTokens>> {
-        Ok(std::sync::Arc::new(
-            mcp_client::outbound::auth_service_github_tokens::AuthServiceGithubTokens::new(
-                self.auth_service_client()?,
-            ),
-        ))
-    }
-
     /// Load the configuration from the environment.
     pub fn from_env() -> anyhow::Result<Self> {
         let enforcement = ai_usage::config::load_ai_usage_enforcement()
@@ -422,17 +445,80 @@ macro_env_var::maybe_env_vars! {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ComputerFleetKind {
-    Incus,
+    /// Firecracker hosts, one per `hosted_runtime_host` row with a connection.
+    Firecracker,
+    /// The local Docker daemon; local stacks only.
     Docker,
+    /// Retired: Incus hosts are gone. A control plane still configured for
+    /// them attaches no fleet, as with `COMPUTERS_FLEET` unset.
+    // TODO: remove once COMPUTERS_FLEET=incus and the COMPUTERS_INCUS_* keys
+    // are deleted from Doppler dev/prd.
+    Incus,
 }
 
 /// Required settings for the selected fleet; unselected groups are not loaded.
 pub enum ComputerFleetConfig {
-    Incus(IncusFleetSettings),
+    Firecracker(FirecrackerFleetSettings),
     Docker(DockerFleetSettings),
 }
 
+/// Required Firecracker fleet configuration; each host's address and pinned
+/// certificate are on its `hosted_runtime_host` row.
+#[derive(macro_config::MacroConfig)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct FirecrackerFleetSettings {
+    pub computers_control_plane_id: String,
+    pub computers_image: String,
+    pub computers_agent_image: String,
+    pub computers_firecracker_client_cert: String,
+    pub computers_firecracker_client_key: String,
+}
+
+impl FirecrackerFleetSettings {
+    pub fn validate(&self) -> macro_config::MacroConfigResult<()> {
+        for (name, value) in [
+            (
+                "COMPUTERS_CONTROL_PLANE_ID",
+                self.computers_control_plane_id.as_str(),
+            ),
+            ("COMPUTERS_IMAGE", self.computers_image.as_str()),
+            ("COMPUTERS_AGENT_IMAGE", self.computers_agent_image.as_str()),
+            (
+                "COMPUTERS_FIRECRACKER_CLIENT_CERT",
+                self.computers_firecracker_client_cert.as_str(),
+            ),
+            (
+                "COMPUTERS_FIRECRACKER_CLIENT_KEY",
+                self.computers_firecracker_client_key.as_str(),
+            ),
+        ] {
+            if value.trim().is_empty() {
+                return Err(macro_config::MacroConfigError::MissingRequiredValue(name));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Config {
+    /// Agent teammates' CAPTCHA solving needs both keys. The env var check
+    /// only asks that they are present; a blank one fails startup and the
+    /// Doppler check here, so solving can never be off.
+    pub fn validate_captcha_keys(&self) -> macro_config::MacroConfigResult<()> {
+        let keys = [
+            ("CAPSOLVER_API_KEY", self.capsolver_api_key.as_ref()),
+            ("FIREWORK_API_KEY", self.firework_api_key.as_ref()),
+        ];
+        for (name, key) in keys {
+            if key.trim().is_empty() {
+                return Err(macro_config::MacroConfigError::Deserialize(format!(
+                    "{name} is blank; agent teammates' CAPTCHA solving needs it"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Docker fleets are local infrastructure, never a deployed fallback.
     pub fn validate_fleet_selection(&self) -> macro_config::MacroConfigResult<()> {
         if matches!(self.computers_fleet, Some(ComputerFleetKind::Docker))
@@ -445,13 +531,13 @@ impl Config {
         Ok(())
     }
 
-    /// Macro computers' retention and past-due grace.
-    pub fn computer_billing_policy(
+    /// The computers rollout allowlist; refused in production.
+    pub fn computer_rollout_allowlist(
         &self,
-    ) -> macro_config::MacroConfigResult<hosted_runtimes::domain::lifecycle::BillingPolicy> {
-        hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(
-            self.computer_retention_days,
-            self.computer_past_due_grace_days,
+    ) -> macro_config::MacroConfigResult<hosted_runtimes::domain::rollout::RolloutAllowlist> {
+        hosted_runtimes::outbound::rollout_allowlist::configured(
+            self.computers_rollout_allowlist.as_deref(),
+            self.environment,
         )
         .map_err(|error| macro_config::MacroConfigError::Deserialize(error.to_string()))
     }
@@ -460,10 +546,14 @@ impl Config {
     pub fn computer_fleet(&self) -> macro_config::MacroConfigResult<Option<ComputerFleetConfig>> {
         self.validate_fleet_selection()?;
         match self.computers_fleet {
-            Some(ComputerFleetKind::Incus) => {
-                let settings: IncusFleetSettings = macro_config::load()?;
+            Some(ComputerFleetKind::Firecracker) => {
+                let settings: FirecrackerFleetSettings = macro_config::load()?;
                 settings.validate()?;
-                Ok(Some(ComputerFleetConfig::Incus(settings)))
+                Ok(Some(ComputerFleetConfig::Firecracker(settings)))
+            }
+            Some(ComputerFleetKind::Incus) => {
+                tracing::error!("COMPUTERS_FLEET=incus is retired; no computer fleet is attached");
+                Ok(None)
             }
             Some(ComputerFleetKind::Docker) => {
                 let settings: DockerFleetSettings = macro_config::load()?;
@@ -475,29 +565,6 @@ impl Config {
     }
 }
 
-/// Required Incus fleet configuration.
-#[derive(macro_config::MacroConfig)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub struct IncusFleetSettings {
-    pub computers_control_plane_id: String,
-    pub computers_host_name: String,
-    pub computers_image: String,
-    pub computers_host_reserve_gb: u32,
-    pub computers_oversell_factor: u32,
-    pub computers_incus_request_timeout_secs: u64,
-    pub computers_incus_connect_timeout_secs: u64,
-    pub computers_incus_operation_wait_secs: u32,
-    pub computers_incus_state_change_timeout_secs: u32,
-    pub computers_incus_operation_waits: u32,
-    pub computers_incus_shutdown_grace_secs: u64,
-    pub computers_incus_profile: String,
-    pub computers_incus_storage_pool: String,
-    pub computers_incus_url: String,
-    pub computers_incus_client_cert: String,
-    pub computers_incus_client_key: String,
-    pub computers_incus_server_cert: String,
-}
-
 /// Required Docker fleet configuration.
 #[derive(macro_config::MacroConfig)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -505,55 +572,10 @@ pub struct DockerFleetSettings {
     pub computers_control_plane_id: String,
     pub computers_host_name: String,
     pub computers_image: String,
-    pub computers_host_reserve_gb: u32,
-    pub computers_oversell_factor: u32,
+    pub computers_agent_image: String,
     pub computers_docker_network: String,
     pub computers_docker_enrollment_dir: String,
     pub computers_docker_memory_gb: u32,
-}
-
-impl IncusFleetSettings {
-    pub fn validate(&self) -> macro_config::MacroConfigResult<()> {
-        for (name, value) in [
-            (
-                "COMPUTERS_CONTROL_PLANE_ID",
-                self.computers_control_plane_id.as_str(),
-            ),
-            ("COMPUTERS_HOST_NAME", self.computers_host_name.as_str()),
-            ("COMPUTERS_IMAGE", self.computers_image.as_str()),
-            (
-                "COMPUTERS_INCUS_PROFILE",
-                self.computers_incus_profile.as_str(),
-            ),
-            (
-                "COMPUTERS_INCUS_STORAGE_POOL",
-                self.computers_incus_storage_pool.as_str(),
-            ),
-            ("COMPUTERS_INCUS_URL", self.computers_incus_url.as_str()),
-            (
-                "COMPUTERS_INCUS_CLIENT_CERT",
-                self.computers_incus_client_cert.as_str(),
-            ),
-            (
-                "COMPUTERS_INCUS_CLIENT_KEY",
-                self.computers_incus_client_key.as_str(),
-            ),
-            (
-                "COMPUTERS_INCUS_SERVER_CERT",
-                self.computers_incus_server_cert.as_str(),
-            ),
-        ] {
-            if value.trim().is_empty() {
-                return Err(macro_config::MacroConfigError::MissingRequiredValue(name));
-            }
-        }
-        if self.computers_oversell_factor == 0 {
-            return Err(macro_config::MacroConfigError::Deserialize(
-                "COMPUTERS_OVERSELL_FACTOR must be positive".into(),
-            ));
-        }
-        Ok(())
-    }
 }
 
 impl DockerFleetSettings {
@@ -565,6 +587,7 @@ impl DockerFleetSettings {
             ),
             ("COMPUTERS_HOST_NAME", self.computers_host_name.as_str()),
             ("COMPUTERS_IMAGE", self.computers_image.as_str()),
+            ("COMPUTERS_AGENT_IMAGE", self.computers_agent_image.as_str()),
             (
                 "COMPUTERS_DOCKER_NETWORK",
                 self.computers_docker_network.as_str(),
@@ -577,11 +600,6 @@ impl DockerFleetSettings {
             if value.trim().is_empty() {
                 return Err(macro_config::MacroConfigError::MissingRequiredValue(name));
             }
-        }
-        if self.computers_oversell_factor == 0 {
-            return Err(macro_config::MacroConfigError::Deserialize(
-                "COMPUTERS_OVERSELL_FACTOR must be positive".into(),
-            ));
         }
         Ok(())
     }

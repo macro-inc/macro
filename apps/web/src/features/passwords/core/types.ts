@@ -1,3 +1,6 @@
+import { PASSWORD_KINDS } from './kinds';
+import { nameLikeness, RESEMBLANCE } from './name-likeness';
+
 export type PasswordKind =
   | 'login'
   | 'card'
@@ -26,9 +29,20 @@ export type PasswordItem = {
    * separately from `canManage`, so a view-only grantee can reveal but not edit.
    */
   canEdit: boolean;
+  /** Where agents may send the value, pinned by an agent; null until pinned. */
+  credentialUse: PasswordCredentialUse | null;
   createdAt: string;
   updatedAt: string;
   lastUsedAt: string | null;
+};
+/**
+ * Hosts an agent may send the item's value to, and how it is sent. Mapped from
+ * the vault's `PasswordCredentialUse` in the source, which fails to compile if
+ * the two drift.
+ */
+export type PasswordCredentialUse = {
+  hosts: string[];
+  scheme: 'bearer' | { header: string };
 };
 export type PasswordValues = {
   username: string;
@@ -86,24 +100,52 @@ export function filterItems(
   items: PasswordItem[],
   filter: PasswordFilter,
   search: string,
-  folders: readonly PasswordFolder[] = []
+  folders: readonly PasswordFolder[] = [],
+  kinds: readonly PasswordKind[] = []
 ) {
   const scope = filter.startsWith('folder:')
     ? folderSubtree(folders, filter.slice(7))
     : undefined;
   const query = search.trim().toLocaleLowerCase();
-  const filtered = items.filter((item) => {
-    if (filter === 'favorites' && !item.favorite) return false;
-    if (filter === 'recent' && !item.lastUsedAt) return false;
-    if (filter === 'shared' && !item.shared) return false;
-    if (scope && !(item.folderId && scope.has(item.folderId))) return false;
-    return `${item.name} ${item.url ?? ''}`.toLocaleLowerCase().includes(query);
+  const scored = items.flatMap((item) => {
+    if (filter === 'favorites' && !item.favorite) return [];
+    if (filter === 'recent' && !item.lastUsedAt) return [];
+    if (filter === 'shared' && !item.shared) return [];
+    if (scope && !(item.folderId && scope.has(item.folderId))) return [];
+    if (kinds.length > 0 && !kinds.includes(item.kind)) return [];
+    const text = `${item.name} ${item.url ?? ''}`.toLocaleLowerCase();
+    const contains = text.includes(query);
+    // As the vault's search: a typo or a longer search still finds a name.
+    const likeness = query === '' ? 0 : nameLikeness(query, text);
+    if (!contains && likeness < RESEMBLANCE) return [];
+    return [{ item, contains, likeness }];
   });
   if (filter === 'recent')
-    filtered.sort((left, right) =>
-      (right.lastUsedAt ?? '').localeCompare(left.lastUsedAt ?? '')
+    scored.sort((left, right) =>
+      (right.item.lastUsedAt ?? '').localeCompare(left.item.lastUsedAt ?? '')
     );
-  return filtered;
+  // Those that contain the search first, in their order, then those it
+  // only resembles, most alike first.
+  if (query !== '')
+    scored.sort(
+      (left, right) =>
+        Number(right.contains) - Number(left.contains) ||
+        (left.contains ? 0 : right.likeness - left.likeness)
+    );
+  return scored.map(({ item }) => item);
+}
+
+/** How the item list is sectioned. */
+export type PasswordGroupBy = 'none' | 'kind';
+
+/** Items by type, in the New menu's order; a type with no items is left out. */
+export function groupByKind(
+  items: readonly PasswordItem[]
+): { kind: PasswordKind; items: PasswordItem[] }[] {
+  return PASSWORD_KINDS.map((kind) => ({
+    kind,
+    items: items.filter((item) => item.kind === kind),
+  })).filter((group) => group.items.length > 0);
 }
 
 export function validateDraft(
@@ -164,3 +206,6 @@ export function folderPath(
   }
   return path;
 }
+
+/** A reviewer's answer to an agent's access request. */
+export type AgentRequestDecision = 'view' | 'edit' | 'deny';

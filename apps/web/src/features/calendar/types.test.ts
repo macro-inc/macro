@@ -106,6 +106,23 @@ const hidden = (...ids: string[]) => {
 describe('mapCalendarOccurrence', () => {
   const twoCopies = () => item([copy('primary'), sharedCopy]);
 
+  it('keeps the displayed copy visibility rather than borrowing another copy', () => {
+    const occurrence = item([
+      copy('primary', { visibility: 'private' }),
+      copy('shared', { visibility: 'public' }),
+    ]);
+    expect(mapCalendarOccurrence(occurrence, { sourceById }).visibility).toBe(
+      'private'
+    );
+    expect(
+      mapCalendarOccurrence(occurrence, {
+        sourceById,
+        isSourceVisible: hidden('primary'),
+      }).visibility
+    ).toBe('public');
+    expect(mapCalendarOccurrence(item([])).visibility).toBe('private');
+  });
+
   it('folds every copy into one chip showing the primary copy', () => {
     const event = mapCalendarOccurrence(twoCopies(), {
       sourceById,
@@ -263,6 +280,52 @@ describe('mapCalendarOccurrence', () => {
     expect(event.reminderEventType).toBe('out_of_office');
     expect(event.sourceCalendarIds).toEqual([]);
     expect(event.visibleCalendars).toEqual([event.calendar]);
+  });
+
+  describe('time zone', () => {
+    const timedIn = (timeZone: string) => ({
+      kind: 'timed' as const,
+      startsAt: '2026-09-10T13:00:00Z',
+      endsAt: '2026-09-10T14:00:00Z',
+      timeZone,
+    });
+    const seriesIn = (timeZone: string) => {
+      const base = item([copy('primary')]);
+      return { ...base, event: { ...base.event, time: timedIn(timeZone) } };
+    };
+
+    it("takes the series' zone for an occurrence read without one, as the server sends it", () => {
+      const event = mapCalendarOccurrence(seriesIn('America/New_York'));
+
+      expect(event.timeZone).toBe('America/New_York');
+    });
+
+    it("keeps an occurrence's own zone over the series'", () => {
+      const base = seriesIn('America/New_York');
+      const event = mapCalendarOccurrence({
+        ...base,
+        occurrence: { ...base.occurrence, time: timedIn('Asia/Tokyo') },
+      });
+
+      expect(event.timeZone).toBe('Asia/Tokyo');
+    });
+
+    it('gives an all-day occurrence of a timed series no zone', () => {
+      const base = seriesIn('America/New_York');
+      const event = mapCalendarOccurrence({
+        ...base,
+        occurrence: {
+          ...base.occurrence,
+          time: {
+            kind: 'allDay',
+            startDate: '2026-09-10',
+            endDate: '2026-09-11',
+          },
+        },
+      });
+
+      expect(event.timeZone).toBeUndefined();
+    });
   });
 });
 

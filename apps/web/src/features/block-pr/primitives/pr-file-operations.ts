@@ -1,9 +1,8 @@
 import { t } from '@app/lib/i18n';
 import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
 import { toast } from '@core/component/Toast/Toast';
-import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
-import GithubIcon from '@icon/mcp-github.svg';
+import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import GitBranch from '@icon/system/regular/git-branch.svg';
 import Link from '@icon/system/regular/link.svg';
 import type { Accessor } from 'solid-js';
@@ -11,15 +10,21 @@ import type { PrForeignEntityData } from '../data/queries';
 import { prHtmlUrl } from '../util/prKey';
 import type { PrActions } from './create-pr-actions';
 
-async function copyToClipboard(text: string, confirmation: string) {
-  await navigator.clipboard.writeText(text);
-  toast.success(confirmation);
+/** Menu copy rows close with no toast; failures toast. */
+async function copyToClipboard(text: string, failure: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    toast.failure(failure);
+    return false;
+  }
 }
 
 /**
  * A pull request's "…" menu: the state changes it offers now (Merge only
- * once its checks pass, as on the header button), its GitHub link, and its
- * branch.
+ * once checks pass and no conflict is known, as on the header button), its
+ * GitHub link, and its branch.
  */
 export function usePrFileOperations(
   detail: Accessor<PrForeignEntityData | undefined>,
@@ -43,19 +48,17 @@ export function usePrFileOperations(
         group: 'sharing',
         label: t('entityActions.copyGithubLink'),
         icon: Link,
+        copy: true,
         action: () =>
-          fireAndForget(
-            copyToClipboard(
-              githubUrl,
-              t('entityActions.toastGithubLinkCopied')
-            ),
-            'pr-file-menu'
+          copyToClipboard(
+            githubUrl,
+            t('entityActions.toastGithubLinkCopyFailed')
           ),
       },
       {
         group: 'sharing',
         label: t('entityActions.openOnGitHub'),
-        icon: GithubIcon,
+        icon: ArrowSquareOutIcon,
         action: () => openExternalUrl(githubUrl),
       }
     );
@@ -65,13 +68,11 @@ export function usePrFileOperations(
         group: 'sharing',
         label: t('entityActions.copyBranchName'),
         icon: GitBranch,
+        copy: true,
         action: () =>
-          fireAndForget(
-            copyToClipboard(
-              headBranch,
-              t('entityActions.toastBranchNameCopied')
-            ),
-            'pr-file-menu'
+          copyToClipboard(
+            headBranch,
+            t('entityActions.toastCopyFailed', { count: 1 })
           ),
       });
     }

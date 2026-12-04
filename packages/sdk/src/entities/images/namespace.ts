@@ -2,7 +2,7 @@ import type {
   GenerateImageAspectRatio,
   GenerateImageReference,
 } from '../../../generated/cognition/types.gen';
-import { unwrap } from '../../utils';
+import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { Document } from '../documents/document';
 import { GeneratedImage, StaticImage } from './image';
@@ -30,10 +30,23 @@ export interface GenerateImageOptions {
   referenceImages?: (Document | StaticImage)[];
 }
 
+/** An image to store with `macro.images.upload()`. */
+export interface UploadImageOptions {
+  /** The file's name, such as `checkout.png`. */
+  fileName: string;
+  /** Its MIME type, such as `image/png`. */
+  contentType: string;
+  /** Its pixel width, when known. */
+  width?: number;
+  /** Its pixel height, when known. */
+  height?: number;
+}
+
 /**
- * Image generation, charged to the acting user's AI allowance.
+ * Images in static file storage: upload one, or generate one (charged to the
+ * acting user's AI allowance).
  *
- * @routing Use when generating an image; not structured output or classification (`macro.ai`).
+ * @routing Use when generating or uploading an image to post; not structured output or classification (`macro.ai`).
  */
 export class ImagesNamespace {
   constructor(private readonly client: MacroClient) {}
@@ -44,6 +57,72 @@ export class ImagesNamespace {
    */
   byId(id: string): StaticImage {
     return StaticImage.byId(this.client, id);
+  }
+
+  /**
+   * Download an image's bytes as the caller. The response is returned
+   * unread, so a caller can cap how much of it to read; check `ok` first.
+   * Pass `signal` to stop a slow download.
+   *
+   * @example
+   * const response = await macro.images.download(image);
+   * if (response.ok) await Bun.write('image.png', response);
+   *
+   * @readonly
+   * @mcp-exclude Returns the raw bytes; MCP calls carry JSON only.
+   */
+  download(
+    image: StaticImage,
+    options?: { signal?: AbortSignal },
+  ): Promise<Response> {
+    return this.client.fetchAs(image.url, options?.signal);
+  }
+
+  /**
+   * Store an image as a static file, to attach to a channel message with
+   * `channel.send(text, { images: [image] })` or show with `toMarkdown()`.
+   * Pass `width` and `height` when you know them, so a message reserves the
+   * image's space before it loads. The file is readable by anyone with its
+   * link.
+   *
+   * @example
+   * const image = await macro.images.upload(png, {
+   *   fileName: 'checkout.png',
+   *   contentType: 'image/png',
+   *   width: 1280,
+   *   height: 720,
+   * });
+   * await channel.send('Here is the checkout page.', { images: [image] });
+   *
+   * @write
+   * @mcp-exclude Takes raw image bytes; MCP calls carry JSON only.
+   */
+  async upload(
+    data: Blob | Uint8Array<ArrayBuffer>,
+    options: UploadImageOptions,
+  ): Promise<StaticImage> {
+    const { id, upload_url } = unwrap(
+      await this.client.staticFiles.putPresignedUrl({
+        body: {
+          file_name: options.fileName,
+          content_type: options.contentType,
+          content_length: data instanceof Blob ? data.size : data.byteLength,
+        },
+      }),
+    );
+    const response = await fetch(upload_url, {
+      method: 'PUT',
+      headers: { 'Content-Type': options.contentType },
+      body: data,
+    });
+    if (!response.ok) {
+      throw new MacroError(`image upload failed with ${response.status}`);
+    }
+    const size =
+      options.width !== undefined && options.height !== undefined
+        ? { width: options.width, height: options.height }
+        : undefined;
+    return StaticImage.byId(this.client, id, size);
   }
 
   /**

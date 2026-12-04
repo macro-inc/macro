@@ -4,6 +4,7 @@
  * is computed in the viewer's local timezone.
  */
 
+import { t } from '@app/lib/i18n';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import type { CalendarTimeFormat } from '../types';
 import { formatCalendarTime } from '../utils/time-format';
@@ -20,10 +21,30 @@ export const AVAILABILITY_RANGE_OPTIONS: Array<{
   key: AvailabilityRangeKey;
   label: string;
 }> = [
-  { key: 'today', label: 'Today' },
-  { key: 'thisWeek', label: 'This week' },
-  { key: 'next7Days', label: 'Next 7 days' },
-  { key: 'next14Days', label: 'Next 14 days' },
+  {
+    key: 'today',
+    get label() {
+      return t('calendar.copyAvailabilityToday');
+    },
+  },
+  {
+    key: 'thisWeek',
+    get label() {
+      return t('calendar.copyAvailabilityThisWeek');
+    },
+  },
+  {
+    key: 'next7Days',
+    get label() {
+      return t('calendar.copyAvailabilityNext7Days');
+    },
+  },
+  {
+    key: 'next14Days',
+    get label() {
+      return t('calendar.copyAvailabilityNext14Days');
+    },
+  },
 ];
 
 /** Personal copy-availability preferences. Times are local 'HH:MM'. */
@@ -41,6 +62,12 @@ export const DEFAULT_AVAILABILITY_SETTINGS: AvailabilitySettings = {
   endTime: '18:00',
   excludeWeekends: true,
 };
+
+/** The supported choices shared by copy-availability and Calendar settings. */
+export const AVAILABILITY_TIME_BOUNDS = {
+  start: { min: 6 * 60, max: 12 * 60 },
+  end: { min: 12 * 60, max: 22 * 60 },
+} as const;
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 

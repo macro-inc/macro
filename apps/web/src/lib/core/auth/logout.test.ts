@@ -2,6 +2,7 @@ import { syncLoginStorage } from '@core/util/cookies';
 import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
 import { createRetirableCacheHost } from '@graphql-cache/host/retirable-host';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import {
   beginCacheWriteSession,
   captureCacheWriteSession,
@@ -19,12 +20,16 @@ const { client, isTauri, soup } = vi.hoisted(() => ({
   isTauri: vi.fn(() => false),
   soup: { client: {}, host: undefined as CacheHost | undefined },
 }));
-vi.mock('@queries/client', () => ({
+vi.mock('@queries/client', async () => ({
   queryPersistence: {
     clear: async () => {
       client.current?.clear();
     },
+    dispose: () => {},
   },
+  queryPersistenceScope: (
+    await import('@graphql-cache/scope')
+  ).getOrCreateCacheScope(),
   get queryClient() {
     return client.current;
   },
@@ -66,6 +71,7 @@ vi.mock('@graphql-cache/lifecycle', async (importOriginal) => {
   };
 });
 vi.mock('@service-storage/graphql-soup', () => ({
+  closeGraphqlSoupWebSockets: vi.fn(),
   getGraphqlSoupClient: () => soup.client,
   getGraphqlSoupCacheHost: () => soup.host,
   recordGraphqlMutationQueueCleared: vi.fn(async () => {}),
@@ -77,13 +83,27 @@ vi.mock('@queries/auth/user-info', () => ({
     aiBillingSummary: { queryKey: ['auth', 'ai-billing-summary'] },
   },
 }));
+vi.mock('@queries/soup/sync/sync-debug', () => ({
+  clearSyncDebug: vi.fn(),
+}));
 vi.mock('@queries/storage/document-cache', () => ({
   clearDocumentQueryCache: vi.fn(),
 }));
-vi.mock('@service-auth/client', () => ({
-  authServiceClient: { logout: vi.fn() },
-}));
+vi.mock('@service-auth/client', async () => {
+  const { ok } = await import('neverthrow');
+  return { authServiceClient: { logout: vi.fn(async () => ok({})) } };
+});
+vi.mock('./session-refresh', async () => {
+  const { ok } = await import('neverthrow');
+  return {
+    ensureFreshSession: vi.fn(async () => ok(undefined)),
+    suspendSessionRefresh: vi.fn(async () => {}),
+    resumeSessionRefresh: vi.fn(),
+    refreshSessionForSignOut: vi.fn(async () => ok(undefined)),
+  };
+});
 vi.mock('./push-registration-lifecycle', () => ({
+  hasPushRegistrations: vi.fn(() => true),
   unregisterPushRegistrationsForLogout: vi.fn(async () => {}),
 }));
 
@@ -99,10 +119,31 @@ import {
   listLocalDrafts,
 } from '@queries/email/local-drafts';
 import { readEmailSendIntents } from '@queries/email/send-queue';
+import { clearSyncDebug } from '@queries/soup/sync/sync-debug';
 import { authServiceClient } from '@service-auth/client';
-import { setGraphqlSoupSessionActive } from '@service-storage/graphql-soup';
+import {
+  closeGraphqlSoupWebSockets,
+  setGraphqlSoupSessionActive,
+} from '@service-storage/graphql-soup';
 import { confirmDialog } from '@ui';
-import { clearLocalAuthSession, useLogout } from './logout';
+import { err } from 'neverthrow';
+import {
+  clearLocalAuthSession,
+  endServerSession,
+  SERVER_SIGN_OUT_TIMEOUT_MS,
+  signOutDevice,
+  useLogout,
+} from './logout';
+import {
+  hasPushRegistrations,
+  unregisterPushRegistrationsForLogout,
+} from './push-registration-lifecycle';
+import {
+  ensureFreshSession,
+  refreshSessionForSignOut,
+  resumeSessionRefresh,
+  suspendSessionRefresh,
+} from './session-refresh';
 
 describe('logout GraphQL session teardown', () => {
   it('ends the GraphQL session only after the cache wipe', async () => {
@@ -121,6 +162,31 @@ describe('logout GraphQL session teardown', () => {
     await clearLocalAuthSession();
     expect(order).toEqual(['wipe', 'teardown']);
     expect(setGraphqlSoupSessionActive).toHaveBeenCalledWith(false);
+    client.current.clear();
+  });
+});
+
+describe('logout sync debug history', () => {
+  // The debug view records nothing without the login marker, so clearing it
+  // after the marker leaves nothing a sync the wipe restarts could store.
+  it('clears the history once the login marker is gone, before the cache wipe', async () => {
+    client.current = new QueryClient();
+    const order: string[] = [];
+    vi.mocked(syncLoginStorage).mockImplementationOnce(() => {
+      order.push('login cleared');
+    });
+    vi.mocked(clearSyncDebug).mockImplementationOnce(() => {
+      order.push('history cleared');
+    });
+    vi.mocked(clearRegisteredCaches).mockImplementationOnce(
+      async (clearSession) => {
+        await clearSession?.(async () => {
+          order.push('wipe');
+        });
+      }
+    );
+    await clearLocalAuthSession();
+    expect(order).toEqual(['login cleared', 'history cleared', 'wipe']);
     client.current.clear();
   });
 });
@@ -153,7 +219,7 @@ describe('logout notification cache isolation', () => {
   it('cancels an old in-flight snapshot even when its transport ignores abort', async () => {
     const queryClient = new QueryClient();
     client.current = queryClient;
-    const queryKey = notificationKeys.user({ limit: 500 }).queryKey;
+    const queryKey = notificationKeys.unsubscribes.queryKey;
     let resolveTransport!: (value: { owner: string }) => void;
     const transport = new Promise<{ owner: string }>((resolve) => {
       resolveTransport = resolve;
@@ -179,7 +245,6 @@ describe('logout notification cache isolation', () => {
     const queryClient = new QueryClient();
     client.current = queryClient;
     const keys = [
-      notificationKeys.user({ limit: 500 }).queryKey,
       notificationKeys.entity({ eventItemId: 'reminder-1' }).queryKey,
       notificationKeys.unsubscribes.queryKey,
       notificationKeys.preferences.queryKey,
@@ -351,6 +416,7 @@ it('keeps replacement contact writes closed until every logout wipe and teardown
 it('starts local and server sign-out while a write is held, and waits for physical cleanup before reload', async () => {
   client.current = new QueryClient();
   await beginCacheWriteSession(async () => {}).ready;
+  const generation = cacheSessionGeneration.capture();
   isTauri.mockReturnValue(true);
   const held = Promise.withResolvers<void>();
   const writingStarted = Promise.withResolvers<void>();
@@ -366,7 +432,11 @@ it('starts local and server sign-out while a write is held, and waits for physic
       await held.promise;
       stored.add('GraphqlSoupCrmContact:old-contact');
       order.push('write');
-      return createNoopCacheHost().writeQuery({ query: '', data: {} });
+      return createNoopCacheHost().writeQuery({
+        generation,
+        query: '',
+        data: {},
+      });
     },
     clear: async () => {
       stored.clear();
@@ -381,7 +451,7 @@ it('starts local and server sign-out while a write is held, and waits for physic
   const unregister = registerCacheHost(host);
   const writing = captureCacheWriteSession().run(async () => {
     recordSessionCacheWrite(host, 'GraphqlSoupCrmContact:old-contact');
-    await host.writeQuery({ query: '', data: {} });
+    await host.writeQuery({ generation, query: '', data: {} });
   });
   await writingStarted.promise;
   vi.mocked(syncLoginStorage).mockImplementationOnce(() => {
@@ -434,4 +504,196 @@ it('starts local and server sign-out while a write is held, and waits for physic
     vi.unstubAllGlobals();
     client.current.clear();
   }
+});
+
+describe('signing the device out of the server', () => {
+  const unauthorized = () =>
+    err([{ code: 'UNAUTHORIZED' as const, message: 'jwt expired' }]);
+
+  it('stops refreshes and closes the Soup websockets before telling the server', async () => {
+    client.current = new QueryClient();
+    const order: string[] = [];
+    vi.mocked(suspendSessionRefresh).mockImplementationOnce(async () => {
+      order.push('suspend refresh');
+    });
+    vi.mocked(closeGraphqlSoupWebSockets).mockImplementationOnce(() => {
+      order.push('close websockets');
+    });
+    vi.mocked(authServiceClient.logout).mockImplementationOnce(async () => {
+      order.push('server logout');
+      return ok({});
+    });
+    try {
+      await signOutDevice();
+      expect(order).toEqual([
+        'suspend refresh',
+        'close websockets',
+        'server logout',
+      ]);
+      expect(resumeSessionRefresh).not.toHaveBeenCalled();
+    } finally {
+      vi.mocked(authServiceClient.logout).mockClear();
+      client.current.clear();
+    }
+  });
+
+  it('refreshes a stale session before unregistering push, and suspends refreshes only after', async () => {
+    client.current = new QueryClient();
+    const order: string[] = [];
+    vi.mocked(ensureFreshSession).mockImplementationOnce(async () => {
+      order.push('refresh');
+      return ok(undefined);
+    });
+    vi.mocked(unregisterPushRegistrationsForLogout).mockImplementationOnce(
+      async () => {
+        order.push('unregister push');
+      }
+    );
+    vi.mocked(suspendSessionRefresh).mockImplementationOnce(async () => {
+      order.push('suspend refresh');
+    });
+    const location = { hash: '#/home', reload: vi.fn() };
+    vi.stubGlobal('window', {
+      location,
+      history: { replaceState: vi.fn() },
+    });
+    const { logout, dispose } = createRoot((dispose) => ({
+      logout: useLogout(),
+      dispose,
+    }));
+    try {
+      await logout();
+      expect(order).toEqual(['refresh', 'unregister push', 'suspend refresh']);
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+      vi.mocked(authServiceClient.logout).mockClear();
+      client.current.clear();
+    }
+  });
+
+  it('does not refresh before signing out when nothing is registered for push', async () => {
+    client.current = new QueryClient();
+    vi.mocked(hasPushRegistrations).mockReturnValueOnce(false);
+    vi.mocked(ensureFreshSession).mockClear();
+    const location = { hash: '#/home', reload: vi.fn() };
+    vi.stubGlobal('window', {
+      location,
+      history: { replaceState: vi.fn() },
+    });
+    const { logout, dispose } = createRoot((dispose) => ({
+      logout: useLogout(),
+      dispose,
+    }));
+    try {
+      await logout();
+      expect(ensureFreshSession).not.toHaveBeenCalled();
+      expect(suspendSessionRefresh).toHaveBeenCalled();
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+      vi.mocked(authServiceClient.logout).mockClear();
+      client.current.clear();
+    }
+  });
+
+  it('stops waiting for a server that never answers the sign-out', async () => {
+    vi.useFakeTimers();
+    vi.mocked(authServiceClient.logout).mockImplementationOnce(
+      () => new Promise(() => {})
+    );
+    try {
+      let settled = false;
+      const ending = (async () => {
+        await endServerSession();
+        settled = true;
+      })();
+      await vi.advanceTimersByTimeAsync(SERVER_SIGN_OUT_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await ending;
+      expect(settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      vi.mocked(authServiceClient.logout).mockClear();
+    }
+  });
+
+  it('refreshes once and retries when an older auth service answers 401', async () => {
+    vi.mocked(authServiceClient.logout)
+      .mockImplementationOnce(async () => unauthorized())
+      .mockImplementationOnce(async () => ok({}));
+    try {
+      await endServerSession();
+      expect(refreshSessionForSignOut).toHaveBeenCalledOnce();
+      expect(authServiceClient.logout).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.mocked(authServiceClient.logout).mockClear();
+      vi.mocked(refreshSessionForSignOut).mockClear();
+    }
+  });
+
+  it('does not retry when the refresh fails, or for another error', async () => {
+    vi.mocked(refreshSessionForSignOut).mockImplementationOnce(async () =>
+      err([{ code: 'UNAUTHORIZED', message: 'invalid refresh token' }])
+    );
+    vi.mocked(authServiceClient.logout)
+      .mockImplementationOnce(async () => unauthorized())
+      .mockImplementationOnce(async () =>
+        err([{ code: 'NETWORK_ERROR', message: 'offline' }])
+      );
+    try {
+      await endServerSession();
+      await endServerSession();
+      expect(refreshSessionForSignOut).toHaveBeenCalledOnce();
+      expect(authServiceClient.logout).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.mocked(authServiceClient.logout).mockClear();
+      vi.mocked(refreshSessionForSignOut).mockClear();
+    }
+  });
+
+  it('resumes refreshes only after the server sign-out settles, when the local clear fails', async () => {
+    const order: string[] = [];
+    const serverDone = Promise.withResolvers<void>();
+    vi.mocked(clearRegisteredCaches).mockImplementationOnce(async () => {
+      throw new Error('wipe failed');
+    });
+    vi.mocked(authServiceClient.logout).mockImplementationOnce(async () => {
+      await serverDone.promise;
+      order.push('server logout');
+      return ok({});
+    });
+    vi.mocked(resumeSessionRefresh).mockImplementationOnce(() => {
+      order.push('resume');
+    });
+    vi.useFakeTimers();
+    try {
+      const signingOut = signOutDevice();
+      // Settles everything the sign-out can do before the server answers.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(order).toEqual([]);
+      serverDone.resolve();
+      await expect(signingOut).rejects.toThrow('wipe failed');
+      expect(order).toEqual(['server logout', 'resume']);
+    } finally {
+      vi.useRealTimers();
+      vi.mocked(authServiceClient.logout).mockClear();
+      vi.mocked(resumeSessionRefresh).mockClear();
+    }
+  });
+
+  it('lets the session refresh again when signing out fails', async () => {
+    client.current = new QueryClient();
+    vi.mocked(closeGraphqlSoupWebSockets).mockImplementationOnce(() => {
+      throw new Error('teardown failed');
+    });
+    try {
+      await expect(signOutDevice()).rejects.toThrow('teardown failed');
+      expect(resumeSessionRefresh).toHaveBeenCalledOnce();
+    } finally {
+      vi.mocked(resumeSessionRefresh).mockClear();
+      client.current.clear();
+    }
+  });
 });

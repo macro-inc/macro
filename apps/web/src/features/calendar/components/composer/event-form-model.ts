@@ -1,3 +1,4 @@
+import { inEnglishWhen, t } from '@app/lib/i18n';
 import {
   type CombinedRecipientItem,
   recipientEntityMapper,
@@ -33,6 +34,8 @@ import {
   buildRecurrenceLines,
   defaultCustomConfig,
   formatRecurrenceDescription,
+  formatRecurrenceDescriptionInEnglish,
+  isValidRecurrenceConfig,
   parseRecurrenceConfig,
   type RecurrenceConfig,
   recurrenceConfigsEqual,
@@ -47,6 +50,26 @@ const DATE_VALUE = 'yyyy-MM-dd';
 /** `<input type="datetime-local">` value. */
 const DATETIME_VALUE = "yyyy-MM-dd'T'HH:mm";
 
+/** Shared feedback for incomplete or unparseable composer dates. */
+export function eventDateValidationError(
+  state: Pick<EventEditorInitialValues, 'allDay' | 'start' | 'end'>
+): string | undefined {
+  for (const endpoint of ['start', 'end'] as const) {
+    const value = state[endpoint];
+    if (!value)
+      return endpoint === 'start'
+        ? t('calendar.enterStartDate')
+        : t('calendar.enterEndDate');
+    const valid = state.allDay
+      ? parseLocalDate(value) !== undefined
+      : !Number.isNaN(new Date(value).getTime());
+    if (!valid)
+      return endpoint === 'start'
+        ? t('calendar.enterValidStartDate')
+        : t('calendar.enterValidEndDate');
+  }
+  return undefined;
+}
 const isDateOnly = (value: string) => parseLocalDate(value) !== undefined;
 
 /** Option displayed by an event editor recurrence selector. */
@@ -117,6 +140,8 @@ export interface EventEditorCalendarOption {
   capabilities?: CalendarCapabilities;
   id: string;
   label: string;
+  name?: string;
+  accountLabel?: string;
   color: string;
   /** Provider defaults shown until the event's reminders are customized. */
   defaultReminders?: EventReminderOverride[];
@@ -311,7 +336,7 @@ export function buildEventTime(
   state: EventEditorInitialValues
 ): EventTime | undefined {
   if (state.allDay) {
-    if (!state.start || !state.end || state.end < state.start) {
+    if (eventDateValidationError(state) || state.end < state.start) {
       return undefined;
     }
     // Google has no date-based out-of-office event, so encode an all-day one as
@@ -351,8 +376,9 @@ export function buildEventTime(
 }
 
 /** Copy shown when guests would be invited to an event that already ended. */
-export const PAST_EVENT_GUESTS_WARNING =
-  'This event has already ended — guests will still be invited.';
+export function pastEventGuestsWarning() {
+  return t('calendar.pastEventGuestsWarning');
+}
 
 /** When the edited range ends, or `undefined` while the range does not parse. */
 export function eventEndsAt(state: EventEditorInitialValues): Date | undefined {
@@ -385,6 +411,23 @@ export type SelectedEventEditorGuest =
 
 export function guestEmail(option: SelectedEventEditorGuest) {
   return option.data.email;
+}
+
+const LINE_BREAK_RUN = /\s*[\n\v\f\r\u0085\u2028\u2029]\s*/g;
+
+/** Turns each run of spaces that holds a line break into one space. */
+export function lineBreaksToSpaces(text: string): string {
+  return text.replace(LINE_BREAK_RUN, ' ');
+}
+
+/**
+ * An event title is one line: a line break inside it becomes a space, and one
+ * at either end goes, with the spaces around it.
+ */
+export function singleLineTitle(title: string): string {
+  return title.replace(LINE_BREAK_RUN, (run, offset: number) =>
+    offset === 0 || offset + run.length === title.length ? '' : ' '
+  );
 }
 
 export function initialGuestOptions(
@@ -425,7 +468,7 @@ export function convertTimesForAllDay(
     ...state,
     allDay,
     start: format(start, DATETIME_VALUE),
-    end: format(end, DATETIME_VALUE),
+    end: `${state.end.slice(0, 10)}T${format(end, 'HH:mm')}`,
   };
 }
 
@@ -434,6 +477,8 @@ export interface CreateEventEditorStateOptions {
   state: Accessor<EventEditorInitialValues>;
   recurrenceTimeZone?: string;
   isEdit?: boolean;
+  /** Keeps the repeat choices in English, for a surface not translated yet. */
+  english?: boolean;
 }
 
 /** When the event starts, in the zone its recurrence is expressed in. */
@@ -501,28 +546,39 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
       ? TZDateMini.tz(options.recurrenceTimeZone, parsed)
       : parsed;
   });
-  const presets = createMemo(() => recurrencePresetsFor(startForRecurrence()));
+  const presets = createMemo(() =>
+    recurrencePresetsFor(startForRecurrence(), options.english)
+  );
   const [recurrenceChoice, setRecurrenceChoice] = createSignal(
     recurrenceChoiceFor(options.initialValues, options.recurrenceTimeZone)
   );
   const recurrenceOptions = createMemo<EventEditorRecurrenceOption[]>(() => {
+    const say = (read: () => string) => inEnglishWhen(options.english, read);
     const values = [
-      { value: 'none', label: 'Does not repeat' },
+      { value: 'none', label: say(() => t('calendar.repeatNone')) },
       ...presets().map((preset) => ({
         value: preset.id,
         label: preset.label,
       })),
     ];
     if (hasUnrepresentableRule()) {
+      const lines = initialValues().recurrenceLines;
+      const rule = options.english
+        ? formatRecurrenceDescriptionInEnglish(lines)
+        : formatRecurrenceDescription(lines);
       values.push({
         value: 'existing',
-        label: `Custom: ${
-          formatRecurrenceDescription(initialValues().recurrenceLines) ??
-          'existing rule'
-        } (unchanged)`,
+        label: say(() =>
+          rule
+            ? t('calendar.repeatExisting', { rule })
+            : t('calendar.repeatExistingUnknown')
+        ),
       });
     }
-    values.push({ value: 'custom', label: 'Custom' });
+    values.push({
+      value: 'custom',
+      label: say(() => t('calendar.repeatCustom')),
+    });
     return values;
   });
   const selectedRecurrenceOption = () =>
@@ -541,19 +597,8 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     }
     setRecurrenceChoice(choice);
   };
-  const customValid = createMemo(() => {
-    if (recurrenceChoice() !== 'custom') return true;
-    const config = customConfig();
-    if (!Number.isInteger(config.interval) || config.interval < 1) return false;
-    if (config.frequency === 'WEEKLY' && config.byDay.length === 0) {
-      return false;
-    }
-    if (config.ends.kind === 'on') return config.ends.date !== '';
-    if (config.ends.kind === 'after') {
-      return Number.isInteger(config.ends.count) && config.ends.count >= 1;
-    }
-    return true;
-  });
+  const customValid = () =>
+    recurrenceChoice() !== 'custom' || isValidRecurrenceConfig(customConfig());
   const recurrenceConfig = (): RecurrenceConfig | undefined => {
     const choice = recurrenceChoice();
     if (choice === 'none') return undefined;
@@ -607,7 +652,7 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     if (!current.start || !current.end) return undefined;
     if (current.allDay) {
       return current.end < current.start
-        ? 'End date cannot be before the start date.'
+        ? t('calendar.endDateBeforeStart')
         : undefined;
     }
     const start = new Date(current.start);
@@ -616,7 +661,7 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
       return undefined;
     }
     return end <= start && !unchangedImportedPoint()
-      ? 'End time must be after the start time.'
+      ? t('calendar.endTimeBeforeStart')
       : undefined;
   });
   const eventTime = createMemo(

@@ -7,7 +7,7 @@ mod test;
 use super::invite_reward::capped_free_bonus_cents;
 use super::ledger::{SettlementPolicy, build_snapshot, decide};
 use super::models::{
-    AiUsageBilling, AllowanceDecision, AllowanceStore, AutoReloadMonthlyBudget,
+    AiUsageBilling, AllowanceDecision, AllowancePosition, AllowanceStore, AutoReloadMonthlyBudget,
     AutoReloadThresholds, BillingError, BillingPeriod, BillingSettings, CREDIT_PACKS_CENTS,
     CreditPurchase, CreditPurchaseSnapshot, CreditPurchaseStatus, CreditReloadKind,
     CreditReloadStatus, Entitlement, MIN_STRIPE_CHARGE_CENTS, OVERAGE_CHARGE_THRESHOLD_CENTS,
@@ -290,6 +290,7 @@ where
         };
         match read {
             Ok(Some(period)) => {
+                let period = period.month_containing(now);
                 let Some(adopted) = period.adopted(anchor, now) else {
                     tracing::warn!(
                         period_start = %period.start,
@@ -927,6 +928,12 @@ where
         user: &MacroUserIdStr<'_>,
         change: super::plan_change::PlanChange,
     ) -> Result<()> {
+        // History is keyed by the metered period, a month even on an annual
+        // subscription.
+        let change = super::plan_change::PlanChange {
+            period: change.period.month_containing(change.at),
+            ..change
+        };
         if change.is_valid() {
             self.repo
                 .record_plan_change(
@@ -959,6 +966,19 @@ where
         }
         let snapshot = self.snapshot_at(user, &position).await?;
         Ok(decide(&snapshot))
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn allowance_position(&self, user: &MacroUserIdStr<'_>) -> Result<AllowancePosition> {
+        let position = self.position(user, Utc::now()).await?;
+        let snapshot = self.snapshot_at(user, &position).await?;
+        Ok(AllowancePosition {
+            decision: decide(&snapshot),
+            tier: snapshot.tier,
+            unlimited: snapshot.unlimited,
+            remaining_cents: snapshot.remaining_cents,
+            period_start: snapshot.period_start,
+        })
     }
 
     #[tracing::instrument(skip(self), err)]

@@ -10,6 +10,7 @@ import {
   repositoryLabel,
   repositoryShortName,
 } from './repository';
+import { repositoryLabel as sessionRepositoryLabel } from './session-code-details';
 
 describe('parseRepositoryInput', () => {
   it('canonicalizes every way of naming a GitHub repository', () => {
@@ -148,5 +149,23 @@ describe('filterBranches', () => {
     expect(filterBranches(all, 'DEV')).toEqual(['develop']);
     expect(filterBranches(all, 'home')).toEqual(['feature/Home']);
     expect(filterBranches(all, 'nothing')).toEqual([]);
+  });
+});
+
+describe('repositoryLabel', () => {
+  it.each([
+    ['https://example.com/macro-inc/macro', 'macro-inc/macro'],
+    ['https://example.com/macro-inc/macro.git/', 'macro-inc/macro'],
+    ['git@example.com:macro-inc/macro.git', 'macro-inc/macro'],
+    ['ssh://git@example.com/macro-inc/macro.git', 'macro-inc/macro'],
+    [
+      'https://token@example.com/macro-inc/macro.git?key=private',
+      'macro-inc/macro',
+    ],
+    ['', undefined],
+    ['not a repository URL', undefined],
+    [null, undefined],
+  ])('formats %s without credentials or transport details', (url, expected) => {
+    expect(sessionRepositoryLabel(url)).toBe(expected);
   });
 });

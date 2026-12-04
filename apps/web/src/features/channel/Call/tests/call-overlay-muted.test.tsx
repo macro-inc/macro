@@ -2,7 +2,6 @@
  * @vitest-environment jsdom
  */
 
-import type { WorkItem } from '@app/features/agent-work/core/work-item';
 import {
   fireEvent,
   render,
@@ -16,11 +15,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallState } from '../CallContext';
 import { CallOverlay } from '../CallOverlay';
 import { CallParticipantsList } from '../CallParticipantsList';
+import { LK_TRACK_SOURCE } from '../livekit-loader';
+import { createCallPin } from '../primitives/create-call-pin';
 
 const mocks = vi.hoisted(() => ({
   callContext: undefined as unknown,
   displayNames: new Map<string, string>(),
   mobile: false,
+  profilePictures: vi.fn(() => [() => undefined]),
 }));
 
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
@@ -31,27 +33,7 @@ vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: false }),
 }));
 
-const registeredWork = vi.hoisted(() => ({
-  accounts: undefined as undefined | (() => readonly string[]),
-  items: undefined as
-    | undefined
-    | (() => ReadonlyMap<string, readonly WorkItem[]>),
-  loaded: undefined as undefined | (() => boolean),
-}));
-
 vi.mock('@core/component/UserGroup', () => ({ UserGroup: () => null }));
-
-vi.mock('@app/features/agent-work/views/use-work-client', () => ({
-  useWorkClient: () => () => undefined,
-}));
-
-vi.mock('@app/features/agent-work/primitives/create-registered-work', () => ({
-  createRegisteredWork: () => ({
-    loaded: () => registeredWork.loaded?.() ?? false,
-    byAccount: () => registeredWork.items?.() ?? new Map(),
-    accountsWithWork: () => registeredWork.accounts?.() ?? [],
-  }),
-}));
 
 vi.mock('@core/mobile/isMobile', () => ({
   isMobile: () => mocks.mobile,
@@ -66,8 +48,13 @@ vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'current-user',
 }));
 
+// An agent's tag names its owner from the team, which this test doesn't load.
+vi.mock('@queries/team-agents/agent-owner', () => ({
+  useAgentOwnerId: () => () => undefined,
+}));
+
 vi.mock('@core/signal/profilePicture', () => ({
-  useProfilePictureUrl: () => [() => undefined],
+  useProfilePictureUrl: mocks.profilePictures,
 }));
 
 vi.mock('@core/user', () => ({
@@ -98,18 +85,26 @@ vi.mock('../CallContext', () => ({
 }));
 
 vi.mock('../CallControls/CallControls', () => ({
-  CallControls: (props: { children?: JSX.Element }) => props.children,
-}));
-
-vi.mock('../chat/CallChat', () => ({
-  default: (props: { callId: string; open: boolean; onClose: () => void }) => (
-    <aside hidden={!props.open} aria-label="Call chat">
-      <p>{props.callId}</p>
-      <input aria-label="Message this call" />
-      <button onClick={props.onClose}>Close sidebar</button>
-    </aside>
+  CallControls: (props: { leading?: JSX.Element; children?: JSX.Element }) => (
+    <>
+      {props.leading}
+      {props.children}
+    </>
   ),
 }));
+
+const discussionSlot = {
+  label: () => undefined,
+  opensByDefault: () => false,
+  hasUpdates: () => false,
+  render: (panel: { open: boolean; onClose: () => void }) => (
+    <aside hidden={!panel.open} aria-label="Call chat">
+      <p>call-id</p>
+      <input aria-label="Message this call" />
+      <button onClick={panel.onClose}>Close sidebar</button>
+    </aside>
+  ),
+};
 
 vi.mock('../TrackView', () => ({
   TrackView: (props: { track?: { sid?: string } }) => (
@@ -183,6 +178,24 @@ function setUpCallState(
   mocks.callContext = {
     activeChannelId: channelId,
     activeCallId: () => 'call-id',
+    pin: createCallPin({
+      callId: () => 'call-id',
+      participants: () => Array.from(participants().values()),
+      screens: () => {
+        trackVersion();
+        return Array.from(participants().values()).filter((participant) => {
+          const publication = participant.getTrackPublication(
+            LK_TRACK_SOURCE.ScreenShare
+          );
+          return (
+            !!publication?.track &&
+            publication.isSubscribed &&
+            !publication.isMuted
+          );
+        });
+      },
+      screenSharing,
+    }),
     connectionState: () => 'connected',
     isAudioMuted: audioMuted,
     isInCall: () => true,
@@ -194,6 +207,16 @@ function setUpCallState(
     isScreenSharing: screenSharing,
     toggleScreenShare: vi.fn(),
     isSharedWithTeam: () => false,
+    recording: {
+      status: () => 'recording' as const,
+      pending: () => null,
+      canStop: () => false,
+      stop: async () => false,
+      markStopped: () => {},
+      canResume: () => false,
+      resume: async () => false,
+      markResumed: () => {},
+    },
     isVideoMuted: () => false,
     remoteParticipants: participants,
     room: () => ({
@@ -218,10 +241,14 @@ function setUpCallState(
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** The desktop recording pill's menu or the phone island's sharing control. */
+const SHARING_CONTROL = /^(Call sharing|Recording):/;
+
 beforeEach(() => {
   mocks.mobile = false;
   localStorage.removeItem('call.layout');
   mocks.displayNames.clear();
+  mocks.profilePictures.mockClear();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -292,13 +319,13 @@ describe('CallOverlay muted microphone badges', () => {
     const controls = setUpCallState();
     controls.setChannelId(null);
     render(() => <CallOverlay onLeave={() => undefined} showTeamSharing />);
-    expect(screen.queryByRole('button', { name: /^Call sharing:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: SHARING_CONTROL })).toBeNull();
     controls.setChannelId('channel-1');
     expect(
-      screen.getByRole('button', { name: 'Call sharing: Private' })
+      screen.getByRole('button', { name: 'Recording: Keep private' })
     ).toBeTruthy();
     controls.setChannelId(null);
-    expect(screen.queryByRole('button', { name: /^Call sharing:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: SHARING_CONTROL })).toBeNull();
   });
 
   it('uses the guest name from the media session and hides team sharing for guests', () => {
@@ -315,7 +342,32 @@ describe('CallOverlay muted microphone badges', () => {
     expect(
       screen.getByRole('status', { name: 'Taylor Guest is muted' })
     ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Call sharing:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: SHARING_CONTROL })).toBeNull();
+  });
+
+  it('avoids account profile pictures in the guest participant list', () => {
+    const remote = createRemoteParticipant('account-participant', {}, 'Morgan');
+    setUpCallState([remote]);
+    const guest = render(() => (
+      <CallOverlay onLeave={() => undefined} accessMode="guest" />
+    ));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open chat and participants' })
+    );
+    fireEvent.click(screen.getByRole('radio', { name: /Participants/ }));
+    expect(
+      screen.getByRole('list', { name: 'In-call participants' })
+    ).toBeTruthy();
+    expect(screen.queryByTestId('user-avatar')).toBeNull();
+    expect(mocks.profilePictures).not.toHaveBeenCalled();
+    guest.unmount();
+
+    render(() => <CallOverlay onLeave={() => undefined} accessMode="member" />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open chat and participants' })
+    );
+    fireEvent.click(screen.getByRole('radio', { name: /Participants/ }));
+    expect(screen.getAllByTestId('user-avatar').length).toBeGreaterThan(0);
   });
 
   it('restores the phone sidebar trigger after Escape', async () => {
@@ -351,7 +403,11 @@ describe('CallOverlay muted microphone badges', () => {
     const controls = setUpCallState();
     controls.setChannelId(null);
     render(() => (
-      <CallOverlay onLeave={() => undefined} showTeamSharing={false} />
+      <CallOverlay
+        onLeave={() => undefined}
+        showTeamSharing={false}
+        discussion={discussionSlot}
+      />
     ));
     fireEvent.click(
       screen.getByRole('button', { name: 'Open chat and participants' })
@@ -360,7 +416,18 @@ describe('CallOverlay muted microphone badges', () => {
       await screen.findByRole('textbox', { name: 'Message this call' })
     ).toBeTruthy();
     expect(screen.getByText('call-id')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Call sharing:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: SHARING_CONTROL })).toBeNull();
+  });
+
+  it('renders no chat when the host supplies no discussion', () => {
+    setUpCallState();
+    render(() => <CallOverlay onLeave={() => undefined} />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open chat and participants' })
+    );
+    expect(
+      screen.queryByRole('textbox', { name: 'Message this call' })
+    ).toBeNull();
   });
 
   it('keeps the roster available without mounting unavailable message queries', () => {
@@ -382,7 +449,9 @@ describe('CallOverlay muted microphone badges', () => {
 
   it('opens the call thread without remounting video and restores focus when closed', async () => {
     setUpCallState();
-    render(() => <CallOverlay onLeave={() => undefined} />);
+    render(() => (
+      <CallOverlay onLeave={() => undefined} discussion={discussionSlot} />
+    ));
     const video = screen.getByTestId('track-local-camera');
     const toggle = screen.getByRole('button', {
       name: 'Open chat and participants',
@@ -712,7 +781,7 @@ describe('CallOverlay muted microphone badges', () => {
     ).toHaveLength(2);
   });
 
-  it('keeps the only local tile unchanged when a call becomes solo', () => {
+  it('keeps the local pin when a call becomes solo and another participant returns', () => {
     const remote = createRemoteParticipant('remote', {}, 'Remote');
     const controls = setUpCallState([remote]);
     render(() => <CallOverlay onLeave={() => undefined} />);
@@ -720,7 +789,9 @@ describe('CallOverlay muted microphone badges', () => {
     controls.setParticipants(new Map());
     expect(screen.queryByRole('button', { name: 'Unpin You' })).toBeNull();
     controls.setParticipants(new Map([[remote.identity, remote]]));
-    expect(screen.getAllByRole('button', { name: 'Pin You' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Unpin You' })).toHaveLength(
+      2
+    );
   });
 
   it('leaves phone taps for long-press integration', () => {
@@ -765,73 +836,6 @@ it.each(['speaker', 'sidebar'] as const)(
     expect(screen.getByTestId('track-first-camera')).toBe(track);
   }
 );
-
-describe('CallOverlay Work', () => {
-  const account = 'macro|agent@example.com';
-  const row: WorkItem = {
-    registrationId: 'registration-1',
-    accountId: account,
-    registeredAt: '2026-11-05T10:00:00Z',
-    sessionId: 'session-1',
-    title: 'Tavily web search',
-    state: 'needs_input',
-  };
-
-  function setUpWork() {
-    const [accounts, setAccounts] = createSignal<readonly string[]>([]);
-    registeredWork.accounts = accounts;
-    registeredWork.items = () => new Map(accounts().map((id) => [id, [row]]));
-    registeredWork.loaded = () => true;
-    setUpCallState([createRemoteParticipant(account, {}, 'Agent teammate')]);
-    return setAccounts;
-  }
-
-  afterEach(() => {
-    registeredWork.accounts = undefined;
-    registeredWork.items = undefined;
-    registeredWork.loaded = undefined;
-  });
-
-  it('prompts when work appears and opens it in the Work tab', async () => {
-    const setAccounts = setUpWork();
-    render(() => <CallOverlay onLeave={() => undefined} />);
-    expect(screen.queryByText('View active work')).toBeNull();
-
-    setAccounts([account]);
-    fireEvent.click(await screen.findByText('View active work'));
-
-    expect(await screen.findByText('Tavily web search')).toBeTruthy();
-    expect(screen.getByText('Needs input')).toBeTruthy();
-    expect(screen.queryByText('View active work')).toBeNull();
-  });
-
-  it('dismisses the prompt without opening the panel', async () => {
-    const setAccounts = setUpWork();
-    render(() => <CallOverlay onLeave={() => undefined} />);
-
-    setAccounts([account]);
-    await screen.findByText('View active work');
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-
-    expect(screen.queryByText('View active work')).toBeNull();
-    expect(screen.queryByText('Tavily web search')).toBeNull();
-  });
-
-  it('returns to Chat when the last work ends', async () => {
-    const setAccounts = setUpWork();
-    render(() => <CallOverlay onLeave={() => undefined} />);
-
-    setAccounts([account]);
-    fireEvent.click(await screen.findByText('View active work'));
-    await screen.findByText('Tavily web search');
-
-    setAccounts([]);
-    await waitFor(() =>
-      expect(screen.queryByRole('radio', { name: 'Work' })).toBeNull()
-    );
-    expect(screen.queryByText('Tavily web search')).toBeNull();
-  });
-});
 
 describe('CallParticipantsList live roster', () => {
   it('tracks human arrivals and departures without counting recording agents', () => {

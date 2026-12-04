@@ -219,6 +219,26 @@ impl FakeAgent {
             .expect("fake agent frame history should remain open");
     }
 
+    /// Wait until the harness has sent at least `count` requests of `method`.
+    pub async fn wait_for_method_requests(&self, method: &str, count: usize) {
+        let mut received = self.received.subscribe();
+        received
+            .wait_for(|frames| {
+                frames
+                    .iter()
+                    .filter(|frame| {
+                        matches!(
+                            frame,
+                            RawJsonRpcMessage::Request(request) if request.method.as_ref() == method
+                        )
+                    })
+                    .count()
+                    >= count
+            })
+            .await
+            .expect("fake agent frame history should remain open");
+    }
+
     /// Wait until the harness has answered at least `count` of this agent's
     /// own requests.
     pub async fn wait_for_responses(&self, count: usize) {
@@ -316,8 +336,21 @@ impl FakeAgent {
                         );
                         progress.opening = Some(request.id.clone());
                     }
-                    // The connection lists sessions right after it initializes.
+                    // The connection lists sessions and asks for a running
+                    // agent's credential right after it initializes, before
+                    // opening any ACP session.
                     ClientRequest::ListSessionsRequest(_) => {
+                        assert_ne!(
+                            progress.stage,
+                            Stage::Fresh,
+                            "harness sent {} before initialize completed",
+                            request.method
+                        );
+                    }
+                    ClientRequest::ExtMethodRequest(_)
+                        if request.method.as_ref()
+                            == agent_runtime_protocol::domain::credential::SESSION_CREDENTIAL_METHOD =>
+                    {
                         assert_ne!(
                             progress.stage,
                             Stage::Fresh,

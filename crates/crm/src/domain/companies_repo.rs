@@ -1,9 +1,10 @@
 //! Port for persistence operations on CRM companies.
 
+use crate::domain::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest};
 use crate::domain::model::{
-    CrmBlockedDomain, CrmCompanyForSoup, CrmCompanyWithContacts, CrmContact, CrmError,
-    CrmScopePrecheck, CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
-    DomainMetadata,
+    CrmBlockedDomain, CrmCompanyContactsPage, CrmCompanyContactsQuery, CrmCompanyForSoup,
+    CrmCompanyWithContacts, CrmContact, CrmContactDetail, CrmError, CrmScopePrecheck,
+    CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome, DomainMetadata,
 };
 use chrono::{DateTime, Utc};
 
@@ -13,7 +14,7 @@ use chrono::{DateTime, Utc};
 /// per-user); rows the user has never opened sort to NULL (`ViewedAt`
 /// drops them to the bottom; `ViewedUpdated` falls back to
 /// `last_interaction`).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CrmCompanyListSort {
     /// Sort by `crm_companies.last_interaction` DESC.
     UpdatedAt,
@@ -26,26 +27,46 @@ pub enum CrmCompanyListSort {
     /// — recently viewed bubble up, with a graceful fallback to
     /// activity recency for unviewed rows.
     ViewedUpdated,
+    /// Sort by the name the list shows, case-insensitively in ICU's root
+    /// collation, as Soup's name sort orders other items: a company's name,
+    /// else its primary domain; a contact's name, else its primary address.
+    /// Records with neither sort last in both directions, and equal names
+    /// tiebreak on `last_interaction DESC`, then `id DESC`.
+    Name {
+        /// A to Z when true, Z to A otherwise.
+        ascending: bool,
+    },
 }
 
 /// Keyset cursor for [`CompaniesRepository::list_companies_for_soup`].
 /// Carries the sort timestamp + id of the previous soup page's last row
 /// so the next page seeks strictly past it. `None` = first page.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct CrmCompanySoupCursor {
     /// Sort timestamp of the previous page's last row, expressed in the
     /// sort method's units: `first_interaction` for `CreatedAt`,
-    /// `last_interaction` for `UpdatedAt`, `UserHistory."updatedAt"` for
-    /// `ViewedAt`, and `COALESCE(uh."updatedAt", last_interaction)` for
-    /// `ViewedUpdated`.
+    /// `last_interaction` for `UpdatedAt` and `Name`,
+    /// `UserHistory."updatedAt"` for `ViewedAt`, and
+    /// `COALESCE(uh."updatedAt", last_interaction)` for `ViewedUpdated`.
     pub last_sort_ts: DateTime<Utc>,
     /// Id of the previous page's last row; tiebreaks equal timestamps.
     pub last_id: uuid::Uuid,
+    /// The previous page's last name under a `Name` sort, as the list shows
+    /// it (`None` for a record without one); timestamp sorts ignore it.
+    pub last_name: Option<String>,
 }
 
 /// The CompaniesRepository defines persistence operations for CRM
 /// companies and their associated domains.
-pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
+pub trait CompaniesRepository:
+    super::email_privacy::EmailPrivacyRepository + super::auth::CrmMemberAccess
+{
+    /// Current membership and effective CRM access, without a permission cache.
+    fn current_member_access(
+        &self,
+        user_id: &str,
+    ) -> impl Future<Output = Result<Option<(uuid::Uuid, bool)>, CrmError>> + Send;
+
     /// List authorized contacts across the viewer's teams. Apply visibility and
     /// predicates before choosing one record per lowercased full email (latest
     /// interaction, then highest ID). Deduplicate before seeking/limiting. An
@@ -74,6 +95,39 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         &self,
         scope: super::contact_listing::CrmContactListScope<'_>,
     ) -> impl Future<Output = Result<super::association::CrmRecordAssociation, CrmError>> + Send;
+
+    /// Previews of the companies in `company_ids` that `viewer_id` may open,
+    /// each as [`Self::get_company_for_team`] titles it after the access
+    /// check: the viewer has current membership and effective CRM access on
+    /// the company's team, and a hidden company
+    /// is visible only to that team's admins and owners. Others are left out.
+    fn preview_companies(
+        &self,
+        viewer_id: &str,
+        company_ids: &[uuid::Uuid],
+    ) -> impl Future<Output = Result<Vec<super::previews::CrmCompanyPreview>, CrmError>> + Send;
+
+    /// Previews of the contacts in `contact_ids` that `viewer_id` may open,
+    /// with [`Self::get_contact_for_team`]'s visibility after the access
+    /// check: the viewer has current membership and effective CRM access on
+    /// the contact's team, and a hidden contact,
+    /// or one under a hidden company, is visible only to its admins and
+    /// owners. Others are left out.
+    fn preview_contacts(
+        &self,
+        viewer_id: &str,
+        contact_ids: &[uuid::Uuid],
+    ) -> impl Future<Output = Result<Vec<super::previews::CrmContactPreview>, CrmError>> + Send;
+
+    /// The items of `entity_types` whose Companies property names a company,
+    /// or whose Contacts property names a contact, of the activity scope that
+    /// [`Self::resolve_activity`] reads. Not authorized: each item reaches a
+    /// caller only through its own source query.
+    fn activity_property_edges(
+        &self,
+        scope: super::contact_listing::CrmContactListScope<'_>,
+        entity_types: &[models_properties::EntityType],
+    ) -> impl Future<Output = Result<Vec<super::association::CrmActivityEdge>, CrmError>> + Send;
 
     /// Idempotently ingest eligible stored mailbox history for a contact.
     /// The transaction rechecks current team membership, explicit consent for
@@ -149,6 +203,52 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         email: Option<&str>,
         name: &str,
         now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_contact_for_team_with_id(team_id, email, name, now, None, None)
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
+    fn create_contact_for_team_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        email: Option<&str>,
+        name: &str,
+        now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// [`Self::create_contact_for_team`] for an address on a company domain:
+    /// files the contact under the team's company for the address's domain,
+    /// creating that company as [`Self::populate_contact`] does when the team
+    /// has none (no name of its own, not `manually_created`, interactions
+    /// seeded from `now`). The contact stays without a company when the team
+    /// blocks the domain or its company is hidden. Returns
+    /// [`CrmError::ContactAlreadyExistsForCompany`] when that company, or a
+    /// contact without a company, already has the address. Records no mailbox
+    /// source and reads no mail. The caller rules out personal and generic
+    /// provider domains and ensures directory metadata for the domain.
+    fn create_contact_for_email_domain(
+        &self,
+        team_id: &uuid::Uuid,
+        email: &str,
+        name: &str,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_contact_for_email_domain_with_id(team_id, email, name, now, None, None)
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
+    fn create_contact_for_email_domain_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        email: &str,
+        name: &str,
+        now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// The domains `team_id` keeps out of email sync, alphabetically.
@@ -159,6 +259,8 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
 
     /// Adds `domain` (lowercase) to the team's contribution exclusions.
     /// Preserves company/contact records and archive state. Idempotent.
+    /// Applies the domain mailbox guard against every member's connected
+    /// primary mailbox inside the write transaction.
     fn block_domain(
         &self,
         team_id: &uuid::Uuid,
@@ -189,6 +291,20 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         domain: Option<&str>,
         name: &str,
         now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send {
+        self.create_company_for_team_with_id(team_id, domain, name, now, None, None)
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
+    fn create_company_for_team_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        domain: Option<&str>,
+        name: &str,
+        now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Manually creates a contact under `company_id` (scoped to
@@ -229,7 +345,67 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         name: &str,
         now: DateTime<Utc>,
         include_hidden: bool,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_contact_for_company_with_id(
+            team_id,
+            company_id,
+            email,
+            name,
+            now,
+            include_hidden,
+            None,
+            None,
+        )
+    }
+
+    /// Create a manual record, reusing the same ID on replay when supplied.
+    /// `import` stamps an import request's receipt in the same transaction.
+    #[allow(clippy::too_many_arguments)]
+    fn create_contact_for_company_with_id(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        email: Option<&str>,
+        name: &str,
+        now: DateTime<Utc>,
+        include_hidden: bool,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Reserve `request` for a record of `kind`, or read its receipt when it
+    /// was reserved before (refusing another kind).
+    fn reserve_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<ImportReceipt, CrmError>> + Send;
+
+    /// The receipt `request` was reserved with for a record of `kind`, if it
+    /// was; a receipt of another kind is refused.
+    fn read_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<Option<ImportReceipt>, CrmError>> + Send;
+
+    /// Finish `request`'s made contact, once its further addresses were
+    /// added; the receipt is read under the team row, so a deleted team is
+    /// [`CrmError::ImportTeamChanged`].
+    fn complete_import_request(
+        &self,
+        request: &ImportRequest,
+        member: Option<&str>,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
+    /// The company or contact `record_id` of `team_id` is now: itself while
+    /// it is live, else the survivor it was merged into; `None` once deleted.
+    fn import_record_now(
+        &self,
+        team_id: &uuid::Uuid,
+        kind: ImportRecordKind,
+        record_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send;
 
     /// Read the cached [`DomainMetadata`] for `domain` from
     /// `crm_domain_directory`, if any. `domain` is matched
@@ -291,24 +467,19 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
     ) -> impl Future<Output = Result<Vec<String>, CrmError>> + Send;
 
     /// Reverses [`populate_contact`] for one `(link_id, email)`: drops the
-    /// matching `crm_contact_sources` row, then `crm_contacts` if no other
-    /// source rows remain for that contact, then `crm_companies` (cascading
-    /// to `crm_domains`) if no other contact rows remain for that company
-    /// **and** the company has `email_sync = true`. Companies with
-    /// `email_sync = false` are kept because that flag is an explicit
-    /// team-side opt-out (the team turned off email sharing for this
-    /// company) — preserving the row makes the choice survive a link
-    /// teardown so a future populate doesn't re-discover the company
-    /// in a "default sync = true" state.
+    /// matching `crm_contact_sources` row and deletes what
+    /// [`depopulate_link_in_team`] would for that one person, by the same
+    /// rule (`mailbox_removal/qualify.sql`). The contact goes when the link
+    /// was their only source and nobody made, edited, noted, favorited, set
+    /// a reminder on, shared by rule or referenced them or their company.
+    /// The company (cascading to `crm_domains`) goes with its last contact
+    /// when nobody worked on it either. Archived companies and companies
+    /// with `email_sync = false` stay with their people: that flag is the
+    /// team's explicit opt-out, and keeping the row makes the choice survive
+    /// a teardown so a future populate doesn't re-discover the company in a
+    /// "default sync = true" state. Whoever stays loses only this source.
     ///
-    /// Source and contact rows are derived data and are always cleaned
-    /// up regardless of the company's `email_sync` — except rows with
-    /// `manually_created = TRUE` (user-created via
-    /// [`create_contact_for_company`] / [`create_company_for_team`]),
-    /// which are never deleted by this teardown.
-    ///
-    /// [`create_contact_for_company`]: CompaniesRepository::create_contact_for_company
-    /// [`create_company_for_team`]: CompaniesRepository::create_company_for_team
+    /// [`depopulate_link_in_team`]: CompaniesRepository::depopulate_link_in_team
     ///
     /// The whole cascade runs in a single transaction that begins by
     /// acquiring the same advisory lock [`populate_contact`] takes (key
@@ -358,25 +529,24 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         pairs: &[(uuid::Uuid, String)],
     ) -> impl Future<Output = Result<Vec<(uuid::Uuid, String)>, CrmError>> + Send;
 
-    /// Bulk counterpart to [`depopulate_contact`]: removes everything
-    /// the link contributed to a single team's CRM rows. In one
-    /// transaction:
-    ///   1. Delete every `crm_contact_sources` row whose `link_id`
-    ///      matches AND whose contact lives under `team_id`.
-    ///   2. Delete every `crm_contacts` row in `team_id` that has no
-    ///      remaining `crm_contact_sources` (orphaned by step 1 or by
-    ///      any earlier cleanup race).
-    ///   3. Delete every `crm_companies` row in `team_id` that has no
-    ///      remaining `crm_contacts` AND `email_sync = true`. Companies
-    ///      with `email_sync = false` are preserved so the team's
-    ///      explicit "off" choice survives the link teardown.
-    ///      `crm_domains` falls out via FK cascade.
+    /// Bulk counterpart to [`depopulate_contact`]: removes what the link
+    /// alone contributed to a single team's CRM rows. In one transaction:
+    ///   1. Find what only the link added and nobody worked on, by the
+    ///      rule a mailbox removal uses (`mailbox_removal/qualify.sql`):
+    ///      people whose only source is the link, and companies whose
+    ///      people all qualify. A record someone edited, noted, listed,
+    ///      favorited, set a reminder on or referenced is kept, and so are
+    ///      the people of a company kept for that reason. Archived
+    ///      companies and companies with `email_sync = false` are kept so
+    ///      the team's explicit "off" choice survives the link teardown.
+    ///   2. Delete those people, then those companies. `crm_domains`
+    ///      falls out via FK cascade.
+    ///   3. Delete the link's remaining `crm_contact_sources` rows under
+    ///      `team_id`: the records kept in step 1 lose the link's source.
     ///
     /// Scoping every query to `team_id` keeps the blast radius bounded
     /// — sources the link contributed to a *different* team (from a
-    /// prior membership) are untouched — and lets the orphan cleanup
-    /// run as a single SQL pass per layer instead of snapshotting
-    /// candidate ids into memory first.
+    /// prior membership) are untouched.
     ///
     /// Does NOT take per-`(team, domain)` advisory locks. A link can
     /// span many domains within a team, and a concurrent populate on
@@ -384,7 +554,7 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
     /// membership change has propagated, so the race window is benign.
     ///
     /// Used by the `DepopulateCrmForUser` backfill step (fired when a
-    /// user is removed from a team).
+    /// user is removed from a team) and by mailbox deletion.
     fn depopulate_link_in_team(
         &self,
         team_id: &uuid::Uuid,
@@ -406,7 +576,8 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
     /// True clears exact team exclusions and schedules consenting mailboxes
     /// for backfill. Personal and broader parent-domain blocks still apply.
     /// Hidden companies must be unhidden first. Privacy changes and ingestion
-    /// serialize through the same transaction lock.
+    /// serialize through the same transaction lock. Refuse exclusions covering
+    /// a team member's primary connected mailbox domain.
     fn set_email_sync(
         &self,
         team_id: &uuid::Uuid,
@@ -425,7 +596,8 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
     ///
     /// Hide additionally forces `email_sync = false`, blocking ingestion and
     /// team email access. Unhide leaves that exclusion in place until an admin
-    /// explicitly removes it with [`set_email_sync`].
+    /// explicitly removes it with [`set_email_sync`]. Refuse hiding when that
+    /// exclusion covers a team member's primary connected mailbox domain.
     ///
     /// Both branches hold the same per-`(team, domain)` advisory locks
     /// [`populate_contact`] takes so a populate-vs-hide race can't
@@ -482,7 +654,9 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
     /// callers can't reach a hidden contact or a contact under a
     /// hidden company. Returns [`CrmError::ContactNotFoundForTeam`]
     /// when the contact doesn't exist, belongs to another team, or is
-    /// hidden from the caller.
+    /// hidden from the caller. A renamed contact is marked
+    /// `manually_created`, as every other edit marks it: someone worked on
+    /// it, so removing a mailbox's records keeps it.
     ///
     /// [`get_contact_for_team`]: CompaniesRepository::get_contact_for_team
     fn set_contact_name(
@@ -493,7 +667,21 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
-    /// Add a missing email or link/switch a personal-provider contact company.
+    /// Set (`Some`) or clear (`None`) the contact's LinkedIn profile, already
+    /// normalized, with [`Self::set_contact_name`]'s scope, hidden guard and
+    /// `manually_created` mark. Returns [`CrmError::ContactNotFoundForTeam`]
+    /// when the contact doesn't exist, belongs to another team, or is hidden
+    /// from the caller.
+    fn set_contact_linkedin(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        linkedin_url: Option<&str>,
+        include_hidden: bool,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
+    /// Add, remove or choose the primary of a contact's addresses, link or
+    /// switch a personal-provider contact's company, or unlink a company.
     /// Validate the domain command against the locked current record.
     /// Preserve history, sources and visibility; protect manually edited records
     /// from sync orphan cleanup. Reject same-team email conflicts and inaccessible
@@ -505,6 +693,26 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         update: &super::contact_update::ContactFieldUpdate,
         include_hidden: bool,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Add or remove one of a company's domains, as
+    /// [`super::company_domains::CompanyDomainUpdate::resolve`] decides against
+    /// the company read under the edit's locks. Takes the exclusive team privacy
+    /// lock, checks a domain added to a company whose sync is off against
+    /// members' connected mailboxes, then takes the domain's lock and the
+    /// company row. An added domain is dated after every domain the company
+    /// holds, so its primary domain and name stay. Marks the company manually
+    /// created so sync orphan cleanup keeps the team's edit, records a matching
+    /// change for selected contribution rules, and schedules contribution
+    /// history when a removal lets the domain's mail sync again. Never deletes
+    /// contacts or mail and never writes the domain directory. Returns the
+    /// company as [`Self::get_company_for_team`] reads it, without contacts.
+    fn update_company_domains(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        update: &super::company_domains::CompanyDomainUpdate,
+        editor: super::company_domains::CompanyDomainEditor,
+    ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Batched authorization probe for a CRM-scoped email query. Returns
     /// per-input status the email service maps into typed `EmailErr`
@@ -532,6 +740,8 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
     /// is responsible for enforcing admin/owner role before reaching
     /// this method (soup's axum router does this). Empty `company_ids`
     /// = all rows matching the `hidden` filter; non-empty = whitelist.
+    /// `search` keeps the companies whose shown name or any domain
+    /// contains it, case-insensitively, in the same sort and paging.
     /// `cursor` seeks strictly past the previous soup page's last row
     /// (`None` = first page). All sort orders tiebreak on `id DESC`.
     ///
@@ -547,6 +757,7 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         user_id: &str,
         company_ids: &[uuid::Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,
@@ -570,6 +781,20 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         include_hidden: bool,
     ) -> impl Future<Output = Result<Vec<CrmContact>, CrmError>> + Send;
 
+    /// One page of `company_id`'s Team list, in
+    /// [`Self::list_contacts_for_company`]'s order, holding the contacts
+    /// `query` selects. Company and contact visibility follow
+    /// `include_hidden` as there; under an archived company every contact
+    /// counts as archived. Returns [`CrmError::CompanyNotFoundForTeam`]
+    /// when the company isn't visible.
+    fn list_company_contacts_page(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        include_hidden: bool,
+        query: &CrmCompanyContactsQuery,
+    ) -> impl Future<Output = Result<CrmCompanyContactsPage, CrmError>> + Send;
+
     /// Fetches a single CRM contact by id, scoped to `team_id` via the
     /// contact's company. Returns `Ok(None)` when the contact doesn't
     /// exist, belongs to a different team, or — for non-admin viewers
@@ -583,6 +808,18 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         contact_id: &uuid::Uuid,
         include_hidden: bool,
     ) -> impl Future<Output = Result<Option<CrmContact>, CrmError>> + Send;
+
+    /// [`Self::get_contact_for_team`] with the contact's company summary,
+    /// in one statement. The summary's name and domain resolve as
+    /// [`Self::get_company_for_team`] resolves them; it is `None` when the
+    /// contact has no company. Visibility is the contact read's: a member
+    /// never reaches a contact under a hidden company.
+    fn get_contact_detail_for_team(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        include_hidden: bool,
+    ) -> impl Future<Output = Result<Option<CrmContactDetail>, CrmError>> + Send;
 
     /// Searches the team's contacts whose email or name contains `query`
     /// (case-insensitive), most recently interacted first, at most `limit`
@@ -615,8 +852,9 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
     /// Fetches a single CRM company by id, scoped to `team_id`,
     /// hydrated with all domains (ordered by `created_at ASC` —
     /// primary first), the primary domain's `crm_domain_directory`
-    /// display metadata (name + description), and the company's full
-    /// contact list (subject to `include_hidden`). Returns `Ok(None)`
+    /// display metadata (name + description), and, when
+    /// `include_contacts`, the company's full contact list (subject to
+    /// `include_hidden`; empty otherwise). Returns `Ok(None)`
     /// when the company doesn't exist, belongs to a different team,
     /// or — for non-admin viewers (`include_hidden = false`) — the
     /// company is hidden. With `include_hidden = true` (admin/owner)
@@ -626,6 +864,18 @@ pub trait CompaniesRepository: super::email_privacy::EmailPrivacyRepository {
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
+        include_hidden: bool,
+        include_contacts: bool,
+    ) -> impl Future<Output = Result<Option<CrmCompanyWithContacts>, CrmError>> + Send;
+
+    /// The team's company for `domain` (lowercase), read like
+    /// [`Self::get_company_for_team`] without its contacts. `Ok(None)` when
+    /// the team tracks no company at the domain, or when that company is
+    /// hidden and `include_hidden` is false.
+    fn get_company_by_domain_for_team(
+        &self,
+        team_id: &uuid::Uuid,
+        domain: &str,
         include_hidden: bool,
     ) -> impl Future<Output = Result<Option<CrmCompanyWithContacts>, CrmError>> + Send;
 

@@ -50,7 +50,7 @@ pub(super) async fn counter(pool: &PgPool, link_id: Uuid) -> i64 {
     .unwrap_or(0)
 }
 
-fn primary_calendar(provider_calendar_id: &str, name: &str) -> ProviderCalendar {
+pub(super) fn primary_calendar(provider_calendar_id: &str, name: &str) -> ProviderCalendar {
     ProviderCalendar {
         provider_calendar_id: provider_calendar_id.to_string(),
         name: name.to_string(),
@@ -66,7 +66,7 @@ fn primary_calendar(provider_calendar_id: &str, name: &str) -> ProviderCalendar 
 
 /// A claimed Google job for `link_id`, the precondition for every fenced
 /// provider write.
-async fn claimed_job(
+pub(super) async fn claimed_job(
     repo: &PgCalendarRepository,
     link_id: Uuid,
 ) -> (CalendarBackfillJobKey, Uuid, Uuid) {
@@ -90,6 +90,7 @@ async fn claimed_job(
     let CalendarBackfillClaim::Claimed {
         lease_token,
         account_id,
+        ..
     } = repo.claim_google_backfill(key).await.unwrap()
     else {
         panic!("Google job should be claimable");
@@ -320,18 +321,32 @@ async fn a_sync_error_badge_logs_when_it_appears_changes_and_clears(pool: PgPool
     let threshold = usize::try_from(CALENDAR_SYNC_FAILURE_BADGE_THRESHOLD).unwrap();
 
     for _ in 0..threshold + 1 {
-        repo.record_google_calendar_sync_error(key, lease_token, account_id, calendar_id, "boom")
-            .await
-            .unwrap();
+        repo.record_google_calendar_sync_error(
+            key,
+            lease_token,
+            account_id,
+            calendar_id,
+            CalendarSyncFailure::Transient,
+            "boom",
+        )
+        .await
+        .unwrap();
     }
     assert_eq!(
         ops_after(&pool, link_id, before).await,
         vec![CalendarChangeOp::UpsertCalendar(calendar_id)],
         "only the failure that crosses the threshold shows a badge"
     );
-    repo.record_google_calendar_sync_error(key, lease_token, account_id, calendar_id, "worse")
-        .await
-        .unwrap();
+    repo.record_google_calendar_sync_error(
+        key,
+        lease_token,
+        account_id,
+        calendar_id,
+        CalendarSyncFailure::Transient,
+        "worse",
+    )
+    .await
+    .unwrap();
     repo.commit_google_calendar_sync(
         key,
         lease_token,

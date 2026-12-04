@@ -1,13 +1,15 @@
-use super::appearance::ChangeAppearance;
+use super::appearance::{AppearanceSet, ChangeAppearance};
 use super::event_runs::{AuthorizedEventRun, ClaimToken, ConfigurationRevision};
 use super::event_trigger::{EventName, EventReference};
 use super::execution::ExecutionHandle;
 use super::models::{
     ActionConfiguration, ActionConfigurationUpdate, ActionExecutionRecord, CreatedRoutine,
-    DispatchEvent, InProgressExecution, ListScope, ListedAction, ListedRun, RunCaller, RunHistory,
-    RunningRun, ScheduledAction, ScheduledActionUpdate, SubRoutineKey,
+    DispatchEvent, InProgressExecution, ListScope, ListedAction, ListedRun, Requester, RunCaller,
+    RunHistory, RunningRun, ScheduledAction, ScheduledActionUpdate, SubRoutineKey,
 };
+use super::routine_limit::RoutineLimit;
 use super::templates::{RoutineTemplate, ShareRoutineTemplate, TemplateSnapshot};
+use ai_billing::PlanTier;
 use anyhow::Result;
 use bots::domain::models::AgentMcpServer;
 use chrono::{DateTime, Utc};
@@ -31,12 +33,75 @@ pub trait TaskTargetValidator: Send + Sync + 'static {
         task: &serde_json::Value,
         owner: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<()>> + Send;
+
+    /// The entity knobs of a saved task whose item its owner can't use now.
+    fn unusable_knobs(
+        &self,
+        task: &serde_json::Value,
+        owner: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Vec<super::knob_entities::UnusableKnob>>> + Send;
+}
+
+/// Whether a routine's owner can use the item an entity knob names: it
+/// exists, is of the knob's kind, and they can open it. `async_trait` keeps
+/// it object-safe; validation and the runner hold it as `Arc<dyn KnobEntities>`.
+#[async_trait::async_trait]
+pub trait KnobEntities: Send + Sync + 'static {
+    /// `Ok(false)` when it is gone or out of reach; `Err` only when that
+    /// couldn't be found out.
+    async fn usable(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        item: &routine_program::EntityValue,
+    ) -> Result<bool, Report>;
+}
+
+/// Compositions that can't look items up: every entity knob is refused.
+pub struct NoKnobEntities;
+
+#[async_trait::async_trait]
+impl KnobEntities for NoKnobEntities {
+    async fn usable(
+        &self,
+        _owner: &MacroUserIdStr<'static>,
+        _item: &routine_program::EntityValue,
+    ) -> Result<bool, Report> {
+        Err(rootcause::report!(
+            "this scheduler cannot check the items routines use"
+        ))
+    }
+}
+
+/// Whether a person is a Macro user, for entity knobs that name a person.
+pub trait KnownPeople: Send + Sync + 'static {
+    fn exists(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, Report>> + Send;
+}
+
+/// Whether an item its owner can open is still one an entity knob can use:
+/// not in the trash, and a task still a task. Documents, tasks, folders and
+/// chats go to the trash, where their owner can still open them; the other
+/// kinds are deleted outright, which the access check already catches.
+pub trait LiveItems: Send + Sync + 'static {
+    /// `Ok(false)` when it is trashed, gone, or no longer of its kind.
+    fn live(
+        &self,
+        item: &routine_program::EntityValue,
+    ) -> impl Future<Output = Result<bool, Report>> + Send;
 }
 
 pub trait ScheduledActionRepo: Send + Sync + 'static {
+    /// Insert `action`. `activation` is set when the new routine is active
+    /// ([`ScheduledAction::is_active`]): the insert is then refused with
+    /// `RoutineLimitReached` when its owner already has the limit's number of
+    /// active routines, counted under a per-owner lock so concurrent
+    /// activations can't both take the last slot.
     fn create_action(
         &self,
         action: ScheduledAction,
+        activation: Option<RoutineLimit>,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
     /// Account cleanup only: `WHERE owner = $1`. Never the HTTP list.
@@ -67,17 +132,26 @@ pub trait ScheduledActionRepo: Send + Sync + 'static {
     /// predecessor, plus the claim fence. No owner predicate. While claimed,
     /// only disabling with otherwise identical configuration is allowed.
     /// `UpdateConflict` on a stale revision or a concurrent claim; never
-    /// overwrite execution state.
+    /// overwrite execution state. `activation` is set when the update makes
+    /// an inactive routine active, and is checked as in `create_action`.
+    /// `spawned_by` is the run that spawned a sub-routine again, recorded in
+    /// the same write as its new configuration so a retry of that run never
+    /// sees one without the other; a routine with no parent keeps none.
+    /// `None` leaves the stored run as it is.
     fn update_action(
         &self,
         action: ScheduledAction,
+        activation: Option<RoutineLimit>,
+        spawned_by: Option<Uuid>,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
-    /// Atomically replace presentation and record the actual change in entity history.
+    /// Atomically replace presentation and record the actual change in entity
+    /// history. An agent's pick is skipped once the owner has chosen the
+    /// appearance; the owner's choice marks it chosen even when unchanged.
     fn set_appearance(
         &self,
         change: ChangeAppearance,
-    ) -> impl Future<Output = Result<Option<EntityAppearance>>> + Send;
+    ) -> impl Future<Output = Result<AppearanceSet>> + Send;
 
     /// Deletes the action row, its `entity_access` rows (`entity_type =
     /// 'scheduled_action'`), history, and the `entity` row in one transaction. A missing
@@ -174,6 +248,17 @@ pub trait SubRoutines: Send + Sync + 'static {
         key: &SubRoutineKey,
     ) -> impl Future<Output = Result<Option<ScheduledAction>>> + Send;
 
+    /// Record `run` as the run that last spawned sub-routine `child`, without
+    /// touching its configuration, and only while the stored row is still
+    /// `child` as written: the same revision, spawned by the same run, still
+    /// under a parent. False when anything changed it since, so a delayed
+    /// write never takes over a later spawn's row.
+    fn record_spawning_run(
+        &self,
+        child: &ScheduledAction,
+        run: &Uuid,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
     /// Make a sub-routine a top-level routine: it forgets its parent, the run
     /// that created it and its key. `None` when it has no parent.
     fn detach(&self, id: &Uuid) -> impl Future<Output = Result<Option<ScheduledAction>>> + Send;
@@ -244,6 +329,18 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         key: Option<SubRoutineKey>,
     ) -> impl Future<Output = Result<SavedAction>> + Send;
 
+    /// Spawn one of the sub-routines the running routine's top-level parent
+    /// defines, for a run `caller` proves, as
+    /// [`Self::create_action_from`] creates one: with the inputs given, the
+    /// definition's trigger unless the request gives one, and its name and
+    /// look. Outside a run it is `SpawnOutsideRun`.
+    fn spawn_sub_routine(
+        &self,
+        principal: &CreationPrincipal,
+        request: super::models::SpawnSubRoutine,
+        caller: RunCaller,
+    ) -> impl Future<Output = Result<SavedAction>> + Send;
+
     /// Make the receipt's sub-routine a top-level routine that no longer
     /// follows its parent. `NotSubRoutine` when it has no parent.
     fn detach_action(
@@ -255,12 +352,15 @@ pub trait ScheduledActionService: Send + Sync + 'static {
     /// routine as it would be stored, without saving anything. A check made
     /// by a routine draft's session (`correlation`, the code-mode invocation
     /// the request's credential names) is kept as that draft's answer, with
-    /// the items it says it `created` for the routine.
+    /// the items it says it `created` for the routine and the apps it needs
+    /// that `principal` hasn't connected (`missing_apps`, kept as
+    /// [`super::models::RoutineCheck::missing_apps`] says).
     fn check_action(
         &self,
         principal: &CreationPrincipal,
         input: ActionConfiguration,
         created: Vec<super::models::CreatedItem>,
+        missing_apps: Vec<AgentMcpServer>,
         correlation: Option<Uuid>,
     ) -> impl Future<Output = Result<super::models::RoutineCheck>> + Send;
 
@@ -272,6 +372,7 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         input: ActionConfiguration,
         template_id: Uuid,
         appearance: EntityAppearance,
+        requester: Requester,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
     /// `create_action` for a routine saved from routine suggestion
@@ -282,6 +383,7 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         principal: &CreationPrincipal,
         input: ActionConfiguration,
         suggestion_id: Uuid,
+        requester: Requester,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
     /// Actions `user_id` can access, within `scope`. Legacy clients see cron
@@ -298,6 +400,7 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         input: ActionConfigurationUpdate,
+        requester: Requester,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
     /// Change the owner's routine presentation without changing its execution revision.
@@ -313,6 +416,7 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         enabled: bool,
+        requester: Requester,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
     fn delete_action(
@@ -324,6 +428,13 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
     ) -> impl Future<Output = Result<InProgressExecution>> + Send;
+
+    /// Stop the routine's run in progress, on whichever instance runs it.
+    /// The run ends as stopped soon after; with none running, nothing happens.
+    fn stop_run(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> impl Future<Output = Result<()>> + Send;
 
     /// The routine's finished runs, newest first, each with the routines it
     /// created that still follow it.
@@ -341,6 +452,13 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<Vec<super::code_upgrade::CodeUpgrade>>> + Send;
+
+    /// The routine's entity knobs whose item its owner can't use now, checked
+    /// as the owner, as its runs will be.
+    fn get_unusable_knobs(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<Vec<super::knob_entities::UnusableKnob>>> + Send;
 }
 
 /// A create's result: a new routine, or the sub-routine its key already named.
@@ -381,6 +499,37 @@ pub struct SuggestionOrigin {
     pub kind: &'static str,
     /// The surface it belongs to most.
     pub surface: Option<&'static str>,
+}
+
+/// The plan whose [`RoutineLimit`] applies to a routine owner.
+pub trait RoutinePlans: Send + Sync + 'static {
+    /// `owner`'s plan. Enterprise teams count as Max.
+    fn plan(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<PlanTier>> + Send;
+}
+
+/// The inboxes (email link ids) an owner receives mail in: their own and those
+/// delegated to them. Object-safe, so the scheduled action service need not
+/// know the email store's type.
+#[async_trait::async_trait]
+pub trait OwnerInboxes: Send + Sync + 'static {
+    /// Which of `inboxes` `owner` receives mail in. Only those are read, so
+    /// the cost follows a routine's picks, not how many inboxes the owner has.
+    async fn among(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        inboxes: &[Uuid],
+    ) -> std::result::Result<Vec<Uuid>, OwnerInboxesError>;
+}
+
+/// Why an owner's inboxes couldn't be read. A save that hits it can be retried.
+#[derive(Debug, thiserror::Error)]
+pub enum OwnerInboxesError {
+    /// The email store failed.
+    #[error("the owner's inboxes couldn't be read: {0}")]
+    Internal(Report),
 }
 
 /// Finds what a suggestion was. Object-safe, so the scheduled action service
@@ -426,8 +575,176 @@ pub trait DraftHandBacks: Send + Sync + 'static {
     /// Forget the draft.
     async fn finish(&self, session: Uuid) -> Result<()>;
 
-    /// Drafts started before `before`, oldest first, at most `limit`.
+    /// Drafts started before `before`, oldest first, at most `limit`. Only
+    /// drafts a waiting request runs; background drafts have their own
+    /// lifecycle ([`DraftJobStore`]).
     async fn stale(&self, before: DateTime<Utc>, limit: u16) -> Result<Vec<StaleDraft>>;
+}
+
+/// The fast model a routine draft finds its items with, admitted and billed
+/// as the person's automation usage. Object-safe (`async_trait`): the drafter holds
+/// it erased.
+#[async_trait::async_trait]
+pub trait DraftModel: Send + Sync + 'static {
+    /// Admit `owner`'s usage for one draft, before its first call.
+    async fn admit(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+    ) -> Result<(), ai_billing::AiAdmissionError>;
+
+    /// One call's answer, as text.
+    async fn complete(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        call: super::drafts::finding::DraftCall<'_>,
+    ) -> Result<String, super::drafts::finding::DraftCallError>;
+}
+
+/// Finds the items a person can access by the names a request uses, in one
+/// call. Object-safe (`async_trait`): the drafter holds it erased.
+#[async_trait::async_trait]
+pub trait NameLookups: Send + Sync + 'static {
+    /// The kinds of item it looks names up among. The drafter never asks it
+    /// for another kind: the session looks those names up itself, so a kind
+    /// this learns is looked up first with no change to the drafter.
+    fn kinds(&self) -> &[super::drafts::finding::ItemKind];
+
+    /// What each of `names` matched, in the order asked, and the kinds that
+    /// couldn't be searched. Each name asks only for kinds of [`Self::kinds`],
+    /// or for all of them when it names none.
+    async fn look_up(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        names: &[super::drafts::finding::NameAsked],
+    ) -> Result<super::drafts::finding::NameAnswers, super::drafts::finding::NameLookupError>;
+}
+
+/// Background drafts' rows: the same rows [`DraftHandBacks`] keeps checks
+/// on, with a state, what was asked, the progress and, once finished, the
+/// result. Any replica reads and changes them. Object-safe: the drafting
+/// job holds it erased, as it does the hand-backs.
+#[async_trait::async_trait]
+pub trait DraftJobStore: Send + Sync + 'static {
+    /// Start `job`, drafting, unless its owner has a live job (drafting,
+    /// ready or failed) with its client id, or `limit` jobs drafting that
+    /// started after `since`. One owner's starts are serialized, so starts
+    /// sent together never pass the limit together.
+    async fn begin_job(
+        &self,
+        job: &super::drafts::jobs::NewDraftJob,
+        limit: u32,
+        since: DateTime<Utc>,
+    ) -> Result<super::drafts::jobs::Begun>;
+
+    /// `owner`'s live job that the start with `client_id` began.
+    async fn started(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        client_id: Uuid,
+    ) -> Result<Option<super::drafts::jobs::DraftJob>>;
+
+    /// Keep `progress` on a job still drafting. Whether it was.
+    async fn progress(
+        &self,
+        session: Uuid,
+        progress: &super::drafts::progress::DraftJobProgress,
+    ) -> Result<bool>;
+
+    /// Finish a job still drafting with `draft`, ready or failed as it says.
+    async fn finish_job(
+        &self,
+        session: Uuid,
+        draft: &super::drafts::Draft,
+    ) -> Result<super::drafts::jobs::Finished>;
+
+    /// `owner`'s jobs that are drafting or finished, newest first, at most
+    /// `limit`. Cancelled ones aren't.
+    async fn jobs(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        limit: u16,
+    ) -> Result<Vec<super::drafts::jobs::DraftJob>>;
+
+    /// `owner`'s job `session`, unless it was cancelled.
+    async fn job(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        session: Uuid,
+    ) -> Result<Option<super::drafts::jobs::DraftJob>>;
+
+    /// Cancel `owner`'s job `session`, drafting or finished: no one reads it
+    /// again. What it was, unless it is someone else's, missing or cancelled
+    /// already.
+    async fn cancel_job(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        session: Uuid,
+    ) -> Result<Option<super::drafts::jobs::CancelledJob>>;
+
+    /// Fail jobs still drafting that started before `before`, whose drafter
+    /// is gone, with `draft`. Those it failed, oldest first, at most `limit`;
+    /// one replica fails each.
+    async fn interrupt(
+        &self,
+        before: DateTime<Utc>,
+        draft: &super::drafts::Draft,
+        limit: u16,
+    ) -> Result<Vec<super::drafts::jobs::InterruptedJob>>;
+
+    /// Jobs cancelled before `before`, whose drafter never cleaned up.
+    async fn abandoned(&self, before: DateTime<Utc>, limit: u16) -> Result<Vec<StaleDraft>>;
+
+    /// Jobs that finished before `before` and were never discarded.
+    async fn expired(&self, before: DateTime<Utc>, limit: u16) -> Result<Vec<StaleDraft>>;
+}
+
+/// Pushes how a background draft is going to its owner's open apps.
+pub trait RoutineDraftUpdates: Send + Sync + 'static {
+    fn publish_draft(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        update: super::drafts::jobs::DraftUpdate,
+    ) -> impl Future<Output = ()> + Send;
+}
+
+/// Drafts that run in the background: a person starts one and reads its
+/// result later, from any replica.
+pub trait RoutineDraftJobService: Send + Sync + 'static {
+    /// Start drafting `request` for `owner`, once it is valid and its usage
+    /// admitted, which the blocking draft's errors say otherwise.
+    /// `client_id` is the id the client gave the start: sent again, it
+    /// answers with the job it started while that job is live, starting
+    /// nothing. `traceparent` is the starting request's trace context.
+    fn start(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        client_id: Uuid,
+        request: super::drafts::DraftRequest,
+        context: super::drafts::DraftContext,
+        traceparent: Option<String>,
+    ) -> impl Future<Output = Result<super::drafts::jobs::DraftJob>> + Send;
+
+    /// `owner`'s jobs drafting, and those finished but not discarded.
+    fn jobs(
+        &self,
+        owner: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Vec<super::drafts::jobs::DraftJob>>> + Send;
+
+    /// `owner`'s job `id`; [`super::drafts::jobs::DraftJobError::NotFound`]
+    /// for anyone else's.
+    fn job(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> impl Future<Output = Result<super::drafts::jobs::DraftJob>> + Send;
+
+    /// Cancel `owner`'s job `id` while it drafts, or discard it once
+    /// finished.
+    fn discard(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
 }
 
 /// What a draft's session handed back so far.
@@ -441,6 +758,8 @@ pub struct HandedBack {
     pub checks: u32,
     /// What it said it created for the routine, across its checks.
     pub created: Vec<super::models::CreatedItem>,
+    /// Whether its owner cancelled it: a background draft's drafter stops.
+    pub cancelled: bool,
 }
 
 /// A draft left behind, for the sweep.
@@ -468,6 +787,25 @@ impl SessionCreations for NoSessionCreations {
     async fn created_by(&self, _session: Uuid) -> Result<Vec<super::models::CreatedItem>> {
         Ok(Vec::new())
     }
+}
+
+/// The apps a person connected, which a routine drafted for them may
+/// require: the ones saving and every run count as connected. Object-safe so
+/// the drafter holds it erased.
+#[async_trait::async_trait]
+pub trait DraftApps: Send + Sync + 'static {
+    /// `owner`'s connected apps, by slug and display name.
+    async fn connected(&self, owner: &MacroUserIdStr<'static>) -> Result<Vec<AgentMcpServer>>;
+
+    /// The ones of `apps` a routine of `owner`'s can require once they
+    /// connect them, in order: not one `owner` can't connect at all, nor
+    /// one they would connect to its vendor's own MCP server, which never
+    /// makes it an app a routine can require.
+    async fn requirable(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        apps: Vec<AgentMcpServer>,
+    ) -> Result<Vec<AgentMcpServer>>;
 }
 
 /// The agent session a code-mode request came from, by the invocation its
@@ -535,6 +873,7 @@ pub trait RoutineTemplateService: Send + Sync + 'static {
         principal: &CreationPrincipal,
         template_id: Uuid,
         input: ActionConfiguration,
+        requester: Requester,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 }
 
@@ -712,6 +1051,19 @@ pub trait RoutineCode: Send + Sync + 'static {
         String::new()
     }
 
+    /// Every area of the SDK, one line each: its name and when to use it.
+    /// Empty when code can't run here.
+    fn sdk_areas(&self) -> String {
+        String::new()
+    }
+
+    /// The guidance and index of each SDK area `areas` names, as
+    /// [`Self::sdk_areas`] names them; names it doesn't know are skipped.
+    fn area_reference(&self, areas: &[String]) -> String {
+        let _ = areas;
+        String::new()
+    }
+
     /// Rewrite `step`'s source so the problems [`Self::check_program`]
     /// found go away, keeping what it does, billed to `owner`. `steps` is
     /// the TypeScript type of the outputs it reads. The model sees the code
@@ -729,7 +1081,10 @@ pub trait RoutineCode: Send + Sync + 'static {
 /// A code step that doesn't type-check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepProblems {
-    /// Which code step, counted in program order from zero.
+    /// The sub-routine the step belongs to; none for the routine's own.
+    pub sub_routine: Option<routine_program::SubRoutineId>,
+    /// Which code step of its routine or sub-routine, counted in order from
+    /// zero.
     pub index: usize,
     /// Its title.
     pub title: String,
@@ -879,6 +1234,16 @@ impl<Code: RoutineCode> RoutineCode for Option<Code> {
             .unwrap_or_default()
     }
 
+    fn sdk_areas(&self) -> String {
+        self.as_ref().map(Code::sdk_areas).unwrap_or_default()
+    }
+
+    fn area_reference(&self, areas: &[String]) -> String {
+        self.as_ref()
+            .map(|code| code.area_reference(areas))
+            .unwrap_or_default()
+    }
+
     async fn rewrite(
         &self,
         owner: &MacroUserIdStr<'static>,
@@ -982,6 +1347,8 @@ pub enum RunEnd {
     Failed,
     /// Shutdown or the event worker stopped it.
     Interrupted,
+    /// Its owner stopped it.
+    Stopped,
     /// The owner's AI allowance refused the run before it started.
     AiLimitReached,
 }
@@ -998,6 +1365,9 @@ pub struct FinishedRoutineRun {
     pub target: RunTarget,
     pub end: RunEnd,
     pub duration: chrono::Duration,
+    /// The apps the routine needs connected, by name, when the run failed
+    /// because one of them is not; empty otherwise.
+    pub apps_to_connect: Vec<String>,
 }
 
 /// Told about every finished routine run, e.g. for product analytics.

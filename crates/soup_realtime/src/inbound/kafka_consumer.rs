@@ -10,17 +10,20 @@
 #[cfg(test)]
 mod test;
 
-use std::{future::Future, time::Duration};
+use std::{collections::HashSet, future::Future, time::Duration};
 
 use crate::domain::{
     models::{Patch, SoupRealtimePatch},
     ports::{PullRequestSessions, SoupRealtimeService},
     service::SoupRealtimeServiceImpl,
 };
-use call::domain::events::{CallMacroEvent, CallTopicEvent};
+use agent_session::domain::events::{
+    AgentSessionLifecycleEvent, AgentSessionLifecycleMacroEvent, SessionIdentity,
+};
+use call::domain::events::{CallListChange, CallMacroEvent, CallTopicEvent};
 use channels::domain::{
     broker_events::{ChannelMacroEvent, ChannelTopicEvent},
-    models::ReferencedShareItemType,
+    models::{ChannelType, ReferencedShareItemType},
 };
 use chat::domain::events::{ChatMacroEvent, ChatTopicEvent};
 use documents::domain::events::{DocumentMacroEvent, DocumentTopicEvent, InteractionReason};
@@ -31,6 +34,7 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker::{
     KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
+use macro_user_id::user_id::MacroUserIdStr;
 use messages::domain::models::MessageParent;
 use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
 use model_entity::{Entity, EntityType};
@@ -42,6 +46,7 @@ use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use rootcause::prelude::{Report, ResultExt as _};
 use system_properties::SystemPropertyKey;
+use time_tracking::domain::events::{TimeEntryMacroEvent, TimeEntryTopicEvent};
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
 use tracing::Instrument as _;
 
@@ -71,6 +76,8 @@ macro_event_broker::declare_topics!(
         PropertyMacroEvent,
         InitiativeMacroEvent,
         CallMacroEvent,
+        TimeEntryMacroEvent,
+        AgentSessionLifecycleMacroEvent,
 );
 
 fn entity(entity_type: EntityType, entity_id: impl ToString) -> Entity<'static> {
@@ -138,6 +145,14 @@ fn patches_from_document_event(event: &DocumentTopicEvent) -> Vec<SoupRealtimePa
             {
                 push_unique_update(&mut updates, EntityType::Project, previous_project_id);
             }
+            // Viewers a sharing change left out are no longer current
+            // accessors, so they are named: the document leaves their lists.
+            if !metadata.lost_access.is_empty() {
+                updates.push(SoupRealtimePatch::only_for_former_accessors(
+                    Patch::Deleted(entity(EntityType::Document, &metadata.document_id)),
+                    metadata.lost_access.clone(),
+                ));
+            }
         }
         DocumentTopicEvent::Deleted(metadata) => {
             push_unique_delete(&mut updates, EntityType::Document, &metadata.document_id);
@@ -153,6 +168,13 @@ fn patches_from_document_event(event: &DocumentTopicEvent) -> Vec<SoupRealtimePa
         {
             push_unique_update(&mut updates, EntityType::Document, &metadata.document_id);
         }
+        // Trashed ones leave open lists like the documents of a trashed folder;
+        // kept ones stay where they are.
+        DocumentTopicEvent::EmailAttachmentsReleased(metadata) => {
+            for document_id in &metadata.trashed_document_ids {
+                push_unique_delete(&mut updates, EntityType::Document, document_id);
+            }
+        }
         DocumentTopicEvent::Interaction(_)
         | DocumentTopicEvent::ContentUploaded(_)
         | DocumentTopicEvent::SyncContentUpdated(_)
@@ -163,8 +185,22 @@ fn patches_from_document_event(event: &DocumentTopicEvent) -> Vec<SoupRealtimePa
 
 fn patches_from_initiative_event(event: &InitiativeTopicEvent) -> Vec<SoupRealtimePatch> {
     match event {
-        InitiativeTopicEvent::Created(change) | InitiativeTopicEvent::Updated(change) => {
+        InitiativeTopicEvent::Created(change) => {
             vec![update(EntityType::Initiative, change.initiative_id)]
+        }
+        // Removed members and unshared viewers are no longer current
+        // accessors, so they are named: the initiative leaves their lists.
+        // One given access back before the event is consumed hears only the
+        // update.
+        InitiativeTopicEvent::Updated(change) => {
+            let mut patches = vec![update(EntityType::Initiative, change.initiative_id)];
+            if !change.lost_access.is_empty() {
+                patches.push(SoupRealtimePatch::only_for_former_accessors(
+                    Patch::Deleted(entity(EntityType::Initiative, change.initiative_id)),
+                    change.lost_access.clone(),
+                ));
+            }
+            patches
         }
         InitiativeTopicEvent::AppearanceChanged { change, .. } => {
             vec![update(EntityType::Initiative, change.initiative_id)]
@@ -387,37 +423,79 @@ fn patches_from_channel_event(event: &ChannelTopicEvent) -> Vec<SoupRealtimePatc
         ChannelTopicEvent::Updated(metadata) => {
             vec![update(EntityType::Channel, metadata.channel_id)]
         }
+        // The added are named: the members' roster may be read from before
+        // they joined.
         ChannelTopicEvent::ParticipantAdded(metadata) => {
-            vec![update(EntityType::Channel, metadata.channel_id)]
+            vec![
+                update(EntityType::Channel, metadata.channel_id)
+                    .with_named_recipients(metadata.added_user_ids.clone()),
+            ]
         }
+        // The remaining members see the roster change. The removed are no
+        // longer current accessors, so they are named: a team or public
+        // channel stays readable to them (as one they have not joined), any
+        // other channel is gone from what they can see. One added back before
+        // the event is consumed is a member again and hears only the members'
+        // update; both read the roster as it is when they are delivered.
         ChannelTopicEvent::ParticipantRemoved(metadata) => {
-            vec![update(EntityType::Channel, metadata.channel_id)]
+            let channel = entity(EntityType::Channel, metadata.channel_id);
+            let for_removed = match metadata.channel_type {
+                ChannelType::Team | ChannelType::Public => Patch::Updated(channel),
+                ChannelType::Private | ChannelType::DirectMessage => Patch::Deleted(channel),
+            };
+            vec![
+                update(EntityType::Channel, metadata.channel_id),
+                SoupRealtimePatch::only_for_former_accessors(
+                    for_removed,
+                    metadata.removed_user_ids.clone(),
+                ),
+            ]
         }
         ChannelTopicEvent::Created(metadata) => {
             vec![update(EntityType::Channel, metadata.channel_id)]
         }
-        ChannelTopicEvent::Deleted(metadata) => {
-            vec![delete(EntityType::Channel, metadata.channel_id)]
-        }
+        // The delete removes every membership first, so current access names no one.
+        ChannelTopicEvent::Deleted(metadata) => vec![
+            delete(EntityType::Channel, metadata.channel_id)
+                .with_named_recipients(metadata.participant_user_ids.clone()),
+        ],
         // A request to join changes neither the channel nor its membership.
         ChannelTopicEvent::AccessRequested(_) => Vec::new(),
     }
 }
 
-/// Imported records reach Soup as soon as they are stored. Native call
-/// lifecycle events don't patch Soup yet.
+/// Refresh call rows that can enter or leave a viewer's lists.
 fn patches_from_call_event(event: &CallTopicEvent) -> Vec<SoupRealtimePatch> {
-    match event {
-        CallTopicEvent::RecordImported(metadata) => {
-            vec![update(EntityType::Call, metadata.call_id)]
+    let call_id = match event {
+        CallTopicEvent::RecordImported(metadata) => metadata.call_id,
+        CallTopicEvent::Started(metadata) => metadata.call_id,
+        CallTopicEvent::RecordArchived(metadata) => metadata.call_id,
+        CallTopicEvent::RecordUpdated(metadata) => metadata.call_id,
+        CallTopicEvent::ListViewersUpdated(metadata) => {
+            // Updates still hydrate through the viewer-scoped Soup loader.
+            let entity = entity(EntityType::Call, metadata.call_id);
+            let patch = match metadata.change {
+                CallListChange::Updated => Patch::Updated(entity),
+                CallListChange::Deleted => Patch::Deleted(entity),
+            };
+            return vec![SoupRealtimePatch::only_for(patch, metadata.viewers.clone())];
         }
-        CallTopicEvent::Started(_)
-        | CallTopicEvent::RecordArchived(_)
-        | CallTopicEvent::RecordUpdated(_)
-        | CallTopicEvent::RecordDeleted(_)
-        | CallTopicEvent::RecordSummarized(_)
-        | CallTopicEvent::RecordingReady(_) => Vec::new(),
-    }
+        CallTopicEvent::RecordDeleted(metadata) => {
+            // Older producers name only the actor. The separate audience event
+            // reaches viewers whose grants were removed by this deletion.
+            let Some(actor) = &metadata.actor_user_id else {
+                return Vec::new();
+            };
+            return vec![SoupRealtimePatch::only_for(
+                Patch::Deleted(entity(EntityType::Call, metadata.call_id)),
+                vec![actor.clone()],
+            )];
+        }
+        CallTopicEvent::RecordSummarized(_) | CallTopicEvent::RecordingReady(_) => {
+            return Vec::new();
+        }
+    };
+    vec![update(EntityType::Call, call_id)]
 }
 
 /// Message facts carry their parent. Channel messages are Soup items, so a
@@ -504,11 +582,9 @@ fn soup_entity_type_from_property(entity_type: PropertyEntityType) -> Option<Ent
         PropertyEntityType::Thread => Some(EntityType::EmailThread),
         PropertyEntityType::Initiative => Some(EntityType::Initiative),
         PropertyEntityType::DatabaseRow => Some(EntityType::DatabaseRow),
-        // Soup channels do not expose properties; users and CRM contacts are
-        // not Soup items.
-        PropertyEntityType::Channel | PropertyEntityType::User | PropertyEntityType::Contact => {
-            None
-        }
+        PropertyEntityType::Contact => Some(EntityType::CrmContact),
+        // Soup channels do not expose properties; users are not Soup items.
+        PropertyEntityType::Channel | PropertyEntityType::User => None,
     }
 }
 
@@ -578,6 +654,57 @@ fn patches_from_property_event(event: &PropertyTopicEvent) -> Vec<SoupRealtimePa
     }
 }
 
+/// A logged, changed or deleted entry changes its task's Time logged, so every
+/// time entry event refreshes the task's row.
+fn patches_from_time_entry_event(event: &TimeEntryTopicEvent) -> Vec<SoupRealtimePatch> {
+    match event {
+        TimeEntryTopicEvent::Logged(change)
+        | TimeEntryTopicEvent::Updated(change)
+        | TimeEntryTopicEvent::Deleted(change) => {
+            vec![update(EntityType::Document, &change.task_id)]
+        }
+    }
+}
+
+/// The owner and everyone who prompted the session, named because the
+/// audience lookup can lag a session that was just created, and finds no one
+/// for a session already deleted.
+fn session_stakeholders(identity: &SessionIdentity) -> Vec<MacroUserIdStr<'static>> {
+    let mut users = identity.audience.clone();
+    users.push(identity.owner_id.clone());
+    users
+}
+
+/// A session entering lists (created, or a warm session claimed) and leaving
+/// them (deleted). Every other change to a listed field reaches viewers
+/// through the session service's realtime (`agent_session`'s
+/// `SessionListRealtime`), so it is not patched again here.
+fn patches_from_agent_session_event(event: &AgentSessionLifecycleEvent) -> Vec<SoupRealtimePatch> {
+    match event {
+        AgentSessionLifecycleEvent::Opened(metadata) => vec![
+            update(EntityType::AgentSession, metadata.identity.session_id)
+                .with_named_recipients(session_stakeholders(&metadata.identity)),
+        ],
+        // The delete removed the session's access rows, so current access
+        // names no one.
+        AgentSessionLifecycleEvent::Deleted(metadata) => vec![SoupRealtimePatch::only_for(
+            Patch::Deleted(entity(
+                EntityType::AgentSession,
+                metadata.identity.session_id,
+            )),
+            session_stakeholders(&metadata.identity),
+        )],
+        AgentSessionLifecycleEvent::TurnStarted(_)
+        | AgentSessionLifecycleEvent::TurnEnded(_)
+        | AgentSessionLifecycleEvent::CommandRejected(_)
+        | AgentSessionLifecycleEvent::Settled(_)
+        | AgentSessionLifecycleEvent::WaitingForInput(_)
+        | AgentSessionLifecycleEvent::InputReceived(_)
+        | AgentSessionLifecycleEvent::Stopped(_)
+        | AgentSessionLifecycleEvent::Renamed(_) => Vec::new(),
+    }
+}
+
 fn patches_from_event(event: &DeclaredMacroEvent) -> Vec<SoupRealtimePatch> {
     match event {
         DeclaredMacroEvent::GithubPullRequestMacroEvent(event) => {
@@ -611,11 +738,23 @@ fn patches_from_event(event: &DeclaredMacroEvent) -> Vec<SoupRealtimePatch> {
             patches_from_property_event(&event.event().event)
         }
         DeclaredMacroEvent::CallMacroEvent(event) => patches_from_call_event(&event.event().event),
+        DeclaredMacroEvent::TimeEntryMacroEvent(event) => {
+            patches_from_time_entry_event(&event.event().event)
+        }
+        DeclaredMacroEvent::AgentSessionLifecycleMacroEvent(event) => {
+            patches_from_agent_session_event(&event.event().event)
+        }
     }
 }
 
-/// Total publication attempts per patch before discarding its source event.
+/// Total publication attempts per batch before discarding its source event.
 const MAX_NOTIFY_ATTEMPTS: usize = 5;
+
+/// Patches whose recipients are resolved in one lookup and retried as a unit.
+///
+/// Bounds the lookups a large folder event makes, and the duplicates a retry
+/// republishes.
+const NOTIFY_BATCH_SIZE: usize = 500;
 
 /// Retries after one, two, four, and eight seconds.
 fn notify_retry_strategy() -> impl Iterator<Item = Duration> {
@@ -630,11 +769,19 @@ enum EventOutcome {
     Notified,
     /// A recognized event does not change a Soup-visible entity.
     Ignored,
-    /// A patch exhausted its retries; the remaining event was logged and discarded.
+    /// A batch exhausted its retries; the remaining event was logged and discarded.
     Dropped,
 }
 
-#[tracing::instrument(skip(service, sessions, event, commit))]
+#[tracing::instrument(
+    skip(service, sessions, event, commit),
+    fields(
+        entity_count = tracing::field::Empty,
+        recipient_lookup_count = tracing::field::Empty,
+        recipient_set_count = tracing::field::Empty,
+        publish_count = tracing::field::Empty,
+    )
+)]
 async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
     service: &S,
     sessions: &L,
@@ -675,25 +822,42 @@ async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
     };
 
     let patch_count = patches.len();
-    for (index, patch) in patches.into_iter().enumerate() {
+    let mut recipient_lookup_count = 0_usize;
+    let mut recipient_sets = HashSet::new();
+    let mut publish_count = 0_usize;
+    for (index, batch) in patches.chunks(NOTIFY_BATCH_SIZE).enumerate() {
         let result = Retry::start(notify_retry_strategy(), || {
-            service.notify_users(patch.clone())
+            recipient_lookup_count += 1;
+            service.notify_users(batch.to_vec())
         })
         .await
         .inspect_err(|error| {
             tracing::error!(
                 error = ?error,
-                patch = ?patch,
+                batch_index = index,
+                batch_patch_count = batch.len(),
                 attempts = MAX_NOTIFY_ATTEMPTS,
-                skipped_patch_count = patch_count - index - 1,
+                skipped_patch_count = patch_count.saturating_sub((index + 1) * NOTIFY_BATCH_SIZE),
                 "discarding realtime Soup source event after exhausting notification retries"
             );
         });
-        if result.is_err() {
-            outcome = EventOutcome::Dropped;
-            break;
+        match result {
+            Ok(delivery) => {
+                recipient_sets.extend(delivery.recipient_sets);
+                publish_count += delivery.publish_count;
+            }
+            Err(_) => {
+                outcome = EventOutcome::Dropped;
+                break;
+            }
         }
     }
+
+    let span = tracing::Span::current();
+    span.record("entity_count", patch_count);
+    span.record("recipient_lookup_count", recipient_lookup_count);
+    span.record("recipient_set_count", recipient_sets.len());
+    span.record("publish_count", publish_count);
 
     commit();
     outcome
@@ -719,8 +883,10 @@ impl SoupRealtimeServiceImpl {
     ///
     /// The consumer subscribes to every existing entity topic with events that
     /// can change a Soup item under the `soup-realtime` group. It commits malformed
-    /// and recognized-but-ignored events immediately. Affecting events are committed
-    /// after every patch succeeds or a patch exhausts its five publication attempts.
+    /// and recognized-but-ignored events immediately. An affecting event's patches
+    /// are published in batches of up to 500, each with one recipient lookup, and
+    /// the event is committed after every batch succeeds or a batch exhausts its
+    /// five publication attempts.
     /// Exhaustion logs an error and discards the remaining event before committing,
     /// intentionally preferring consumer progress over delivery during persistent
     /// failures. Shutdown during processing or retry backoff leaves the event
@@ -753,11 +919,20 @@ impl SoupRealtimeServiceImpl {
                 result = consumer.recv() => {
                     let Ok(message) = result else { continue; };
                     let kafka_message = message.inner();
+                    // Parent each event on its producer's trace, so a folder's
+                    // fan-out reads in the trace of the request that changed it
+                    // instead of under the consumer's lifetime span.
+                    let consumer_span = kafka_util::consumer_span(
+                        kafka_message,
+                        SoupRealtimeConsumerGroup::GROUP_NAME,
+                    );
                     let span = tracing::info_span!(
+                        parent: &consumer_span,
                         "realtime_soup_source_event",
                         topic = kafka_message.topic(),
                         partition = kafka_message.partition(),
                         offset = kafka_message.offset(),
+                        key = kafka_message.key().and_then(|key| std::str::from_utf8(key).ok()),
                     );
                     let decoded = {
                         let _guard = span.enter();

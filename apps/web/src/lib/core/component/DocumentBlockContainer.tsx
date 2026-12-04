@@ -1,14 +1,21 @@
 import { DocumentAccessDenied } from '@app/features/access-requests/access-requests';
-import { NonDocumentBlockTypes, useBlockId, useBlockName } from '@core/block';
+import {
+  NonDocumentBlockTypes,
+  useBlockAliasedName,
+  useBlockId,
+  useBlockName,
+} from '@core/block';
 import { BlockContainer } from '@core/component/BlockContainer';
 import { blockDataSignal } from '@core/internal/BlockLoader';
 import { nativeNetworkStatus } from '@core/mobile/native-network-status';
 import { blockErrorSignal, blockLoadRetrySignal } from '@core/signal/load';
+import { lazyNamed } from '@core/util/lazyNamed';
 import {
   type FlowProps,
   type JSX,
   Match,
   Show,
+  Suspense,
   Switch,
   splitProps,
 } from 'solid-js';
@@ -16,16 +23,29 @@ import Gone from './AccessErrorViews/Gone';
 import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
 import { LoadErrorPanel } from './EntityLoadGate';
+import { FileDisplayFailedPanel } from './FileDisplayFailedPanel';
 import { LoadingPanel } from './LoadingSpinner';
+import { PreviewPendingPanel } from './PreviewPendingPanel';
+import { PreviewUnavailable } from './PreviewUnavailable';
+
+const PreviewFailedPanel = lazyNamed(
+  () => import('./PreviewFailedPanel'),
+  'PreviewFailedPanel'
+);
 
 export function DocumentBlockContainer(
   props: FlowProps<{
     usesCenterBar?: boolean;
     title?: string;
     loadingFallback?: JSX.Element;
+    /** What a file the viewer couldn't read is called, e.g. "PDF". */
+    fileLabel?: string;
+    /** Whether that file offers its stored upload for download. */
+    offersDownload?: boolean;
   }>
 ) {
   const documentId = useBlockId();
+  const entityKind = useBlockAliasedName();
   const isDocument = !NonDocumentBlockTypes.includes(useBlockName());
   const blockData = blockDataSignal.get;
   const blockError = blockErrorSignal.get;
@@ -36,6 +56,8 @@ export function DocumentBlockContainer(
   const [local, others] = splitProps(props, [
     'usesCenterBar',
     'loadingFallback',
+    'fileLabel',
+    'offersDownload',
   ]);
 
   const isLoading = () => !hasBlockData() && !blockError();
@@ -78,6 +100,41 @@ export function DocumentBlockContainer(
             </Match>
             <Match when={blockError() === 'GONE'}>
               <Gone />
+            </Match>
+            <Match when={blockError() === 'PENDING'}>
+              <PreviewUnavailable
+                documentId={documentId}
+                entityKind={entityKind}
+              >
+                <PreviewPendingPanel
+                  documentId={documentId}
+                  onRetry={retryLoad}
+                />
+              </PreviewUnavailable>
+            </Match>
+            <Match when={blockError() === 'FAILED'}>
+              <PreviewUnavailable
+                documentId={documentId}
+                entityKind={entityKind}
+              >
+                <Suspense>
+                  <PreviewFailedPanel documentId={documentId} />
+                </Suspense>
+              </PreviewUnavailable>
+            </Match>
+            <Match when={blockError() === 'UNREADABLE'}>
+              <PreviewUnavailable
+                documentId={documentId}
+                entityKind={entityKind}
+              >
+                <FileDisplayFailedPanel
+                  label={local.fileLabel ?? 'file'}
+                  downloadDocumentId={
+                    local.offersDownload ? documentId : undefined
+                  }
+                  onRetry={retryLoad}
+                />
+              </PreviewUnavailable>
             </Match>
           </Switch>
         </ContainerWithTopBar>

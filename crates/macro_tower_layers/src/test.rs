@@ -260,11 +260,31 @@ async fn starvation_detector_warns_when_runtime_blocked() {
         assert_eq!(fields.get("expected_ms").unwrap(), "10");
         assert_eq!(fields.get("actual_ms").unwrap(), "50");
         assert_eq!(fields.get("delay_ms").unwrap(), "40");
+        let schedstat = crate::thread_cpu::ThreadCpuSample::take().is_some();
+        assert_eq!(fields.contains_key("cpu_wait_ms"), schedstat);
+        assert_eq!(fields.contains_key("cpu_run_ms"), schedstat);
     }
 
     // The next on-time tick must not emit another starvation warning.
     tokio::time::advance(Duration::from_millis(10)).await;
     tokio::task::yield_now().await;
+    assert_eq!(captured.event_count(Level::WARN), 1);
+}
+
+/// agent-harness-service builds several routers in one process; each builds
+/// the tracing layer, and a late tick must still warn once.
+#[tokio::test(start_paused = true)]
+async fn starvation_detector_runs_once_per_runtime() {
+    let (subscriber, captured) = TracingCapture::new();
+    let _guard = set_default(subscriber);
+
+    spawn_starvation_detector(Duration::from_millis(10));
+    spawn_starvation_detector(Duration::from_millis(10));
+    tokio::task::yield_now().await;
+
+    tokio::time::advance(Duration::from_millis(50)).await;
+    tokio::task::yield_now().await;
+
     assert_eq!(captured.event_count(Level::WARN), 1);
 }
 
@@ -324,6 +344,36 @@ fn request_span_adopts_remote_traceparent() {
             trace_id.to_string(),
             "5b8aa5a2d2c872e8321cf37308d69df2",
             "request span should continue the remote trace"
+        );
+    });
+}
+
+#[test]
+fn handler_span_adopts_remote_traceparent() {
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+
+    with_default(subscriber, || {
+        let mut headers = http::HeaderMap::new();
+        headers.insert(
+            "traceparent",
+            http::HeaderValue::from_static(
+                "00-5b8aa5a2d2c872e8321cf37308d69df2-051581bf3cb55c13-01",
+            ),
+        );
+        let span = tracing::info_span!("handler.work");
+        adopt_remote_parent(&span, &headers);
+        assert_eq!(
+            span.context().span().span_context().trace_id().to_string(),
+            "5b8aa5a2d2c872e8321cf37308d69df2",
+            "a handler's own span should continue the remote trace"
         );
     });
 }
@@ -406,8 +456,25 @@ async fn starvation_detector_does_not_warn_within_grace_period() {
     assert_eq!(captured.event_count(Level::WARN), 0);
 }
 
+#[test]
+fn current_trace_id_is_the_current_spans_and_none_outside_a_trace() {
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    assert_eq!(current_trace_id(), None);
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    with_default(subscriber, || {
+        let span = tracing::info_span!("generation");
+        let _guard = span.enter();
+        let trace_id = span.context().span().span_context().trace_id().to_string();
+        assert_eq!(current_trace_id(), Some(trace_id));
+    });
+}
+
 #[tokio::test]
-async fn request_span_keeps_credential_path_params_out_of_url_path() {
+async fn request_span_keeps_credential_and_personal_path_params_out_of_url_path() {
     for (route, uri, expected) in [
         (
             "/session/login/{session_code}",
@@ -423,6 +490,11 @@ async fn request_span_keeps_credential_path_params_out_of_url_path() {
             "/meetings/join/{token}/participants",
             "/meetings/join/fake-join-token/participants",
             "/meetings/join/{token}/participants",
+        ),
+        (
+            "/internal/recent_messages/{user_id}",
+            "/internal/recent_messages/macro%7Cfake-user%40example.com?days=30",
+            "/internal/recent_messages/{user_id}",
         ),
         // Other path params stay searchable.
         (

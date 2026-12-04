@@ -1,16 +1,18 @@
 import { t } from '@app/lib/i18n';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName } from '@core/user/displayName';
 import { tryMacroId } from '@core/user/macroId';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { formatRelativeDate } from '@core/util/time';
 import { formatDateAndTime } from '@entity';
+import ShareIcon from '@icon/share.svg';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
-import ShareIcon from '@icon/system/regular/share-network.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import { Button, cn, Dropdown, ToggleSwitch, Tooltip } from '@ui';
+import type { ComponentProps } from 'solid-js';
 import {
   type Accessor,
   createSignal,
@@ -37,7 +39,10 @@ import {
   getErrorMessage,
   withDraftSteps,
 } from '../core/routine-draft';
-import { describeTrigger } from '../core/routine-triggers';
+import {
+  describeTrigger,
+  summarizeTriggerLabels,
+} from '../core/routine-triggers';
 import { type RunItem, runStartLine } from '../core/run-start';
 import { describeHistoryStep, stepsForRun } from '../core/step-history';
 import {
@@ -109,16 +114,21 @@ function subRoutineItems(
   return children
     .filter((child) => isFinished(child) === finished)
     .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .map((child) => ({
-      id: child.id,
-      name: child.name,
-      when: (child.draft?.triggers ?? []).map(describeTrigger).join(' · '),
-      state: state(child),
-    }));
+    .map((child) => {
+      const labels = (child.draft?.triggers ?? []).map(describeTrigger);
+      return {
+        id: child.id,
+        name: child.name,
+        when: summarizeTriggerLabels(labels),
+        whenDetails: labels.join('\n'),
+        state: state(child),
+      };
+    });
 }
 
 export function RoutineDetailView(props: {
   source: RoutineDetailSource;
+  mobileHeader?: ComponentProps<typeof RoutineEditor>['mobileHeader'];
   userId: Accessor<string | undefined>;
   defaultModel: string;
   /** Decisions are answered by the classifier behind trigger conditions. */
@@ -128,10 +138,11 @@ export function RoutineDetailView(props: {
   onRename(name: string): void;
   onBack(): void;
   onDelete(): void;
-  onCopyPrompt(prompt: string): Promise<void>;
+  onCopyPrompt(prompt: string): Promise<void | boolean>;
   onShare?(): void;
-  onChangeIcon?(): void;
-  identityIcon?: JSX.Element;
+  appearanceMenu?: JSX.Element;
+  /** Makes the top bar's routine icon a control, e.g. to change it. */
+  identityIcon?: (icon: JSX.Element) => JSX.Element;
   /** Opens an agent conversation about this routine. */
   onCompose?(): void;
   onOpenTemplate?(templateId: string): void;
@@ -169,7 +180,8 @@ export function RoutineDetailView(props: {
     return draft ? draftPrompt(draft) : '';
   };
   const copyPrompt = async () => {
-    if (prompt()) await props.onCopyPrompt(prompt());
+    if (!prompt()) return false;
+    return props.onCopyPrompt(prompt());
   };
   /** Why the Enabled switch can't change right now. */
   const activationHint = () => {
@@ -195,6 +207,10 @@ export function RoutineDetailView(props: {
     >
       {(routine) => (
         <RoutineEditor
+          mobile={isTouchDevice()}
+          mobileHeader={props.mobileHeader}
+          appearance={routine().appearance}
+          off={!isActive()}
           identityIcon={props.identityIcon}
           {...routineSections({
             draft: state,
@@ -210,6 +226,7 @@ export function RoutineDetailView(props: {
                 ? 'You'
                 : getDisplayName(tryMacroId(routine().ownerId)) || 'Owner',
             runsAsDescription: 'Steps and AI act with the owner’s access.',
+            unusableItems: props.source.unusableItems,
             unsupported: (
               <p class="text-sm text-ink-muted">
                 This routine has an unsupported task configuration.
@@ -252,7 +269,7 @@ export function RoutineDetailView(props: {
                   copyDisabled={!prompt()}
                   onRun={runNow}
                   onEnabled={(enabled) => props.source.setEnabled(enabled)}
-                  onCopyPrompt={() => fireAndForget(copyPrompt(), 'routines')}
+                  onCopyPrompt={copyPrompt}
                 />
               </>
             )
@@ -269,11 +286,7 @@ export function RoutineDetailView(props: {
                 </Dropdown.Trigger>
                 <Dropdown.Content portalScope="local">
                   <Dropdown.Group>
-                    <Show when={props.onChangeIcon}>
-                      <Dropdown.Item onSelect={props.onChangeIcon}>
-                        {t('appearance.title')}
-                      </Dropdown.Item>
-                    </Show>
+                    {props.appearanceMenu}
                     <Dropdown.Item
                       disabled={!state() || props.source.duplicationPending()}
                       onSelect={() => props.source.duplicate()}

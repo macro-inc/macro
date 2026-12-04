@@ -1,4 +1,10 @@
-import { formatOrdinal, plural } from '@core/util/string';
+import {
+  formatLocale,
+  inEnglish,
+  type PluralKey,
+  type TranslationKey,
+  t,
+} from '@app/lib/i18n';
 import { TZDateMini } from '@date-fns/tz';
 import { format, parseISO } from 'date-fns';
 import type { CalendarEvent } from '../types';
@@ -18,13 +24,13 @@ const RECURRENCE_FREQUENCIES = [
 ] as const;
 
 const WEEKDAYS = {
-  MO: { day: 1, name: 'Monday' },
-  TU: { day: 2, name: 'Tuesday' },
-  WE: { day: 3, name: 'Wednesday' },
-  TH: { day: 4, name: 'Thursday' },
-  FR: { day: 5, name: 'Friday' },
-  SA: { day: 6, name: 'Saturday' },
-  SU: { day: 7, name: 'Sunday' },
+  MO: { day: 1 },
+  TU: { day: 2 },
+  WE: { day: 3 },
+  TH: { day: 4 },
+  FR: { day: 5 },
+  SA: { day: 6 },
+  SU: { day: 7 },
 } as const;
 
 const WORKWEEK_CODES = ['MO', 'TU', 'WE', 'TH', 'FR'] as const;
@@ -56,6 +62,8 @@ interface ParsedRecurrenceRule {
   count?: number;
   /** Raw RFC 5545 recurrence end value. */
   until?: string;
+  /** Picks its days by a part the wording leaves out (BYYEARDAY, BYWEEKNO, BYSETPOS). */
+  picksDaysOtherwise: boolean;
 }
 
 /** Parsed recurrence metadata from an event's raw recurrence properties. */
@@ -135,6 +143,9 @@ function parseRule(value: string): ParsedRecurrenceRule {
     ),
     count: parsePositiveInteger(fields.get('COUNT')),
     until: fields.get('UNTIL') || undefined,
+    picksDaysOtherwise: ['BYYEARDAY', 'BYWEEKNO', 'BYSETPOS'].some((part) =>
+      fields.has(part)
+    ),
   };
 }
 
@@ -181,56 +192,170 @@ export function parseRecurrenceLines(lines: string[]): ParsedRecurrenceLines {
   };
 }
 
+/** The locales a description writes its words and its end date for. */
+interface DescriptionLocales {
+  /** Weekday and month names, lists, and the plural rules ordinals follow. */
+  words: string;
+  /** The end date of a rule with `UNTIL`. */
+  dates: Intl.LocalesArgument;
+}
+
+/**
+ * English words, with the browser's date format, as the schedule line's
+ * English variant has.
+ */
+const ENGLISH_LOCALES: DescriptionLocales = { words: 'en', dates: undefined };
+
+function interfaceLocales(): DescriptionLocales {
+  const locale = formatLocale();
+  return { words: locale, dates: locale };
+}
+
+const FREQUENCY_WORDS = {
+  SECONDLY: {
+    once: 'calendar.recurrenceEverySecond',
+    every: 'calendar.recurrenceEverySeconds',
+  },
+  MINUTELY: {
+    once: 'calendar.recurrenceEveryMinute',
+    every: 'calendar.recurrenceEveryMinutes',
+  },
+  HOURLY: {
+    once: 'calendar.recurrenceHourly',
+    every: 'calendar.recurrenceEveryHours',
+  },
+  DAILY: {
+    once: 'calendar.recurrenceDaily',
+    every: 'calendar.recurrenceEveryDays',
+  },
+  WEEKLY: {
+    once: 'calendar.recurrenceWeekly',
+    every: 'calendar.recurrenceEveryWeeks',
+  },
+  MONTHLY: {
+    once: 'calendar.recurrenceMonthly',
+    every: 'calendar.recurrenceEveryMonths',
+  },
+  YEARLY: {
+    once: 'calendar.recurrenceYearly',
+    every: 'calendar.recurrenceEveryYears',
+  },
+} as const satisfies Record<
+  ParsedRecurrenceFrequency,
+  { once: TranslationKey; every: PluralKey }
+>;
+
+/**
+ * A weekday counted in its month or year ("the first Monday"), one message
+ * per weekday and count, for the counts Google and Outlook offer: languages
+ * agree the count with the weekday's gender and case. Other counts use
+ * `recurrenceNthWeekday`.
+ */
+const WEEKDAY_POSITIONS: Record<
+  ParsedWeekdayCode,
+  Partial<Record<number, TranslationKey>>
+> = {
+  MO: {
+    1: 'calendar.recurrenceFirstMonday',
+    2: 'calendar.recurrenceSecondMonday',
+    3: 'calendar.recurrenceThirdMonday',
+    4: 'calendar.recurrenceFourthMonday',
+    [-1]: 'calendar.recurrenceLastMonday',
+  },
+  TU: {
+    1: 'calendar.recurrenceFirstTuesday',
+    2: 'calendar.recurrenceSecondTuesday',
+    3: 'calendar.recurrenceThirdTuesday',
+    4: 'calendar.recurrenceFourthTuesday',
+    [-1]: 'calendar.recurrenceLastTuesday',
+  },
+  WE: {
+    1: 'calendar.recurrenceFirstWednesday',
+    2: 'calendar.recurrenceSecondWednesday',
+    3: 'calendar.recurrenceThirdWednesday',
+    4: 'calendar.recurrenceFourthWednesday',
+    [-1]: 'calendar.recurrenceLastWednesday',
+  },
+  TH: {
+    1: 'calendar.recurrenceFirstThursday',
+    2: 'calendar.recurrenceSecondThursday',
+    3: 'calendar.recurrenceThirdThursday',
+    4: 'calendar.recurrenceFourthThursday',
+    [-1]: 'calendar.recurrenceLastThursday',
+  },
+  FR: {
+    1: 'calendar.recurrenceFirstFriday',
+    2: 'calendar.recurrenceSecondFriday',
+    3: 'calendar.recurrenceThirdFriday',
+    4: 'calendar.recurrenceFourthFriday',
+    [-1]: 'calendar.recurrenceLastFriday',
+  },
+  SA: {
+    1: 'calendar.recurrenceFirstSaturday',
+    2: 'calendar.recurrenceSecondSaturday',
+    3: 'calendar.recurrenceThirdSaturday',
+    4: 'calendar.recurrenceFourthSaturday',
+    [-1]: 'calendar.recurrenceLastSaturday',
+  },
+  SU: {
+    1: 'calendar.recurrenceFirstSunday',
+    2: 'calendar.recurrenceSecondSunday',
+    3: 'calendar.recurrenceThirdSunday',
+    4: 'calendar.recurrenceFourthSunday',
+    [-1]: 'calendar.recurrenceLastSunday',
+  },
+};
+
+const ORDINAL_WORDS: Partial<Record<number, TranslationKey>> = {
+  5: 'calendar.recurrenceFifth',
+  [-2]: 'calendar.recurrenceSecondToLast',
+  [-3]: 'calendar.recurrenceThirdToLast',
+  [-4]: 'calendar.recurrenceFourthToLast',
+  [-5]: 'calendar.recurrenceFifthToLast',
+};
+
+/**
+ * A day of the month as an ordinal ("1st", "2nd"), one message per ordinal
+ * category of the language (`Intl.PluralRules` with `type: 'ordinal'`),
+ * which `t`'s plurals don't choose by.
+ */
+const MONTH_DAY_FORMS: Partial<Record<Intl.LDMLPluralRule, TranslationKey>> = {
+  one: 'calendar.recurrenceMonthDayOne',
+  two: 'calendar.recurrenceMonthDayTwo',
+  few: 'calendar.recurrenceMonthDayFew',
+};
+
+const ordinalRules = new Map<string, Intl.PluralRules>();
+
+function monthDayNumber(day: number, locale: string) {
+  let rules = ordinalRules.get(locale);
+  if (!rules) {
+    rules = new Intl.PluralRules(locale, { type: 'ordinal' });
+    ordinalRules.set(locale, rules);
+  }
+  const key =
+    MONTH_DAY_FORMS[rules.select(day)] ?? 'calendar.recurrenceMonthDayOther';
+  return t(key, { day });
+}
+
 function formatBaseFrequency(
   frequency: ParsedRecurrenceFrequency,
   interval: number
 ) {
-  if (interval > 1) {
-    const unit = {
-      SECONDLY: 'second',
-      MINUTELY: 'minute',
-      HOURLY: 'hour',
-      DAILY: 'day',
-      WEEKLY: 'week',
-      MONTHLY: 'month',
-      YEARLY: 'year',
-    }[frequency];
-    return `Every ${interval} ${plural(unit, interval)}`;
-  }
-
-  return {
-    SECONDLY: 'Every second',
-    MINUTELY: 'Every minute',
-    HOURLY: 'Hourly',
-    DAILY: 'Daily',
-    WEEKLY: 'Weekly',
-    MONTHLY: 'Monthly',
-    YEARLY: 'Yearly',
-  }[frequency];
+  const words = FREQUENCY_WORDS[frequency];
+  return interval > 1 ? t(words.every, { count: interval }) : t(words.once);
 }
 
-function ordinalWord(value: number) {
-  const words: Record<number, string> = {
-    1: 'first',
-    2: 'second',
-    3: 'third',
-    4: 'fourth',
-    5: 'fifth',
-    [-1]: 'last',
-    [-2]: 'second-to-last',
-    [-3]: 'third-to-last',
-    [-4]: 'fourth-to-last',
-    [-5]: 'fifth-to-last',
-  };
-  return (
-    words[value] ??
-    (value > 0
-      ? formatOrdinal(value)
-      : `${formatOrdinal(Math.abs(value))}-to-last`)
-  );
+function ordinalWord(value: number, locale: string) {
+  const word = ORDINAL_WORDS[value];
+  if (word) return t(word);
+  const number = monthDayNumber(Math.abs(value), locale);
+  return value > 0
+    ? number
+    : t('calendar.recurrenceNthToLast', { ordinal: number });
 }
 
-function listFormatter(locale?: Intl.LocalesArgument) {
+function listFormatter(locale: string) {
   return new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' });
 }
 
@@ -251,29 +376,63 @@ function isWorkweek(byDay: RecurrenceWeekday[]) {
   );
 }
 
-function formatByDay(
-  byDay: RecurrenceWeekday[],
-  locale?: Intl.LocalesArgument
-) {
-  const labels = sortedByDays(byDay).map(({ ordinal, weekday }) => {
-    const day = WEEKDAYS[weekday].name;
-    return ordinal === undefined ? day : `${ordinalWord(ordinal)} ${day}`;
+const weekdayFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** The weekday's name in `locale`; January 1, 2024 was a Monday. */
+function weekdayName(weekday: ParsedWeekdayCode, locale: string) {
+  let formatter = weekdayFormatters.get(locale);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      weekday: 'long',
+      timeZone: 'UTC',
+    });
+    weekdayFormatters.set(locale, formatter);
+  }
+  return formatter.format(new Date(Date.UTC(2024, 0, WEEKDAYS[weekday].day)));
+}
+
+/** A repeat dialog's weekday toggles in `locale`, Sunday first: each day's name and its one-letter face. */
+export function weekdayChoices(locale: string) {
+  const narrow = new Intl.DateTimeFormat(locale, {
+    weekday: 'narrow',
+    timeZone: 'UTC',
+  });
+  return WEEKDAY_CODES.map((code) => ({
+    code,
+    label: weekdayName(code, locale),
+    shortLabel: narrow.format(new Date(Date.UTC(2024, 0, WEEKDAYS[code].day))),
+  }));
+}
+
+function weekdayLabel({ weekday, ordinal }: RecurrenceWeekday, locale: string) {
+  const name = weekdayName(weekday, locale);
+  if (ordinal === undefined) return name;
+  const position = WEEKDAY_POSITIONS[weekday][ordinal];
+  if (position) return t(position);
+  return t('calendar.recurrenceNthWeekday', {
+    ordinal: ordinalWord(ordinal, locale),
+    weekday: name,
+  });
+}
+
+function formatByDay(byDay: RecurrenceWeekday[], locale: string) {
+  return listFormatter(locale).format(
+    sortedByDays(byDay).map((day) => weekdayLabel(day, locale))
+  );
+}
+
+function formatMonthDays(days: number[], locale: string) {
+  const labels = days.map((day) => {
+    if (day > 0) return monthDayNumber(day, locale);
+    if (day === -1) return t('calendar.recurrenceLastDay');
+    return t('calendar.recurrenceDayFromLast', {
+      ordinal: ordinalWord(day, locale),
+    });
   });
   return listFormatter(locale).format(labels);
 }
 
-function formatMonthDays(days: number[], locale?: Intl.LocalesArgument) {
-  const labels = days.map((day) =>
-    day > 0
-      ? formatOrdinal(day)
-      : day === -1
-        ? 'last day'
-        : `${ordinalWord(day)} day`
-  );
-  return listFormatter(locale).format(labels);
-}
-
-function formatMonths(months: number[], locale?: Intl.LocalesArgument) {
+function formatMonths(months: number[], locale: string) {
   const formatter = new Intl.DateTimeFormat(locale, {
     month: 'long',
     timeZone: 'UTC',
@@ -283,10 +442,21 @@ function formatMonths(months: number[], locale?: Intl.LocalesArgument) {
   );
 }
 
-function formatRuleDetails(
-  rule: ParsedRecurrenceRule,
-  locale?: Intl.LocalesArgument
-) {
+/**
+ * "January 1", or undefined for a day the month never has (February 30).
+ * 2020 is a leap year, so February 29 formats too.
+ */
+function formatMonthAndDay(month: number, day: number, locale: string) {
+  const date = new Date(Date.UTC(2020, month - 1, day));
+  if (date.getUTCMonth() !== month - 1) return undefined;
+  return new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
+function formatRuleDetails(rule: ParsedRecurrenceRule, locale: string) {
   const frequency = rule.frequency;
   if (!frequency) return undefined;
 
@@ -295,55 +465,60 @@ function formatRuleDetails(
     (frequency === 'DAILY' || frequency === 'WEEKLY') &&
     isWorkweek(rule.byDay)
   ) {
-    return 'Every weekday';
+    return t('calendar.recurrenceEveryWeekday');
   }
 
   const base = formatBaseFrequency(frequency, rule.interval);
   const days = rule.byDay.length > 0 ? formatByDay(rule.byDay, locale) : '';
+  const counted = rule.byDay.some((day) => day.ordinal !== undefined);
+  const onDays = () =>
+    t(counted ? 'calendar.recurrenceOnNthDays' : 'calendar.recurrenceOnDays', {
+      base,
+      days,
+    });
+  const onMonthDays = () =>
+    t('calendar.recurrenceOnMonthDays', {
+      base,
+      days: formatMonthDays(rule.byMonthDay, locale),
+    });
 
-  if (frequency === 'WEEKLY' && days) return `${base} on ${days}`;
-  if (frequency === 'DAILY' && days) return `${base} on ${days}`;
+  if ((frequency === 'WEEKLY' || frequency === 'DAILY') && days) {
+    return onDays();
+  }
 
   if (frequency === 'MONTHLY') {
-    if (rule.byMonthDay.length > 0) {
-      return `${base} on the ${formatMonthDays(rule.byMonthDay, locale)}`;
-    }
-    if (days) {
-      const article = rule.byDay.some((day) => day.ordinal !== undefined)
-        ? 'the '
-        : '';
-      return `${base} on ${article}${days}`;
-    }
+    if (rule.byMonthDay.length > 0) return onMonthDays();
+    if (days) return onDays();
   }
 
   if (frequency === 'YEARLY') {
     const months =
       rule.byMonth.length > 0 ? formatMonths(rule.byMonth, locale) : '';
     const monthDay = rule.byMonthDay[0];
+    const month = rule.byMonth[0];
 
     if (months && monthDay !== undefined) {
-      if (rule.byMonth.length === 1 && monthDay > 0) {
-        return `${base} on ${months} ${monthDay}`;
+      const date =
+        rule.byMonth.length === 1 && month !== undefined && monthDay > 0
+          ? formatMonthAndDay(month, monthDay, locale)
+          : undefined;
+      if (date) return t('calendar.recurrenceOnDate', { base, date });
+      if (monthDay === -1) {
+        return t('calendar.recurrenceOnLastDayOf', { base, months });
       }
-      if (monthDay === -1) return `${base} on the last day of ${months}`;
-      return `${base} on day ${monthDay} in ${months}`;
+      return t('calendar.recurrenceOnDayIn', { base, day: monthDay, months });
     }
     if (months && days) {
-      const article = rule.byDay.some((day) => day.ordinal !== undefined)
-        ? 'the '
-        : '';
-      return `${base} on ${article}${days} in ${months}`;
+      return t(
+        counted
+          ? 'calendar.recurrenceOnNthDaysIn'
+          : 'calendar.recurrenceOnDaysIn',
+        { base, days, months }
+      );
     }
-    if (months) return `${base} in ${months}`;
-    if (days) {
-      const article = rule.byDay.some((day) => day.ordinal !== undefined)
-        ? 'the '
-        : '';
-      return `${base} on ${article}${days}`;
-    }
-    if (rule.byMonthDay.length > 0) {
-      return `${base} on the ${formatMonthDays(rule.byMonthDay, locale)}`;
-    }
+    if (months) return t('calendar.recurrenceInMonths', { base, months });
+    if (days) return onDays();
+    if (rule.byMonthDay.length > 0) return onMonthDays();
   }
 
   return base;
@@ -366,82 +541,143 @@ function parseUntilDate(value: string) {
 
 /** Options for formatting a recurrence description. */
 export interface RecurrenceDescriptionOptions {
-  /** Locale used for weekday, month, date, and list formatting. */
-  locale?: Intl.LocalesArgument;
   /**
    * Where the series starts, in the zone its rule is expressed in. A weekly
-   * rule without BYDAY repeats on this weekday (RFC 5545), so the
-   * description names it, as the composer's weekly preset does.
+   * rule without BYDAY repeats on this weekday, and a yearly rule with no day
+   * or month on this date (RFC 5545), so the description names them, as the
+   * composer's presets do.
    */
   start?: Date;
 }
 
-function withImpliedWeekday(
+function withImpliedDays(
   rule: ParsedRecurrenceRule,
   start: Date | undefined
 ): ParsedRecurrenceRule {
   if (
-    rule.frequency !== 'WEEKLY' ||
-    rule.byDay.length > 0 ||
     !start ||
-    Number.isNaN(start.getTime())
+    Number.isNaN(start.getTime()) ||
+    rule.byDay.length > 0 ||
+    rule.picksDaysOtherwise
   ) {
     return rule;
   }
-  return {
-    ...rule,
-    byDay: [{ weekday: WEEKDAY_CODES[start.getDay()] as WeekdayCode }],
-  };
+  if (rule.frequency === 'WEEKLY') {
+    return {
+      ...rule,
+      byDay: [{ weekday: WEEKDAY_CODES[start.getDay()] as WeekdayCode }],
+    };
+  }
+  if (
+    rule.frequency === 'YEARLY' &&
+    rule.byMonth.length === 0 &&
+    rule.byMonthDay.length === 0
+  ) {
+    return {
+      ...rule,
+      byMonth: [start.getMonth() + 1],
+      byMonthDay: [start.getDate()],
+    };
+  }
+  return rule;
 }
 
-/** Formats recurrence properties as concise, human-readable text. */
-export function formatRecurrenceDescription(
-  lines: string[],
-  options: RecurrenceDescriptionOptions = {}
+/**
+ * The description of parsed recurrence lines. `zone` names the time zone the
+ * rule is worded in, when it isn't the reader's.
+ */
+function describeRecurrence(
+  parsed: ParsedRecurrenceLines,
+  start: Date | undefined,
+  locales: DescriptionLocales,
+  zone?: string
 ): string | undefined {
-  const { locale } = options;
-  const parsed = parseRecurrenceLines(lines);
-  let description = parsed.rule
-    ? formatRuleDetails(withImpliedWeekday(parsed.rule, options.start), locale)
+  const rule = parsed.rule
+    ? formatRuleDetails(withImpliedDays(parsed.rule, start), locales.words)
     : undefined;
+  let description =
+    rule && zone ? t('calendar.recurrenceInZone', { rule, zone }) : rule;
 
   if (!description && parsed.additionalDates.length > 0) {
-    const count = parsed.additionalDates.length;
-    description = `Repeats on ${count} additional ${plural('date', count)}`;
+    description = t('calendar.recurrenceOnlyAdditionalDates', {
+      count: parsed.additionalDates.length,
+    });
   }
 
-  if (!description && parsed.hasRecurrenceRule) description = 'Recurring event';
+  if (!description && parsed.hasRecurrenceRule) {
+    description = t('calendar.recurrenceRecurring');
+  }
   if (!description) return undefined;
 
   const suffixes: string[] = [];
   if (parsed.rule?.count) {
     suffixes.push(
-      `${parsed.rule.count} ${plural('occurrence', parsed.rule.count)}`
+      t('calendar.recurrenceOccurrenceCount', { count: parsed.rule.count })
     );
   }
   if (parsed.rule?.until) {
     const until = parseUntilDate(parsed.rule.until);
     if (until) {
       suffixes.push(
-        `until ${new Intl.DateTimeFormat(locale, {
-          month: 'long',
-          day: 'numeric',
-          year: 'numeric',
-          timeZone: 'UTC',
-        }).format(until)}`
+        t('calendar.recurrenceUntil', {
+          date: new Intl.DateTimeFormat(locales.dates, {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+            timeZone: 'UTC',
+          }).format(until),
+        })
       );
     }
   }
   if (parsed.rule && parsed.additionalDates.length > 0) {
-    const count = parsed.additionalDates.length;
-    suffixes.push(`${count} additional ${plural('date', count)}`);
+    suffixes.push(
+      t('calendar.recurrenceAdditionalDates', {
+        count: parsed.additionalDates.length,
+      })
+    );
   }
   if (parsed.excludedDates.length > 0) {
-    const count = parsed.excludedDates.length;
-    suffixes.push(`${count} ${plural('exception', count)}`);
+    suffixes.push(
+      t('calendar.recurrenceExceptions', {
+        count: parsed.excludedDates.length,
+      })
+    );
   }
 
   return [description, ...suffixes].join(' · ');
+}
+
+/**
+ * How recurrence lines repeat, in the interface language: "Weekly on
+ * Wednesday · 3 occurrences".
+ */
+export function formatRecurrenceDescription(
+  lines: string[],
+  options: RecurrenceDescriptionOptions = {}
+): string | undefined {
+  return describeRecurrence(
+    parseRecurrenceLines(lines),
+    options.start,
+    interfaceLocales()
+  );
+}
+
+/**
+ * The same description in English: for surfaces not translated yet, which
+ * must not mix languages, and for emails sent to other people.
+ */
+export function formatRecurrenceDescriptionInEnglish(
+  lines: string[],
+  options: RecurrenceDescriptionOptions = {}
+): string | undefined {
+  return inEnglish(() =>
+    describeRecurrence(
+      parseRecurrenceLines(lines),
+      options.start,
+      ENGLISH_LOCALES
+    )
+  );
 }
 
 /** Weekday codes in RFC 5545 order for a Sunday-first chip row. */
@@ -519,6 +755,16 @@ function untilDate(value: string, timeZone?: string): string | undefined {
   );
 }
 
+/** Validate editable recurrence fields before applying a staged choice. */
+export function isValidRecurrenceConfig(config: RecurrenceConfig): boolean {
+  if (!Number.isInteger(config.interval) || config.interval < 1) return false;
+  if (config.frequency === 'WEEKLY' && config.byDay.length === 0) return false;
+  if (config.ends.kind === 'on') return config.ends.date !== '';
+  if (config.ends.kind === 'after')
+    return Number.isInteger(config.ends.count) && config.ends.count >= 1;
+  return true;
+}
+
 /** Serialize a config into a single-`RRULE` recurrence property list. */
 export function buildRecurrenceLines(
   config: RecurrenceConfig,
@@ -544,6 +790,35 @@ export function buildRecurrenceLines(
     parts.push(`COUNT=${config.ends.count}`);
   }
   return [`RRULE:${parts.join(';')}`];
+}
+
+/** Rezone an inclusive end date without dropping provider-only RRULE fields. */
+export function rezoneRecurrenceUntil(
+  lines: string[],
+  date: string,
+  allDay: boolean,
+  timeZone: string
+): string[] {
+  const value = untilValue(date, allDay, timeZone);
+  return lines.map((line) => {
+    const separator = line.indexOf(':');
+    const property = line
+      .slice(0, separator)
+      .split(';', 1)[0]
+      ?.trim()
+      .toUpperCase();
+    if (separator < 0 || property !== 'RRULE') return line;
+    const fields = line
+      .slice(separator + 1)
+      .split(';')
+      .map((field) => {
+        const equals = field.indexOf('=');
+        if (field.slice(0, equals).trim().toUpperCase() !== 'UNTIL')
+          return field;
+        return `${field.slice(0, equals + 1)}${value}`;
+      });
+    return `${line.slice(0, separator + 1)}${fields.join(';')}`;
+  });
 }
 
 /**
@@ -635,61 +910,55 @@ export interface RecurrencePreset {
   config: RecurrenceConfig;
 }
 
-const ORDINAL_LABELS: Record<number, string> = {
-  1: 'first',
-  2: 'second',
-  3: 'third',
-  4: 'fourth',
-  [-1]: 'last',
-};
-
-/** Google Calendar's preset list, phrased from the event's start date. */
-export function recurrencePresetsFor(start: Date): RecurrencePreset[] {
+/**
+ * Google Calendar's preset list, phrased from the event's start date as event
+ * details phrase a rule; `english` keeps it in English for a surface not
+ * translated yet.
+ */
+export function recurrencePresetsFor(
+  start: Date,
+  english = false
+): RecurrencePreset[] {
   const weekday = WEEKDAY_CODES[start.getDay()] as WeekdayCode;
-  const weekdayName = format(start, 'EEEE');
-  const monthly = monthlyOrdinalFor(start);
+  const preset = (id: string, config: RecurrenceConfig): RecurrencePreset => {
+    const lines = buildRecurrenceLines(config, false);
+    const label = english
+      ? formatRecurrenceDescriptionInEnglish(lines, { start })
+      : formatRecurrenceDescription(lines, { start });
+    return { id, label: label ?? '', config };
+  };
   return [
-    {
-      id: 'daily',
-      label: 'Daily',
-      config: { frequency: 'DAILY', interval: 1, byDay: [], ends: NEVER },
-    },
-    {
-      id: 'weekly',
-      label: `Weekly on ${weekdayName}`,
-      config: {
-        frequency: 'WEEKLY',
-        interval: 1,
-        byDay: [weekday],
-        ends: NEVER,
-      },
-    },
-    {
-      id: 'monthly',
-      label: `Monthly on the ${ORDINAL_LABELS[monthly.ordinal]} ${weekdayName}`,
-      config: {
-        frequency: 'MONTHLY',
-        interval: 1,
-        byDay: [],
-        monthlyByDay: monthly,
-        ends: NEVER,
-      },
-    },
-    {
-      id: 'annually',
-      label: `Annually on ${format(start, 'MMMM d')}`,
-      config: { frequency: 'YEARLY', interval: 1, byDay: [], ends: NEVER },
-    },
-    {
-      id: 'weekdays',
-      label: 'Every weekday (Monday to Friday)',
-      config: {
-        frequency: 'WEEKLY',
-        interval: 1,
-        byDay: [...WORKWEEK],
-        ends: NEVER,
-      },
-    },
+    preset('daily', {
+      frequency: 'DAILY',
+      interval: 1,
+      byDay: [],
+      ends: NEVER,
+    }),
+    preset('weekly', {
+      frequency: 'WEEKLY',
+      interval: 1,
+      byDay: [weekday],
+      ends: NEVER,
+    }),
+    preset('monthly', {
+      frequency: 'MONTHLY',
+      interval: 1,
+      byDay: [],
+      monthlyByDay: monthlyOrdinalFor(start),
+      ends: NEVER,
+    }),
+    preset('annually', {
+      frequency: 'YEARLY',
+      interval: 1,
+      byDay: [],
+      ends: NEVER,
+    }),
+    preset('weekdays', {
+      frequency: 'WEEKLY',
+      interval: 1,
+      byDay: [...WORKWEEK],
+      ends: NEVER,
+    }),
   ];
 }
 
@@ -714,35 +983,270 @@ export function defaultCustomConfig(start: Date): RecurrenceConfig {
   };
 }
 
+type RecurringEvent = Pick<
+  CalendarEvent,
+  'recurrenceLines' | 'recurrenceId' | 'occurrenceKey' | 'allDay' | 'timeZone'
+>;
+
+const DAY_MS = 86_400_000;
+
+const zoneClockFormatters = new Map<string, Intl.DateTimeFormat | null>();
+
 /**
- * Where an occurrence sits in its series: its original start (the occurrence
- * key, which a moved occurrence keeps), in the event's own zone.
+ * Reads wall clocks in `timeZone`; undefined for a zone this browser doesn't
+ * know, whose `Intl` formatter would throw.
  */
-function occurrenceSlotStart(
-  event: Pick<CalendarEvent, 'occurrenceKey' | 'allDay' | 'timeZone'>
-): Date | undefined {
-  const slot = event.allDay
-    ? parseISO(event.occurrenceKey)
-    : new Date(event.occurrenceKey);
-  if (Number.isNaN(slot.getTime())) return undefined;
-  return !event.allDay && event.timeZone
-    ? TZDateMini.tz(event.timeZone, slot)
-    : slot;
+function zoneClockFormatter(timeZone: string) {
+  let formatter = zoneClockFormatters.get(timeZone);
+  if (formatter === undefined) {
+    try {
+      formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: 'numeric',
+        second: 'numeric',
+        hourCycle: 'h23',
+      });
+    } catch {
+      formatter = null;
+    }
+    zoneClockFormatters.set(timeZone, formatter);
+  }
+  return formatter ?? undefined;
 }
 
-/** How an event repeats, as event details describe it; undefined for a one-off event. */
-export function eventRecurrenceDescription(
-  event: Pick<
-    CalendarEvent,
-    'recurrenceLines' | 'recurrenceId' | 'occurrenceKey' | 'allDay' | 'timeZone'
-  >
-): string | undefined {
-  const description = formatRecurrenceDescription(event.recurrenceLines, {
-    start: occurrenceSlotStart(event),
-  });
-  if (description) return description;
+/** The wall clock at `at` in `formatter`'s zone, read as if it were UTC. */
+function wallClock(formatter: Intl.DateTimeFormat, at: number) {
+  const parts = formatter.formatToParts(at);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((candidate) => candidate.type === type)?.value);
+  return Date.UTC(
+    part('year'),
+    part('month') - 1,
+    part('day'),
+    part('hour'),
+    part('minute'),
+    part('second')
+  );
+}
 
+/** The zone's offset from UTC at `at`, in milliseconds. */
+function zoneOffset(formatter: Intl.DateTimeFormat, at: number) {
+  const whole = at - (at % 1000);
+  return wallClock(formatter, whole) - whole;
+}
+
+/** Whether `timeZone`'s clock reads the same as the reader's at `at`. */
+export function zoneReadsReaderClock(timeZone: string, at: Date) {
+  const formatter = zoneClockFormatter(timeZone);
+  if (!formatter || Number.isNaN(at.getTime())) return false;
+  return (
+    zoneOffset(formatter, at.getTime()) === -at.getTimezoneOffset() * 60_000
+  );
+}
+
+const readerDayShifts = new Map<string, number | null>();
+
+/**
+ * How many calendar days later the reader's clock reads a series whose
+ * occurrences start at `slot`'s wall time in the event's zone, or undefined
+ * when that differs on some day of the slot's year: New York and London
+ * change their clocks on different dates, so a 19:30 New York start is the
+ * next day in London for most of the year and the same day for a few weeks.
+ */
+function readerDayShift(
+  event: Intl.DateTimeFormat,
+  timeZone: string,
+  slot: Date
+) {
+  const wall = wallClock(event, slot.getTime());
+  const start = ((wall % DAY_MS) + DAY_MS) % DAY_MS;
+  const year = new Date(wall).getUTCFullYear();
+  const readerZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const key = [timeZone, readerZone, year, start].join('|');
+  if (!readerDayShifts.has(key)) {
+    readerDayShifts.set(key, yearlyDayShift(event, slot, year, start));
+  }
+  return readerDayShifts.get(key) ?? undefined;
+}
+
+function yearlyDayShift(
+  event: Intl.DateTimeFormat,
+  slot: Date,
+  year: number,
+  start: number
+) {
+  let offset = zoneOffset(event, slot.getTime());
+  let shift: number | undefined;
+  for (
+    let day = Date.UTC(year, 0, 1);
+    day < Date.UTC(year + 1, 0, 1);
+    day += DAY_MS
+  ) {
+    let at = day + start - offset;
+    const actual = zoneOffset(event, at);
+    if (actual !== offset) {
+      offset = actual;
+      at = day + start - offset;
+    }
+    const reader = new Date(at);
+    const readerDay = Date.UTC(
+      reader.getFullYear(),
+      reader.getMonth(),
+      reader.getDate()
+    );
+    const dayShift = (readerDay - day) / DAY_MS;
+    if (shift === undefined) shift = dayShift;
+    else if (dayShift !== shift) return null;
+  }
+  return shift ?? null;
+}
+
+const WEEKDAY_ORDER = [
+  'MO',
+  'TU',
+  'WE',
+  'TH',
+  'FR',
+  'SA',
+  'SU',
+] as const satisfies readonly ParsedWeekdayCode[];
+
+function shiftedWeekday(weekday: ParsedWeekdayCode, shift: number) {
+  const index = (((WEEKDAYS[weekday].day - 1 + shift) % 7) + 7) % 7;
+  return WEEKDAY_ORDER[index] ?? weekday;
+}
+
+/**
+ * The rule as it reads `shift` days later or earlier, where the reader's
+ * calendar day differs from the event's own; undefined when no rule says it
+ * exactly ("the third Tuesday" a day later is not always a Wednesday of the
+ * same rank, and a month's last day a day later is in the next month).
+ */
+function ruleShiftedBy(
+  rule: ParsedRecurrenceRule,
+  shift: number
+): ParsedRecurrenceRule | undefined {
+  if (shift === 0) return rule;
+  if (rule.byDay.some((day) => day.ordinal !== undefined)) return undefined;
+  // Months bound the days a rule names, so a rule with months shifts only
+  // with month days that stay inside the month.
+  if (rule.byMonth.length > 0 && rule.byMonthDay.length === 0) {
+    return undefined;
+  }
+  // Every month has days 1 to 28: a day past them, or moved out of them,
+  // is not in every month the rule covers.
+  if (
+    rule.byMonthDay.some(
+      (day) => day < 1 || day > 28 || day + shift < 1 || day + shift > 28
+    )
+  ) {
+    return undefined;
+  }
+  return {
+    ...rule,
+    byDay: rule.byDay.map(({ weekday }) => ({
+      weekday: shiftedWeekday(weekday, shift),
+    })),
+    byMonthDay: rule.byMonthDay.map((day) => day + shift),
+  };
+}
+
+function timeZoneName(timeZone: string, at: Date, locale: string) {
+  const part = new Intl.DateTimeFormat(locale, {
+    timeZone,
+    timeZoneName: 'longGeneric',
+  })
+    .formatToParts(at)
+    .find((part) => part.type === 'timeZoneName');
+  return part?.value ?? timeZone;
+}
+
+/**
+ * An event's rule worded in the reader's time zone, beside dates in that
+ * zone: a Thursday 11 pm absence in New York repeats on Fridays for a reader
+ * in London. A rule no wording says exactly there keeps the event's zone and
+ * names it.
+ */
+function describeEventRecurrence(
+  event: RecurringEvent,
+  locales: DescriptionLocales
+) {
+  const parsed = parseRecurrenceLines(event.recurrenceLines);
+  if (event.allDay) {
+    return describeRecurrence(parsed, parseISO(event.occurrenceKey), locales);
+  }
+  // The occurrence key is the slot's original start, which a moved
+  // occurrence keeps.
+  const slot = new Date(event.occurrenceKey);
+  if (!event.timeZone || !parsed.rule || Number.isNaN(slot.getTime())) {
+    return describeRecurrence(parsed, slot, locales);
+  }
+  const clock = zoneClockFormatter(event.timeZone);
+  if (!clock) return describeRecurrence(parsed, slot, locales);
+  const shift = readerDayShift(clock, event.timeZone, slot);
+  const rule =
+    shift === undefined || !Number.isFinite(shift)
+      ? undefined
+      : ruleShiftedBy(parsed.rule, shift);
+  if (rule) return describeRecurrence({ ...parsed, rule }, slot, locales);
+  // The rule keeps the event's days: a weekly rule without weekdays repeats
+  // on the start's weekday there.
+  const ownRule =
+    parsed.rule.frequency === 'WEEKLY' && parsed.rule.byDay.length === 0
+      ? {
+          ...parsed.rule,
+          byDay: [
+            {
+              weekday: WEEKDAY_CODES[
+                new Date(wallClock(clock, slot.getTime())).getUTCDay()
+              ] as WeekdayCode,
+            },
+          ],
+        }
+      : parsed.rule;
+  return describeRecurrence(
+    { ...parsed, rule: ownRule },
+    undefined,
+    locales,
+    timeZoneName(event.timeZone, slot, locales.words)
+  );
+}
+
+function eventDescriptionOrFallback(
+  event: RecurringEvent,
+  description: string | undefined
+) {
+  if (description) return description;
   return event.recurrenceLines.length > 0 || event.recurrenceId !== undefined
-    ? 'Recurring event'
+    ? t('calendar.recurrenceRecurring')
     : undefined;
+}
+
+/**
+ * How an event repeats, in the interface language and the reader's time
+ * zone; undefined for a one-off event.
+ */
+export function eventRecurrenceDescription(
+  event: RecurringEvent
+): string | undefined {
+  return eventDescriptionOrFallback(
+    event,
+    describeEventRecurrence(event, interfaceLocales())
+  );
+}
+
+/** The same description in English, for event details and forwarded invitations. */
+export function eventRecurrenceDescriptionInEnglish(
+  event: RecurringEvent
+): string | undefined {
+  return inEnglish(() =>
+    eventDescriptionOrFallback(
+      event,
+      describeEventRecurrence(event, ENGLISH_LOCALES)
+    )
+  );
 }

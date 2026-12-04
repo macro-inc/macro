@@ -1,5 +1,6 @@
 //! User intent and frozen targets, independent from provider label syntax.
 
+use super::label::system_labels;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -47,6 +48,7 @@ pub enum MailboxOperationState {
 pub struct MailboxActionMessage {
     pub id: Uuid,
     pub provider_id: Option<String>,
+    /// Not yet sent: a draft, or a send still waiting on delivery.
     pub is_draft: bool,
     pub is_sent: bool,
     pub is_read: bool,
@@ -119,6 +121,70 @@ impl MailboxAction {
     }
 }
 
+/// Trash or Report spam on a Gmail thread, or its undoing. Gmail has no
+/// folders: the thread is filed under the folder's label, and it leaves or
+/// rejoins the inbox through its own INBOX write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GmailFolderMove {
+    Trash(bool),
+    Spam(bool),
+}
+
+/// One label write of a [`GmailFolderMove`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GmailLabelWrite {
+    pub provider_label_id: &'static str,
+    pub add: bool,
+}
+
+impl GmailFolderMove {
+    /// The folder's label: TRASH or SPAM.
+    pub fn folder_label(self) -> &'static str {
+        match self {
+            Self::Trash(_) => system_labels::TRASH,
+            Self::Spam(_) => system_labels::SPAM,
+        }
+    }
+
+    /// The label writes that make the move, in order, decided from the
+    /// thread's messages as read in the transaction that stages them. The one
+    /// that keeps the thread where the user can try again goes last: moving in
+    /// files the thread under the folder before it leaves the inbox, moving
+    /// out puts it in the inbox before it leaves the folder.
+    pub fn label_writes(self, messages: &[MailboxActionMessage]) -> Vec<GmailLabelWrite> {
+        let (into, in_folder): (bool, fn(&MailboxActionMessage) -> bool) = match self {
+            Self::Trash(into) => (into, |m| m.in_trash),
+            Self::Spam(into) => (into, |m| m.in_junk),
+        };
+        let folder = GmailLabelWrite {
+            provider_label_id: self.folder_label(),
+            add: into,
+        };
+        let inbox = |add| GmailLabelWrite {
+            provider_label_id: system_labels::INBOX,
+            add,
+        };
+        let mut present = messages.iter().filter(|m| m.is_present);
+        if into {
+            let leaves_inbox = present.any(|m| m.in_inbox);
+            return std::iter::once(folder)
+                .chain(leaves_inbox.then(|| inbox(false)))
+                .collect();
+        }
+        // Only received mail that was in the folder goes back to the inbox:
+        // undoing a move the thread never made leaves an archived thread
+        // archived, and the user's own sent mail in the folder, even addressed
+        // to themselves, only leaves it. (Move to inbox also takes a note to
+        // self.)
+        let back_to_inbox = present.any(|m| in_folder(m) && !m.is_draft && !m.is_sent);
+        back_to_inbox
+            .then(|| inbox(true))
+            .into_iter()
+            .chain(std::iter::once(folder))
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -153,6 +219,59 @@ mod test {
         assert_eq!(targets.len(), 1);
         assert_eq!(targets[0].message_id, inbox.id);
         assert_eq!(targets[0].pending.in_inbox, Some(false));
+    }
+
+    #[test]
+    fn gmail_folder_moves_send_the_inbox_write_only_where_the_thread_moves() {
+        use system_labels::{INBOX, SPAM, TRASH};
+        let write = |provider_label_id, add| GmailLabelWrite {
+            provider_label_id,
+            add,
+        };
+        let inbox = MailboxActionMessage {
+            id: Uuid::now_v7(),
+            provider_id: Some("inbox".into()),
+            is_draft: false,
+            is_sent: false,
+            is_read: true,
+            in_inbox: true,
+            in_trash: false,
+            in_junk: false,
+            is_present: true,
+        };
+        let archived = MailboxActionMessage {
+            in_inbox: false,
+            ..inbox.clone()
+        };
+        let trashed = MailboxActionMessage {
+            in_trash: true,
+            ..archived.clone()
+        };
+        let sent = MailboxActionMessage {
+            is_sent: true,
+            ..trashed.clone()
+        };
+
+        assert_eq!(
+            GmailFolderMove::Trash(true).label_writes(&[inbox]),
+            [write(TRASH, true), write(INBOX, false)]
+        );
+        assert_eq!(
+            GmailFolderMove::Spam(true).label_writes(&[archived]),
+            [write(SPAM, true)]
+        );
+        assert_eq!(
+            GmailFolderMove::Trash(false).label_writes(std::slice::from_ref(&trashed)),
+            [write(INBOX, true), write(TRASH, false)]
+        );
+        assert_eq!(
+            GmailFolderMove::Trash(false).label_writes(&[sent]),
+            [write(TRASH, false)]
+        );
+        assert_eq!(
+            GmailFolderMove::Spam(false).label_writes(&[trashed]),
+            [write(SPAM, false)]
+        );
     }
 
     #[test]

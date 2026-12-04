@@ -1,5 +1,7 @@
 import { analytics } from '@app/lib/analytics';
-import { useChannelsContext } from '@core/context/channels';
+import { t } from '@app/lib/i18n';
+import { toast } from '@core/component/Toast/Toast';
+import { loadedChannel, useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import {
   type BackgroundEffect,
@@ -14,6 +16,9 @@ import {
   fetchActiveCall,
   invalidateActiveCallQueries,
   requestCallToken,
+  requestStartCallToken,
+  resumeCallRecording,
+  stopCallRecording,
   useLeaveCallMutation,
 } from '@queries/call/call';
 import { makePersisted } from '@solid-primitives/storage';
@@ -59,12 +64,16 @@ import {
 } from './livekit-loader';
 import { isMicrophoneAccessError } from './microphone-access';
 import { showMicrophoneBlockedToast } from './microphone-blocked-toast';
+import { channelIdOfNativeCallKey } from './native-call-key';
 import { bindNativeCallLifecycle } from './native-call-lifecycle';
 import {
   type NativeCallConnectionState,
   useMaybeNativeCallState,
 } from './native-call-state';
 import { createCallMediaPermissions } from './primitives/call-media-permissions';
+import { createCallPin } from './primitives/create-call-pin';
+import { createCallRecording } from './primitives/create-call-recording';
+import { createRecordingConsent } from './primitives/create-recording-consent';
 import { ScreenShareError } from './screen-share-error';
 import {
   isNativeCallEnabled,
@@ -412,6 +421,8 @@ export type CallState = {
   activeChannelId: () => string | null;
   /** Call ID of the active call (from CallTokenResponse) */
   activeCallId: () => string | null;
+  /** Call-owned focus shared by the stage and mini-player. */
+  pin: ReturnType<typeof createCallPin<RemoteParticipant>>;
   /** Remote participants in the call */
   remoteParticipants: () => Map<string, RemoteParticipant>;
   /** Incremented when track subscription/mute state changes */
@@ -429,6 +440,15 @@ export type CallState = {
   cancelMediaPermissionRecovery: (device: 'microphone' | 'camera') => void;
   /** Whether local screen share is active */
   isScreenSharing: () => boolean;
+  /**
+   * Whether this participant may publish into the current call: it doesn't
+   * ask for recording consent, or they agreed.
+   */
+  hasRecordingConsent: () => boolean;
+  /** Whether the recording notice is asking this participant for consent */
+  recordingNoticeOpen: () => boolean;
+  /** Agree to be recorded in this call and publish the chosen media */
+  consentToRecording: () => Promise<void>;
   /** Available audio input devices (microphones) */
   audioInputDevices: () => MediaDeviceInfo[];
   /** Available audio output devices (speakers) */
@@ -488,7 +508,21 @@ export type CallState = {
   isSharedWithTeam: () => boolean;
   /** Update the locally-cached team-sharing flag (after a record load, an edit, or a sync event) */
   setSharedWithTeam: (value: boolean) => void;
+  /** The active call's recording, and its owner's stop and resume. */
+  recording: CallRecordingState;
 };
+
+type CallRecordingState = Pick<
+  ReturnType<typeof createCallRecording>,
+  | 'status'
+  | 'pending'
+  | 'canStop'
+  | 'stop'
+  | 'markStopped'
+  | 'canResume'
+  | 'resume'
+  | 'markResumed'
+>;
 
 const CallContext = createContext<CallState>();
 
@@ -509,10 +543,11 @@ export function useCallContextOptional(): CallState | undefined {
  * and all readonly call state. Returns reactive state + mutation actions.
  */
 function createCallState() {
-  const channels = useChannelsContext();
+  const channelDirectory = useChannelDirectory();
   const userId = useUserId();
   const leaveMutation = useLeaveCallMutation();
   const nativeCall = useMaybeNativeCallState();
+  const recordingConsent = createRecordingConsent();
   const mediaPermissions = createCallMediaPermissions({
     onGranted: (device) =>
       device === 'microphone' ? toggleAudio(true) : toggleVideo(true),
@@ -523,8 +558,15 @@ function createCallState() {
     backgroundEffect: persistedBackgroundEffect(),
     noiseSuppressionMode: persistedNoiseSuppressionMode(),
   });
+  // Native call builds play no join/leave cues and own the audio session;
+  // browser calls are active from the Join tap (the optimistic join) until
+  // they disconnect.
   const playCallSound = createCallSoundPlayer(
     userId,
+    () =>
+      !isNativeCallEnabled() &&
+      (store.optimisticJoinChannelId !== null ||
+        isActiveCallConnectionState(store.connectionState)),
     () => store.activeAudioOutputDeviceId
   );
   const [krispFilter, setKrispFilter] = createSignal<ReturnType<
@@ -546,6 +588,21 @@ function createCallState() {
 
   function isCurrentMediaSetup(targetRoom: Room, setupVersion: number) {
     return room() === targetRoom && mediaSetupVersion === setupVersion;
+  }
+
+  const hasRecordingConsent = () =>
+    recordingConsent.hasConsent(store.activeCallId);
+
+  /**
+   * Every attempt to publish media (buttons, hotkeys, push-to-talk, permission
+   * recovery) passes here first: before this call's consent it shows the
+   * recording notice instead, and the caller publishes nothing.
+   */
+  function blockedByRecordingConsent(device?: 'microphone' | 'camera') {
+    if (hasRecordingConsent()) return false;
+    const callId = store.activeCallId;
+    if (callId) recordingConsent.attempted(callId, device);
+    return true;
   }
 
   const currentNativeCallSnapshot = () => nativeCall?.snapshot() ?? null;
@@ -1133,14 +1190,19 @@ function createCallState() {
       : store.connectionState;
   };
 
-  const currentActiveChannelId = () =>
-    currentNativeCallSnapshot()?.channelId ??
-    nativeCall?.bootstrapChannelId() ??
-    store.activeChannelId ??
-    store.optimisticJoinChannelId;
+  const currentActiveChannelId = () => {
+    const nativeKey =
+      currentNativeCallSnapshot()?.channelId ??
+      nativeCall?.bootstrapChannelId() ??
+      null;
+    // A native meeting is in a call but in no channel, like a browser one.
+    if (nativeKey !== null) return channelIdOfNativeCallKey(nativeKey);
+    return store.activeChannelId ?? store.optimisticJoinChannelId;
+  };
 
+  // iOS reports call ids as uppercase UUIDs; the server's are lowercase.
   const currentActiveCallId = () =>
-    currentNativeCallSnapshot()?.callId ?? store.activeCallId;
+    currentNativeCallSnapshot()?.callId.toLowerCase() ?? store.activeCallId;
 
   const currentIsAudioMuted = () =>
     currentNativeCallSnapshot()?.isAudioMuted ?? store.isAudioMuted;
@@ -1307,6 +1369,31 @@ function createCallState() {
     }
   }
 
+  /**
+   * Finishes setup's microphone step: honor a mute that landed while it ran,
+   * or finish the published track. Consent given during setup is left to
+   * consentToRecording's own toggle, which owns the microphone then.
+   */
+  async function settleSetupMicrophone(
+    targetRoom: Room,
+    consentedDuringSetup: boolean
+  ) {
+    if (consentedDuringSetup) return;
+    if (store.isAudioMuted || !hasRecordingConsent()) {
+      // The user muted while the initial enable was in flight; honor their
+      // latest intent instead of letting background setup re-open the mic.
+      try {
+        await targetRoom.localParticipant.setMicrophoneEnabled(false);
+      } catch (e) {
+        console.error('failed to keep microphone muted', e);
+      }
+      return;
+    }
+    // Attach Krisp when supported; otherwise use one browser-native layer.
+    // ensureNoiseSuppressionOnMicTrack is a no-op when the user's pref is off.
+    await ensureNoiseSuppressionOnMicTrack(targetRoom);
+  }
+
   async function setUpLocalMedia(
     targetRoom: Room,
     setupVersion: number,
@@ -1315,9 +1402,16 @@ function createCallState() {
   ) {
     if (!isCurrentMediaSetup(targetRoom, setupVersion)) return;
 
-    // Respect the pre-join microphone preference before opening a device.
+    // Consent given while setup runs publishes the chosen media itself
+    // (consentToRecording); setup then leaves those devices alone.
+    const consentedAtStart = hasRecordingConsent();
+    const consentedDuringSetup = () =>
+      !consentedAtStart && hasRecordingConsent();
+
+    // Respect the pre-join microphone preference before opening a device, and
+    // publish nothing at all before this call's recording consent.
     try {
-      if (store.isAudioMuted) {
+      if (store.isAudioMuted || !hasRecordingConsent()) {
         await targetRoom.localParticipant.setMicrophoneEnabled(false);
       } else {
         await enablePrejoinOrDevice(
@@ -1340,22 +1434,14 @@ function createCallState() {
       }
     }
     if (!isCurrentMediaSetup(targetRoom, setupVersion)) return;
-    if (store.isAudioMuted) {
-      // The user muted while the initial enable was in flight; honor their
-      // latest intent instead of letting background setup re-open the mic.
-      try {
-        await targetRoom.localParticipant.setMicrophoneEnabled(false);
-      } catch (e) {
-        console.error('failed to keep microphone muted', e);
-      }
-    } else {
-      // Attach Krisp when supported; otherwise use one browser-native layer.
-      // ensureNoiseSuppressionOnMicTrack is a no-op when the user's pref is off.
-      await ensureNoiseSuppressionOnMicTrack(targetRoom);
-    }
+    await settleSetupMicrophone(targetRoom, consentedDuringSetup());
     if (!isCurrentMediaSetup(targetRoom, setupVersion)) return;
 
-    if (!store.isVideoMuted) {
+    if (
+      !store.isVideoMuted &&
+      hasRecordingConsent() &&
+      !consentedDuringSetup()
+    ) {
       try {
         await enablePrejoinOrDevice(
           targetRoom,
@@ -1438,8 +1524,19 @@ function createCallState() {
       setStore('joinError', null);
     },
     setInitialMediaState: (preferences) => {
-      setStore('isAudioMuted', preferences?.microphoneEnabled === false);
-      setStore('isVideoMuted', preferences?.cameraEnabled !== true);
+      const defaults = {
+        microphone: preferences?.microphoneEnabled !== false,
+        camera: preferences?.cameraEnabled === true,
+      };
+      // In a call that asks for recording consent, the participant joins
+      // with everything off and sees the notice until they join or
+      // disconnect; joining then restores these defaults. Other calls apply
+      // them now.
+      const callId = store.activeCallId;
+      const consented = callId !== null && recordingConsent.hasConsent(callId);
+      if (callId && !consented) recordingConsent.joined(callId, defaults);
+      setStore('isAudioMuted', !(consented && defaults.microphone));
+      setStore('isVideoMuted', !(consented && defaults.camera));
       if (preferences?.microphoneDeviceId !== undefined)
         setStore(
           'activeAudioInputDeviceId',
@@ -1473,7 +1570,7 @@ function createCallState() {
     playSound: playCallSound,
   };
 
-  const callSession = createCallSessionController({
+  const mediaSession = createCallSessionController({
     nativeCall,
     jsConnect: async (tokenResponse, metadata) => {
       const generation = ++browserConnectGeneration;
@@ -1508,6 +1605,7 @@ function createCallState() {
     let newMuted = !store.isAudioMuted;
     if (enabled !== undefined) newMuted = !enabled;
     else if (mediaPermissions.microphone() === 'denied') newMuted = false;
+    if (!newMuted && blockedByRecordingConsent('microphone')) return;
     try {
       if (newMuted) {
         mediaPermissions.cancelRecovery('microphone');
@@ -1572,6 +1670,7 @@ function createCallState() {
     let newMuted = !store.isVideoMuted;
     if (enabled !== undefined) newMuted = !enabled;
     else if (mediaPermissions.camera() === 'denied') newMuted = false;
+    if (!newMuted && blockedByRecordingConsent('camera')) return;
     try {
       if (newMuted) {
         mediaPermissions.cancelRecovery('camera');
@@ -1636,6 +1735,7 @@ function createCallState() {
     const r = room();
     if (!r) return;
     const newSharing = !store.isScreenSharing;
+    if (newSharing && blockedByRecordingConsent()) return;
     try {
       const outcome = await traceCallMedia(
         'screen_share',
@@ -1670,6 +1770,34 @@ function createCallState() {
       console.error('failed to toggle screen share', e);
       // The controls show it; browser picker failures include cancelling.
       if (e instanceof ScreenShareError) throw e;
+    }
+  }
+
+  async function consentToRecording() {
+    const callId = store.activeCallId;
+    if (!callId) return;
+    const media = recordingConsent.consent(callId);
+    analytics.track('call_action', {
+      action: 'recording_consented',
+      channelId: store.activeChannelId ?? '',
+      callId,
+    });
+
+    // Each device fails on its own (a blocked camera keeps the microphone);
+    // the toggles already log and show their own failures.
+    if (media.microphone) {
+      try {
+        await toggleAudio(true);
+      } catch {
+        // Reported by toggleAudio.
+      }
+    }
+    if (media.camera) {
+      try {
+        await toggleVideo(true);
+      } catch {
+        // Reported by toggleVideo.
+      }
     }
   }
 
@@ -1746,16 +1874,76 @@ function createCallState() {
     }
   }
 
+  // Every surface (channel, meeting, native) joins through here, so what
+  // each join answer says about the call's recording is known before any
+  // media is set up.
+  const joinWithRecording: CallSessionController['connectWithToken'] = (
+    token,
+    metadata
+  ) => {
+    recordingConsent.connecting(token);
+    return mediaSession.connectWithToken(token, metadata);
+  };
+  /**
+   * The owner resumed the recording: someone who never agreed in this call
+   * takes down their microphone, camera and screen at once, before the
+   * recorder joins, and sees the notice again; agreeing turns back on what
+   * they had on.
+   */
+  function askConsentAgainOnResume(callId: string, consentRequired: boolean) {
+    const media = {
+      microphone: !store.isAudioMuted,
+      camera: !store.isVideoMuted,
+    };
+    if (!recordingConsent.resumed(callId, consentRequired, media)) return;
+    if (callId !== store.activeCallId) return;
+    analytics.track('call_action', {
+      action: 'recording_consent_asked_again',
+      channelId: store.activeChannelId ?? '',
+      callId,
+    });
+    fireAndForget(takeDownUnconsentedMedia(), 'call-recording-consent-again');
+  }
+
+  // Each device fails on its own; the toggles log their own failures.
+  async function takeDownUnconsentedMedia() {
+    const tasks: Promise<void>[] = [];
+    if (!store.isAudioMuted) tasks.push(toggleAudio(false));
+    if (!store.isVideoMuted) tasks.push(toggleVideo(false));
+    if (store.isScreenSharing) tasks.push(toggleScreenShare());
+    await Promise.allSettled(tasks);
+  }
+
+  // Whether the joined call is still recorded, kept current when its owner
+  // stops or resumes it; a stop lifts the consent gate, since nothing is
+  // recorded, and a resume puts it back for whoever never agreed.
+  const callRecording = createCallRecording({
+    connect: joinWithRecording,
+    activeCallId: currentActiveCallId,
+    room,
+    stopCallRecording,
+    resumeCallRecording,
+    onStopped: recordingConsent.stopped,
+    onResumed: askConsentAgainOnResume,
+    onResumeFailed: () => toast.failure(t('calls.resumeRecordingFailed')),
+  });
+  const callSession: CallSessionController = {
+    ...mediaSession,
+    connectWithToken: callRecording.connectWithToken,
+  };
+
   // When this client joined its current call, for time-in-call analytics.
   let joinedAt: number | undefined;
   const lifecycle = createCallLifecycle({
     shouldRequestToken: callSession.shouldRequestToken,
     prepareToken: prepareNativeCallJoin,
     requestToken: requestCallToken,
+    startCall: requestStartCallToken,
     connect: (token, source) =>
       callSession.connectWithToken(token, {
         channelTitle: token.channelId
-          ? (channels.channelsById()[token.channelId]?.name ?? null)
+          ? (loadedChannel(channelDirectory.lookup(token.channelId))?.name ??
+            null)
           : null,
         recovery: source === 'auto_rejoin' || source === 'restore',
       }),
@@ -1843,11 +2031,6 @@ function createCallState() {
 
   // --- cleanup ---
 
-  const handleBeforeUnload = () => {
-    livekitJs?.disconnectBeforeUnload();
-  };
-  window.addEventListener('beforeunload', handleBeforeUnload);
-
   onCleanup(() => {
     unsubscribeNative?.();
     unsubscribeLifecycle();
@@ -1855,7 +2038,6 @@ function createCallState() {
     lifecycle.dispose();
     disposed = true;
     browserConnectGeneration += 1;
-    window.removeEventListener('beforeunload', handleBeforeUnload);
     navigator.mediaDevices?.removeEventListener(
       'devicechange',
       handleDeviceChange
@@ -1883,6 +2065,26 @@ function createCallState() {
     isInCall: currentIsInCall,
     activeChannelId: currentActiveChannelId,
     activeCallId: currentActiveCallId,
+    pin: createCallPin({
+      callId: currentActiveCallId,
+      participants: () =>
+        Array.from(store.remoteParticipants.values()).filter((p) => !p.isAgent),
+      screens: () => {
+        store.trackVersion;
+        return Array.from(store.remoteParticipants.values()).filter((p) => {
+          if (p.isAgent) return false;
+          const publication = p.getTrackPublication(
+            LK_TRACK_SOURCE.ScreenShare
+          );
+          return (
+            !!publication?.track &&
+            publication.isSubscribed &&
+            !publication.isMuted
+          );
+        });
+      },
+      screenSharing: () => store.isScreenSharing,
+    }),
     remoteParticipants: () => store.remoteParticipants,
     trackVersion: () => store.trackVersion,
     isLocalSpeaking: () => {
@@ -1900,6 +2102,10 @@ function createCallState() {
     cameraPermission: mediaPermissions.camera,
     cancelMediaPermissionRecovery: mediaPermissions.cancelRecovery,
     isScreenSharing: () => store.isScreenSharing,
+    hasRecordingConsent,
+    recordingNoticeOpen: () =>
+      room() !== null && recordingConsent.noticeOpen(store.activeCallId),
+    consentToRecording,
     audioInputDevices: () => store.audioInputDevices,
     audioOutputDevices: () => store.audioOutputDevices,
     videoInputDevices: () => store.videoInputDevices,
@@ -1935,6 +2141,16 @@ function createCallState() {
     setBackgroundEffect,
     isSharedWithTeam: () => store.isSharedWithTeam,
     setSharedWithTeam,
+    recording: {
+      status: callRecording.status,
+      pending: callRecording.pending,
+      canStop: callRecording.canStop,
+      stop: callRecording.stop,
+      markStopped: callRecording.markStopped,
+      canResume: callRecording.canResume,
+      resume: callRecording.resume,
+      markResumed: callRecording.markResumed,
+    },
   };
 
   return state;

@@ -23,6 +23,7 @@ import {
   filterTaskBoardColumns,
   taskBoardColumns,
   taskBoardMoveValue,
+  taskDeadlineMoveWrites,
   toBoardTask,
 } from './task-board';
 
@@ -109,6 +110,23 @@ describe('board query projection', () => {
       taskDueDateUrgency('2025-03-09T04:59:59Z', true, calendar)
     ).toBeUndefined();
     expect(taskDueDateUrgency(undefined, false, calendar)).toBeUndefined();
+  });
+
+  it('marks a due date with a time overdue once that moment passes', () => {
+    const calendar = createDateBucketBoundaries(
+      new Date('2025-03-09T18:00:00Z'),
+      'America/New_York'
+    );
+    const timed = { now: Date.parse('2025-03-09T18:00:00Z') };
+    expect(
+      taskDueDateUrgency('2025-03-09T17:00:00Z', false, calendar, timed)
+    ).toBe('danger');
+    expect(
+      taskDueDateUrgency('2025-03-09T19:00:00Z', false, calendar, timed)
+    ).toBe('warning');
+    expect(taskDueDateUrgency('2025-03-09T17:00:00Z', false, calendar)).toBe(
+      'warning'
+    );
   });
 
   it('keeps completed and canceled board tasks neutral', () => {
@@ -338,6 +356,31 @@ describe('property sorting', () => {
     expect(propertySortKey(property('2026-02-30T00:00:00Z'))).toBeUndefined();
   });
 
+  it('orders a whole day by its midnight in the zone the list sent, as Soup does', () => {
+    const due = (id: string, value: string, hasTime?: boolean) =>
+      boardEntity(id, [
+        boardProperty(
+          SYSTEM_PROPERTY_IDS.DUE_DATE,
+          { type: 'Date', value, ...(hasTime && { has_time: true }) },
+          'DATE'
+        ),
+      ]);
+    // Dec 5 as a whole day, and 03:00 UTC on Dec 5, which is the evening of
+    // Dec 4 in Los Angeles and the afternoon of Dec 5 in Auckland.
+    const rows = [
+      due('morning', '2026-12-05T03:00:00Z', true),
+      due('day', '2026-12-05T00:00:00Z'),
+    ];
+    const order = (timeZone?: string) =>
+      sortTasks(rows, [{ id: 'due_date_earliest' }], undefined, timeZone).map(
+        (row) => row.id
+      );
+
+    expect(order()).toEqual(['day', 'morning']);
+    expect(order('America/Los_Angeles')).toEqual(['morning', 'day']);
+    expect(order('Pacific/Auckland')).toEqual(['day', 'morning']);
+  });
+
   it('uses cached option display order rather than option labels or identifiers', () => {
     const id = SYSTEM_PROPERTY_IDS.PRIORITY;
     const high = boardProperty(
@@ -402,6 +445,30 @@ describe('property sorting', () => {
     ).toEqual(['a', 'b', 'missing']);
   });
 
+  it('orders titles case-insensitively, reverses on demand, and breaks ties by update then descending id', () => {
+    const titled = (id: string, name: string, updatedAt: string) => ({
+      ...boardEntity(id),
+      name,
+      updatedAt,
+    });
+    const rows = [
+      titled('zeta', 'zeta plan', '2026-10-01T00:00:00Z'),
+      titled('alpha', 'Alpha plan', '2026-10-02T00:00:00Z'),
+      titled('older-tie', 'Beta plan', '2026-10-01T00:00:00Z'),
+      titled('newer-tie', 'beta plan', '2026-10-03T00:00:00Z'),
+    ];
+
+    expect(sortTasks(rows, [{ id: 'title' }]).map((row) => row.id)).toEqual([
+      'alpha',
+      'newer-tie',
+      'older-tie',
+      'zeta',
+    ]);
+    expect(
+      sortTasks(rows, [{ id: 'title', reversed: true }]).map((row) => row.id)
+    ).toEqual(['zeta', 'newer-tie', 'older-tie', 'alpha']);
+  });
+
   it('uses server option display order for groups and leaves missing values last', () => {
     for (const propertyDefinitionId of [
       SYSTEM_PROPERTY_IDS.STATUS,
@@ -439,5 +506,116 @@ describe('property sorting', () => {
           .map((group) => group.key)
       ).toEqual(['earlier', 'later', '']);
     }
+  });
+});
+
+describe('deadline moves', () => {
+  const timeZone = 'America/New_York';
+  // Nov 24, 2026, midnight in New York: the Today column's day.
+  const today = '2026-11-24T05:00:00.000Z';
+  const date = (value: string, hasTime = false) => ({
+    type: 'Date' as const,
+    value,
+    ...(hasTime ? { has_time: true } : {}),
+  });
+  const task = (
+    start: ReturnType<typeof date> | undefined,
+    due: ReturnType<typeof date>
+  ) =>
+    boardEntity('task', [
+      ...(start
+        ? [boardProperty(SYSTEM_PROPERTY_IDS.START_DATE, start, 'DATE')]
+        : []),
+      boardProperty(SYSTEM_PROPERTY_IDS.DUE_DATE, due, 'DATE'),
+    ]);
+
+  it("keeps the due date's time of day on the new day", () => {
+    expect(
+      taskDeadlineMoveWrites(
+        task(
+          date('2026-11-24T20:00:00Z', true),
+          date('2026-11-28T22:00:00Z', true)
+        ),
+        today,
+        timeZone
+      )
+    ).toEqual([
+      {
+        field: 'due',
+        apiValues: {
+          valueType: 'DATE',
+          value: new Date('2026-11-24T22:00:00Z'),
+          hasTime: true,
+        },
+      },
+    ]);
+  });
+
+  it('moves a start left after the due date to the same moment, saved first', () => {
+    const moved = {
+      valueType: 'DATE' as const,
+      value: new Date('2026-11-24T22:00:00Z'),
+      hasTime: true,
+    };
+    expect(
+      taskDeadlineMoveWrites(
+        task(
+          date('2026-11-25T20:00:00Z', true),
+          date('2026-11-28T22:00:00Z', true)
+        ),
+        today,
+        timeZone
+      )
+    ).toEqual([
+      { field: 'start', apiValues: moved },
+      { field: 'due', apiValues: moved },
+    ]);
+  });
+
+  it('keeps a due date without a time a whole day, and clears only the due date', () => {
+    expect(
+      taskDeadlineMoveWrites(
+        task(undefined, date('2026-11-28T05:00:00Z')),
+        today,
+        timeZone
+      )
+    ).toEqual([
+      {
+        field: 'due',
+        apiValues: { valueType: 'DATE', value: new Date(today) },
+      },
+    ]);
+    expect(
+      taskDeadlineMoveWrites(
+        task(
+          date('2026-11-25T20:00:00Z', true),
+          date('2026-11-28T22:00:00Z', true)
+        ),
+        null,
+        timeZone
+      )
+    ).toEqual([
+      { field: 'due', apiValues: { valueType: 'DATE', value: null } },
+    ]);
+  });
+
+  it('keeps the time of day across a clock change', () => {
+    // 5 PM on Oct 30 (EDT) moved to Nov 2 (EST) is still 5 PM.
+    expect(
+      taskDeadlineMoveWrites(
+        task(undefined, date('2026-10-30T21:00:00Z', true)),
+        '2026-11-02T05:00:00.000Z',
+        timeZone
+      )
+    ).toEqual([
+      {
+        field: 'due',
+        apiValues: {
+          valueType: 'DATE',
+          value: new Date('2026-11-02T22:00:00Z'),
+          hasTime: true,
+        },
+      },
+    ]);
   });
 });

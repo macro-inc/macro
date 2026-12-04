@@ -20,6 +20,8 @@ export type NotificationInboxRow = InboxRow<InboxRowContent>;
 /** Which rows a feed shows; with no row types it shows and reads nothing. */
 export type InboxScope = {
   rowTypes: readonly InboxRowType[];
+  /** No category selection: include kinds this client does not yet know. */
+  allKinds?: boolean;
   /**
    * Only unread rows. The server filters, so pages and live changes cover
    * unread rows alone.
@@ -30,8 +32,17 @@ export type InboxScope = {
 /** A completed done, which the caller can reverse once. */
 export type InboxDoneResult = { undo: () => Promise<void> };
 
-/** A completed clear: how many rows it took, and its reversal. */
-export type InboxClearResult = InboxDoneResult & { count: number };
+/**
+ * A clear: how many rows it took, and its reversal. The server works through
+ * a clear on its own; one that didn't finish before the reply carries on
+ * there, `count` is so far, and `finished` resolves when it ends: to the
+ * final count, or undefined when it was undone or stopped instead.
+ */
+export type InboxClearResult = InboxDoneResult & {
+  count: number;
+  complete: boolean;
+  finished?: Promise<number | undefined>;
+};
 
 /** One live inbox feed for a scope. */
 export type InboxFeedSource = {
@@ -64,14 +75,21 @@ export type InboxFeedSource = {
   ) => Promise<InboxDoneResult>;
   /**
    * Clear the whole inbox of the rows `clear` takes, loaded or not, hiding
-   * the loaded ones at once. Rejects, showing them again, when it fails.
+   * them at once. The clear is the server's: it finishes without this tab,
+   * and its undo stops it if it is still at work. Rejects, showing the rows
+   * again, when it could not be started.
    */
   clear: (clear: InboxClear) => Promise<InboxClearResult>;
   /**
    * Read rows as seen now and mark them seen, hidden notifications included;
-   * they read as unseen again when that fails.
+   * they read as unseen again when that fails. `showSeen: false` only sends
+   * the write, for rows the server keeps unseen after it: an email row stays
+   * unread while its mail does.
    */
-  markSeen: (rows: readonly NotificationInboxRow[]) => Promise<void>;
+  markSeen: (
+    rows: readonly NotificationInboxRow[],
+    options?: { showSeen?: boolean }
+  ) => Promise<void>;
 };
 
 /** A pending request to access an entity the viewer can share. */
@@ -123,6 +141,11 @@ export type NotificationsInboxContext = {
   openUrl: (url: string) => void;
   /** Where the reader's filters are kept between visits. */
   filterStorage: {
+    read: () => string | null;
+    write: (value: string) => void;
+  };
+  /** Where the reader's display options (Condensed) are kept between visits. */
+  displayStorage: {
     read: () => string | null;
     write: (value: string) => void;
   };

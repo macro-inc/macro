@@ -58,8 +58,9 @@ impl From<SubjectQuery> for String {
 }
 
 /// A kind of attachment a thread's messages carry, by MIME type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema, schemars::JsonSchema))]
 pub enum AttachmentKind {
     /// `application/pdf`.
     Pdf,
@@ -67,6 +68,48 @@ pub enum AttachmentKind {
     Image,
     /// Word, Excel and PowerPoint files, plain text and CSV.
     Document,
+}
+
+impl AttachmentKind {
+    /// Every kind, in declaration order.
+    pub const ALL: [Self; 3] = [Self::Pdf, Self::Image, Self::Document];
+
+    /// The MIME type prefixes an attachment of this kind starts with. The
+    /// server's thread attachment flags and the local Mail index both read
+    /// this list, so they agree on which threads a kind matches.
+    #[must_use]
+    pub const fn mime_prefixes(self) -> &'static [&'static str] {
+        match self {
+            Self::Pdf => &["application/pdf"],
+            Self::Image => &[
+                "image/png",
+                "image/jpeg",
+                "image/gif",
+                "image/webp",
+                "image/svg+xml",
+            ],
+            Self::Document => &[
+                "application/msword",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.ms-excel",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.ms-powerpoint",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "text/plain",
+                "text/csv",
+            ],
+        }
+    }
+
+    /// Whether an attachment with this MIME type is of this kind: the type
+    /// starts with one of [`Self::mime_prefixes`], case-sensitively, as the
+    /// server's `LIKE` patterns match.
+    #[must_use]
+    pub fn matches_mime_type(self, mime_type: &str) -> bool {
+        self.mime_prefixes()
+            .iter()
+            .any(|prefix| mime_type.starts_with(prefix))
+    }
 }
 
 /// Returns true if `s` looks like a bare domain: no `@`, at least two
@@ -124,6 +167,11 @@ pub enum EmailLiteral {
     CalendarOnly(bool),
     /// Threads with at least one attachment of this kind on any message.
     Attachment(AttachmentKind),
+    /// Threads with at least one message carrying this label
+    /// (`email_labels.id`). Only labels of inboxes the reader owns or manages
+    /// match, so the label of an inbox a thread was shared from never does.
+    /// Several `Label` literals OR together.
+    Label(Uuid),
     /// Filter by thread created_at timestamp
     #[serde(rename = "ca")]
     CreatedAt(DateLiteral),
@@ -144,6 +192,9 @@ pub enum EmailLiteral {
 impl ExpandFrame<EmailLiteral> for EmailFilters {
     type Err = ExpandErr;
     fn expand_ast(input: Self) -> Result<Option<filter_ast::Expr<EmailLiteral>>, Self::Err> {
+        if let Some(filter) = input.search_only_filter() {
+            return Err(ExpandErr::SearchOnlyEmailFilter(filter));
+        }
         let EmailFilters {
             senders,
             cc,
@@ -155,12 +206,22 @@ impl ExpandFrame<EmailLiteral> for EmailFilters {
             importance,
             is_read,
             notification_filters,
+            done,
             include_labels: _,
             exclude_labels: _,
             shared,
             crm_domains,
             crm_addresses,
             calendar_only,
+            attachments,
+            view: _,
+            exclude_views: _,
+            text_matches: _,
+            label_names: _,
+            favorite: _,
+            has_attachment: _,
+            sent_after: _,
+            sent_before: _,
         } = input;
 
         // Expand crm_domains / crm_addresses via the shared helper so the
@@ -222,6 +283,15 @@ impl ExpandFrame<EmailLiteral> for EmailFilters {
         let calendar_only_node = calendar_only
             .filter(|v| *v)
             .map(|v| Expr::Literal(EmailLiteral::CalendarOnly(v)));
+        let mut attachment_kinds: Vec<AttachmentKind> = Vec::new();
+        for kind in attachments {
+            if !attachment_kinds.contains(&kind) {
+                attachment_kinds.push(kind);
+            }
+        }
+        let attachment_node = attachment_kinds
+            .into_iter()
+            .expand(EmailLiteral::Attachment, Expr::or);
 
         Ok([
             sender_nodes,
@@ -234,9 +304,11 @@ impl ExpandFrame<EmailLiteral> for EmailFilters {
             importance_node,
             is_read.map(|read| Expr::val(EmailLiteral::Read(read))),
             notification_state_node,
+            done.map(|done| Expr::val(EmailLiteral::InboxVisible(!done))),
             shared_node,
             crm_node,
             calendar_only_node,
+            attachment_node,
         ]
         .into_iter()
         .fold_with(Expr::and))
@@ -272,10 +344,11 @@ fn any_direction(e: Email) -> Expr<EmailLiteral> {
 ///   * domains — must pass [`looks_like_domain`].
 ///   * addresses — must parse as a fully-qualified [`EmailStr`].
 ///
-/// Used by both [`EmailFilters::expand_ast`] (typed POST path, scope
-/// discarded — see [`crate::ast::EntityFilterAst::new_from_filters`])
-/// and the raw AST endpoint's `into_entity_ast` (typed fields alongside
-/// the freeform AST).
+/// Used by [`EmailFilters::expand_ast`] (typed POST path, scope
+/// discarded — see [`crate::ast::EntityFilterAst::new_from_filters`]), the
+/// raw AST endpoint's `into_entity_ast` (typed fields alongside the freeform
+/// AST), the GraphQL `crmScope` input (tree discarded) and
+/// [`require_crm_scope`], which the email service applies to every scoped read.
 pub fn expand_crm_scope(
     crm_domains: Vec<String>,
     crm_addresses: Vec<String>,
@@ -319,5 +392,58 @@ pub fn expand_crm_scope(
         Ok(Some((tree, crate::ast::CrmScope::Addresses(lowercased))))
     } else {
         Ok(None)
+    }
+}
+
+/// `tree` restricted to the records `scope` names: the scope's any-direction
+/// tree ANDed in, unless `tree` already has it as a conjunct, as the typed
+/// filters build it.
+///
+/// A read with the scope tag must match the scope's records whatever tree
+/// came with the tag: a GraphQL filter and a continuation cursor carry the tag
+/// and the tree separately.
+pub fn require_crm_scope(
+    tree: crate::ast::LiteralTree<EmailLiteral>,
+    scope: &crate::ast::CrmScope,
+) -> Result<crate::ast::LiteralTree<EmailLiteral>, ExpandErr> {
+    let (domains, addresses) = match scope {
+        crate::ast::CrmScope::Domains(domains) => (domains.clone(), Vec::new()),
+        crate::ast::CrmScope::Addresses(addresses) => (Vec::new(), addresses.clone()),
+    };
+    let Some((scope_tree, _)) = expand_crm_scope(domains, addresses)? else {
+        return Ok(tree);
+    };
+    Ok(Some(std::sync::Arc::new(match tree {
+        Some(tree) if has_conjunct(&tree, &scope_tree) => return Ok(Some(tree)),
+        Some(tree) => Expr::and(std::sync::Arc::unwrap_or_clone(tree), scope_tree),
+        None => scope_tree,
+    })))
+}
+
+/// Whether `needle` is `tree` or one of the operands of its top-level ANDs.
+fn has_conjunct(tree: &Expr<EmailLiteral>, needle: &Expr<EmailLiteral>) -> bool {
+    same_scope_tree(tree, needle)
+        || matches!(tree, Expr::And(left, right)
+            if has_conjunct(left, needle) || has_conjunct(right, needle))
+}
+
+/// Structural equality over the shapes [`expand_crm_scope`] builds: ORs of
+/// direction literals on a domain or a complete address.
+fn same_scope_tree(a: &Expr<EmailLiteral>, b: &Expr<EmailLiteral>) -> bool {
+    use EmailLiteral::{Bcc, Cc, Recipient, Sender};
+    match (a, b) {
+        (Expr::Or(a1, a2), Expr::Or(b1, b2)) => same_scope_tree(a1, b1) && same_scope_tree(a2, b2),
+        (Expr::Literal(a), Expr::Literal(b)) => match (a, b) {
+            (Sender(a), Sender(b))
+            | (Cc(a), Cc(b))
+            | (Bcc(a), Bcc(b))
+            | (Recipient(a), Recipient(b)) => match (a, b) {
+                (Email::Domain(a), Email::Domain(b)) => a == b,
+                (Email::Complete(a), Email::Complete(b)) => a.0.as_ref() == b.0.as_ref(),
+                _ => false,
+            },
+            _ => false,
+        },
+        _ => false,
     }
 }

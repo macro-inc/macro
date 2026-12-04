@@ -1,13 +1,33 @@
+import { BackgroundWorkIndicator } from '@core/component/BackgroundWork/BackgroundWorkIndicator';
 import { UploadProgressIndicator } from '@core/component/UploadProgress/UploadProgressIndicator';
 import { isMobile } from '@core/mobile/isMobile';
+import { debouncedDependent } from '@core/util/debounce';
+import { lazyNamed } from '@core/util/lazyNamed';
 import { Toast } from '@kobalte/core/toast';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui/utils/classname';
-import { createSignal, type JSX, Show } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  ErrorBoundary,
+  type JSX,
+  onCleanup,
+  Show,
+  Suspense,
+} from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { createMobileToastSwipe } from './create-mobile-toast-swipe';
+import { setMobilePromptReach } from './mobile-prompt-reach';
 
-/** A column centered above the mobile dock, `lift` higher than its usual spot. */
+const ImportJobsTray = lazyNamed(
+  () => import('@app/features/import-jobs/import-jobs'),
+  'ImportJobsTray'
+);
+
+/**
+ * A column centered above the mobile dock, `lift` higher than its usual spot,
+ * within the horizontal safe area so it stays clear of system control columns.
+ */
 function MobileToastStack(props: {
   ref?: (element: HTMLDivElement) => void;
   class: string;
@@ -18,7 +38,7 @@ function MobileToastStack(props: {
     <div
       ref={props.ref}
       class={cn(
-        'fixed left-1/2 -translate-x-1/2 w-full max-w-lg px-(--mobile-chrome-gutter) pointer-events-none flex flex-col gap-5',
+        'fixed left-(--safe-left) right-(--safe-right) mx-auto max-w-lg px-(--mobile-chrome-gutter) pointer-events-none flex flex-col gap-5',
         props.class
       )}
       style={{
@@ -35,14 +55,41 @@ export function ToastRegion() {
   const [mobileTransientStack, setMobileTransientStack] =
     createSignal<HTMLDivElement>();
   const mobileTransientSize = createElementSize(mobileTransientStack);
+  const [mobilePromptStack, setMobilePromptStack] =
+    createSignal<HTMLDivElement>();
+  const mobilePromptSize = createElementSize(mobilePromptStack);
+  // The stacks resize on every frame of a card's entrance and exit, so the
+  // reach is taken once they have stopped. It is the prompt stack's top above
+  // the dock: 12px, lifted over the transient stack and 1.25rem (`lift`).
+  const settledMobileStacks = debouncedDependent(
+    () => ({
+      prompt: mobilePromptSize.height ?? 0,
+      transient: mobileTransientSize.height ?? 0,
+    }),
+    150
+  );
+  createEffect(() => {
+    const { prompt, transient } = settledMobileStacks();
+    if (prompt === 0) {
+      setMobilePromptReach(0);
+      return;
+    }
+    const rem = Number.parseFloat(
+      getComputedStyle(document.documentElement).fontSize
+    );
+    setMobilePromptReach(12 + transient + 1.25 * rem + prompt);
+  });
+  onCleanup(() => setMobilePromptReach(0));
 
   return (
     <Portal>
       {/*
         Desktop stack, bottom-right. Persistent prompts get their own region
-        capped at one visible card. Ordinary notices form an expandable three-card stack. Upload progress sits nearest the corner.
+        capped at one visible card. Ordinary notices form an expandable three-card stack. Background imports, upload progress, then background work, sit nearest the corner.
+        Tablets get this stack too; it stays above their floating bottom
+        chrome (a thread's reply and navigation bar), as the phone stack does.
       */}
-      <div class="fixed bottom-5 right-5 m-0 w-[380px] max-w-[calc(100vw-32px)] list-none outline-none pointer-events-none z-toast-region flex flex-col items-stretch gap-4">
+      <div class="fixed bottom-5 touch:bottom-[max(1.25rem,calc(var(--mobile-content-inset-bottom,0px)+12px))] right-5 m-0 w-[380px] max-w-[calc(100vw-32px)] list-none outline-none pointer-events-none z-toast-region flex flex-col items-stretch gap-4">
         <Toast.Region
           class="macro-toast-region"
           regionId="reminder-region"
@@ -74,7 +121,14 @@ export function ToastRegion() {
           <Toast.List class="macro-toast-list" data-stack />
         </Toast.Region>
         <Show when={!isMobile()}>
+          {/* A tray that fails to load leaves toasts and uploads alone. */}
+          <ErrorBoundary fallback={null}>
+            <Suspense>
+              <ImportJobsTray />
+            </Suspense>
+          </ErrorBoundary>
           <UploadProgressIndicator />
+          <BackgroundWorkIndicator align="end" />
         </Show>
       </div>
 
@@ -107,6 +161,7 @@ export function ToastRegion() {
         }}
       >
         <MobileToastStack
+          ref={setMobilePromptStack}
           class="z-mobile-prompt-region"
           lift={`${mobileTransientSize.height ?? 0}px + 1.25rem`}
         >
@@ -146,6 +201,7 @@ export function ToastRegion() {
             <div class="flex justify-center">
               <UploadProgressIndicator />
             </div>
+            <BackgroundWorkIndicator align="center" />
           </Show>
         </MobileToastStack>
       </div>

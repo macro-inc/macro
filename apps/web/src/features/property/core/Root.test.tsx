@@ -1,15 +1,19 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, Show } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import { InlineNumberEditor } from '../editors/inline/InlineNumberEditor';
 import { InlineTextEditor } from '../editors/inline/InlineTextEditor';
 import type {
+  DateApiValue,
+  DateProperty,
   EntityProperty,
   NumberProperty,
   SelectProperty,
   StringProperty,
 } from '../types';
+import { formatDateValue } from '../utils/formatting';
 import { getSelectValues } from '../utils/typeGuards';
 import { useProperty } from './context';
 import { Root } from './Root';
@@ -233,6 +237,7 @@ function EditorToggle() {
       </button>
       <input aria-label="Search" />
       <button onClick={() => ctx.closeEditor()}>Close</button>
+      <button onClick={() => ctx.restoreFocus()}>Restore focus</button>
     </>
   );
 }
@@ -262,6 +267,25 @@ it('returns focus to the pill after the editor took it', async () => {
   fireEvent.click(pill);
   search.focus();
   fireEvent.click(screen.getByText('Close'));
+  await nextTask();
+
+  expect(document.activeElement).toBe(pill);
+});
+
+it('returns focus to the pill once a dialog the closed editor opened lets it go', async () => {
+  const { search, pill } = renderEditor();
+
+  pill.focus();
+  fireEvent.click(pill);
+  search.focus();
+  fireEvent.click(screen.getByText('Close'));
+  await nextTask();
+  // A dialog takes focus, then leaves the page with none as it closes.
+  search.focus();
+  search.blur();
+  expect(document.activeElement).toBe(document.body);
+
+  fireEvent.click(screen.getByText('Restore focus'));
   await nextTask();
 
   expect(document.activeElement).toBe(pill);
@@ -367,4 +391,193 @@ it('keeps empty-value slots passive for read-only inline fields', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Not set' }));
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(onSave).not.toHaveBeenCalled();
+});
+
+it('shows a pick of remaining references unchanged while the source rewrites its list in place', async () => {
+  const [query, setQuery] = createStore<{ property: EntityProperty }>({
+    property: {
+      propertyId: 'related-assignment',
+      propertyDefinitionId: 'related-definition',
+      displayName: 'Related',
+      isMultiSelect: true,
+      owner: { scope: 'system' },
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+      valueType: 'ENTITY',
+      value: [
+        { entity_id: 'acme', entity_type: 'COMPANY' },
+        { entity_id: 'task', entity_type: 'TASK' },
+        { entity_id: 'doc', entity_type: 'DOCUMENT' },
+      ],
+    },
+  });
+  function RemoveFirst() {
+    const ctx = useProperty();
+    const shown = () => ctx.property() as EntityProperty;
+    const remove = async () => {
+      await ctx.onSave?.(shown(), {
+        valueType: 'ENTITY',
+        refs: (shown().value ?? []).slice(1),
+      });
+    };
+    return (
+      <button onClick={() => fireAndForget(remove(), 'property-root-test')}>
+        {(shown().value ?? []).map((ref) => ref.entity_id).join(',')}
+      </button>
+    );
+  }
+  render(() => (
+    <Root
+      property={query.property}
+      canEdit
+      onSave={() => new Promise<void>(() => {})}
+    >
+      <RemoveFirst />
+    </Root>
+  ));
+
+  await fireEvent.click(screen.getByRole('button', { name: 'acme,task,doc' }));
+  setQuery(
+    'property',
+    'value',
+    reconcile([
+      { entity_id: 'task', entity_type: 'TASK' as const },
+      { entity_id: 'doc', entity_type: 'DOCUMENT' as const },
+    ])
+  );
+
+  expect(screen.getByRole('button').textContent).toBe('task,doc');
+});
+
+it('drops a saved pick once a store source changes in place', async () => {
+  const [query, setQuery] = createStore<{ property: EntityProperty }>({
+    property: {
+      propertyId: 'related-assignment',
+      propertyDefinitionId: 'related-definition',
+      displayName: 'Related',
+      isMultiSelect: true,
+      owner: { scope: 'system' },
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+      valueType: 'ENTITY',
+      value: [
+        { entity_id: 'acme', entity_type: 'COMPANY' },
+        { entity_id: 'task', entity_type: 'TASK' },
+      ],
+    },
+  });
+  function RemoveFirst() {
+    const ctx = useProperty();
+    const shown = () => ctx.property() as EntityProperty;
+    const remove = async () => {
+      await ctx.onSave?.(shown(), {
+        valueType: 'ENTITY',
+        refs: (shown().value ?? []).slice(1),
+      });
+    };
+    return (
+      <button onClick={() => fireAndForget(remove(), 'property-root-test')}>
+        {(shown().value ?? []).map((ref) => ref.entity_id).join(',')}
+      </button>
+    );
+  }
+  const saved = Promise.withResolvers<void>();
+  render(() => (
+    <Root property={query.property} canEdit onSave={() => saved.promise}>
+      <RemoveFirst />
+    </Root>
+  ));
+
+  await fireEvent.click(screen.getByRole('button', { name: 'acme,task' }));
+  setQuery(
+    'property',
+    'value',
+    reconcile([{ entity_id: 'task', entity_type: 'TASK' as const }])
+  );
+  saved.resolve();
+  await saved.promise;
+  await Promise.resolve();
+  expect(screen.getByRole('button').textContent).toBe('task');
+
+  // Someone else adds a reference: the same property object, a new value.
+  setQuery(
+    'property',
+    'value',
+    reconcile([
+      { entity_id: 'task', entity_type: 'TASK' as const },
+      { entity_id: 'doc', entity_type: 'DOCUMENT' as const },
+    ])
+  );
+
+  expect(screen.getByRole('button').textContent).toBe('task,doc');
+});
+
+const due: DateProperty = {
+  propertyId: 'due-assignment',
+  propertyDefinitionId: 'due-definition',
+  displayName: 'Due Date',
+  isMultiSelect: false,
+  owner: { scope: 'system' },
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+  valueType: 'DATE',
+  value: new Date('2026-12-06T03:00:00Z'),
+  hasTime: true,
+};
+
+function PickDate(props: { label: string; value: DateApiValue }) {
+  const ctx = useProperty();
+  const pick = async () => {
+    await ctx.onSave?.(ctx.property(), props.value);
+  };
+  return (
+    <button onClick={() => fireAndForget(pick(), 'property-root-test')}>
+      {props.label}
+    </button>
+  );
+}
+
+/** Shows a date property's pill text through a save that never lands. */
+function renderHeldDate(source: DateProperty, pick: DateApiValue) {
+  render(() => (
+    <Root
+      property={source}
+      canEdit
+      onSave={() => Promise.withResolvers<void>().promise}
+    >
+      {(shown) => {
+        const date = () => shown() as DateProperty;
+        return (
+          <>
+            <output>
+              {formatDateValue(date().value!, date().hasTime, true)}
+            </output>
+            <PickDate label="Pick" value={pick} />
+          </>
+        );
+      }}
+    </Root>
+  ));
+  fireEvent.click(screen.getByText('Pick'));
+  return screen.getByRole('status').textContent;
+}
+
+it('shows a whole day picked from a timed date while it saves', () => {
+  const wholeDay = new Date('2026-12-06T00:00:00Z');
+
+  expect(renderHeldDate(due, { valueType: 'DATE', value: wholeDay })).toBe(
+    formatDateValue(wholeDay, false, true)
+  );
+});
+
+it('shows a time added to a whole day while it saves', () => {
+  const { hasTime: _, ...wholeDayDue } = due;
+  const timed = new Date('2026-12-07T02:00:00Z');
+
+  expect(
+    renderHeldDate(
+      { ...wholeDayDue, value: new Date('2026-12-06T00:00:00Z') },
+      { valueType: 'DATE', value: timed, hasTime: true }
+    )
+  ).toBe(formatDateValue(timed, true, true));
 });

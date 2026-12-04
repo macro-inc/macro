@@ -12,9 +12,9 @@ import type {
 import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { $createUserMentionNode } from '@macro-inc/lexical-core';
+import { authKeys } from '@queries/auth/keys';
 import { useContactRecipientSource } from '@queries/contacts/recipient-source';
-import { propertiesKeys } from '@queries/properties/keys';
-import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
+import { routeCatalogQueries } from '@queries/properties/catalog/fixture-routes';
 import { ComposerSurface } from '@ui';
 import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
 import type { ComponentProps } from 'solid-js';
@@ -29,11 +29,14 @@ import { CommandState } from '../../command/state';
 import type { CommandMenuItem } from '../../command/useCommandItems';
 import { CommandResults } from '../../command/views/command-results';
 import { ComposeSubjectField } from '../../email-compose/components/compose-subject-field';
-import { searchNeedsKeywords } from '../../next-soup/core/search-filters';
-import { SearchbarInput } from '../../next-soup/soup-view/filters-bar/soup-view-search-bar';
+import {
+  CLEAR_SEARCH_HOTKEY,
+  SearchbarInput,
+} from '../../next-soup/soup-view/filters-bar/soup-view-search-bar';
 import { parsePropertyDraft } from '../../property/utils/parse-property-draft';
 import type { InputLayoutParts } from '../context/capabilities';
-import { resolveSearchFilters } from '../core/search';
+import { InputInferenceError } from '../core/failure';
+import { searchDraftText, searchNeedsWord } from '../core/search';
 import { SearchDraft } from '../views/search-draft';
 import { globalSearchRequests } from './global-search-service-fixture';
 import {
@@ -50,12 +53,14 @@ import { fixtureSearchFields } from './search-extractions-fixture';
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
-import { ChannelsContextProvider } from '@core/context/channels';
+import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
 import { createPersonList } from '@core/context/quickAccess/person-list';
 import type { QuickAccessContextValue } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
+import { matchesTokenSubsequences } from '@core/util/string';
+import { staticChannelDirectory } from '@queries/channel/directory';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, Show } from 'solid-js';
 import { DraftEditor } from '../components/draft-editor';
@@ -68,6 +73,7 @@ import {
   type Submission,
 } from '../core/input';
 import { type Recipient, resolveRecipients } from '../core/recipients';
+import { followDraftEdits } from '../primitives/follow-draft-edits';
 import { createUniversalInput } from '../primitives/universal-input';
 import { UniversalComposer } from '../views/universal-composer';
 import {
@@ -79,6 +85,8 @@ import {
   TaskReferenceFixture,
   type TaskValues,
 } from './task-reference-fixture';
+
+const FIXTURE_VIEWER = 'macro|viewer@example.com';
 
 const [commandSubmissions, setCommandSubmissions] = createSignal<Submission[]>(
   []
@@ -98,7 +106,53 @@ function FixtureLayout(parts: InputLayoutParts) {
   );
 }
 
-function SearchbarFixture() {
+/**
+ * The Search field with operators inside a header that clips what overflows
+ * it, as a split header does, listing its suggestion rows above the results
+ * as the Search view does. `short` holds them in a box that clips what
+ * overflows it without scrolling, as a short split does.
+ */
+function OperatorSearchbarFixture(props: { short?: boolean }) {
+  const [query, setQuery] = createSignal('');
+  const [opened, setOpened] = createSignal<string[]>([]);
+  const [host, setHost] = createSignal<HTMLElement>();
+  const result = (name: string) => (
+    <button
+      type="button"
+      class="block h-8 w-full text-left"
+      onClick={() => setOpened((names) => [...names, name])}
+    >
+      {name}
+    </button>
+  );
+  return (
+    <div
+      data-testid="operator-split"
+      class={props.short ? 'h-60 overflow-hidden' : undefined}
+    >
+      <div class="relative isolate h-12 overflow-clip border-b border-edge">
+        <div class="flex h-full items-center px-2">
+          <SearchbarInput
+            operators
+            suggestionsHost={host}
+            label="Operator search"
+            value={query()}
+            onChange={setQuery}
+          />
+        </div>
+      </div>
+      <div ref={setHost} />
+      {result('First result')}
+      {result('Second result')}
+      <div class="h-60" />
+      <output data-testid="operator-query">{query()}</output>
+      <output data-testid="opened-results">{opened().length}</output>
+      <output data-testid="opened-names">{opened().join(',')}</output>
+    </div>
+  );
+}
+
+function SearchbarFixture(props: { clearKey?: boolean }) {
   const [query, setQuery] = createSignal('');
   const [changes, setChanges] = createSignal(0);
   let controls: EditorControls | undefined;
@@ -106,6 +160,9 @@ function SearchbarFixture() {
     <div>
       <SearchbarInput
         label="Standalone search"
+        clearCommand={
+          props.clearKey ? { hotkey: CLEAR_SEARCH_HOTKEY } : undefined
+        }
         value={query()}
         onChange={(value) => {
           setChanges((count) => count + 1);
@@ -143,6 +200,13 @@ function SearchbarFixture() {
       </button>
       <button onClick={() => setQuery('externally changed query')}>
         Set external search
+      </button>
+      <button
+        onClick={() =>
+          setQuery('comparison <ana@example.com> from:ana@example.com next')
+        }
+      >
+        Set external address search
       </button>
       <output data-testid="standalone-query">{query()}</output>
       <output data-testid="standalone-query-changes">{changes()}</output>
@@ -335,6 +399,33 @@ export function UniversalInputFixture(
       channelType: 'direct_message',
     },
   });
+  // `cache-search` lists rows as the cache's search does: every typed token's
+  // letters in order, however far apart, which keeps a long chat title for
+  // nearly any short query.
+  const cacheSearch = new URLSearchParams(window.location.search).has(
+    'cache-search'
+  );
+  // `stalled-cache` stands for a cache that is starting or changing owner: a
+  // typed search stays pending and lists nothing.
+  const stalledCache = new URLSearchParams(window.location.search).has(
+    'stalled-cache'
+  );
+  if (cacheSearch)
+    records.push({
+      id: 'long-chat',
+      kind: 'entity',
+      bucket: 'chat',
+      searchText:
+        'Help me plan the design sprint, summarize the meeting notes and list the tasks for next week',
+      sortTimestamp: 3,
+      timestamps: {},
+      data: {
+        type: 'chat',
+        id: 'long-chat',
+        name: 'Help me plan the design sprint, summarize the meeting notes and list the tasks for next week',
+        ownerId: 'fixture',
+      },
+    });
   function useList(): QuickAccessList;
   function useList<B extends Bucket>(
     bucket: B
@@ -372,13 +463,20 @@ export function UniversalInputFixture(
       conversation: () => undefined,
       excluded: () => false,
     });
+    const stalled = () =>
+      stalledCache && Boolean(options?.searchTerm?.().trim());
     const items = () =>
-      enabled()
+      enabled() && !stalled()
         ? [
             ...records.filter(
               (record) =>
                 record.kind !== 'user' &&
-                (!buckets.length || buckets.includes(record.bucket))
+                (!buckets.length || buckets.includes(record.bucket)) &&
+                (!cacheSearch ||
+                  matchesTokenSubsequences(
+                    record.searchText,
+                    options?.searchTerm?.() ?? ''
+                  ))
             ),
             ...people.items(),
           ]
@@ -388,6 +486,7 @@ export function UniversalInputFixture(
       totalCount: () => items().length,
       hasMore: people.hasMore,
       isLoading: people.isLoading,
+      isSearching: () => enabled() && stalled(),
       isLoadingMore: people.isLoadingMore,
       error: people.error,
       loadMore: people.loadMore,
@@ -396,7 +495,7 @@ export function UniversalInputFixture(
   const quickAccess: QuickAccessContextValue = {
     useList,
     usesRecordSelection: () => false,
-    usesSearchProjection: () => false,
+    usesSearchProjection: () => cacheSearch,
     isLoading: () => false,
     refresh: () => {},
     getById: () => undefined,
@@ -405,29 +504,40 @@ export function UniversalInputFixture(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { enabled: false, retry: false } },
   });
-  queryClient.setQueryData<TagSetResponse[]>(propertiesKeys.tags.queryKey, [
-    {
-      scope: 'user',
-      definition: {
-        id: 'tags',
-        scope: 'user',
-        user_id: 'fixture',
-        displayName: 'Tags',
-        dataType: 'TAG',
-        isMultiSelect: true,
-        isSystem: false,
-        isMetadata: false,
-      },
-      options: [
+  // Tag reads wait for a signed-in viewer, then come from the catalog routes.
+  queryClient.setQueryData(authKeys.userInfo.queryKey, {
+    id: FIXTURE_VIEWER,
+    email: 'viewer@example.com',
+    authenticated: true,
+  });
+  onCleanup(
+    routeCatalogQueries({
+      userId: FIXTURE_VIEWER,
+      tagSets: [
         {
-          id: 'launch',
-          propertyDefinitionId: 'tags',
-          displayOrder: 0,
-          value: { type: 'string', value: 'Launch' },
+          scope: 'user',
+          definition: {
+            id: 'tags',
+            scope: 'user',
+            user_id: 'fixture',
+            displayName: 'Tags',
+            dataType: 'TAG',
+            isMultiSelect: true,
+            isSystem: false,
+            isMetadata: false,
+          },
+          options: [
+            {
+              id: 'launch',
+              propertyDefinitionId: 'tags',
+              displayOrder: 0,
+              value: { type: 'string', value: 'Launch' },
+            },
+          ],
         },
       ],
-    },
-  ]);
+    })
+  );
   const params = new URLSearchParams(window.location.search);
   if (params.has('task-references')) seedTaskReferences(queryClient);
   if (params.has('person-references')) seedInputReferences(queryClient);
@@ -439,6 +549,9 @@ export function UniversalInputFixture(
   }
   const classifyDelay = Number(params.get('classify-delay') ?? 80);
   const extractDelay = Number(params.get('extract-delay') ?? 80);
+  const laterExtractDelay = Number(
+    params.get('later-extract-delay') ?? extractDelay
+  );
   const [classifications, setClassifications] = createSignal(0);
   const [extractions, setExtractions] = createSignal(0);
   let focus: (() => void) | undefined;
@@ -467,6 +580,21 @@ export function UniversalInputFixture(
     },
   ];
   const actions: InputDisplay = {
+    search: (fields) =>
+      searchDraftText(fields, {
+        people: actions.person,
+        channels: actions.searchChannels(),
+        inboxes: actions.inboxes(),
+        names: {
+          userId: 'macro|viewer@example.com',
+          tag: () => undefined,
+          channel: (id) =>
+            actions.searchChannels().find((channel) => channel.id === id)
+              ?.label,
+          inbox: (id) =>
+            actions.inboxes().find((inbox) => inbox.id === id)?.email_address,
+        },
+      }),
     person: (term) =>
       params.has('person-references') ? inputPeople()?.lookup(term) : people,
     createRecipientSource: useContactRecipientSource,
@@ -557,8 +685,11 @@ export function UniversalInputFixture(
       };
     },
     async extract(text, intent, revision) {
+      const delay = extractions() ? laterExtractDelay : extractDelay;
       setExtractions((count) => count + 1);
-      await new Promise((r) => setTimeout(r, extractDelay));
+      await new Promise((r) => setTimeout(r, delay));
+      // `extract-fail` stands in for a model that times out or errors.
+      if (params.has('extract-fail')) throw new InputInferenceError('timeout');
       return {
         revision,
         intent,
@@ -651,16 +782,11 @@ export function UniversalInputFixture(
           return 'Choose an unambiguous assignee';
       }
       if (input.intent === 'search') {
-        const filters = resolveSearchFilters(
-          input.fields.searchFilters,
-          actions.person,
-          actions.searchChannels(),
-          actions.inboxes()
-        );
-        if (filters.unresolved.length)
-          return `Choose a specific person or channel for ${filters.unresolved.join(', ')}`;
-        if (searchNeedsKeywords(filters.state, input.fields.query))
-          return 'Add at least 3 search characters to search by sender or speaker.';
+        const draft = actions.search(input.fields);
+        if (draft.unresolved.length)
+          return `Choose a specific person or channel for ${draft.unresolved.join(', ')}`;
+        if (searchNeedsWord(draft.text, draft.bindings))
+          return 'Add search text to search by sender or speaker.';
       }
       if (params.has('person-references')) {
         const fields = input.fields;
@@ -685,8 +811,12 @@ export function UniversalInputFixture(
     },
     onSubmitted: () => (props.command ? props.command.onComplete() : focus?.()),
     initialDraft: props.command
-      ? { ...emptyDraft(), text: props.command.text }
+      ? (props.command.draft ?? { ...emptyDraft(), text: props.command.text })
       : undefined,
+  });
+  const onDraftEdit = followDraftEdits(state, {
+    restored: props.command?.draft !== undefined,
+    onTextChange: (text, edit) => props.command?.onTextChange(text, edit),
   });
   createEffect(
     on(
@@ -699,12 +829,15 @@ export function UniversalInputFixture(
   );
   createEffect(() => props.command?.onSendingChange?.(state.sending()));
   onCleanup(() => props.command?.onSendingChange?.(false));
+  createEffect(() => props.command?.onDraftChange?.(state.draft()));
   return (
     <QueryClientProvider client={queryClient}>
       <UserContextProvider>
         <QuickAccessContextProvider value={quickAccess}>
           <EmailLinksContextProvider>
-            <ChannelsContextProvider>
+            <ChannelDirectoryProvider
+              directory={staticChannelDirectory(() => [])}
+            >
               <main
                 class={
                   props.command
@@ -760,7 +893,12 @@ export function UniversalInputFixture(
                   </Show>
                 </Show>
                 <Show when={!props.embedded && params.has('searchbar')}>
-                  <SearchbarFixture />
+                  <SearchbarFixture clearKey={params.has('clear-key')} />
+                </Show>
+                <Show
+                  when={!props.embedded && params.has('operator-searchbar')}
+                >
+                  <OperatorSearchbarFixture short={params.has('short')} />
                 </Show>
                 <Show when={!props.embedded && params.has('pagination')}>
                   <PaginationFixture short={params.has('short')} />
@@ -798,11 +936,8 @@ export function UniversalInputFixture(
                             text={state.draft().text}
                             disabled={state.sending()}
                             initialSelection={props.command?.selection}
-                            onChange={(text) => {
-                              if (state.sending()) return;
-                              state.setText(text);
-                              props.command?.onTextChange(text);
-                            }}
+                            registerEscape={props.command?.registerEscape}
+                            onChange={onDraftEdit}
                             onSubmit={() =>
                               fireAndForget(state.submit(), 'universal-input')
                             }
@@ -861,7 +996,7 @@ export function UniversalInputFixture(
                   </div>
                 </Show>
               </main>
-            </ChannelsContextProvider>
+            </ChannelDirectoryProvider>
           </EmailLinksContextProvider>
         </QuickAccessContextProvider>
       </UserContextProvider>

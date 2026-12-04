@@ -1,13 +1,9 @@
 /** File-type mutations used by document entities. */
 import { setFileType } from '@core/component/FileList/itemOperations';
 import { toast } from '@core/component/Toast/Toast';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { setHistoryItemFileType } from '@queries/history/history';
 import { setPreviewFileType } from '@queries/preview';
-import {
-  getSoupEntityById,
-  optimisticUpdateSoupEntity,
-  type SoupTransaction,
-} from '@queries/soup/cache';
 import { ownTouchStamp } from '@queries/soup/normalized-cache/own-touch';
 import type { FileType } from '@service-storage/generated/schemas/fileType';
 import { useMutation } from '@tanstack/solid-query';
@@ -21,26 +17,11 @@ type FileTypeUpdateVariables = {
 function performOptimisticFileTypeUpdate(id: string, fileType: string) {
   setPreviewFileType(id, fileType);
   setHistoryItemFileType(id, fileType);
-
-  const current = getSoupEntityById(id);
-  const score = current?.frecency_score ?? 0;
-  const soupTransaction = optimisticUpdateSoupEntity({
-    tag: 'document',
-    data: { id, fileType },
-    frecency_score: score,
-    // A file-type change is an Edited activity, i.e. a touch (own-touch.ts).
-    touched_at: ownTouchStamp(id),
-  });
-
-  return { soupTransaction };
+  // A file-type change is an Edited activity, i.e. a touch (own-touch.ts).
+  ownTouchStamp(id);
 }
 
-function rollbackFileTypeUpdate(
-  id: string,
-  oldFileType: string | undefined,
-  soupTransaction: SoupTransaction
-) {
-  soupTransaction.rollback();
+function rollbackFileTypeUpdate(oldFileType: string | undefined, id: string) {
   if (oldFileType) {
     setPreviewFileType(id, oldFileType);
     setHistoryItemFileType(id, oldFileType);
@@ -52,7 +33,7 @@ export function createUpdateFileTypeMutation() {
     boolean,
     Error,
     FileTypeUpdateVariables,
-    { soupTransaction: SoupTransaction }
+    { generation: string }
   >(() => ({
     mutationFn: async ({ id, fileType }) => {
       const success = await setFileType({ id, fileType });
@@ -62,12 +43,15 @@ export function createUpdateFileTypeMutation() {
       return true;
     },
     onMutate: ({ id, fileType }) => {
-      return performOptimisticFileTypeUpdate(id, fileType);
+      const generation = cacheSessionGeneration.capture();
+      performOptimisticFileTypeUpdate(id, fileType);
+      return { generation };
     },
     onError: (_error, { id, oldFileType }, context) => {
       toast.failure('Failed to update file type');
       if (context) {
-        rollbackFileTypeUpdate(id, oldFileType, context.soupTransaction);
+        if (cacheSessionGeneration.isCurrent(context.generation))
+          rollbackFileTypeUpdate(oldFileType, id);
         return false;
       }
       return true;

@@ -106,9 +106,23 @@ define_system_properties! {
 
     // Projects: the one project (initiative) a task belongs to
     Project,           PROJECT_UUID,            0x14, "Project";
+
+    // Tasks and projects: when work begins, the other end of the Due Date range
+    StartDate,         START_DATE_UUID,         0x15, "Start Date";
+
+    // Time tracking: whole minutes logged on a task, the sum of its time entries
+    TimeLogged,        TIME_LOGGED_UUID,        0x16, "Time logged";
 }
 
 impl SystemPropertyKey {
+    /// A company's own Stage, Owner and Revenue. Companies no longer hold
+    /// them: deals live on pipeline entries.
+    pub const COMPANY_DEAL_FIELD_UUIDS: [Uuid; 3] = [
+        Self::STAGE_UUID,
+        Self::COMPANY_OWNER_UUID,
+        Self::REVENUE_UUID,
+    ];
+
     /// Returns the property definition IDs that are required (cannot be removed) for a given entity type.
     /// These are fundamental built-in properties that define the entity's core behavior.
     ///
@@ -126,11 +140,6 @@ impl SystemPropertyKey {
                 Self::EFFORT_UUID,
                 Self::STORY_POINTS_UUID,
                 Self::RELEVANT_DOCUMENTS_UUID,
-            ],
-            EntityType::Company => &[
-                Self::STAGE_UUID,
-                Self::COMPANY_OWNER_UUID,
-                Self::REVENUE_UUID,
             ],
             EntityType::Initiative => &[
                 Self::ASSIGNEES_UUID,
@@ -183,7 +192,7 @@ mod tests {
     #[test]
     fn test_all_system_property_keys_returns_all_uuids() {
         let all_keys = SystemPropertyKey::all_system_property_keys();
-        assert_eq!(all_keys.len(), 20);
+        assert_eq!(all_keys.len(), 22);
         assert!(all_keys.contains(&SystemPropertyKey::ASSIGNEES_UUID));
         assert!(all_keys.contains(&SystemPropertyKey::STATUS_UUID));
         assert!(all_keys.contains(&SystemPropertyKey::PRIORITY_UUID));
@@ -204,6 +213,8 @@ mod tests {
         assert!(all_keys.contains(&SystemPropertyKey::REVENUE_UUID));
         assert!(all_keys.contains(&SystemPropertyKey::CONTACTS_UUID));
         assert!(all_keys.contains(&SystemPropertyKey::PROJECT_UUID));
+        assert!(all_keys.contains(&SystemPropertyKey::START_DATE_UUID));
+        assert!(all_keys.contains(&SystemPropertyKey::TIME_LOGGED_UUID));
     }
 
     #[test]
@@ -216,12 +227,19 @@ mod tests {
     }
 
     #[test]
+    fn time_logged_uuid_matches_its_seed_migration() {
+        // 20261120204950_time_logged_property.up.sql spells this literal.
+        assert_eq!(
+            SystemPropertyKey::TIME_LOGGED_UUID.to_string(),
+            "00000001-0000-0000-0000-000000000016"
+        );
+    }
+
+    #[test]
     fn test_required_property_ids_for_company() {
-        let required = SystemPropertyKey::required_property_ids_for_entity(EntityType::Company);
-        assert_eq!(required.len(), 3);
-        assert!(required.contains(&SystemPropertyKey::STAGE_UUID));
-        assert!(required.contains(&SystemPropertyKey::COMPANY_OWNER_UUID));
-        assert!(required.contains(&SystemPropertyKey::REVENUE_UUID));
+        assert!(
+            SystemPropertyKey::required_property_ids_for_entity(EntityType::Company).is_empty()
+        );
     }
 
     #[test]
@@ -311,6 +329,8 @@ mod tests {
             SystemPropertyKey::Revenue,
             SystemPropertyKey::Contacts,
             SystemPropertyKey::Project,
+            SystemPropertyKey::StartDate,
+            SystemPropertyKey::TimeLogged,
         ];
 
         for variant in variants {

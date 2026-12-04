@@ -1,11 +1,10 @@
 import { useActivityFeedFlag } from '@app/features/activity/use-activity-feed-flag';
-import { useCalendarUiFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { useCustomersEntry } from '@app/features/crm/customers-entry';
 import { useUnifiedNotificationsFlag } from '@app/features/notifications-inbox/use-unified-notifications-flag';
+import { useSuggestionsFlag } from '@app/features/suggestions/use-suggestions-flag';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   ENABLE_CALLS,
-  enableCalendarScheduling,
-  enableCrm,
   enablePasswords,
   enableTasksReviews,
   enableWhatsappLinked,
@@ -22,21 +21,19 @@ import { useSidebarPrefs } from './use-sidebar-prefs';
  */
 export function useNavItemGates(): Accessor<NavItemGates> {
   const notifications = useUnifiedNotificationsFlag();
-  const calendar = useCalendarUiFlag();
-  const scheduling = useFeatureFlag(enableCalendarScheduling);
-  const crm = useFeatureFlag(enableCrm);
+  const suggestions = useSuggestionsFlag();
   const reviews = useFeatureFlag(enableTasksReviews);
   const activity = useActivityFeedFlag();
   const passwords = useFeatureFlag(enablePasswords);
   const team = useCurrentTeamQuery(() => passwords().enabled);
   const external = useFeatureFlag(enableWhatsappLinked);
+  const customers = useCustomersEntry();
   const { prefs } = useSidebarPrefs();
 
   return createMemo(() => ({
     showNotifications: notifications(),
-    showCalendar: calendar(),
-    showScheduling: scheduling().enabled,
-    showCustomers: crm().enabled,
+    showForYou: suggestions(),
+    showCustomers: customers(),
     showCalls: ENABLE_CALLS,
     showReviews: reviews().enabled,
     showActivity: activity(),

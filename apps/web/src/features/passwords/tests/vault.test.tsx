@@ -15,16 +15,24 @@ import type {
   PasswordValues,
 } from '../core/types';
 import { createVault, type VaultController } from '../primitives/vault';
-import { passwordKeys } from '../queries/keys';
-import { createFakePasswordSource } from './fake-source';
-import { createFixtureScope, FIXTURE_SCOPE } from './fixture-scope';
+import { createFocusSelection, type PasswordsFocus } from '../views/vault-view';
+import {
+  createFakePasswordSource,
+  type FakePasswordSource,
+} from './fake-source';
+import { createFixtureScope, FIXTURE_SCOPE, noImport } from './fixture-scope';
 
 afterEach(cleanup);
 
-function mountVault(source: PasswordSource, clipboard = async () => {}) {
+function mountVault(
+  source: FakePasswordSource,
+  clipboard = async () => {},
+  focus?: () => PasswordsFocus | undefined
+) {
   let controller: VaultController | undefined;
   function Probe() {
     controller = createVault();
+    if (focus) createFocusSelection(controller, focus);
     return null;
   }
   render(() => (
@@ -37,10 +45,13 @@ function mountVault(source: PasswordSource, clipboard = async () => {}) {
         value={{
           scope: FIXTURE_SCOPE,
           source,
+          metadata: source.metadata,
           recipients: () => [],
           recipientsLoading: () => false,
           recipientsError: () => false,
           writeClipboard: clipboard,
+          displayName: (accountId) => accountId.replace(/^macro\|/, ''),
+          ...noImport(),
         }}
       >
         <Probe />
@@ -148,7 +159,7 @@ it('requires a seed for a verification code and retries only the enrollment afte
     return setTotp(id, key);
   };
   const vault = mountVault(source);
-  await waitFor(() => expect(vault.items.isPending).toBe(false));
+  await waitFor(() => expect(vault.itemsPending()).toBe(false));
   const key = vault.createItem('verification_code', null);
   vault.updateDraft(key, {
     ...LOGIN,
@@ -177,11 +188,11 @@ it('requires a seed for a verification code and retries only the enrollment afte
 it('creates, renames, nests and deletes folders, unfiling items without deleting them', async () => {
   const source = createFakePasswordSource();
   const vault = mountVault(source);
-  await waitFor(() => expect(vault.folders.isPending).toBe(false));
-  const parent = await vault.createFolder('Engineering', null);
-  if (!parent) throw new Error('Folder was not created');
-  const child = await vault.createFolder('Production', parent.id);
-  if (!child) throw new Error('Subfolder was not created');
+  await waitFor(() => expect(vault.itemsPending()).toBe(false));
+  expect(await vault.createFolder('Engineering', null)).toBe(true);
+  const parent = vault.loadedFolders()[0];
+  expect(await vault.createFolder('Production', parent.id)).toBe(true);
+  const child = vault.loadedFolders()[1];
   expect(await vault.renameFolder(child.id, 'Prod')).toBe(true);
   const saved = await source.save(
     undefined,
@@ -190,7 +201,7 @@ it('creates, renames, nests and deletes folders, unfiling items without deleting
     '019a0000-0000-7000-8000-000000000012'
   );
   if (saved.isErr()) throw new Error('Fixture save failed');
-  await vault.items.refetch();
+  await vault.refreshList();
   vault.setFilter(`folder:${parent.id}`);
   expect(vault.visibleItems().map((item) => item.id)).toEqual([saved.value.id]);
   const draft = vault.createItem('login', child.id);
@@ -204,6 +215,56 @@ it('creates, renames, nests and deletes folders, unfiling items without deleting
     [saved.value.id, null],
   ]);
   expect(vault.draft(draft)?.draft.folderId).toBeNull();
+});
+
+it('narrows the list to the chosen types within the search, and clears back to every type', async () => {
+  const source = createFakePasswordSource();
+  const card = await source.save(
+    undefined,
+    undefined,
+    { ...LOGIN, name: 'Account card', kind: 'card' },
+    '019a0000-0000-7000-8000-000000000013'
+  );
+  const login = await source.save(
+    undefined,
+    undefined,
+    LOGIN,
+    '019a0000-0000-7000-8000-000000000014'
+  );
+  const note = await source.save(
+    undefined,
+    undefined,
+    { ...LOGIN, name: 'Recovery', kind: 'note' },
+    '019a0000-0000-7000-8000-000000000015'
+  );
+  if (card.isErr() || login.isErr() || note.isErr())
+    throw new Error('Fixture save failed');
+  const vault = mountVault(source);
+  await waitFor(() => expect(vault.loadedItems()).toHaveLength(3));
+  const visible = () =>
+    vault
+      .visibleItems()
+      .map((item) => item.id)
+      .sort();
+
+  vault.setKindSelected('card', true);
+  vault.setKindSelected('note', true);
+  expect(vault.kinds()).toEqual(['card', 'note']);
+  expect(visible()).toEqual([card.value.id, note.value.id].sort());
+
+  vault.setSearch('account');
+  expect(visible()).toEqual([card.value.id]);
+
+  vault.setKindSelected('card', false);
+  expect(visible()).toEqual([]);
+
+  vault.setSearch('');
+  vault.clearKinds();
+  expect(vault.kinds()).toEqual([]);
+  expect(visible()).toHaveLength(3);
+
+  vault.setGroupBy('kind');
+  expect(vault.groupBy()).toBe('kind');
 });
 
 it('generates uniformly over the selected classes and always includes each one', () => {
@@ -298,10 +359,13 @@ it('discards a reveal that completes after the vault locks', async () => {
         value={{
           scope: FIXTURE_SCOPE,
           source,
+          metadata: source.metadata,
           recipients: () => [],
           recipientsLoading: () => false,
           recipientsError: () => false,
           writeClipboard: async () => {},
+          displayName: (accountId) => accountId.replace(/^macro\|/, ''),
+          ...noImport(),
         }}
       >
         <Probe />
@@ -374,10 +438,13 @@ it('does not copy a late response for a credential that is no longer selected', 
         value={{
           scope: FIXTURE_SCOPE,
           source,
+          metadata: source.metadata,
           recipients: () => [],
           recipientsLoading: () => false,
           recipientsError: () => false,
           writeClipboard: clipboard,
+          displayName: (accountId) => accountId.replace(/^macro\|/, ''),
+          ...noImport(),
         }}
       >
         <Probe />
@@ -443,34 +510,8 @@ it.each(['reveal', 'copy'] as const)(
         version: 1,
       });
     };
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { staleTime: Infinity } },
-    });
-    queryClient.setQueryData(passwordKeys.items(FIXTURE_SCOPE.key).queryKey, [
-      metadata,
-    ]);
-    let controller: VaultController | undefined;
-    function Probe() {
-      controller = createVault();
-      return null;
-    }
-    render(() => (
-      <QueryClientProvider client={queryClient}>
-        <PasswordsProvider
-          value={{
-            scope: FIXTURE_SCOPE,
-            source,
-            recipients: () => [],
-            recipientsLoading: () => false,
-            recipientsError: () => false,
-            writeClipboard: async () => {},
-          }}
-        >
-          <Probe />
-        </PasswordsProvider>
-      </QueryClientProvider>
-    ));
-    if (!controller) throw new Error('Fixture controller missing');
+    const controller = mountVault(source);
+    await waitFor(() => expect(controller.loadedItems()).toHaveLength(1));
     controller.select(metadata);
     controller.setFilter('recent');
     expect(controller.visibleItems()).toEqual([]);
@@ -479,11 +520,9 @@ it.each(['reveal', 'copy'] as const)(
       metadata.id,
     ]);
     expect(controller.selected()?.lastUsedAt).toBe('2026-11-06T21:00:00Z');
-    expect(
-      JSON.stringify(
-        queryClient.getQueryData(passwordKeys.items(FIXTURE_SCOPE.key).queryKey)
-      )
-    ).not.toContain('private-value');
+    expect(JSON.stringify(source.metadata.items())).not.toContain(
+      'private-value'
+    );
   }
 );
 
@@ -516,44 +555,21 @@ it.each(['reveal', 'copy'] as const)(
     const refreshing = new Promise<void>((resolve) => {
       readStarted = resolve;
     });
-    source.list = () =>
-      new Promise((resolve) => {
-        resolveList = resolve;
-        readStarted?.();
-      });
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { staleTime: Infinity } },
-    });
     const other = {
       ...saved.value,
       id: '019a0000-0000-7000-8000-000000000005',
     };
-    queryClient.setQueryData(passwordKeys.items(FIXTURE_SCOPE.key).queryKey, [
-      saved.value,
-      other,
-    ]);
-    let controller: VaultController | undefined;
-    function Probe() {
-      controller = createVault();
-      return null;
-    }
-    render(() => (
-      <QueryClientProvider client={queryClient}>
-        <PasswordsProvider
-          value={{
-            scope: FIXTURE_SCOPE,
-            source,
-            recipients: () => [],
-            recipientsLoading: () => false,
-            recipientsError: () => false,
-            writeClipboard: async () => {},
-          }}
-        >
-          <Probe />
-        </PasswordsProvider>
-      </QueryClientProvider>
-    ));
-    if (!controller) throw new Error('Fixture controller missing');
+    // The vault's first read answers at once; the next one waits.
+    source.list = async () => {
+      source.list = () =>
+        new Promise((resolve) => {
+          resolveList = resolve;
+          readStarted?.();
+        });
+      return [saved.value, other];
+    };
+    const controller = mountVault(source);
+    await waitFor(() => expect(controller.loadedItems()).toHaveLength(2));
     controller.select(saved.value);
     const pending = controller[action]();
     await refreshing;
@@ -569,11 +585,9 @@ it.each(['reveal', 'copy'] as const)(
     expect(controller.copied()).toBe(false);
     expect(controller.selected()?.id).toBe(other.id);
     expect(controller.selected()?.lastUsedAt).toBeNull();
-    expect(
-      JSON.stringify(
-        queryClient.getQueryData(passwordKeys.items(FIXTURE_SCOPE.key).queryKey)
-      )
-    ).not.toContain('private-value');
+    expect(JSON.stringify(source.metadata.items())).not.toContain(
+      'private-value'
+    );
   }
 );
 
@@ -604,10 +618,13 @@ it('drops a reveal, copy and clipboard write that finish after the viewer change
         value={{
           scope: viewer.scope,
           source,
+          metadata: source.metadata,
           recipients: () => [],
           recipientsLoading: () => false,
           recipientsError: () => false,
           writeClipboard: clipboard,
+          displayName: (accountId) => accountId.replace(/^macro\|/, ''),
+          ...noImport(),
         }}
       >
         <Probe />
@@ -653,10 +670,13 @@ it('never carries a dirty draft into another account or sign-in session', async 
             value={{
               scope: scopeFor(key).scope,
               source,
+              metadata: source.metadata,
               recipients: () => [],
               recipientsLoading: () => false,
               recipientsError: () => false,
               writeClipboard: async () => {},
+              displayName: (accountId) => accountId.replace(/^macro\|/, ''),
+              ...noImport(),
             }}
           >
             <Probe />
@@ -716,6 +736,7 @@ it('never opens an edit on an item the viewer may only view', async () => {
     sharedWithTeam: false,
     canManage: false,
     canEdit: false,
+    credentialUse: null,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     lastUsedAt: null,
@@ -735,10 +756,66 @@ it('never opens an edit on an item the viewer may only view', async () => {
 
 it('a folder the vault fails to create reports false and leaves no item failure behind', async () => {
   const source = createFakePasswordSource();
-  source.createFolder = async () => err('failed');
+  source.metadata.createFolder = async () => err('failed');
   const vault = mountVault(source);
-  await waitFor(() => expect(vault.folders.isPending).toBe(false));
+  await waitFor(() => expect(vault.itemsPending()).toBe(false));
   expect(await vault.createFolder('Engineering', null)).toBe(false);
   expect(vault.failure()).toBeUndefined();
   expect(vault.loadedFolders()).toEqual([]);
+});
+
+it("selects a notification's item once a failed item load is retried", async () => {
+  const source = createFakePasswordSource();
+  const saved = await source.save(
+    undefined,
+    undefined,
+    LOGIN,
+    '019a0000-0000-7000-8000-000000000020'
+  );
+  if (saved.isErr()) throw new Error('Fixture save failed');
+  const list = source.list;
+  let failing = true;
+  source.list = () => (failing ? Promise.reject(new Error('offline')) : list());
+  const vault = mountVault(
+    source,
+    async () => {},
+    () => ({
+      itemId: saved.value.id,
+      focusRequestId: 1,
+    })
+  );
+  await waitFor(() => expect(vault.itemsFailed()).toBe(true));
+  expect(vault.selected()).toBeUndefined();
+
+  failing = false;
+  await vault.refreshList();
+
+  await waitFor(() => expect(vault.selected()?.id).toBe(saved.value.id));
+});
+
+it('ignores a second star while one is pending and reports a refused star', async () => {
+  let finish: ((value: Awaited<PasswordResult<void>>) => void) | undefined;
+  const pending = new Promise<Awaited<PasswordResult<void>>>((resolve) => {
+    finish = resolve;
+  });
+  const source = createFakePasswordSource();
+  const setFavorite = vi.fn(() => pending);
+  source.metadata.setFavorite = setFavorite;
+  const saved = await source.save(
+    undefined,
+    undefined,
+    LOGIN,
+    '019a0000-0000-7000-8000-000000000099'
+  );
+  if (saved.isErr()) throw new Error('Fixture save failed');
+  const vault = mountVault(source);
+  await waitFor(() => expect(vault.loadedItems()).toHaveLength(1));
+  const changing = vault.toggleFavorite(vault.loadedItems()[0]);
+  expect(vault.favoritePending(saved.value.id)).toBe(true);
+  await vault.toggleFavorite(vault.loadedItems()[0]);
+  expect(setFavorite).toHaveBeenCalledExactlyOnceWith(saved.value.id, true);
+  finish?.(err('failed'));
+  await changing;
+  expect(vault.favoritePending(saved.value.id)).toBe(false);
+  expect(vault.failure()).toBe('failed');
 });

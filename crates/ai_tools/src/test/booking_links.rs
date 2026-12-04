@@ -61,10 +61,16 @@ impl Directory for Members {
     async fn members(&self, _: Uuid) -> Result<Vec<TeamMember>, Error> {
         Ok(vec![])
     }
+    async fn user_name(&self, _: &str) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
+    async fn team_name(&self, _: Uuid) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
 }
 struct FakeCalendar;
 impl Calendars for FakeCalendar {
-    async fn creation_calendar(&self, _: &str) -> Result<Uuid, Error> {
+    async fn creation_calendar(&self, _: &str, _: Option<Uuid>) -> Result<Uuid, Error> {
         Ok(Uuid::now_v7())
     }
     async fn busy(
@@ -72,6 +78,7 @@ impl Calendars for FakeCalendar {
         _: &[String],
         _: DateTime<Utc>,
         _: DateTime<Utc>,
+        _: Option<Uuid>,
         _: Option<Uuid>,
     ) -> Result<Vec<BusyRange>, Error> {
         Ok(vec![])
@@ -84,6 +91,21 @@ impl Calendars for FakeCalendar {
     }
     async fn reschedule(&self, _: &BookingRecord) -> Result<(), Error> {
         Ok(())
+    }
+}
+impl BookingAccounts for FakeCalendar {
+    async fn booking_accounts(
+        &self,
+        _: &str,
+    ) -> Result<Vec<calendar_scheduling::domain::booking_links::BookingAccount>, Error> {
+        // The host's connected calendar: a personal page starts only with one.
+        Ok(vec![
+            calendar_scheduling::domain::booking_links::BookingAccount {
+                email_link_id: Uuid::from_u128(1),
+                email_address: "host@example.test".into(),
+                video_meetings: false,
+            },
+        ])
     }
 }
 type Context = BookingLinkToolContext<Service<PostgresRepository, FakeCalendar, Members>>;

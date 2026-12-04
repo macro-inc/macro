@@ -67,13 +67,21 @@ navigation updates only the previous and next focused rows.
 ### Sticky group headers
 
 `ListViewport.isSticky` opts structural rows into `StickyVirtualizer`, also used
-by the next-soup task list. It keeps the current header and any focused row
-mounted, pins the real header with an opaque backing, and pushes it away at the
-next group. Header selection uses measured offsets rather than fixed row heights.
-The exposed scroll handle keeps keyboard targets below the destination header;
-`stickyInset` reserves persistent chrome separately from `startMargin`.
-`ListViewport.start` scrolls above the rows (a block's tutorial row) and
-becomes their `startMargin`, so list focus and sticky headers skip it.
+by the next-soup task list. On desktop, `ListViewport` keeps the current header
+and any focused row mounted, pins the real header with an opaque backing, and
+pushes it away at the next group. Header selection uses measured offsets rather
+than fixed row heights. `ListViewport` disables sticky group placement on touch;
+focused rows stay mounted for navigation. The exposed scroll handle keeps desktop
+keyboard targets below the destination header; `stickyInset` reserves persistent
+chrome separately from `startMargin`. `ListViewport.start` scrolls above the rows
+(a block's tutorial row) and becomes their `startMargin`, so list focus skips it.
+For a one-page host, pass `scrollContainer`, the measured `scrollStart` before
+rows, and `stickyInset` for its pinned heading. The list does not add a nested
+scroller; paging and focused-row navigation use the host viewport.
+With `touchInset`, a list that owns its scroller reserves bottom clearance after
+the virtual rows equal to
+`max(var(--safe-bottom), var(--mobile-content-inset-bottom)) + 16px` on touch.
+An external scroller's host owns its bottom clearance.
 
 ### Boundary pagination
 
@@ -83,6 +91,28 @@ can use this at its final loaded row to start `loadMore`, keep repeated key
 presses on that row while loading, and allow the next move once rows append.
 When the source has no continuation, the guard should return `true` so normal
 navigation can cross into the next group or section.
+
+### Enter beside the list
+
+Pass `element`, the list's own focusable element (its grid, tree or group), so
+the list shares its split's keys with the controls around it. Enter and
+Shift+Enter then leave a focused button or link to itself, as a click would (a
+sidebar view, a header's Filter or New, a column header, a tutorial, a Try
+again), unless it sits in one of the list's item rows (`role` row, treeitem or
+option, or an `li`): a button there that a click left focused, such as the
+row's checkbox, still leaves Enter to the list. Mark a button inside a row that
+must answer Enter itself (a Retry on a row that loads more) `data-owns-enter`.
+Moving the highlight with the arrows, j/k, Home or End, and extending the
+selection with Shift+Arrow, bring the keyboard back into `element`, so Enter
+opens the item the highlight lands on. A key that moves nothing (at either end,
+or held while a page loads) does so only from a button or link whose hotkey
+scope also holds the list: an open preview, a nested scope, keeps the keyboard
+and its own keys, whether its text or one of its buttons has focus. Chat's rail
+focuses its tree in `onNavigate`, so there a key at either end still brings it
+back; only a move held while a page loads leaves it in the conversation.
+A list's own `activation.shouldHandleKeyEvent` takes
+precedence (Mail, Agents, Notifications); a list without either keeps Enter over
+every control in its scope.
 
 ## Applying the pattern
 

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect, type Page } from '@playwright/test';
 import { verifyDemo } from './verifyDemo';
 import { verifyProductPages } from './verifyProductPages';
 
@@ -93,25 +93,46 @@ export async function verifyHomepage(
             `Homepage SSR root height is ${rootHeight}, expected viewport height ${viewport.height} (${label})`
           );
 
-        await expect(page.locator('.homepage-feature')).toHaveCount(5);
+        await expect(page.locator('.feature-page-section')).toHaveCount(12);
+        if (viewport.width < 768) {
+          await expect(page.locator('#pricing')).toBeVisible();
+          await expect(page.locator('.homepage-modules a[href]')).toHaveCount(
+            13
+          );
+        } else {
+          await expect(page.locator('#pricing')).toBeHidden();
+        }
+        await expect(page.locator('#homepage-testimonial')).toBeVisible();
+        await expect(page.locator('.homepage-blog')).toBeVisible();
         await expect(page.locator('#app-scroll-root')).toHaveCSS(
           'background-color',
           'rgb(0, 0, 0)'
         );
 
-        // Lower sections are prerendered too: their lazy chunk's CSS must be
-        // available before scripts run, or the GitHub SVG fills the page.
-        const githubMark = page.locator('.homepage-github-mark');
-        await expect(githubMark).toHaveCSS(
-          'background-color',
-          'rgb(30, 30, 30)'
+        // Lazy section styles must also be linked before hydration.
+        await expect(page.locator('#email .homepage-screen')).toHaveCSS(
+          'overflow',
+          'hidden'
         );
-        const markBounds = await githubMark.boundingBox();
-        const iconBounds = await githubMark.locator('svg').boundingBox();
-        expect(markBounds?.width).toBeGreaterThan(100);
-        expect(markBounds?.width).toBeLessThanOrEqual(152);
-        expect(iconBounds?.width).toBeGreaterThan(50);
-        expect(iconBounds?.width).toBeLessThanOrEqual(76);
+        await expect(page.locator('#email-title')).toHaveCSS(
+          'font-family',
+          /Roboto Slab Variable/
+        );
+
+        // The product tour must keep the app window's shape before scripts run.
+        await expect(page.locator('.homepage-tour-screen')).toHaveCSS(
+          'aspect-ratio',
+          '1700 / 916'
+        );
+        await expect(
+          page.locator(
+            '.homepage-tour-screen img.palette-dark-only[data-active="true"]'
+          )
+        ).toHaveCount(1);
+        await expect(headingLocator).toHaveCSS(
+          'font-family',
+          /Roboto Slab Variable/
+        );
 
         releaseScripts();
         await page.waitForLoadState('load');
@@ -120,7 +141,7 @@ export async function verifyHomepage(
             `Homepage hydration failed (${label}): ${errors.join('; ')}`
           );
         await page.waitForSelector(
-          '#root[data-public-ready="true"] .homepage-feature',
+          '#root[data-public-ready="true"] .feature-page-section',
           {
             state: 'attached',
             timeout: 10000,
@@ -132,57 +153,33 @@ export async function verifyHomepage(
             requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
           );
         });
-        if (viewport.width >= 700) {
-          if (!(await heading.evaluate((element) => element.isConnected)))
-            throw new Error(
-              `Homepage replaced its first-painted heading during hydration (${label})`
-            );
-          if ((await heading.textContent()) !== initialText)
-            throw new Error(
-              `Homepage changed heading text during hydration (${label})`
-            );
-          const after = await heading.boundingBox();
-          if (
-            !before ||
-            !after ||
-            (['x', 'y', 'width', 'height'] as const).some(
-              (key) => Math.abs(before[key] - after[key]) > 1
-            )
+        if (!(await heading.evaluate((element) => element.isConnected)))
+          throw new Error(
+            `Homepage replaced its first-painted heading during hydration (${label})`
+          );
+        if ((await heading.textContent()) !== initialText)
+          throw new Error(
+            `Homepage changed heading text during hydration (${label})`
+          );
+        const after = await heading.boundingBox();
+        if (
+          !before ||
+          !after ||
+          (['x', 'y', 'width', 'height'] as const).some(
+            (key) => Math.abs(before[key] - after[key]) > 1
           )
-            throw new Error(
-              `Homepage heading moved during hydration (${label}): ${JSON.stringify({ before, after })}`
-            );
-        } else {
-          // Mobile replaces the desktop SSR fallback with its landing composition.
-          await expect(page.locator('.ob-welcome')).toHaveCSS(
-            'display',
-            'flex'
+        )
+          throw new Error(
+            `Homepage heading moved during hydration (${label}): ${JSON.stringify({ before, after })}`
           );
-          await expect(page.locator('[data-onboarding-hero]')).toHaveCSS(
-            'display',
-            'flex'
-          );
-          await expect(page.locator('.ob-welcome-logo')).toHaveCSS(
-            'width',
-            '96px'
-          );
-          await expect(page.locator('.ob-welcome-logo svg')).toHaveCSS(
-            'width',
-            '48px'
-          );
-          await expect(page.locator('.ob-welcome h1')).toHaveCSS(
-            'font-family',
-            /Roboto Slab Variable/
-          );
-          await expect(
-            page.locator('.ob-welcome [data-welcome-heading]')
-          ).toBeVisible();
-          await expect(
-            page.locator('.ob-welcome [data-welcome-heading]')
-          ).toHaveText(/The unified workspace\s*for your company\./);
-          await expect(page.locator('.homepage-hero-cta')).toBeVisible();
-        }
+        await expect(page.locator('.homepage-hero-cta')).toBeVisible();
         await heading.dispose();
+
+        // The tour responds once hydrated: Next selects the following module.
+        await page.getByRole('button', { name: 'Next module' }).click();
+        await expect(
+          page.getByRole('tab', { name: 'Mail', exact: true })
+        ).toHaveAttribute('aria-selected', 'true');
 
         if (viewport.width < 768)
           await page
@@ -197,58 +194,165 @@ export async function verifyHomepage(
             .getByRole('button', { name: 'Close navigation', exact: true })
             .tap();
         await page.locator('#email').scrollIntoViewIfNeeded();
-        // Native previews stay dark across live system theme changes.
-        await page.emulateMedia({ reducedMotion: 'reduce' });
-        const previewBody = page
-          .locator('#email .homepage-email-body p')
-          .first();
-        await expect(previewBody).toHaveCSS('opacity', '1');
-        await expect(previewBody).toHaveText(/\S+/);
-        await expect(previewBody).toHaveCSS('color', 'rgb(255, 255, 255)');
+        // The page stays dark across live system theme changes.
+        const emailTitle = page.locator('#email-title');
+        await expect(
+          page.locator('#email .homepage-screen img.palette-dark-only')
+        ).toBeVisible();
+        await expect(
+          page.locator('#email .homepage-screen img.palette-light-only')
+        ).toBeHidden();
+        const titleColor = await emailTitle.evaluate(
+          (element) => getComputedStyle(element).color
+        );
         await page.emulateMedia({
           colorScheme: colorScheme === 'light' ? 'dark' : 'light',
         });
-        await expect(previewBody).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(emailTitle).toHaveCSS('color', titleColor);
         await page.emulateMedia({ colorScheme });
         const overflow = await page
           .locator('[data-onboarding-scroll]')
           .evaluate((scroller) => scroller.scrollWidth > scroller.clientWidth);
         expect(overflow).toBe(false);
-        if (viewport.width >= 700) {
-          const graphic = await page
-            .locator('.homepage-feature-links .feature-flow')
-            .boundingBox();
-          expect(graphic).not.toBeNull();
-          expect(graphic!.x).toBeGreaterThanOrEqual(0);
-          expect(graphic!.x + graphic!.width).toBeLessThanOrEqual(
-            viewport.width
-          );
-        }
+        const graphic = await page.locator('.homepage-tour').boundingBox();
+        if (!graphic)
+          throw new Error(`Homepage has no product tour (${label})`);
+        expect(graphic.x).toBeGreaterThanOrEqual(0);
+        expect(graphic.x + graphic.width).toBeLessThanOrEqual(viewport.width);
         await page
           .locator('#email')
           .getByRole('link', { name: 'Learn about email', exact: true })
           .click();
         await expect(page).toHaveURL(`${origin}/email`);
-        await page.goBack();
-        await page.locator('.homepage-hero-cta').click();
-        await expect(page).toHaveURL(
-          `${origin}${viewport.width < 640 ? '/mobile-signup' : '/app/signup'}`
-        );
+        await verifySignupNavigation(page, origin);
         if (errors.length)
           throw new Error(
             `Homepage demo failed (${label}): ${errors.join('; ')}`
           );
         console.log(
-          `[prerender] Homepage ${label}: SSR content, responsive hydration, navigation, feature links, animation, and signup routing verified`
+          `[prerender] Homepage ${label}: SSR content, responsive hydration, navigation, product tour, section links, and signup routing verified`
         );
       } finally {
         releaseScripts();
         await page.close();
       }
     }
+    await verifyStoredLightPalette(browser, origin);
     if (browserType === chromium) await verifyProductPages(browser, origin);
   } finally {
     await browser?.close();
     server.stop(true);
+  }
+}
+
+/**
+ * A visitor who chose the light palette gets it on the first paint of the
+ * dark prerendered page, keeps it through hydration, and can switch back.
+ */
+async function verifyStoredLightPalette(
+  browser: Awaited<ReturnType<typeof chromium.launch>>,
+  origin: string
+): Promise<void> {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 1000 },
+    // The operating system asks for dark; only the stored choice counts.
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  });
+  page.setDefaultTimeout(15000);
+  let releaseScripts!: () => void;
+  const scriptsReady = new Promise<void>((resolve) => {
+    releaseScripts = resolve;
+  });
+  try {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('macro-site-palette'))
+        localStorage.setItem('macro-site-palette', 'cream');
+    });
+    await page.route('**/*', async (route) => {
+      if (new URL(route.request().url()).origin !== origin) {
+        await route.abort();
+        return;
+      }
+      if (route.request().resourceType() === 'script') await scriptsReady;
+      await route.continue();
+    });
+    await page.goto(origin, { waitUntil: 'commit' });
+    await page.locator('[data-welcome-heading]').waitFor({ state: 'visible' });
+
+    // Before any script loads: the cream page and the light app window.
+    const scrollRoot = page.locator('#app-scroll-root');
+    await expect(scrollRoot).toHaveCSS(
+      'background-color',
+      'rgb(243, 239, 232)'
+    );
+    const lightWindow = page.locator(
+      '.homepage-tour-screen img.palette-light-only[data-active="true"]'
+    );
+    const darkWindow = page.locator(
+      '.homepage-tour-screen img.palette-dark-only[data-active="true"]'
+    );
+    await expect(lightWindow).toBeVisible();
+    await expect(darkWindow).toBeHidden();
+
+    releaseScripts();
+    await page.waitForSelector('#root[data-public-ready="true"]', {
+      state: 'attached',
+    });
+    await expect(scrollRoot).toHaveCSS(
+      'background-color',
+      'rgb(243, 239, 232)'
+    );
+    await expect(lightWindow).toBeVisible();
+
+    await page
+      .getByRole('button', { name: 'Switch to dark theme', exact: true })
+      .click();
+    await expect(scrollRoot).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+    await expect(darkWindow).toBeVisible();
+    await expect(lightWindow).toBeHidden();
+    expect(
+      await page.evaluate(() => localStorage.getItem('macro-site-palette'))
+    ).toBe('dark');
+    console.log(
+      '[prerender] Homepage light palette: cream first paint, light app window, and theme toggle'
+    );
+  } finally {
+    releaseScripts();
+    await page.close();
+  }
+}
+
+async function verifySignupNavigation(
+  page: Page,
+  origin: string
+): Promise<void> {
+  // App signup belongs to a separate application. A URL change alone
+  // can pass while the website router renders an empty shell.
+  await page.route(`${origin}/app/signup`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<h1>Signup application</h1>',
+    })
+  );
+  const signupUrl = `${origin}/app/signup`;
+  for (const selector of [
+    '.homepage-hero-cta',
+    '.site-header-actions .site-nav-start',
+  ]) {
+    await page.goBack();
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url() === signupUrl &&
+          response.request().isNavigationRequest()
+      ),
+      page.locator(selector).click(),
+    ]);
+    expect(response.ok()).toBe(true);
+    await expect(page).toHaveURL(signupUrl);
+    await expect(
+      page.getByRole('heading', { name: 'Signup application' })
+    ).toBeVisible();
   }
 }

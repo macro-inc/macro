@@ -12,6 +12,7 @@ import { Layout } from './Layout';
 import { MediaPreview } from './MediaPreview';
 import { MessageFlag } from './MessageFlag';
 import { NewDivider } from './NewDivider';
+import { PinnedActions } from './PinnedActions';
 import { Reactions } from './Reactions';
 import { Root } from './Root';
 import { SenderIcon } from './SenderIcon';
@@ -39,5 +40,6 @@ export const Message = {
   HoverActions,
   MessageFlag,
   ActionMenu,
+  PinnedActions,
   MediaPreview,
 };

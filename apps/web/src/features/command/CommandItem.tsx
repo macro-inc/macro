@@ -1,18 +1,14 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { hasValidHotkey } from '@core/hotkey/utils';
+import { getShownEmailFor } from '@core/user';
 import { type CrmContactEntity, Entity, type EntityData } from '@entity';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import WideStar from '@icon/system/regular/sparkle.svg';
 import Terminal from '@icon/system/regular/terminal.svg?component-solid';
-import {
-  BULK_DOCUMENT_WAKEUP_FEATURE_FLAG,
-  enqueueDocumentWakeup,
-  isWakeableDocument,
-} from '@queries/preview';
+import { enqueueDocumentWakeup, isWakeableDocument } from '@queries/preview';
 import { CommandMenuListItem, Hotkey } from '@ui';
 import { createEffect, For, Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -138,10 +134,7 @@ function CommandDisplay(props: { item: CommandMenuItem }) {
 }
 
 function EntityDisplay(props: { entity: EntityData }) {
-  const bulkWakeupEnabled = useFeatureFlag(BULK_DOCUMENT_WAKEUP_FEATURE_FLAG);
-
   createEffect(() => {
-    if (!bulkWakeupEnabled().enabled) return;
     if (!isWakeableDocument(props.entity)) return;
 
     enqueueDocumentWakeup(props.entity);
@@ -180,8 +173,8 @@ function ContactDisplay(props: { contact: CrmContactEntity }) {
 
 function UserDisplay(props: { item: UserItem }) {
   const name = () => props.item.data.name;
-  const email = () => props.item.data.email;
-  const showEmail = () => Boolean(name()) && name() !== email();
+  const email = () => getShownEmailFor(props.item.id, props.item.data.email);
+  const showEmail = () => Boolean(name() && email()) && name() !== email();
 
   return (
     <div class="flex items-center gap-2 flex-1 min-w-0">
@@ -194,7 +187,7 @@ function UserDisplay(props: { item: UserItem }) {
         />
       </div>
       <span class="truncate">
-        <Show when={showEmail()} fallback={email()}>
+        <Show when={showEmail()} fallback={name() || email()}>
           {name()}
           {/* An en space is the 0.5em gap; unlike a margin, Safari's truncated-text tooltip keeps it. */}
           {' '}

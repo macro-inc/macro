@@ -1,52 +1,36 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import { Button } from '@ui';
-import { Show, Suspense } from 'solid-js';
+import { type Accessor, Show, Suspense } from 'solid-js';
 import { EventReplacementDialog } from '../components/EventReplacementDialog';
+import type { EventReplacementController } from '../context/event-replacement-source';
 import type { EventReplacementTarget } from '../core/event-replacement';
 import { createEventReplacement } from '../primitives/create-event-replacement';
 import {
   useCalendarProviderUrl,
   useEventReplacementSource,
 } from '../queries/event-replacement-source';
+import { useCalendarPreferences } from '../utils/preferences';
 
 /** App-facing composition: production adapters stay outside the injected controller. */
-export function EventReplacementAction(props: {
-  target: EventReplacementTarget;
-  hasConference: boolean;
-  recurring: boolean;
-  disabled: boolean;
+export function useEventReplacement(eventId: Accessor<string | undefined>) {
+  return createEventReplacement(useEventReplacementSource(eventId));
+}
+
+/** The replacement dialog `useEventReplacement`'s controller opens. */
+export function EventReplacement(props: {
+  controller: EventReplacementController;
   onDone: () => void;
 }) {
-  const source = useEventReplacementSource(() => props.target.eventId);
-  const state = createEventReplacement(
-    source,
-    () => props.target,
-    props.hasConference
-  );
+  const [preferences] = useCalendarPreferences();
   return (
-    <div class="flex flex-col gap-1 border-t border-edge-muted pt-3 text-sm">
-      <Button
-        variant="ghost"
-        disabled={props.disabled}
-        onClick={() => state.setOpen(true)}
-      >
-        Replace event…
-      </Button>
-      <p class="text-xs text-ink-muted">
-        {props.disabled
-          ? 'Save or discard your edits before replacing the event.'
-          : 'Reset guest RSVPs or remove Teams with a new invitation.'}
-      </p>
-      <EventReplacementDialog
-        controller={state}
-        hasConference={props.hasConference}
-        hasOccurrence={props.target.recurrenceId !== undefined}
-        recurring={props.recurring}
-        onOpenUrl={openExternalUrl}
-        onDone={props.onDone}
-      />
-    </div>
+    <EventReplacementDialog
+      controller={props.controller}
+      timeFormat={preferences.timeFormat}
+      onOpenUrl={openExternalUrl}
+      onDone={props.onDone}
+    />
   );
 }
 
@@ -55,7 +39,7 @@ function OutlookResponseLink(props: { target: EventReplacementTarget }) {
   const url = () => (link.isSuccess ? link.data : undefined);
   return (
     <div class="px-4 pb-2 text-xs text-ink-muted">
-      <p>To clear your RSVP, open this invitation in Outlook.</p>
+      <p>{t('calendar.outlookClearRsvp')}</p>
       <Button
         variant="ghost"
         size="sm"
@@ -65,7 +49,7 @@ function OutlookResponseLink(props: { target: EventReplacementTarget }) {
           if (value) openExternalUrl(value);
         }}
       >
-        Open in Outlook
+        {t('calendar.openInOutlook')}
       </Button>
       <Show when={link.isError}>
         <Button
@@ -73,11 +57,11 @@ function OutlookResponseLink(props: { target: EventReplacementTarget }) {
           size="sm"
           onClick={() => fireAndForget(link.refetch(), 'calendar-replacement')}
         >
-          Retry Outlook link
+          {t('calendar.retryOutlookLink')}
         </Button>
       </Show>
       <Show when={link.isSuccess && !url()}>
-        <p>This invitation is no longer available in Outlook.</p>
+        <p>{t('calendar.outlookInvitationGone')}</p>
       </Show>
     </div>
   );
@@ -88,7 +72,9 @@ export function OutlookRsvpAction(props: { target: EventReplacementTarget }) {
   return (
     <Suspense
       fallback={
-        <p class="px-4 text-xs text-ink-muted">Loading Outlook link…</p>
+        <p class="px-4 text-xs text-ink-muted">
+          {t('calendar.loadingOutlookLink')}
+        </p>
       }
     >
       <OutlookResponseLink target={props.target} />

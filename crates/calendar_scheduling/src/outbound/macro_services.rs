@@ -1,23 +1,30 @@
 //! Reuses calendar writes, sync projections, and current team membership.
 use crate::domain::{
+    booking_link_models::BookingAccount,
     models::*,
-    ports::{Calendars, Directory},
+    ports::{BookingAccounts, Calendars, Directory},
 };
 use calendar_events::domain::{
     labels::{CalendarLabels, attends_meeting},
-    meeting_links::{create_event_with_macro_call, first_macro_call_url},
+    meeting_links::{MacroCallEventError, create_event_with_macro_call, first_macro_call_url},
     models::{
-        CalendarAttendeeInput, CalendarEvent, CalendarEventDraft, CalendarSyncStatus,
-        ConferenceChange, EventTime, EventTransparency, OccurrenceRange,
+        CalendarAttendeeInput, CalendarEvent, CalendarEventDraft, ConferenceChange, EventTime,
+        EventTransparency, OccurrenceRange, VisibleCalendar,
     },
     ports::{
-        CalendarCreationRecoveryService, CalendarDeletionScope, CalendarOccurrenceService,
-        MeetingLinkProvider, UnavailableMeetingLinks,
+        CalendarCreationRecoveryService, CalendarDeletionScope, CalendarEventDetailsReader,
+        CalendarMutationError, CalendarOccurrenceService, CalendarSyncHealthReader,
+        CalendarUpdateScope, MeetingLinkProvider, UnavailableMeetingLinks,
     },
 };
 use chrono::{DateTime, Duration, Utc};
+use manage_link::{manage_line, manage_url, relabel};
 use std::sync::Arc;
-use teams::domain::{model::TeamRole, team_repo::TeamRepository};
+use sync_health::HostCalendars;
+use teams::domain::{
+    model::{TeamError, TeamRole},
+    team_repo::TeamRepository,
+};
 use uuid::Uuid;
 
 /// Adapter composed from existing domain services, never their outbound implementations.
@@ -54,6 +61,34 @@ impl<O, M, L> MacroCalendars<O, M, L> {
         }
     }
 }
+impl<O: CalendarSyncHealthReader, M, L> MacroCalendars<O, M, L> {
+    /// Check that `calendars`, the host's, are current enough to offer their
+    /// free time, and that one can take the booking (`inbox`'s, when the link
+    /// books on a chosen connected inbox).
+    async fn check_availability(
+        &self,
+        host: &str,
+        calendars: &[VisibleCalendar],
+        inbox: Option<Uuid>,
+    ) -> Result<sync_health::Served, Error> {
+        let health = self
+            .occurrences
+            .calendar_sync_health(host)
+            .await
+            .map_err(|_| Error::CalendarUnavailable)?;
+        HostCalendars {
+            calendars,
+            health: &health,
+        }
+        .check_availability(Utc::now(), inbox)
+        .map_err(|refusal| {
+            let span = tracing::Span::current();
+            span.record("outcome", "refused");
+            span.record("reason", refusal.as_str());
+            Error::CalendarUnavailable
+        })
+    }
+}
 impl<O, M, L> MacroCalendars<O, M, L>
 where
     O: CalendarOccurrenceService,
@@ -77,7 +112,10 @@ where
         .await
         .map_err(|error| {
             tracing::error!(error = ?error, "scheduling macro call creation failed");
-            Error::CalendarUnavailable
+            match &error {
+                MacroCallEventError::Calendar(error) => calendar_failure(error),
+                MacroCallEventError::MeetingLink(_) => Error::CalendarUnavailable,
+            }
         })?;
         let minted = created.meeting_link.url;
         if carries_url(
@@ -110,27 +148,101 @@ where
         Ok((created.event.id, url))
     }
 }
-impl<O: CalendarOccurrenceService, M: CalendarCreationRecoveryService, L: MeetingLinkProvider>
-    Calendars for MacroCalendars<O, M, L>
+impl<O, M: CalendarEventDetailsReader, L> MacroCalendars<O, M, L> {
+    /// The event's description with its management line relabeled in the
+    /// booking's language, or `None` to leave the description as it is. The
+    /// line only helps the guest, so a failed read moves the booking without
+    /// touching it.
+    async fn relabeled_description(
+        &self,
+        host: &str,
+        event_id: Uuid,
+        record: &BookingRecord,
+    ) -> Option<String> {
+        let language = record.language?;
+        let url = manage_url(
+            self.management_origin.as_deref()?,
+            record.booking.id,
+            record.token,
+        );
+        let stored = self
+            .mutations
+            .details_for_update(host, event_id, None, &CalendarUpdateScope::All)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(error = ?error, "failed to read a booking's calendar event description");
+            })
+            .ok()?;
+        relabel(stored.description.as_deref()?, &url, language)
+    }
+}
+impl<O, M, L> Calendars for MacroCalendars<O, M, L>
+where
+    O: CalendarOccurrenceService + CalendarSyncHealthReader,
+    M: CalendarCreationRecoveryService + CalendarEventDetailsReader,
+    L: MeetingLinkProvider,
 {
-    async fn creation_calendar(&self, host: &str) -> Result<Uuid, Error> {
-        self.mutations
+    #[tracing::instrument(
+        name = "scheduling.creation_calendar",
+        skip_all,
+        fields(
+            email_link_id = tracing::field::Empty,
+            calendar_id = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+        ),
+        err(level = tracing::Level::DEBUG)
+    )]
+    async fn creation_calendar(&self, host: &str, inbox: Option<Uuid>) -> Result<Uuid, Error> {
+        let calendars = self
+            .mutations
             .list_visible_calendars(host)
             .await
-            .map_err(|_| Error::CalendarUnavailable)?
-            .into_iter()
-            .find(|c| c.is_primary && c.is_writable && c.sync_error.is_none())
-            .map(|c| c.id)
-            .ok_or(Error::CalendarUnavailable)
+            .map_err(|_| Error::CalendarUnavailable)?;
+        let health = self
+            .occurrences
+            .calendar_sync_health(host)
+            .await
+            .map_err(|_| Error::CalendarUnavailable)?;
+        let host_calendars = HostCalendars {
+            calendars: &calendars,
+            health: &health,
+        };
+        let span = tracing::Span::current();
+        let Some(calendar) = calendars
+            .iter()
+            .find(|c| host_calendars.can_take_bookings(c, inbox))
+        else {
+            span.record("outcome", "refused");
+            return Err(Error::CalendarUnavailable);
+        };
+        span.record(
+            "email_link_id",
+            tracing::field::display(calendar.email_link_id),
+        );
+        span.record("calendar_id", tracing::field::display(calendar.id));
+        span.record("outcome", "chosen");
+        Ok(calendar.id)
     }
+    #[tracing::instrument(
+        name = "scheduling.busy_time",
+        skip_all,
+        fields(
+            host_count = hosts.len(),
+            outcome = tracing::field::Empty,
+            reason = tracing::field::Empty,
+        ),
+        err(level = tracing::Level::DEBUG)
+    )]
     async fn busy(
         &self,
         hosts: &[String],
         start: DateTime<Utc>,
         end: DateTime<Utc>,
         exclude_event: Option<Uuid>,
+        inbox: Option<Uuid>,
     ) -> Result<Vec<BusyRange>, Error> {
         let mut events = vec![];
+        let mut served = sync_health::Served::Current;
         for host in hosts {
             // Read in process, never through the calendar service's HTTP
             // listing: a host on an older build would answer with an older
@@ -140,18 +252,10 @@ impl<O: CalendarOccurrenceService, M: CalendarCreationRecoveryService, L: Meetin
                 .list_visible_calendars(host)
                 .await
                 .map_err(|_| Error::CalendarUnavailable)?;
-            if calendars.iter().any(|c| c.sync_error.is_some())
-                || !calendars
-                    .iter()
-                    .any(|c| c.is_primary && c.is_writable && c.sync_error.is_none())
-                || self
-                    .occurrences
-                    .sync_status(host)
-                    .await
-                    .map_err(|_| Error::CalendarUnavailable)?
-                    != CalendarSyncStatus::Ready
+            if self.check_availability(host, &calendars, inbox).await?
+                == sync_health::Served::WithinWindow
             {
-                return Err(Error::CalendarUnavailable);
+                served = sync_health::Served::WithinWindow;
             }
             let range = OccurrenceRange {
                 starts_at: start,
@@ -174,6 +278,7 @@ impl<O: CalendarOccurrenceService, M: CalendarCreationRecoveryService, L: Meetin
                 (host.clone(), labels.clone(), event, occurrence)
             }));
         }
+        tracing::Span::current().record("outcome", served.as_str());
         let excluded_uid = events
             .iter()
             .find(|(_, _, event, _)| Some(event.id) == exclude_event)
@@ -237,13 +342,13 @@ impl<O: CalendarOccurrenceService, M: CalendarCreationRecoveryService, L: Meetin
             .booking
             .hosts
             .first()
-            .ok_or(Error::CalendarUnavailable)?;
+            .ok_or(Error::CalendarRejected)?;
         let mut emails = vec![record.booking.email.clone()];
         for host in record.booking.hosts.iter().skip(1) {
             let user: macro_user_id::user_id::MacroUserIdStr<'_> = host
                 .as_str()
                 .try_into()
-                .map_err(|_| Error::CalendarUnavailable)?;
+                .map_err(|_| Error::CalendarRejected)?;
             emails.push(user.email_part().as_ref().to_owned());
         }
         let answers = event
@@ -262,12 +367,8 @@ impl<O: CalendarOccurrenceService, M: CalendarCreationRecoveryService, L: Meetin
             .management_origin
             .as_ref()
             .map(|origin| {
-                format!(
-                    "\n\nManage this booking: {}/app/booking/{}#{}",
-                    origin.trim_end_matches('/'),
-                    record.booking.id,
-                    record.token
-                )
+                let url = manage_url(origin, record.booking.id, record.token);
+                format!("\n\n{}", manage_line(record.language, &url))
             })
             .unwrap_or_default();
         let draft = CalendarEventDraft {
@@ -303,7 +404,7 @@ impl<O: CalendarOccurrenceService, M: CalendarCreationRecoveryService, L: Meetin
         if event.macro_call {
             if event.google_meet {
                 tracing::error!("booking link requested both a Macro call and Google Meet");
-                return Err(Error::CalendarUnavailable);
+                return Err(Error::CalendarRejected);
             }
             return self
                 .create_macro_call(organizer, record.calendar_id, draft)
@@ -315,7 +416,7 @@ impl<O: CalendarOccurrenceService, M: CalendarCreationRecoveryService, L: Meetin
             .await
             .map_err(|error| {
                 tracing::error!(error=?error,"scheduling calendar creation failed");
-                Error::CalendarUnavailable
+                calendar_failure(&error)
             })?;
         if event.google_meet
             && result
@@ -347,7 +448,7 @@ impl<O: CalendarOccurrenceService, M: CalendarCreationRecoveryService, L: Meetin
                     record.booking.id,
                 )
                 .await
-                .map_err(|_| Error::CalendarUnavailable);
+                .map_err(|error| calendar_failure(&error));
         }
         if let Some(id) = record.calendar_event_id {
             self.mutations
@@ -362,19 +463,21 @@ impl<O: CalendarOccurrenceService, M: CalendarCreationRecoveryService, L: Meetin
                     CalendarDeletionScope::All,
                 )
                 .await
-                .map_err(|_| Error::CalendarUnavailable)?;
+                .map_err(|error| calendar_failure(&error))?;
         }
         Ok(())
     }
     async fn reschedule(&self, record: &BookingRecord) -> Result<(), Error> {
         if let Some(id) = record.calendar_event_id {
+            let host = record
+                .booking
+                .hosts
+                .first()
+                .ok_or(Error::CalendarUnavailable)?;
+            let description = self.relabeled_description(host, id, record).await;
             self.mutations
                 .update_event(
-                    record
-                        .booking
-                        .hosts
-                        .first()
-                        .ok_or(Error::CalendarUnavailable)?,
+                    host,
                     id,
                     None,
                     calendar_events::domain::models::CalendarEventPatch {
@@ -383,14 +486,42 @@ impl<O: CalendarOccurrenceService, M: CalendarCreationRecoveryService, L: Meetin
                             ends_at: record.booking.ends_at,
                             time_zone: Some(record.booking.time_zone.to_string()),
                         }),
+                        description,
                         ..Default::default()
                     },
-                    calendar_events::domain::ports::CalendarUpdateScope::All,
+                    CalendarUpdateScope::All,
                 )
                 .await
-                .map_err(|_| Error::CalendarUnavailable)?;
+                .map_err(|error| calendar_failure(&error))?;
         }
         Ok(())
+    }
+}
+/// Whether a booking's calendar write can still succeed on a later attempt.
+/// A refusal decided before anything reaches the provider, which the same
+/// request will meet again, ends recovery. `ProviderRejected` is retried:
+/// it also reports a write that landed but whose read-back failed, which the
+/// keyed retry finds.
+fn calendar_failure(error: &CalendarMutationError) -> Error {
+    match error {
+        CalendarMutationError::Retryable(_)
+        | CalendarMutationError::PersistFailed(_)
+        | CalendarMutationError::ReauthRequired(_)
+        | CalendarMutationError::ProviderRejected(_) => Error::CalendarUnavailable,
+        CalendarMutationError::NotFound
+        | CalendarMutationError::OccurrenceNotFound
+        | CalendarMutationError::ReadOnly
+        | CalendarMutationError::NoWritableCalendar
+        | CalendarMutationError::NotAttendee
+        | CalendarMutationError::NotOrganizer
+        | CalendarMutationError::GuestsCannotInvite
+        | CalendarMutationError::GuestListHidden
+        | CalendarMutationError::GuestsCannotModify
+        | CalendarMutationError::AlreadyOnCalendar
+        | CalendarMutationError::JoinRequestOpen
+        | CalendarMutationError::CopyRefused(_)
+        | CalendarMutationError::Snapshot
+        | CalendarMutationError::InvalidInput(_) => Error::CalendarRejected,
     }
 }
 /// Membership adapter over the owning teams repository port.
@@ -417,33 +548,94 @@ impl<T: TeamRepository> Directory for MacroDirectory<T> {
             })
             .collect())
     }
+    async fn user_name(&self, user: &str) -> Result<Option<String>, Error> {
+        let user = user.try_into().map_err(|_| Error::Forbidden)?;
+        self.0
+            .get_user_display_name(&user)
+            .await
+            .map_err(|_| Error::Unavailable)
+    }
+    async fn team_name(&self, team: Uuid) -> Result<Option<String>, Error> {
+        match self.0.get_team_name(&team).await {
+            Ok(name) => Ok(Some(name)),
+            Err(TeamError::TeamDoesNotExist) => Ok(None),
+            Err(_) => Err(Error::Unavailable),
+        }
+    }
 }
 
 impl<O, M, L> crate::domain::ports::AttachmentReadiness for MacroCalendars<O, M, L>
 where
-    O: CalendarOccurrenceService,
+    O: CalendarSyncHealthReader,
     M: calendar_events::domain::ports::CalendarMutationService,
     L: Send + Sync + 'static,
 {
-    async fn ready(&self, host: &str) -> Result<(), Error> {
+    #[tracing::instrument(
+        name = "scheduling.attachment_readiness",
+        skip_all,
+        fields(
+            outcome = tracing::field::Empty,
+            reason = tracing::field::Empty,
+        ),
+        err(level = tracing::Level::DEBUG)
+    )]
+    async fn ready(&self, host: &str, inbox: Option<Uuid>) -> Result<(), Error> {
         let calendars = self
             .mutations
             .list_visible_calendars(host)
             .await
             .map_err(|_| Error::CalendarUnavailable)?;
-        if calendars.iter().any(|c| c.sync_error.is_some())
-            || !calendars.iter().any(|c| c.is_primary && c.is_writable)
-            || self
-                .occurrences
-                .sync_status(host)
-                .await
-                .map_err(|_| Error::CalendarUnavailable)?
-                != CalendarSyncStatus::Ready
-        {
-            return Err(Error::CalendarUnavailable);
-        }
+        let served = self.check_availability(host, &calendars, inbox).await?;
+        tracing::Span::current().record("outcome", served.as_str());
         Ok(())
     }
+}
+
+impl<O: CalendarOccurrenceService, M: Send + Sync + 'static, L: Send + Sync + 'static>
+    BookingAccounts for MacroCalendars<O, M, L>
+{
+    async fn booking_accounts(&self, host: &str) -> Result<Vec<BookingAccount>, Error> {
+        booking_accounts(&*self.occurrences, host).await
+    }
+}
+
+/// The connected accounts a host's personal links can book on, for settings
+/// surfaces that make no calendar writes.
+pub struct MacroBookingAccounts<O>(pub Arc<O>);
+
+impl<O: CalendarOccurrenceService> BookingAccounts for MacroBookingAccounts<O> {
+    async fn booking_accounts(&self, host: &str) -> Result<Vec<BookingAccount>, Error> {
+        booking_accounts(&*self.0, host).await
+    }
+}
+
+/// One account per connected inbox whose primary calendar the host can
+/// write, in the listing's order: the primary inbox first.
+async fn booking_accounts<O: CalendarOccurrenceService>(
+    occurrences: &O,
+    host: &str,
+) -> Result<Vec<BookingAccount>, Error> {
+    let calendars = occurrences
+        .list_visible_calendars(host)
+        .await
+        .map_err(|_| Error::CalendarUnavailable)?;
+    let mut accounts: Vec<BookingAccount> = Vec::new();
+    for calendar in calendars {
+        if !calendar.is_primary
+            || !calendar.is_writable
+            || accounts
+                .iter()
+                .any(|account| account.email_link_id == calendar.email_link_id)
+        {
+            continue;
+        }
+        accounts.push(BookingAccount {
+            email_link_id: calendar.email_link_id,
+            email_address: calendar.email_address,
+            video_meetings: calendar.capabilities.conference_provider.is_some(),
+        });
+    }
+    Ok(accounts)
 }
 
 /// Whether an occurrence takes the host's time: a calendar holding it counts
@@ -472,5 +664,7 @@ fn carries_url(location: Option<&str>, description: Option<&str>, url: &str) -> 
         || description.is_some_and(|value| value.contains(url))
 }
 
+mod manage_link;
+mod sync_health;
 #[cfg(test)]
 mod test;

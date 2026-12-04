@@ -42,11 +42,11 @@ pub mod swagger;
 mod test;
 
 /// Path prefixes the shared gateway ALB forwards unmodified.
-const GATEWAY_PATH_PREFIX: &str = "/agent-harness";
+pub(crate) const GATEWAY_PATH_PREFIX: &str = "/agent-harness";
 const EGRESS_GATEWAY_PATH_PREFIX: &str = "/agent-harness-egress";
 
 // Keep root mounts for direct health checks, local ingress, and cutover.
-fn mount_at_root_and_prefix(inner: Router, prefix: &str) -> Router {
+pub(crate) fn mount_at_root_and_prefix(inner: Router, prefix: &str) -> Router {
     Router::new().merge(inner.clone()).nest(prefix, inner)
 }
 
@@ -76,23 +76,27 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     universal_input: Router,
     scheduling: Router,
     preview: Router,
+    agent_git: Router,
     sharing: Router,
     routine_sessions: Router,
     coding_agents: Router,
     claude_access: Router,
     capabilities: Router,
+    voices: Router,
+    browser_network: Router,
     mode_choice: Router,
     conversations: Router,
     pull_requests: Router,
     session_tasks: Router,
     updates: Router,
     auto_archive: Router,
-    work_registrations: Router,
     tool_approvals: Router,
     app_connections: Router,
+    teammates: Router,
     code_executions: Router,
     activity: Router,
     notifications: Router,
+    operational_telemetry: Router,
     changes: AgentChangesRouterState<Changes, Access, Auth>,
 }
 
@@ -105,6 +109,11 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
         state: agent_correlation::inbound::CorrelationState,
     ) -> Self {
         self.correlation = Some(state);
+        self
+    }
+
+    pub(crate) fn with_operational_telemetry(mut self, router: Router) -> Self {
+        self.operational_telemetry = router;
         self
     }
 
@@ -132,23 +141,27 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             universal_input: Router::new(),
             scheduling: Router::new(),
             preview: Router::new(),
+            agent_git: Router::new(),
             sharing: Router::new(),
             routine_sessions: Router::new(),
             coding_agents: Router::new(),
             claude_access: Router::new(),
             capabilities: Router::new(),
+            voices: Router::new(),
+            browser_network: Router::new(),
             mode_choice: Router::new(),
             conversations: Router::new(),
             pull_requests: Router::new(),
             session_tasks: Router::new(),
             updates: Router::new(),
             auto_archive: Router::new(),
-            work_registrations: Router::new(),
             tool_approvals: Router::new(),
             app_connections: Router::new(),
+            teammates: Router::new(),
             code_executions: Router::new(),
             activity: Router::new(),
             notifications: Router::new(),
+            operational_telemetry: Router::new(),
             changes,
         }
     }
@@ -192,6 +205,25 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach preview controls; public preview apps retain their isolated origin.
     pub fn with_preview(mut self, router: Router) -> Self {
         self.preview = router;
+        self
+    }
+
+    /// Attach the team admin's agent voice catalog and samples.
+    pub fn with_voices(mut self, router: Router) -> Self {
+        self.voices = router;
+        self
+    }
+
+    /// Attach the agent browser proxy pool's `/team_agents` routes.
+    pub fn with_browser_network(mut self, router: Router) -> Self {
+        self.browser_network = router;
+        self
+    }
+
+    /// Attach agent teammates' repos (`/agent-git`), outside the gzip layer:
+    /// pack streams are already compressed.
+    pub fn with_agent_git(mut self, router: Router) -> Self {
+        self.agent_git = router;
         self
     }
 
@@ -273,12 +305,6 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
         self
     }
 
-    /// Attach the routes registering sessions as the caller's work.
-    pub fn with_work_registrations(mut self, router: Router) -> Self {
-        self.work_registrations = router;
-        self
-    }
-
     /// Attach the routes answering tool calls held for the owner's approval.
     pub fn with_tool_approvals(mut self, router: Router) -> Self {
         self.tool_approvals = router;
@@ -288,6 +314,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the route continuing a session once its owner connects an app.
     pub fn with_app_connections(mut self, router: Router) -> Self {
         self.app_connections = router;
+        self
+    }
+
+    /// Attach an agent teammate's own connected-app routes.
+    pub fn with_teammates(mut self, router: Router) -> Self {
+        self.teammates = router;
         self
     }
 }
@@ -347,12 +379,19 @@ where
     Models: AgentModelsService,
     Changes: AgentChanges,
 {
-    let correlation = states.correlation.clone();
+    // Every request's agent attribution is validated here: routes that tell
+    // an agent from the person (suggestions, session scopes) rely on it, so the
+    // service never serves without it.
+    let correlation = states
+        .correlation
+        .clone()
+        .context("agent correlation validation is not configured")?;
     let listening = states.listening.clone();
     let public_mcp = states.public_mcp.clone();
     let cognition = states.cognition.clone();
     let scheduling = states.scheduling.clone();
     let preview = states.preview.clone();
+    let agent_git = states.agent_git.clone();
     let inner = api_router(states)
         .layer(MacroRequestIdAndTracingLayer::new(Duration::from_millis(200)).into_inner())
         .merge(health_router(runtime_commands_ready))
@@ -370,6 +409,7 @@ where
         .merge(cognition)
         .merge(scheduling)
         .merge(preview)
+        .merge(agent_git)
         .merge(public_mcp)
         .merge(SwaggerUi::new("/docs").url("/api-doc/openapi.json", swagger::ApiDoc::openapi()))
         .merge(SwaggerUi::new("/agent-harness/docs").url(
@@ -377,13 +417,10 @@ where
             swagger::ApiDoc::openapi(),
         ));
 
-    let app = match correlation {
-        Some(state) => app.layer(axum::middleware::from_fn_with_state(
-            state,
-            agent_correlation::inbound::propagate,
-        )),
-        None => app,
-    };
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        correlation,
+        agent_correlation::inbound::propagate,
+    ));
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
         .await
@@ -437,17 +474,20 @@ where
         .merge(agent_sandbox_size_router(states.read.clone()))
         .merge(agent_coding_preferences_router(states.read))
         .merge(states.auto_archive)
-        .merge(states.work_registrations)
         .merge(agent_models_router(states.models))
         .merge(agent_repositories_router(states.repositories))
         .merge(states.routine_sessions)
         .merge(states.coding_agents)
         .merge(states.claude_access)
         .merge(states.capabilities)
+        .merge(states.voices)
+        .merge(states.browser_network)
         .merge(states.mode_choice)
         .merge(states.conversations)
+        .merge(states.teammates)
         .nest("/universal_input", states.universal_input)
         .nest("/runtime", runtime_gateway_router(states.gateway))
+        .merge(states.operational_telemetry)
 }
 
 async fn health(State(ready): State<tokio::sync::watch::Receiver<bool>>) -> StatusCode {

@@ -7,13 +7,17 @@ import {
   useViewControlHotkeys,
   useViewTabHotkeys,
   ViewShell,
-  ViewSidebar,
 } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { HomeDateGroupHeader } from '@app/features/home/components/HomeDateGroupHeader';
 import type { CalendarPreviewSelection } from '@app/features/next-soup/utils';
+import { projectClaim } from '@app/features/projects/project-content';
 import { t } from '@app/lib/i18n';
-import { SplitRouter } from '@app/lib/split-router';
-import { createPreviewSelectionGuard } from '@components/app/createPreviewSelectionGuard';
+import { SplitRouter, useClaim } from '@app/lib/split-router';
+import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
+import {
+  createPreviewSelectionGuard,
+  type PreviewYieldOptions,
+} from '@components/app/createPreviewSelectionGuard';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { MobileTopEdgeFade } from '@components/app/mobile/MobileEdgeFade';
 import { PullToRefresh } from '@components/app/mobile/PullToRefresh';
@@ -22,10 +26,7 @@ import {
   SwipableRowProvider,
 } from '@components/app/mobile/SwipableRow';
 import { PreviewPanel } from '@components/app/PreviewPanel';
-import {
-  type PreviewPanelSelection,
-  previewBlockTarget,
-} from '@components/app/previewTarget';
+import type { PreviewBlockTarget } from '@components/app/previewTarget';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
@@ -34,13 +35,12 @@ import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isModality } from '@core/mobile/inputModality';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazyNamed } from '@core/util/lazyNamed';
 import EmptyStateInboxTrayGraphic from '@design/empty-state-inbox-tray.svg';
-import type { EntityData } from '@entity';
 import { formatTimestamp } from '@entity/utils/timestamp';
-import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import GearSixIcon from '@icon/system/regular/gear-six.svg';
 import type { UnifiedNotification } from '@notifications/types';
 import { useMutationUndoContext } from '@queries/undo';
 import { createElementSize } from '@solid-primitives/resize-observer';
@@ -52,12 +52,10 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
   type JSX,
   Match,
   on,
   onCleanup,
-  onMount,
   Show,
   Suspense,
   Switch,
@@ -67,8 +65,14 @@ import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import { InboxClearDrawer } from '../components/inbox-clear-drawer';
 import { InboxClearMenu } from '../components/inbox-clear-menu';
 import { InboxDateHeader } from '../components/inbox-date-header';
+import { InboxDisplayMenu } from '../components/inbox-display-menu';
 import { InboxFilterDrawer } from '../components/inbox-filter-drawer';
 import { InboxFilterMenu } from '../components/inbox-filter-menu';
+import {
+  InboxListHeader,
+  InboxListStatus,
+} from '../components/inbox-list-header';
+import { InboxListSkeleton } from '../components/inbox-list-skeleton';
 import { InboxSenderAvatar } from '../components/inbox-sender-avatar';
 import {
   InboxStatusPills,
@@ -88,7 +92,6 @@ import {
   type InboxClearChoice,
   type InboxStatus,
 } from '../core/inbox-filters';
-import type { InboxDecision } from '../core/inbox-row';
 import {
   describeInboxCard,
   describeStackItem,
@@ -104,6 +107,7 @@ import {
   isInboxRow,
   isInboxStackItem,
 } from '../primitives/inbox-date-headers';
+import { createCondensedPreference } from '../primitives/inbox-display';
 import { createInboxFilters } from '../primitives/inbox-filters';
 import { createInboxList } from '../primitives/inbox-list';
 import {
@@ -111,14 +115,22 @@ import {
   type InboxShownRow,
   type InboxShownRowLocation,
 } from '../primitives/inbox-selection';
-import {
-  agentTurnParams,
-  crmCommentParams,
-} from '../primitives/notification-location';
 import { createRowActions, rowButtons } from '../primitives/row-actions';
 import { rowEntity } from '../primitives/row-entity';
+import { CondensedNotificationRow } from './condensed-notification-row';
+import {
+  decisionFailure,
+  decisionOutcome,
+  INBOX_ANNOUNCEMENTS,
+} from './inbox-notices';
+import { calendarSelection, previewTargetFor } from './inbox-preview-target';
 import { InboxRowAvatar } from './inbox-row-avatar';
 import { NotificationsNoneSelected } from './notifications-none-selected';
+
+const InboxProjectPreview = lazyNamed(
+  () => import('./inbox-project-preview'),
+  'InboxProjectPreview'
+);
 
 type ActivationMetadata = { event?: MouseEvent; newSplit?: boolean };
 /** Stepping through the list and moving on from a done row replace the entry. */
@@ -156,93 +168,6 @@ const INBOX_STATUSES: readonly InboxStatus[] = ['all', 'unread'];
 /** Frames a visible row is held in place after a live change above it. */
 const ANCHOR_HOLD_FRAMES = 12;
 
-const decisionOutcome = (decision: InboxDecision) =>
-  match(decision)
-    .with('approve', () => t('notificationsInbox.accessGranted'))
-    .with('deny', () => t('notificationsInbox.accessDenied'))
-    .with('accept', () => t('notificationsInbox.joinAccepted'))
-    .with('decline', () => t('notificationsInbox.joinDeclined'))
-    .exhaustive();
-
-const decisionFailure = (decision: InboxDecision) =>
-  match(decision)
-    .with('approve', 'deny', () => t('notificationsInbox.accessAnswerFailed'))
-    .with('accept', 'decline', () => t('notificationsInbox.joinAnswerFailed'))
-    .exhaustive();
-
-/**
- * What the preview pane can show inline; calendar events show through the
- * view's calendar route, and projects open in their own view.
- */
-const previewSelection = (
-  entity: EntityData
-): PreviewPanelSelection | undefined =>
-  entity.type === 'calendar_event' ||
-  entity.type === 'initiative' ||
-  entity.type === 'harness'
-    ? undefined
-    : entity;
-
-/**
- * A calendar event row as the Calendar reads it: its notifications, such as
- * a reminder naming the occurrence, behind an accessor.
- */
-const calendarSelection = (
-  entity: ReturnType<typeof rowEntity>
-): CalendarPreviewSelection | undefined => {
-  if (entity.type !== 'calendar_event') return undefined;
-  const { notifications } = entity;
-  return {
-    ...entity,
-    notifications:
-      typeof notifications === 'function'
-        ? notifications
-        : () => notifications ?? [],
-  };
-};
-
-/**
- * What the preview shows for a row or one of its notifications; undefined when
- * it has no inline preview. An agent's notification opens at its turn, and a
- * company or contact at its comment.
- */
-const previewTargetFor = (
-  row: NotificationInboxRow,
-  notification?: UnifiedNotification
-) => {
-  const entity = previewSelection(rowEntity(row, notification));
-  if (!entity) return undefined;
-  const target = previewBlockTarget(entity);
-  const params =
-    (notification && agentTurnParams(notification)) ??
-    crmCommentParams(notification ?? row.content.notifications[0]);
-  return params ? { ...target, params } : target;
-};
-
-function ListHeader(props: { actions: JSX.Element }) {
-  return (
-    <header class="flex shrink-0 flex-col">
-      <ViewSidebar.Header>
-        <div class="flex min-w-0 flex-1 items-center gap-1">
-          <ViewSidebar.CloseButton class="shrink-0" />
-          <ViewSidebar.Title>{t('nav.notifications')}</ViewSidebar.Title>
-          <div class="ml-auto flex shrink-0 items-center gap-1">
-            {props.actions}
-          </div>
-        </div>
-      </ViewSidebar.Header>
-    </header>
-  );
-}
-
-function ListStatus(props: { children: JSX.Element }) {
-  return (
-    <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 text-center text-sm text-ink-muted touch:pt-(--mobile-content-inset-top)">
-      {props.children}
-    </div>
-  );
-}
-
 /**
  * The unified notifications list beside a preview of the chosen row: one row
  * per thing that needs the viewer, newest first under Home's date dividers.
@@ -262,57 +187,27 @@ export function NotificationsView(props: NotificationsViewProps) {
   const feed = context.createFeed(filters.scope);
   const inbox = createInboxList(feed, {
     pushUndo: (entry) => pushUndo(entry),
-    announceDone: (count, undo) => {
-      const id = toast.success(t('notificationsInbox.markedDone', { count }), {
-        dismissStyle: 'icon',
-        actionLayout: 'inline',
-        actions: [
-          {
-            label: t('notificationsInbox.undo'),
-            icon: ArrowCounterClockwise,
-            onClick: () => fireAndForget(undo(), 'notifications-inbox'),
-          },
-        ],
-        duration: 3_000,
-        stack: true,
-        hideOnMobile: true,
-      });
-      return () => {
-        if (id !== undefined) toast.dismiss(id);
-      };
-    },
-    announceCleared: (count, undo) => {
-      const id =
-        count === 0
-          ? toast.success(t('notificationsInbox.clearedNothing'))
-          : toast.success(t('notificationsInbox.cleared', { count }), {
-              dismissStyle: 'icon',
-              actionLayout: 'inline',
-              actions: [
-                {
-                  label: t('notificationsInbox.undo'),
-                  icon: ArrowCounterClockwise,
-                  onClick: () => fireAndForget(undo(), 'notifications-inbox'),
-                },
-              ],
-              duration: 8_000,
-              stack: true,
-            });
-      return () => {
-        if (id !== undefined) toast.dismiss(id);
-      };
-    },
-    announceFailure: (message) => toast.failure(message),
+    ...INBOX_ANNOUNCEMENTS,
   });
 
-  onMount(() => panel.handle.setDisplayName(t('nav.notifications')));
+  createEffect(() => panel.handle.setDisplayName(t('nav.notifications')));
+  const display = createCondensedPreference(context.displayStorage);
+  // Condensed is a desktop display option; touch, which has no Display
+  // options to turn it off, always shows full rows.
+  const condensed = () => !isTouchDevice() && display.condensed();
 
-  useViewTabHotkeys({
+  const [statusTabs, setStatusTabs] = createSignal<HTMLElement>();
+  useViewTabHotkeys<InboxStatus>({
     scopeId: panel.splitHotkeyScope,
     enabled: panel.isPanelActive,
+    tabs: statusTabs,
     ids: () => INBOX_STATUSES,
     activeId: () => filters.filters().status,
     setActiveId: filters.setStatus,
+    label: (status) =>
+      status === 'all'
+        ? t('notificationsInbox.statusAll')
+        : t('notificationsInbox.statusUnread'),
   });
 
   const [filterOpen, setFilterOpen] = createSignal(false);
@@ -335,11 +230,10 @@ export function NotificationsView(props: NotificationsViewProps) {
   // Held by row id, not on the row: a live change replaces the row's object
   // and a stack stays open through it.
   const stacks = createDisclosureState();
-  const listItems = createInboxListItems(rows, stacks.isExpanded);
+  // A condensed row stays one line: its stack doesn't unfold.
+  const isUnfolded = (id: string) => !condensed() && stacks.isExpanded(id);
+  const listItems = createInboxListItems(rows, isUnfolded);
   const sectionEnds = createMemo(() => inboxSectionEnds(listItems()));
-  const anyStackOpen = createMemo(() =>
-    rows().some((row) => row.count > 1 && stacks.isExpanded(row.id))
-  );
   const rowsById = createMemo(
     () => new Map(rows().map((row) => [row.id, row] as const))
   );
@@ -364,26 +258,53 @@ export function NotificationsView(props: NotificationsViewProps) {
   const orchestrator = useGlobalBlockOrchestrator();
   const guard = createPreviewSelectionGuard();
   const selection = createInboxSelection(rows, props.shownRow);
-  const previewTarget = createMemo(() => {
-    const row = selection.selected();
-    if (!row) return undefined;
-    return previewTargetFor(row, selection.selectedNotification());
-  });
+  // A live update rebuilds the target; an unchanged one keeps its identity,
+  // so what the preview chose for it (a project's section) holds.
+  const previewTarget = createMemo(
+    () => {
+      const row = selection.selected();
+      if (!row) return undefined;
+      return previewTargetFor(row, selection.selectedNotification());
+    },
+    undefined,
+    { equals: deepEqual }
+  );
 
   const markSeen = (row: NotificationInboxRow) => {
     if (!row.unseen) return;
-    fireAndForget(feed.markSeen([row]), 'notifications-inbox');
+    // An email row stays unread while its mail does, so with "Mark as read
+    // when opened" off, opening it clears its notifications but leaves it
+    // unread.
+    const showSeen = row.type !== 'email' || markEmailReadOnOpen();
+    fireAndForget(feed.markSeen([row], { showSeen }), 'notifications-inbox');
+  };
+
+  // A project shows in Tasks under its own route, which the preview guard
+  // can't see. The preview holds that route's claim, and yields to another
+  // pane holding it as the guard yields to any other open view.
+  const projectClaimOf = (target: PreviewBlockTarget | undefined) =>
+    target?.blockType === 'initiative'
+      ? projectClaim(target.blockId)
+      : undefined;
+  const claims = useClaim(() => projectClaimOf(previewTarget()));
+  const projectHeldElsewhere = (target: PreviewBlockTarget | undefined) => {
+    const claim = projectClaimOf(target);
+    return claim ? claims.heldElsewhere(claim) : undefined;
   };
 
   /**
    * Show a row in the preview, at one of its notifications when one is named:
    * a calendar event in the Calendar, anything else in its block. A row with
-   * no inline preview opens instead. Each shown row is a history entry.
+   * no inline preview opens instead. Each shown row is a history entry. Only
+   * a click or Enter brings forward another pane already showing the row; a
+   * preview following the keyboard or moving on from a done leaves this list
+   * active, so its keys keep working.
    */
   const preview = (
     row: NotificationInboxRow,
     notification?: UnifiedNotification,
-    history: HistoryOptions = {}
+    history: HistoryOptions = {},
+    yieldOptions: PreviewYieldOptions = { keepActive: true }
   ) => {
     const calendarEvent = calendarSelection(rowEntity(row, notification));
     if (
@@ -400,18 +321,31 @@ export function NotificationsView(props: NotificationsViewProps) {
     }
     const target = previewTargetFor(row, notification);
     if (!target) {
+      markSeen(row);
       props.onOpen(row, { newSplit: false, notification });
       return;
     }
-    if (!guard.canSelect(target)) return;
-    selection.select(row, notification?.id, history);
+    const holder = projectHeldElsewhere(target);
+    if (holder) {
+      guard.bringForward(holder.activate, yieldOptions);
+      if (!guard.locateElsewhere(target))
+        toast.alert(t('nav.contentAlreadyOpen'));
+      return;
+    }
+    if (!guard.canSelect(target, 'navigate', yieldOptions)) return;
+    // Only a click or Enter locates the shown row again; the keyboard
+    // following onto it leaves the preview as it is.
+    selection.select(row, notification?.id, {
+      ...history,
+      followsKeyboard: yieldOptions.focus !== true,
+    });
     guard(target);
     markSeen(row);
   };
 
   // Back and forward change the shown row too; the preview claims what it
-  // shows, and yields to another split that already shows it. Touch has no
-  // preview to claim for.
+  // shows, and yields to another split that already shows it, leaving this
+  // list active as a keyboard move does. Touch has no preview to claim for.
   createEffect(
     on(
       previewTarget,
@@ -423,7 +357,12 @@ export function NotificationsView(props: NotificationsViewProps) {
         ) {
           return;
         }
-        if (!guard(target)) selection.clear({ replace: true });
+        if (
+          projectHeldElsewhere(target) ||
+          !guard(target, undefined, { keepActive: true })
+        ) {
+          selection.clear({ replace: true });
+        }
       },
       { defer: true }
     )
@@ -445,14 +384,28 @@ export function NotificationsView(props: NotificationsViewProps) {
       ? request.id
       : 0;
   };
-  const previewAfterMove = debounce(
-    (row: NotificationInboxRow, notification?: UnifiedNotification) => {
-      setComposerFocus(undefined);
-      preview(row, notification, { replace: true });
-    },
-    150
-  );
-  onCleanup(() => previewAfterMove.clear());
+  // An open preview follows the keyboard a moment after it stops moving.
+  let pendingMove:
+    | { row: NotificationInboxRow; notification?: UnifiedNotification }
+    | undefined;
+  const followMove = () => {
+    const move = pendingMove;
+    pendingMove = undefined;
+    if (!move) return;
+    setComposerFocus(undefined);
+    preview(move.row, move.notification, { replace: true });
+  };
+  const previewAfterMove = debounce(followMove, 150);
+  const dropMove = () => {
+    previewAfterMove.clear();
+    pendingMove = undefined;
+  };
+  /** A done first brings the preview to where the keyboard already is. */
+  const settleMove = () => {
+    previewAfterMove.clear();
+    followMove();
+  };
+  onCleanup(dropMove);
 
   // Esc from a previewed conversation returns to its row, which stays the
   // list's focused row while the preview shows it.
@@ -472,7 +425,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       const row = rowOf(item);
       if (!row) return;
       const notification = notificationOf(item);
-      previewAfterMove.clear();
+      dropMove();
       // Phones show one pane: open in place.
       if (isTouchDevice()) {
         markSeen(row);
@@ -490,9 +443,73 @@ export function NotificationsView(props: NotificationsViewProps) {
           ? { blockId: target.blockId, id: ++lastComposerFocusId }
           : undefined
       );
-      preview(row, notification);
+      preview(row, notification, {}, { focus: true });
     },
   });
+
+  /**
+   * Move the list's focus off the cards a done takes, so `e` and the arrows
+   * go on from there: to `next` when given, else to the nearest row that
+   * stays, later ones first, as the preview moves.
+   */
+  const focusPast = (leaving: readonly string[], next?: string) => {
+    const focused = list.focus.key();
+    if (focused === undefined || !leaving.includes(focused)) return;
+    if (next !== undefined) {
+      list.focus.set(next);
+      return;
+    }
+
+    const items = listItems();
+    const index = items.findIndex((item) => item.id === focused);
+    const stays = (item: InboxListItem) =>
+      isInboxRow(item) && !leaving.includes(item.id) && !folding.has(item.id);
+    const successor =
+      items.slice(index + 1).find(stays) ??
+      items.slice(0, index).reverse().find(stays);
+    if (successor) list.focus.set(successor.id);
+  };
+
+  // On touch a done first folds its cards away (the swipe row's collapse), so
+  // the rows below slide up instead of jumping into the gap. Desktop mounts no
+  // swipe rows and removes them at once.
+  const [collapseCard, setCollapseCard] =
+    createSignal<(id: string) => Promise<void>>();
+  const [expandCard, setExpandCard] = createSignal<(id: string) => void>();
+  /** Cards folding now; a second done of one (a repeated `e`) is ignored. */
+  const folding = new Set<string>();
+  /** The cards a done takes: each row's and its unfolded notifications'. */
+  const cardIds = (rows: readonly NotificationInboxRow[]) => {
+    const rowIds = new Set(rows.map((row) => row.id));
+    return listItems().flatMap((item) => {
+      const rowId = isInboxStackItem(item) ? item.rowId : item.id;
+      return isInboxNotification(item) && rowIds.has(rowId) ? [item.id] : [];
+    });
+  };
+  /**
+   * Run `remove` once the cards are folded away. A card still listed once
+   * `remove` settles was kept (its row changed while it folded), so it
+   * unfolds again rather than staying folded in the list.
+   */
+  const afterFolding = async <T,>(
+    ids: readonly string[],
+    remove: () => Promise<T>
+  ): Promise<T> => {
+    const collapse = collapseCard();
+    if (!collapse) return remove();
+
+    for (const id of ids) folding.add(id);
+    await Promise.all(ids.map((id) => collapse(id)));
+    for (const id of ids) folding.delete(id);
+    try {
+      return await remove();
+    } finally {
+      const listed = new Set(listItems().map((item) => item.id));
+      for (const id of ids) {
+        if (listed.has(id)) expandCard()?.(id);
+      }
+    }
+  };
 
   const rowActions = createRowActions({
     requests: context.requests,
@@ -502,11 +519,15 @@ export function NotificationsView(props: NotificationsViewProps) {
       markSeen(row);
     },
     complete: (row) => {
-      stacks.collapse(row.id);
-      const next = selection.afterLeaving([row.id]);
-      if (next === 'none') closePreview({ replace: true });
-      else if (next !== 'stay') preview(next, undefined, { replace: true });
-      return feed.markDone([row]);
+      const leaving = cardIds([row]);
+      return afterFolding(leaving, () => {
+        focusPast(leaving);
+        stacks.collapse(row.id);
+        const next = selection.afterLeaving([row.id]);
+        if (next === 'none') closePreview({ replace: true });
+        else if (next !== 'stay') preview(next, undefined, { replace: true });
+        return feed.markDone([row]);
+      });
     },
     notices: {
       succeeded: (decision) => toast.success(decisionOutcome(decision)),
@@ -527,19 +548,64 @@ export function NotificationsView(props: NotificationsViewProps) {
       markDone([row]);
       return;
     }
+    // A stack left with one notification is listed as its row alone, so the
+    // other unfolded card leaves with this one.
+    const unfolded = listItems().filter(
+      (item) => isInboxStackItem(item) && item.rowId === row.id
+    );
+    const leaving = (
+      row.count <= 2
+        ? unfolded
+        : unfolded.filter(
+            (item) =>
+              isInboxStackItem(item) && item.notificationId === notification.id
+          )
+    ).map((item) => item.id);
+    if (leaving.some((id) => folding.has(id))) return;
+
+    settleMove();
+    // While an earlier done still folds a card of this stack away, the stack
+    // is changing under it: focus and the preview go to its row.
+    const settled = !unfolded.some((item) => folding.has(item.id));
+    const shown = row.content.notifications;
+    const index = shown.findIndex(
+      (candidate) => candidate.id === notification.id
+    );
+    const next = settled ? (shown[index + 1] ?? shown[index - 1]) : undefined;
     if (selection.selectedNotification()?.id === notification.id) {
-      const shown = row.content.notifications;
-      const index = shown.findIndex(
-        (candidate) => candidate.id === notification.id
-      );
-      const next = shown[index + 1] ?? shown[index - 1];
       if (next) preview(row, next);
       else preview(row);
     }
+    const nextCard =
+      row.count > 2 && next
+        ? unfolded.find(
+            (item) => isInboxStackItem(item) && item.notificationId === next.id
+          )
+        : undefined;
+    focusPast(leaving, nextCard?.id ?? row.id);
     fireAndForget(
-      inbox.markNotificationDone(row, notification),
+      afterFolding(leaving, () =>
+        inbox.markNotificationDone(row, notification)
+      ),
       'notifications-inbox'
     );
+  };
+
+  /**
+   * A clear is chosen from the list's header, so as it is undone the list
+   * takes the keyboard back, as a list does as a done's undo starts, unless
+   * its split is no longer the active one or the keyboard has left the list's
+   * column (for a preview, or another split).
+   */
+  const returnToListOnUndo = () => {
+    if (!panel.isPanelActive() || !listRoot?.isConnected) return;
+    const active = document.activeElement;
+    if (active && listRoot.contains(active)) return;
+    const column = listRoot.closest('[data-view-shell-aside]');
+    if (active && active !== document.body && !column?.contains(active)) {
+      return;
+    }
+    focusList();
   };
 
   /**
@@ -550,15 +616,27 @@ export function NotificationsView(props: NotificationsViewProps) {
     const request = clearFor(choice, filters.filters(), new Date());
     const shown = selection.selected();
     if (shown && clearIncludes(request, shown)) closePreview();
-    fireAndForget(inbox.clear(request), 'notifications-inbox');
+    fireAndForget(
+      inbox.clear(request, returnToListOnUndo),
+      'notifications-inbox'
+    );
   };
 
-  const markDone = (done: readonly NotificationInboxRow[]) => {
-    for (const row of done) stacks.collapse(row.id);
-    const next = selection.afterLeaving(done.map((row) => row.id));
-    if (next === 'none') closePreview({ replace: true });
-    else if (next !== 'stay') preview(next, undefined, { replace: true });
-    fireAndForget(inbox.markDone(done), 'notifications-inbox');
+  const markDone = (rows: readonly NotificationInboxRow[]) => {
+    const done = rows.filter((row) => !folding.has(row.id));
+    if (done.length === 0) return;
+
+    const leaving = cardIds(done);
+    const remove = () => {
+      settleMove();
+      focusPast(leaving);
+      for (const row of done) stacks.collapse(row.id);
+      const next = selection.afterLeaving(done.map((row) => row.id));
+      if (next === 'none') closePreview({ replace: true });
+      else if (next !== 'stay') preview(next, undefined, { replace: true });
+      return inbox.markDone(done);
+    };
+    fireAndForget(afterFolding(leaving, remove), 'notifications-inbox');
   };
 
   const [viewport, setViewport] = createSignal<HTMLDivElement>();
@@ -621,14 +699,19 @@ export function NotificationsView(props: NotificationsViewProps) {
   useListInteractions({
     controller: list,
     scopeId: panel.splitHotkeyScope,
-    enabled: panel.isPanelActive,
+    // Let the open filter menu own arrows, Home/End, and selection keys.
+    enabled: () => panel.isPanelActive() && !filterOpen(),
     scrollHandle: virtualizer,
     navigation: {
       onNavigate: (event) => {
         // An open preview follows the keyboard.
         const moved = rowOf(event.result?.item);
         if (moved && selection.selected()) {
-          previewAfterMove(moved, notificationOf(event.result?.item));
+          pendingMove = {
+            row: moved,
+            notification: notificationOf(event.result?.item),
+          };
+          previewAfterMove();
         }
         if (event.kind !== 'move' || event.direction !== 1) return;
         if (!event.result || list.items.count() - event.result.index <= 4) {
@@ -648,7 +731,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       // A stack answers for itself and for each notification unfolded from it.
       getKey: (item) => {
         const row = rowOf(item);
-        return row && row.count > 1 ? row.id : undefined;
+        return row && row.count > 1 && !condensed() ? row.id : undefined;
       },
       isExpanded: stacks.isExpanded,
       setExpanded: stacks.setExpanded,
@@ -733,11 +816,6 @@ export function NotificationsView(props: NotificationsViewProps) {
           unseen={card.row().unseen}
           highlighted={highlighted()}
           endsSection={sectionEnds().has(card.row().id)}
-          receded={
-            anyStackOpen() &&
-            !stacks.isExpanded(card.row().id) &&
-            !highlighted()
-          }
           onHover={() => list.focus.set(card.row().id, { reason: 'hover' })}
           onClick={(event) =>
             list.activate.key(card.row().id, {
@@ -825,30 +903,11 @@ export function NotificationsView(props: NotificationsViewProps) {
 
   const listBody = () => (
     <Switch>
-      <Match when={!filters.showsNothing() && view().t === 'loading'}>
-        <ListSkeleton.Root
-          label={t('notificationsInbox.loading')}
-          class="touch:pt-(--mobile-content-inset-top)"
-        >
-          <div class="flex h-7 items-center pr-4 pl-6 mobile:pl-7">
-            <ListSkeleton.Bar class="h-2 w-16" />
-          </div>
-          <For each={[0, 1, 2, 3, 4]}>
-            {() => (
-              <ListSkeleton.Row class="h-[81px] items-start gap-3 py-3 pr-4 pl-6 touch:h-[81px] mobile:h-[87px] mobile:pl-7">
-                <ListSkeleton.Bar class="size-6 shrink-0 rounded-full mobile:size-10" />
-                <div class="flex min-w-0 flex-1 flex-col gap-2">
-                  <ListSkeleton.Bar class="w-1/3" />
-                  <ListSkeleton.Bar class="w-1/2" />
-                  <ListSkeleton.Bar class="w-4/5" />
-                </div>
-              </ListSkeleton.Row>
-            )}
-          </For>
-        </ListSkeleton.Root>
+      <Match when={view().t === 'loading'}>
+        <InboxListSkeleton />
       </Match>
       <Match when={view().t === 'error'}>
-        <ListStatus>
+        <InboxListStatus>
           <span>{t('notificationsInbox.loadFailed')}</span>
           <Button
             variant="secondary"
@@ -859,23 +918,15 @@ export function NotificationsView(props: NotificationsViewProps) {
           >
             {t('notificationsInbox.tryAgain')}
           </Button>
-        </ListStatus>
-      </Match>
-      <Match when={filters.showsNothing()}>
-        <ListStatus>
-          <span>{t('notificationsInbox.allHidden')}</span>
-          <Button variant="secondary" size="sm" onClick={filters.reset}>
-            {t('notificationsInbox.resetFilters')}
-          </Button>
-        </ListStatus>
+        </InboxListStatus>
       </Match>
       <Match when={view().t === 'empty' && filters.activeCount() > 0}>
-        <ListStatus>
+        <InboxListStatus>
           <span>{t('notificationsInbox.noMatches')}</span>
           <Button variant="secondary" size="sm" onClick={filters.reset}>
             {t('notificationsInbox.resetFilters')}
           </Button>
-        </ListStatus>
+        </InboxListStatus>
       </Match>
       <Match when={view().t === 'empty'}>
         <div class="min-h-0 flex-1 overflow-y-auto touch:pt-(--mobile-content-inset-top)">
@@ -906,7 +957,7 @@ export function NotificationsView(props: NotificationsViewProps) {
               scrollRef={viewport()}
               startMargin={isTouchDevice() ? (topSpacerSize.height ?? 0) : 0}
               bufferSize={500}
-              itemSize={95}
+              itemSize={condensed() ? 32 : 95}
               keepMounted={
                 list.focus.index() >= 0 ? [list.focus.index()] : undefined
               }
@@ -916,7 +967,30 @@ export function NotificationsView(props: NotificationsViewProps) {
                 match(item)
                   .with({ type: 'row' }, (place) => (
                     <Show when={rowsById().get(place.id)}>
-                      {(row) => <RowCard row={row} />}
+                      {(row) => (
+                        <Show
+                          when={condensed()}
+                          fallback={<RowCard row={row} />}
+                        >
+                          <CondensedNotificationRow
+                            row={row()}
+                            highlighted={
+                              list.focus.key() === row().id ||
+                              selection.selected()?.id === row().id
+                            }
+                            onHover={() =>
+                              list.focus.set(row().id, { reason: 'hover' })
+                            }
+                            onClick={(event) =>
+                              list.activate.key(row().id, {
+                                reason: 'pointer',
+                                metadata: { event },
+                              })
+                            }
+                            onDone={() => markDone([row()])}
+                          />
+                        </Show>
+                      )}
                     </Show>
                   ))
                   .with({ type: 'stack_item' }, (place) => (
@@ -935,11 +1009,27 @@ export function NotificationsView(props: NotificationsViewProps) {
                     </Show>
                   ))
                   .with({ type: 'date_header' }, (header) => (
-                    <InboxDateHeader
-                      id={header.id}
-                      label={dateHeaderLabel(header)}
-                      isFirst={listItems()[0]?.id === header.id}
-                    />
+                    // Condensed rows are Home's, so they take Home's dividers.
+                    <Show
+                      when={condensed()}
+                      fallback={
+                        <InboxDateHeader
+                          id={header.id}
+                          label={dateHeaderLabel(header)}
+                          isFirst={listItems()[0]?.id === header.id}
+                        />
+                      }
+                    >
+                      <HomeDateGroupHeader
+                        row={{
+                          kind: 'group-header',
+                          id: header.id,
+                          groupId: header.id,
+                          label: dateHeaderLabel(header),
+                        }}
+                        isFirst={listItems()[0]?.id === header.id}
+                      />
+                    </Show>
                   ))
                   .exhaustive()
               }
@@ -951,13 +1041,40 @@ export function NotificationsView(props: NotificationsViewProps) {
   );
 
   const filterControls = {
-    isShown: filters.isShown,
+    get open() {
+      return filterOpen();
+    },
+    onOpenChange: setFilterOpen,
+    isSelected: filters.isSelected,
+    isOnly: filters.isOnly,
+    onOnly: filters.toggleOnly,
+    onNone: filters.selectNone,
+    get hasTypeFilter() {
+      return filters.hasTypeFilter();
+    },
     get activeCount() {
       return filters.activeCount();
     },
-    onShownChange: filters.setShown,
+    onSelectedChange: filters.setSelected,
     onReset: filters.reset,
   };
+
+  /** Filter and Clear, at the desktop header's right. */
+  const listActions = () => (
+    <>
+      <div class="relative">
+        <InboxFilterMenu {...filterControls} />
+      </div>
+      <InboxClearMenu
+        unreadOnly={filters.filters().status === 'unread'}
+        filteredKinds={
+          filters.hasTypeFilter() ? filters.selectedCategories() : []
+        }
+        disabled={filters.rowTypes().length === 0}
+        onClear={clear}
+      />
+    </>
+  );
 
   const touchLayout = () => (
     <ViewShell.Root aside={false} main={{ min: 224 }}>
@@ -979,7 +1096,12 @@ export function NotificationsView(props: NotificationsViewProps) {
                   <InboxFilterDrawer {...filterControls} />
                   <InboxClearDrawer
                     unreadOnly={filters.filters().status === 'unread'}
-                    isShown={filters.isShown}
+                    filteredKinds={
+                      filters.hasTypeFilter()
+                        ? filters.selectedCategories()
+                        : []
+                    }
+                    disabled={filters.rowTypes().length === 0}
                     onClear={clear}
                   />
                 </>
@@ -992,6 +1114,8 @@ export function NotificationsView(props: NotificationsViewProps) {
           />
           <SwipableRowProvider
             container={viewport}
+            setCollapseEntity={setCollapseCard}
+            setExpandEntity={setExpandCard}
             canSwipeLeft={(id) =>
               rowsById().has(id) || stackItemOf(id) !== undefined
             }
@@ -1033,8 +1157,13 @@ export function NotificationsView(props: NotificationsViewProps) {
             <div class="size-full min-h-0 bg-panel">
               <ViewShell.Root
                 asidePreferenceKey="notifications"
-                // Rows read as sentences, so the list starts wider than a nav rail.
-                aside={{ width: 360, max: 480, preserveDuringResize: false }}
+                // Rows read as sentences, so the list starts wider than a nav
+                // rail.
+                aside={{
+                  width: 360,
+                  max: 480,
+                  preserveDuringResize: false,
+                }}
                 // Narrow, the list and what it opens take turns.
                 asideList={{
                   open:
@@ -1046,35 +1175,21 @@ export function NotificationsView(props: NotificationsViewProps) {
                 resizable
               >
                 <ViewShell.Aside class="flex flex-col bg-panel">
-                  <ListHeader
+                  <InboxListHeader
                     actions={
                       <>
-                        <div class="relative">
-                          <InboxFilterMenu
-                            open={filterOpen()}
-                            onOpenChange={setFilterOpen}
-                            {...filterControls}
-                          />
-                        </div>
-                        <InboxClearMenu
-                          unreadOnly={filters.filters().status === 'unread'}
-                          isShown={filters.isShown}
-                          onClear={clear}
+                        {listActions()}
+                        <InboxDisplayMenu
+                          condensed={condensed()}
+                          onCondensedChange={display.setCondensed}
+                          onOpenSettings={() => props.onOpenSettings()}
                         />
-                        <Button
-                          size="icon-md"
-                          variant="ghost"
-                          aria-label={t('notificationsInbox.settings')}
-                          tooltip={t('notificationsInbox.settings')}
-                          onClick={() => props.onOpenSettings()}
-                        >
-                          <GearSixIcon class="size-4" />
-                        </Button>
                       </>
                     }
                   />
                   <div class="shrink-0 px-3 pb-1">
                     <InboxStatusTabs
+                      ref={setStatusTabs}
                       status={filters.filters().status}
                       onChange={filters.setStatus}
                     />
@@ -1100,19 +1215,33 @@ export function NotificationsView(props: NotificationsViewProps) {
                     <Suspense>
                       <SplitRouter.Outlet
                         fallback={() => (
-                          <Show
-                            when={previewTarget()}
-                            fallback={<NotificationsNoneSelected />}
-                          >
-                            <PreviewPanel
-                              target={previewTarget()}
-                              navigationRequest={selection.navigationRequest()}
-                              focusRequest={previewComposerFocus()}
-                              onEscapeToList={focusList}
-                              orchestrator={orchestrator}
-                              splitPanelContext={panel}
-                            />
-                          </Show>
+                          <Switch fallback={<NotificationsNoneSelected />}>
+                            <Match
+                              when={
+                                previewTarget()?.blockType === 'initiative' &&
+                                previewTarget()
+                              }
+                            >
+                              {(target) => (
+                                <InboxProjectPreview
+                                  target={target()}
+                                  navigationRequest={selection.navigationRequest()}
+                                  splitPanelContext={panel}
+                                  onDelete={() => closePreview()}
+                                />
+                              )}
+                            </Match>
+                            <Match when={previewTarget()}>
+                              <PreviewPanel
+                                target={previewTarget()}
+                                navigationRequest={selection.navigationRequest()}
+                                focusRequest={previewComposerFocus()}
+                                onEscapeToList={focusList}
+                                orchestrator={orchestrator}
+                                splitPanelContext={panel}
+                              />
+                            </Match>
+                          </Switch>
                         )}
                       />
                     </Suspense>

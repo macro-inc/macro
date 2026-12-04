@@ -1,5 +1,10 @@
 use super::*;
+use crate::domain::service::MessageService;
+use crate::domain::service::guest_chat::{
+    GuestCallAccess, GuestCallAuthorizer, GuestChatApi, GuestChatPost, GuestChatService,
+};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use std::sync::Arc;
 
 const USER: &str = "macro|message-test@example.com";
 
@@ -710,7 +715,7 @@ async fn discussion_delivery_context_reads_document_assignees_and_thread_authors
         .await
         .unwrap();
     assert!(context.is_task);
-    assert_eq!(context.owner.as_deref(), Some(USER));
+    assert_eq!(context.owners, vec![USER]);
     assert_eq!(context.assignees, vec![USER]);
     assert_eq!(context.participants, vec![USER]);
 }
@@ -1404,6 +1409,63 @@ async fn spreadsheet_threads_round_trip_resolve_and_delete(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn video_threads_round_trip_with_and_without_a_region(pool: PgPool) {
+    // The repository stores what the service validated; the service owns the
+    // video-file check, so the document's file type does not matter here.
+    setup(&pool).await;
+    let repo = PgMessageRepository::new(pool.clone());
+    let region = VideoRegion {
+        x: 0.1,
+        y: 0.2,
+        width: 0.3,
+        height: 0.4,
+    };
+    let mut threads = Vec::new();
+    for (text, time_ms, region) in [
+        ("On the logo", 42_500, Some(region)),
+        ("On the frame", 9000, None),
+    ] {
+        let mut create = command("message-doc-a", None, text);
+        create.input.anchor = Some(NewThreadAnchor::Video { time_ms, region });
+        let anchor = create.input.anchor.as_ref().unwrap().reference();
+        let root = repo.create(create).await.unwrap();
+        let state = repo.thread(&root.parent, root.id).await.unwrap().unwrap();
+        assert_eq!(state.anchor.as_ref(), Some(&anchor));
+        threads.push((root, anchor));
+    }
+    let stored = sqlx::query_scalar!(
+        r#"SELECT anchor AS "anchor!" FROM comms_message_threads WHERE root_id = $1"#,
+        threads[1].0.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored,
+        serde_json::json!({ "type": "video", "timeMs": 9000 })
+    );
+
+    let (root, anchor) = &threads[0];
+    let page = repo
+        .timeline(
+            &root.parent,
+            MessageTimelineQuery {
+                anchored: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.items.len(), 2);
+    let item = page
+        .items
+        .iter()
+        .find(|item| item.message.id == root.id)
+        .unwrap();
+    assert_eq!(item.state.anchor.as_ref(), Some(anchor));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn fig_threads_round_trip_on_layers_and_the_canvas(pool: PgPool) {
     // The repository stores what the service validated; the service owns the
     // design-file check, so the document's file type does not matter here.
@@ -1604,6 +1666,88 @@ async fn guests_and_members_share_the_persisted_call_discussion(pool: PgPool) {
             .len(),
         1
     );
+}
+
+struct CallGuestAccess {
+    call_id: Uuid,
+    guest_id: Uuid,
+}
+
+#[async_trait::async_trait]
+impl GuestCallAuthorizer for CallGuestAccess {
+    async fn authorize(&self, call_id: Uuid, token: &str) -> Result<GuestCallAccess, MessageError> {
+        if call_id != self.call_id || token != "guest-session" {
+            return Err(MessageError::Forbidden);
+        }
+        Ok(GuestCallAccess {
+            guest_id: self.guest_id,
+            name: "Visitor".into(),
+        })
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn guest_service_reads_before_and_after_first_post_and_then_replies(pool: PgPool) {
+    let call_id = setup_call_chat(&pool).await;
+    let guest_id = Uuid::now_v7();
+    let service = GuestChatService::new(
+        Arc::new(MessageService::new(
+            PgMessageRepository::new(pool),
+            NoMessageEventPublisher,
+        )),
+        Arc::new(CallGuestAccess { call_id, guest_id }),
+    );
+    assert!(
+        service
+            .read_thread(call_id, "guest-session")
+            .await
+            .unwrap()
+            .thread
+            .is_none()
+    );
+
+    let root = service
+        .post_message(
+            call_id,
+            "guest-session",
+            GuestChatPost {
+                id: Uuid::now_v7(),
+                content: "First".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(root.id, call_id);
+    assert_eq!(root.thread_id, None);
+    let thread = service
+        .read_thread(call_id, "guest-session")
+        .await
+        .unwrap()
+        .thread
+        .unwrap();
+    assert_eq!(thread.root.id, call_id);
+    assert!(thread.replies.is_empty());
+
+    let reply = service
+        .post_message(
+            call_id,
+            "guest-session",
+            GuestChatPost {
+                id: Uuid::now_v7(),
+                content: "Second".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(reply.thread_id, Some(call_id));
+    let thread = service
+        .read_thread(call_id, "guest-session")
+        .await
+        .unwrap()
+        .thread
+        .unwrap();
+    assert_eq!(thread.replies.len(), 1);
+    assert_eq!(thread.replies[0].id, reply.id);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

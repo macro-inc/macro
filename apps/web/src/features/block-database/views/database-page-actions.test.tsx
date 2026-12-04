@@ -110,6 +110,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const customers: DatabaseDetail['database'] = {
+  id: 'db',
+  name: 'Customers',
+  owner_id: 'owner',
+  created_at: '2026-01-01T00:00:00Z',
+  project_id: null,
+  trashed_at: null,
+};
+
+const contacts: TableDetail = {
+  table: {
+    id: 'table',
+    database_id: customers.id,
+    name: 'Contacts',
+    position: 'a',
+    version: 1,
+  },
+  columns: [],
+  views: [],
+  sql_name: '"Customers"."Contacts"',
+};
+
 function setup(
   grant: DatabaseDetail['grant'] = 'owner',
   remove = vi.fn(
@@ -139,17 +161,8 @@ function setup(
         }
       />
       <DatabasePageActions
-        detail={
-          {
-            database: { id: 'db', name: 'Customers', owner_id: 'owner' },
-            grant,
-            tables: [],
-          } as unknown as DatabaseDetail
-        }
-        table={
-          selectedTable?.() ??
-          ({ table: { id: 'table', name: 'Contacts' } } as TableDetail)
-        }
+        detail={{ database: customers, grant, tables: [] }}
+        table={selectedTable?.() ?? contacts}
         entityActions={entityActions}
         onImported={vi.fn()}
         onRename={() => editTitle?.()}
@@ -275,13 +288,17 @@ describe('database page actions', () => {
   it('names an imported table apart from existing names, ignoring case and spaces', async () => {
     render(() => (
       <DatabasePageActions
-        detail={
-          {
-            database: { id: 'db', name: 'Customers', owner_id: 'owner' },
-            grant: 'owner',
-            tables: [{ table: { id: 'contacts', name: ' contacts ' } }],
-          } as unknown as DatabaseDetail
-        }
+        detail={{
+          database: customers,
+          grant: 'owner',
+          tables: [
+            {
+              ...contacts,
+              table: { ...contacts.table, id: 'contacts', name: ' contacts ' },
+              sql_name: '"Customers"." contacts "',
+            },
+          ],
+        }}
         onImported={vi.fn()}
         onRename={vi.fn()}
         onDelete={vi.fn(() => okAsync(undefined))}
@@ -318,6 +335,13 @@ describe('database page actions', () => {
       await openMenu();
       selectItem(item);
       expect(handler).toHaveBeenCalledOnce();
+      if (item === 'Copy Link' || item === 'Copy ID') {
+        expect(screen.getByRole('menu')).toBeTruthy();
+        expect(document.activeElement).toBe(
+          screen.getByRole('menuitem', { name: item })
+        );
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      }
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     }
   });

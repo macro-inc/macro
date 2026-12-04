@@ -9,7 +9,15 @@ import type {
 } from '../../../generated/storage/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import { CrmEmailPrivacyNamespace } from '../crm-email-privacy/email-privacy';
+import {
+  CrmSharedMailboxNamespace,
+  CrmTrashNamespace,
+} from '../crm-mailbox-removal/mailbox-removal';
+import { CrmMergeNamespace } from '../crm-merges/merges';
 import type { Document } from '../documents/document';
+import type { SearchOpts } from '../search/options';
+import { Team } from '../teams/team';
 import { Company } from './company';
 import { Contact } from './contact';
 import { CrmPipeline } from './pipeline';
@@ -17,7 +25,7 @@ import { type CompanyImport, pipelineImport } from './pipeline-entry';
 import { PipelineNamespace } from './pipelines';
 
 /**
- * @routing Use when working with CRM deals, pipelines, stages, companies or contacts; not generic databases, and not a search that merely names a company.
+ * @routing Use when working with CRM records and pipelines; not generic databases or email contribution.
  *
  * @agent
  * ## How CRM pipelines work
@@ -26,14 +34,50 @@ import { PipelineNamespace } from './pipelines';
  *
  * Create a pipeline with its stages and fields in one `crm.pipelines.create` call. Work with entries by name through the pipeline's own methods: `find` (filters by field name and stage label, with per-stage counts and number totals such as Revenue), `addRecords`, `updateEntries` (a stage by its label, a person as `'me'`), `removeRecords`, and `edit` for fields and stage options. `importCsv` / `exportCsv` move entries through CSV, and `crm.importCompaniesCsv` loads a companies list. `crm.pipelines.entriesFor` and `searchEntries` find a company's deals across pipelines. Reach for `applyOps` and column ids only for what these cannot express.
  *
- * A company also has its own Stage, Owner and Revenue properties on its CRM page. They are separate from every pipeline and not kept in sync with it. When the user has pipelines, deal and stage requests mean pipeline entries; change the company's own properties only when the user asks for those properties specifically.
+ * Find a company before creating one: `crm.companyByDomain` by its domain, `crm.searchCompanies` by its name. Create it only when neither finds it; `createCompany` refuses a domain the team already tracks.
+ *
+ * An organization that mails from several domains (a school's `.edu` and `.com`) is one company: add each further domain to it with `company.addDomain` instead of creating a company for it, and `removeDomain` one added by mistake. `addDomain` refuses a domain another company of the team already tracks.
+ *
+ * A company has no deal fields of its own: its `properties()` leave out the old Stage, Owner and Revenue, and setting them is refused. A deal's stage, owner and revenue live on its pipeline entry; `crm.pipelines.entriesFor` finds a company's.
+ *
+ * Companies and contacts both take the team's custom properties, such as a phone number: create the definition once with `properties.create` (scope `team`), then call `setProperty` on each company or contact and read them back with `properties()`. A person's LinkedIn profile is the contact's own field, not a property: read it with `contact.linkedinUrl()` and set it with `contact.setLinkedinUrl(url)`.
  */
 export class CrmNamespace {
+  /** Your email contribution. */
+  readonly emailPrivacy: CrmEmailPrivacyNamespace;
+
+  /** Merging duplicate companies into one. */
+  readonly merges: CrmMergeNamespace;
+
   /** Pipelines, their records and sharing settings. */
   readonly pipelines: PipelineNamespace;
 
+  /** Mailboxes that share with CRM, and removing what one added. */
+  readonly sharedMailboxes: CrmSharedMailboxNamespace;
+
+  /** What mailbox removals took out of CRM, kept 30 days. */
+  readonly trash: CrmTrashNamespace;
+
   constructor(private readonly client: MacroClient) {
     this.pipelines = new PipelineNamespace(client);
+    this.emailPrivacy = new CrmEmailPrivacyNamespace(client);
+    this.merges = new CrmMergeNamespace(client);
+    this.sharedMailboxes = new CrmSharedMailboxNamespace(client);
+    this.trash = new CrmTrashNamespace(client);
+  }
+
+  /**
+   * Read the caller's current CRM access, including when access is denied.
+   * Existing handles do not bypass the server's current permission checks.
+   *
+   * @readonly
+   */
+  async access(): Promise<{ team?: Team; allowed: boolean }> {
+    const access = unwrap(await this.client.storage.getCrmMemberAccess());
+    return {
+      team: access.team_id ? Team.byId(this.client, access.team_id) : undefined,
+      allowed: access.allowed,
+    };
   }
 
   /**
@@ -55,7 +99,8 @@ export class CrmNamespace {
   }
 
   /**
-   * Resolve a CRM contact by email in the caller's current team, if present.
+   * Resolve a CRM contact by email, if present. Looks in the caller's
+   * current team.
    *
    * @readonly
    */
@@ -69,9 +114,23 @@ export class CrmNamespace {
   }
 
   /**
-   * Search the caller's current team's CRM contacts whose email or name
-   * contains `query` (case-insensitive), most recently interacted first.
-   * An empty query lists the most recent contacts.
+   * The team's company for a domain. Exact and current, unlike
+   * {@link searchCompanies}, so use it after `createCompany` reports the domain
+   * is already tracked. An archived company is returned to team admins only.
+   *
+   * @readonly
+   */
+  async companyByDomain(domain: string): Promise<Company | undefined> {
+    const { company } = unwrap(
+      await this.client.storage.getCompanyByDomain({ query: { domain } }),
+    );
+    return company ? Company.from(this.client, company) : undefined;
+  }
+
+  /**
+   * Search CRM contacts by email or name, most recently interacted first.
+   * Searches the caller's current team; matches contain `query`,
+   * case-insensitive, and an empty query lists the most recent contacts.
    *
    * @param opts.limit Maximum contacts to return (1-500, default 20).
    *
@@ -90,7 +149,9 @@ export class CrmNamespace {
   }
 
   /**
-   * Create a CRM company for the caller's current team.
+   * Create a CRM company for the caller's current team. Look it up first with
+   * {@link companyByDomain} or {@link searchCompanies}: a domain the team
+   * already tracks is refused.
    *
    * @write
    */
@@ -102,9 +163,10 @@ export class CrmNamespace {
   }
 
   /**
-   * Create a contact without a company for the caller's current team. The
-   * email is optional and may be at any domain. To add someone to a company,
-   * use {@link Company.createContact}.
+   * Create a contact for the caller's current team. The email is optional; a
+   * work address links the contact to its domain's company, created if
+   * missing. To choose the company, find it with {@link companyByDomain} or
+   * {@link searchCompanies} and use {@link Company.createContact}.
    *
    * @write
    */
@@ -116,7 +178,8 @@ export class CrmNamespace {
   }
 
   /**
-   * The domains the caller's current team keeps out of email sync.
+   * The domains the team keeps out of email sync. The team is the caller's
+   * current team.
    *
    * @readonly
    */
@@ -127,24 +190,26 @@ export class CrmNamespace {
   }
 
   /**
-   * Block a domain (like `acme.com`): email sync skips it, and the company
-   * that owns it, that company's contacts, and contacts without a company at
-   * the domain are hidden. A contact attached to another company follows that
-   * company's domains. Requires a team admin or owner.
+   * Block a domain from email sync without changing existing CRM records.
+   *
+   * Existing companies, contacts and their hidden states are preserved.
+   * Requires a team admin or owner.
    *
    * @destructive
    * @idempotent
+   * @throws When the domain equals or covers a member's connected primary
+   * mailbox domain. The error preserves the server's explanation.
    */
   async blockDomain(domain: string): Promise<void> {
     unwrap(await this.client.storage.blockCrmDomain({ path: { domain } }));
   }
 
   /**
-   * Unblock a domain: email sync resumes for addresses the team's
-   * personal-email and generic-provider filters allow. Contacts without a
-   * company at this domain are shown again. Its company and attached contacts
-   * stay hidden until the company's last blocked domain is removed, then are
-   * shown even if hidden by hand before blocking. Requires a team admin or owner.
+   * Resume eligible email sync for a domain without changing existing CRM records.
+   *
+   * Email sync resumes for addresses the team's personal-email and
+   * generic-provider filters allow. Existing companies, contacts and their
+   * hidden states are preserved. Requires a team admin or owner.
    *
    * @write
    * @idempotent
@@ -163,7 +228,8 @@ export class CrmNamespace {
   }
 
   /**
-   * Partially update the caller's current team's CRM settings.
+   * Partially update the team's CRM settings. The team is the caller's
+   * current team.
    *
    * @write
    * @idempotent
@@ -177,7 +243,21 @@ export class CrmNamespace {
   }
 
   /**
-   * Replace the caller's current team's deal stages, in pipeline order.
+   * The default stages for new pipelines. They are the stages the caller's
+   * current team's new pipelines start with: the team's own once customized,
+   * otherwise Macro's. Existing pipelines keep their own stages; change those
+   * with the pipeline's `edit`.
+   *
+   * @readonly
+   */
+  async stages(): Promise<CrmStagesResponse> {
+    return unwrap(await this.client.storage.getCrmTeamStages());
+  }
+
+  /**
+   * Replace the default stages for new pipelines. Takes the stages the
+   * caller's current team's new pipelines start with, in pipeline order; no
+   * existing pipeline or company changes.
    *
    * @destructive
    * @idempotent
@@ -187,7 +267,9 @@ export class CrmNamespace {
   }
 
   /**
-   * Reset the caller's current team's deal stages to the defaults.
+   * Reset the default stages for new pipelines. The caller's current team's
+   * new pipelines start with Macro's stages again; no existing pipeline or
+   * company changes.
    *
    * @destructive
    * @idempotent
@@ -197,8 +279,8 @@ export class CrmNamespace {
   }
 
   /**
-   * Create the companies a CSV lists (CSV text, or a CSV document), keyed by
-   * domain; companies the team already has are counted, not duplicated. When
+   * Create the companies a CSV lists, keyed by domain. The CSV is text or a
+   * CSV document; companies the team already has are counted, not duplicated. When
    * the CSV has Stage, Owner or Revenue columns, those go on entries of
    * `pipeline` (a company pipeline), or of a new pipeline (private unless
    * `newPipeline.sharing` is `team`, named after the file unless named).
@@ -237,11 +319,11 @@ export class CrmNamespace {
   }
 
   /**
-   * Search CRM companies by name/domain, most relevant first, auto-paginated.
+   * Search CRM companies by name/domain, most relevant first, auto-paginated; `maxItems` caps the total.
    *
    * @readonly
    */
-  searchCompanies(query: string): AsyncGenerator<Company> {
-    return Company.search(this.client, query);
+  searchCompanies(query: string, opts?: SearchOpts): AsyncGenerator<Company> {
+    return Company.search(this.client, query, opts);
   }
 }

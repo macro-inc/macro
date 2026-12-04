@@ -1,8 +1,11 @@
 use crate::api::search::simple::{SearchError, simple_channel};
-use crate::api::search::terms::{drop_wordless_terms, record_term_counts, split_search_terms};
+use crate::api::search::terms::{
+    channel_name_search_term, drop_wordless_terms, record_term_counts, split_search_terms,
+    trimmed_query, typed_terms,
+};
 use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::api::context::{SearchAuthorizationService, SearchHandlerState};
 use crate::api::search::SearchPaginationParams;
@@ -13,8 +16,9 @@ use axum::{
     routing::post,
 };
 use channels::domain::models::ChannelHistoryInfo;
+use channels::outbound::channel_name::batch_resolve_channel_names;
 use macro_authorization::{InternalOnly, MacroAuthorizationExtractor, UserOrInternal};
-use macro_user_id::user_id::MacroUserId;
+use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
 use models_search::MatchType;
 use models_search::channel::{
     ChannelMessageSearchResponseItem, ChannelNameSearchRequest, ChannelNameSearchResponse,
@@ -74,7 +78,7 @@ async fn fetch_channel_enrichment(
 }
 
 /// Enriches channel message search results with metadata
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channels(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -103,7 +107,7 @@ pub(in crate::api::search) async fn enrich_channels(
 
 /// Enriches channel message hits into one unified response item per message,
 /// keeping the per-message hit order OpenSearch returned.
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channel_messages(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -118,18 +122,34 @@ pub(in crate::api::search) async fn enrich_channel_messages(
         return Ok(vec![]);
     }
 
-    let (channel_histories, message_states) =
-        fetch_channel_enrichment(ctx, user_id, &results).await?;
+    let viewer_user_id =
+        MacroUserIdStr::parse_from_str(user_id).map_err(|_| SearchError::InvalidUserId)?;
+    let channel_ids: Vec<Uuid> = {
+        let mut seen = HashSet::new();
+        results
+            .iter()
+            .map(|hit| hit.entity_id)
+            .filter(|id| seen.insert(*id))
+            .collect()
+    };
+
+    let ((channel_histories, message_states), channel_names) =
+        tokio::try_join!(fetch_channel_enrichment(ctx, user_id, &results), async {
+            batch_resolve_channel_names(&ctx.db, &channel_ids, viewer_user_id)
+                .await
+                .map_err(|e| SearchError::InternalError(e.into()))
+        },)?;
 
     Ok(construct_channel_message_items(
         results,
         channel_histories,
         message_states,
+        channel_names,
     ))
 }
 
 /// Enriches channel name hits with channel metadata.
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channel_names(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -181,7 +201,8 @@ pub(in crate::api::search) fn split_channel_hits(
     hits.into_iter().partition(|hit| hit.goto.is_some())
 }
 
-/// Builds one per-message item per content hit. Drops hits whose channel has
+/// Builds one per-message item per content hit, named by `channel_names` (the
+/// viewer's names for the channels). Drops hits whose channel has
 /// no history info for the caller (no access / channel gone) and hits whose
 /// message no longer exists in the DB (stale OpenSearch entries); soft-deleted
 /// messages are kept with `deleted_at` set. Name hits from the Postgres channel
@@ -191,6 +212,7 @@ pub fn construct_channel_message_items(
     search_results: Vec<opensearch_client::search::model::SearchHit>,
     channel_histories: HashMap<Uuid, ChannelHistoryInfo>,
     message_states: HashMap<Uuid, Option<DateTime<Utc>>>,
+    channel_names: HashMap<Uuid, String>,
 ) -> Vec<ChannelMessageSearchResponseItem> {
     search_results
         .into_iter()
@@ -205,6 +227,7 @@ pub fn construct_channel_message_items(
                 owner_id: Some(info.user_id.clone()),
                 channel_type: info.channel_type.clone(),
                 channel_id: hit.entity_id,
+                channel_name: channel_names.get(&hit.entity_id).cloned(),
                 message_id: goto.channel_message_id,
                 thread_id: goto.thread_id,
                 sender_id: goto.sender_id,
@@ -326,35 +349,23 @@ pub async fn name_handler(
         .user_context
         .clone();
 
-    let query = req.query.trim();
-    if query.len() < 3 {
-        return Err(SearchError::InvalidQuerySize);
-    }
+    let query = trimmed_query(&req.query)?;
     let page_size = query_params.page_size.unwrap_or(10);
     if !(0..=100).contains(&page_size) {
         return Err(SearchError::InvalidPageSize);
     }
 
     let user_id = MacroUserId::parse_from_str(&user_context.user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_context.user_id.clone()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
-    let filters = item_filters::ChannelFilters::default();
     let cursor = query_params
         .cursor
         .as_deref()
         .and_then(SearchMethodCursor::decode)
         .map(|cursor| SearchCursorOption::NotDone(Some(cursor)))
         .unwrap_or_default();
-    let (hits, next_cursor) = simple_channel::search_names(
-        &ctx.db,
-        &user_id,
-        &filters,
-        query.to_string(),
-        req.match_type == MatchType::Exact,
-        page_size,
-        cursor,
-    )
-    .await?;
+    let (hits, next_cursor) =
+        search_names_for(&ctx.db, &user_id, query, req.match_type, page_size, cursor).await?;
     let results = enrich_channel_names(&ctx, user_id.as_ref(), hits).await?;
     let next_cursor = match next_cursor {
         SearchCursorOption::NotDone(Some(cursor)) => cursor.encode(),
@@ -365,6 +376,73 @@ pub async fn name_handler(
         results,
         next_cursor,
     }))
+}
+
+/// The channels `user_id` is in whose names hold the words of `query`,
+/// without the `OR` that joins them, as channel names in `/search` drop it:
+/// a channel's name is matched word by word.
+async fn search_names_for<'a>(
+    db: &sqlx::Pool<sqlx::Postgres>,
+    user_id: &MacroUserId<macro_user_id::lowercased::Lowercase<'a>>,
+    query: &str,
+    match_type: MatchType,
+    page_size: u32,
+    cursor: SearchCursorOption,
+) -> Result<
+    (
+        Vec<opensearch_client::search::model::SearchHit>,
+        SearchCursorOption,
+    ),
+    SearchError,
+> {
+    simple_channel::search_names(
+        db,
+        user_id,
+        &item_filters::ChannelFilters::default(),
+        channel_name_search_term(&typed_terms(&[query.to_string()])),
+        &[],
+        match_type == MatchType::Exact,
+        page_size,
+        cursor,
+    )
+    .await
+}
+
+/// The terms a channel search matches, and how many it dropped as wordless.
+#[derive(Debug, PartialEq)]
+struct ChannelSearchTerms {
+    terms: Vec<String>,
+    dropped: usize,
+}
+
+/// Reads a channel search's terms. An exact match treats the query as a
+/// single phrase (as if double-quoted) so multi-word input matches the literal
+/// phrase; other match types split on whitespace and AND the resulting terms.
+/// A search for one sender's messages needs no word: with none, it lists them.
+fn channel_search_terms(
+    query: Option<String>,
+    terms: Option<Vec<String>>,
+    match_type: MatchType,
+    names_senders: bool,
+) -> Result<ChannelSearchTerms, SearchError> {
+    let raw_terms = match (query, terms) {
+        (Some(q), _) if !q.trim().is_empty() => vec![q.trim().to_string()],
+        (_, Some(t)) if !t.is_empty() => t,
+        _ if names_senders => Vec::new(),
+        _ => return Err(SearchError::NoQueryOrTermsProvided),
+    };
+    let terms = if match_type == MatchType::Exact {
+        raw_terms
+    } else {
+        split_search_terms(&raw_terms)
+    };
+    let split_count = terms.len();
+    let terms = drop_wordless_terms(terms, match_type);
+    let dropped = split_count - terms.len();
+    if (terms.is_empty() && !names_senders) || terms.iter().any(|term| term.trim().is_empty()) {
+        return Err(SearchError::NoQueryOrTermsProvided);
+    }
+    Ok(ChannelSearchTerms { terms, dropped })
 }
 
 /// Channel content search.
@@ -408,7 +486,7 @@ pub async fn handler(
         return Err(SearchError::NoUserId);
     }
     let user_id = MacroUserId::parse_from_str(&user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
 
     let page_size = query_params.page_size.unwrap_or(10);
@@ -416,32 +494,14 @@ pub async fn handler(
         return Err(SearchError::InvalidPageSize);
     }
 
-    let raw_terms = match (req.query, req.terms) {
-        (Some(q), _) if !q.trim().is_empty() => vec![q.trim().to_string()],
-        (_, Some(t)) if !t.is_empty() => t,
-        _ => return Err(SearchError::NoQueryOrTermsProvided),
-    };
-    // An exact match treats the query as a single phrase (as if double-quoted)
-    // so multi-word input matches the literal phrase. Other match types split on
-    // whitespace and AND the resulting terms.
-    let terms = if req.match_type == MatchType::Exact {
-        raw_terms
-    } else {
-        split_search_terms(&raw_terms)
-    };
-    let split_count = terms.len();
-    let terms = drop_wordless_terms(terms, req.match_type);
-    record_term_counts(
-        &tracing::Span::current(),
-        terms.len(),
-        split_count - terms.len(),
-    );
-    if terms.is_empty() {
-        return Err(SearchError::NoQueryOrTermsProvided);
-    }
-    if terms.iter().any(|t| t.len() < 3) {
-        return Err(SearchError::InvalidQuerySize);
-    }
+    let filters = req.filters.unwrap_or_default();
+    let ChannelSearchTerms { terms, dropped } = channel_search_terms(
+        req.query,
+        req.terms,
+        req.match_type,
+        !filters.sender_ids.is_empty(),
+    )?;
+    record_term_counts(&tracing::Span::current(), terms.len(), dropped);
 
     let cursor = query_params
         .cursor
@@ -451,7 +511,6 @@ pub async fn handler(
         .map(|c| SearchCursorOption::NotDone(Some(c)))
         .unwrap_or_default();
 
-    let filters = req.filters.unwrap_or_default();
     if filters.channel_ids.is_empty() {
         return Err(SearchError::NoChannelIds);
     }

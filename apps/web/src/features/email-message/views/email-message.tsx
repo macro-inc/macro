@@ -6,6 +6,7 @@ import type { EmailMessage } from '@app/features/email-message/core/email-messag
 import { EmailMessageBody } from '@app/features/email-message/views/email-message-body';
 import { ImageGalleryPreview } from '@core/component/ImageGalleryPreview';
 import { VideoPreview } from '@core/component/VideoPreview';
+import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import { Key } from '@solid-primitives/keyed';
 import type { JSX } from 'solid-js';
@@ -46,6 +47,9 @@ export interface EmailMessageViewProps {
   isSelected: boolean;
   allowHover: boolean;
   isExpanded: boolean;
+  /** Seen above a reply the reader sent from here: the send's fold takes
+   *  effect at once, so the reply appears where it stays. */
+  aboveSentReply?: boolean;
   onExpand?: () => void;
   onExpandedChange?: (expanded: boolean) => void;
   onSelect?: () => void;
@@ -55,7 +59,8 @@ export interface EmailMessageViewProps {
   onReply?: (action: EmailMessageAction) => void;
   /** Reply actions to leave out when `onReply` is set. */
   hiddenActions?: EmailMessageAction[];
-  onOpenAttachment?: (attachment: EmailAttachment) => void;
+  /** Settles once the attachment's viewer has opened, or failed to. */
+  onOpenAttachment?: (attachment: EmailAttachment) => Promise<void>;
   onDownloadAttachment?: (attachment: EmailAttachment) => void;
   children?: JSX.Element;
 }
@@ -79,6 +84,21 @@ export function EmailMessageView(props: EmailMessageViewProps) {
   const [calendarFile, setCalendarFile] = createSignal<EmailAttachment>();
   // Closing the dialog returns focus to the chip that opened it.
   let calendarFileChip: HTMLElement | undefined;
+  // Each chip shows its file opening until its viewer opens; clicking it again
+  // meanwhile does not start a second open. Several files can open at once.
+  const [openingAttachments, setOpeningAttachments] = createSignal<string[]>(
+    []
+  );
+  const isOpening = (attachmentId: string) =>
+    openingAttachments().includes(attachmentId);
+  const showOpening = async (attachmentId: string, open: Promise<void>) => {
+    setOpeningAttachments((ids) => [...ids, attachmentId]);
+    try {
+      await open;
+    } finally {
+      setOpeningAttachments((ids) => ids.filter((id) => id !== attachmentId));
+    }
+  };
   const openAttachment = (attachment: EmailAttachment, chip: HTMLElement) => {
     if (
       invitationGroups().length > 0 &&
@@ -89,7 +109,12 @@ export function EmailMessageView(props: EmailMessageViewProps) {
       setCalendarFile(attachment);
       return;
     }
-    props.onOpenAttachment?.(attachment);
+    if (!props.onOpenAttachment) return;
+    if (isOpening(attachment.db_id)) return;
+    fireAndForget(
+      showOpening(attachment.db_id, props.onOpenAttachment(attachment)),
+      'email-attachment'
+    );
   };
   // A card action that opens the calendar closes the dialog first, so it
   // neither covers the destination nor pulls focus back to the email.
@@ -160,6 +185,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
       isSelected={props.isSelected}
       allowHover={props.allowHover}
       isTouch={props.isTouch}
+      aboveSentReply={props.aboveSentReply}
       onActivate={isBodyExpanded() ? undefined : props.onExpand}
       onSelect={props.onSelect}
       onHover={props.onHover}
@@ -288,6 +314,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
                         ? (chip) => openAttachment(attachment(), chip)
                         : undefined
                     }
+                    opening={isOpening(attachment().db_id)}
                     onDownload={
                       props.onDownloadAttachment && !attachment().reference_url
                         ? () => props.onDownloadAttachment?.(attachment())

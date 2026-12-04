@@ -11,8 +11,13 @@ use crate::{
 };
 use filter_ast::Expr;
 use item_filters::ast::{
-    EntityFilterAst, calendar_event::CalendarEventLiteral, chat::ChatLiteral,
-    document::DocumentLiteral, initiative::InitiativeLiteral, project::ProjectLiteral,
+    EntityFilterAst,
+    calendar_event::CalendarEventLiteral,
+    chat::ChatLiteral,
+    document::DocumentLiteral,
+    initiative::{DueBound, InitiativeLiteral},
+    project::ProjectLiteral,
+    properties::WholeDayZone,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -30,6 +35,10 @@ fn filters() -> EntityFilterAst {
         calendar_event_filter: Some(Arc::new(Expr::val(CalendarEventLiteral::Id(Uuid::nil())))),
         ..EntityFilterAst::default()
     }
+}
+
+fn due(at: &str) -> anyhow::Result<DueBound> {
+    Ok(at.parse::<chrono::DateTime<chrono::Utc>>()?.into())
 }
 
 fn user() -> MacroUserIdStr<'static> {
@@ -266,28 +275,64 @@ async fn initiatives_grouping_and_property_enrichment(pool: PgPool) -> anyhow::R
         items[0].id(),
         Uuid::from_u128(0xad000000000000000000000000000002)
     );
-    for (literal, expected) in [
+    // The fixture's initiative is due on Feb 10, a whole day held at 00:00 UTC.
+    // A viewer in Los Angeles asks for "due by Feb 9" up to the end of their
+    // Feb 9 and "due from Feb 10" from their Feb 10 midnight: read by instant,
+    // the Feb 10 day falls on Feb 9 there.
+    let los_angeles = WholeDayZone::new("America/Los_Angeles")?;
+    for (literal, zone, expected) in [
         (
-            InitiativeLiteral::DueBefore("2026-02-10T00:00:00Z".parse()?),
+            InitiativeLiteral::DueBefore(due("2026-02-10T00:00:00Z")?),
+            None,
             1,
         ),
         (
-            InitiativeLiteral::DueAfter("2026-02-10T00:00:00Z".parse()?),
+            InitiativeLiteral::DueAfter(due("2026-02-10T00:00:00Z")?),
+            None,
             1,
         ),
         (
-            InitiativeLiteral::DueBefore("2026-02-09T00:00:00Z".parse()?),
+            InitiativeLiteral::DueBefore(due("2026-02-09T00:00:00Z")?),
+            None,
             0,
+        ),
+        (
+            InitiativeLiteral::DueBefore(due("2026-02-10T07:59:59.999Z")?),
+            None,
+            1,
+        ),
+        (
+            InitiativeLiteral::DueAfter(due("2026-02-10T08:00:00Z")?),
+            None,
+            0,
+        ),
+        (
+            InitiativeLiteral::DueBefore(due("2026-02-10T07:59:59.999Z")?),
+            Some(&los_angeles),
+            0,
+        ),
+        (
+            InitiativeLiteral::DueAfter(due("2026-02-10T08:00:00Z")?),
+            Some(&los_angeles),
+            1,
+        ),
+        (
+            InitiativeLiteral::DueBefore(due("2026-02-11T07:59:59.999Z")?),
+            Some(&los_angeles),
+            1,
         ),
     ] {
         let mut filter = filters();
-        filter.initiative_filter = Some(Arc::new(Expr::val(literal)));
+        filter.initiative_filter = Some(Arc::new(Expr::val(literal.clone())));
         let items = expanded_dynamic_cursor_soup(
             &pool,
             ExpandedDynamicCursorArgs {
                 user_id: user(),
                 limit: 20,
-                cursor: Query::Sort(SimpleSortMethod::UpdatedAt.into(), filter),
+                cursor: Query::Sort(
+                    SimpleSortMethod::UpdatedAt.into(),
+                    filter.with_whole_days_in(zone),
+                ),
                 exclude_frecency: false,
             },
         )
@@ -295,8 +340,165 @@ async fn initiatives_grouping_and_property_enrichment(pool: PgPool) -> anyhow::R
         assert_eq!(
             items.len(),
             expected,
-            "due-date bounds exclude missing dates and include exact matches"
+            "{literal:?} in {zone:?}: due-date bounds exclude missing dates, include exact matches and read a whole day in the viewer's zone"
         );
+    }
+    Ok(())
+}
+
+#[sqlx::test(fixtures("test/access_paths.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn listings_and_per_row_gates_agree_on_every_access_path(pool: PgPool) -> anyhow::Result<()> {
+    // See the fixture for each initiative's path. In descending update order:
+    // the viewer sees direct, owner, folder, joined-channel and team grants
+    // (1-4, 7), teammates' and their own team links (9, 17), and 16, reached
+    // every way, once. Left and foreign channels (5, 6), another team's grant
+    // and link (8, 10), the public link (11), bot grants (12-14), a grant on
+    // another entity type (15) and no grant (18) stay out.
+    let cases = [
+        (
+            "macro|viewer@paths.test",
+            vec![
+                Uuid::from_u128(0xa7000000000000000000000000000017),
+                Uuid::from_u128(0xa7000000000000000000000000000016),
+                Uuid::from_u128(0xa7000000000000000000000000000009),
+                Uuid::from_u128(0xa7000000000000000000000000000007),
+                Uuid::from_u128(0xa7000000000000000000000000000004),
+                Uuid::from_u128(0xa7000000000000000000000000000003),
+                Uuid::from_u128(0xa7000000000000000000000000000002),
+                Uuid::from_u128(0xa7000000000000000000000000000001),
+            ],
+        ),
+        (
+            "macro|teammate@paths.test",
+            vec![
+                Uuid::from_u128(0xa7000000000000000000000000000017),
+                Uuid::from_u128(0xa7000000000000000000000000000016),
+                Uuid::from_u128(0xa7000000000000000000000000000009),
+                Uuid::from_u128(0xa7000000000000000000000000000007),
+            ],
+        ),
+        (
+            "macro|outsider@paths.test",
+            vec![
+                Uuid::from_u128(0xa7000000000000000000000000000010),
+                Uuid::from_u128(0xa7000000000000000000000000000008),
+                Uuid::from_u128(0xa7000000000000000000000000000006),
+            ],
+        ),
+        (
+            "macro|loner@paths.test",
+            vec![Uuid::from_u128(0xa7000000000000000000000000000010)],
+        ),
+    ];
+    // Gate and by-id reads are asked about every initiative in the fixture.
+    let all_ids = sqlx::query_scalar!("SELECT id FROM initiative")
+        .fetch_all(&pool)
+        .await?;
+    assert_eq!(all_ids.len(), 18);
+
+    for (viewer, expected) in cases {
+        let user_id = MacroUserIdStr::parse_from_str(viewer)?;
+        let listed = expanded_dynamic_cursor_soup(
+            &pool,
+            ExpandedDynamicCursorArgs {
+                user_id: user_id.clone(),
+                limit: 50,
+                cursor: Query::Sort(SimpleSortMethod::UpdatedAt.into(), filters()),
+                exclude_frecency: false,
+            },
+        )
+        .await?;
+        assert_eq!(
+            listed.iter().map(Identify::id).collect::<Vec<_>>(),
+            expected,
+            "flat listing for {viewer}"
+        );
+
+        // GraphQL hydrates initiatives through the same listing, naming them by id.
+        let mut named = filters();
+        named.initiative_filter = all_ids
+            .iter()
+            .map(|id| Expr::val(InitiativeLiteral::Id(*id)))
+            .reduce(Expr::or)
+            .map(Arc::new);
+        let listed_by_id = expanded_dynamic_cursor_soup(
+            &pool,
+            ExpandedDynamicCursorArgs {
+                user_id: user_id.clone(),
+                limit: 50,
+                cursor: Query::Sort(SimpleSortMethod::UpdatedAt.into(), named),
+                exclude_frecency: false,
+            },
+        )
+        .await?;
+        assert_eq!(
+            listed_by_id.iter().map(Identify::id).collect::<Vec<_>>(),
+            expected,
+            "listing by id for {viewer}"
+        );
+
+        let grouped = expanded_dynamic_cursor_soup_grouped(
+            &pool,
+            GroupedDynamicCursorArgs {
+                user_id: user_id.clone(),
+                limit: 50,
+                cursor: Query::Sort(SimpleSortMethod::UpdatedAt.into(), filters()),
+                exclude_frecency: false,
+                grouping: GroupingConfig {
+                    field: GroupByField::EntityType,
+                    group_key: None,
+                    per_group_limit: None,
+                },
+            },
+        )
+        .await?;
+        assert_eq!(
+            grouped.map(|row| row.item.id()).collect::<Vec<_>>(),
+            expected,
+            "grouped listing for {viewer}"
+        );
+
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "checks the gate SQL that initiative_gate generates"
+        )]
+        let gated: Vec<Uuid> = sqlx::query_scalar(&format!(
+            r#"WITH user_source_ids AS (
+                SELECT cp.channel_id::text AS source_id FROM comms_channel_participants cp
+                    WHERE cp.user_id = $1 AND cp.left_at IS NULL
+                UNION ALL
+                SELECT t.team_id::text FROM team_user t WHERE t.user_id = $1
+                UNION ALL
+                SELECT $1
+            )
+            SELECT candidate.id FROM unnest($2::uuid[]) candidate(id)
+            WHERE {}
+            ORDER BY candidate.id DESC"#,
+            initiative_gate("candidate.id::text", None)
+        ))
+        .bind(viewer)
+        .bind(&all_ids)
+        .fetch_all(&pool)
+        .await?;
+        assert_eq!(gated, expected, "candidate gate for {viewer}");
+
+        let entities = all_ids
+            .iter()
+            .map(|id| EntityType::Initiative.with_entity_string(id.to_string()))
+            .collect::<Vec<_>>();
+        let mut hydrated = by_ids(
+            &pool,
+            AdvancedSortParams {
+                user_id: user_id.clone(),
+                entities: &entities,
+            },
+        )
+        .await?
+        .iter()
+        .map(Identify::id)
+        .collect::<Vec<_>>();
+        hydrated.sort_by(|a, b| b.cmp(a));
+        assert_eq!(hydrated, expected, "by-id read for {viewer}");
     }
     Ok(())
 }

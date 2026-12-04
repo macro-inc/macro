@@ -7,7 +7,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::knob::Knob;
+use crate::{
+    knob::Knob,
+    sub_routine::{RoutineInput, SubRoutineDefinition},
+};
 
 #[cfg(test)]
 mod test;
@@ -42,6 +45,16 @@ pub struct RoutineProgram {
     /// change. A single agent task has no code steps, so it never applies.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dangerously_operate_as_user: bool,
+    /// Routines its runs create, defined here so its owner reads and edits
+    /// them and their code is checked with this routine's. A code step
+    /// creates one with `subRoutines.<id>.spawn(...)`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sub_routines: Vec<SubRoutineDefinition>,
+    /// The values the step that spawned this routine gave it, read as
+    /// `inputs.<name>`. Empty unless another routine's run spawned it from
+    /// one of its sub-routines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<RoutineInput>,
 }
 
 /// Who a routine's code steps write as.
@@ -112,6 +125,17 @@ impl CodeStep {
             .map(|knob| (knob.name().to_string(), knob.value()))
             .collect()
     }
+
+    /// Its entity knobs: each knob, the item picked (if any) and the kinds
+    /// it allows.
+    pub fn entities(
+        &self,
+    ) -> impl Iterator<Item = (&Knob, Option<&crate::EntityValue>, &[crate::EntityKind])> {
+        self.knobs.iter().filter_map(|knob| {
+            let (value, kinds) = knob.entity()?;
+            Some((knob, value, kinds))
+        })
+    }
 }
 
 /// Identifies the SDK API code was type-checked against: its version and a
@@ -174,16 +198,21 @@ impl TryFrom<String> for StepId {
     type Error = InvalidStepId;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        let mut chars = value.chars();
-        let valid = value.len() <= 32
-            && chars.next().is_some_and(|first| first.is_ascii_lowercase())
-            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-        if valid {
+        if is_identifier(&value) {
             Ok(Self(value))
         } else {
             Err(InvalidStepId(value))
         }
     }
+}
+
+/// A lowercase letter, then up to 31 lowercase letters, digits or
+/// underscores: how code names a step's output or a sub-routine.
+pub(crate) fn is_identifier(value: &str) -> bool {
+    let mut chars = value.chars();
+    value.len() <= 32
+        && chars.next().is_some_and(|first| first.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 impl From<StepId> for String {
@@ -314,6 +343,8 @@ impl RoutineProgram {
             single_agent_task: false,
             sdk: None,
             dangerously_operate_as_user: false,
+            sub_routines: Vec::new(),
+            inputs: Vec::new(),
         }
     }
 
@@ -338,6 +369,8 @@ impl RoutineProgram {
             single_agent_task: true,
             sdk: None,
             dangerously_operate_as_user: false,
+            sub_routines: Vec::new(),
+            inputs: Vec::new(),
         })
     }
 

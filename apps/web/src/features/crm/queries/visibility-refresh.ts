@@ -1,8 +1,12 @@
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
+import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
 import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
 import type { Query, QueryClient } from '@tanstack/solid-query';
+import {
+  isCompanyContactsQuery,
+  patchCompanyContacts,
+} from './company-contacts';
 import { crmKeys } from './keys';
-import { listCanIncludeCrm, listCanIncludeCrmContacts } from './list-refresh';
 
 export type CrmVisibilityChange = {
   kind: 'company' | 'contact';
@@ -10,20 +14,12 @@ export type CrmVisibilityChange = {
   hidden: boolean;
 };
 
-/** REST Soup and paginated suggestions are separate from the normalized cache. */
+/** Recently viewed, search and paginated suggestions are separate from the normalized cache. */
 export function visibilityQueryFilter(change: CrmVisibilityChange) {
   return (query: Query): boolean => {
     const key = query.queryKey;
     if (key[0] !== 'soup') return false;
     if (key[1] === 'crmPeople') return true;
-    if (key[1] === 'astItems')
-      return change.kind === 'company'
-        ? listCanIncludeCrm(key[3])
-        : listCanIncludeCrmContacts(key[3]);
-    if (key[1] === 'groupedGroup')
-      return change.kind === 'company'
-        ? listCanIncludeCrm(key[6])
-        : listCanIncludeCrmContacts(key[6]);
     if (change.kind !== 'company') return false;
     let body = key[3];
     if (key[1] === 'search') {
@@ -62,6 +58,12 @@ export function visibilityDetailsFilter(change: CrmVisibilityChange) {
   return (query: Query): boolean => {
     const key = query.queryKey;
     if (key[0] !== 'crm') return false;
+    // A contact moves between a company's active and archived lists; which
+    // company it belongs to is not part of the change.
+    if (isCompanyContactsQuery(key))
+      return (
+        change.kind === 'contact' || isCompanyContactsQuery(key, change.id)
+      );
     if (key[1] === 'contact' && change.kind === 'contact')
       return key[2] === change.id;
     const data = query.state.data;
@@ -98,7 +100,7 @@ export async function updateVisibilityDetails(
   client.setQueriesData({ predicate: visibilityQueryFilter(change) }, (data) =>
     patchVisibilitySnapshot(data, change)
   );
-  const patchContact = (contact: CrmContactResponse | undefined) => {
+  const patchContact = (contact: CrmContactDetailResponse | undefined) => {
     if (!contact) return contact;
     if (
       change.kind === 'contact'
@@ -106,9 +108,16 @@ export async function updateVisibilityDetails(
         : contact.companyId !== change.id
     )
       return contact;
+    // The detail's company summary carries the company's own flag.
+    if (change.kind === 'company' && contact.company?.id === change.id)
+      return {
+        ...contact,
+        hidden: change.hidden,
+        company: { ...contact.company, hidden: change.hidden },
+      };
     return { ...contact, hidden: change.hidden };
   };
-  client.setQueriesData<CrmContactResponse>(
+  client.setQueriesData<CrmContactDetailResponse>(
     { queryKey: crmKeys.contact._def },
     patchContact
   );
@@ -116,6 +125,7 @@ export async function updateVisibilityDetails(
     { queryKey: crmKeys.contactByEmail._def },
     (contact) => (contact ? patchContact(contact) : contact)
   );
+  patchCompanyContacts(client, (contact) => patchContact(contact));
   client.setQueriesData<CrmCompanyResponse>(
     { queryKey: crmKeys.company._def },
     (company) => {

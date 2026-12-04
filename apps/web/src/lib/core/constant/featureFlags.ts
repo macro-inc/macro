@@ -71,7 +71,7 @@ function envOverride(env: string | undefined): boolean | undefined {
 
 /**
  * Define a feature flag. Pass `key` for PostHog, or `env` (and no `key`)
- * for env-only. `env` is the name after `VITE_`, e.g. `'ENABLE_REMINDERS'`.
+ * for env-only. `env` is the name after `VITE_`, e.g. `'ENABLE_FOO'`.
  *
  * `default` is used when env is unset. A new flag is usually on in dev:
  * `DEV_MODE_ENV` for env-only, `onInDev` (`DEV_MODE_ENV || undefined`) for
@@ -122,26 +122,6 @@ export function isFeatureEnabled(flag: Flag): boolean {
   return flag.enabled;
 }
 
-/** Databases rollout. Local HMR is on; deployed environments defer to PostHog. */
-export const enableDatabases = defineFlag({
-  key: 'enable-databases',
-  env: 'ENABLE_DATABASES',
-  default: LOCAL_ONLY || undefined,
-});
-
-/**
- * Macro Forms (`block-form`): questionnaires whose answers land as rows of a
- * database table. On under local HMR, like databases; deployed environments
- * follow PostHog. The flag gates authoring (create entries, builder, `/poll`,
- * `/form`, database controls); responding, form cards and mentions follow the
- * service's access whatever it says.
- */
-export const enableForms = defineFlag({
-  key: 'enable-forms',
-  env: 'ENABLE_FORMS',
-  default: LOCAL_ONLY || undefined,
-});
-
 /**
  * Shows the SQL behind database answers and tool results. Off everywhere;
  * turn on locally with VITE_SHOW_DATABASE_SQL=true.
@@ -167,34 +147,6 @@ export const enableEntityAppearance = defineFlag({
   default: onInDev,
 });
 
-/**
- * Connect apps Macro Connect serves through it instead of Pipedream. The
- * backend reads the same PostHog key and decides per app; this side only
- * reserves the consent popup inside the click. Off in dev too: dev has no
- * Connect customer key until one is added to Doppler.
- */
-export const macroConnect = defineFlag({
-  key: 'macro-connect',
-  env: 'ENABLE_MACRO_CONNECT',
-});
-
-/** HTML artifact nodes on Canvas, including running their scripts in a sandbox. */
-export const enableCanvasArtifacts = defineFlag({
-  key: 'enable-canvas-artifacts',
-  env: 'ENABLE_CANVAS_ARTIFACTS',
-  default: onInDev,
-});
-
-/**
- * Agents open items for the person who prompted them, in the tab they typed
- * in (`macro.ui.open`). The harness reads the same PostHog key.
- */
-export const enableAgentNavigation = defineFlag({
-  key: 'enable-agent-navigation',
-  env: 'ENABLE_AGENT_NAVIGATION',
-  default: onInDev,
-});
-
 /** Browser-style tabs in the macOS desktop title bar; each tab holds a split layout. */
 export const enableDesktopTabs = defineFlag({
   key: 'enable-desktop-tabs',
@@ -202,28 +154,14 @@ export const enableDesktopTabs = defineFlag({
   default: onInDev,
 });
 
-// Leave the production PostHog flag disabled until archive-import rollout.
-export const enableSlackArchiveImport = defineFlag({
-  key: 'enable-slack-archive-import',
-  env: 'ENABLE_SLACK_ARCHIVE_IMPORT',
-  default: onInDev,
-});
-
 /**
- * Macro computers: the whole computer UI (Settings → Machines, Billing,
- * Agents). Off hides it; existing computers keep running and billing.
- * No dev default: dev follows PostHog like the backend, which fails closed.
+ * Agent teammates: team admins invite an AI agent, with its own account and
+ * Macro computer, from Settings → Team → Members.
  */
-export const enableMacroComputers = defineFlag({
-  key: 'enable-macro-computers',
-  env: 'ENABLE_MACRO_COMPUTERS',
-});
-
-/** Sidebar prompt cards: imports, calendars, repositories, and Home setup. */
-export const enableSidebarPromotions = defineFlag({
-  key: 'enable-sidebar-promotions',
-  env: 'ENABLE_SIDEBAR_PROMOTIONS',
-  default: onInDev,
+export const enableAgentTeammates = defineFlag({
+  key: 'enable-agent-teammates',
+  env: 'ENABLE_AGENT_TEAMMATES',
+  default: DEV_MODE_ENV || undefined,
 });
 
 /**
@@ -259,6 +197,18 @@ export const enableFirstPromptOnCreate = defineFlag({
 export const enableGantt = defineFlag({
   key: 'enable-gantt',
   env: 'ENABLE_GANTT',
+  default: LOCAL_ONLY || undefined,
+});
+
+/**
+ * Redesigned Drive workspace (unified My Drive hierarchy, List/Grid/Columns
+ * views, inline rename and folder creation, Shared with me provenance, Trash,
+ * and undoable moves/deletes). Visible in local previews; deployed apps defer
+ * to PostHog. Override with VITE_ENABLE_DRIVE_REDESIGN.
+ */
+export const enableDriveRedesign = defineFlag({
+  key: 'enable-drive-redesign',
+  env: 'ENABLE_DRIVE_REDESIGN',
   default: LOCAL_ONLY || undefined,
 });
 
@@ -473,14 +423,6 @@ export const ENABLE_CLIENT_EMAIL_SIGNAL_FILTER = defineFlag({
   default: false,
 }).enabled;
 
-/** Desktop download settings rollout on web; native desktop always shows it. */
-export const desktopApp = defineFlag({ key: 'desktop-app' });
-
-export const ENABLE_APP_STORE_QR_CODE = defineFlag({
-  env: 'ENABLE_APP_STORE_QR_CODE',
-  default: true,
-}).enabled;
-
 export const ENABLE_PR_DISCUSSION_INPUT = defineFlag({
   env: 'ENABLE_PR_DISCUSSION_INPUT',
   default: false,
@@ -523,40 +465,6 @@ export const ENABLE_GRAPHQL_BACKFILL = defineFlag({
 
 export const ENABLE_CALLS = true;
 
-export const enableQuickCalls = defineFlag({
-  key: 'enable-quick-calls',
-  env: 'ENABLE_QUICK_CALLS',
-  default: true,
-});
-
-// Email signatures: the settings editor, the compose / reply / AI-chat signature
-// previews, and the per-message include toggle. PostHog-gated with a dev-mode
-// default; override with VITE_ENABLE_EMAIL_SIGNATURES.
-export const enableEmailSignatures = defineFlag({
-  key: 'enable-email-signatures',
-  env: 'ENABLE_EMAIL_SIGNATURES',
-  default: onInDev,
-});
-
-// Email read receipts: the per-inbox switch in Settings › Email and the
-// opened status on sent messages. Which copies load Macro's pixels, and so
-// count as opens, does not depend on this flag.
-export const enableEmailReadReceipts = defineFlag({
-  key: 'enable-email-read-receipts',
-  env: 'ENABLE_EMAIL_READ_RECEIPTS',
-  default: onInDev,
-});
-
-// CRM companies & contacts frontend: the Companies view + sidebar entry, the
-// company/contact detail blocks, CRM mentions / quick-access, and CRM rows in
-// global search. PostHog-gated (currently targeted at the Macro team in prod)
-// with a dev-mode default; override with VITE_ENABLE_CRM.
-export const enableCrm = defineFlag({
-  key: 'enable-crm',
-  env: 'ENABLE_CRM',
-  default: onInDev,
-});
-
 // Emergency stop for CRM contact results in @ mentions and Command K/mobile
 // name searches. Companies and Macro users remain searchable. Off until
 // PostHog enables it; override with VITE_DISABLE_CRM_CONTACT_SEARCH.
@@ -565,10 +473,44 @@ export const disableCrmContactSearch = defineFlag({
   env: 'DISABLE_CRM_CONTACT_SEARCH',
 });
 
-/** CRM activity tabs and context-aware task composition. Off until opted in. */
-export const enableCrmActivity = defineFlag({
-  key: 'enable-crm-activity',
-  env: 'ENABLE_CRM_ACTIVITY',
+// Stores each contact's `GraphqlContact.lists` in the local cache. Off in dev
+// too: a server without the field refuses any read that selects it, so this
+// waits for the server to ship it. Override with VITE_ENABLE_CONTACT_LISTS.
+export const enableContactLists = defineFlag({
+  key: 'enable-contact-lists',
+  env: 'ENABLE_CONTACT_LISTS',
+});
+
+// In a tab without the local cache, reads the people typed text names from the
+// whole directory (`GraphqlUser.contactsNamedBy`) instead of the exact-name
+// scan of the first 2,000 contacts. Off in dev too: a server without the field
+// refuses any read that selects it, so this waits for the server to ship it.
+// Override with VITE_ENABLE_NAMED_CONTACT_SEARCH.
+export const enableNamedContactSearch = defineFlag({
+  key: 'enable-named-contact-search',
+  env: 'ENABLE_NAMED_CONTACT_SEARCH',
+});
+
+// No dev override: the server requires this same remote flag before accepting writes.
+export const enableCrmMemberAccessChanges = defineFlag({
+  key: 'enable-crm-member-access-changes',
+});
+
+// Stay off until all ingestion and Team email reader binaries support exceptions.
+// No dev default or local override: the server independently requires this flag.
+export const enableCrmThreadExclusions = defineFlag({
+  key: 'enable-crm-thread-exclusions',
+});
+
+// Default off in dev and local too; authoring requires the matching server gate.
+export const enableCrmSelectiveEmailContribution = defineFlag({
+  key: 'enable-crm-selective-email-contribution',
+  env: 'ENABLE_CRM_SELECTIVE_EMAIL_CONTRIBUTION',
+});
+
+// No dev override: the server requires this same remote flag before merging.
+export const enableCrmMerge = defineFlag({
+  key: 'enable-crm-merge',
 });
 
 // Company collections are paused until ready; preserve stored lists while off.
@@ -578,22 +520,6 @@ export const enableCrmLists = defineFlag({
   default: false,
 });
 
-// Pipelines roll out per team; while off the CRM tab hides them without touching stored pipelines.
-export const enableCrmPipelines = defineFlag({
-  key: 'enable-crm-pipelines',
-  env: 'ENABLE_CRM_PIPELINES',
-  default: onInDev,
-});
-
-// Native Projects frontend: navigation, creation, task assignment and project
-// views. Enabled in development; PostHog controls production rollout. Override
-// with VITE_ENABLE_PROJECTS; legacy Files folders are unaffected.
-export const enableProjects = defineFlag({
-  key: 'enable-projects',
-  env: 'ENABLE_PROJECTS',
-  default: onInDev,
-});
-
 /** Prefill the editable Source property from contextual task actions. */
 export const enableTaskSourceProperty = defineFlag({
   key: 'enable-task-source-property',
@@ -601,28 +527,78 @@ export const enableTaskSourceProperty = defineFlag({
   default: onInDev,
 });
 
-// Email snooze: the "Remind me" action, its 'h' shortcut, and the shared
-// time-selection command menu.
-// Every surface routes through `makeCreateReminderAction().canExecute`, so this
-// is the single gate for all of them. PostHog-gated with a dev-mode default.
-export const enableReminders = defineFlag({
-  key: 'enable-reminders',
-  env: 'ENABLE_REMINDERS',
+/**
+ * Start Date on tasks and projects: the Start and Due pills and their own
+ * pickers, the details row, the composers, and the range in list cells and
+ * board cards.
+ */
+export const enableTaskStartDate = defineFlag({
+  key: 'enable-task-start-date',
+  env: 'ENABLE_TASK_START_DATE',
   default: onInDev,
 });
 
-// Saved email views: named filters (people, domains, subjects, inboxes, status)
-// pinned in Mail's sidebar and mobile picker, with personal order and unread
-// dots. Needs the saved-view order and subject/attachment filter backend.
-export const enableEmailSavedViews = defineFlag({
-  key: 'enable-email-saved-views',
-  env: 'ENABLE_EMAIL_SAVED_VIEWS',
+/**
+ * Time tracking on tasks: the Time pill and its entries, the running timer,
+ * and Time logged wherever task properties show. The backend refuses time
+ * writes under the same key.
+ */
+export const enableTimeTracking = defineFlag({
+  key: 'enable-time-tracking',
+  env: 'ENABLE_TIME_TRACKING',
+  default: onInDev,
+});
+
+/**
+ * Google Drive's reviewed import (`ImportFromGoogleDrive`): its Drive row in
+ * the files import dialog runs the Drive importer instead of the agent-led
+ * import. Off everywhere, dev included, until it has been proven on a real
+ * Drive; PostHog decides, and the backend refuses `ImportFromGoogleDrive` and
+ * reports Drive's agent-led import under the same key.
+ */
+export const enableGoogleDriveImport = defineFlag({
+  key: 'enable-google-drive-import',
+  env: 'ENABLE_GOOGLE_DRIVE_IMPORT',
+});
+
+/**
+ * The Attio CRM import: its row in the CRM import dialog and its import
+ * action. Off everywhere, dev included, until the REST reader is proved
+ * against a real Attio workspace; PostHog decides. The rollout gates the
+ * catalog row here and the importer, which refuses `ImportFromAttio` under the
+ * same key; the connectors endpoint's `importAvailable` reports only whether
+ * the user's connection can be imported from, whatever the flag.
+ */
+export const enableAttioImport = defineFlag({
+  key: 'enable-attio-import',
+  env: 'ENABLE_ATTIO_IMPORT',
+});
+
+/** Task-composer template selection, authoring, and saved-draft recovery. */
+export const enableTaskTemplates = defineFlag({
+  key: 'enable-task-templates',
+  env: 'ENABLE_TASK_TEMPLATES',
+  default: onInDev,
+});
+
+export const enableProjectTemplates = defineFlag({
+  key: 'enable-project-templates',
+  env: 'ENABLE_PROJECT_TEMPLATES',
+  default: onInDev,
+});
+
+// Mail's search field takes over the list header while searching, lists
+// recent searches, and keeps the rows on screen while results load; on phones
+// it adds a search page to the Email list.
+export const enableEmailWideSearch = defineFlag({
+  key: 'enable-email-wide-search',
+  env: 'ENABLE_EMAIL_WIDE_SEARCH',
   default: onInDev,
 });
 
 // The Focus tab in Mail: signal threads the email focus worker classified as
-// worth the owner's attention. Only allowlisted inboxes are classified, so the
-// tab is empty for everyone else.
+// worth the owner's attention. The worker reads this same flag for each inbox
+// owner and classifies only theirs, so a rollout step changes both together.
 export const enableEmailFocus = defineFlag({
   key: 'enable-email-focus',
   env: 'ENABLE_EMAIL_FOCUS',
@@ -635,20 +611,6 @@ export const enableHistoryComponent = defineFlag({
   default: onInDev,
 });
 
-export const enableGitBlame = defineFlag({
-  key: 'enable-git-blame',
-  env: 'ENABLE_GIT_BLAME',
-  default: onInDev,
-});
-
-// Inline AI editing: the floating document AI edit pill and the AI editing
-// tool in the selection formatting menu.
-export const enableInlineAiEditing = defineFlag({
-  key: 'inline-ai-editing',
-  env: 'INLINE_AI_EDITING',
-  default: onInDev,
-});
-
 // Continue with Microsoft on sign-up, sign-in and the onboarding work step,
 // including the Outlook connect that follows a Microsoft sign-up.
 export const enableMicrosoftSignup = defineFlag({
@@ -657,14 +619,19 @@ export const enableMicrosoftSignup = defineFlag({
   default: onInDev,
 });
 
-export const enableMultiInbox = defineFlag({
-  key: 'enable-multi-inbox',
-  env: 'ENABLE_MULTI_INBOX',
+export const enableSoupGroupBy = defineFlag({
+  key: 'enable-soup-group-by',
   default: onInDev,
 });
 
-export const enableSoupGroupBy = defineFlag({
-  key: 'enable-soup-group-by',
+/**
+ * Typed search in the Search view: operators in its field with their
+ * suggestions and tips, and the phone's operator pills. Off, the Search view
+ * filters from its filter row and phone Search by its category pills.
+ */
+export const enableSearchOperators = defineFlag({
+  key: 'enable-search-operators',
+  env: 'ENABLE_SEARCH_OPERATORS',
   default: onInDev,
 });
 
@@ -673,20 +640,6 @@ export const enableSoupGroupBy = defineFlag({
 export const enableSoupFilterPersistence = defineFlag({
   key: 'enable-soup-filter-persistence',
   env: 'ENABLE_SOUP_FILTER_PERSISTENCE',
-});
-
-export const enableTaskDuplicates = defineFlag({
-  key: 'enable-task-duplicates',
-  default: onInDev,
-});
-
-// Snippets: reusable markdown documents, the `c` launcher entry, and the `;`
-// insert menu. PostHog-gated (currently targeted at the Macro team) with a
-// dev-mode default; override with VITE_ENABLE_SNIPPETS.
-export const enableSnippets = defineFlag({
-  key: 'enable-snippets',
-  env: 'ENABLE_SNIPPETS',
-  default: onInDev,
 });
 
 export const enableSupportedSoupForeignEntities = defineFlag({
@@ -700,16 +653,22 @@ export const enableInboxNotifiedSort = defineFlag({
   default: onInDev,
 });
 
-export const enableGraphqlSoup = defineFlag({
-  key: 'enable-graphql-soup',
-  env: 'ENABLE_GRAPHQL_SOUP',
-});
-
-/** Serves calendar reads from the normalized cache; requires GraphQL Soup. */
+/** Serves calendar reads from the normalized cache. */
 export const enableGraphqlCalendar = defineFlag({
   key: 'enable-graphql-calendar',
   env: 'ENABLE_GRAPHQL_CALENDAR',
   default: DEV_MODE_ENV || undefined,
+});
+
+/**
+ * Fills the cache through one streamed response per pass instead of the paged
+ * backfill. Off, or on a host that cannot stream (an
+ * older native build), the paged backfill runs as before.
+ */
+export const enableStreamedCacheSync = defineFlag({
+  key: 'enable-streamed-cache-sync',
+  env: 'ENABLE_STREAMED_CACHE_SYNC',
+  default: onInDev,
 });
 
 /** Independent emergency stop. Any true env/PostHog source wins. */
@@ -733,29 +692,9 @@ export function isAutoUpdateUiEnabled(): boolean {
   return !isFeatureEnabled(disableAutoUpdateUi);
 }
 
-// Bot management in Settings, channels, and the command menu. Override locally
-// with VITE_BOT_MANAGEMENT.
-export const botManagement = defineFlag({
-  key: 'bot-management',
-  env: 'BOT_MANAGEMENT',
-  default: onInDev,
-});
-
-// Calendar UI: calendar surfaces and the elevated-permissions upgrade flow
-// that re-runs Google consent for inboxes connected before the calendar
-// scope existed. PostHog-gated with a dev-mode default; override with
-// VITE_ENABLE_CALENDAR_UI.
-export const enableCalendarUi = defineFlag({
-  key: 'enable-calendar-ui',
-  env: 'ENABLE_CALENDAR_UI',
-  default: onInDev,
-});
-
 // Calendar event search UI: the Search view's Calendar type (and calendar
-// rows) plus the in-calendar keyword search. A sub-feature of the calendar UI
-// — opening a hit needs the calendar block — so it only takes effect where
-// `enable-calendar-ui` is also on. PostHog-gated with a dev-mode default;
-// override with VITE_ENABLE_CALENDAR_SEARCH_UI.
+// rows) plus the in-calendar keyword search. PostHog-gated with a dev-mode
+// default; override with VITE_ENABLE_CALENDAR_SEARCH_UI.
 export const enableCalendarSearchUi = defineFlag({
   key: 'enable-calendar-search-ui',
   env: 'ENABLE_CALENDAR_SEARCH_UI',
@@ -763,51 +702,27 @@ export const enableCalendarSearchUi = defineFlag({
 });
 
 export function isCalendarSearchUiEnabled(): boolean {
-  return (
-    isFeatureEnabled(enableCalendarUi) &&
-    isFeatureEnabled(enableCalendarSearchUi)
-  );
+  return isFeatureEnabled(enableCalendarSearchUi);
 }
-
-// Scheduling settings, calendar shortcuts, and public booking/receipt pages.
-// On in dev; production defers to PostHog.
-export const enableCalendarScheduling = defineFlag({
-  key: 'enable-calendar-scheduling',
-  env: 'ENABLE_CALENDAR_SCHEDULING',
-  default: onInDev,
-});
-
-// The "Enable calendar" prompt on phones. Off by default everywhere,
-// including dev: the mobile toast layout drops the body and the close button,
-// so the prompt lands as an undismissable one-line bar over the composer.
-// Settings › Email keeps a per-inbox "Enable calendar" button, so nothing
-// becomes unreachable while this is off. Flip it on in PostHog once the
-// mobile layout is fixed, or locally with
-// VITE_ENABLE_CALENDAR_PROMPT_MOBILE=true.
-export const enableCalendarPromptMobile = defineFlag({
-  key: 'enable-calendar-prompt-mobile',
-  env: 'ENABLE_CALENDAR_PROMPT_MOBILE',
-});
-
-// The "Enable calendar" prompt on desktop/web, the counterpart to
-// `enable-calendar-prompt-mobile`. Off by default everywhere, including dev,
-// until the PostHog rollout is raised; Settings › Email keeps a per-inbox
-// "Enable calendar" button, so nothing becomes unreachable while this is off.
-// Override locally with VITE_ENABLE_CALENDAR_PROMPT_WEB=true.
-export const enableCalendarPromptWeb = defineFlag({
-  key: 'enable-calendar-prompt-web',
-  env: 'ENABLE_CALENDAR_PROMPT_WEB',
-});
 
 // Team out of office: the calendar side panel's "Team out of office" section
 // and the read-only teammate absence chips on the grid. Purely additive: when
 // off, the section never mounts and no team out-of-office query is issued.
-// Lives inside the calendar block, so `enable-calendar-ui` already gates it.
 // PostHog-gated with a dev-mode default; override with
 // VITE_ENABLE_CALENDAR_TEAM_OOO.
 export const enableCalendarTeamOoo = defineFlag({
   key: 'enable-calendar-team-ooo',
   env: 'ENABLE_CALENDAR_TEAM_OOO',
+  default: onInDev,
+});
+
+// Tasks on the calendar: the side panel's Tasks section (my open tasks, soonest
+// due first) and a flag on each task's due day in the all-day row, month and
+// agenda. Purely additive: when off, the section never mounts and no task
+// query is issued. Read together with enable-task-start-date.
+export const enableCalendarTasks = defineFlag({
+  key: 'enable-calendar-tasks',
+  env: 'ENABLE_CALENDAR_TASKS',
   default: onInDev,
 });
 
@@ -852,6 +767,18 @@ export const enableCalendarAddSharedEvent = defineFlag({
   default: onInDev,
 });
 
+// A person's default time zone: the Time zone row in Settings › Calendar,
+// the prompt when the device's zone differs, filling an unknown zone from the
+// device once, and new events, routines and reminders defaulting to it. Off
+// keeps every zone on the device's, as before; the server reads a stored zone
+// either way, and nothing stores one while this is off. PostHog-gated with a
+// dev-mode default; override with VITE_ENABLE_CALENDAR_TIME_ZONE_SETTING.
+export const enableCalendarTimeZoneSetting = defineFlag({
+  key: 'enable-calendar-time-zone-setting',
+  env: 'ENABLE_CALENDAR_TIME_ZONE_SETTING',
+  default: onInDev,
+});
+
 // Sharing a personal tag with the team: the "Share with team" action on
 // personal tags in Settings › Tags, and the prompt that merges into an
 // existing team label when the names collide. The backend endpoints ship
@@ -871,11 +798,41 @@ export const enableChatSidebarSections = defineFlag({
   default: onInDev,
 });
 
+// Channel and Chat section Notification Settings (All messages, Messages
+// involving me, Nothing, Custom) beside Mute, in place of Only @mentions. On in
+// development; deployed environments defer to PostHog. Override with
+// VITE_ENABLE_CHANNEL_NOTIFICATION_SETTINGS.
+export const enableChannelNotificationSettings = defineFlag({
+  key: 'enable-channel-notification-settings',
+  env: 'ENABLE_CHANNEL_NOTIFICATION_SETTINGS',
+  default: onInDev,
+});
+
+// Notification settings for one agent session (Everything, Only when it
+// needs me, Custom, Nothing) in its row, title and phone menus. On in
+// development; deployed environments defer to PostHog. Override with
+// VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS.
+export const enableAgentSessionNotificationSettings = defineFlag({
+  key: 'enable-agent-session-notification-settings',
+  env: 'ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS',
+  default: onInDev,
+});
+
 // Opt-in vertical resizing for desktop Chat sections. Keep it off in development
 // too so sections use their natural height unless PostHog or a local override enables it.
 export const enableChatSidebarSectionResize = defineFlag({
   key: 'enable-chat-sidebar-section-resize',
   env: 'ENABLE_CHAT_SIDEBAR_SECTION_RESIZE',
+});
+
+// Desktop channel gutter: a bell toggle opening a list of what was unread when
+// the channel opened, each entry held until it is marked done.
+// On in development; deployed environments defer to PostHog (Macro staff
+// first).
+export const enableChannelNotificationGutter = defineFlag({
+  key: 'enable-channel-notification-gutter',
+  env: 'ENABLE_CHANNEL_NOTIFICATION_GUTTER',
+  default: onInDev,
 });
 
 // Manual and smart channel labels, including their queries and drag/drop UI.
@@ -926,6 +883,19 @@ export const enableActivityFeed = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Notifications a person, agent or script writes with
+ * `macro.notifications.send`: their "Agent pings" setting. The notification
+ * service refuses to send while the same flag is off for the sender. On only
+ * on a local stack, where that service is on for everyone; a deployment asks
+ * PostHog on both sides. Override with VITE_ENABLE_AGENT_NOTIFICATIONS.
+ */
+export const enableAgentNotifications = defineFlag({
+  key: 'enable-agent-notifications',
+  env: 'ENABLE_AGENT_NOTIFICATIONS',
+  default: LOCAL_ONLY || undefined,
+});
+
 // The unified notifications view: the /notifications route (redirects to Home
 // when off), the rail bell, its go-to hotkey, and the mobile dock bell's
 // target. PostHog-gated with a dev-mode default; override with
@@ -936,30 +906,19 @@ export const enableUnifiedNotifications = defineFlag({
   default: onInDev,
 });
 
+// Keep navigation numbers off in every environment while unread counts are
+// being investigated. Unified unread dots continue to use the subscription.
+export const enableNavigationUnreadCounts = defineFlag({
+  env: 'ENABLE_NAVIGATION_UNREAD_COUNTS',
+  default: false,
+});
+
 // Agents home: pending updates from coding agents shown as a stack under the
 // new-chat composer, and the Open PRs section in the Agents sidebar.
 // Override with VITE_ENABLE_AGENT_UPDATES.
-// Work: what an account registered as its work, in DMs with agent accounts and
-// in calls.
-export const enableAgentWork = defineFlag({
-  key: 'enable-agent-work',
-  env: 'ENABLE_AGENT_WORK',
-  default: onInDev,
-});
-
 export const enableAgentUpdates = defineFlag({
   key: 'enable-agent-updates',
   env: 'ENABLE_AGENT_UPDATES',
-  default: onInDev,
-});
-
-// AI agents: the folded agent-session view in channels, and which bot the
-// single `@macro` mention targets — the agent session when on, the classic
-// in-channel reply when off.
-// Override with VITE_ENABLE_CHAT_V3_AGENTS.
-export const enableChatV3Agents = defineFlag({
-  key: 'enable-chat-v3-agents',
-  env: 'ENABLE_CHAT_V3_AGENTS',
   default: onInDev,
 });
 
@@ -986,20 +945,10 @@ export const enableCursorAgents = defineFlag({
   default: onInDev,
 });
 
-// Codex composer choices also require enableChatV3Agents.
-// Override with VITE_ENABLE_CODEX_AGENTS.
+// Codex composer choices. Override with VITE_ENABLE_CODEX_AGENTS.
 export const enableCodexAgents = defineFlag({
   key: 'enable-codex-agents',
   env: 'ENABLE_CODEX_AGENTS',
-});
-
-// Yes/no conditions on routine event triggers, checked by the Jev classifier
-// before a run starts. The scheduled-action service rejects conditions until
-// its TYPESAFE_API_KEY is set. Override with VITE_ENABLE_ROUTINE_CONDITIONS.
-export const enableRoutineConditions = defineFlag({
-  key: 'enable-routine-conditions',
-  env: 'ENABLE_ROUTINE_CONDITIONS',
-  default: onInDev,
 });
 
 // Macro's built-in routine templates (Sort my inbox, Morning brief, ...): the
@@ -1011,23 +960,31 @@ export const enableRoutineStarterTemplates = defineFlag({
   default: onInDev,
 });
 
-// AI writes routine steps as code (Draft it, the add-step box, code starter
-// templates). Off, it writes Ask AI steps only; code steps a routine already
-// has still show, run and change.
-export const enableRoutineCodeSteps = defineFlag({
-  key: 'enable-routine-code-steps',
-  env: 'ENABLE_ROUTINE_CODE_STEPS',
-  default: onInDev,
-});
-
 // Routines AI picks for the user from the catalog: sidebar cards, the
 // Routines page and onboarding's last step. The scheduler checks the same
 // PostHog flag before it reads mail or generates, so with it off there are
-// none to show. Suggestions are built on code-step routines and ship with
-// enable-routine-code-steps; both must be on.
+// none to show.
 export const enableRoutineSuggestions = defineFlag({
   key: 'enable-routine-suggestions',
   env: 'ENABLE_ROUTINE_SUGGESTIONS',
+  default: onInDev,
+});
+
+// New routine drafts in the background: the dialog shows the draft's progress,
+// it keeps going after the dialog closes, and a toast says when it is ready.
+// Off, the dialog waits on the blocking draft request as before. The
+// background routes must be deployed before this turns on.
+export const enableRoutineBackgroundDrafts = defineFlag({
+  key: 'enable-routine-background-drafts',
+  env: 'ENABLE_ROUTINE_BACKGROUND_DRAFTS',
+  default: onInDev,
+});
+
+// Suggestions: the For you feed of proactive suggestions. The backend gates every
+// suggestions route on the same PostHog flag.
+export const enableSuggestions = defineFlag({
+  key: 'enable-suggestions',
+  env: 'ENABLE_SUGGESTIONS',
   default: onInDev,
 });
 
@@ -1044,6 +1001,24 @@ export const enableRoutineSharing = defineFlag({
 export const enableEventRoutines = defineFlag({
   key: 'enable-event-routines',
   env: 'ENABLE_EVENT_ROUTINES',
+});
+
+// The "Email labeled" routine trigger. The server checks the same key per
+// routine owner, on save and before each run, and turns it on in development
+// while PostHog has no such flag; so does this default.
+export const enableEmailLabeledTrigger = defineFlag({
+  key: 'enable-email-labeled-trigger',
+  env: 'ENABLE_EMAIL_LABELED_TRIGGER',
+  default: onInDev,
+});
+
+// The "Task is due" and "Task starts" routine triggers. The server checks the
+// same key per routine owner, on save and before each run, and turns it on in
+// development while PostHog has no such flag; so does this default.
+export const enableTaskDateTriggers = defineFlag({
+  key: 'enable-task-date-triggers',
+  env: 'ENABLE_TASK_DATE_TRIGGERS',
+  default: onInDev,
 });
 
 // The Recent view: the touched-by-me feed (everything the viewer mutated,
@@ -1100,39 +1075,6 @@ export const enableAiEditor = defineFlag({
   default: onInDev,
 });
 
-// PostHog controls the internal pilot and team targeting in every environment.
-export const enableSpreadsheets = defineFlag({
-  key: 'enable-spreadsheets',
-  env: 'ENABLE_SPREADSHEETS',
-});
-
-/**
- * Speech-to-text in the channel, agent, and AI chat composers. Recordings go
- * to OpenAI Whisper through DSS and are billed per audio minute, so this
- * carries a remote kill switch rather than an env-only one. Off hides the
- * microphone everywhere and never opens the recorder, so no audio is captured
- * and no request is made. On in dev; production follows PostHog.
- */
-export const enableDictation = defineFlag({
-  key: 'enable-dictation',
-  env: 'ENABLE_DICTATION',
-  default: onInDev,
-});
-
-/**
- * AI usage billing UI: enables production Usage controls and the usage-limit
- * dialog, plus the "$N of AI usage" plan copy. Dev and local Usage remain
- * interactive regardless of this flag. Presentation only:
- * backend quota admission and settlement are gated separately by
- * `ENABLE_AI_USAGE_ENFORCEMENT` and `ENABLE_AI_USAGE_BILLING`. On in dev;
- * production follows PostHog. Override with VITE_ENABLE_AI_USAGE_BILLING.
- */
-export const enableAiUsageBilling = defineFlag({
-  key: 'enable-ai-usage-billing',
-  env: 'ENABLE_AI_USAGE_BILLING',
-  default: onInDev,
-});
-
 /**
  * Automatic in-app feature tours on desktop views (`features/tours`). Follows
  * PostHog everywhere, including the local dev server; set
@@ -1155,6 +1097,18 @@ export const enableWhatsappLinked = defineFlag({
 });
 
 /**
+ * Asks iOS app users for an App Store rating after a successful action
+ * (`lib/core/mobile/appReview.ts`). Off in dev too, until PostHog turns it
+ * on: Apple shows the prompt at most three times a year, so an ask spent on
+ * a development build is one a real moment can't use. Override locally with
+ * VITE_ENABLE_IOS_APP_REVIEW_PROMPT=true.
+ */
+export const enableIosAppReviewPrompt = defineFlag({
+  key: 'enable-ios-app-review-prompt',
+  env: 'ENABLE_IOS_APP_REVIEW_PROMPT',
+});
+
+/**
  * Passwords v1: the `/passwords` route and its rail and dock entries (which
  * also need a team). The backend evaluates the same key. On only for local
  * stacks; hosted dev and production follow the remote PostHog flag. Override
@@ -1164,4 +1118,38 @@ export const enablePasswords = defineFlag({
   key: 'enable-passwords-v1',
   env: 'ENABLE_PASSWORDS',
   default: LOCAL_ONLY || undefined,
+});
+
+/**
+ * The reviewed Asana import (`ImportFromAsana`), still being rolled out. Off
+ * everywhere, dev included, until PostHog turns it on: the backend gates the
+ * same key (`ImportSource::rollout_flag`). While it is off the Tasks import
+ * card keeps handing Asana to the agent.
+ */
+export const enableAsanaImport = defineFlag({
+  key: 'enable-asana-import',
+  env: 'ENABLE_ASANA_IMPORT',
+});
+
+/**
+ * The ClickUp import: its row in the tasks import dialog. The backend refuses
+ * ImportFromClickup with the same key off. Off everywhere, dev included,
+ * until a real ClickUp workspace has been imported; follows PostHog. Override
+ * locally with VITE_ENABLE_CLICKUP_IMPORT=true.
+ */
+export const enableClickupImport = defineFlag({
+  key: 'enable-clickup-import',
+  env: 'ENABLE_CLICKUP_IMPORT',
+});
+
+/**
+ * A task or project date without a time, held at 00:00 UTC, is that calendar
+ * day for every viewer: the app reads it as that day, writes whole days that
+ * way, and sends its time zone so lists compare them by the viewer's day. Off
+ * keeps today's instants.
+ */
+export const enableWholeDayDates = defineFlag({
+  key: 'enable-whole-day-dates',
+  env: 'ENABLE_WHOLE_DAY_DATES',
+  default: onInDev,
 });

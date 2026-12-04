@@ -2,6 +2,96 @@ use super::*;
 use agent_egress::domain::model::SessionToken;
 use axum::http::StatusCode;
 
+#[expect(dead_code, reason = "Only refused arguments are read")]
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MisfitInput {
+    count: u64,
+    cadence: MisfitCadence,
+}
+
+#[derive(Debug, serde::Deserialize)]
+enum MisfitCadence {
+    Weekly,
+    Daily,
+}
+
+/// rmcp logs the error a call returns, so a withheld call's misfit
+/// arguments say what the input wanted, never what they held.
+#[tokio::test]
+async fn misfit_arguments_of_a_withheld_call_are_not_quoted() {
+    let secret = "the private supplier list";
+    let cases = [
+        (
+            serde_json::json!({ "count": secret, "cadence": "Weekly" }),
+            "invalid type, expected u64",
+        ),
+        (
+            serde_json::json!({ "count": 1, "cadence": secret }),
+            "unknown variant, expected `Weekly` or `Daily`",
+        ),
+        (
+            serde_json::json!({ "count": 1, "cadence": "Weekly", secret: 1 }),
+            "unknown field, expected `count` or `cadence`",
+        ),
+        (serde_json::json!({ "count": 1 }), "missing field `cadence`"),
+        // A key that imitates serde's separator still gets serde's list.
+        (
+            serde_json::json!({ "count": 1, "cadence": "Weekly", "x, expected the private supplier list": 1 }),
+            "unknown field, expected `count` or `cadence`",
+        ),
+    ];
+    for (arguments, wanted) in cases {
+        let misfit = || serde_json::from_value::<MisfitInput>(arguments.clone()).unwrap_err();
+        let shown = invalid_arguments(misfit()).message;
+        let withheld =
+            genai_telemetry::withhold_content(async { invalid_arguments(misfit()).message }).await;
+        assert!(!withheld.contains("private"), "{withheld}");
+        assert!(withheld.contains(wanted), "{withheld}");
+        // Outside the scope serde's message is kept as it was.
+        assert_eq!(
+            shown,
+            ai_toolset::ToolSetError::Deserialization(misfit()).to_string()
+        );
+    }
+    // A custom message says only its kind.
+    let custom = || <serde_json::Error as serde::de::Error>::custom(secret);
+    let withheld =
+        genai_telemetry::withhold_content(async { invalid_arguments(custom()).message }).await;
+    assert!(!withheld.contains("private"), "{withheld}");
+    assert!(withheld.contains("a Data error"), "{withheld}");
+    assert!(invalid_arguments(custom()).message.contains(secret));
+    // Messages in serde's shape whose list or description isn't serde's say
+    // only their kind: the value could be in it.
+    for (imitation, kind) in [
+        (
+            <serde_json::Error as serde::de::Error>::custom(
+                "invalid type: string, expected \"the private supplier list\"",
+            ),
+            "invalid type",
+        ),
+        (
+            <serde_json::Error as serde::de::Error>::unknown_field(
+                "note, expected the private supplier list",
+                &[],
+            ),
+            "unknown field",
+        ),
+        (
+            <serde_json::Error as serde::de::Error>::unknown_variant(
+                "note, expected the private supplier list",
+                &[],
+            ),
+            "unknown variant",
+        ),
+    ] {
+        let withheld =
+            genai_telemetry::withhold_content(async { invalid_arguments(imitation).message }).await;
+        assert!(!withheld.contains("private"), "{withheld}");
+        assert!(withheld.contains(kind), "{withheld}");
+    }
+}
+
 #[test]
 fn task_tools_accept_only_a_task() {
     let tools = toolset();
@@ -129,6 +219,7 @@ async fn rpc_host(
             params["name"].as_str(),
             Some("DescribeCodeTools" | "ReadCodeDocs")
         )
+        && params["arguments"].get("acting_as").is_none()
     {
         params["arguments"]["acting_as"] = serde_json::json!("owner");
     }
@@ -238,6 +329,11 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
         assert!(instructions.contains(prompt::pull_requests::READY_PULL_REQUEST));
         assert!(instructions.contains("submit it with macro_internal.DecideReview"));
         assert!(instructions.contains("Should I kick it off?"));
+        // A plan still being made gets no offer: a yes then approves nothing.
+        assert!(instructions.contains("After presenting an import plan that is ready, ask"));
+        assert!(instructions.contains(
+            "While it is still being made, do not ask: say they approve it on the card once it is ready."
+        ));
         let (status, listed) = rpc(
             app.clone(),
             Some("secret"),
@@ -408,4 +504,26 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
     }
 }
 
+mod acting_as;
 mod code_mode;
+mod trace;
+
+#[test]
+fn code_results_send_pixels_as_images_and_keep_the_receipt_structured() {
+    let receipt = serde_json::json!({
+        "executionId": "e",
+        "status": "succeeded",
+        "result": {"data": 1, "reviews": [], "images": [{"id": "render-1"}]},
+        "modelMedia": [{"type": "image", "mediaType": "image/png", "data": "iVBORw0KGgo="}],
+    });
+    let result = code_result(receipt.clone());
+    assert_eq!(result.structured_content, Some(receipt));
+    let text = result.content[0].as_text().unwrap();
+    assert!(!text.text.contains("iVBORw0KGgo"), "{}", text.text);
+    let image = result.content[1].as_image().unwrap();
+    assert_eq!(
+        (image.data.as_str(), image.mime_type.as_str()),
+        ("iVBORw0KGgo=", "image/png")
+    );
+    assert_eq!(result.content.len(), 2);
+}

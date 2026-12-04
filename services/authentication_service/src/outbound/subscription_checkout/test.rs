@@ -13,6 +13,8 @@ fn request() -> CheckoutRequest<'static> {
     CheckoutRequest {
         user_id: MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap(),
         plan: SeatPlan::Premium,
+        interval: teams::domain::model::BillingCadence::Month,
+        seats: std::num::NonZeroU64::MIN,
         onboarding_trial: true,
         success_url: "https://macro.com/app/onboarding?subscriptionSuccess=true".into(),
         cancel_url: "https://macro.com/app/onboarding?subscriptionCancel=true".into(),
@@ -45,6 +47,23 @@ fn trial_payload_requires_no_coupon_and_works_without_metadata() {
     assert_eq!(json["line_items"][0]["quantity"], 1);
     assert_eq!(json["success_url"], input.success_url);
     assert_eq!(json["cancel_url"], input.cancel_url);
+}
+
+#[test]
+fn team_checkout_buys_a_seat_per_member() {
+    let mut input = request();
+    input.seats = std::num::NonZeroU64::new(4).unwrap();
+    for terms in [CheckoutTerms::Trial, CheckoutTerms::Paid] {
+        let params = checkout_params(
+            "cus_test".parse().unwrap(),
+            &input,
+            "price_premium",
+            terms,
+            None,
+        );
+        let json = serde_json::to_value(params).unwrap();
+        assert_eq!(json["line_items"][0]["quantity"], 4);
+    }
 }
 
 #[test]
@@ -160,8 +179,16 @@ async fn stub_gateway(
         Arc::new(stripe::Client::from_url(url.as_str(), "sk_test_fixture")),
         Arc::new(()),
         SeatPrices {
-            premium: stripe::PriceId::from_str("price_test").unwrap(),
-            max: None,
+            premium: teams::domain::model::PlanPrices {
+                monthly: Some(stripe::PriceId::from_str("price_test").unwrap()),
+                ..Default::default()
+            },
+            business: teams::domain::model::PlanPrices {
+                monthly: Some(stripe::PriceId::from_str("price_business").unwrap()),
+                yearly: Some(stripe::PriceId::from_str("price_business_year").unwrap()),
+                legacy: Vec::new(),
+            },
+            max: Default::default(),
         },
     );
     (gateway, stub, task)

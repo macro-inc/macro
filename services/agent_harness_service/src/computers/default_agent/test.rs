@@ -6,16 +6,12 @@ use bots::domain::service::BotServiceImpl;
 use bots::outbound::pg_bots_repo::PgBotsRepo;
 use harnesses::domain::models::CreateHostedPairing;
 use harnesses::domain::ports::HarnessService;
-use harnesses::domain::service::HarnessServiceImpl;
-use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
 use hosted_runtimes::domain::ids::{ComputerId, HostId};
 use hosted_runtimes::domain::lifecycle::ComputerState;
 use hosted_runtimes::domain::models::{Computer, ComputerName};
 use hosted_runtimes::domain::ports::ComputerRepo;
 use hosted_runtimes::domain::ports::Harnesses;
-use hosted_runtimes::domain::size::{
-    CatalogEntryId, ComputerResources, ComputerSize, DiskGib, MemoryGib, Vcpus,
-};
+use hosted_runtimes::domain::spec::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
 use hosted_runtimes::outbound::pg::PgComputerRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker::NoopMacroEventBroker;
@@ -79,7 +75,7 @@ async fn team_computer(pool: &PgPool, team_id: Uuid) -> (ComputerId, HarnessId) 
     .unwrap();
 
     let computer_id = ComputerId::new_from_uuid(Uuid::new_v4());
-    HarnessServiceImpl::new(PgHarnessRepo::new(pool.clone()))
+    crate::computers::harness_service(pool)
         .create_hosted_pairing(CreateHostedPairing {
             team_id,
             name: "Ada".to_owned(),
@@ -111,10 +107,10 @@ async fn team_computer(pool: &PgPool, team_id: Uuid) -> (ComputerId, HarnessId) 
     sqlx::query!(
         r#"
         INSERT INTO hosted_runtime (
-            id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry,
+            id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry,
             purchase_key, host_id, state, harness_id, created_by
         )
-        VALUES ($1, $2, 'Ada', 'standard', 4, 8, 100, 'standard@2026-11', 'buy-ada', $3, '{}', $4, $5)
+        VALUES ($1, $2, 'Ada', 4, 8, 100, 'standard@2026-11', 'buy-ada', $3, '{}', $4, $5)
         "#,
         computer_id.as_uuid(),
         team_id,
@@ -128,8 +124,14 @@ async fn team_computer(pool: &PgPool, team_id: Uuid) -> (ComputerId, HarnessId) 
     (computer_id, HarnessId::new_from_uuid(harness))
 }
 
-fn bots(pool: &PgPool) -> BotServiceImpl<PgBotsRepo, NoopMacroEventBroker> {
-    BotServiceImpl::new(PgBotsRepo::new(pool.clone()), NoopMacroEventBroker)
+fn bots(
+    pool: &PgPool,
+) -> BotServiceImpl<PgBotsRepo, NoopMacroEventBroker, crate::computers::PgHarnessService> {
+    BotServiceImpl::new(
+        PgBotsRepo::new(pool.clone()),
+        NoopMacroEventBroker,
+        crate::computers::harness_service(pool),
+    )
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -266,25 +268,17 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
         id: computer_id,
         team_id,
         name: ComputerName::try_new("Ada").unwrap(),
-        size: ComputerSize::Standard,
         resources: ComputerResources {
             vcpus: Vcpus::new(4),
             memory_gib: MemoryGib::new(8),
             disk_gib: DiskGib::new(100),
         },
         catalog_entry: CatalogEntryId::try_new("standard@2026-11".to_owned()).unwrap(),
-        funding: hosted_runtimes::domain::models::Funding::Comped {
-            reason: "default agent test".to_owned(),
-        },
         host: HostId::new(Uuid::new_v4()),
         state: ComputerState {
             provision_traceparent: None,
             setup: None,
             phase: hosted_runtimes::domain::lifecycle::Phase::Running,
-            billing: hosted_runtimes::domain::lifecycle::Billing::Comped {
-                reason: "default agent test".to_owned(),
-            },
-            billing_changed_at: chrono::Utc::now(),
             power: hosted_runtimes::domain::lifecycle::Power::On,
             macrod_connected: true,
             macrod_misses: 0,
@@ -292,24 +286,28 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
             power_on_requested: false,
             capacity_wait: None,
             retried_by_team: false,
+            failure: None,
+            awaiting_agent: false,
+            first_start_failures: 0,
+            agent_handed_over: false,
         },
         harness_id: Some(harness_id),
         enrollment_generation: Default::default(),
         created_by: buyer.clone(),
         created_at: chrono::Utc::now(),
         enrolled_at: None,
+        hibernated_at: None,
         setup_completed_at: None,
         default_agent_id: None,
         image: None,
     };
     let harnesses = HostedHarnesses {
-        service: Arc::new(HarnessServiceImpl::new(PgHarnessRepo::new(pool.clone()))),
+        service: Arc::new(crate::computers::harness_service(&pool)),
         default_agents: Arc::new(agents),
+        // Never published to here: no agent computer is handed over.
+        runtime_bus: redis::Client::open("redis://127.0.0.1:6379").unwrap(),
     };
-    let computers = PgComputerRepo::new(
-        pool.clone(),
-        hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(14, 7).unwrap(),
-    );
+    let computers = PgComputerRepo::new(pool.clone());
     // What the release dialog warns about: the default agent and the private one.
     assert_eq!(
         computers.agent_counts(&[computer_id]).await.unwrap(),
@@ -390,7 +388,7 @@ async fn any_teammate_can_run_agents_on_a_team_computer(pool: PgPool) {
     let (_, harness_id) = team_computer(&pool, team_id).await;
     let teammate = MacroUserIdStr::try_from(TEAMMATE.to_owned()).unwrap();
 
-    let usable = HarnessServiceImpl::new(PgHarnessRepo::new(pool.clone()))
+    let usable = crate::computers::harness_service(&pool)
         .list_harnesses(teammate.clone())
         .await
         .unwrap();

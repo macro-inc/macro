@@ -8,9 +8,16 @@ import {
 import type { DraftStorageSession as Session } from './local-draft-store';
 import {
   type EmailSendIntent,
+  emailSendLeased,
   emailSendReservedDraftIds,
   isEmailSendIntent,
 } from './send-intent';
+
+const cancellationReceiptLimit = 64;
+const cancellationReceiptKey = (session: Session) => [
+  'cancelled-send-receipts',
+  session.accountId,
+];
 
 export function restoreEmailSendLocks(tx: IDBTransaction, accountId: string) {
   const request = tx.objectStore('sends').getAll();
@@ -232,8 +239,26 @@ export function createEmailSendJournal(
                 session,
                 uuid,
                 (value) => {
-                  if (value && !(value instanceof Error)) landed = value;
-                  finish(value);
+                  // A replay can return a committed restoration whose
+                  // receipt another tab already took.
+                  if (!value || value instanceof Error || value === landed) {
+                    finish(value);
+                    return;
+                  }
+                  landed = value;
+                  // The restored draft and receipt become visible together,
+                  // even when recovery ran in a different tab.
+                  const meta = tx.objectStore('meta');
+                  const key = cancellationReceiptKey(session);
+                  const request = meta.get(key);
+                  request.onsuccess = () => {
+                    const receipts: string[] = request.result ?? [];
+                    meta.put(
+                      [...receipts, uuid].slice(-cancellationReceiptLimit),
+                      key
+                    );
+                    finish(value);
+                  };
                 },
                 landed
               ),
@@ -244,12 +269,49 @@ export function createEmailSendJournal(
       if (result instanceof Error) throw result;
       return result;
     },
-    /** Claim and persist the submission boundary before any HTTP can start. */
+    async takeCancellationReceipt(
+      session: Session,
+      uuid: string
+    ): Promise<boolean> {
+      // Keep evidence read by a transaction whose completion was ambiguous.
+      let found = false;
+      return await transaction(
+        'readwrite',
+        (tx, finish) =>
+          withSession(
+            tx,
+            session,
+            () => {
+              const meta = tx.objectStore('meta');
+              const key = cancellationReceiptKey(session);
+              const request = meta.get(key);
+              request.onsuccess = () => {
+                const receipts: string[] = request.result ?? [];
+                if (receipts.includes(uuid)) {
+                  found = true;
+                  const remaining = receipts.filter((id) => id !== uuid);
+                  if (remaining.length) meta.put(remaining, key);
+                  else meta.delete(key);
+                }
+                finish(found);
+              };
+            },
+            finish,
+            false
+          ),
+        false
+      );
+    },
+    /**
+     * Claim and persist the submission boundary before any HTTP can start.
+     * A claim whose owner is in `departed` is free before its lease ends.
+     */
     async claimSend(
       session: Session,
       uuid: string,
       worker: string,
-      now: number
+      now: number,
+      departed: ReadonlySet<string> = new Set()
     ): Promise<EmailSendIntent | undefined> {
       return await transaction(
         'readwrite',
@@ -274,7 +336,7 @@ export function createEmailSendJournal(
                   (!row.cancellationRequested &&
                     (row.phase === 'failed' || status === 'FAILED')) ||
                   row.locallyCancelled ||
-                  (row.dispatch?.leaseUntil ?? 0) > now ||
+                  emailSendLeased(row, now, departed) ||
                   (row.dispatch?.nextAttemptAt ?? 0) > now
                 ) {
                   finish(undefined);

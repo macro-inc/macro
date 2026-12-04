@@ -1,11 +1,12 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableCalendarScheduling } from '@core/constant/featureFlags';
+import { t } from '@app/lib/i18n';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { Show, Suspense } from 'solid-js';
+import { BookingPageFallback } from './components/booking-page-fallback';
 import {
   createBookingReceiptSource,
   createPublicBookingSource,
-  usePublicProfileQuery,
+  createPublicProfileSource,
 } from './queries/public';
 import { BookingReceiptView } from './views/booking-receipt-view';
 import { PublicBookingView } from './views/public-booking-view';
@@ -21,17 +22,16 @@ const BOOKING_MADE = 'macro:booking-made';
 
 function BookingPageContent(params: BookingPageParams) {
   const navigate = useNavigate();
-  const profile = usePublicProfileQuery(() => params.profile);
+  const profile = createPublicProfileSource(() => params.profile);
   const source = createPublicBookingSource();
   return (
     <Show
-      when={profile.isSuccess ? profile.data : undefined}
+      when={profile.profile()}
       fallback={
-        <div class="p-12 text-center text-ink-muted">
-          {profile.isError
-            ? 'This booking page is unavailable.'
-            : 'Loading booking page…'}
-        </div>
+        <BookingPageFallback
+          failure={profile.failure()}
+          onRetry={() => fireAndForget(profile.retry(), 'scheduling')}
+        />
       }
     >
       {(p) => (
@@ -40,9 +40,7 @@ function BookingPageContent(params: BookingPageParams) {
             !params.slug || p().eventTypes.some((e) => e.slug === params.slug)
           }
           fallback={
-            <p class="p-12 text-center">
-              This event is no longer accepting bookings.
-            </p>
+            <p class="p-12 text-center">{t('bookingPage.eventClosed')}</p>
           }
         >
           <PublicBookingView
@@ -68,26 +66,10 @@ function BookingPageContent(params: BookingPageParams) {
   );
 }
 export function PublicBookingPage(props: BookingPageParams) {
-  // A guest whose browser blocks the flag request must still be able to book;
-  // only an answer that the rollout is off hides the page.
-  const scheduling = useFeatureFlag(enableCalendarScheduling, {
-    enabledWhenUnreachable: true,
-  });
   return (
-    <Show
-      when={scheduling().enabled}
-      fallback={
-        <p class="p-12 text-center text-ink-muted">
-          {scheduling().loading
-            ? 'Loading…'
-            : 'This booking page is unavailable.'}
-        </p>
-      }
-    >
-      <Suspense fallback={<p class="p-12">Loading…</p>}>
-        <BookingPageContent profile={props.profile} slug={props.slug} />
-      </Suspense>
-    </Show>
+    <Suspense fallback={<p class="p-12">{t('common.loading')}</p>}>
+      <BookingPageContent profile={props.profile} slug={props.slug} />
+    </Suspense>
   );
 }
 
@@ -97,8 +79,10 @@ function ReceiptContent(params: { id: string }) {
   const source = createBookingReceiptSource(() => params.id, token);
   return (
     <BookingReceiptView
-      receipt={source.receipt.isSuccess ? source.receipt.data : undefined}
-      unavailable={source.receipt.isError}
+      receipt={source.receipt.isPending ? undefined : source.receipt.data}
+      failure={source.failure()}
+      onRetry={() => fireAndForget(source.receipt.refetch(), 'scheduling')}
+      change={source.change()}
       cancel={source.cancel}
       loadSlots={source.replacementSlots}
       reschedule={source.reschedule}
@@ -109,7 +93,7 @@ function ReceiptContent(params: { id: string }) {
 
 export function BookingReceiptPage(props: { id: string }) {
   return (
-    <Suspense fallback={<p class="p-12">Loading…</p>}>
+    <Suspense fallback={<p class="p-12">{t('common.loading')}</p>}>
       <ReceiptContent id={props.id} />
     </Suspense>
   );

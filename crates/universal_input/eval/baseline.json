@@ -152,9 +152,37 @@
       "inputs": ["search high priority tasks assigned to julia"]
     },
     {
-      "id": "search-unsupported-document-filter",
-      "expect": { "intent": "search", "search_type": "Documents", "query": "from julia" },
+      "id": "search-document-author",
+      "expect": { "intent": "search", "search_type": "Documents", "author": ["julia@macro.com"], "query": "" },
       "inputs": ["search documents from julia"]
+    },
+    {
+      "id": "search-document-described",
+      "expect": { "intent": "search", "search_type": "Documents", "author": ["teo@macro.com"], "query": "frogs" },
+      "inputs": [
+        "find the frogs doc that teo shared with me last week",
+        "where is the frogs document teo sent me yesterday"
+      ]
+    },
+    {
+      "id": "search-document-by-what-a-person-did",
+      "expect": { "intent": "search", "search_type": "Documents", "author": ["teo@macro.com"], "query": "" },
+      "inputs": ["bring up everything teo has written"]
+    },
+    {
+      "id": "search-document-sent-without-a-kind",
+      "expect": { "intent": "search", "search_type": "Documents", "author": ["teo@macro.com"], "query": "contract" },
+      "inputs": ["find the contract teo sent me"]
+    },
+    {
+      "id": "search-task-assigned-to-me",
+      "expect": { "intent": "search", "search_type": "Tasks", "status": ["In Progress"], "assignees": ["me"], "query": "" },
+      "inputs": ["show me the tasks assigned to me that are in progress"]
+    },
+    {
+      "id": "search-keyword-run",
+      "expect": { "intent": "search" },
+      "inputs": ["weekly status update client review round"]
     },
     {
       "id": "search-task-keywords",

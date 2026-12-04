@@ -1,11 +1,14 @@
-export type { TranslationKey } from './dictionary';
+export type { PluralKey, TranslationKey } from './dictionary';
 export {
   browserInterfaceLanguage,
   formatLocale,
   inEnglish,
+  inEnglishWhen,
   interfaceLanguage,
   interfaceLanguageReady,
+  ownInterfaceLanguage,
   setInterfaceLanguage,
+  showInEnglish,
   t,
 } from './i18n';
 export {

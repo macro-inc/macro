@@ -1,4 +1,4 @@
-import { INBOX, never } from './draft-sync-shared';
+import { ACCOUNT, INBOX, never } from './draft-sync-shared';
 
 /** A refusal the simulated server answers with, as `extensions.code`. */
 export class Refusal extends Error {
@@ -20,6 +20,11 @@ type DraftInput = {
 };
 type SendInput = { attempt: { attemptId: string }; message: DraftInput };
 type AttemptInput = { attemptId: string };
+type ThreadPageVariables = {
+  threadId?: string;
+  offset?: number;
+  limit?: number;
+};
 
 /** The draft or attempt a request is about, whichever operation it is. */
 function subjectOf(input: unknown): string | undefined {
@@ -160,8 +165,26 @@ export function createServer() {
   };
 
   const operations = {
-    // Lists the cache cannot keep current are read again after a write.
-    EmailThreadPage: () => ({ user: null }),
+    // Lists the cache cannot keep current are read again after a write. A
+    // thread's page lists its messages newest first.
+    EmailThreadPage(variables?: ThreadPageVariables) {
+      if (!variables?.threadId) return { user: null };
+      const offset = variables.offset ?? 0;
+      const listed = [...rows.values()]
+        .filter((row) => row.threadId === variables.threadId)
+        .reverse()
+        .slice(offset, offset + (variables.limit ?? rows.size));
+      return {
+        user: {
+          id: ACCOUNT,
+          emailThread: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: variables.threadId,
+            messages: listed.map(message),
+          },
+        },
+      };
+    },
     SaveEmailDraft(input: DraftInput) {
       refuseReplyToDraft(input.replyingToId);
       let row = find(input.draftId);
@@ -345,6 +368,17 @@ export function createServer() {
     row: (id: string) => {
       deliver();
       return find(id);
+    },
+    /** Another device sends the draft a handle or server id names, as the server holds it. */
+    sendElsewhere: (id: string) => {
+      const row = find(id);
+      if (row?.state !== 'draft') throw new Error(`No draft ${id} to send`);
+      row.state = 'sent';
+      delivered.push({
+        attemptId: crypto.randomUUID(),
+        draftId: row.id,
+        body: row.body,
+      });
     },
     drafts: () => {
       deliver();

@@ -5,6 +5,7 @@ import { DeleteDialog } from '@ui/components/DeleteDialog';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
+  createMemo,
   type JSX,
   Match,
   onCleanup,
@@ -135,6 +136,10 @@ export type DatabaseRecordsViewProps = {
   onOpenRecord?: (rowId: string) => boolean;
   /** Opens document/file references in any column, including record panel fields. */
   onOpenDocumentMention?: (id: string) => void;
+  /** Opens a Projects cell's project. */
+  onOpenProjectMention?: (id: string) => void;
+  /** A Projects cell was written: projects open elsewhere read their rows again. */
+  onProjectReferencesChanged?: () => void;
   /** Opens what a record's title mentions, such as a pipeline row's company, in place of editing it. */
   onOpenTitleMention?: (id: string, type: DatabaseEntityType) => void;
   renderRelationCell?: (props: RelationCellProps) => JSX.Element;
@@ -199,6 +204,16 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
     withTable((controls) => controls.renameColumn(columnId));
     return true;
   }
+
+  // The button is built again only when its label changes. Renaming a column
+  // changes `columns()`, and a button rebuilt then, as the blur that saves the
+  // name runs, takes the pointer press from under the user: no click follows.
+  const addColumnLabel = createMemo(() =>
+    columns().length ? undefined : 'Add first column'
+  );
+  const addColumn = createMemo(() =>
+    props.addColumn?.(addColumnLabel(), focusColumn)
+  );
 
   const columnLayout = createColumnLayout({
     view: () => props.view,
@@ -308,6 +323,9 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
       },
       { label: column.name, option }
     );
+    // A project lists the rows that name it, so an open one reads them again.
+    if (saved.isOk() && column.specificEntityType === 'INITIATIVE')
+      props.onProjectReferencesChanged?.();
     return saved.isOk();
   }
   /** One cell of a saved record, by ids, as a timeline moves or regroups it. */
@@ -342,6 +360,14 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
     const write = (value: DatabaseCellValue) =>
       writeValue(row(), column(), value);
     const isTitle = () => column().id === titleColumn(columns())?.id;
+    const opener = () => {
+      const type = column().specificEntityType;
+      if (type === 'DOCUMENT' && props.onOpenDocumentMention)
+        return props.onOpenDocumentMention;
+      if (type === 'INITIATIVE' && props.onOpenProjectMention)
+        return props.onOpenProjectMention;
+      return isTitle() ? props.onOpenTitleMention : undefined;
+    };
     const relationCell = () => {
       const render = props.renderRelationCell;
       const current = column();
@@ -356,6 +382,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
           <GridCell
             {...options}
             column={column()}
+            rowCells={row().cells}
             emptyLabel={options?.emptyLabel ?? ''}
             value={rowValue(row(), column().id)}
             canEdit={props.canEdit}
@@ -364,14 +391,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
             renderLinkValue={props.renderLinkValue}
             renderMentionPicker={props.renderMentionPicker}
             renderMentionValue={props.renderMentionValue}
-            onOpenMention={
-              column().specificEntityType === 'DOCUMENT' &&
-              props.onOpenDocumentMention
-                ? props.onOpenDocumentMention
-                : isTitle()
-                  ? props.onOpenTitleMention
-                  : undefined
-            }
+            onOpenMention={opener()}
             onMention={(mention) =>
               writeValue(row(), column(), mention.id, undefined, {
                 dataType: 'ENTITY',
@@ -607,7 +627,10 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                         .filter((id): id is string => id !== undefined);
                       const writable = columnIds.filter((id) =>
                         columns().some(
-                          (column) => column.id === id && canEditCell(column)
+                          (column) =>
+                            column.id === id &&
+                            canEditCell(column) &&
+                            column.nullable !== false
                         )
                       );
                       if (!savedRows.length || !writable.length) return true;
@@ -619,6 +642,13 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                         },
                         { label: 'selected cells' }
                       );
+                      const clearedProjects = columns().some(
+                        (column) =>
+                          writable.includes(column.id) &&
+                          column.specificEntityType === 'INITIATIVE'
+                      );
+                      if (result.isOk() && clearedProjects)
+                        props.onProjectReferencesChanged?.();
                       return result.isOk();
                     }
                   : undefined
@@ -653,15 +683,13 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
               }
               canEdit={props.canEdit}
               pending={controller.pending()}
-              addColumn={props.addColumn?.(
-                columns().length ? undefined : 'Add first column',
-                focusColumn
-              )}
+              addColumn={addColumn()}
               renderCell={renderCell}
               renderCellPreview={(row, column) => (
                 <GridCellPreview
                   column={column()}
                   value={rowValue(row(), column().id)}
+                  rowCells={row().cells}
                   canEdit={props.canEdit}
                 />
               )}

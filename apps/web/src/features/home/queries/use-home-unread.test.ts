@@ -26,7 +26,10 @@ vi.mock('@app/features/soup', async () => ({
   ...(await import('@app/features/soup/filters')),
   ...(await import('@app/features/soup/collection/rows')),
   ...(await import('@app/features/soup/collection/row-store')),
-  useSearchContext: () => ({ entityPool: () => [], routinePool: () => [] }),
+  useSearchContext: () => ({
+    entityPool: () => () => [],
+    routinePool: () => [],
+  }),
   createSearchState: vi.fn(),
 }));
 // Keep data-only query tests independent of unrelated UI barrel dependencies.
@@ -34,7 +37,6 @@ vi.mock('@entity', async () => ({
   ...(await import('@entity/types/entity')),
   ...(await import('@entity/utils/notification')),
   ...(await import('@entity/utils/task-properties')),
-  ...(await import('@entity/utils/company-properties')),
 }));
 vi.mock('@notifications', async () => await import('@notifications/types'));
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -51,7 +53,7 @@ vi.mock('@components/app/GlobalAppState', () => ({
   }),
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'alice' }));
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery: () => ({}) }));
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery: () => ({}) }));
 vi.mock('@service-storage/websocket', () => ({
   storageWS: { reconnectIfDisconnected: vi.fn() },
   createWebSocketJob: vi.fn(),
@@ -270,13 +272,6 @@ describe('Home unread presence', () => {
     const inbox = setup();
     const read = vi.fn(() => [notification('hidden')]);
     const hidden: EntityData[] = [
-      { ...documentRow, fileType: 'md', subType: { type: 'snippet' } },
-      {
-        ...base,
-        type: 'calendar_event',
-        status: 'confirmed',
-        isReadOnly: false,
-      },
       {
         ...base,
         type: 'foreign',

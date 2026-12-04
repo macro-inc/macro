@@ -1,7 +1,14 @@
-import type { Client } from '@urql/core';
+import { type Client, createRequest, makeOperation } from '@urql/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerActivityRevalidator } from '../../queries/activity/push-registry';
-import { createActivityUpdatesHandler } from './graphql-activity-updates';
+import {
+  ActivityUpdatesDocument,
+  SoupUpdatesDocument,
+} from './graphql/generated/graphql';
+import {
+  createActivityUpdatesHandler,
+  isActivityUpdatesSubscription,
+} from './graphql-activity-updates';
 
 const cleanups: Array<() => void> = [];
 function setup() {
@@ -12,12 +19,12 @@ function setup() {
   cleanups.push(registerActivityRevalidator({ client: () => client, refresh }));
   return { client, handler, refresh };
 }
+const event = (id: string) => ({
+  __typename: 'GraphqlActivityEvent',
+  entityId: id,
+});
 const push = (id: string) =>
-  ({
-    data: {
-      activityUpdates: { __typename: 'GraphqlActivityEvent', entityId: id },
-    },
-  }) as never;
+  ({ data: { activityUpdates: event(id) } }) as never;
 const flush = () => vi.advanceTimersByTimeAsync(1001);
 beforeEach(() => {
   vi.useFakeTimers();
@@ -37,8 +44,10 @@ describe('activity connection revalidation', () => {
     one.handler.onResult(push('two'));
     one.handler.onResult(push('one'));
     await flush();
+    // Each pushed event reaches the readers, so the feed can show it.
     expect(one.refresh).toHaveBeenCalledExactlyOnceWith(
-      new Set(['one', 'two'])
+      new Set(['one', 'two']),
+      [event('one'), event('two'), event('one')]
     );
     expect(two.refresh).not.toHaveBeenCalled();
   });
@@ -72,7 +81,9 @@ describe('activity connection revalidation', () => {
     hidden.mockReturnValue(false);
     document.dispatchEvent(new Event('visibilitychange'));
     await flush();
-    expect(refresh).toHaveBeenCalledExactlyOnceWith(new Set(['one']));
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(new Set(['one']), [
+      event('one'),
+    ]);
   });
   it('cleans up timers, hidden-tab listeners, and late callbacks', async () => {
     const { handler, refresh } = setup();
@@ -100,7 +111,9 @@ describe('activity connection revalidation', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     finish();
     await flush();
-    expect(refresh).toHaveBeenNthCalledWith(2, new Set(['two']));
+    expect(refresh).toHaveBeenNthCalledWith(2, new Set(['two']), [
+      event('two'),
+    ]);
   });
   it('does not schedule a trailing refresh after disposal', async () => {
     const { handler, refresh } = setup();
@@ -140,5 +153,19 @@ describe('activity connection revalidation', () => {
     await flush();
     expect(stale).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe('activity pushes and the cache', () => {
+  const subscription = (document: Parameters<typeof createRequest>[0]) =>
+    makeOperation('subscription', createRequest(document, {}), {} as never);
+
+  it('marks only the activity subscription as uncached', () => {
+    expect(
+      isActivityUpdatesSubscription(subscription(ActivityUpdatesDocument))
+    ).toBe(true);
+    expect(
+      isActivityUpdatesSubscription(subscription(SoupUpdatesDocument))
+    ).toBe(false);
   });
 });

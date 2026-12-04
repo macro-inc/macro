@@ -50,7 +50,8 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
   }
 
   /**
-   * Join only while this call is live; never start a replacement call.
+   * Join only while this call is live, never starting a replacement call;
+   * refused to an agent's program (ExecuteCode, a routine).
    *
    * @write
    * @mcp-exclude Returns a live call room credential; MCP calls carry JSON only.
@@ -127,12 +128,18 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
     );
   }
 
-  /** Download recording bytes through the Macro host. */
+  /**
+   * Download recording bytes through the Macro host. `part` is a
+   * {@link CallRecord.recordingParts} index (default: the first part, which
+   * is the whole recording of a call never stopped or resumed).
+   */
   readonly recording = {
-    bytes: async (): Promise<Uint8Array> => {
+    bytes: async (options?: { part?: number }): Promise<Uint8Array> => {
       const blob = unwrap(
         await this.client.storage.getCallRecording({
           path: { call_id: this.id },
+          query:
+            options?.part === undefined ? undefined : { part: options.part },
           parseAs: 'blob',
         }),
       );
@@ -167,7 +174,8 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
   readonly access = new EntityAccess(this.client, 'call', this);
 
   /**
-   * Get or create a shareable meeting for this call.
+   * Get or create a shareable meeting for this call; refused to an agent's
+   * program (ExecuteCode, a routine), so there ask the user to share it.
    *
    * @write
    * @idempotent
@@ -318,14 +326,26 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
    */
   readonly shareWithTeam = this.field('shareWithTeam');
 
-  /** URL of the call recording, once available. */
+  /**
+   * URL of the call recording, once available; empty for an agent's program
+   * (ExecuteCode, a routine), which reads the bytes with `recording.bytes()`.
+   */
   readonly recordingUrl = this.field('recordingUrl');
 
-  /** URL of the recording preview (thumbnail), once available. */
+  /** URL of the recording preview (thumbnail), once available; empty for an agent's program. */
   readonly recordingPreviewUrl = this.field('recordingPreviewUrl');
 
   /** When the recording started, if it was recorded. */
   readonly recordingStartedAt = this.field('recordingStartedAt');
+
+  /**
+   * The recording's parts in order, each with its own window and file: one
+   * per stretch when the owner stopped and resumed the recording, and one or
+   * more per session of a scheduled meeting rejoined before its end. Empty
+   * for a recording in one file. Read a part's bytes with
+   * `recording.bytes({ part: index })`.
+   */
+  readonly recordingParts = this.field('recordingParts');
 
   /**
    * Rename the call or clear the custom name.
@@ -392,7 +412,7 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
     );
   }
 
-  /** Search calls by name and transcript, most relevant first, auto-paginated. */
+  /** Search calls by name and transcript, most relevant first, auto-paginated; `maxItems` caps the total. */
   static search = entitySearch({
     filters: { call_filters: {} },
     type: 'call',

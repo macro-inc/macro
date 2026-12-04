@@ -6,12 +6,12 @@ import {
 import { type CategoryFilter, CommandState } from '@app/features/command';
 import {
   createMenuOpen,
+  openCreateMenuFromShortcut,
   setCreateMenuOpen,
   useCreateCommands,
 } from '@app/features/command/Launcher';
 import { openMacroMcpSetupModal } from '@app/features/integrations/mcp-setup/MacroMcpSetupModal';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { inEnglish, t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { useSubscribeToKeypress } from '@app/signal/hotkeyRoot';
@@ -19,7 +19,7 @@ import { globalSplitManager } from '@app/signal/splitLayout';
 import { useHandleFileUpload } from '@app/util/handleFileUpload';
 import { useLogout } from '@core/auth/logout';
 import { toast } from '@core/component/Toast/Toast';
-import { enableSnippets, LOCAL_ONLY } from '@core/constant/featureFlags';
+import { LOCAL_ONLY } from '@core/constant/featureFlags';
 import {
   type SettingsTab,
   useSettingsState,
@@ -227,7 +227,6 @@ export default function GlobalShortcuts() {
   const logout = useLogout();
 
   const handleFileUpload = useHandleFileUpload();
-  const snippetsFlag = useFeatureFlag(enableSnippets);
 
   const handleCommandMenu = (event?: KeyboardEvent) => {
     const willOpen = !CommandState.isOpen();
@@ -251,14 +250,17 @@ export default function GlobalShortcuts() {
     hotkey: 'c',
     scopeId: 'global',
     description: () => t('commands.create'),
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
       const willOpen = !createMenuOpen();
 
       if (willOpen) {
         analytics.track('create_menu_open', { from: 'global_hotkey' });
+        // Only a real key press starts a chord; the command menu passes none.
+        if (event) openCreateMenuFromShortcut();
+        else setCreateMenuOpen(true);
+      } else {
+        setCreateMenuOpen(false);
       }
-
-      setCreateMenuOpen((prev) => !prev);
       return true;
     },
     displayPriority: 10,
@@ -276,9 +278,7 @@ export default function GlobalShortcuts() {
       scopeId: CREATE_MENU_COMMAND_SCOPE,
       description: item.description,
       condition: () =>
-        (item.condition?.() ?? true) &&
-        (item.enabled?.() ?? true) &&
-        (item.blockName !== 'snippet' || snippetsFlag().enabled),
+        (item.condition?.() ?? true) && (item.enabled?.() ?? true),
       // Entries that deliberately share a key (the flagged agent pair) opt
       // into 'add' so both survive registration and the dispatcher picks the
       // one whose condition passes, rather than the later silently winning.
@@ -287,9 +287,7 @@ export default function GlobalShortcuts() {
       icon: Plus,
       tags: item.tags,
       keywords: item.keywords,
-      hide: () =>
-        !(item.enabled?.() ?? true) ||
-        (item.blockName === 'snippet' && !snippetsFlag().enabled),
+      hide: () => !(item.enabled?.() ?? true),
       runWithInputFocused: item.runWithInputFocused ?? true,
     });
   });
@@ -463,6 +461,7 @@ export default function GlobalShortcuts() {
     scopeId: 'global',
     description: () => t('commands.logout'),
     icon: LogoutIcon,
+    keywords: ['sign out', 'log out', 'sign off', 'log off'],
     keyDownHandler: () => {
       logout().catch((error) => {
         Telemetry.error(error, { surface: 'logout' });
@@ -639,7 +638,7 @@ export default function GlobalShortcuts() {
     description: () => t('commands.uploadFiles'),
     icon: () => <Upload class="size-4" />,
     keyDownHandler: () => {
-      openFilePicker({ multiple: true }, async (files) => {
+      openFilePicker({ multiple: true, nativeUpload: true }, async (files) => {
         await handleFileUpload(files, false);
       });
       return true;

@@ -4,14 +4,15 @@
 
 use super::{Engine, TursoStorage, Variables};
 use cache_core::predicate::{PredicateQueryResult, ProjectionMutation};
-use predicate_index::{OptimisticProjectionMutation, RecordKey};
+use predicate_index::OptimisticProjectionMutation;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use soup_filter_cache_adapter::{
-    SoupFilterCompileOutcome, authoritative_projection_mutations,
-    compile_current_filter_request as compile_filter_request, dirty_projection_mutations, mail,
-    notification_deletion_updates, notification_projection_updates,
-    optimistic_notification_updates, optimistic_projection_mutations,
+    SoupFilterCompileOutcome, WritePassStep, WritePasses, WriteResponse,
+    authoritative_projection_mutations, compile_current_filter_request as compile_filter_request,
+    dirty_projection_mutations, mail, notification_deletion_updates,
+    notification_projection_updates, optimistic_notification_updates,
+    optimistic_projection_mutations,
 };
 
 /// Same request shape as the browser host's `EntityFilterCacheArgs`.
@@ -185,6 +186,7 @@ pub(super) async fn filter(
                     .map(|revision| revision.parse::<cache_core::revision::CacheRevision>())
                     .transpose()
                     .map_err(|error| error.to_string())?;
+                let row = soup_filter_cache_adapter::channel_list_row::live_row_shape(live.row);
                 let update = engine
                     .read_live_query(
                         &live.id,
@@ -192,6 +194,7 @@ pub(super) async fn filter(
                             query,
                             baseline,
                             selection,
+                            row,
                         },
                         since,
                     )
@@ -259,60 +262,58 @@ pub(super) async fn write_projections(
     variables: &Variables,
     data: &Value,
     identity: Option<&str>,
+    normalized: Option<&cache_core::normalize::RecordUpdates>,
 ) -> Result<Vec<ProjectionMutation>, String> {
-    let mut projections =
-        authoritative_projection_mutations(engine.schema(), query, operation, data)
-            .map_err(|error| error.to_string())?;
-    // Do not compose the new viewer's partial writes with the old viewer's
-    // authoritative data. Engine still owns the actual atomic identity reset.
-    let reuse_stored_identity = match identity {
-        Some(observed) => engine
-            .current_identity()
+    let mut passes = write_passes(engine, query, operation, data, identity).await?;
+    let schema = engine.schema_snapshot();
+    let response = write_response(&schema, query, operation, variables, data, normalized);
+    loop {
+        if let WritePassStep::Done(projections) = passes
+            .step(engine, &response)
             .await
             .map_err(|error| error.to_string())?
-            .as_deref()
-            .is_none_or(|bound| bound == observed),
-        None => true,
-    };
-    if reuse_stored_identity {
-        projections.extend(
-            notification_projection_updates(
-                engine.schema(),
-                engine.storage(),
-                query,
-                operation,
-                variables,
-                data,
-            )
-            .await
-            .map_err(|error| error.to_string())?,
-        );
+        {
+            return Ok(projections);
+        }
     }
-    projections.extend(
-        mail::projection_updates_for_write(
-            engine.schema(),
-            engine.storage(),
-            query,
-            operation,
-            variables,
-            data,
-            reuse_stored_identity,
-        )
-        .await
-        .map_err(|error| error.to_string())?,
-    );
-    soup_filter_cache_adapter::properties::augment_authoritative(
-        engine.schema(),
-        engine.storage(),
-        query,
-        operation,
-        variables,
-        data,
-        reuse_stored_identity,
-        projections,
-    )
-    .await
-    .map_err(|error| error.to_string())
+}
+
+/// The projection passes of a write, after the authoritative rows its
+/// response sets. Reads storage only for the bound account.
+pub(super) async fn write_passes(
+    engine: &mut Engine<TursoStorage>,
+    query: &str,
+    operation: Option<&str>,
+    data: &Value,
+    identity: Option<&str>,
+) -> Result<WritePasses, String> {
+    let projections = authoritative_projection_mutations(engine.schema(), query, operation, data)
+        .map_err(|error| error.to_string())?;
+    // Do not compose the new viewer's partial writes with the old viewer's
+    // authoritative data. Engine still owns the actual atomic identity reset.
+    let reuse_stored_identity =
+        soup_filter_cache_adapter::host_projections::reuses_stored_identity(engine, identity)
+            .await
+            .map_err(|error| error.to_string())?;
+    Ok(WritePasses::new(reuse_stored_identity, projections))
+}
+
+/// The response the projection passes read. They share one normalization of
+/// it: the engine's, when the caller normalized it for the write.
+pub(super) fn write_response<'a>(
+    schema: &'a cache_core::meta::Schema,
+    query: &'a str,
+    operation: Option<&'a str>,
+    variables: &'a Variables,
+    data: &'a Value,
+    normalized: Option<&'a cache_core::normalize::RecordUpdates>,
+) -> WriteResponse<'a> {
+    match normalized {
+        Some(updates) => {
+            WriteResponse::with_updates(schema, query, operation, variables, data, updates)
+        }
+        None => WriteResponse::new(schema, query, operation, variables, data),
+    }
 }
 
 pub(super) async fn optimistic_projections(
@@ -401,20 +402,7 @@ pub(super) async fn deletion_projections(
     engine: &Engine<TursoStorage>,
     keys: &[String],
 ) -> Result<Vec<ProjectionMutation>, String> {
-    let mut projections = notification_deletion_updates(engine.storage(), keys, false)
+    soup_filter_cache_adapter::host_projections::deletion_projections(engine, keys)
         .await
-        .map_err(|error| error.to_string())?;
-    projections.extend(
-        keys.iter()
-            .filter_map(|key| RecordKey::new(key.clone()).ok())
-            .map(ProjectionMutation::Delete),
-    );
-    projections.extend(
-        soup_filter_cache_adapter::properties::deletion_updates(engine.storage(), keys)
-            .await
-            .map_err(|error| error.to_string())?,
-    );
-    Ok(soup_filter_cache_adapter::properties::current_mutations(
-        projections,
-    ))
+        .map_err(|error| error.to_string())
 }

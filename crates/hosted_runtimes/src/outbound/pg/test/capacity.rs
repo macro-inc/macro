@@ -1,47 +1,46 @@
 use super::*;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn offers_use_free_sold_units_per_size(pool: PgPool) {
+async fn offers_use_free_sold_units(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
-    // 24 GB: 3 awake units, sold 3x.
-    repo.register_host(HostRegistration {
-        name: "capacity-test".to_owned(),
-        memory_gb: 24,
-        reserve_gb: 0,
-        oversell_factor: 3,
-    })
-    .await
-    .unwrap();
-    assert_eq!(
-        repo.sold_out_sizes(&crate::domain::size::current_catalog(), now())
-            .await
-            .unwrap(),
-        vec![]
-    );
-    for id in [1, 2, 3, 4, 5, 6] {
+    let repo = PgComputerRepo::new(pool);
+    // 32 GB: 4 awake units, sold 3x.
+    host(&repo, "capacity-test", 32, 0, 3).await;
+    assert!(!sold_out(&repo, 4).await);
+    for id in 1..=9 {
         bought(&repo, id).await;
     }
-    assert_eq!(
-        repo.sold_out_sizes(&crate::domain::size::current_catalog(), now())
-            .await
-            .unwrap(),
-        vec![ComputerSize::Xl]
-    );
+    assert!(!sold_out(&repo, 1).await);
+    assert!(sold_out(&repo, 4).await);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn reserve_skips_hosts_too_small_to_wake_the_size(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool);
+    // 31 GB, 7 reserved: 3 awake units, sold 3x. An XL needs 4 awake units.
+    let small = host(&repo, "runtime-dev-1", 31, 7, 3).await;
+    let mut xl = standard(1);
+    xl.resources.memory_gib = MemoryGib::new(32);
+
+    assert!(matches!(
+        repo.reserve(xl.clone(), now(), now() + Duration::minutes(15))
+            .await,
+        Err(ReserveError::SoldOut)
+    ));
+
+    // 40 GB: 5 awake units, sold once. It runs the XL though it has less
+    // sold capacity left than the small host.
+    let large = host(&repo, "capacity-test", 40, 0, 1).await;
+    assert_eq!(reserve(&repo, xl).await.host, large.id);
+    assert_ne!(small.id, large.id);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn concurrent_purchases_share_the_sold_unit_limit(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
-    repo.register_host(HostRegistration {
-        name: "capacity-test".to_owned(),
-        memory_gb: 24,
-        reserve_gb: 0,
-        oversell_factor: 3,
-    })
-    .await
-    .unwrap();
+    let repo = PgComputerRepo::new(pool);
+    host(&repo, "capacity-test", 24, 0, 3).await;
     let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(4));
     let mut purchases = Vec::new();
     for id in [1, 2, 3, 4] {
@@ -50,7 +49,7 @@ async fn concurrent_purchases_share_the_sold_unit_limit(pool: PgPool) {
         purchases.push(tokio::spawn(async move {
             // Three units each against nine sold units.
             let mut request = standard(id);
-            request.resources.memory_gib = crate::domain::size::MemoryGib::new(24);
+            request.resources.memory_gib = crate::domain::spec::MemoryGib::new(24);
             barrier.wait().await;
             repo.reserve(request, now(), now() + Duration::minutes(15))
                 .await
@@ -70,7 +69,7 @@ async fn concurrent_purchases_share_the_sold_unit_limit(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn allocation_counts_what_reserve_counts(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     // 24 GB: 3 awake units, sold 3x.
     let host = host(&repo, "capacity-test", 24, 0, 3).await;
 
@@ -82,11 +81,11 @@ async fn allocation_counts_what_reserve_counts(pool: PgPool) {
     let mut large = standard(3);
     large.resources.memory_gib = MemoryGib::new(16);
     let large = reserve(&repo, large).await;
-    repo.convert_reservation(large.id, active(3), now())
+    repo.convert_reservation(large.id, now())
         .await
         .unwrap()
         .unwrap();
-    // Charge never landed.
+    // Dropped before it was converted.
     let refused = reserve(&repo, standard(4)).await;
     assert!(repo.delete_reservation(refused.id).await.unwrap());
     // Released.
@@ -108,7 +107,7 @@ async fn allocation_counts_what_reserve_counts(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_pending_reservation_counts_toward_allocation(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     let host = host(&repo, "capacity-test", 24, 0, 3).await;
 
     reserve(&repo, standard(1)).await;

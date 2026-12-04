@@ -319,6 +319,7 @@ describe('composeAgentContextPrompt with a trigger', () => {
       trigger: {
         kind: 'follow_up',
         addressed_by: 'inferred',
+        confidence: 72,
         discussion: {
           surface: {
             type: 'channel',
@@ -387,8 +388,8 @@ describe('composeAgentContextPrompt with a trigger', () => {
     expect(context).toContain('Choose acting_as explicitly');
     expect(context?.slice(context.indexOf('<trigger'))).toBe(
       [
-        '<trigger kind="follow_up" addressed_by="inferred">',
-        '  <note>This session was already running when Julia posted this message in its discussion. It neither mentions you nor quote-replies to you: a model judged from the discussion that it was meant for you. That judgment can be wrong, so if the message reads as meant for someone else, say so briefly instead of acting on it. The message is the prompt.</note>',
+        '<trigger kind="follow_up" addressed_by="inferred" confidence="72">',
+        '  <note>This session was already running when Julia posted this message in its discussion. It neither mentions you nor quote-replies to you: a model judged, 72% confident, from the discussion that it was meant for you. That judgment can be wrong, so if the message reads as meant for someone else, say so briefly instead of acting on it. The message is the prompt.</note>',
         '  <discussion>',
         '    <channel id="c1" name="eng" type="public"/>',
         '    <origin>This prompt was posted in a channel thread, not the agent session view. Your reply is posted back into that thread, and it is where the user will answer anything you ask.</origin>',
@@ -422,6 +423,7 @@ describe('composeAgentContextPrompt with a trigger', () => {
             'The popover scrolls the page behind it. Ask <m-user-mention>{"userId":"macro|teo@example.com","displayName":"Teo"}</m-user-mention> for repro steps.',
           status: 'Todo',
           priority: 'High',
+          start: '2026-10-06T00:00:00Z',
           due: '2026-10-10T00:00:00Z',
           assignees: [
             { id: 'bot|00000000-0000-0000-0000-00000000c5c5', name: 'Cursor' },
@@ -443,7 +445,7 @@ describe('composeAgentContextPrompt with a trigger', () => {
         '<trigger kind="task_assigned" discussion="d1">',
         '  <note>Julia assigned you this task. Your replies are posted to your own discussion on the task, where Julia and others on the task read them.</note>',
         '  <assigned by="Julia" by_email="julia@example.com" by_id="macro|julia@example.com" at="2026-10-08T14:02:00Z"/>',
-        '  <task id="task-1" title="Fix calendar popover scroll" status="Todo" priority="High" due="2026-10-10T00:00:00Z">',
+        '  <task id="task-1" title="Fix calendar popover scroll" status="Todo" priority="High" start="2026-10-06T00:00:00Z" due="2026-10-10T00:00:00Z">',
         '    <project id="p-a1" name="Calendar polish"/>',
         '    <assignees>',
         '      <assignee name="Cursor" id="bot|00000000-0000-0000-0000-00000000c5c5"/>',
@@ -645,6 +647,46 @@ describe('composeAgentContextPrompt with a trigger', () => {
     );
   });
 
+  it("says which of the task's dates arrived", () => {
+    const markdown = composeAgentContextPrompt({
+      promptMarkdown: 'Check in with the client.',
+      trigger: {
+        kind: 'routine',
+        routine_id: 'r-4',
+        name: 'Due check-in',
+        owner: {
+          id: 'macro|julia@example.com',
+          name: 'Julia',
+          email: 'julia@example.com',
+        },
+        instructions: 'Email the client when the task is due.',
+        triggers: [{ type: 'events', events: ['task.due'] }],
+        firing: {
+          type: 'event',
+          event: {
+            event: 'task_due',
+            task: {
+              id: 'task-4',
+              title: 'Send the proposal',
+              markdown: '',
+              due: '2026-12-05T14:00:00Z',
+            },
+          },
+          conditions: [],
+        },
+      },
+    });
+
+    expect(hiddenContext(markdown)).toContain(
+      [
+        '  <event type="task_due">',
+        '    <arrived date="due"/>',
+        '    <task id="task-4" title="Send the proposal" due="2026-12-05T14:00:00Z"/>',
+        '  </event>',
+      ].join('\n')
+    );
+  });
+
   it('names the pull request and who acted when one changed the task status', () => {
     const markdown = composeAgentContextPrompt({
       promptMarkdown: 'Tell me what landed.',
@@ -732,6 +774,46 @@ describe('composeAgentContextPrompt with a trigger', () => {
         '</trigger>',
       ].join('\n')
     );
+  });
+
+  it('renders a routine fired by a label with the labels the thread gained', () => {
+    const markdown = composeAgentContextPrompt({
+      promptMarkdown: 'File the invoice.',
+      trigger: {
+        kind: 'routine',
+        routine_id: 'r-5',
+        name: 'Invoices',
+        owner: {
+          id: 'macro|julia@example.com',
+          name: 'Julia',
+          email: 'julia@example.com',
+        },
+        instructions: 'File labeled invoices.',
+        triggers: [{ type: 'events', events: ['email.labeled'] }],
+        firing: {
+          type: 'event',
+          event: {
+            event: 'email_labeled',
+            labels: ['Finance/Invoices', 'Q4 & later'],
+            email: {
+              thread_id: 'e-1',
+              subject: 'Invoice #42',
+              from: 'billing@acme.test',
+              to: ['julia@example.com'],
+              received_at: '2026-10-08T08:15:00Z',
+              body: 'Please find invoice #42 attached.',
+            },
+          },
+        },
+      },
+    });
+
+    const context = hiddenContext(markdown);
+    expect(context).toContain('  <event type="email_labeled">');
+    expect(context).toContain(
+      '    <labels>\n      <label>Finance/Invoices</label>\n      <label>Q4 &amp; later</label>\n    </labels>'
+    );
+    expect(context).toContain('    <email thread="e-1" subject="Invoice #42"');
   });
 
   it('renders a routine fired by a channel attachment without claiming the reply goes there', () => {

@@ -22,13 +22,14 @@ use agent_session::domain::{
     error::AgentSessionError,
 };
 use model_owner::Owner;
-use tracing::Level;
 
 use crate::domain::error::EgressError;
 use crate::domain::model::{
     AgentSessionId, McpServerListing, McpServerSlug, RepoSlug, SessionGrant, SessionToken,
+    agent_selection,
 };
 use crate::domain::ports::SessionAuthority;
+use crate::domain::service::mark_fault;
 
 /// Resolves a presented session token to its session by the digest stored
 /// against that session, then checks the session is still open.
@@ -50,26 +51,28 @@ impl<Sessions> SessionAuthority for StoredTokenSessionAuthority<Sessions>
 where
     Sessions: AgentSessionRepo,
 {
-    #[tracing::instrument(skip_all, err(level = Level::DEBUG))]
+    // No `err`, at any level: an event carrying the error marks the span as an
+    // error, and a closed or unknown session is a refusal the proxy logs. A
+    // fault still marks this span (`mark_fault`), for the paths that only warn.
+    #[tracing::instrument(skip_all, fields(otel.status_code = tracing::field::Empty))]
     async fn authorize(&self, token: &SessionToken) -> Result<SessionGrant, EgressError> {
-        let session = authenticate_session(&self.sessions, &token.hash())
-            .await
-            .map_err(authentication_error)?;
-        self.grant(session).await
+        let granted = match authenticate_session(&self.sessions, &token.hash()).await {
+            Ok(session) => self.grant(session).await,
+            Err(error) => Err(authentication_error(error)),
+        };
+        granted.inspect_err(mark_fault)
     }
 
-    #[tracing::instrument(skip_all, err(level = Level::DEBUG), fields(%session))]
+    #[tracing::instrument(skip_all, fields(%session, otel.status_code = tracing::field::Empty))]
     async fn authorize_session(
         &self,
         session: AgentSessionId,
     ) -> Result<SessionGrant, EgressError> {
-        let session = self
-            .sessions
-            .get(session)
-            .await
-            .and_then(open_session)
-            .map_err(authentication_error)?;
-        self.grant(session).await
+        let granted = match self.sessions.get(session).await.and_then(open_session) {
+            Ok(session) => self.grant(session).await,
+            Err(error) => Err(authentication_error(error)),
+        };
+        granted.inspect_err(mark_fault)
     }
 }
 
@@ -121,10 +124,9 @@ where
 
         // The agent's own names for the apps it listed, off the row's
         // snapshot, so a refusal can say "Google Sheets" rather than
-        // "google_sheets". Not a permission: any slug resolves against the
-        // owner's connections. A slug the strict parse refuses could never
-        // have been advertised, so skipping it changes nothing the sandbox
-        // can see.
+        // "google_sheets". A slug the strict parse refuses could never have
+        // been advertised, so skipping it changes nothing the sandbox can
+        // see. The permission is `selection`, read off the same snapshot.
         let mcp_servers = session
             .mcp_servers
             .servers()
@@ -136,6 +138,7 @@ where
                 })
             })
             .collect();
+        let selection = agent_selection(&session.mcp_servers);
 
         // Read beside the row rather than off it: the harness writes it at
         // every dispatch, and a call is judged by who prompted the turn
@@ -156,6 +159,7 @@ where
             agent: session.bot_id,
             repo,
             mcp_servers,
+            selection,
             prompter,
         })
     }

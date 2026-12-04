@@ -6,31 +6,57 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  AcceptSuggestionRequest,
   ActionConfiguration,
   ActionConfigurationUpdate,
   AiAdmissionErrorBody,
+  AttachDraft,
   CatalogEntry,
   CheckRoutineRequest,
   CodeUpgrade,
   CreateScheduledActionParams,
   Draft,
+  DraftJob,
   DraftRoutineRequest,
   EmptyResponse,
   EntityAppearance,
   ExecutionRecordResponse,
-  GenerateRoutineSuggestionsParams,
+  GenerationOverview,
+  GenerationStarted,
   InProgressExecution,
   ListRoutineSuggestionsParams,
   ListScheduledActionsParams,
+  ListSuggestionsParams,
+  NameTopic,
+  NewSuggestion,
+  RecordSuggestionsSeenParams,
+  RegenerateSuggestionsParams,
+  RegenerationCooldown,
+  RegenerationRunning,
+  RetireSuggestion,
+  RetireSuggestionRequest,
+  RewriteSuggestion,
+  RoutineAppsErrorBody,
   RoutineCatalogParams,
   RoutineCheck,
+  RoutineLimitErrorBody,
   RoutineSuggestions,
   RoutineTemplate,
+  RunReport,
   ScheduledActionResponse,
   SetScheduledActionEnabled,
   ShareRoutineTemplate,
+  SpawnSubRoutine,
+  StartDraftJobRequest,
+  StartSuggestionGenerationParams,
+  SuggestionChanged,
+  SuggestionFeed,
+  SuggestionReview,
+  SuggestionsReview,
+  SuggestionWriteOutcome,
   SuggestOutcome,
   SuggestRequest,
+  UnusableKnob,
 } from './schemas';
 
 export type scheduledActionHealthResponse200 = {
@@ -170,6 +196,11 @@ export type createScheduledActionResponse401 = {
   status: 401;
 };
 
+export type createScheduledActionResponse402 = {
+  data: RoutineLimitErrorBody;
+  status: 402;
+};
+
 export type createScheduledActionResponse403 = {
   data: string;
   status: 403;
@@ -194,6 +225,7 @@ export type createScheduledActionResponseSuccess = (
 export type createScheduledActionResponseError = (
   | createScheduledActionResponse400
   | createScheduledActionResponse401
+  | createScheduledActionResponse402
   | createScheduledActionResponse403
   | createScheduledActionResponse409
   | createScheduledActionResponse500
@@ -391,6 +423,261 @@ export const checkScheduledAction = async (
   } as checkScheduledActionResponse;
 };
 
+export type listRoutineDraftJobsResponse200 = {
+  data: DraftJob[];
+  status: 200;
+};
+
+export type listRoutineDraftJobsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type listRoutineDraftJobsResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type listRoutineDraftJobsResponseSuccess =
+  listRoutineDraftJobsResponse200 & {
+    headers: Headers;
+  };
+export type listRoutineDraftJobsResponseError = (
+  | listRoutineDraftJobsResponse401
+  | listRoutineDraftJobsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listRoutineDraftJobsResponse =
+  | listRoutineDraftJobsResponseSuccess
+  | listRoutineDraftJobsResponseError;
+
+export const getListRoutineDraftJobsUrl = () => {
+  return `/scheduled-actions/draft-jobs`;
+};
+
+export const listRoutineDraftJobs = async (
+  options?: RequestInit
+): Promise<listRoutineDraftJobsResponse> => {
+  const res = await fetch(getListRoutineDraftJobsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listRoutineDraftJobsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listRoutineDraftJobsResponse;
+};
+
+export type startRoutineDraftJobResponse202 = {
+  data: DraftJob;
+  status: 202;
+};
+
+export type startRoutineDraftJobResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type startRoutineDraftJobResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type startRoutineDraftJobResponse402 = {
+  data: AiAdmissionErrorBody;
+  status: 402;
+};
+
+export type startRoutineDraftJobResponse409 = {
+  data: string;
+  status: 409;
+};
+
+export type startRoutineDraftJobResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type startRoutineDraftJobResponse503 = {
+  data: AiAdmissionErrorBody;
+  status: 503;
+};
+
+export type startRoutineDraftJobResponseSuccess =
+  startRoutineDraftJobResponse202 & {
+    headers: Headers;
+  };
+export type startRoutineDraftJobResponseError = (
+  | startRoutineDraftJobResponse400
+  | startRoutineDraftJobResponse401
+  | startRoutineDraftJobResponse402
+  | startRoutineDraftJobResponse409
+  | startRoutineDraftJobResponse500
+  | startRoutineDraftJobResponse503
+) & {
+  headers: Headers;
+};
+
+export type startRoutineDraftJobResponse =
+  | startRoutineDraftJobResponseSuccess
+  | startRoutineDraftJobResponseError;
+
+export const getStartRoutineDraftJobUrl = () => {
+  return `/scheduled-actions/draft-jobs`;
+};
+
+export const startRoutineDraftJob = async (
+  startDraftJobRequest: StartDraftJobRequest,
+  options?: RequestInit
+): Promise<startRoutineDraftJobResponse> => {
+  const res = await fetch(getStartRoutineDraftJobUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(startDraftJobRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: startRoutineDraftJobResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as startRoutineDraftJobResponse;
+};
+
+export type getRoutineDraftJobResponse200 = {
+  data: DraftJob;
+  status: 200;
+};
+
+export type getRoutineDraftJobResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type getRoutineDraftJobResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type getRoutineDraftJobResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type getRoutineDraftJobResponseSuccess =
+  getRoutineDraftJobResponse200 & {
+    headers: Headers;
+  };
+export type getRoutineDraftJobResponseError = (
+  | getRoutineDraftJobResponse401
+  | getRoutineDraftJobResponse404
+  | getRoutineDraftJobResponse500
+) & {
+  headers: Headers;
+};
+
+export type getRoutineDraftJobResponse =
+  | getRoutineDraftJobResponseSuccess
+  | getRoutineDraftJobResponseError;
+
+export const getGetRoutineDraftJobUrl = (id: string) => {
+  return `/scheduled-actions/draft-jobs/${id}`;
+};
+
+export const getRoutineDraftJob = async (
+  id: string,
+  options?: RequestInit
+): Promise<getRoutineDraftJobResponse> => {
+  const res = await fetch(getGetRoutineDraftJobUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRoutineDraftJobResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getRoutineDraftJobResponse;
+};
+
+export type discardRoutineDraftJobResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type discardRoutineDraftJobResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type discardRoutineDraftJobResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type discardRoutineDraftJobResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type discardRoutineDraftJobResponseSuccess =
+  discardRoutineDraftJobResponse204 & {
+    headers: Headers;
+  };
+export type discardRoutineDraftJobResponseError = (
+  | discardRoutineDraftJobResponse401
+  | discardRoutineDraftJobResponse404
+  | discardRoutineDraftJobResponse500
+) & {
+  headers: Headers;
+};
+
+export type discardRoutineDraftJobResponse =
+  | discardRoutineDraftJobResponseSuccess
+  | discardRoutineDraftJobResponseError;
+
+export const getDiscardRoutineDraftJobUrl = (id: string) => {
+  return `/scheduled-actions/draft-jobs/${id}`;
+};
+
+export const discardRoutineDraftJob = async (
+  id: string,
+  options?: RequestInit
+): Promise<discardRoutineDraftJobResponse> => {
+  const res = await fetch(getDiscardRoutineDraftJobUrl(id), {
+    ...options,
+    method: 'DELETE',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: discardRoutineDraftJobResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as discardRoutineDraftJobResponse;
+};
+
 export type draftRoutineResponse200 = {
   data: Draft;
   status: 200;
@@ -461,6 +748,97 @@ export const draftRoutine = async (
     status: res.status,
     headers: res.headers,
   } as draftRoutineResponse;
+};
+
+/**
+ * @summary Spawn one of the sub-routines the running routine defines. Only a
+routine's run may, proven by its credential as a create is; the new
+routine is that routine's sub-routine.
+ */
+export type spawnSubRoutineResponse200 = {
+  data: ScheduledActionResponse;
+  status: 200;
+};
+
+export type spawnSubRoutineResponse201 = {
+  data: ScheduledActionResponse;
+  status: 201;
+};
+
+export type spawnSubRoutineResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type spawnSubRoutineResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type spawnSubRoutineResponse402 = {
+  data: RoutineLimitErrorBody;
+  status: 402;
+};
+
+export type spawnSubRoutineResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type spawnSubRoutineResponse409 = {
+  data: string;
+  status: 409;
+};
+
+export type spawnSubRoutineResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type spawnSubRoutineResponseSuccess = (
+  | spawnSubRoutineResponse200
+  | spawnSubRoutineResponse201
+) & {
+  headers: Headers;
+};
+export type spawnSubRoutineResponseError = (
+  | spawnSubRoutineResponse400
+  | spawnSubRoutineResponse401
+  | spawnSubRoutineResponse402
+  | spawnSubRoutineResponse403
+  | spawnSubRoutineResponse409
+  | spawnSubRoutineResponse500
+) & {
+  headers: Headers;
+};
+
+export type spawnSubRoutineResponse =
+  | spawnSubRoutineResponseSuccess
+  | spawnSubRoutineResponseError;
+
+export const getSpawnSubRoutineUrl = () => {
+  return `/scheduled-actions/spawn`;
+};
+
+export const spawnSubRoutine = async (
+  spawnSubRoutine: SpawnSubRoutine,
+  options?: RequestInit
+): Promise<spawnSubRoutineResponse> => {
+  const res = await fetch(getSpawnSubRoutineUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(spawnSubRoutine),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: spawnSubRoutineResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as spawnSubRoutineResponse;
 };
 
 export type listRoutineSuggestionsResponse200 = {
@@ -609,79 +987,73 @@ export const suggestRoutine = async (
   } as suggestRoutineResponse;
 };
 
-export type generateRoutineSuggestionsResponse200 = {
-  data: RoutineSuggestions;
+/**
+ * @summary What a routines generation session reads before managing suggestions.
+ */
+export type reviewRoutineSuggestionsResponse200 = {
+  data: SuggestionReview;
   status: 200;
 };
 
-export type generateRoutineSuggestionsResponse401 = {
+export type reviewRoutineSuggestionsResponse401 = {
   data: string;
   status: 401;
 };
 
-export type generateRoutineSuggestionsResponse404 = {
+export type reviewRoutineSuggestionsResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type reviewRoutineSuggestionsResponse404 = {
   data: string;
   status: 404;
 };
 
-export type generateRoutineSuggestionsResponse500 = {
+export type reviewRoutineSuggestionsResponse500 = {
   data: string;
   status: 500;
 };
 
-export type generateRoutineSuggestionsResponseSuccess =
-  generateRoutineSuggestionsResponse200 & {
+export type reviewRoutineSuggestionsResponseSuccess =
+  reviewRoutineSuggestionsResponse200 & {
     headers: Headers;
   };
-export type generateRoutineSuggestionsResponseError = (
-  | generateRoutineSuggestionsResponse401
-  | generateRoutineSuggestionsResponse404
-  | generateRoutineSuggestionsResponse500
+export type reviewRoutineSuggestionsResponseError = (
+  | reviewRoutineSuggestionsResponse401
+  | reviewRoutineSuggestionsResponse403
+  | reviewRoutineSuggestionsResponse404
+  | reviewRoutineSuggestionsResponse500
 ) & {
   headers: Headers;
 };
 
-export type generateRoutineSuggestionsResponse =
-  | generateRoutineSuggestionsResponseSuccess
-  | generateRoutineSuggestionsResponseError;
+export type reviewRoutineSuggestionsResponse =
+  | reviewRoutineSuggestionsResponseSuccess
+  | reviewRoutineSuggestionsResponseError;
 
-export const getGenerateRoutineSuggestionsUrl = (
-  params: GenerateRoutineSuggestionsParams
-) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : value.toString());
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0
-    ? `/scheduled-actions/suggestions/generate?${stringifiedParams}`
-    : `/scheduled-actions/suggestions/generate`;
+export const getReviewRoutineSuggestionsUrl = () => {
+  return `/scheduled-actions/suggestions/review`;
 };
 
-export const generateRoutineSuggestions = async (
-  params: GenerateRoutineSuggestionsParams,
+export const reviewRoutineSuggestions = async (
   options?: RequestInit
-): Promise<generateRoutineSuggestionsResponse> => {
-  const res = await fetch(getGenerateRoutineSuggestionsUrl(params), {
+): Promise<reviewRoutineSuggestionsResponse> => {
+  const res = await fetch(getReviewRoutineSuggestionsUrl(), {
     ...options,
-    method: 'POST',
+    method: 'GET',
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: generateRoutineSuggestionsResponse['data'] = body
+  const data: reviewRoutineSuggestionsResponse['data'] = body
     ? JSON.parse(body)
     : {};
   return {
     data,
     status: res.status,
     headers: res.headers,
-  } as generateRoutineSuggestionsResponse;
+  } as reviewRoutineSuggestionsResponse;
 };
 
 export type dismissRoutineSuggestionResponse204 = {
@@ -743,6 +1115,80 @@ export const dismissRoutineSuggestion = async (
     status: res.status,
     headers: res.headers,
   } as dismissRoutineSuggestionResponse;
+};
+
+/**
+ * @summary Retire an open suggestion that no longer fits, from a routines
+generation session.
+ */
+export type retireRoutineSuggestionResponse200 = {
+  data: SuggestOutcome;
+  status: 200;
+};
+
+export type retireRoutineSuggestionResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type retireRoutineSuggestionResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type retireRoutineSuggestionResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type retireRoutineSuggestionResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type retireRoutineSuggestionResponseSuccess =
+  retireRoutineSuggestionResponse200 & {
+    headers: Headers;
+  };
+export type retireRoutineSuggestionResponseError = (
+  | retireRoutineSuggestionResponse400
+  | retireRoutineSuggestionResponse401
+  | retireRoutineSuggestionResponse403
+  | retireRoutineSuggestionResponse500
+) & {
+  headers: Headers;
+};
+
+export type retireRoutineSuggestionResponse =
+  | retireRoutineSuggestionResponseSuccess
+  | retireRoutineSuggestionResponseError;
+
+export const getRetireRoutineSuggestionUrl = (id: string) => {
+  return `/scheduled-actions/suggestions/${id}/retire`;
+};
+
+export const retireRoutineSuggestion = async (
+  id: string,
+  retireSuggestion: RetireSuggestion,
+  options?: RequestInit
+): Promise<retireRoutineSuggestionResponse> => {
+  const res = await fetch(getRetireRoutineSuggestionUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(retireSuggestion),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: retireRoutineSuggestionResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as retireRoutineSuggestionResponse;
 };
 
 export type getScheduledActionResponse200 = {
@@ -819,6 +1265,11 @@ export type updateScheduledActionResponse401 = {
   status: 401;
 };
 
+export type updateScheduledActionResponse402 = {
+  data: RoutineLimitErrorBody;
+  status: 402;
+};
+
 export type updateScheduledActionResponse404 = {
   data: string;
   status: 404;
@@ -841,6 +1292,7 @@ export type updateScheduledActionResponseSuccess =
 export type updateScheduledActionResponseError = (
   | updateScheduledActionResponse400
   | updateScheduledActionResponse401
+  | updateScheduledActionResponse402
   | updateScheduledActionResponse404
   | updateScheduledActionResponse409
   | updateScheduledActionResponse500
@@ -1152,6 +1604,11 @@ export type setScheduledActionEnabledResponse401 = {
   status: 401;
 };
 
+export type setScheduledActionEnabledResponse402 = {
+  data: RoutineLimitErrorBody;
+  status: 402;
+};
+
 export type setScheduledActionEnabledResponse404 = {
   data: string;
   status: 404;
@@ -1174,6 +1631,7 @@ export type setScheduledActionEnabledResponseSuccess =
 export type setScheduledActionEnabledResponseError = (
   | setScheduledActionEnabledResponse400
   | setScheduledActionEnabledResponse401
+  | setScheduledActionEnabledResponse402
   | setScheduledActionEnabledResponse404
   | setScheduledActionEnabledResponse409
   | setScheduledActionEnabledResponse500
@@ -1243,6 +1701,11 @@ export type executeScheduledActionNowResponse409 = {
   status: 409;
 };
 
+export type executeScheduledActionNowResponse422 = {
+  data: RoutineAppsErrorBody;
+  status: 422;
+};
+
 export type executeScheduledActionNowResponse500 = {
   data: string;
   status: 500;
@@ -1263,6 +1726,7 @@ export type executeScheduledActionNowResponseError = (
   | executeScheduledActionNowResponse402
   | executeScheduledActionNowResponse404
   | executeScheduledActionNowResponse409
+  | executeScheduledActionNowResponse422
   | executeScheduledActionNowResponse500
   | executeScheduledActionNowResponse503
 ) & {
@@ -1357,6 +1821,70 @@ export const listScheduledActionHistory = async (
     status: res.status,
     headers: res.headers,
   } as listScheduledActionHistoryResponse;
+};
+
+/**
+ * Stop the routine's run in progress. It ends as stopped shortly after; with no run in progress, nothing changes.
+ */
+export type stopScheduledActionRunResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type stopScheduledActionRunResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type stopScheduledActionRunResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type stopScheduledActionRunResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type stopScheduledActionRunResponseSuccess =
+  stopScheduledActionRunResponse204 & {
+    headers: Headers;
+  };
+export type stopScheduledActionRunResponseError = (
+  | stopScheduledActionRunResponse401
+  | stopScheduledActionRunResponse404
+  | stopScheduledActionRunResponse500
+) & {
+  headers: Headers;
+};
+
+export type stopScheduledActionRunResponse =
+  | stopScheduledActionRunResponseSuccess
+  | stopScheduledActionRunResponseError;
+
+export const getStopScheduledActionRunUrl = (id: string) => {
+  return `/scheduled-actions/${id}/stop`;
+};
+
+export const stopScheduledActionRun = async (
+  id: string,
+  options?: RequestInit
+): Promise<stopScheduledActionRunResponse> => {
+  const res = await fetch(getStopScheduledActionRunUrl(id), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: stopScheduledActionRunResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as stopScheduledActionRunResponse;
 };
 
 export type getScheduledActionTemplateResponse200 = {
@@ -1566,6 +2094,11 @@ export type activateScheduledActionTemplateResponse401 = {
   status: 401;
 };
 
+export type activateScheduledActionTemplateResponse402 = {
+  data: RoutineLimitErrorBody;
+  status: 402;
+};
+
 export type activateScheduledActionTemplateResponse403 = {
   data: string;
   status: 403;
@@ -1588,6 +2121,7 @@ export type activateScheduledActionTemplateResponseSuccess =
 export type activateScheduledActionTemplateResponseError = (
   | activateScheduledActionTemplateResponse400
   | activateScheduledActionTemplateResponse401
+  | activateScheduledActionTemplateResponse402
   | activateScheduledActionTemplateResponse403
   | activateScheduledActionTemplateResponse404
   | activateScheduledActionTemplateResponse500
@@ -1625,4 +2159,1348 @@ export const activateScheduledActionTemplate = async (
     status: res.status,
     headers: res.headers,
   } as activateScheduledActionTemplateResponse;
+};
+
+export type listScheduledActionUnusableItemsResponse200 = {
+  data: UnusableKnob[];
+  status: 200;
+};
+
+export type listScheduledActionUnusableItemsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type listScheduledActionUnusableItemsResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type listScheduledActionUnusableItemsResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type listScheduledActionUnusableItemsResponseSuccess =
+  listScheduledActionUnusableItemsResponse200 & {
+    headers: Headers;
+  };
+export type listScheduledActionUnusableItemsResponseError = (
+  | listScheduledActionUnusableItemsResponse401
+  | listScheduledActionUnusableItemsResponse404
+  | listScheduledActionUnusableItemsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listScheduledActionUnusableItemsResponse =
+  | listScheduledActionUnusableItemsResponseSuccess
+  | listScheduledActionUnusableItemsResponseError;
+
+export const getListScheduledActionUnusableItemsUrl = (id: string) => {
+  return `/scheduled-actions/${id}/unusable-items`;
+};
+
+export const listScheduledActionUnusableItems = async (
+  id: string,
+  options?: RequestInit
+): Promise<listScheduledActionUnusableItemsResponse> => {
+  const res = await fetch(getListScheduledActionUnusableItemsUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listScheduledActionUnusableItemsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listScheduledActionUnusableItemsResponse;
+};
+
+/**
+ * @summary The caller's feed, for them or their own agent.
+ */
+export type listSuggestionsResponse200 = {
+  data: SuggestionFeed;
+  status: 200;
+};
+
+export type listSuggestionsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type listSuggestionsResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type listSuggestionsResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type listSuggestionsResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type listSuggestionsResponseSuccess = listSuggestionsResponse200 & {
+  headers: Headers;
+};
+export type listSuggestionsResponseError = (
+  | listSuggestionsResponse401
+  | listSuggestionsResponse403
+  | listSuggestionsResponse404
+  | listSuggestionsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listSuggestionsResponse =
+  | listSuggestionsResponseSuccess
+  | listSuggestionsResponseError;
+
+export const getListSuggestionsUrl = (params?: ListSuggestionsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/suggestions?${stringifiedParams}`
+    : `/suggestions`;
+};
+
+export const listSuggestions = async (
+  params?: ListSuggestionsParams,
+  options?: RequestInit
+): Promise<listSuggestionsResponse> => {
+  const res = await fetch(getListSuggestionsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listSuggestionsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listSuggestionsResponse;
+};
+
+/**
+ * @summary Add a suggestion from a suggestions generation session, or a new version of the
+one with its dedup key.
+ */
+export type addSuggestionResponse200 = {
+  data: SuggestionWriteOutcome;
+  status: 200;
+};
+
+export type addSuggestionResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type addSuggestionResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type addSuggestionResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type addSuggestionResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type addSuggestionResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type addSuggestionResponseSuccess = addSuggestionResponse200 & {
+  headers: Headers;
+};
+export type addSuggestionResponseError = (
+  | addSuggestionResponse400
+  | addSuggestionResponse401
+  | addSuggestionResponse403
+  | addSuggestionResponse404
+  | addSuggestionResponse500
+) & {
+  headers: Headers;
+};
+
+export type addSuggestionResponse =
+  | addSuggestionResponseSuccess
+  | addSuggestionResponseError;
+
+export const getAddSuggestionUrl = () => {
+  return `/suggestions`;
+};
+
+export const addSuggestion = async (
+  newSuggestion: NewSuggestion,
+  options?: RequestInit
+): Promise<addSuggestionResponse> => {
+  const res = await fetch(getAddSuggestionUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(newSuggestion),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: addSuggestionResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as addSuggestionResponse;
+};
+
+/**
+ * @summary Start the caller's onboarding generation, once their inbox is connected.
+ */
+export type startSuggestionGenerationResponse200 = {
+  data: GenerationStarted;
+  status: 200;
+};
+
+export type startSuggestionGenerationResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type startSuggestionGenerationResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type startSuggestionGenerationResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type startSuggestionGenerationResponseSuccess =
+  startSuggestionGenerationResponse200 & {
+    headers: Headers;
+  };
+export type startSuggestionGenerationResponseError = (
+  | startSuggestionGenerationResponse401
+  | startSuggestionGenerationResponse404
+  | startSuggestionGenerationResponse500
+) & {
+  headers: Headers;
+};
+
+export type startSuggestionGenerationResponse =
+  | startSuggestionGenerationResponseSuccess
+  | startSuggestionGenerationResponseError;
+
+export const getStartSuggestionGenerationUrl = (
+  params: StartSuggestionGenerationParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/suggestions/generate?${stringifiedParams}`
+    : `/suggestions/generate`;
+};
+
+export const startSuggestionGeneration = async (
+  params: StartSuggestionGenerationParams,
+  options?: RequestInit
+): Promise<startSuggestionGenerationResponse> => {
+  const res = await fetch(getStartSuggestionGenerationUrl(params), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: startSuggestionGenerationResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as startSuggestionGenerationResponse;
+};
+
+/**
+ * @summary The caller's suggestion generations now.
+ */
+export type getSuggestionGenerationResponse200 = {
+  data: GenerationOverview;
+  status: 200;
+};
+
+export type getSuggestionGenerationResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type getSuggestionGenerationResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type getSuggestionGenerationResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type getSuggestionGenerationResponseSuccess =
+  getSuggestionGenerationResponse200 & {
+    headers: Headers;
+  };
+export type getSuggestionGenerationResponseError = (
+  | getSuggestionGenerationResponse401
+  | getSuggestionGenerationResponse404
+  | getSuggestionGenerationResponse500
+) & {
+  headers: Headers;
+};
+
+export type getSuggestionGenerationResponse =
+  | getSuggestionGenerationResponseSuccess
+  | getSuggestionGenerationResponseError;
+
+export const getGetSuggestionGenerationUrl = () => {
+  return `/suggestions/generation`;
+};
+
+export const getSuggestionGeneration = async (
+  options?: RequestInit
+): Promise<getSuggestionGenerationResponse> => {
+  const res = await fetch(getGetSuggestionGenerationUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getSuggestionGenerationResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getSuggestionGenerationResponse;
+};
+
+/**
+ * @summary Start fresh suggestions for the caller: at most once an hour, and not
+while one of their generations runs.
+ */
+export type regenerateSuggestionsResponse202 = {
+  data: GenerationStarted;
+  status: 202;
+};
+
+export type regenerateSuggestionsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type regenerateSuggestionsResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type regenerateSuggestionsResponse409 = {
+  data: RegenerationRunning;
+  status: 409;
+};
+
+export type regenerateSuggestionsResponse429 = {
+  data: RegenerationCooldown;
+  status: 429;
+};
+
+export type regenerateSuggestionsResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type regenerateSuggestionsResponseSuccess =
+  regenerateSuggestionsResponse202 & {
+    headers: Headers;
+  };
+export type regenerateSuggestionsResponseError = (
+  | regenerateSuggestionsResponse401
+  | regenerateSuggestionsResponse404
+  | regenerateSuggestionsResponse409
+  | regenerateSuggestionsResponse429
+  | regenerateSuggestionsResponse500
+) & {
+  headers: Headers;
+};
+
+export type regenerateSuggestionsResponse =
+  | regenerateSuggestionsResponseSuccess
+  | regenerateSuggestionsResponseError;
+
+export const getRegenerateSuggestionsUrl = (
+  params: RegenerateSuggestionsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/suggestions/regenerate?${stringifiedParams}`
+    : `/suggestions/regenerate`;
+};
+
+export const regenerateSuggestions = async (
+  params: RegenerateSuggestionsParams,
+  options?: RequestInit
+): Promise<regenerateSuggestionsResponse> => {
+  const res = await fetch(getRegenerateSuggestionsUrl(params), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: regenerateSuggestionsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as regenerateSuggestionsResponse;
+};
+
+/**
+ * @summary What a suggestions generation session reads before managing suggestions.
+ */
+export type reviewSuggestionsResponse200 = {
+  data: SuggestionsReview;
+  status: 200;
+};
+
+export type reviewSuggestionsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type reviewSuggestionsResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type reviewSuggestionsResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type reviewSuggestionsResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type reviewSuggestionsResponseSuccess = reviewSuggestionsResponse200 & {
+  headers: Headers;
+};
+export type reviewSuggestionsResponseError = (
+  | reviewSuggestionsResponse401
+  | reviewSuggestionsResponse403
+  | reviewSuggestionsResponse404
+  | reviewSuggestionsResponse500
+) & {
+  headers: Headers;
+};
+
+export type reviewSuggestionsResponse =
+  | reviewSuggestionsResponseSuccess
+  | reviewSuggestionsResponseError;
+
+export const getReviewSuggestionsUrl = () => {
+  return `/suggestions/review`;
+};
+
+export const reviewSuggestions = async (
+  options?: RequestInit
+): Promise<reviewSuggestionsResponse> => {
+  const res = await fetch(getReviewSuggestionsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: reviewSuggestionsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as reviewSuggestionsResponse;
+};
+
+/**
+ * @summary A suggestion's background run says, in one line for the person, what it
+did and what it sent.
+ */
+export type reportSuggestionRunResponse200 = {
+  data: SuggestionWriteOutcome;
+  status: 200;
+};
+
+export type reportSuggestionRunResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type reportSuggestionRunResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type reportSuggestionRunResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type reportSuggestionRunResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type reportSuggestionRunResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type reportSuggestionRunResponseSuccess =
+  reportSuggestionRunResponse200 & {
+    headers: Headers;
+  };
+export type reportSuggestionRunResponseError = (
+  | reportSuggestionRunResponse400
+  | reportSuggestionRunResponse401
+  | reportSuggestionRunResponse403
+  | reportSuggestionRunResponse404
+  | reportSuggestionRunResponse500
+) & {
+  headers: Headers;
+};
+
+export type reportSuggestionRunResponse =
+  | reportSuggestionRunResponseSuccess
+  | reportSuggestionRunResponseError;
+
+export const getReportSuggestionRunUrl = () => {
+  return `/suggestions/runs/report`;
+};
+
+export const reportSuggestionRun = async (
+  runReport: RunReport,
+  options?: RequestInit
+): Promise<reportSuggestionRunResponse> => {
+  const res = await fetch(getReportSuggestionRunUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(runReport),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: reportSuggestionRunResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as reportSuggestionRunResponse;
+};
+
+/**
+ * @summary The caller loaded the app in their time zone.
+ */
+export type recordSuggestionsSeenResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type recordSuggestionsSeenResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type recordSuggestionsSeenResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type recordSuggestionsSeenResponseSuccess =
+  recordSuggestionsSeenResponse204 & {
+    headers: Headers;
+  };
+export type recordSuggestionsSeenResponseError = (
+  | recordSuggestionsSeenResponse401
+  | recordSuggestionsSeenResponse500
+) & {
+  headers: Headers;
+};
+
+export type recordSuggestionsSeenResponse =
+  | recordSuggestionsSeenResponseSuccess
+  | recordSuggestionsSeenResponseError;
+
+export const getRecordSuggestionsSeenUrl = (
+  params: RecordSuggestionsSeenParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/suggestions/seen?${stringifiedParams}`
+    : `/suggestions/seen`;
+};
+
+export const recordSuggestionsSeen = async (
+  params: RecordSuggestionsSeenParams,
+  options?: RequestInit
+): Promise<recordSuggestionsSeenResponse> => {
+  const res = await fetch(getRecordSuggestionsSeenUrl(params), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: recordSuggestionsSeenResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as recordSuggestionsSeenResponse;
+};
+
+/**
+ * @summary Name a topic suggestions may belong to, from a suggestions generation
+session, or change the name and reason of the one with its key.
+ */
+export type nameSuggestionTopicResponse200 = {
+  data: SuggestionWriteOutcome;
+  status: 200;
+};
+
+export type nameSuggestionTopicResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type nameSuggestionTopicResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type nameSuggestionTopicResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type nameSuggestionTopicResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type nameSuggestionTopicResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type nameSuggestionTopicResponseSuccess =
+  nameSuggestionTopicResponse200 & {
+    headers: Headers;
+  };
+export type nameSuggestionTopicResponseError = (
+  | nameSuggestionTopicResponse400
+  | nameSuggestionTopicResponse401
+  | nameSuggestionTopicResponse403
+  | nameSuggestionTopicResponse404
+  | nameSuggestionTopicResponse500
+) & {
+  headers: Headers;
+};
+
+export type nameSuggestionTopicResponse =
+  | nameSuggestionTopicResponseSuccess
+  | nameSuggestionTopicResponseError;
+
+export const getNameSuggestionTopicUrl = () => {
+  return `/suggestions/topics`;
+};
+
+export const nameSuggestionTopic = async (
+  nameTopic: NameTopic,
+  options?: RequestInit
+): Promise<nameSuggestionTopicResponse> => {
+  const res = await fetch(getNameSuggestionTopicUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(nameTopic),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: nameSuggestionTopicResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as nameSuggestionTopicResponse;
+};
+
+/**
+ * @summary The caller opened their feed: what it showed as new no longer is. The app
+sends it once the feed is on screen.
+ */
+export type recordSuggestionsViewedResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type recordSuggestionsViewedResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type recordSuggestionsViewedResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type recordSuggestionsViewedResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type recordSuggestionsViewedResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type recordSuggestionsViewedResponseSuccess =
+  recordSuggestionsViewedResponse204 & {
+    headers: Headers;
+  };
+export type recordSuggestionsViewedResponseError = (
+  | recordSuggestionsViewedResponse401
+  | recordSuggestionsViewedResponse403
+  | recordSuggestionsViewedResponse404
+  | recordSuggestionsViewedResponse500
+) & {
+  headers: Headers;
+};
+
+export type recordSuggestionsViewedResponse =
+  | recordSuggestionsViewedResponseSuccess
+  | recordSuggestionsViewedResponseError;
+
+export const getRecordSuggestionsViewedUrl = () => {
+  return `/suggestions/viewed`;
+};
+
+export const recordSuggestionsViewed = async (
+  options?: RequestInit
+): Promise<recordSuggestionsViewedResponse> => {
+  const res = await fetch(getRecordSuggestionsViewedUrl(), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: recordSuggestionsViewedResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as recordSuggestionsViewedResponse;
+};
+
+/**
+ * @summary Change an open suggestion from a suggestions generation session.
+ */
+export type rewriteSuggestionResponse200 = {
+  data: SuggestionWriteOutcome;
+  status: 200;
+};
+
+export type rewriteSuggestionResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type rewriteSuggestionResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type rewriteSuggestionResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type rewriteSuggestionResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type rewriteSuggestionResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type rewriteSuggestionResponseSuccess = rewriteSuggestionResponse200 & {
+  headers: Headers;
+};
+export type rewriteSuggestionResponseError = (
+  | rewriteSuggestionResponse400
+  | rewriteSuggestionResponse401
+  | rewriteSuggestionResponse403
+  | rewriteSuggestionResponse404
+  | rewriteSuggestionResponse500
+) & {
+  headers: Headers;
+};
+
+export type rewriteSuggestionResponse =
+  | rewriteSuggestionResponseSuccess
+  | rewriteSuggestionResponseError;
+
+export const getRewriteSuggestionUrl = (id: string) => {
+  return `/suggestions/${id}`;
+};
+
+export const rewriteSuggestion = async (
+  id: string,
+  rewriteSuggestion: RewriteSuggestion,
+  options?: RequestInit
+): Promise<rewriteSuggestionResponse> => {
+  const res = await fetch(getRewriteSuggestionUrl(id), {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(rewriteSuggestion),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: rewriteSuggestionResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as rewriteSuggestionResponse;
+};
+
+/**
+ * @summary The caller, or someone acting for them, acts on a suggestion: a background
+prompt suggestion starts its run when the person accepts it in the app (anyone
+else only takes it on); a reply suggestion is only taken on, and is done once
+the person replies on its item; any other note or prompt is done once they act
+on it (open its item or the composer), and shows in the feed's `done`. A
+routine suggestion is refused: the person saves its routine in the app, which
+makes it done.
+ */
+export type acceptSuggestionResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type acceptSuggestionResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type acceptSuggestionResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type acceptSuggestionResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type acceptSuggestionResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type acceptSuggestionResponse409 = {
+  data: SuggestionChanged;
+  status: 409;
+};
+
+export type acceptSuggestionResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type acceptSuggestionResponseSuccess = acceptSuggestionResponse204 & {
+  headers: Headers;
+};
+export type acceptSuggestionResponseError = (
+  | acceptSuggestionResponse400
+  | acceptSuggestionResponse401
+  | acceptSuggestionResponse403
+  | acceptSuggestionResponse404
+  | acceptSuggestionResponse409
+  | acceptSuggestionResponse500
+) & {
+  headers: Headers;
+};
+
+export type acceptSuggestionResponse =
+  | acceptSuggestionResponseSuccess
+  | acceptSuggestionResponseError;
+
+export const getAcceptSuggestionUrl = (id: string) => {
+  return `/suggestions/${id}/accept`;
+};
+
+export const acceptSuggestion = async (
+  id: string,
+  acceptSuggestionRequest: AcceptSuggestionRequest,
+  options?: RequestInit
+): Promise<acceptSuggestionResponse> => {
+  const res = await fetch(getAcceptSuggestionUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(acceptSuggestionRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: acceptSuggestionResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as acceptSuggestionResponse;
+};
+
+/**
+ * @summary The caller, or their own agent, isn't interested in an open suggestion.
+ */
+export type dismissSuggestionResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type dismissSuggestionResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type dismissSuggestionResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type dismissSuggestionResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type dismissSuggestionResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type dismissSuggestionResponseSuccess = dismissSuggestionResponse204 & {
+  headers: Headers;
+};
+export type dismissSuggestionResponseError = (
+  | dismissSuggestionResponse401
+  | dismissSuggestionResponse403
+  | dismissSuggestionResponse404
+  | dismissSuggestionResponse500
+) & {
+  headers: Headers;
+};
+
+export type dismissSuggestionResponse =
+  | dismissSuggestionResponseSuccess
+  | dismissSuggestionResponseError;
+
+export const getDismissSuggestionUrl = (id: string) => {
+  return `/suggestions/${id}/dismiss`;
+};
+
+export const dismissSuggestion = async (
+  id: string,
+  options?: RequestInit
+): Promise<dismissSuggestionResponse> => {
+  const res = await fetch(getDismissSuggestionUrl(id), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: dismissSuggestionResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as dismissSuggestionResponse;
+};
+
+/**
+ * @summary Make a reply draft a suggestions generation session wrote the draft of an
+open reply suggestion. Nothing is sent.
+ */
+export type attachSuggestionDraftResponse200 = {
+  data: SuggestionWriteOutcome;
+  status: 200;
+};
+
+export type attachSuggestionDraftResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type attachSuggestionDraftResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type attachSuggestionDraftResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type attachSuggestionDraftResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type attachSuggestionDraftResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type attachSuggestionDraftResponseSuccess =
+  attachSuggestionDraftResponse200 & {
+    headers: Headers;
+  };
+export type attachSuggestionDraftResponseError = (
+  | attachSuggestionDraftResponse400
+  | attachSuggestionDraftResponse401
+  | attachSuggestionDraftResponse403
+  | attachSuggestionDraftResponse404
+  | attachSuggestionDraftResponse500
+) & {
+  headers: Headers;
+};
+
+export type attachSuggestionDraftResponse =
+  | attachSuggestionDraftResponseSuccess
+  | attachSuggestionDraftResponseError;
+
+export const getAttachSuggestionDraftUrl = (id: string) => {
+  return `/suggestions/${id}/draft`;
+};
+
+export const attachSuggestionDraft = async (
+  id: string,
+  attachDraft: AttachDraft,
+  options?: RequestInit
+): Promise<attachSuggestionDraftResponse> => {
+  const res = await fetch(getAttachSuggestionDraftUrl(id), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(attachDraft),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: attachSuggestionDraftResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as attachSuggestionDraftResponse;
+};
+
+/**
+ * @summary The caller, or their own agent, takes back dismissing a suggestion, or
+completing one by acting on it (not a finished run or an answered reply),
+within five minutes of it.
+ */
+export type restoreSuggestionResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type restoreSuggestionResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type restoreSuggestionResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type restoreSuggestionResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type restoreSuggestionResponse409 = {
+  data: string;
+  status: 409;
+};
+
+export type restoreSuggestionResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type restoreSuggestionResponseSuccess = restoreSuggestionResponse204 & {
+  headers: Headers;
+};
+export type restoreSuggestionResponseError = (
+  | restoreSuggestionResponse401
+  | restoreSuggestionResponse403
+  | restoreSuggestionResponse404
+  | restoreSuggestionResponse409
+  | restoreSuggestionResponse500
+) & {
+  headers: Headers;
+};
+
+export type restoreSuggestionResponse =
+  | restoreSuggestionResponseSuccess
+  | restoreSuggestionResponseError;
+
+export const getRestoreSuggestionUrl = (id: string) => {
+  return `/suggestions/${id}/restore`;
+};
+
+export const restoreSuggestion = async (
+  id: string,
+  options?: RequestInit
+): Promise<restoreSuggestionResponse> => {
+  const res = await fetch(getRestoreSuggestionUrl(id), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: restoreSuggestionResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as restoreSuggestionResponse;
+};
+
+/**
+ * @summary Retire an open suggestion from a suggestions generation session.
+ */
+export type retireSuggestionResponse200 = {
+  data: SuggestionWriteOutcome;
+  status: 200;
+};
+
+export type retireSuggestionResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type retireSuggestionResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type retireSuggestionResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type retireSuggestionResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type retireSuggestionResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type retireSuggestionResponseSuccess = retireSuggestionResponse200 & {
+  headers: Headers;
+};
+export type retireSuggestionResponseError = (
+  | retireSuggestionResponse400
+  | retireSuggestionResponse401
+  | retireSuggestionResponse403
+  | retireSuggestionResponse404
+  | retireSuggestionResponse500
+) & {
+  headers: Headers;
+};
+
+export type retireSuggestionResponse =
+  | retireSuggestionResponseSuccess
+  | retireSuggestionResponseError;
+
+export const getRetireSuggestionUrl = (id: string) => {
+  return `/suggestions/${id}/retire`;
+};
+
+export const retireSuggestion = async (
+  id: string,
+  retireSuggestionRequest: RetireSuggestionRequest,
+  options?: RequestInit
+): Promise<retireSuggestionResponse> => {
+  const res = await fetch(getRetireSuggestionUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(retireSuggestionRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: retireSuggestionResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as retireSuggestionResponse;
+};
+
+/**
+ * @summary The caller, or their own agent, stops an open suggestion's run without
+dismissing it.
+ */
+export type stopSuggestionRunResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type stopSuggestionRunResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type stopSuggestionRunResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type stopSuggestionRunResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type stopSuggestionRunResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type stopSuggestionRunResponseSuccess = stopSuggestionRunResponse204 & {
+  headers: Headers;
+};
+export type stopSuggestionRunResponseError = (
+  | stopSuggestionRunResponse401
+  | stopSuggestionRunResponse403
+  | stopSuggestionRunResponse404
+  | stopSuggestionRunResponse500
+) & {
+  headers: Headers;
+};
+
+export type stopSuggestionRunResponse =
+  | stopSuggestionRunResponseSuccess
+  | stopSuggestionRunResponseError;
+
+export const getStopSuggestionRunUrl = (id: string) => {
+  return `/suggestions/${id}/stop`;
+};
+
+export const stopSuggestionRun = async (
+  id: string,
+  options?: RequestInit
+): Promise<stopSuggestionRunResponse> => {
+  const res = await fetch(getStopSuggestionRunUrl(id), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: stopSuggestionRunResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as stopSuggestionRunResponse;
 };

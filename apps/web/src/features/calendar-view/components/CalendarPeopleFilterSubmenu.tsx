@@ -1,6 +1,9 @@
+import { t } from '@app/lib/i18n';
+import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import { UserIcon } from '@core/component/UserIcon';
 import { emailToMacroId } from '@core/user/macroId';
 import type { IUser } from '@core/user/types';
+import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
@@ -35,6 +38,8 @@ function FilterLabel(props: { label: string; active: boolean }) {
 /** Search contacts or add an email address that is not in the contact list. */
 export function CalendarPeopleFilterSubmenu(props: {
   label: string;
+  /** Names the contact search, such as "Search organizer contacts". */
+  searchLabel: string;
   createSource: ContactFilterSourceFactory;
   parentOpen: Accessor<boolean>;
   values: Accessor<string[]>;
@@ -50,6 +55,18 @@ export function CalendarPeopleFilterSubmenu(props: {
   const contacts = () => source.suggestions.data()?.users ?? [];
   const loading = source.suggestions.loading;
   const error = source.suggestions.error;
+  const hasNext = () => !!source.suggestions.data()?.nextCursor;
+  // Further contacts load as the end of the list scrolls into view. With no
+  // rows listed, the sentinel sits below the empty list and keeps reading
+  // pages until one matches or the directory ends. The sentinel opts out of
+  // scroll anchoring, which would otherwise hold it in view as pages land.
+  const [sentinel, setSentinel] = createSignal<HTMLDivElement>();
+  useInfiniteScrollSentinel({
+    sentinel,
+    hasNextPage: () => hasNext() && !error(),
+    isFetchingNextPage: loading,
+    fetchNextPage: source.suggestions.next,
+  });
   const [inputRef, setInputRef] = createSignal<HTMLInputElement>();
   let listViewport: HTMLDivElement | undefined;
   const [contentRef, setContentRef] = createSignal<HTMLElement>();
@@ -174,8 +191,8 @@ export function CalendarPeopleFilterSubmenu(props: {
               ref={setInputRef}
               onFocusIn={(event) => event.stopPropagation()}
               type="text"
-              aria-label={`Search ${props.label.toLowerCase()} contacts`}
-              placeholder="Search contacts or enter email"
+              aria-label={props.searchLabel}
+              placeholder={t('calendar.searchContactsPlaceholder')}
               value={search()}
               onInput={(event) => {
                 setSearch(event.currentTarget.value);
@@ -193,7 +210,7 @@ export function CalendarPeopleFilterSubmenu(props: {
             fallback={
               <div
                 role="status"
-                aria-label="Loading contacts"
+                aria-label={t('calendar.searchContactsLoading')}
                 class="space-y-1 p-1"
               >
                 <div class="skeleton-shimmer h-8 rounded-md bg-skeleton" />
@@ -239,8 +256,14 @@ export function CalendarPeopleFilterSubmenu(props: {
                     </Dropdown.CheckboxItem>
                   )}
                 </Virtualizer>
+                <Show when={hasNext()}>
+                  <div ref={setSentinel} class="h-px [overflow-anchor:none]" />
+                </Show>
               </div>
             </Show>
+          </Show>
+          <Show when={matches().length === 0 && hasNext()}>
+            <div ref={setSentinel} class="h-px [overflow-anchor:none]" />
           </Show>
           <Show
             when={
@@ -250,24 +273,23 @@ export function CalendarPeopleFilterSubmenu(props: {
             }
           >
             <div role="status" class="px-2 py-1 text-xs text-ink-muted">
-              Cached contacts may be incomplete.
+              {t('calendar.searchContactsIncomplete')}
             </div>
           </Show>
           <Show when={source.selection.error()}>
             <div role="status" class="px-2 py-1 text-xs text-ink-muted">
-              Selected emails are kept; some names are unavailable.
+              {t('calendar.searchContactsNamesUnavailable')}
             </div>
           </Show>
-          <Show when={source.suggestions.data()?.nextCursor}>
+          <Show when={error()}>
             <Dropdown.Item
               closeOnSelect={false}
               disabled={loading()}
-              onSelect={() => {
-                source.suggestions.next();
-                scrollToTop();
-              }}
+              onSelect={() =>
+                fireAndForget(source.suggestions.retry(), 'calendar-filters')
+              }
             >
-              Next contacts
+              {t('calendar.searchContactsRetry')}
             </Dropdown.Item>
           </Show>
           <Show when={canAddEmail()}>
@@ -283,16 +305,26 @@ export function CalendarPeopleFilterSubmenu(props: {
             >
               <PlusIcon class="size-3.5" />
               <span class="min-w-0 flex-1 truncate">
-                {props.values().includes(normalizedSearch()) ? 'Remove' : 'Add'}{' '}
-                {normalizedSearch()}
+                {props.values().includes(normalizedSearch())
+                  ? t('calendar.searchRemoveEmail', {
+                      email: normalizedSearch(),
+                    })
+                  : t('calendar.searchAddEmail', { email: normalizedSearch() })}
               </span>
             </Dropdown.Item>
           </Show>
-          <Show when={!loading() && matches().length === 0 && !canAddEmail()}>
+          <Show
+            when={
+              !loading() &&
+              matches().length === 0 &&
+              !canAddEmail() &&
+              (error() || !hasNext())
+            }
+          >
             <div class="px-2 py-3 text-center text-xs text-ink-muted">
               {error()
-                ? 'Contacts unavailable. Enter an email instead.'
-                : 'No matches on this page or cached snapshot. Enter an email or continue browsing.'}
+                ? t('calendar.searchContactsUnavailable')
+                : t('calendar.searchContactsNoMatches')}
             </div>
           </Show>
         </Dropdown.Group>

@@ -1,17 +1,18 @@
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { fetchWithToken } from '@core/util/fetchWithToken';
-import type { ErrorResponseHandler } from '@core/util/safeFetch';
+import { type ErrorResponseHandler, statusError } from '@core/util/safeFetch';
+import type { TraceContext } from '@macro-inc/observability';
 import {
   type AI_USAGE_LIMIT_ERROR,
   readAiUsageLimitError,
 } from '../ai-usage-limit';
+import { getCreateComputerScreenTicketUrl } from './generated/client';
 import type {
   AgentModeChoiceResponse,
   AgentRepositoriesResponse,
   AgentRepositoryBranchesResponse,
   AgentSessionChangesPatchResponse,
   AgentSessionChangesResponse,
-  AgentSessionLogResponse,
   AgentSessionQueueResponse,
   AgentSessionResponse,
   AnswerToolApprovalResponse,
@@ -19,6 +20,7 @@ import type {
   ArchiveCause,
   AutoArchiveOverridesBody,
   AutoArchivePreferencesBody,
+  BrowserNetworkEvents,
   CodingPreferencesBody,
   ControlRequest,
   ControlResponse,
@@ -34,11 +36,14 @@ import type {
   PullRequestsSessionsResponse,
   SandboxSize,
   SandboxSizeBody,
+  ScreenTicket,
+  ScreenTicketRequest,
   SessionAutoArchiveResponse,
   SessionPullRequestsResponse,
   SharePermissionV2,
   ToolApprovalAnswerDto,
   UpdateSharePermissionRequestV2,
+  Voice,
   WarmAgentSessionResponse,
 } from './generated/schemas';
 import {
@@ -79,8 +84,138 @@ const sessionAiError: ErrorResponseHandler<
   (await readNoRuntimeAccessError(response)) ??
   (await sessionError(response));
 
+export const PROVIDER_CREDENTIAL_REJECTED =
+  'PROVIDER_CREDENTIAL_REJECTED' as const;
+
+/**
+ * Model and capability probes answer a provider refusing the caller's
+ * connected credential (a Cursor team-owned service token, a revoked key) as
+ * a JSON 409 whose message says what to reconnect with.
+ */
+const providerProbeError: ErrorResponseHandler<
+  typeof PROVIDER_CREDENTIAL_REJECTED
+> = async (response) => {
+  if (response.status === 409) {
+    try {
+      const body: unknown = await response.clone().json();
+      if (
+        typeof body === 'object' &&
+        body !== null &&
+        'code' in body &&
+        body.code === 'provider_credential_rejected' &&
+        'message' in body &&
+        typeof body.message === 'string'
+      ) {
+        return { code: PROVIDER_CREDENTIAL_REJECTED, message: body.message };
+      }
+    } catch {
+      // A plain-text 409 is a disconnected runtime, not a refused credential.
+    }
+  }
+  return statusError(response.status);
+};
+
+type ScreenTicketErrorCode =
+  | 'ROLLOUT_DISABLED'
+  | 'TOO_MANY_TICKETS'
+  | 'TOO_MANY_SCREENS';
+
+/** The `code` the harness puts on a refused screen ticket, if any. */
+async function screenTicketBodyCode(
+  response: Response
+): Promise<string | undefined> {
+  try {
+    const body: unknown = await response.json();
+    if (typeof body === 'object' && body !== null && 'code' in body) {
+      return typeof body.code === 'string' ? body.code : undefined;
+    }
+  } catch {
+    // Not JSON: a proxy's error page. The status decides.
+  }
+  return undefined;
+}
+
+const screenTicketError: ErrorResponseHandler<ScreenTicketErrorCode> = async (
+  response
+) => {
+  if (
+    response.status === 403 &&
+    (await screenTicketBodyCode(response)) === 'rollout_disabled'
+  ) {
+    return {
+      code: 'ROLLOUT_DISABLED',
+      message: 'Computers are not enabled for this account',
+    };
+  }
+  // The computer's screens are all in use, or (also when the body says
+  // nothing) this person minted too many tickets lately.
+  if (response.status === 429) {
+    return (await screenTicketBodyCode(response)) === 'too_many_screens'
+      ? {
+          code: 'TOO_MANY_SCREENS',
+          message: 'Too many screens are open for this computer',
+        }
+      : {
+          code: 'TOO_MANY_TICKETS',
+          message: 'Too many screen tickets in a short time',
+        };
+  }
+  return statusError(response.status);
+};
+
 /** Authenticated client for controlling live agent sessions. */
 export const agentHarnessServiceClient = {
+  /**
+   * A single-use ticket (valid 60 s) to watch or drive an agent computer's
+   * screen; `screenSocketUrl` turns it into the socket that redeems it.
+   */
+  mintScreenTicket(
+    harnessId: string,
+    request: ScreenTicketRequest,
+    parentSpan: TraceContext
+  ) {
+    return fetchWithToken<ScreenTicket, ScreenTicketErrorCode>(
+      `${agentHarnessHost}${getCreateComputerScreenTicketUrl(encodeURIComponent(harnessId))}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+        errorResponseHandler: screenTicketError,
+        trace: { parentSpan },
+      }
+    );
+  },
+
+  /** The absolute `ws(s)://` URL that redeems a screen ticket. */
+  screenSocketUrl(ticket: ScreenTicket): string {
+    const url = new URL(
+      `${agentHarnessHost}${ticket.url}`,
+      window.location.href
+    );
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    url.searchParams.set('ticket', ticket.ticket);
+    return url.toString();
+  },
+
+  /**
+   * An agent teammate's browser network changes, newest first: how its
+   * browser reaches the web. Its team's owner and admins only.
+   */
+  browserNetworkEvents(agentUserId: string, limit: number) {
+    return fetchWithToken<BrowserNetworkEvents>(
+      `${agentHarnessHost}/team_agents/${encodeURIComponent(agentUserId)}/browser_network/events?limit=${limit}`
+    );
+  },
+  /** Voices an agent teammate can speak with on calls. Team admins only. */
+  voices() {
+    return fetchWithToken<Voice[]>(`${agentHarnessHost}/voices`);
+  },
+  /** A WAV of the voice saying a fixed line; the first play bills the team. */
+  voiceSample(model: string) {
+    return fetchWithToken<Uint8Array>(
+      `${agentHarnessHost}/voices/${encodeURIComponent(model)}/sample`
+    );
+  },
   preview(sessionIds: string[]) {
     return fetchWithToken<PreviewAgentSessionsResponse>(
       `${agentHarnessHost}/agent-sessions/preview`,
@@ -93,30 +228,32 @@ export const agentHarnessServiceClient = {
   },
   /** Probes one agent target for its current, uncached model catalog. */
   loadAgentModels(request: LoadAgentModelsRequest, signal?: AbortSignal) {
-    return fetchWithToken<LoadAgentModelsResponse>(
-      `${agentHarnessHost}/agent-models/load`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-        signal,
-      }
-    );
+    return fetchWithToken<
+      LoadAgentModelsResponse,
+      typeof PROVIDER_CREDENTIAL_REJECTED
+    >(`${agentHarnessHost}/agent-models/load`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      signal,
+      errorResponseHandler: providerProbeError,
+    });
   },
 
   discoverAgentCapabilities(
     request: DiscoverAgentCapabilitiesRequest,
     signal?: AbortSignal
   ) {
-    return fetchWithToken<DiscoverAgentCapabilitiesResponse>(
-      `${agentHarnessHost}/agent-capabilities/discover`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-        signal,
-      }
-    );
+    return fetchWithToken<
+      DiscoverAgentCapabilitiesResponse,
+      typeof PROVIDER_CREDENTIAL_REJECTED
+    >(`${agentHarnessHost}/agent-capabilities/discover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      signal,
+      errorResponseHandler: providerProbeError,
+    });
   },
 
   /** Prepare a hidden, unprompted in-memory session for this browser. */
@@ -206,13 +343,6 @@ export const agentHarnessServiceClient = {
         body: JSON.stringify(request),
         errorResponseHandler: sessionError,
       }
-    );
-  },
-
-  getLog(sessionId: string) {
-    return fetchWithToken<AgentSessionLogResponse>(
-      `${agentHarnessHost}/agent-sessions/${sessionId}/log`,
-      { method: 'GET' }
     );
   },
 

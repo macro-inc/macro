@@ -1,7 +1,7 @@
 use super::*;
 
 fn computer(
-    operator: &ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock>,
+    operator: &ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock, FakeSetupNotices>,
     id: ComputerId,
 ) -> Computer {
     operator
@@ -14,7 +14,9 @@ fn computer(
         .clone()
 }
 
-async fn run_effects(operator: &ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock>) {
+async fn run_effects(
+    operator: &ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock, FakeSetupNotices>,
+) {
     while operator.run_fleet_effects().await.unwrap() > 0 {}
 }
 
@@ -23,7 +25,13 @@ async fn a_lost_guest_is_recreated_on_its_data_disk_with_a_new_enrollment() {
     let operator = operator(FakeFleet::default()).await;
     let id = paid_computer(&operator).await;
     run_effects(&operator).await;
-    assert!(operator.macrod_connected(HARNESS).await.unwrap());
+    assert!(
+        operator
+            .macrod_connected(HARNESS, true)
+            .await
+            .unwrap()
+            .is_computer()
+    );
     // The instance disappears; its data disk stays on the host.
     operator.fleet.created.lock().unwrap().remove(&id);
 

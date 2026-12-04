@@ -128,7 +128,7 @@ export function CallNarrowBody(props: {
                         <UserCircleIcon class="size-4 text-ink-muted" />
                       }
                     >
-                      <UserIcon id={id()} size="sm" />
+                      <UserIcon id={id()} size="sm" suppressClick />
                     </Show>
                   )}
                 </Show>
@@ -208,7 +208,7 @@ export function CallWideContent(props: {
                           <UserCircleIcon class="size-4 text-ink-muted" />
                         }
                       >
-                        <UserIcon id={id()} size="sm" />
+                        <UserIcon id={id()} size="sm" suppressClick />
                       </Show>
                     )}
                   </Show>

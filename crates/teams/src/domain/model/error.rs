@@ -23,6 +23,13 @@ pub enum TeamError {
     /// The team is not paying
     #[error("The team is not paying")]
     TeamNotPaying,
+    /// The team is held by another write (a CRM import) past the lock
+    /// timeout; retrying later succeeds.
+    #[error("The team is busy; try again shortly")]
+    Busy,
+    /// Preference writes are not enabled for this deployment yet.
+    #[error("CRM access changes are not available yet")]
+    CrmAccessChangesUnavailable,
     /// Underlying entity access error
     #[error("Access error")]
     AccessError(#[from] entity_access::domain::models::AccessError),
@@ -77,6 +84,10 @@ pub enum RemoveUserFromTeamError {
     /// The user is not in the team
     #[error("The user is not in the team")]
     UserNotInTeam,
+    /// The member is an agent teammate: removing it as a person would leave
+    /// its computer running and its keys working.
+    #[error("agent teammates are removed with the team agents removal, not as members")]
+    AgentTeammate,
     /// Team error
     #[error("Team error")]
     TeamError(#[from] TeamError),
@@ -98,6 +109,9 @@ pub enum RemoveUserFromTeamError {
     /// The removed member's open seat could not be released, and the removal was rolled back.
     #[error("failed to release the removed member's open seat")]
     OpenSeatRelease(#[source] Box<dyn std::error::Error + Send + Sync>),
+    /// The member's seat is billed, so it cannot be taken back as an included one.
+    #[error("The member's seat is not included")]
+    SeatNotIncluded,
 }
 
 /// Arguments for creating a subscription
@@ -126,25 +140,6 @@ pub enum CustomerError {
     /// The plan has no Stripe price configured.
     #[error("The {0} plan is not available")]
     PlanUnavailable(SeatPlan),
-    /// The payment for an item change was declined or needs customer action.
-    /// Nothing changed on the subscription.
-    #[error("The payment did not go through")]
-    PaymentFailed,
-    /// An item change would leave a price with a negative quantity.
-    #[error("Price {0} has fewer items than the change removes")]
-    QuantityBelowZero(String),
-    /// The item change was given up after its outcome stayed unknown; it is
-    /// never sent again.
-    #[error("The item change was abandoned")]
-    ItemChangeAbandoned,
-    /// Another change to this subscription was sent moments ago and may
-    /// still be in flight at the provider; try again shortly.
-    #[error("another subscription change is still in flight")]
-    ItemChangeInFlight,
-    /// A computer item cannot be added while the subscription is trialing:
-    /// computers are for paying teams.
-    #[error("the subscription is trialing")]
-    SubscriptionTrialing,
     /// Storage layer error
     #[error("Storage layer error {0}")]
     StorageLayerError(#[from] anyhow::Error),
@@ -168,6 +163,9 @@ pub enum SetTeamMemberPlanError {
     /// Roles could not be updated
     #[error("Roles error: {0}")]
     RolesError(#[from] UserRolesAndPermissionsError),
+    /// The member's seat is included and never billed, so it has no plan to change.
+    #[error("The member's seat is included and has no paid plan")]
+    SeatIncluded,
 }
 
 /// Errors for removing a team invite
@@ -265,6 +263,9 @@ pub enum JoinTeamDirectlyError {
     /// Underlying join team error
     #[error("Underlying join team error {0}")]
     JoinTeamError(#[from] JoinTeamError),
+    /// The user is already a member of the team.
+    #[error("The user is already a member of the team")]
+    AlreadyMember,
 }
 
 /// Errors for revoking permissions for team members

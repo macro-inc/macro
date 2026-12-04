@@ -186,6 +186,16 @@
               }
             }
           },
+          "402": {
+            "description": "The owner's plan allows no more active routines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineLimitErrorBody"
+                }
+              }
+            }
+          },
           "403": {
             "description": "",
             "content": {
@@ -350,6 +360,244 @@
         }
       }
     },
+    "/scheduled-actions/draft-jobs": {
+      "get": {
+        "tags": ["scheduled actions"],
+        "operationId": "list_routine_draft_jobs",
+        "responses": {
+          "200": {
+            "description": "The caller's drafts that are drafting, or finished and not yet discarded, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DraftJob"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["scheduled actions"],
+        "operationId": "start_routine_draft_job",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartDraftJobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Drafting in the background; read it, or follow `routine_draft_update` messages, until it is ready or failed. A request that can't be drafted at all comes back failed. Sent again with the same `clientId`, the job that start began, as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftJob"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "AI usage limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAdmissionErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Too many drafts are drafting already",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AI usage validation unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAdmissionErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled-actions/draft-jobs/{id}": {
+      "get": {
+        "tags": ["scheduled actions"],
+        "operationId": "get_routine_draft_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the draft",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The draft, with its routine or step when ready, or why it failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftJob"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such draft of the caller's",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["scheduled actions"],
+        "operationId": "discard_routine_draft_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the draft",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelled while drafting, or discarded once finished"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such draft of the caller's",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/scheduled-actions/drafts": {
       "post": {
         "tags": ["scheduled actions"],
@@ -421,6 +669,105 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiAdmissionErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled-actions/spawn": {
+      "post": {
+        "tags": ["scheduled actions"],
+        "summary": "Spawn one of the sub-routines the running routine defines. Only a\nroutine's run may, proven by its credential as a create is; the new\nroutine is that routine's sub-routine.",
+        "operationId": "spawn_sub_routine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpawnSubRoutine"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sub-routine its key already named, updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledActionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledActionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not from a routine's run, no such sub-routine, or inputs that don't fit it",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The owner's plan allows no more active routines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineLimitErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The routine already has the most active sub-routines it can",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -554,28 +901,18 @@
         }
       }
     },
-    "/scheduled-actions/suggestions/generate": {
-      "post": {
+    "/scheduled-actions/suggestions/review": {
+      "get": {
         "tags": ["scheduled actions"],
-        "operationId": "generate_routine_suggestions",
-        "parameters": [
-          {
-            "name": "timezone",
-            "in": "query",
-            "description": "IANA time zone, e.g. `America/New_York`.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "summary": "What a routines generation session reads before managing suggestions.",
+        "operationId": "review_routine_suggestions",
         "responses": {
           "200": {
-            "description": "The caller's suggestions; the first call, once their inbox is connected, starts AI suggesting in the background, and later calls change nothing",
+            "description": "Every suggestion AI made for the user, open or not",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoutineSuggestions"
+                  "$ref": "#/components/schemas/SuggestionReview"
                 }
               }
             }
@@ -590,8 +927,18 @@
               }
             }
           },
+          "403": {
+            "description": "Only a routines generation session may review",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "Routine suggestions are off for the caller",
+            "description": "Routine suggestions are off for the user",
             "content": {
               "text/plain": {
                 "schema": {
@@ -644,6 +991,86 @@
           },
           "404": {
             "description": "No such suggestion for the caller, or suggestions are off",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled-actions/suggestions/{id}/retire": {
+      "post": {
+        "tags": ["scheduled actions"],
+        "summary": "Retire an open suggestion that no longer fits, from a routines\ngeneration session.",
+        "operationId": "retire_routine_suggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the suggestion",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireSuggestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the suggestion was retired, and why not when it wasn't",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a routines generation session may retire",
             "content": {
               "text/plain": {
                 "schema": {
@@ -774,6 +1201,16 @@
               "text/plain": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The owner's plan allows no more active routines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineLimitErrorBody"
                 }
               }
             }
@@ -1097,6 +1534,16 @@
               }
             }
           },
+          "402": {
+            "description": "The owner's plan allows no more active routines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineLimitErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -1206,6 +1653,16 @@
               }
             }
           },
+          "422": {
+            "description": "The routine's apps aren't all connected, or its agent can't use apps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineAppsErrorBody"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
@@ -1257,6 +1714,59 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled-actions/{id}/stop": {
+      "post": {
+        "tags": ["scheduled actions"],
+        "description": "Stop the routine's run in progress. It ends as stopped shortly after; with no run in progress, nothing changes.",
+        "operationId": "stop_scheduled_action_run",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the scheduled action",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The stop was sent, or nothing was running"
           },
           "401": {
             "description": "",
@@ -1533,6 +2043,16 @@
               }
             }
           },
+          "402": {
+            "description": "The owner's plan allows no more active routines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineLimitErrorBody"
+                }
+              }
+            }
+          },
           "403": {
             "description": "",
             "content": {
@@ -1565,15 +2085,1314 @@
           }
         }
       }
+    },
+    "/scheduled-actions/{id}/unusable-items": {
+      "get": {
+        "tags": ["scheduled actions"],
+        "operationId": "list_scheduled_action_unusable_items",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the scheduled action",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The routine's entity knobs whose item its owner can't use now: deleted, trashed, out of their reach, or not picked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UnusableKnob"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions": {
+      "get": {
+        "tags": ["suggestions"],
+        "summary": "The caller's feed, for them or their own agent.",
+        "operationId": "list_suggestions",
+        "parameters": [
+          {
+            "name": "timezone",
+            "in": "query",
+            "description": "IANA time zone, e.g. `America/New_York`: nightly generations run in\nthe reader's night.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Most open suggestions to return, best first; all when unset. With a\nlimit the feed leaves out `done`; `counts` always counts every one.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's open suggestions, best first, and their done ones, latest first: only those they can open every item of",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionFeed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A generation session may not read the feed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Suggestions are off for the caller",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["suggestions"],
+        "summary": "Add a suggestion from a suggestions generation session, or a new version of the\none with its dedup key.",
+        "operationId": "add_suggestion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSuggestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the suggestion was added or updated, and what to fix when it wasn't",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionWriteOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a suggestions generation session may suggest",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Suggestions are off for the user",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/generate": {
+      "post": {
+        "tags": ["suggestions"],
+        "summary": "Start the caller's onboarding generation, once their inbox is connected.",
+        "operationId": "start_suggestion_generation",
+        "parameters": [
+          {
+            "name": "timezone",
+            "in": "query",
+            "description": "IANA time zone, e.g. `America/New_York`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's onboarding generation started in the background: their suggestions and routine suggestions, as each is on for them. Later calls start nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Neither suggestions nor routine suggestions are on for the caller",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/generation": {
+      "get": {
+        "tags": ["suggestions"],
+        "summary": "The caller's suggestion generations now.",
+        "operationId": "get_suggestion_generation",
+        "responses": {
+          "200": {
+            "description": "The caller's generations now: whether one is running (poll while it is), how the last one ended, and when they may next ask for fresh suggestions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Suggestions are off for the caller",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/regenerate": {
+      "post": {
+        "tags": ["suggestions"],
+        "summary": "Start fresh suggestions for the caller: at most once an hour, and not\nwhile one of their generations runs.",
+        "operationId": "regenerate_suggestions",
+        "parameters": [
+          {
+            "name": "timezone",
+            "in": "query",
+            "description": "IANA time zone, e.g. `America/New_York`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Fresh suggestions started in the background: the caller's whole workspace researched again and their feed brought up to date, with routine suggestions when the week's are due. Poll `GET /suggestions/generation` until it is idle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Suggestions are off for the caller",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "One of the caller's generations is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegenerationRunning"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller asked within the hour; `Retry-After` says in how many seconds they may ask again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegenerationCooldown"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/review": {
+      "get": {
+        "tags": ["suggestions"],
+        "summary": "What a suggestions generation session reads before managing suggestions.",
+        "operationId": "review_suggestions",
+        "responses": {
+          "200": {
+            "description": "Every suggestion of the user's, open first, and how many more this generation may add",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionsReview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a suggestions generation session may review",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Suggestions are off for the user",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/runs/report": {
+      "put": {
+        "tags": ["suggestions"],
+        "summary": "A suggestion's background run says, in one line for the person, what it\ndid and what it sent.",
+        "operationId": "report_suggestion_run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the report was stored, and what to fix when it wasn't",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionWriteOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a suggestion's background run, still under way, may report",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Suggestions are off for the user",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/seen": {
+      "post": {
+        "tags": ["suggestions"],
+        "summary": "The caller loaded the app in their time zone.",
+        "operationId": "record_suggestions_seen",
+        "parameters": [
+          {
+            "name": "timezone",
+            "in": "query",
+            "description": "IANA time zone, e.g. `America/New_York`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Recorded: with suggestions on and a paid plan, the caller counts as active for nightly generations in their time zone; otherwise nothing changes"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/topics": {
+      "put": {
+        "tags": ["suggestions"],
+        "summary": "Name a topic suggestions may belong to, from a suggestions generation\nsession, or change the name and reason of the one with its key.",
+        "operationId": "name_suggestion_topic",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameTopic"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the topic was named, and what to fix when it wasn't",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionWriteOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a suggestions generation session may name a topic",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Suggestions are off for the user",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/viewed": {
+      "post": {
+        "tags": ["suggestions"],
+        "summary": "The caller opened their feed: what it showed as new no longer is. The app\nsends it once the feed is on screen.",
+        "operationId": "record_suggestions_viewed",
+        "responses": {
+          "204": {
+            "description": "Recorded: suggestions proposed until now are no longer new in the feed"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A generation session may not record a visit",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Suggestions are off for the caller",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/{id}": {
+      "patch": {
+        "tags": ["suggestions"],
+        "summary": "Change an open suggestion from a suggestions generation session.",
+        "operationId": "rewrite_suggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the suggestion",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewriteSuggestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the suggestion was rewritten, and what to fix when it wasn't",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionWriteOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a suggestions generation session may rewrite",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such suggestion for the user, or suggestions are off",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/{id}/accept": {
+      "post": {
+        "tags": ["suggestions"],
+        "summary": "The caller, or someone acting for them, acts on a suggestion: a background\nprompt suggestion starts its run when the person accepts it in the app (anyone\nelse only takes it on); a reply suggestion is only taken on, and is done once\nthe person replies on its item; any other note or prompt is done once they act\non it (open its item or the composer), and shows in the feed's `done`. A\nroutine suggestion is refused: the person saves its routine in the app, which\nmakes it done.",
+        "operationId": "accept_suggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the suggestion",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptSuggestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Accepted: a background prompt suggestion starts its run when the person accepts it in the app (anyone acting for them only takes it on), a reply suggestion is taken on and stays open until the person replies on its item, any other suggestion is done; accepting a done suggestion again changes nothing"
+          },
+          "400": {
+            "description": "A routine suggestion: the person saves its routine in the app instead",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A generation session may not accept",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No open or done suggestion with this id for the caller, or suggestions are off",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The suggestion changed since the caller read it, or a run of it is still settling: the body has it as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionChanged"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/{id}/dismiss": {
+      "post": {
+        "tags": ["suggestions"],
+        "summary": "The caller, or their own agent, isn't interested in an open suggestion.",
+        "operationId": "dismiss_suggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the suggestion",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dismissed; generation sessions see when"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A generation session may not dismiss",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No open suggestion with this id for the caller, or suggestions are off",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/{id}/draft": {
+      "put": {
+        "tags": ["suggestions"],
+        "summary": "Make a reply draft a suggestions generation session wrote the draft of an\nopen reply suggestion. Nothing is sent.",
+        "operationId": "attach_suggestion_draft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the suggestion",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the draft is now the suggestion's, replacing its old one, and what to fix when it isn't",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionWriteOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a suggestions generation session may attach a draft",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such suggestion for the user, or suggestions are off",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/{id}/restore": {
+      "post": {
+        "tags": ["suggestions"],
+        "summary": "The caller, or their own agent, takes back dismissing a suggestion, or\ncompleting one by acting on it (not a finished run or an answered reply),\nwithin five minutes of it.",
+        "operationId": "restore_suggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the suggestion",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Open again, as proposed; a run the dismissal stopped stays stopped"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A generation session may not restore",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No suggestion with this id for the caller, or suggestions are off",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not dismissed, or completed by acting on it, in the last five minutes; or a routine suggestion",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/{id}/retire": {
+      "post": {
+        "tags": ["suggestions"],
+        "summary": "Retire an open suggestion from a suggestions generation session.",
+        "operationId": "retire_suggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the suggestion",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireSuggestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the suggestion was retired, and why not when it wasn't",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionWriteOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a suggestions generation session may retire",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such suggestion for the user, or suggestions are off",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggestions/{id}/stop": {
+      "post": {
+        "tags": ["suggestions"],
+        "summary": "The caller, or their own agent, stops an open suggestion's run without\ndismissing it.",
+        "operationId": "stop_suggestion_run",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the suggestion",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Its run is being stopped, and the suggestion stays open: it shows running until the run settles, then can run again; with nothing under way, nothing changes"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A generation session may not stop a run",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No open suggestion with this id for the caller, or suggestions are off",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AcceptSuggestionRequest": {
+        "type": "object",
+        "description": "Acting on a suggestion, as the caller's copy of it shows it.",
+        "required": ["updatedAt"],
+        "properties": {
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The suggestion's `updatedAt` as the caller read it. A background suggestion runs\nonly if it is unchanged since and no run of it is still settling;\notherwise the answer is 409."
+          }
+        }
+      },
       "ActionConfiguration": {
         "type": "object",
         "description": "Client configuration, the create body. Ownership and execution state are\nserver-owned.",
         "required": ["name", "trigger", "kind", "task", "enabled"],
         "properties": {
+          "appearance": {
+            "$ref": "#/components/schemas/EntityAppearance",
+            "description": "An icon and colour an agent picked for what the routine does. Saved\nunless the owner chose the routine's appearance, which only the\nappearance endpoint does; absent leaves the stored one."
+          },
           "description": {
             "type": "string",
             "description": "What the routine is for, in the owner's words; empty when unset."
@@ -1605,6 +3424,10 @@
         "description": "Configuration replacement, the update body. Activation has its own endpoint, so\nomitting `enabled` keeps the stored value; omitting `run_visibility` or\n`description` keeps them too, so clients that predate them do not reset them.",
         "required": ["name", "trigger", "kind", "task"],
         "properties": {
+          "appearance": {
+            "$ref": "#/components/schemas/EntityAppearance",
+            "description": "An icon and colour an agent picked, as on create. Saved only when the\nupdate is made for the routine's owner; skipped for anyone else."
+          },
           "description": {
             "type": ["string", "null"],
             "description": "An empty string clears it."
@@ -1915,6 +3738,23 @@
         ],
         "description": "The source of an entity's custom icon."
       },
+      "AttachDraft": {
+        "type": "object",
+        "description": "A reply draft a session wrote for an open reply suggestion, as the user,\nthrough `macro.email.createDraft`. It replaces the suggestion's draft, if any;\nnothing is ever sent.",
+        "required": ["emailDraftId", "reason"],
+        "properties": {
+          "emailDraftId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The email draft: an unsent draft in one of the user's own inboxes, in\nthe thread the suggestion is about."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, for the change log."
+          }
+        },
+        "additionalProperties": false
+      },
       "CatalogEntry": {
         "type": "object",
         "description": "One of Macro's routines, ready to start a new routine from.",
@@ -2008,6 +3848,11 @@
           }
         }
       },
+      "Category": {
+        "type": "string",
+        "description": "A filter on the feed. Not kinds: a suggestion may have several.",
+        "enum": ["important", "revisit", "save_money", "make_money"]
+      },
       "CheckRoutineRequest": {
         "type": "object",
         "description": "A routine to check, as the create body takes it.",
@@ -2020,11 +3865,55 @@
             },
             "description": "What a routine draft's session created for the routine to use, such as\nthe database it writes to; kept with its draft for the person to see."
           },
+          "missingApps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentMcpServer"
+            },
+            "description": "Apps a routine draft's session found the routine needs that its owner\nhasn't connected, for the person to connect before saving. The routine\nitself requires only connected ones."
+          },
           "routine": {
             "$ref": "#/components/schemas/ActionConfiguration"
           }
         },
         "additionalProperties": false
+      },
+      "CheckSummary": {
+        "type": "object",
+        "description": "A routine the session handed back, as a person watching reads it: never\nits code.",
+        "required": ["checks", "ok", "problems", "name", "trigger", "steps"],
+        "properties": {
+          "checks": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many checks the session made so far, this one included.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Whether it passed."
+          },
+          "problems": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many problems it has, its code's included.",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StepTitle"
+            },
+            "description": "Its steps, in order."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/ActionTrigger",
+            "description": "When it would run."
+          }
+        }
       },
       "CheckedStepProblems": {
         "type": "object",
@@ -2033,7 +3922,7 @@
         "properties": {
           "index": {
             "type": "integer",
-            "description": "Its place among the routine's steps, from zero.",
+            "description": "Its place among the steps of its routine or sub-routine, from zero.",
             "minimum": 0
           },
           "problems": {
@@ -2042,6 +3931,10 @@
               "type": "string"
             },
             "description": "What the type checker reports, first problems first."
+          },
+          "subRoutine": {
+            "type": "string",
+            "description": "The sub-routine whose step it is, by id; absent for the routine's\nown steps."
           },
           "title": {
             "type": "string",
@@ -2308,6 +4201,20 @@
         ],
         "description": "What AI drafted, or why it couldn't."
       },
+      "DraftAsked": {
+        "type": "object",
+        "description": "What a job was asked to draft, as its owner reads it back: the kind of\nrequest and the words they typed, nothing it was sent with them.",
+        "required": ["kind", "description"],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "The words they typed: the description, or the change asked for."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DraftKind"
+          }
+        }
+      },
       "DraftContext": {
         "type": "object",
         "description": "What the drafter may write. It looks up the items the person's words\nname itself, with their access.",
@@ -2382,6 +4289,136 @@
             "description": "Whether the drafted routine uses it. One it doesn't use was made for\nnothing, or is the routine's own work done early."
           }
         }
+      },
+      "DraftJob": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DraftJobState"
+          },
+          {
+            "type": "object",
+            "required": ["id", "request", "progress", "createdAt"],
+            "properties": {
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Its id: its hidden session's."
+              },
+              "progress": {
+                "$ref": "#/components/schemas/DraftJobProgress"
+              },
+              "request": {
+                "$ref": "#/components/schemas/DraftAsked"
+              }
+            }
+          }
+        ],
+        "description": "A background draft, as its owner reads it."
+      },
+      "DraftJobProgress": {
+        "type": "object",
+        "description": "How far a draft has got: its latest stage, and what it reported on the\nway.",
+        "required": ["stage"],
+        "properties": {
+          "check": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckSummary",
+                "description": "The latest routine handed back; absent before the first check."
+              }
+            ]
+          },
+          "found": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "How many items the words name were found; absent before they were\nlooked up.",
+            "minimum": 0
+          },
+          "names": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FoundNames",
+                "description": "Which items the words name were found, and which are left for the\nperson to pick; absent before they were looked up."
+              }
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/DraftStage"
+          }
+        }
+      },
+      "DraftJobState": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Still drafting; its progress says how far it got.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["drafting"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A routine or step to review before saving.",
+            "required": ["draft", "finishedAt", "state"],
+            "properties": {
+              "draft": {
+                "$ref": "#/components/schemas/Draft"
+              },
+              "finishedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "state": {
+                "type": "string",
+                "enum": ["ready"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Why AI couldn't draft it, for the person, and anything it created\nbefore it gave up.",
+            "required": ["message", "created", "finishedAt", "state"],
+            "properties": {
+              "created": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DraftCreated"
+                }
+              },
+              "finishedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "message": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": ["failed"]
+              }
+            }
+          }
+        ],
+        "description": "Where a background draft is."
+      },
+      "DraftKind": {
+        "type": "string",
+        "description": "What kind of draft was asked for.",
+        "enum": ["routine", "add_step", "change_step"]
       },
       "DraftRequest": {
         "oneOf": [
@@ -2464,17 +4501,62 @@
         },
         "additionalProperties": false
       },
+      "DraftStage": {
+        "type": "string",
+        "description": "The stage a draft is at.",
+        "enum": ["started", "found", "writing", "checked", "fixing"]
+      },
+      "DraftUpdate": {
+        "type": "object",
+        "description": "How a background draft is going, for its owner's open apps.",
+        "required": ["draftId", "state", "progress"],
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/DraftJobProgress"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DraftUpdateState"
+          }
+        }
+      },
+      "DraftUpdateState": {
+        "type": "string",
+        "description": "Where a background draft is now; `removed` once cancelled or discarded.",
+        "enum": ["drafting", "ready", "failed", "removed"]
+      },
       "DraftedRoutine": {
         "type": "object",
         "description": "A drafted routine.",
         "required": ["name", "steps", "problems", "created"],
         "properties": {
+          "appearance": {
+            "$ref": "#/components/schemas/EntityAppearance",
+            "description": "The icon and colour AI picked for it from Macro's icons; absent when\nit picked none, or one Macro doesn't have."
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentMcpServer"
+            },
+            "description": "Apps outside Macro its Ask AI step uses that its owner connected,\nwhich the routine requires (its task's `mcp_servers`)."
+          },
           "created": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DraftCreated"
             },
             "description": "What AI created while drafting, such as the database the routine\nwrites to. These exist whether or not the routine is saved."
+          },
+          "missingApps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentMcpServer"
+            },
+            "description": "Apps its Ask AI step needs that its owner hasn't connected: the owner\nconnects each one, or removes it, before saving."
           },
           "name": {
             "type": "string"
@@ -2492,6 +4574,13 @@
               "$ref": "#/components/schemas/RoutineStep"
             },
             "description": "What it does, in the shape a routine's task holds steps, each code\nstep named as saving names it."
+          },
+          "subRoutines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineSubRoutine"
+            },
+            "description": "The routines each run spawns, defined on it as its task's\n`sub_routines` holds them, each code step named as saving names it."
           },
           "trigger": {
             "oneOf": [
@@ -2539,6 +4628,11 @@
         "type": "object",
         "description": "Empty response is required due to custom fetch forcing `response.json()`"
       },
+      "EntityAction": {
+        "type": "string",
+        "description": "What an entity suggestion suggests doing about its items.",
+        "enum": ["reply", "review", "follow_up"]
+      },
       "EntityAppearance": {
         "type": "object",
         "description": "An entity's optional icon and tint overrides; absent values retain type defaults.",
@@ -2567,6 +4661,37 @@
           }
         },
         "additionalProperties": false
+      },
+      "EntityType": {
+        "type": "string",
+        "description": "The type of an entity in Macro",
+        "enum": [
+          "user",
+          "chat",
+          "channel",
+          "channel_message",
+          "document",
+          "project",
+          "email_thread",
+          "calendar_event",
+          "team",
+          "call",
+          "foreign_entity",
+          "static_file",
+          "crm_company",
+          "crm_contact",
+          "crm_pipeline",
+          "reminder",
+          "harness",
+          "skill",
+          "agent_session",
+          "scheduled_action",
+          "initiative",
+          "database",
+          "database_row",
+          "form",
+          "external_chat"
+        ]
       },
       "EventFilter": {
         "type": "object",
@@ -2600,6 +4725,20 @@
             "items": {
               "type": "string"
             }
+          },
+          "inboxes": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            },
+            "description": "The inboxes (email link ids) whose new or labeled mail starts the\nroutine. Absent: every inbox the owner reads, their own and those\ndelegated to them."
+          },
+          "labels": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            },
+            "description": "Email labels, one of which the thread must gain: their row ids. Any\nlabel when absent. Only for `email.labeled`."
           },
           "match": {
             "type": ["array", "null"],
@@ -2639,7 +4778,10 @@
           "task.status_changed",
           "task.priority_changed",
           "task.property_changed",
+          "task.due",
+          "task.starting",
           "email.message_received",
+          "email.labeled",
           "channel.created",
           "channel.message_posted",
           "channel.mentioned",
@@ -2663,7 +4805,7 @@
                 "items": {
                   "$ref": "#/components/schemas/CreatedRoutine"
                 },
-                "description": "The sub-routines this run created that still follow the routine."
+                "description": "The sub-routines this run created, or last spawned from a definition\nunder their key, that still follow the routine."
               }
             }
           }
@@ -2740,6 +4882,10 @@
             },
             "description": "What each step that ran did, in order: decisions, tool calls, the agent."
           },
+          "stopped": {
+            "type": "boolean",
+            "description": "The owner stopped the run before it finished. Older records, and\nreplicas built before it, leave it out."
+          },
           "version": {
             "type": "integer",
             "format": "int32",
@@ -2747,10 +4893,145 @@
           }
         }
       },
+      "FeedCounts": {
+        "type": "object",
+        "description": "How many of a person's shown suggestions have each status.",
+        "required": ["open", "running", "failed", "done"],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Done in the last 24 hours.",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Their last run failed.",
+            "minimum": 0
+          },
+          "open": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Open, nothing under way.",
+            "minimum": 0
+          },
+          "running": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Their run is under way.",
+            "minimum": 0
+          }
+        }
+      },
+      "FoundName": {
+        "type": "object",
+        "description": "An item found by the name the words use.",
+        "required": ["name", "kind"],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name as stored."
+          }
+        }
+      },
+      "FoundNames": {
+        "type": "object",
+        "description": "The items a draft's words name, as the drafter looked them up by name.\nNames only, as the person wrote them or the items are called: never\nids.",
+        "required": ["found", "left"],
+        "properties": {
+          "found": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundName"
+            },
+            "description": "Each the only item of its kinds with the name the words use."
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftName"
+            },
+            "description": "Names no item has, or several do: the draft leaves them out for the\nperson to pick."
+          }
+        }
+      },
+      "GenerationOverview": {
+        "type": "object",
+        "description": "The person's generations now, for the web app to show and poll.",
+        "required": ["state"],
+        "properties": {
+          "lastFinishedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the latest one that ended ended."
+          },
+          "lastOutcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SuggestionGenerationStatus",
+                "description": "How the latest one that ended ended."
+              }
+            ]
+          },
+          "regenerateAvailableAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the person may next ask for fresh suggestions, while they may\nnot; absent when they may (or must wait only for the running one)."
+          },
+          "startedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the running one started."
+          },
+          "state": {
+            "$ref": "#/components/schemas/GenerationState",
+            "description": "Whether one is running."
+          },
+          "trigger": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GenerationTrigger",
+                "description": "The running one's trigger."
+              }
+            ]
+          }
+        }
+      },
+      "GenerationStarted": {
+        "type": "object",
+        "description": "What starting a generation did.",
+        "required": ["started"],
+        "properties": {
+          "started": {
+            "type": "boolean",
+            "description": "Whether a run started; false when one ran before or is running."
+          }
+        }
+      },
+      "GenerationState": {
+        "type": "string",
+        "description": "Whether one of the person's generations is running.",
+        "enum": ["idle", "running"]
+      },
       "GenerationStatus": {
         "type": "string",
         "description": "Where a person's suggestions are in being generated.",
         "enum": ["none", "generating", "ready", "failed"]
+      },
+      "GenerationTrigger": {
+        "type": "string",
+        "description": "What starts a generation: a person finishing onboarding, their night, or\nthe person asking for fresh suggestions. Shared by everything a\ngeneration's sessions write.",
+        "enum": ["onboarding", "nightly", "manual"]
       },
       "GithubSelector": {
         "type": "object",
@@ -2808,14 +5089,184 @@
           }
         }
       },
+      "ItemKind": {
+        "type": "string",
+        "description": "A kind of item a request can name.",
+        "enum": [
+          "channel",
+          "person",
+          "project",
+          "initiative",
+          "document",
+          "task",
+          "database",
+          "agent",
+          "label",
+          "tag",
+          "channel_label"
+        ]
+      },
+      "KindName": {
+        "type": "string",
+        "description": "A suggestion's kind, without its data.",
+        "enum": ["prompt", "entity", "routine"]
+      },
       "KnobName": {
         "type": "string",
         "description": "How code reads a knob: a lowercase letter, then up to 31 letters or\ndigits, e.g. `dueWithinDays`."
+      },
+      "LeftName": {
+        "type": "object",
+        "description": "A name the words use that the drafter couldn't settle on one item for.",
+        "required": ["name", "matches"],
+        "properties": {
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ItemKind",
+                "description": "The kind it most likely names."
+              }
+            ]
+          },
+          "matches": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many items have it: none, or several.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The name as the words use it."
+          }
+        }
+      },
+      "NameTopic": {
+        "type": "object",
+        "description": "A topic a generation session names, or names again, through\n`macro.suggestions.nameTopic`.",
+        "required": ["key", "name"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Names the topic across nights; the same key updates the same topic."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is, in a few words."
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TopicReason",
+                "description": "Why it matters now; left out when no item says."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "NamedItemKind": {
         "type": "string",
         "description": "What a text knob's value names: one of its owner's items, which a client\nmatches by name or lets them pick.",
         "enum": ["tag", "channel", "label"]
+      },
+      "NewSuggestion": {
+        "type": "object",
+        "description": "A new suggestion, or a new version of one with the same `dedupKey`, as a\ngeneration session hands it back through `macro.suggestions.suggest`.",
+        "required": ["kind", "dedupKey", "title", "summary", "importance"],
+        "properties": {
+          "about": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Target"
+            },
+            "description": "The items it is about."
+          },
+          "action": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntityAction",
+                "description": "An entity suggestion's action."
+              }
+            ]
+          },
+          "appearance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntityAppearance",
+                "description": "Its icon and colour: a Macro icon (`{ kind: 'macro', name }`) and a\npalette colour. Left out, a suggestion that exists keeps the one it\nhas."
+              }
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            },
+            "description": "The feed's filters it shows under."
+          },
+          "dedupKey": {
+            "type": "string",
+            "description": "Names the suggestion across nights; the same key updates the same suggestion."
+          },
+          "importance": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 to 100.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/KindName",
+            "description": "`prompt` or `entity`; routine suggestions come from `macro.routines.suggest`."
+          },
+          "prompt": {
+            "type": ["string", "null"],
+            "description": "A prompt suggestion's prompt."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "Why, for the change log; required to bring back a suggestion the person\ndismissed."
+          },
+          "runMode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunMode",
+                "description": "A prompt suggestion's run mode."
+              }
+            ]
+          },
+          "sends": {
+            "type": ["string", "null"],
+            "description": "A background prompt suggestion that posts or sends: what, and where."
+          },
+          "summary": {
+            "type": "string",
+            "description": "Why, in a line or two."
+          },
+          "title": {
+            "type": "string",
+            "description": "What to do, in a few words."
+          },
+          "topic": {
+            "type": ["string", "null"],
+            "description": "The key of the topic it belongs to, named with\n`macro.suggestions.nameTopic` first, or null for none; left out, a\nsuggestion that exists keeps the one it has."
+          }
+        },
+        "additionalProperties": false
       },
       "PayloadCondition": {
         "type": "object",
@@ -2884,6 +5335,11 @@
         ],
         "description": "A JSON text, number, boolean or null that payload values are compared with."
       },
+      "PlanTier": {
+        "type": "string",
+        "description": "The plans a user can be on, cheapest first.",
+        "enum": ["free", "premium", "business", "max"]
+      },
       "PropertySelector": {
         "type": "object",
         "description": "Narrows a task property change filter to one property and, optionally, the\nvalues it must gain.",
@@ -2903,11 +5359,215 @@
         },
         "additionalProperties": false
       },
+      "RegenerationCooldown": {
+        "type": "object",
+        "description": "Fresh suggestions weren't started: the person asked within the hour.",
+        "required": ["availableAt"],
+        "properties": {
+          "availableAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they may ask again."
+          }
+        }
+      },
+      "RegenerationRefusal": {
+        "type": "string",
+        "description": "Why fresh suggestions weren't started.",
+        "enum": ["running"]
+      },
+      "RegenerationRunning": {
+        "type": "object",
+        "description": "Fresh suggestions weren't started: a generation is running.",
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/RegenerationRefusal",
+            "description": "Why."
+          }
+        }
+      },
+      "RetireSuggestion": {
+        "type": "object",
+        "description": "Retiring an open suggestion that no longer fits.",
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why, for the change log."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RetireSuggestionRequest": {
+        "type": "object",
+        "description": "Retiring an open suggestion that no longer matters.",
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why, for the change log."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviewedState": {
+        "type": "string",
+        "description": "Where one of the person's routine suggestions is.",
+        "enum": ["open", "dismissed", "retired", "saved"]
+      },
+      "ReviewedSuggestion": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SuggestedPick"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "surfaces",
+              "reason",
+              "keepProbability",
+              "state",
+              "createdAt"
+            ],
+            "properties": {
+              "closedAt": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When it was dismissed or retired."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it was suggested."
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "keepProbability": {
+                "type": "number",
+                "format": "float"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "state": {
+                "$ref": "#/components/schemas/ReviewedState"
+              },
+              "surfaces": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Surface"
+                }
+              }
+            }
+          }
+        ],
+        "description": "One suggestion AI made for the person, as a routines session reviews it."
+      },
+      "RewriteSuggestion": {
+        "type": "object",
+        "description": "Changes to an open suggestion; fields left out stay.",
+        "required": ["reason"],
+        "properties": {
+          "about": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/Target"
+            },
+            "description": "New items it is about."
+          },
+          "appearance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EntityAppearance",
+                "description": "A new icon and colour."
+              }
+            ]
+          },
+          "categories": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            },
+            "description": "New categories."
+          },
+          "importance": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "A new importance.",
+            "minimum": 0
+          },
+          "prompt": {
+            "type": ["string", "null"],
+            "description": "Only on prompt suggestions."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, for the change log."
+          },
+          "sends": {
+            "type": ["string", "null"],
+            "description": "Only on background prompt suggestions: what the run posts or sends, and\nwhere."
+          },
+          "summary": {
+            "type": ["string", "null"],
+            "description": "A new summary."
+          },
+          "title": {
+            "type": ["string", "null"],
+            "description": "A new title."
+          },
+          "topic": {
+            "type": ["string", "null"],
+            "description": "The key of the topic it now belongs to, or null for none."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoutineAppsCode": {
+        "type": "string",
+        "description": "Stable code clients match on.",
+        "enum": ["apps_not_connected", "apps_unsupported"]
+      },
+      "RoutineAppsErrorBody": {
+        "type": "object",
+        "description": "A run refused over the apps its routine requires.",
+        "required": ["error", "code", "apps"],
+        "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The routine's apps by name, each once."
+          },
+          "code": {
+            "$ref": "#/components/schemas/RoutineAppsCode"
+          },
+          "error": {
+            "type": "string",
+            "description": "Human-readable explanation naming the apps."
+          }
+        }
+      },
       "RoutineCheck": {
         "type": "object",
         "description": "What saving a routine would find wrong, without saving it: the answer to\n`POST /scheduled-actions/check`.",
         "required": ["ok", "problems", "steps", "routine"],
         "properties": {
+          "missingApps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentMcpServer"
+            },
+            "description": "Apps the routine needs that its owner hasn't connected, as a routine\ndraft's session named them (`missingApps`): the person connects each\none before saving. Never ones the routine already requires."
+          },
           "ok": {
             "type": "boolean",
             "description": "Whether saving it would succeed: no problems and no failing steps."
@@ -2931,6 +5591,34 @@
             "description": "Code steps that don't type-check against Macro's SDK."
           }
         }
+      },
+      "RoutineInput": {
+        "type": "object",
+        "description": "A value a spawned routine receives from the step that spawned it, read\nas `inputs.<name>`.",
+        "required": ["name", "type"],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What it is, for the owner and the Ask AI step."
+          },
+          "name": {
+            "$ref": "#/components/schemas/KnobName",
+            "description": "How code reads it: `inputs.<name>`, camelCase."
+          },
+          "type": {
+            "$ref": "#/components/schemas/RoutineInputKind",
+            "description": "What kind of value it is."
+          },
+          "value": {
+            "description": "On a definition, the value used when the spawning step gives none;\nwithout one the step must give it. On a spawned routine, the value it\nwas spawned with."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoutineInputKind": {
+        "type": "string",
+        "description": "The kinds of value an input holds.",
+        "enum": ["text", "number", "boolean", "text_list", "json"]
       },
       "RoutineKnob": {
         "oneOf": [
@@ -3066,9 +5754,112 @@
                 "description": "The question AI is asked, e.g. \"Is this email about money:\ninvestors, fundraising or finance?\"."
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "One of the owner's items the code uses, such as the channel it posts\nin, which the owner swaps by picking another. The code gets an SDK\nhandle for it, never its id.",
+            "required": ["name", "label", "entity_types", "type"],
+            "properties": {
+              "entity_types": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RoutineKnobEntityType"
+                },
+                "description": "The kinds of item the owner may pick, at least one, each once."
+              },
+              "label": {
+                "type": "string",
+                "description": "What it is, for the owner, e.g. \"Channel to post in\"."
+              },
+              "name": {
+                "$ref": "#/components/schemas/KnobName",
+                "description": "How the code reads it: `knobs.<name>`."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["entity"]
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RoutineKnobEntity",
+                    "description": "The item picked; none yet in a starter, which its owner picks\nbefore saving."
+                  }
+                ]
+              }
+            }
           }
         ],
         "description": "A value a code step reads as `knobs.<name>`, which its owner can change\nwithout the step being rewritten: the label it adds, a priority, a\nnumber of days, a question it asks AI. Its type is part of the step's\ntype-checked contract; its value is not, so changing it needs no check."
+      },
+      "RoutineKnobEntity": {
+        "type": "object",
+        "description": "The item an entity knob names: its kind and id.",
+        "required": ["type", "id"],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/RoutineKnobEntityId",
+            "description": "Its id."
+          },
+          "type": {
+            "$ref": "#/components/schemas/RoutineKnobEntityType",
+            "description": "Its kind."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoutineKnobEntityId": {
+        "type": "string",
+        "description": "An item's id: not blank, without spaces, at most 256 characters."
+      },
+      "RoutineKnobEntityType": {
+        "type": "string",
+        "description": "A kind of item an entity knob names: each kind the app's entity picker\noffers, which Macro's SDK has a handle for, and whole databases. Its\nname is the SDK's for the kind (`EntityReference`'s `type`, which the\nhandle's `entityType` repeats), except `task`, a document that is a\ntask.",
+        "enum": [
+          "channel",
+          "document",
+          "project",
+          "database",
+          "user",
+          "task",
+          "email_thread",
+          "chat",
+          "crm_company",
+          "crm_contact",
+          "initiative"
+        ]
+      },
+      "RoutineLimitCode": {
+        "type": "string",
+        "description": "Stable code clients match on, distinct from AI allowance codes.",
+        "enum": ["routine_limit_reached"]
+      },
+      "RoutineLimitErrorBody": {
+        "type": "object",
+        "description": "A write that would activate more routines than the owner's plan allows.",
+        "required": ["error", "code", "limit", "plan"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/RoutineLimitCode"
+          },
+          "error": {
+            "type": "string",
+            "description": "Human-readable explanation."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many routines the plan allows to be active at once.",
+            "minimum": 0
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanTier",
+            "description": "The plan the limit comes from."
+          }
+        }
       },
       "RoutineModelId": {
         "type": "string",
@@ -3082,6 +5873,13 @@
           "dangerously_operate_as_user": {
             "type": "boolean",
             "description": "Code steps write as the owner, with no agent badge: their posts,\ncomments and emails appear written by the owner. Set only when the\nowner explicitly asked for the routine to act or send as them; by\ndefault code steps' writes are attributed to Macro's agent acting for\nthe owner. Agent (\"Ask AI\") steps keep their own agent attribution\neither way: an agent session speaking as a person is a different\nchange. A single agent task has no code steps, so it never applies."
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineInput"
+            },
+            "description": "The values the step that spawned this routine gave it, read as\n`inputs.<name>`. Empty unless another routine's run spawned it from\none of its sub-routines."
           },
           "mcp_servers": {
             "type": "array",
@@ -3107,9 +5905,31 @@
               "$ref": "#/components/schemas/RoutineStep"
             },
             "description": "Steps run in order. A failed step stops the run."
+          },
+          "sub_routines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineSubRoutine"
+            },
+            "description": "Routines its runs create, defined here so its owner reads and edits\nthem and their code is checked with this routine's. A code step\ncreates one with `subRoutines.<id>.spawn(...)`."
           }
         },
         "additionalProperties": false
+      },
+      "RoutineSentencePart": {
+        "type": "object",
+        "description": "A part of a routine's sentence.",
+        "required": ["text", "picked"],
+        "properties": {
+          "picked": {
+            "type": "boolean",
+            "description": "It is a value AI picked, which the person can change."
+          },
+          "text": {
+            "type": "string",
+            "description": "What it says."
+          }
+        }
       },
       "RoutineSoFar": {
         "type": "object",
@@ -3173,6 +5993,96 @@
         ],
         "description": "One step of a routine."
       },
+      "RoutineSubRoutine": {
+        "type": "object",
+        "description": "A routine this routine's runs create. Defined on the parent, so its\nowner can read and change its steps and knobs, and its code is\ntype-checked with the parent's; each one a run spawns is a sub-routine\nrunning a copy of these steps, with the inputs the spawning step gave.",
+        "required": ["id", "name", "trigger", "steps"],
+        "properties": {
+          "appearance": {
+            "$ref": "#/components/schemas/EntityAppearance",
+            "description": "Its icon and colour, given to each routine spawned from it."
+          },
+          "description": {
+            "type": "string",
+            "description": "What it is for, for the owner."
+          },
+          "id": {
+            "$ref": "#/components/schemas/SubRoutineId",
+            "description": "How code names it: `subRoutines.<id>.spawn(...)`, e.g.\n`check_replies`."
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineInput"
+            },
+            "description": "The values the spawning step passes, which its code reads as\n`inputs.<name>` and its Ask AI step is told. Unlike knobs, which its\nowner sets once, they change with every spawn."
+          },
+          "mcp_servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentMcpServer"
+            },
+            "description": "Apps its Ask AI step requires, as a routine's."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name each routine spawned from it gets, unless the spawn names\nit, e.g. \"Check for thread replies\"."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineStep"
+            },
+            "description": "Its steps, run in order, as a routine's."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/RoutineSubRoutineTrigger",
+            "description": "When a routine spawned from it runs."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoutineSubRoutineTrigger": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Once: at the time the spawning step gives (`at`), else\n`after_minutes` after it is spawned, else as soon as it is spawned.",
+            "required": ["type"],
+            "properties": {
+              "after_minutes": {
+                "type": ["integer", "null"],
+                "format": "int32",
+                "description": "Minutes after the spawn it runs when the step gives no time.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": ["once"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "On a cron schedule (6 fields, from seconds), from when it is spawned\nuntil it is switched off or deleted.",
+            "required": ["schedule", "timezone", "type"],
+            "properties": {
+              "schedule": {
+                "type": "string",
+                "description": "The schedule, e.g. `0 0 9 * * MON-FRI`."
+              },
+              "timezone": {
+                "type": "string",
+                "description": "The IANA time zone it is read in."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["cron"]
+              }
+            }
+          }
+        ],
+        "description": "When a routine spawned from a definition runs. The spawning step may\ngive any routine trigger instead."
+      },
       "RoutineSuggestion": {
         "allOf": [
           {
@@ -3215,6 +6125,31 @@
           }
         ],
         "description": "A routine offered to one person: one AI suggested for them, or one of\nMacro's catalog routines filling a surface."
+      },
+      "RoutineSuggestionCard": {
+        "type": "object",
+        "description": "How a drafted routine suggestion shows in the person's Suggestions feed:\nevery routine a session drafts is also one suggestion there, kept and\nclosed with it.",
+        "required": ["title", "importance"],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            },
+            "description": "The feed's filters it shows under."
+          },
+          "importance": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 to 100: how much the person would regret missing it this week.",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string",
+            "description": "What it does for the person, in a few words."
+          }
+        },
+        "additionalProperties": false
       },
       "RoutineSuggestions": {
         "type": "object",
@@ -3306,6 +6241,24 @@
             "items": {
               "$ref": "#/components/schemas/TemplateVariable"
             }
+          }
+        }
+      },
+      "RoutineText": {
+        "type": "object",
+        "description": "How a routine suggestion's drafted routine reads on its card.",
+        "required": ["sentence", "when"],
+        "properties": {
+          "sentence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineSentencePart"
+            },
+            "description": "What it does: a step's sentence with the values AI picked marked, or\nits description (else its name) as one unmarked part."
+          },
+          "when": {
+            "type": "string",
+            "description": "When it runs, e.g. \"Fridays at 9:00 AM\" or \"New email received\"."
           }
         }
       },
@@ -3401,6 +6354,23 @@
           }
         }
       },
+      "RunMode": {
+        "type": "string",
+        "description": "How a prompt suggestion runs.",
+        "enum": ["composer", "background"]
+      },
+      "RunReport": {
+        "type": "object",
+        "description": "What a background run did, in one line for the person, written by the\nrun before its last message.",
+        "required": ["report"],
+        "properties": {
+          "report": {
+            "type": "string",
+            "description": "What it did and what it sent, as the card shows it, such as \"12 seats\nadded · Nothing was sent\". One plain line; it names no email address,\nphone number or street address."
+          }
+        },
+        "additionalProperties": false
+      },
       "RunStart": {
         "oneOf": [
           {
@@ -3458,6 +6428,20 @@
           }
         ],
         "description": "What started a run, for its page."
+      },
+      "RunStateName": {
+        "type": "string",
+        "description": "A run's state without its data: how it is stored and served.",
+        "enum": [
+          "starting",
+          "running",
+          "waiting",
+          "stopping",
+          "cancelling",
+          "finished",
+          "failed",
+          "cancelled"
+        ]
       },
       "RunVisibility": {
         "type": "string",
@@ -3701,6 +6685,69 @@
         },
         "additionalProperties": false
       },
+      "SpawnSubRoutine": {
+        "type": "object",
+        "description": "A routine's run spawning one of the sub-routines its routine defines\n(`routine_program::SubRoutineDefinition`): the answer to\n`POST /scheduled-actions/spawn`. Which run and routine come from the\ncredential, as for a create.",
+        "required": ["subRoutine"],
+        "properties": {
+          "at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When a `once` definition runs; without it, `after_minutes` after now,\nor now. Kept to whole seconds."
+          },
+          "enabled": {
+            "type": ["boolean", "null"],
+            "description": "Whether it starts on; on unless false. A parent that is off keeps it\noff."
+          },
+          "inputs": {
+            "type": "object",
+            "description": "A value for each of its inputs, by name; one with a default may be\nleft out."
+          },
+          "key": {
+            "type": ["string", "null"],
+            "description": "Names it among the parent's sub-routines: spawning with the same key\nagain updates that one instead of adding another."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "A name instead of the definition's."
+          },
+          "subRoutine": {
+            "type": "string",
+            "description": "The definition's id, as the routine's `sub_routines` names it."
+          },
+          "trigger": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActionTrigger",
+                "description": "A trigger to run on instead of the definition's."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "StartDraftJobRequest": {
+        "type": "object",
+        "description": "A background draft to start: what the blocking route takes, and the id\nthe client made for this start.",
+        "required": ["clientId", "draft", "context"],
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Made by the client, once per start. Sent again with it (as when the\nconnection drops before the answer), the start answers with the job\nit began, starting nothing, until that job is discarded."
+          },
+          "context": {
+            "$ref": "#/components/schemas/DraftContext"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/DraftRequest"
+          }
+        },
+        "additionalProperties": false
+      },
       "StepId": {
         "type": "string",
         "description": "Names a step's output: a lowercase letter, then up to 31 lowercase\nletters, digits or underscores."
@@ -3717,7 +6764,7 @@
         "properties": {
           "index": {
             "type": "integer",
-            "description": "Its place among the steps, from zero.",
+            "description": "Its place among the steps of its routine or sub-routine, from zero.",
             "minimum": 0
           },
           "problems": {
@@ -3725,6 +6772,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "sub_routine": {
+            "type": "string",
+            "description": "The sub-routine whose step it is, by id; absent for the routine's\nown steps."
+          }
+        }
+      },
+      "StepTitle": {
+        "type": "object",
+        "description": "A step of a routine handed back.",
+        "required": ["kind", "title"],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/StepKind"
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title; empty when it has none."
           }
         }
       },
@@ -3736,7 +6801,7 @@
           "created_by_run_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The run that created it: the id of that run's history record, which\nexists once the run ends."
+            "description": "The run that created it, or that last spawned it from a definition\nunder its key: the id of that run's history record, which exists once\nthe run ends."
           },
           "key": {
             "type": ["string", "null"],
@@ -3752,6 +6817,10 @@
             "description": "It is off because its parent was switched off, and resumes with it."
           }
         }
+      },
+      "SubRoutineId": {
+        "type": "string",
+        "description": "Names a sub-routine for code: a lowercase letter, then up to 31\nlowercase letters, digits or underscores."
       },
       "SuggestOutcome": {
         "type": "object",
@@ -3800,6 +6869,17 @@
               "kind"
             ],
             "properties": {
+              "card": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RoutineSuggestionCard",
+                    "description": "Never set: a catalog pick is not shown among suggestions."
+                  }
+                ]
+              },
               "keepProbability": {
                 "type": "number",
                 "format": "float"
@@ -3833,9 +6913,14 @@
               "reason",
               "surfaces",
               "keepProbability",
+              "card",
               "kind"
             ],
             "properties": {
+              "card": {
+                "$ref": "#/components/schemas/RoutineSuggestionCard",
+                "description": "How it shows in the person's Suggestions feed."
+              },
               "created": {
                 "type": "array",
                 "items": {
@@ -3906,10 +6991,464 @@
         ],
         "description": "What is suggested: a catalog routine with its knobs, or a routine AI\ndrafted and checked."
       },
+      "Suggestion": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SuggestionKind",
+            "description": "Its kind, with that kind's data."
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "dedupKey",
+              "title",
+              "summary",
+              "importance",
+              "categories",
+              "state",
+              "about",
+              "produced",
+              "createdAt",
+              "updatedAt",
+              "stateChangedAt",
+              "status",
+              "isNew"
+            ],
+            "properties": {
+              "about": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Target"
+                },
+                "description": "The items it is about."
+              },
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Its icon and colour: what its generation session picked, or in the\nfeed a routine suggestion's drafted routine's. Absent, the app shows\nits kind's."
+                  }
+                ]
+              },
+              "categories": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Category"
+                },
+                "description": "The feed's filters it shows under."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it was first proposed."
+              },
+              "dedupKey": {
+                "type": "string",
+                "description": "Names the suggestion across nights: proposing the same key again changes\nthis suggestion instead of adding one."
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The suggestion's id."
+              },
+              "importance": {
+                "type": "integer",
+                "format": "int32",
+                "description": "0 to 100, for ordering.",
+                "minimum": 0
+              },
+              "isNew": {
+                "type": "boolean",
+                "description": "Proposed since the person last opened their feed. Only the feed sets\nit; false everywhere else."
+              },
+              "produced": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Target"
+                },
+                "description": "What acting on it produced."
+              },
+              "result": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Target",
+                    "description": "What to open to see how acting on it went, only while it is done or\nits latest run failed: the first item its latest, finished run made\n(else that run's session), a failed run's session, or what was made\nfrom a done suggestion that didn't run."
+                  }
+                ]
+              },
+              "run": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SuggestionRun",
+                    "description": "A background prompt suggestion's latest run."
+                  }
+                ]
+              },
+              "state": {
+                "$ref": "#/components/schemas/SuggestionState",
+                "description": "Where it is for the person."
+              },
+              "stateChangedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When its state last changed, such as when it was dismissed."
+              },
+              "stateReason": {
+                "type": ["string", "null"],
+                "description": "Why it was resolved; only on resolved suggestions."
+              },
+              "status": {
+                "$ref": "#/components/schemas/SuggestionStatus",
+                "description": "What the card shows: whether it is open, being run, failed or done."
+              },
+              "summary": {
+                "type": "string",
+                "description": "Why, in a line or two."
+              },
+              "title": {
+                "type": "string",
+                "description": "What to do, in a few words."
+              },
+              "topic": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TopicName",
+                    "description": "The topic it belongs to, if any; never on a routine suggestion."
+                  }
+                ]
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it last changed."
+              }
+            }
+          }
+        ],
+        "description": "One proactive suggestion for one person."
+      },
+      "SuggestionChanged": {
+        "type": "object",
+        "description": "The suggestion changed since the caller read it, or can't run until its\nlast run settles.",
+        "required": ["message", "suggestion"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "What happened."
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/Suggestion",
+            "description": "The suggestion as it is now, to show before acting on it again."
+          }
+        }
+      },
+      "SuggestionDraft": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Target",
+            "description": "The email thread it is in, with the draft as the part."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "preview": {
+                "type": ["string", "null"],
+                "description": "The start of its plain text, as it was when attached."
+              },
+              "unsent": {
+                "type": ["boolean", "null"],
+                "description": "Whether it is still an unsent draft in the person's own inboxes, in the\nfeed only: false once they deleted or sent it. Absent when it couldn't\nbe read."
+              }
+            }
+          }
+        ],
+        "description": "A reply suggestion's draft."
+      },
+      "SuggestionFeed": {
+        "type": "object",
+        "description": "A person's feed: their open suggestions, best first, and the ones they\nfinished in the last day, newest first. Both lists are in the order to\nshow them.",
+        "required": ["suggestions", "counts"],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/FeedCounts",
+            "description": "How many suggestions the whole feed holds of each status, whatever the\n`limit`."
+          },
+          "done": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "description": "Suggestions done in the last 24 hours, with what they produced; left\nout when the feed was read with a `limit`."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "description": "The open suggestions, at most `limit` of them."
+          },
+          "topics": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            },
+            "description": "The topics the open suggestions belong to, in the order they first\nappear among them; left out when the feed was read with a `limit`."
+          }
+        }
+      },
       "SuggestionFrom": {
         "type": "string",
         "description": "Who suggests a routine.",
         "enum": ["for_you", "macro"]
+      },
+      "SuggestionGenerationStatus": {
+        "type": "string",
+        "description": "Where a generation is.",
+        "enum": [
+          "generating",
+          "ready",
+          "partial",
+          "failed",
+          "cancelled",
+          "interrupted"
+        ]
+      },
+      "SuggestionKind": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A prompt for an agent: opened in the composer, or run in the\nbackground.",
+            "required": ["prompt", "runMode", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["prompt"]
+              },
+              "prompt": {
+                "type": "string",
+                "description": "What the agent is asked to do."
+              },
+              "runMode": {
+                "$ref": "#/components/schemas/RunMode",
+                "description": "How it runs."
+              },
+              "sends": {
+                "type": ["string", "null"],
+                "description": "For a background run that posts or sends something: what, and\nwhere, in plain words. The card shows it before Run, and running\nit approves exactly that. None when the run posts and sends\nnothing."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A note about specific items, with what to do about them.",
+            "required": ["action", "kind"],
+            "properties": {
+              "action": {
+                "$ref": "#/components/schemas/EntityAction",
+                "description": "What to do about the items."
+              },
+              "draft": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SuggestionDraft",
+                    "description": "A reply suggestion's draft, once a session wrote one: the email thread\nit is in, with the draft as the part."
+                  }
+                ]
+              },
+              "from": {
+                "type": ["string", "null"],
+                "description": "A reply suggestion's: that message's sender, by name."
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["entity"]
+              },
+              "waitingSince": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "A reply suggestion's: when the message the person hasn't answered\ncame, as read from its item when the suggestion was last written."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A routine suggestion, shown among suggestions.",
+            "required": ["routineSuggestionId", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["routine"]
+              },
+              "routine": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RoutineText",
+                    "description": "How its drafted routine reads, in the feed only; absent when the\nroutine suggestion couldn't be read."
+                  }
+                ]
+              },
+              "routineSuggestionId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The suggestion it shows."
+              }
+            }
+          }
+        ],
+        "description": "What kind of suggestion it is, with that kind's data. A kind never changes."
+      },
+      "SuggestionReview": {
+        "type": "object",
+        "description": "Every suggestion AI made for the person, for a routines session.",
+        "required": ["suggestions", "keptLeft"],
+        "properties": {
+          "keptLeft": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Suggestions this session may still hand back.",
+            "minimum": 0
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewedSuggestion"
+            }
+          }
+        }
+      },
+      "SuggestionRun": {
+        "type": "object",
+        "description": "A run of a background prompt suggestion: a hidden agent session of the\nperson's, with the full toolset, that never stops to ask.",
+        "required": ["sessionId", "startedAt", "state", "stateChangedAt"],
+        "properties": {
+          "report": {
+            "type": ["string", "null"],
+            "description": "The one line the run wrote for the person before it ended, saying\nwhat it did and what it sent; none until it writes one."
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The agent session: open it to see the result."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it started."
+          },
+          "state": {
+            "$ref": "#/components/schemas/RunStateName",
+            "description": "Where it is, as stored: reading it never asks the session."
+          },
+          "stateChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it entered `state`."
+          }
+        }
+      },
+      "SuggestionState": {
+        "type": "string",
+        "description": "Where a suggestion is for the person.",
+        "enum": [
+          "proposed",
+          "accepted",
+          "done",
+          "dismissed",
+          "resolved",
+          "retired"
+        ]
+      },
+      "SuggestionStatus": {
+        "type": "string",
+        "description": "What a suggestion's card shows, from its state and its latest run.",
+        "enum": ["open", "running", "failed", "done", "closed"]
+      },
+      "SuggestionWriteOutcome": {
+        "type": "object",
+        "description": "What became of a session's write.",
+        "required": ["ok", "problems"],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether it was applied."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it wasn't, to fix and try again."
+          },
+          "suggestion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Suggestion",
+                "description": "The suggestion as it now is."
+              }
+            ]
+          }
+        }
+      },
+      "SuggestionsReview": {
+        "type": "object",
+        "description": "What a generation session reads before managing the person's suggestions:\nevery suggestion they have, open or not, and how many more it may add.",
+        "required": ["suggestions", "open", "openLimit", "newLeft"],
+        "properties": {
+          "newLeft": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Suggestions this generation may still add or bring back.",
+            "minimum": 0
+          },
+          "open": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Open suggestions the person has, and the most they may have.",
+            "minimum": 0
+          },
+          "openLimit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The most open suggestions a person may have.",
+            "minimum": 0
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "description": "Open suggestions first, best first, then closed ones newest first. A\ndismissed suggestion's `stateChangedAt` is when the person dismissed it."
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            },
+            "description": "The topics those suggestions belong to, in the order they first\nappear, each with how many of its suggestions are open. Absent from a\nserver that has none."
+          }
+        }
       },
       "Surface": {
         "type": "string",
@@ -3925,6 +7464,26 @@
           "reviews",
           "agents"
         ]
+      },
+      "Target": {
+        "type": "object",
+        "description": "An item, or a part of one such as a message in a thread.",
+        "required": ["entityType", "entityId"],
+        "properties": {
+          "entityId": {
+            "type": "string",
+            "description": "The item's id."
+          },
+          "entityType": {
+            "$ref": "#/components/schemas/EntityType",
+            "description": "The item's type."
+          },
+          "partId": {
+            "type": ["string", "null"],
+            "description": "A part of it, such as one message in a channel."
+          }
+        },
+        "additionalProperties": false
       },
       "TemplateVariable": {
         "oneOf": [
@@ -3992,6 +7551,106 @@
         ],
         "description": "A user-specific part of a shared routine."
       },
+      "Topic": {
+        "type": "object",
+        "description": "An area of the person's work that generation sessions sort suggestions\ninto, such as security or hiring, named the same every night.",
+        "required": ["key", "name", "open"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Names the topic across nights."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is, in a few words."
+          },
+          "open": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of the listed suggestions are open and belong to it.",
+            "minimum": 0
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TopicReason",
+                "description": "Why it matters now, when an item says."
+              }
+            ]
+          }
+        }
+      },
+      "TopicName": {
+        "type": "object",
+        "description": "A topic, as a suggestion names it.",
+        "required": ["key", "name"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Names the topic across nights."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is, in a few words."
+          }
+        }
+      },
+      "TopicReason": {
+        "type": "object",
+        "description": "Why a topic matters now: one fact, and the item it was read in.",
+        "required": ["text", "source"],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/Target",
+            "description": "The item that states it: whoever can't open it isn't shown the fact."
+          },
+          "text": {
+            "type": "string",
+            "description": "The fact, in one line."
+          }
+        },
+        "additionalProperties": false
+      },
+      "UnusableKnob": {
+        "type": "object",
+        "description": "An entity knob of a saved routine whose item needs a new pick: it was\ndeleted, its owner lost access, or none is picked.",
+        "required": ["knob", "reason"],
+        "properties": {
+          "item": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RoutineKnobEntity",
+                "description": "The item picked, which needs another; none when nothing is picked."
+              }
+            ]
+          },
+          "knob": {
+            "type": "string",
+            "description": "The knob's name."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it can't be used, for the routine's owner."
+          },
+          "step": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StepId",
+                "description": "Its step's id. A step saved before steps had ids has none until it is\nsaved again; a client can't place that one, but its run still fails."
+              }
+            ]
+          }
+        }
+      },
       "UpgradeOutcome": {
         "type": "string",
         "description": "How an upgrade went.",
@@ -4008,6 +7667,14 @@
     {
       "name": "scheduled actions",
       "description": "Scheduled action service"
+    },
+    {
+      "name": "suggestions",
+      "description": "Each person's suggestions, and the tools generation sessions manage them with"
+    },
+    {
+      "name": "suggestions",
+      "description": "Generations of each person's suggestions and routine suggestions"
     }
   ]
 }

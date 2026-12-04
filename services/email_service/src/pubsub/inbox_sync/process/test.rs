@@ -1,71 +1,61 @@
 use super::*;
-use macro_user_id::email::EmailStr;
-use macro_user_id::user_id::MacroUserIdStr;
-use models_email::gmail::inbox_sync::{
-    DeleteMessagePayload, GmailMessagePayload, UpdateLabelsPayload, UpsertMessagePayload,
-};
-use models_email::service::link::UserProvider;
-use uuid::Uuid;
-
-fn link(is_sync_active: bool, needs_reauth: bool) -> Link {
-    Link {
-        id: Uuid::from_u128(1),
-        macro_id: MacroUserIdStr::try_from("macro|owner@example.com".to_string()).unwrap(),
-        fusionauth_user_id: "fusionauth-user".to_string(),
-        email_address: EmailStr::try_from("owner@example.com".to_string()).unwrap(),
-        provider: UserProvider::Gmail,
-        is_sync_active,
-        is_primary: true,
-        needs_reauth,
-        last_sync_error_at: None,
-        created_at: Default::default(),
-        updated_at: Default::default(),
-    }
-}
-
-fn gmail_notification() -> InboxSyncOperation {
-    InboxSyncOperation::GmailMessage(GmailMessagePayload { history_id: 42 })
-}
-
-fn fanned_out_operations() -> Vec<InboxSyncOperation> {
-    let provider_message_id = "provider-message".to_string();
-    vec![
-        InboxSyncOperation::UpsertMessage(UpsertMessagePayload {
-            provider_message_id: provider_message_id.clone(),
-        }),
-        InboxSyncOperation::DeleteMessage(DeleteMessagePayload {
-            provider_message_id: provider_message_id.clone(),
-        }),
-        InboxSyncOperation::UpdateLabels(UpdateLabelsPayload {
-            provider_message_id,
-        }),
-    ]
-}
+use aws_sdk_sqs::types::{Message, MessageAttributeValue};
+use opentelemetry::trace::{SpanId, TraceContextExt as _, TracerProvider as _};
+use opentelemetry_sdk::propagation::TraceContextPropagator;
+use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+use sqs_client::email::trace_context;
+use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+use tracing_subscriber::layer::SubscriberExt as _;
 
 #[test]
-fn processes_gmail_notification_for_healthy_link() {
-    assert!(should_process(&link(true, false), &gmail_notification()));
-}
+fn a_notification_is_processed_in_the_trace_that_queued_it() {
+    opentelemetry::global::set_text_map_propagator(TraceContextPropagator::new());
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("inbox-sync-test")));
+    let _guard = tracing::subscriber::set_default(subscriber);
+    // Another test may have cached a "never" interest for the callsite.
+    tracing::callsite::rebuild_interest_cache();
 
-#[test]
-fn skips_gmail_notification_for_link_that_needs_reauth() {
-    assert!(!should_process(&link(true, true), &gmail_notification()));
-}
+    let push = tracing::info_span!(parent: None, "gmail.push");
+    let sent_from = push.context().span().span_context().clone();
+    let traceparent = push.in_scope(trace_context::current).unwrap();
+    drop(push);
+    let queued = Message::builder()
+        .message_id("queued")
+        .message_attributes(
+            trace_context::ATTRIBUTE,
+            MessageAttributeValue::builder()
+                .data_type("String")
+                .string_value(traceparent)
+                .build()
+                .unwrap(),
+        )
+        .build();
+    drop(delivery_span(&queued));
+    drop(delivery_span(
+        &Message::builder().message_id("legacy").build(),
+    ));
 
-#[test]
-fn processes_fanned_out_operations_for_link_that_needs_reauth() {
-    for operation in fanned_out_operations() {
-        assert!(should_process(&link(true, true), &operation), "{operation}");
-    }
-}
-
-#[test]
-fn skips_every_operation_when_sync_is_disabled() {
-    for needs_reauth in [false, true] {
-        let link = link(false, needs_reauth);
-        assert!(!should_process(&link, &gmail_notification()));
-        for operation in fanned_out_operations() {
-            assert!(!should_process(&link, &operation), "{operation}");
-        }
-    }
+    provider.force_flush().unwrap();
+    let spans = exporter.get_finished_spans().unwrap();
+    let delivery = |id: &str| {
+        spans
+            .iter()
+            .find(|span| {
+                span.name == "email.inbox_sync.process"
+                    && span
+                        .attributes
+                        .iter()
+                        .any(|kv| kv.key.as_str() == "message_id" && kv.value.as_str() == id)
+            })
+            .unwrap()
+    };
+    let queued = delivery("queued");
+    assert_eq!(queued.span_context.trace_id(), sent_from.trace_id());
+    assert_eq!(queued.parent_span_id, sent_from.span_id());
+    assert_eq!(delivery("legacy").parent_span_id, SpanId::INVALID);
 }

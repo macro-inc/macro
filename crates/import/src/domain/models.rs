@@ -3,20 +3,35 @@
 //! side-effect free.
 
 use chrono::{DateTime, Utc};
+use connectors::{ConnectorId, InvalidConnectorId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+mod notion_loss;
+mod notion_report;
 mod notion_run;
+pub use notion_loss::{
+    FidelityWarning, ImportNotice, ImportNoticeKind, PropertySnapshotKind, ReferenceLossReason,
+    SourceLossDetail, SourceLossFact, SourceStopReason, ViewWarning,
+};
 mod notion_sharing;
+pub use notion_report::{
+    ConfirmedNotionWrites, NotionChangedView, NotionDatabaseViewChanges, NotionReportDetails,
+    NotionReportNote, NotionReportNoteCount, NotionReportNoteKind, NotionReviewOmission,
+    NotionReviewOmissionCount, NotionReviewOmissionKind, NotionTabChoice, NotionViewChange,
+    NotionViewChangeKind,
+};
 pub use notion_run::{
-    AdoptedRun, NotionJob, ReviewedRun, RunReview, TEAMMATE_STOPPED, TeamClaim, WrittenKind,
-    WrittenObject,
+    AdoptedRun, CANCEL_BUSY, CancelledRun, NOTION_OUTAGE_PREFIX, NotionJob, ReviewedRun, RunReview,
+    TEAMMATE_IMPORTED, TEAMMATE_STOPPED, TaskImportNotice, TaskImportNoticeCount,
+    TaskImportNoticeReason, TeamClaim, WrittenKind, WrittenObject,
 };
 
 pub use notion_sharing::{
-    NotionAlreadyImported, NotionImporter, NotionSharing, NotionWriteChoices,
+    NotionAlreadyImported, NotionDependencyReview, NotionImporter, NotionSharing,
+    NotionWriteChoices,
 };
 
 #[cfg(test)]
@@ -49,6 +64,17 @@ pub enum ImportSource {
     Notion,
     /// Slack channels, recreated as Macro channels.
     Slack,
+    /// HubSpot CRM companies, contacts, deals and deal pipelines.
+    Hubspot,
+    /// Attio CRM companies, people and deals, read through Attio's REST API.
+    Attio,
+    /// Asana tasks and projects.
+    Asana,
+    /// ClickUp tasks, and the Workspaces, Spaces, Folders and Lists they sit
+    /// in.
+    Clickup,
+    /// Google Drive's My Drive: folders, Docs, Sheets, Slides and files.
+    GoogleDrive,
 }
 
 impl ImportSource {
@@ -59,47 +85,80 @@ impl ImportSource {
             Self::Jira => "Jira",
             Self::Notion => "Notion",
             Self::Slack => "Slack",
+            Self::Hubspot => "HubSpot",
+            Self::Attio => "Attio",
+            Self::Asana => "Asana",
+            Self::Clickup => "ClickUp",
+            Self::GoogleDrive => "Google Drive",
         }
     }
 
     /// All import sources.
-    pub fn all() -> [ImportSource; 4] {
+    pub fn all() -> [ImportSource; 9] {
         [
             ImportSource::Linear,
             ImportSource::Jira,
             ImportSource::Notion,
             ImportSource::Slack,
+            ImportSource::Hubspot,
+            ImportSource::Attio,
+            ImportSource::Asana,
+            ImportSource::Clickup,
+            ImportSource::GoogleDrive,
         ]
     }
 
-    /// The Pipedream app slugs backing this source's connector, in preference order.
-    pub fn pipedream_app_slugs(self) -> &'static [&'static str] {
+    /// The feature flag this source's import waits on while it is rolled
+    /// out, shared with the web registry and the connectors listing; `None`
+    /// for an import that is on for everyone. Every source decides here:
+    /// there is no default.
+    pub fn rollout_flag(self) -> Option<&'static str> {
         match self {
-            ImportSource::Linear => &["linear"],
-            ImportSource::Jira => &["jira"],
-            ImportSource::Notion => &["notion"],
-            // Keep the canonical fallback from docs/runbooks/slack-live-channel-import.md
-            // until live verification supports switching to `slack_v2`.
-            ImportSource::Slack => &["slack", "slack_v2"],
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Notion
+            | ImportSource::Slack
+            | ImportSource::Hubspot => None,
+            // Off until proved against a real Attio workspace.
+            ImportSource::Attio => Some("enable-attio-import"),
+            ImportSource::Asana => Some("enable-asana-import"),
+            ImportSource::Clickup => Some("enable-clickup-import"),
+            ImportSource::GoogleDrive => Some("enable-google-drive-import"),
         }
     }
 
-    /// This source's connector on both MCP stacks.
-    pub fn connector_ref(self) -> mcp_select::ConnectorRef<'static> {
-        mcp_select::ConnectorRef {
-            pipedream_app_slugs: self.pipedream_app_slugs(),
-            native_server_url: self.mcp_server_url(),
+    /// Whether this source imports through a reviewed workspace run, which a
+    /// lease keeps alive, rather than through discovery. The discovery
+    /// reapers never touch these runs or their planned rows.
+    pub fn imports_workspaces(self) -> bool {
+        match self {
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Notion
+            | ImportSource::Hubspot
+            | ImportSource::Attio
+            | ImportSource::Asana
+            | ImportSource::Clickup
+            | ImportSource::GoogleDrive => true,
+            ImportSource::Slack => false,
         }
     }
 
-    /// The MCP server URL backing this source's connector.
-    pub fn mcp_server_url(self) -> &'static str {
-        match self {
-            ImportSource::Linear => "https://mcp.linear.app/mcp",
-            ImportSource::Jira => "https://mcp.atlassian.com/v1/mcp",
-            ImportSource::Notion => "https://mcp.notion.com/mcp",
-            ImportSource::Slack => "https://mcp.slack.com/mcp",
-        }
+    /// This source's app in the connectors catalog. Slack's `slack_v2` is
+    /// the same app; the connectors services decide which connection
+    /// counts.
+    pub fn connector(self) -> Result<ConnectorId, InvalidConnectorId> {
+        ConnectorId::parse(match self {
+            ImportSource::Linear => "linear",
+            ImportSource::Jira => "jira",
+            ImportSource::Notion => "notion",
+            ImportSource::Slack => "slack",
+            ImportSource::Hubspot => "hubspot",
+            ImportSource::Attio => "attio",
+            ImportSource::Asana => "asana",
+            ImportSource::Clickup => "clickup",
+            ImportSource::GoogleDrive => "google_drive",
+        })
     }
 
     /// The kind of item this source's current import paths stage: Linear
@@ -110,6 +169,11 @@ impl ImportSource {
             ImportSource::Jira => ImportKind::JiraIssue,
             ImportSource::Notion => ImportKind::Page,
             ImportSource::Slack => ImportKind::Channel,
+            ImportSource::Hubspot => ImportKind::HubspotCompany,
+            ImportSource::Attio => ImportKind::AttioCompany,
+            ImportSource::Asana => ImportKind::AsanaTask,
+            ImportSource::Clickup => ImportKind::ClickupTask,
+            ImportSource::GoogleDrive => ImportKind::DriveDocument,
         }
     }
 
@@ -117,9 +181,18 @@ impl ImportSource {
     /// fixed — importers have latitude on content, never on shape.
     pub fn entity_type(self) -> &'static str {
         match self {
-            ImportSource::Linear | ImportSource::Jira => "task",
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Asana
+            | ImportSource::Clickup => "task",
             ImportSource::Notion => "md",
             ImportSource::Slack => "channel",
+            // Companies are the bulk of a CRM import; each written row records
+            // its own kind's entity type.
+            ImportSource::Hubspot | ImportSource::Attio => "crm_company",
+            // Docs and files are documents; each written row records its own
+            // kind's entity type.
+            ImportSource::GoogleDrive => "md",
         }
     }
 
@@ -133,7 +206,13 @@ impl ImportSource {
             return None;
         }
         Some(match self {
-            ImportSource::Linear | ImportSource::Jira => raw.to_string(),
+            ImportSource::Linear
+            | ImportSource::Jira
+            | ImportSource::Hubspot
+            | ImportSource::Attio
+            | ImportSource::Asana
+            | ImportSource::Clickup
+            | ImportSource::GoogleDrive => raw.to_string(),
             // Page ids survive renames; URLs don't. Accept either and store
             // the id whenever one is present.
             ImportSource::Notion => notion_page_id(raw).unwrap_or_else(|| raw.to_string()),
@@ -195,6 +274,43 @@ pub enum ImportKind {
     JiraEpic,
     /// A Slack channel.
     Channel,
+    /// A HubSpot deal pipeline.
+    HubspotPipeline,
+    /// A HubSpot company.
+    HubspotCompany,
+    /// A HubSpot contact.
+    HubspotContact,
+    /// A HubSpot deal.
+    HubspotDeal,
+    /// Attio's deal stages, as one pipeline.
+    AttioPipeline,
+    /// An Attio company.
+    AttioCompany,
+    /// An Attio person.
+    AttioPerson,
+    /// An Attio deal.
+    AttioDeal,
+    /// An Asana task or subtask.
+    AsanaTask,
+    /// An Asana project, team or workspace.
+    AsanaProject,
+    /// A ClickUp Workspace.
+    ClickupWorkspace,
+    /// A ClickUp Space.
+    ClickupSpace,
+    /// A ClickUp Folder or subfolder.
+    ClickupFolder,
+    /// A ClickUp List.
+    ClickupList,
+    /// A ClickUp task or subtask.
+    ClickupTask,
+    /// A Google Drive folder.
+    DriveFolder,
+    /// A Google Doc, imported as a markdown document.
+    DriveDocument,
+    /// A Drive file (uploaded, or a Sheet or Slides deck exported), imported
+    /// as a file document.
+    DriveFile,
 }
 
 impl ImportKind {
@@ -209,6 +325,23 @@ impl ImportKind {
                 ImportSource::Jira
             }
             ImportKind::Channel => ImportSource::Slack,
+            ImportKind::HubspotPipeline
+            | ImportKind::HubspotCompany
+            | ImportKind::HubspotContact
+            | ImportKind::HubspotDeal => ImportSource::Hubspot,
+            ImportKind::AttioPipeline
+            | ImportKind::AttioCompany
+            | ImportKind::AttioPerson
+            | ImportKind::AttioDeal => ImportSource::Attio,
+            ImportKind::AsanaTask | ImportKind::AsanaProject => ImportSource::Asana,
+            ImportKind::ClickupWorkspace
+            | ImportKind::ClickupSpace
+            | ImportKind::ClickupFolder
+            | ImportKind::ClickupList
+            | ImportKind::ClickupTask => ImportSource::Clickup,
+            ImportKind::DriveFolder | ImportKind::DriveDocument | ImportKind::DriveFile => {
+                ImportSource::GoogleDrive
+            }
         }
     }
 }
@@ -301,6 +434,46 @@ pub enum RunStatus {
     /// A Notion workspace import was cancelled. Older rows may hold it from
     /// the removed onboarding import, where it meant a dismissed section.
     Dismissed,
+}
+
+pub use agent_runtime_protocol::domain::notification::RunErrorKind;
+
+/// Why a run failed, in a sentence for the agent, from its kind (`None`
+/// for runs that failed before kinds were recorded). Never the raw error,
+/// which can carry provider detail.
+pub fn explain_failure(kind: Option<RunErrorKind>, source: ImportSource) -> String {
+    let name = source.label();
+    match kind {
+        Some(RunErrorKind::NotFound) => format!(
+            "{name} said something the import needs is missing or isn't shared with Macro's connection"
+        ),
+        Some(RunErrorKind::Forbidden) => {
+            format!("{name} doesn't let Macro's connection read part of the workspace")
+        }
+        Some(RunErrorKind::AccessLost) => format!(
+            "{name} no longer accepts Macro's connection (it was revoked or expired), so the user needs to reconnect {name}"
+        ),
+        Some(RunErrorKind::ConnectionUnavailable) => format!(
+            "Macro couldn't use the user's {name} connection, so the user needs to reconnect {name}"
+        ),
+        Some(RunErrorKind::NotConnected) => {
+            format!("{name} isn't connected, so the user needs to connect it")
+        }
+        Some(RunErrorKind::RateLimited) => {
+            format!("{name} kept rate limiting the import; it can be tried again later")
+        }
+        Some(RunErrorKind::ProjectQuota) => {
+            format!("Macro's daily {name} quota is used up; it can be tried again tomorrow")
+        }
+        Some(RunErrorKind::Unreachable) => format!("{name} couldn't be reached"),
+        Some(RunErrorKind::UsageRefused) => {
+            "the AI work planning needs was refused (usage or billing)".to_string()
+        }
+        Some(RunErrorKind::Interrupted) => {
+            "it stopped before it finished; starting it again picks up what is left".to_string()
+        }
+        Some(RunErrorKind::Internal) | None => "something went wrong on Macro's side".to_string(),
+    }
 }
 
 /// A stable Slack conversation ID, never a legacy channel name.
@@ -649,6 +822,12 @@ pub struct NotionTaskFields {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NotionPlanItem {
+    /// Notion objects whose bodies require this external data source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dependency_of: Vec<String>,
+    /// Planned objects whose bodies display this source inline.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inline_on: Vec<String>,
     /// What the import does with it; absent while planning has staged the
     /// object but the decision model has not answered for it yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -777,7 +956,7 @@ pub fn validate_metadata(
     metadata: serde_json::Value,
 ) -> Result<serde_json::Value, serde_json::Error> {
     match source {
-        ImportSource::Linear | ImportSource::Jira => {
+        ImportSource::Linear | ImportSource::Jira | ImportSource::Asana => {
             serde_json::to_value(serde_json::from_value::<LinearIssueMeta>(metadata)?.capped())
         }
         ImportSource::Notion => {
@@ -786,6 +965,18 @@ pub fn validate_metadata(
         ImportSource::Slack => {
             serde_json::to_value(serde_json::from_value::<SlackChannelMeta>(metadata)?.capped())
         }
+        // Only the reviewed workspace importers stage CRM rows; nothing
+        // stages them through the generic ledger tools.
+        ImportSource::Hubspot | ImportSource::Attio => Err(serde::de::Error::custom(
+            "CRM rows are staged only by their reviewed importer",
+        )),
+        // Only the reviewed workspace importer stages ClickUp rows.
+        ImportSource::Clickup => Err(serde::de::Error::custom(
+            "ClickUp rows are staged only by the ClickUp importer",
+        )),
+        ImportSource::GoogleDrive => Err(serde::de::Error::custom(
+            "Google Drive rows are staged only by the Google Drive importer",
+        )),
     }
 }
 
@@ -793,7 +984,14 @@ pub fn validate_metadata(
 /// prompts, and tool responses).
 pub fn metadata_label(source: ImportSource, metadata: &serde_json::Value) -> String {
     let field = match source {
-        ImportSource::Linear | ImportSource::Jira | ImportSource::Notion => "title",
+        ImportSource::Linear
+        | ImportSource::Jira
+        | ImportSource::Notion
+        | ImportSource::Hubspot
+        | ImportSource::Attio
+        | ImportSource::Asana
+        | ImportSource::Clickup
+        | ImportSource::GoogleDrive => "title",
         ImportSource::Slack => "name",
     };
     metadata
@@ -889,6 +1087,9 @@ pub struct ImportRun {
     pub status: RunStatus,
     /// Discovery failure detail, when the run failed.
     pub error: Option<String>,
+    /// Why the run failed, when it did and the kind was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_kind: Option<RunErrorKind>,
     /// When the run state last changed.
     pub updated_at: DateTime<Utc>,
     /// What the run has found in the source so far, while it is `running`.
@@ -898,6 +1099,18 @@ pub struct ImportRun {
     /// presented while it is still `running`; rows staged after that take it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_id: Option<Uuid>,
+    /// The agent session presenting that review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_session_id: Option<Uuid>,
+    /// Totals over the whole inventory this run planned (Drive's outside My
+    /// Drive and already imported counts), cleared when a new plan starts.
+    #[serde(skip)]
+    #[schema(ignore)]
+    pub plan_summary: Option<serde_json::Value>,
+    /// What the current plan's inventory warned about, read with the run so
+    /// the two never come from different plans. Shown in the report only.
+    #[serde(skip)]
+    pub plan_warnings: Vec<String>,
 }
 
 /// What a planning run has found in the source so far.
@@ -952,6 +1165,186 @@ pub struct NotionReportItem {
     pub reason: Option<String>,
 }
 
+/// Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,
+/// counted on the review card and in the final report. The serialized names
+/// are stored on ledger rows: never rename one.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    specta::Type,
+    ToSchema,
+    strum::EnumIter,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum CrmLoss {
+    /// A record's owner in the source is not a member of the team; it stays unassigned.
+    OwnerNotMember,
+    /// A deal with no company; Macro pipelines track companies, so it is not imported.
+    DealWithoutCompany,
+    /// A deal in a pipeline that is archived or missing; it is not imported.
+    DealWithoutPipeline,
+    /// A contact or deal linked to more than one company; only its primary is kept.
+    ExtraCompanyLinks,
+    /// A company domain Macro does not key companies by (a personal email
+    /// provider, or not a domain); the company is created by name only.
+    DomainRejected,
+    /// A deal currency Macro does not support; the amount is left empty rather
+    /// than shown in another currency.
+    UnsupportedCurrency,
+    /// A company's further domains; only its primary domain is kept.
+    AdditionalDomains,
+    /// A company's owner in the source; Macro companies have no owner.
+    CompanyOwner,
+    /// A company sharing its domain with another planned company; both become
+    /// one CRM company.
+    MergedCompany,
+    /// A contact sharing its primary address with another planned contact;
+    /// both become one CRM contact.
+    MergedContact,
+    /// A contact whose company was left out of the import; it is created
+    /// without one.
+    ContactWithoutCompany,
+    /// People linked to a deal; a Macro pipeline entry tracks its company only.
+    DealPeople,
+    /// A deal in a stage the source archived; it is imported without a stage.
+    ArchivedStage,
+}
+
+/// How many records lost one thing.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type, ToSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct CrmLossCount {
+    /// What was lost.
+    pub loss: CrmLoss,
+    /// Records affected.
+    pub count: u32,
+}
+
+/// What a CRM plan (HubSpot or Attio) holds, for the review card.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type, ToSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct CrmReport {
+    /// Deal pipelines, each becoming a Macro pipeline.
+    pub pipelines: u32,
+    /// Companies.
+    pub companies: u32,
+    /// Contacts (Attio's people).
+    pub contacts: u32,
+    /// Deals, each becoming an entry in its pipeline.
+    pub deals: u32,
+    /// Source owners named by the planned records.
+    pub owners: u32,
+    /// Of those, owners matched to a team member by email.
+    pub owners_matched: u32,
+    /// Records already in Macro from an earlier import, left as they are.
+    pub already_imported: u32,
+    /// Records this import created in the CRM.
+    #[serde(default)]
+    pub created: u32,
+    /// Records this import matched to ones already in the CRM (same domain,
+    /// address or deal) or to a teammate's import, instead of creating them.
+    #[serde(default)]
+    pub linked: u32,
+    /// What cannot be carried over, by kind.
+    pub losses: Vec<CrmLossCount>,
+    /// Properties (HubSpot) or attributes (Attio) the source workspace
+    /// defined itself, as `object.name`; their values stay in the source.
+    pub custom_properties: Vec<String>,
+}
+
+/// What a Drive item loses, or why it is not imported.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    specta::Type,
+    ToSchema,
+    strum::EnumIter,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum DriveLoss {
+    /// A file over the import's size limit; it is not imported.
+    TooLarge,
+    /// A file Drive lists without a size; it is not imported, since its size
+    /// cannot be checked against the limit.
+    UnknownSize,
+    /// An item whose owner turned off downloading and copying
+    /// (`capabilities.canDownload` is false); it is not imported.
+    Restricted,
+    /// A file whose type Macro cannot store; it is not imported.
+    UnsupportedFileType,
+    /// A Form, Drawing, Site, Map or other Google-native item with no file
+    /// to import; it is not imported.
+    UnsupportedGoogleType,
+    /// A shortcut; it is not imported (its target is, when it is in My Drive).
+    Shortcut,
+}
+
+/// How many items lost one thing.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type, ToSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveLossCount {
+    /// What was lost.
+    pub loss: DriveLoss,
+    /// Items affected.
+    pub count: u32,
+}
+
+/// What a Google Drive plan holds, for the review card.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type, ToSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveReport {
+    /// Folders, each becoming a Macro folder.
+    pub folders: u32,
+    /// Google Docs, each becoming a markdown document.
+    pub documents: u32,
+    /// Files (uploads, and Sheets and Slides exported), each becoming a file.
+    pub files: u32,
+    /// Bytes of the uploaded files to download, as Drive lists them.
+    /// Exported as a number: totals stay far below 2^53.
+    #[specta(type = f64)]
+    pub bytes: u64,
+    /// Sheets and Slides among `files`, whose size is known only once they
+    /// are exported (not in `bytes`).
+    #[serde(default)]
+    pub exports: u32,
+    /// Items the Drive account sees outside My Drive (shared with the user
+    /// but not added, or in shared drives): not imported.
+    pub outside_my_drive: u32,
+    /// Items already in Macro from an earlier import, left as they are.
+    pub already_imported: u32,
+    /// The largest file the import downloads, in bytes.
+    #[specta(type = f64)]
+    pub file_limit: u64,
+    /// What cannot be carried over, by kind.
+    pub losses: Vec<DriveLossCount>,
+}
+
 /// Where a Notion workspace import stands.
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, specta::Type, ToSchema,
@@ -961,6 +1354,12 @@ pub struct NotionImportReport {
     /// Provider items skipped because they were unreadable, or optional features unavailable.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// Grouped report details for a Notion workspace review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<NotionReportDetails>,
+    /// Actual writes from the completed Notion ledger, excluding reused copies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<ConfirmedNotionWrites>,
     /// Tracker issues in the plan.
     #[serde(default)]
     pub issues: u32,
@@ -972,9 +1371,17 @@ pub struct NotionImportReport {
     /// `dismissed` when cancelled. Absent before the first run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<RunStatus>,
-    /// Why the run failed, when it did.
+    /// Why the run failed or what it could not finish, in text Macro wrote
+    /// (a canned reason, a reviewed object's title, or the sentence for its
+    /// kind; never a provider's text): the report keeps it only when the run
+    /// recorded a kind. The agent's tool answers drop it and read
+    /// `error_kind`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The kind of failure, when the run failed and it was recorded. Show
+    /// the user copy for this, not `error`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_kind: Option<RunErrorKind>,
     /// What planning has found in Notion so far, while it is `running`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scanned: Option<ScanCounts>,
@@ -1002,11 +1409,11 @@ pub struct NotionImportReport {
     pub documents: u32,
     /// Data sources written as databases.
     pub databases: u32,
-    /// Rows those databases hold, every one counted while planning.
+    /// Estimated database rows while planning, confirmed rows once completed.
     pub database_rows: u32,
     /// Tasks the task lists become, one per row.
     pub task_rows: u32,
-    /// Plan objects already imported.
+    /// Plan objects finished so far, or confirmed new copies once completed.
     pub imported: u32,
     /// Plan objects still waiting to be written.
     pub waiting: u32,
@@ -1035,4 +1442,22 @@ pub struct NotionImportReport {
     /// Objects that failed to import, with the failure.
     #[serde(default)]
     pub failures: Vec<NotionReportItem>,
+    /// Total objects that failed, including those outside the sample.
+    #[serde(default)]
+    pub failure_count: u32,
+    /// Whether the warning or by-hand list was bounded before settlement.
+    #[serde(skip)]
+    #[schemars(skip)]
+    #[specta(skip)]
+    #[schema(ignore)]
+    pub settlement_lists_truncated: bool,
+    /// A HubSpot plan's counts, owners and losses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hubspot: Option<CrmReport>,
+    /// A Google Drive plan's counts, sizes and losses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drive: Option<DriveReport>,
+    /// An Attio plan's counts, owners and losses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attio: Option<CrmReport>,
 }

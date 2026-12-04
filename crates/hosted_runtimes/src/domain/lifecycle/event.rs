@@ -13,6 +13,11 @@ pub enum Event {
     InstanceStopped,
     /// The guest connected to the harness service.
     MacrodConnected,
+    /// The guest connected with a macrod that can't take an agent teammate
+    /// (it declared no apply-agent capability): an agent computer gives up
+    /// at once rather than at [`AGENT_START_DEADLINE`]; any other computer
+    /// treats it as [`Self::MacrodConnected`].
+    MacrodConnectedWithoutAgentHandOff,
     /// The guest disconnected from the harness service.
     MacrodDisconnected,
     /// Timer: macrod has been gone for [`MACROD_GRACE`], with a fresh fleet observation.
@@ -22,13 +27,16 @@ pub enum Event {
     },
     /// The guest stopped unexpectedly.
     VmCrashed,
-    /// The guest no longer exists: recreate it on its host, or destroy what
-    /// is left once billing has ended.
+    /// The guest no longer exists: recreate it on its host.
     InstanceLost,
     /// Timer: the backoff after a crash elapsed.
     RestartDue,
     /// The assigned host is unavailable.
     HostLost,
+    /// The computer's disks moved to another host, which is now its host
+    /// (`domain::moves`): a guest that ran boots there; any other stays as it is,
+    /// and its next start runs there.
+    Moved,
     /// Request power on.
     PowerOn,
     /// Request power off.
@@ -43,60 +51,28 @@ pub enum Event {
     /// but a give-up before the computer next boots is not paged: a team
     /// retrying repeatedly must not page on-call each time.
     TeamRetry,
-    /// A fleet effect failed after its retries; an operator looks.
+    /// A fleet effect failed after its retries, or for good at once; an
+    /// operator looks.
     EffectFailed {
-        /// Reason for this decision or failure.
+        /// What failed, as the team sees it.
+        failure: Failure,
+        /// The full error, for the logs and the operator page.
         reason: String,
     },
-    /// Stop billing at `at`, the end of the current period. The item is
-    /// removed at once without proration (the period is paid).
-    CancelAtPeriodEnd {
-        /// End of the period paid for.
-        at: DateTime<Utc>,
-    },
-    /// Keep a canceled computer before its period ends; billing re-added
-    /// `subscription_item` without proration.
-    UndoCancel {
-        /// The re-added item.
-        subscription_item: SubscriptionItemId,
-    },
-    /// Keep a computer in retention; billing is `Active` (item re-added,
-    /// prorated) or `Comped`.
-    Restore {
-        /// The computer's billing from now on.
-        billing: Billing,
-    },
-    /// Release now: stop billing and destroy immediately.
+    /// Release now: destroy the guest and its disks.
     ReleaseNow,
-    /// The subscription went past due, unpaid or paused, per a snapshot read at `observed_at`.
-    PaymentLapsed {
-        /// When the subscription snapshot was read.
-        observed_at: DateTime<Utc>,
-    },
-    /// The subscription is paid again, per a snapshot read at `observed_at`.
-    PaymentRecovered {
-        /// When the subscription snapshot was read.
-        observed_at: DateTime<Utc>,
-    },
-    /// The computer's item is gone from the subscription (or the
-    /// subscription ended), per a snapshot read at `observed_at`.
-    BillingItemMissing {
-        /// When the subscription snapshot was read.
-        observed_at: DateTime<Utc>,
-    },
-    /// The item carrying this computer's id changed, per a snapshot read at `observed_at`.
-    BillingItemMoved {
-        /// The item that now carries the computer.
-        subscription_item: SubscriptionItemId,
-        /// When the subscription snapshot was read.
-        observed_at: DateTime<Utc>,
-    },
-    /// Timer: the end of a canceled computer's paid period.
-    BillingEnds,
-    /// Timer: the past-due grace may be over.
-    PastDueGrace,
-    /// Timer: the retained disk may now be deleted.
-    RetentionExpired,
+    /// The agent teammate the computer was bought for reported itself
+    /// online.
+    AgentOnline,
+    /// macrod took the agent teammate handed to it: the
+    /// [`Effect::DeliverAgent`] hand-off finished.
+    AgentDelivered,
+    /// Timer: [`AGENT_START_DEADLINE`] after macrod connected; an agent that
+    /// still hasn't reported online failed its start.
+    AgentStartDue,
+    /// Timer: hand the agent over again, every [`AGENT_REDELIVERY`] until it
+    /// reports online.
+    AgentRedeliver,
 }
 
 /// Why a requested change does not apply in the computer's state. Only
@@ -110,24 +86,12 @@ pub enum Rejected {
     /// Only a computer that gave up restarting may be retried.
     #[error("only a failed computer can be retried")]
     NotFailed,
-    /// The computer is already canceled.
-    #[error("this computer is already canceled")]
-    AlreadyCanceled,
-    /// The computer is not canceled.
-    #[error("this computer is not canceled")]
-    NotCanceled,
-    /// The paid period is over; restore the computer instead.
-    #[error("billing for this computer has ended; restore it to keep it")]
-    BillingEnded,
-    /// The paid period has not ended; undo the cancellation instead.
-    #[error("billing for this computer has not ended yet; undo the cancellation instead")]
-    BillingNotEnded,
-    /// A restore must make the computer billed or comped again.
-    #[error("a restored computer must be billed or comped")]
-    InvalidRestore,
-    /// The subscription is past due beyond its grace.
-    #[error("the team subscription is past due; update the payment method first")]
-    PastDue,
+    /// A service-only update or its recovery currently holds the guest.
+    #[error("a runtime update or recovery is holding this computer")]
+    RuntimeUpdateInProgress,
+    /// Only a computer whose guest exists can move to another host.
+    #[error("this computer cannot move to another host now")]
+    NotMovable,
 }
 
 /// Timers a computer can have pending; at most one of each kind.
@@ -159,12 +123,10 @@ pub enum TimerKind {
     PowerOnRetry,
     /// Another computer on the host released awake units.
     CapacityChanged,
-    /// The end of a canceled computer's paid period.
-    BillingEnds,
-    /// The end of the past-due grace.
-    PastDueGrace,
-    /// The retained disk may now be deleted.
-    RetentionExpired,
+    /// The agent teammate's time to report online is up.
+    AgentStartDue,
+    /// Send the agent teammate's hand-off again.
+    AgentRedeliver,
 }
 
 impl TimerKind {
@@ -175,9 +137,8 @@ impl TimerKind {
             Self::RestartDue => Event::RestartDue,
             Self::PowerOnRetry => Event::PowerOnRetry,
             Self::CapacityChanged => Event::CapacityChanged,
-            Self::BillingEnds => Event::BillingEnds,
-            Self::PastDueGrace => Event::PastDueGrace,
-            Self::RetentionExpired => Event::RetentionExpired,
+            Self::AgentStartDue => Event::AgentStartDue,
+            Self::AgentRedeliver => Event::AgentRedeliver,
         }
     }
 }
@@ -220,12 +181,6 @@ pub enum Effect {
         /// Host holding the computer.
         host: HostId,
     },
-    /// Remove this computer's own item from the team subscription, without
-    /// proration. An item or subscription already gone counts as removed.
-    RemoveBillingItem {
-        /// The item to remove.
-        subscription_item: SubscriptionItemId,
-    },
     /// Delete the computer's harness and its credential.
     RevokeHarness,
     /// Fire `kind` at `at`, replacing a pending timer of that kind. Timers
@@ -242,13 +197,58 @@ pub enum Effect {
         /// Reason for this decision or failure.
         reason: String,
     },
+    /// Tell the buyer how first setup ended.
+    NotifySetup {
+        /// Ready, or why it failed.
+        outcome: SetupOutcome,
+    },
+    /// Hand the agent teammate the computer was bought for to its connected
+    /// macrod, which starts it. Sent on each connection while the agent
+    /// hasn't reported online.
+    DeliverAgent,
+    /// Take back the agent teammate a released computer was bought for, if
+    /// it was bought for one: its seat, membership, keys and repository.
+    UndoAgentInvite,
+}
+
+/// How a computer's first setup ended, as its buyer hears it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum SetupOutcome {
+    /// macrod connected for the first time. Happens once per computer.
+    Ready,
+    /// Setup gave up before macrod ever connected. A team retry that gives
+    /// up again is a new outcome with a later `failed_at`.
+    Failed {
+        /// Why, as the team sees it.
+        failure: Failure,
+        /// When setup gave up; tells one attempt's failure from the next.
+        failed_at: DateTime<Utc>,
+    },
+    /// Setup gave up a second time, so the computer was released and an
+    /// agent teammate it was bought for taken back.
+    Released {
+        /// Why the last attempt failed, as the team sees it.
+        failure: Failure,
+        /// When it gave up.
+        failed_at: DateTime<Utc>,
+    },
 }
 
 impl Effect {
-    /// Which worker carries the effect out. Billing runs where Stripe lives.
+    /// Whether carrying it out brings a guest's memory onto its host: a
+    /// started creation, a start or a crash restart. Overcommit counts these
+    /// against the host until its next memory report.
+    pub fn starts_guest(&self) -> bool {
+        matches!(
+            self,
+            Self::Create { start: true, .. } | Self::Start { .. } | Self::Restart { .. }
+        )
+    }
+
+    /// Which worker carries the effect out.
     pub fn worker(&self) -> EffectWorker {
         match self {
-            Self::RemoveBillingItem { .. } => EffectWorker::Billing,
             Self::ScheduleTimer { .. } => EffectWorker::Timers,
             Self::Create { .. }
             | Self::Start { .. }
@@ -257,7 +257,10 @@ impl Effect {
             | Self::RestartMacrod { .. }
             | Self::Destroy { .. }
             | Self::RevokeHarness
-            | Self::PageOperator { .. } => EffectWorker::Fleet,
+            | Self::PageOperator { .. }
+            | Self::NotifySetup { .. }
+            | Self::DeliverAgent => EffectWorker::Fleet,
+            Self::UndoAgentInvite => EffectWorker::Agents,
         }
     }
 }
@@ -272,8 +275,8 @@ impl Effect {
 pub enum EffectWorker {
     /// Executes guest operations.
     Fleet,
-    /// Executes subscription operations.
-    Billing,
+    /// Takes back agent teammates; runs where the agent teammates domain is.
+    Agents,
     /// Persists scheduled lifecycle events.
     Timers,
 }

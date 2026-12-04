@@ -63,8 +63,8 @@ An API key always acts as the user who minted it. `requestedAs` is bot-only.
 #### Agent accounts
 
 An agent has its own account and seat. Invite one with
-`(await macro.teams.current()).invite('agent@example.com', { agent: true })`, or sign
-up at https://macro.com/app/signup/agent. After signing in, the agent sees its API key once in the
+`(await macro.teams.current()).invite('agent@example.com', { agent: true })` from your own
+key (an agent's program is refused), or sign up at https://macro.com/app/signup/agent. After signing in, the agent sees its API key once in the
 web app and uses it like any other key. It can set up its profile with
 `macro.me.update({ name, profilePicture: await macro.me.uploadProfilePicture(bytes, options) })`
 and mint more keys with `macro.apiKeys.create(name)`.
@@ -88,9 +88,12 @@ const grant = await macro.accountManagers.askToManage(person);
 const token = await grant.claimToken();
 ```
 
-A person can ask instead, with `macro.accountManagers.askToBeManagedBy(agent)`. Only the
+An agent's program (ExecuteCode, a routine) can't ask, approve or claim: those return 403,
+so an agent account uses its own API key. A person can ask instead, with
+`macro.accountManagers.askToBeManagedBy(agent)`. Only the
 manager can claim, so the agent approves and claims with its own client, using the grant id
-from the card in the DM: `macro.accountManagers.byId(id)`.
+from the card in the DM: `macro.accountManagers.byId(id)`, or the newest grant
+between it and the person, in any status: `macro.accountManagers.between(person)`.
 
 The token is an API key for the managed account, with full access except its
 managers, API keys and other credentials, sign-in, and deleting the account. It
@@ -249,6 +252,102 @@ await doc.setProperty(macro.properties.byId('prop_status'), {
   text: 'In review',
 });
 const props = await doc.properties();
+```
+
+### Task creation
+
+Task creation leaves an omitted `shareWithTeam` to the backend: tasks default to
+team sharing, or private when the calling session cannot share. Explicit `true`
+still requests sharing and is subject to the backend's permission checks.
+
+### Task templates
+
+`macro.taskTemplates` manages personal and team templates. Selected fields can
+stay blank or carry a default. An optional `title` is the default task title,
+separate from the template's `name`; description Markdown fills a blank task body.
+Read the default with `template.title()`. Omitted update fields stay unchanged;
+pass `title: ''` to clear the default.
+
+An optional `shareWithTeam` controls task sharing independently of the template's
+own `team`; `false` is an explicit private-task default. Omission leaves the
+composer switch unchanged. Read it with `template.shareWithTeam()` and update it
+with `template.update({ shareWithTeam: false })`. Property-only updates retain it.
+Without a current team the composer hides the switch and ignores the saved value.
+
+`dates` accepts independent `start` and `due` defaults: `null` for no date,
+`{ type: 'fixed', date: '2026-12-01' }` for a fixed calendar date, or
+`{ type: 'relative', days: 14 }` for a whole-day offset. Start offsets use the
+apply date; due offsets use the draft's start, falling back to the apply date.
+The app resolves calendar days in the applying user's time zone and follows
+start changes until the due date is edited directly. Read the tagged rules with
+`template.dates()`. Unrelated updates preserve them. Legacy absolute property
+defaults remain fixed when `dates` is absent; no stored values are migrated.
+The generated MCP methods expose the same additive tagged union.
+
+Pass a client-generated UUID as `idempotencyKey` and retain it with the same input
+when retrying creation. The server returns the same template rather than creating
+a duplicate; changed content or ownership conflicts.
+
+```ts
+const effort = macro.properties.definition('00000001-0000-0000-0000-000000000008');
+// Persist this key and input before sending; retries reuse both unchanged.
+const creation: Parameters<typeof macro.taskTemplates.create>[0] = {
+  idempotencyKey: crypto.randomUUID(),
+  name: 'Bug report',
+  title: 'Investigate issue',
+  shareWithTeam: false, // create private tasks even from a team-owned template
+  dates: { start: { type: 'relative', days: 0 }, due: { type: 'relative', days: 14 } },
+  team: await macro.teams.current(), // omit for a personal template
+  properties: [{ property: effort, defaultValue: { type: 'number', value: 0 } }],
+  descriptionMarkdown: '## Details\n\n- [ ] Describe the task',
+};
+const template = await macro.taskTemplates.create(creation);
+// After an uncertain response: await macro.taskTemplates.create(creation).
+const templates = await macro.taskTemplates.list({ team: await macro.teams.current() });
+await template.update({ name: 'Detailed bug report' });
+```
+
+Current team members can use team templates; the creator and current team admins
+can edit or delete them. Ownership cannot change. Updates and `template.delete()`
+use the observed revision; after a conflict, read a fresh handle before retrying.
+Template edits and deletion never change tasks already created from them.
+
+### Project templates
+
+`macro.projectTemplates` creates, lists, captures, and manages personal or team-owned
+project templates. `capture(project, { timeZone })` reads reusable defaults and
+ordered starter tasks from an existing initiative without saving a template.
+Property, assignee, and referenced task-template values come back as handles.
+A template's `team` controls ownership, not its `shareWithTeam` project default.
+`title` is the default project name, separate from the template name.
+
+Project and starter-task `dates` preserve independent tagged `start` and `due`
+defaults: `{ type: 'fixed', date: '2026-12-01' }`,
+`{ type: 'relative', days: 7 }`, or `null`. Unrelated updates keep saved rules.
+Update and delete use the handle's observed revision; after a conflict, read a
+fresh handle. Edits never change projects already created from the template.
+
+```ts
+const project = macro.initiatives.byId(existingProjectId);
+const draft = await macro.projectTemplates.capture(project, { timeZone: 'UTC' });
+const template = await macro.projectTemplates.create({
+  name: 'Planning',
+  idempotencyKey: crypto.randomUUID(), // reuse with the same input on retry
+  ...draft,
+});
+const input = {
+  creationId: crypto.randomUUID(), // reuse this with identical project fields on retry
+  timeZone: 'UTC',
+  project: { name: 'Next plan' },
+};
+const result = await template.apply(input);
+// Even on partial_failure, result.project and result.createdTasks are handles.
+// Retry with the admitted revision to finish missing starter tasks, even if the
+// template changed or was deleted. Keep creationId and project fields identical.
+const retry = await macro.projectTemplates.byId(template.id).apply({
+  ...input,
+  revision: result.templateRevision,
+});
 ```
 
 ### Databases
@@ -466,26 +565,39 @@ await macro.channels
   .send(msg`Deploy ${sha} finished. ${here}`);
 ```
 
+Pass `{ silent: true }` to `send` or `reply` for a routine update that should
+notify nobody, mentioned people included; the message still appears in the
+channel. It works with every credential.
+
 ### Routines
 
-Create scheduled or event-triggered agent tasks through `macro.routines`.
-Routine configuration takes typed agent and event resource handles:
+Create scheduled or event-triggered routines through `macro.routines`. A
+routine runs `steps` in order: an `agent` ("Ask AI") step hands the run to a
+model or agent, and `code` steps run TypeScript against this SDK as the owner,
+type-checked when saved. Routine configuration takes typed agent and event
+resource handles:
 
 ```ts
 const routine = await macro.routines.create({
   name: 'Daily summary',
-  prompt: 'Summarize my open tasks.',
-  userPrompt: 'A daily task summary',
-  trigger: { type: 'cron', schedule: '0 9 * * *', timezone: 'America/New_York' },
+  trigger: { type: 'cron', schedule: '0 0 9 * * *', timezone: 'America/New_York' },
+  steps: [
+    {
+      type: 'agent',
+      instructions: 'Summarize my open tasks.',
+      model: 'anthropic/claude-sonnet-5-5',
+    },
+  ],
 });
 await routine.setEnabled(false);
 const transcript = await routine.execute(); // Chat or AgentSession, if available
 const executions = await routine.history(); // Each retains its parent routine
 ```
 
-A routine can instead run `steps` in order: `code` steps run TypeScript against
-this SDK as the owner, type-checked when saved, and an `agent` ("Ask AI") step
-hands the run to a model or agent. Code steps' writes are attributed to Macro's
+A cron `schedule` has 6 fields (second minute hour day-of-month month
+day-of-week) or 7 with a year. The older single agent task (`prompt` and
+`userPrompt`, with `model`, `agent` or both, instead of `steps`) still saves
+and runs as one Ask AI step. Code steps' writes are attributed to Macro's
 agent acting for the owner; set `dangerouslyOperateAsUser: true` only when the
 user explicitly asks for the routine to act, send or post as them:
 
@@ -508,6 +620,18 @@ await macro.routines.create({
 
 Event triggers use `{ type: 'events', filters: [{ events, entities, condition }] }`;
 `entities` takes typed references such as `{ type: 'document', entity: doc }`.
+A filter on `email.message_received` or `email.labeled` alone can take `inboxes`,
+`Link` handles from `macro.email.links()`, to watch only those of the owner's
+inboxes; without it, it watches every inbox the owner reads. `routine.trigger()`
+returns picked inboxes as `Link` handles too. `email.labeled` runs when a thread
+gains one of the owner's Gmail labels or Outlook categories, as mail arrives or
+later; its filter can take `labels`, `Label` handles from `macro.email.labels()`,
+to run only on those. Labels a routine or an agent adds never start one, and
+neither do Gmail's system labels and categories (Inbox, Unread, Important, …),
+drafts, mail that arrives in spam or trash, or historical imports.
+Saving it needs the owner's `enable-email-labeled-trigger` PostHog flag on top
+of the `enable-event-routines` every event trigger needs; without it the save
+fails with a 400 (`email label triggers are not enabled`).
 Use `{ type: 'multiple', triggers: [...] }` to combine schedules and events.
 `routine.update(options)` replaces task and trigger settings; `delete()` removes it.
 Routines run as their owner, so share one as a template instead:
@@ -625,12 +749,93 @@ fails with a 409 conflict instead of being overwritten, and `view.refresh()`
 picks up the current revision. Order is personal; `reorder` sets yours for one
 kind.
 
+### CRM email contribution
+
+`macro.crm.emailPrivacy` manages only the authenticated member's contribution,
+including when their CRM viewing permission is off. `get()` is read-only and
+returns the current mode, selectors, mailbox handle and observed-state token.
+`settings()` reads domain exclusions; `excludedThreads()` lazily lists private
+thread exceptions. Existing team-wide domain methods remain on `macro.crm`;
+`emailPrivacy.blockDomain` and `unblockDomain` edit personal exclusions.
+
+Rules use `{ schemaVersion: 1, include: [...] }`. Selectors are `thread` with an
+`EmailThread`, `contact` with a `Contact`, `company` with a `Company`, or
+`address` / `domain` with the corresponding string. A participant match includes
+the whole thread, across eligible past and future mail. Contact/company rules
+follow live records. Private-thread, domain and personal-email exclusions always
+win. Narrowing or withdrawal leaves CRM records in place; a teammate's eligible
+copy remains independent.
+
+```ts
+const privacy = macro.crm.emailPrivacy;
+const state = await privacy.get();
+if (!state.authoringAvailable || !state.token) {
+  throw new Error('Selective contribution is unavailable.');
+}
+const checked = await privacy.validateRules({
+  schemaVersion: 1,
+  include: [{ kind: 'domain', domain: 'example.com' }],
+});
+const idempotencyKey = crypto.randomUUID();
+const result = await privacy.replaceRules(checked.rules, {
+  ifPolicy: state.token,
+  idempotencyKey,
+});
+```
+
+`replaceRules` directly activates the replacement; member-authorized agents need
+no separate human confirmation. `enableAll` and `withdraw` take the same options.
+Keep the exact token, key and command for retries. A 409 requires fresh inspection
+and a new decision; the SDK never refreshes or retries automatically. A result
+with `replayed: true` describes the original commit, not current sharing. Server
+rollout and credential restrictions remain authoritative.
+
+Optional counts use `preview()` to inspect the current slot, then
+`previewRules(rules, { ifPolicy: state.token, ifPreview: previousPreview })`.
+A preview handle's `get()` refreshes only that preview and `cancel()` names that
+exact identity. Superseded handles cannot read or cancel newer work. Only
+`status: 'complete'` means exact counts; running/partial counts are lower bounds,
+and stale/cancelled results are not current estimates. Counts are mailbox-local,
+limited to 10,000 scanned raw threads and five minutes. Previewing does not grant
+contribution or schedule mail backfill.
+
+`history()` iterates owner-only audit events in pages of fifty. Revision handles
+on current state, mutation outcomes and history read immutable definitions with
+`get()`; they never fetch target content or reapply rules. Verified agent/session
+provenance is read from history, never supplied by the caller.
+
+Legacy members without a policy token retain `setConsent(false)` for withdrawal.
+`setConsent(true, inbox)` uses the existing all-mail opt-in, bound to the chosen
+primary inbox; members with a policy token use `enableAll` / `withdraw` instead.
+`setThreadExcluded(thread, excluded)` reuses the existing thread-exclusion API and
+its rollout gate. The SDK changes no flags and adds no settings UI.
+
+### CRM member access
+
+`macro.crm.access()` reads the caller's current team and effective CRM access,
+even when access is denied. `team.members()` includes `crmAccess` for each member.
+Admins and owners use `team.setMemberCrmAccess(user, enabled)` to deny or restore
+an ordinary member; admins and owners cannot be denied. This never changes the
+member's mailbox contribution consent. The mutation returns 503 until the
+server rollout enables access changes; existing denials remain enforced while
+changes are disabled. Record, search, email and tool requests
+recheck access on the server. A separately shared pipeline still exposes its own
+rows and cell values, while its CRM record references need separate access.
+
 ### CRM contact fields
 
-`macro.crm.contactById(id).setEmail(address)` adds an address only when absent;
-an identical retry is safe. Existing addresses cannot be replaced or cleared.
-`setCompany(company)` links or switches a known personal-provider contact to a
-Company handle in the same team. Unlinking is not supported. Both preserve
+A contact holds several addresses, one of them primary: `contact.emails()` lists
+them, primary first. `addEmail(address)` adds one, `setEmail(address)` makes one
+the primary (adding it when the contact does not hold it), and
+`removeEmail(address)` removes one; removing the primary promotes the oldest
+address left. Removing an address deletes nothing else: the contact stops
+showing that address's mail. An identical retry of any of them is safe.
+
+`setCompany(company)` links or switches a contact with a personal-provider
+primary to a Company handle in the same team, and `unlinkCompany()` removes the
+link. A contact with an address on one of its company's domains
+(`contact.companyDomain()`) can do neither, and the last of those addresses
+(`contact.companyDomainEmails()`) cannot be removed. All of them preserve
 identity and reject same-team email conflicts without merging records.
 
 ### CRM pipelines and initiatives
@@ -647,12 +852,23 @@ atomic database operation contract, including batch-local UUIDs, like
 `Database.applyOps`. Table and column reads share a schema cache invalidated by
 successful batches. Call `row.refresh()` to reload a row after a batch changes it.
 
+A pipeline that tracks companies or contacts has an **Outcome** field (`Open`,
+`Won`, `Lost` or `Declined`, a deal the team turned down, independent of Stage) and a currency field beside each
+monetary field, such as `Revenue currency`; new entries default to `Open` and
+`USD`, and neither field can be emptied. `listWithFields()` and `find()` name
+each monetary field's `currencyField`, `find()` returns one total per
+`currency` for it, never converted or combined, and an update's changes carry
+`beforeCurrency` and `afterCurrency` for a monetary field.
+
 `macro.initiatives.create/byId` groups tasks and members. Relations return user
 and task handles; `initiative.update({ name, members, sharePermission })` and
 `delete()` manage it. `initiatives.list({ query, status, priority, assignee,
 dueAfter, dueBefore, sort })` iterates the matching initiatives with their Status,
 Priority, assignees, due date and progress over the tasks the caller can view;
 `initiatives.summaries()` reads every name in one request.
+`initiative.properties()`, `setProperty()` and `deleteProperty()` read and set
+its Status, Priority, Assignees, dates, Companies, Contacts and custom
+properties as on a task; initiatives can't be favorited.
 `initiative.description()` returns its description as Markdown, and
 `comments()`, `comment(body)` and `commentById(id)` read and write its
 discussion; `comment.reply(body)` answers a thread. Its comments are the same
@@ -804,8 +1020,10 @@ takes typed source/target references and returns a deletable mention handle.
 `macro.unfurls.get(url)` and `bulk(urls)` read URL preview metadata.
 
 `macro.apiKeys.create(name)` returns `{ key, secret }`. Save the secret immediately;
-the handle only retains metadata. `list()` and `key.delete()` manage keys.
-`tokenForEmail(email)` exchanges credentials subject to ordinary server authorization.
+the handle only retains metadata. It and `bot.createToken()` are refused to an
+agent's program (ExecuteCode, a routine), whose results reach the model. `list()` and `key.delete()` manage keys.
+`tokenForEmail(email)` exchanges credentials subject to ordinary server authorization;
+an agent's program is refused.
 
 `chat.send({ content, model, attachments, toolset })` starts a generation and returns
 its chat, response message and cancellable stream handle. Use
@@ -839,10 +1057,16 @@ const stop = await macro.events.listen();
 model as persisted webhooks. If you omit `filters`, it derives one filter from
 the event names already registered with `.on()`. Pass `scope: 'team'` for a
 team workspace (defaults to `'user'`). Delivery is best-effort: there is no
-replay if you disconnect.
+replay if you disconnect. Reconnecting sends `Last-Event-ID`, but the service
+replays only for clients that also ask `resume=true`, which `listen()` does
+not, so a reconnected listener gets the live stream as before.
 
 Handlers receive the same hydrated payloads as webhook deliveries — ORM
-handles for every entity the event names.
+handles for every entity the event names. When the listener is
+an agent teammate, events from `listen()` also carry `traceparent` (W3C), a
+span in the trace of the request that published the event, so a handler can
+continue that trace. Other listeners, webhook deliveries and older servers
+leave it undefined, and it is unvalidated.
 
 Five families are delivered: `document.*`, `channel.*`, `message.*`, `user.*`,
 and `agent_session.*`. Message events (`posted`, `patched`, `deleted`, `mentioned`,
@@ -858,8 +1082,7 @@ is undefined when the picture was removed or set by URL).
 Agent-session events describe a coding agent's life: `opened`, `turn_started`,
 `turn_ended`, `settled` (a turn ended with nothing queued behind it),
 `waiting_for_input` (the agent asked its owner a question), `input_received`,
-`mentioned` (a prompt named other users who can see the session), `stopped`,
-`renamed`, and `deleted`. Each carries the session's identity and
+`stopped`, `renamed`, and `deleted`. Each carries the session's identity and
 hydrates to an `AgentSession` handle, the owner `User`, and, for a session
 opened from a channel thread, the `Channel`, `Thread`, and magic-chip
 `Message` the turn renders into.
@@ -996,7 +1219,7 @@ supplied context, explicitly set `toolset: { type: 'none' }`:
 ```ts
 const answer = await macro.ai.structuredCompletion({
   prompt: 'Summarize these supplied notes: ...',
-  model: 'google/gemini-3.8-flash',
+  model: 'google/gemini-4-hydrogen',
   toolset: { type: 'none' },
   output_schema: {
     name: 'Summary',

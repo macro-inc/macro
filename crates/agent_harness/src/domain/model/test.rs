@@ -1,6 +1,71 @@
 use super::*;
 use bot_id::{CODEX_BOT_ID, CURSOR_BOT_ID};
 
+const CREDENTIAL: &str = "Bearer placeholder-session-credential";
+
+#[test]
+fn acp_server_lists_remain_available_to_runtime_but_not_to_log_serialization() {
+    use agent_egress::domain::model::{CustomMcpServerKey, CustomMcpServerListing, McpServerSlug};
+    use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
+    use agent_session::domain::model::Message;
+
+    for populated in [false, true] {
+        let egress = SandboxEgress {
+            base_url: "https://egress.example.test".to_owned(),
+            session_token: "placeholder-session-credential".to_owned(),
+            mcp_servers: if populated {
+                vec![McpServerSlug::parse("calendar").unwrap()]
+            } else {
+                Vec::new()
+            },
+            custom_servers: if populated {
+                vec![CustomMcpServerListing {
+                    key: CustomMcpServerKey::for_url("https://custom.example.test/mcp"),
+                    name: "custom".to_owned(),
+                }]
+            } else {
+                Vec::new()
+            },
+        };
+        let servers = egress.acp_servers();
+        let names: Vec<&str> = servers
+            .iter()
+            .map(|server| match server {
+                agent_client_protocol::schema::v1::McpServer::Http(server) => server.name.as_str(),
+                _ => panic!("expected HTTP server"),
+            })
+            .collect();
+        let expected = if populated {
+            vec![
+                "macro",
+                "macro_internal",
+                "macro-preview",
+                "calendar",
+                "custom",
+            ]
+        } else {
+            vec!["macro", "macro_internal", "macro-preview"]
+        };
+        assert_eq!(names, expected);
+        for server in &servers {
+            let encoded = serde_json::to_string(server).unwrap();
+            assert!(encoded.contains(CREDENTIAL));
+        }
+
+        let message: ToRuntimeMessage = serde_json::from_value(serde_json::json!({
+            "type": "acp", "jsonrpc": "2.0", "id": 1, "method": "session/new",
+            "params": {"cwd": "/workspace", "mcpServers": servers}
+        }))
+        .unwrap();
+        let logged = serde_json::to_value(Message::ToRuntime(message)).unwrap();
+        assert!(!logged.to_string().contains(CREDENTIAL));
+        assert_eq!(
+            logged["content"]["params"]["mcpServers"],
+            serde_json::json!([])
+        );
+    }
+}
+
 #[test]
 fn only_external_runtimes_prompt_by_default() {
     assert_eq!(
@@ -236,4 +301,62 @@ fn a_coding_agent_runs_for_people_who_may_use_the_runtime_themselves() {
     // A turn nobody prompted runs on its agent owner's authority.
     assert!(coding(true, None).may_run());
     assert!(!coding(false, None).may_run());
+}
+
+/// The prompter `command` decodes with, from a `Deliver` or `EditQueued`.
+fn decoded_prompter(command: serde_json::Value) -> PrompterKind {
+    match serde_json::from_value(command).unwrap() {
+        HarnessCommand::Deliver(deliver) => deliver.prompter,
+        HarnessCommand::EditQueued { prompter, .. } => prompter,
+        other => panic!("decoded {other:?}"),
+    }
+}
+
+/// A delivery naming a prompter this build doesn't know is a system turn's,
+/// acting for nobody.
+#[test]
+fn a_delivery_with_an_unknown_prompter_reads_as_a_system_turns() {
+    let command = serde_json::json!({"Deliver": {
+        "id": AgentActionId::mint(),
+        "action": AgentAction::prompt("approve the review"),
+        "actor": "macro|owner@example.com",
+        "announce": null,
+        "prompter": "bogus",
+    }});
+    assert_eq!(decoded_prompter(command), PrompterKind::System);
+}
+
+/// A delivery from before the prompter was sent is a person's.
+#[test]
+fn a_delivery_without_a_prompter_reads_as_a_persons() {
+    let command = serde_json::json!({"Deliver": {
+        "id": AgentActionId::mint(),
+        "action": AgentAction::prompt("approve the review"),
+        "actor": "macro|owner@example.com",
+        "announce": null,
+    }});
+    assert_eq!(decoded_prompter(command), PrompterKind::User);
+}
+
+/// An edit naming a prompter this build doesn't know is a system turn's.
+#[test]
+fn an_edit_with_an_unknown_prompter_reads_as_a_system_turns() {
+    let command = serde_json::json!({"EditQueued": {
+        "action_id": AgentActionId::mint(),
+        "prompt": "approve the review",
+        "actor": "macro|owner@example.com",
+        "prompter": "bogus",
+    }});
+    assert_eq!(decoded_prompter(command), PrompterKind::System);
+}
+
+/// An edit from before the prompter was sent is a person's.
+#[test]
+fn an_edit_without_a_prompter_reads_as_a_persons() {
+    let command = serde_json::json!({"EditQueued": {
+        "action_id": AgentActionId::mint(),
+        "prompt": "approve the review",
+        "actor": "macro|owner@example.com",
+    }});
+    assert_eq!(decoded_prompter(command), PrompterKind::User);
 }

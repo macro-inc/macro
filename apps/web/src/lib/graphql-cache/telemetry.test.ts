@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+// Written by the engine's excerpt; `query_telemetry/test.rs` checks it.
+import engineExcerpt from '../../../../../crates/client/cache-turso/src/query_telemetry/excerpt.json';
 import {
   browserCacheTelemetryContext,
   type CacheTelemetryEnvelope,
@@ -6,10 +8,12 @@ import {
   CacheTelemetryRecorder,
   CacheTelemetryReporter,
   classifyCacheError,
+  describeCacheError,
   isCacheTelemetryObservation,
   isolateCacheTelemetry,
   operationCategoryForRequest,
   resetReasonForError,
+  SLOW_QUERY_TEMPLATE_BYTES,
 } from './telemetry';
 
 describe('cache telemetry privacy contract', () => {
@@ -79,8 +83,12 @@ describe('cache telemetry privacy contract', () => {
       queueDiagnosticsAvailability: 'available',
       revisionCategory: 'authoritative-write',
       resetAttempt: 'wipe-before-open',
+      queueOutcome: 'partial',
+      queueKept: 2,
+      queueDropped: 1,
       queueDepth: 3,
       oldestAgeMs: 42,
+      walFrames: 700,
       scope: 'private-scope',
       mutationId: 'private-mutation',
       query: 'mutation Private { private }',
@@ -93,13 +101,140 @@ describe('cache telemetry privacy contract', () => {
         queueDiagnosticsAvailability: 'available',
         revisionCategory: 'authoritative-write',
         resetAttempt: 'wipe-before-open',
+        queueOutcome: 'partial',
+        queueKept: 2,
+        queueDropped: 1,
         queueDepth: 3,
         oldestAgeMs: 42,
+        walFrames: 700,
       }),
     ]);
     expect(JSON.stringify(events)).not.toMatch(
       /private-scope|private-mutation|mutation Private/
     );
+  });
+
+  it('exports an open schema change and drops unknown tiers and reasons', () => {
+    const events: CacheTelemetryEnvelope[] = [];
+    const reporter = new CacheTelemetryReporter(
+      browserCacheTelemetryContext('treatment'),
+      { emit: (event) => events.push(event) }
+    );
+    reporter.emit({
+      name: 'graphql_cache.schema_init',
+      operationCategory: 'initialization',
+      outcome: 'success',
+      schemaChange: 'reset',
+      schemaResetReason: 'roots',
+      schemaChangedTypes: 0,
+      schemaDroppedRecords: 1200,
+      schemaIncompleteDocuments: 0,
+      schemaRetiredOverlays: 3,
+      schemaAdoptMs: 250,
+    });
+    reporter.emit({
+      name: 'graphql_cache.schema_init',
+      operationCategory: 'initialization',
+      outcome: 'success',
+      schemaChange: 'GraphqlSecretType',
+      schemaResetReason: 'private',
+    } as unknown as CacheTelemetryObservation);
+
+    expect(events[0]).toEqual(
+      expect.objectContaining({
+        schemaChange: 'reset',
+        schemaResetReason: 'roots',
+        schemaChangedTypes: 0,
+        schemaDroppedRecords: 1200,
+        schemaIncompleteDocuments: 0,
+        schemaRetiredOverlays: 3,
+        schemaAdoptMs: 250,
+      })
+    );
+    expect(events[1]).not.toHaveProperty('schemaChange');
+    expect(events[1]).not.toHaveProperty('schemaResetReason');
+  });
+
+  it('exports the reset of a schema change whose own tier failed', () => {
+    const events: CacheTelemetryEnvelope[] = [];
+    const reporter = new CacheTelemetryReporter(
+      browserCacheTelemetryContext('treatment'),
+      { emit: (event) => events.push(event) }
+    );
+    reporter.emit({
+      name: 'graphql_cache.schema_init',
+      operationCategory: 'initialization',
+      outcome: 'success',
+      schemaChange: 'reset',
+      schemaResetReason: 'failed',
+    });
+
+    expect(events[0]).toEqual(
+      expect.objectContaining({
+        schemaChange: 'reset',
+        schemaResetReason: 'failed',
+      })
+    );
+  });
+
+  it('exports a slow request with its fixed kind and wait, and drops an unknown kind', () => {
+    const events: CacheTelemetryEnvelope[] = [];
+    const reporter = new CacheTelemetryReporter(
+      browserCacheTelemetryContext('treatment'),
+      { emit: (event) => events.push(event) }
+    );
+    const slowRequest = {
+      name: 'graphql_cache.slow_request',
+      operationCategory: 'write',
+      requestKind: 'hydrate',
+      outcome: 'success',
+      errorCode: 'none',
+      queueWaitMs: 40,
+      durationMs: 1_200,
+      queueDepth: 2,
+      proofMs: 4,
+      proofFailed: true,
+    } as const;
+    expect(isCacheTelemetryObservation(slowRequest)).toBe(true);
+    reporter.emit(slowRequest);
+    reporter.emit({
+      ...slowRequest,
+      requestKind: 'query Private { private }',
+    } as unknown as CacheTelemetryObservation);
+
+    expect(events).toEqual([
+      expect.objectContaining(slowRequest),
+      expect.not.objectContaining({ requestKind: expect.anything() }),
+    ]);
+    expect(JSON.stringify(events)).not.toContain('Private');
+  });
+
+  it('exports why the cache failed closed from a fixed list', () => {
+    const events: CacheTelemetryEnvelope[] = [];
+    const reporter = new CacheTelemetryReporter(
+      browserCacheTelemetryContext('treatment'),
+      { emit: (event) => events.push(event) }
+    );
+    const failedClosed = {
+      name: 'graphql_cache.owner',
+      operationCategory: 'lifecycle',
+      outcome: 'error',
+      ownerEvent: 'owner-lock-unavailable',
+      errorCode: 'lock',
+      unavailableReason: 'holder-kept',
+    } as const;
+    // The coordinator's event crosses the relay to the page.
+    expect(isCacheTelemetryObservation(failedClosed)).toBe(true);
+    reporter.emit(failedClosed);
+    reporter.emit({
+      ...failedClosed,
+      unavailableReason: 'another build keeps the database',
+    } as unknown as CacheTelemetryObservation);
+
+    expect(events).toEqual([
+      expect.objectContaining(failedClosed),
+      expect.not.objectContaining({ unavailableReason: expect.anything() }),
+    ]);
   });
 
   it('rejects relay payloads with unknown fields or ad-hoc names', () => {
@@ -159,6 +294,8 @@ describe('cache telemetry privacy contract', () => {
       'delete-records': 'invalidation',
       teardown: 'lifecycle',
       clear: 'lifecycle',
+      'sync-start': 'sync',
+      'sync-stop': 'sync',
     } as const;
 
     for (const [kind, expected] of Object.entries(cases)) {
@@ -211,6 +348,180 @@ describe('cache telemetry sampling and failure isolation', () => {
       queryFingerprint: 'SELECT private-data',
     });
     expect(events[3]).not.toHaveProperty('queryFingerprint');
+  });
+
+  it('keeps a bounded query template only on a fingerprinted slow query', () => {
+    const events: CacheTelemetryObservation[] = [];
+    const recorder = new CacheTelemetryRecorder({
+      emit: (event) => events.push(event),
+    });
+    const template = 'SELECT value FROM records WHERE id IN (?, ?)';
+    // 13 bytes before the placeholders, 11 UTF-16 code units: the euro sign is
+    // one code unit and three bytes.
+    const atBound = `SELECT '\u20ac' ${'?'.repeat(SLOW_QUERY_TEMPLATE_BYTES - 13)}`;
+    // Fingerprints are FNV-1a 64 of each text, computed outside the app.
+    const slow = {
+      name: 'graphql_cache.slow_query',
+      operationCategory: 'storage',
+      durationMs: 201,
+      queryFingerprint: '9cd1640cd0470612',
+      outcome: 'success',
+    } as const;
+    recorder.record({ ...slow, queryTemplate: template });
+    recorder.record({
+      ...slow,
+      queryFingerprint: 'b3bc1686d062852e',
+      queryTemplate: '?'.repeat(SLOW_QUERY_TEMPLATE_BYTES + 1),
+    });
+    recorder.record({
+      ...slow,
+      queryFingerprint: 'd57c0b70dcf2fe56',
+      queryTemplate: atBound,
+    });
+    // Within the bound in UTF-16 code units, over it in UTF-8.
+    recorder.record({
+      ...slow,
+      queryFingerprint: 'b4c5d9c770e64c6b',
+      queryTemplate: `${atBound}?`,
+    });
+    recorder.record({
+      ...slow,
+      queryFingerprint: '8351823baa0f2325',
+      queryTemplate: '\u20ac'.repeat(SLOW_QUERY_TEMPLATE_BYTES / 2),
+    });
+    // A fingerprint with leading zeros, which the hex form keeps.
+    recorder.record({
+      ...slow,
+      queryFingerprint: '006a3b7abe35ee7b',
+      queryTemplate: 'SELECT 2652583577',
+    });
+    // The empty text beside its own fingerprint, the FNV offset basis.
+    recorder.record({
+      ...slow,
+      queryFingerprint: 'cbf29ce484222325',
+      queryTemplate: '',
+    });
+    // Text that is not what the fingerprint was taken from: expanded SQL.
+    recorder.record({
+      ...slow,
+      queryTemplate: 'SELECT value FROM records WHERE id IN (1, 2)',
+    });
+    recorder.record({
+      ...slow,
+      queryFingerprint: 'not-a-fingerprint',
+      queryTemplate: template,
+    });
+    recorder.record({
+      name: 'graphql_cache.wal_checkpoint',
+      operationCategory: 'storage',
+      queryFingerprint: '9cd1640cd0470612',
+      queryTemplate: template,
+    });
+    recorder.flush();
+    expect(events.map((event) => event.queryTemplate)).toEqual([
+      template,
+      undefined,
+      atBound,
+      undefined,
+      undefined,
+      'SELECT 2652583577',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(
+      isCacheTelemetryObservation({ ...slow, queryTemplate: template })
+    ).toBe(true);
+  });
+
+  it('keeps the engine excerpt of a long template and drops look-alikes', () => {
+    const events: CacheTelemetryObservation[] = [];
+    const recorder = new CacheTelemetryRecorder({
+      emit: (event) => events.push(event),
+    });
+    const slow = {
+      name: 'graphql_cache.slow_query',
+      operationCategory: 'storage',
+      durationMs: 201,
+      queryFingerprint: engineExcerpt.fingerprint,
+      outcome: 'success',
+    } as const;
+    recorder.record({ ...slow, queryTemplate: engineExcerpt.template });
+    // A marker naming a length within the bound is not an excerpt.
+    recorder.record({
+      ...slow,
+      queryTemplate: 'SELECT 1 /* 100 bytes */ FROM records',
+    });
+    // The marker of a long template, with halves of the wrong size.
+    recorder.record({
+      ...slow,
+      queryTemplate: engineExcerpt.template.slice(64),
+    });
+    // The right halves around a length the engine would not have shortened.
+    recorder.record({
+      ...slow,
+      queryTemplate: engineExcerpt.template.replace(
+        ' /* 12050 bytes */ ',
+        ' /* 8192 bytes */ '
+      ),
+    });
+    // The engine writes no leading zeros.
+    recorder.record({
+      ...slow,
+      queryTemplate: engineExcerpt.template.replace('12050', '012050'),
+    });
+    // Marker-like comments in the template before the engine's own marker,
+    // sharing a space: one names a short length, one a long one.
+    const comments = 'S /* 100 bytes */ /* 9999 bytes */ ';
+    const commented = `${comments}${engineExcerpt.template.slice(comments.length)}`;
+    recorder.record({ ...slow, queryTemplate: commented });
+    // A comment ending the head, whose closing space is the marker's opening
+    // one: a search that does not overlap matches would never see the marker.
+    const decoy = ' /* 9999 bytes */';
+    const marker = engineExcerpt.template.indexOf(' /* 12050 bytes */ ');
+    const adjacent = `${engineExcerpt.template.slice(0, marker - decoy.length)}${decoy}${engineExcerpt.template.slice(marker)}`;
+    recorder.record({ ...slow, queryTemplate: adjacent });
+    recorder.flush();
+    expect(events.map((event) => event.queryTemplate)).toEqual([
+      engineExcerpt.template,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      commented,
+      adjacent,
+    ]);
+  });
+
+  it('never samples or aggregates slow requests and drops an invalid queue wait', () => {
+    const events: CacheTelemetryObservation[] = [];
+    const recorder = new CacheTelemetryRecorder(
+      { emit: (event) => events.push(event) },
+      100,
+      50
+    );
+    const slowRequest = {
+      name: 'graphql_cache.slow_request',
+      operationCategory: 'read',
+      requestKind: 'read',
+      outcome: 'success',
+      errorCode: 'none',
+      durationMs: 3,
+      queueDepth: 1,
+    } as const;
+    for (const queueWaitMs of [1_500, 1_500, -1, Number.NaN, 7_200_000]) {
+      recorder.record({ ...slowRequest, queueWaitMs });
+    }
+    recorder.flush();
+
+    expect(events).toEqual([
+      { ...slowRequest, queueWaitMs: 1_500 },
+      { ...slowRequest, queueWaitMs: 1_500 },
+      slowRequest,
+      slowRequest,
+      { ...slowRequest, queueWaitMs: 3_600_000 },
+    ]);
   });
 
   it('uses weighted aggregates, independent event sampling, and unsampled errors', () => {
@@ -424,5 +735,126 @@ describe('cache telemetry sampling and failure isolation', () => {
       rolloutCohort: 'unknown',
     });
     expect(JSON.stringify(hostileContextEvents)).not.toContain('private');
+  });
+});
+
+describe('describeCacheError', () => {
+  it('names engine failures from fixed lists without exporting the message', () => {
+    const trap = new Error('unreachable executed in macro|user@example.com');
+    trap.name = 'RuntimeError';
+    expect(describeCacheError(trap)).toEqual({
+      errorCode: 'unknown',
+      errorName: 'RuntimeError',
+      errorDetail: 'unreachable',
+    });
+    expect(
+      describeCacheError(
+        'RangeError: WebAssembly.Memory(): could not allocate memory'
+      )
+    ).toEqual({
+      errorCode: 'unknown',
+      errorName: 'RangeError',
+      errorDetail: 'out-of-memory',
+    });
+    expect(
+      describeCacheError(
+        new DOMException('no space left', 'QuotaExceededError')
+      )
+    ).toMatchObject({
+      errorName: 'QuotaExceededError',
+      errorDetail: 'disk-full',
+    });
+  });
+
+  it('reduces unknown types and messages to other', () => {
+    const custom = new Error('/home/someone/private/path.db is busy');
+    custom.name = 'PathBusyError';
+    expect(describeCacheError(custom)).toEqual({
+      errorCode: 'unknown',
+      errorName: 'other',
+      errorDetail: 'other',
+    });
+    expect(describeCacheError(undefined)).toEqual({ errorCode: 'unknown' });
+  });
+
+  it('exports storage writes, flushes and COMMITs, and drops an unknown checkpoint kind', () => {
+    const storageIo = {
+      name: 'graphql_cache.storage_io',
+      operationCategory: 'storage',
+      outcome: 'success',
+      commits: 12,
+      commitMs: 30.5,
+      storageWrites: 14,
+      storageWriteBytes: 57_680,
+      storageWriteMs: 3.25,
+      storageFlushes: 13,
+      storageFlushMs: 22.75,
+    } satisfies CacheTelemetryObservation;
+    const capped = {
+      name: 'graphql_cache.wal_checkpoint',
+      operationCategory: 'storage',
+      checkpointKind: 'capped',
+      outcome: 'success',
+      durationMs: 300,
+      walFrames: 10_002,
+      count: 10_002,
+      storageWrites: 40,
+      storageWriteBytes: 40_968_192,
+      storageWriteMs: 180,
+      storageFlushes: 2,
+      storageFlushMs: 20,
+    } satisfies CacheTelemetryObservation;
+    expect(isCacheTelemetryObservation(storageIo)).toBe(true);
+    expect(isCacheTelemetryObservation(capped)).toBe(true);
+    const events: CacheTelemetryEnvelope[] = [];
+    const reporter = new CacheTelemetryReporter(
+      browserCacheTelemetryContext('treatment'),
+      { emit: (event) => events.push(event) }
+    );
+    reporter.emit(storageIo);
+    reporter.emit(capped);
+    reporter.emit({
+      ...capped,
+      checkpointKind: 'secret' as never,
+      storageFlushes: -1,
+    });
+    expect(events).toEqual([
+      expect.objectContaining(storageIo),
+      expect.objectContaining(capped),
+      expect.not.objectContaining({ checkpointKind: expect.anything() }),
+    ]);
+    expect(events[2]).not.toHaveProperty('storageFlushes');
+  });
+
+  it('keeps the new fields inside the exported allowlist', () => {
+    expect(
+      isCacheTelemetryObservation({
+        name: 'graphql_cache.db_ready',
+        operationCategory: 'initialization',
+        outcome: 'error',
+        errorName: 'RuntimeError',
+        errorDetail: 'unreachable',
+      })
+    ).toBe(true);
+    const events: CacheTelemetryEnvelope[] = [];
+    const reporter = new CacheTelemetryReporter(
+      browserCacheTelemetryContext(
+        'treatment',
+        'Mozilla/5.0 Firefox/151.0',
+        '1'
+      ),
+      { emit: (event) => events.push(event) }
+    );
+    const recorder = new CacheTelemetryRecorder(reporter);
+    recorder.record({
+      name: 'graphql_cache.db_ready',
+      operationCategory: 'initialization',
+      outcome: 'error',
+      errorName: 'secret message' as never,
+      errorDetail: 'secret message' as never,
+    });
+    recorder.flush();
+    expect(events.at(-1)).not.toHaveProperty('errorName');
+    expect(events.at(-1)).not.toHaveProperty('errorDetail');
   });
 });
