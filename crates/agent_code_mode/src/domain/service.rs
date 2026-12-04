@@ -748,6 +748,7 @@ impl SessionCodeMode for CodeModeService {
                 let request = ExecuteRequest {
                     source: self.module(session.id, program).await?,
                     timeout_ms: request.timeout_ms,
+                    module: None,
                 };
                 validate_request(&request)?;
                 Planned::TypeScript(request)

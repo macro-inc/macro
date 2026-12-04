@@ -135,6 +135,7 @@ impl SdkRunner for InterimSdkRunner {
                 ExecuteRequest {
                     source: program.sdk.clone(),
                     timeout_ms,
+                    module: None,
                 },
                 environment,
                 cancel,

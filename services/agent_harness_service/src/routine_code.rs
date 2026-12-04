@@ -351,6 +351,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
             ExecuteRequest {
                 source: run.step.source.clone(),
                 timeout_ms: STEP_TIMEOUT_MS,
+                module: None,
             },
             environment,
             CancellationToken::new(),
