@@ -52,5 +52,7 @@ cluster instead: a second `run::Executor` beside `LocalExecutor`.
   `nix develop`, as CI has.
 - After a failed export mj skips exporting for 5 minutes (`~/.local/state/mj`)
   and counts drops; the next export that gets through reports them.
+- kache counts are the compiles whose workspace root is in the run's
+  worktree, so two builds at once in one worktree each count both.
 - Pyroscope links filter on `cgroup_path`, which a cgroup-aware profiler must
   set (none feeds the local Pyroscope yet).
