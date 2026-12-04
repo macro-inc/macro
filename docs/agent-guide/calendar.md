@@ -78,8 +78,12 @@ the write is saved locally and queued (as property saves do), before the provide
 answers; the event is already on the grid under a local id. The create puts that
 copy on every week whose dates hold it as the queue takes the create, without
 waiting for the cache to read the week again (`calendar.create_event` records
-how many as `calendar.create.shown_viewports`). The composer hands
-the create the calendar it shows, so the create reads no calendar list first.
+how many as `calendar.create.shown_viewports`). The create reads no calendar
+list first: the composer hands it the calendar it shows. A create given only a
+calendar id builds its local copy from the id, coloured once the list names that
+calendar; one made before the composer had a list carries no calendar, in the
+default colour, until the server's copy lands (with the cache, the cache's own
+ranges leave such a copy out, so only the weeks open at the time show it).
 Its details open while the reply is on its way and move to the server's copy
 the create's answer carries as soon as it arrives, before the grid's own reads
 draw it; only then does the URL name the event, and the new chip stays selected
@@ -88,9 +92,11 @@ until the grid replaces it. A local copy, new or moved, shows no
 occurrences. A refused save shows
 `Failed to create event` or `Failed to update event` afterwards, and a refused
 create leaves the grid. An edit that adds a new Macro call still waits for the
-call to be linked. Over REST the composer closes when the provider answers;
-a create sent before the cache has answered a read still shows the same local
-copy at once, until the week is read again after the provider answers.
+call to be linked. Over REST the composer closes when the provider answers,
+without waiting for the week to be read again; a create sent before the cache
+has answered a read still shows the same local copy at once, and the copy takes
+the provider's id as the provider answers, so a delete or move made on it
+before the week is read again addresses the provider's event.
 
 A moved event keeps its id, but its occurrence is keyed by its start, so the
 server's answer to a drag or a time edit that changes the start replaces the
@@ -320,7 +326,10 @@ grid. Long touch/trackpad sequences must keep adjacent real grids visible;
 recycled inactive pages must not take keyboard focus.
 Background refreshes retain current events without skeletons or a transient loading
 pill. On a cold reload, the first event paint waits for calendar metadata so events
-appear in their configured colors. A handoff between the cache and a read without it for the same user and
+appear in their configured colors. A list read with no list on screen gives the
+cache the read deadline, then takes whichever of the cache and REST answers
+first, as week reads do; a failed REST read waits on a cache that has answered
+before (`calendar.read_list` records the source and why). A handoff between the cache and a read without it for the same user and
 date range keeps the visible events and calendar list while the new reader loads;
 changing the user or date range must not retain the old events. Verify both handoff
 directions with delayed responses and delay calendar metadata past occurrences.
@@ -1127,6 +1136,13 @@ preselect that Google account. The consent callback explains that it is finishin
 the connection, provides `Back to app`, and restores the previous layout on completion.
 It applies the grant even if the old inbox list is still loading.
 
+An AI event draft shows and edits its times in the zone the agent gave it, or
+the person's own when it gave none, as the composer does a new event (a time in
+that zone's repeated daylight-saving hour stays in the device's zone): a device
+in another zone still reads the agent's noon New York as noon New York, with
+its repeat rule's weekday there, and creating it keeps the agent's zone unless
+the person changed it.
+
 An AI event draft defaults to the primary inbox's primary calendar. If that calendar
 is disconnected or still syncing, the draft offers reconnection or an explicit
 calendar choice and disables submission until a usable calendar is selected. It
@@ -1590,6 +1606,18 @@ A classic `@Macro` reply that
 mentions an event does not share
 it by posting the chip. It asks whether to share with the channel, and a yes in that thread
 writes the same channel grant. Private and confidential events are never shared this way.
+A calendar mention's chip says when the event starts after its title, in the interface
+language and on the 12- or 24-hour clock chosen in Calendar settings: the time alone for an
+event today (`Today` for an all-day one), the weekday for one within the next six days, and the
+date (with the year outside this one) for anything further ahead or already past, so a meeting
+next Monday never reads as this week's. Outside an editor on desktop, the keyboard reaches the
+card too: focusing the chip opens it, `Tab` moves into its buttons, `Shift+Tab` from the first
+returns to the chip, `Tab` past the last goes on to what follows the chip, and `Escape`, on the
+chip or in the card, closes the card and leaves the keyboard on the chip, before the channel's
+own `Escape` would return it to the message list. A card that closes another way while the
+keyboard is in it (a scroll, the pointer leaving) leaves the keyboard on the chip too, and a
+button that goes away under it (`Ask to join` turning into `Requested`) hands it to the control
+now in its place. The label moves on with the day while the channel stays open.
 Every calendar mention's hover card shows the schedule, location, organizer and attendee
 count, plus the first lines of the event description (its links open), and no last-updated
 byline. A Macro call's generated `Join Macro call` line and a location that is only its link are

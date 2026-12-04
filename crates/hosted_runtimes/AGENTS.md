@@ -44,7 +44,8 @@ read it before changing behaviour.
   agent, `crates/firecracker_host_api`), dev-only `DockerFleet`,
   `ConfiguredFleet` (one host's fleet) and `HostFleets` (the `ports::Fleets`
   the operator drives: a `FirecrackerFleet` per host row with an endpoint,
-  or the local Docker home host).
+  or the local Docker home host). Both fleets run the runtime updater as
+  root (`exec_as_root`, `docker exec -u 0`), and only it.
 - `src/domain/operator/`: `hosts.rs` (home registration, per-host fleets,
   reconcile, and the guest image from the same fleet lookup for tracing)
   and `effects.rs` (the effect pass: each host's effects in lease
@@ -93,8 +94,12 @@ read it before changing behaviour.
   rebuilt).
 
 - `src/domain/runtime_update.rs` and `src/domain/operator/runtime_update.rs`:
-  the dev-only single-teammate runtime update, queued by the
-  `agent-runtime-update` CLI. The Postgres lease holds the computer against
+  a single-teammate runtime update, queued by a release rollout or an
+  operator (`RuntimeUpdateAdmin`, `POST /internal/runtime-updates`), and run in every
+  environment by the runtime update pass. `busy` (guest result 5) and
+  `incompatible` (6) end one that could not drain or was restarting or
+  landing, or whose head the bundle cannot run. Every terminal outcome
+  stamps `finished_at`. The Postgres lease holds the computer against
   moves and image upgrades while the host's fixed guest updater runs.
   Repeated failed settlement probes past the deadline leave a recovery
   hold that a successful image upgrade clears.
@@ -113,23 +118,83 @@ read it before changing behaviour.
   `outbound/runtime_release_catalog.rs` (S3): the read side of the teammate
   runtime release catalog, `agent-runtime-bundles/releases/<version>.json`,
   which the Teammate runtime release workflow writes. Malformed records are
-  skipped with a warning. Not wired into a service yet; bucket and region
-  are constructor arguments.
+  skipped with a warning. The same adapter is the `BundleUrls` port,
+  presigning bundle downloads; agent_harness_service builds it from
+  `TEAMMATE_RUNTIME_BUCKET` and the process's AWS config. A bundle is
+  `well_formed` to be stored and `valid` against a `BundleOrigin` to run:
+  the operator checks it against its deployment's `runtime_bucket_url`
+  (`TeammateRuntimeBucketUrl`: the S3 bucket's virtual-hosted origin in dev
+  and prod, LocalStack path-style locally), the same origin the computer's
+  enrollment names and its updater accepts.
 - `src/domain/release_channel.rs`, port `ports/release_channels.rs`
   (`ReleaseChannels`), adapter `outbound/pg/release_channels.rs`
   (`PgReleaseChannels`), fake `domain/fakes/release_channels.rs`: teammate
   runtime release channels, rows in each environment's `release_channel`
   (none seeded; with none, nothing rolls), each computer's
   `hosted_runtime.runtime_channel` (NULL: the default channel) and
-  `runtime_version` (NULL: the image's runtime). A channel's major is
+  `runtime_version` (NULL: the image's runtime, or a bundle that is no
+  release), written only with the outcome of the update that applied it
+  (`finish_runtime_update`, same transaction, computer row first; a
+  `rollback_failed` clears it), cleared when the computer's image changes
+  (`record_image`), and cleared when a lease takes over an update an
+  earlier lease may have run on the guest (`forget_runtime_version`): the
+  planner takes it, not an attempt's outcome, as what the computer runs. A channel's major is
   fixed; its candidate becomes its target only through `promote_candidate`;
   storage never checks a version against the release catalog, so callers
-  of `set_candidate` and `promote_candidate` do;
+  of `set_candidate` and `promote_candidate` do; a rollout pass's writes
+  (`promote_candidate`, `halt`) go through only while the
+  channel is unpaused and as the pass read it (same target, candidate and
+  `updated_at`), so a pass that read it before an operator paused it or
+  set a rollback candidate never undoes that;
   `mark_pause_notified` names the pause it paged about (`paused_at`);
   `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
-  by the `release-channel` binary (`src/bin/release_channel.rs`, feature
-  `release-channel-cli`; writes need `--yes`); no operator acts on
-  channels yet. See the
+  by an operator through `src/domain/channel_admin.rs` (`ChannelAdmin`:
+  versions checked against the catalog, `update_settings` only from the
+  settings read, `set_target` drops the candidate; `unpause` stamps
+  `resumed_at`). See the
+  [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
+
+- `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
+  `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
+  `services/agent_harness_service/src/computers.rs`): the release rollout.
+  Each pass, per unpaused channel, holds the channel's rollout lock
+  (`ReleaseChannels::lock_rollout`: a transaction-scoped Postgres advisory
+  lock on `release-rollout:<channel>`; a replica that can't take it skips
+  the channel), so passes on different replicas never interleave, and the
+  update pass's claim tries the same key and skips the channel's updates
+  while a pass holds it: the claim (one short transaction: the row and the
+  lock, then a fresh read of whether the rollout still covers it, then the
+  lease) is where an update is authorized, and from it the update counts as
+  in flight. Before the lock (S3 never runs under it): check the release is
+  in the catalog, skip the reads when `ReleaseChannels::rollout_pending`
+  finds nothing to do (no candidate only), presign the bundle URL. Under the lock, read
+  the channel again (changed since: skip this pass), read the channel's computers
+  (`channel_computers`: `ready`, `held`) and this rollout's updates
+  (`RuntimeUpdates::rollout_attempts`: `agent_runtime_update` rows tagged
+  `channel`, `release_version`, `batch`), then pause, start (`request_rollout_updates`: one transaction under the
+  channel row's NO KEY UPDATE lock, only while the row's `updated_at` is
+  still the pass's `RolloutScope::revision`, counts read once, only computers still
+  on the channel start or fill a batch, a start only from the computer's
+  newest attempt the plan saw (`RolloutStart::after`), `MAX_IN_FLIGHT` unsettled per
+  channel) or promote. A pass is given the hosts its replica drives
+  (`ComputerOperator::driven_hosts`, the hosts whose updates its update
+  pass claims): a computer elsewhere is never ready nor started, whether or
+  not its host has an endpoint (the local Docker home host has none).
+  Sleeping computers are deferred (block nothing); the
+  update pass marks its own "not running at the claim" refusals
+  (`defer_runtime_update`, `deferred_at`) and the queued updates of a
+  channel that paused or rolls another release since, or of a computer no
+  longer on it (`RuntimeUpdate::halted` at the claim: one no lease tried is
+  deferred at once, even near its deadline), and every other refusal is a
+  try. An `applied` outcome passes its computer: it is the updater's own
+  readiness receipt; the online report only times downtime. `follow_newest`
+  and `max_unavailable` are stored but not acted on yet. Three refusals in a row skip a computer
+  (`exclusion`, logged once by the update pass). A newly held computer
+  pauses the channel; one held since before the last unpause is skipped.
+  No state outside channel and update rows. A pause pages once:
+  `mark_pause_notified` first, and only the replica that marks logs
+  (`rollout.halted = true`). Halting evidence older than the channel's
+  `resumed_at` is ignored. See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Scope

@@ -423,6 +423,27 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
   Firecracker image rollout workflow records with the `image-upgrade` binary.
+- The runtime update pass (every 10 s) and the release rollout pass (every
+  30 s, `computers::release_rollout`) run in every environment; release
+  channel rows decide what rolls, and with none nothing does. The rollout
+  pass reads release records from, and presigns bundle downloads in, the
+  required `TEAMMATE_RUNTIME_BUCKET` in the process's AWS region. The
+  agent-harness-service Pulumi stack owns the value (`macro-nix-cache`) and
+  writes it into Doppler dev/prd; `local/lcl_personal` sets it by hand; the task role may list that bucket and read
+  only `agent-runtime-bundles/*` in it. Its origin is
+  `TeammateRuntimeBucketUrl`, which enrollments carry to computers and the
+  update pass checks bundles against: keep the two naming one bucket. The
+  rollout pass runs on the hosts the operator drives (`driven_hosts`).
+  See hosted_runtimes' `domain::release_rollout`.
+- `src/runtime_operations.rs`: the operator's teammate runtime routes,
+  internal key only (`hosted_runtimes::inbound::operator_router`):
+  `/internal/release-channels*` (list, create, settings, candidate,
+  target, promote, pause, resume, pin; `ChannelAdmin` over MacroDB and the
+  release catalog in `TEAMMATE_RUNTIME_BUCKET`) and, where a fleet is
+  attached, `/internal/runtime-updates*` (request one computer's update,
+  read its outcome). `teammates_admin channels` and `runtime` call them,
+  as does the Agent runtime rollout workflow; answers carry ids, versions,
+  settings and counts, never the bundle's presigned URL.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal
   `/internal/team_agent_enrollment` route, so an agent computer never enrolls
@@ -827,6 +848,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - The agent approves a presented review after its account holder says yes in chat by submitting it with `DecideReview`: `Actions::session` reports the turn's prompter from `agent_session.turn_prompter`, and `approvable` refuses an import whose plan is not `ready` for that review.
 - Presenting an import review ties its plan to the review and the session (`attach_workspace_review`); the import then produces `import.planned` and `review.settled` for that session itself, in the run's transaction (`crates/import`). A run that is not planning or ready is refused before the review is saved (`ReviewActions::presentable`, from the run's report) and again when it is attached (`ImportError::RunNotReviewable`, answered as `CodeModeError::Unpresentable`, which dismisses the saved review); the agent is told why instead of an empty card being shown. `start_import` maps the write fence's refusal (`start_reviewed_write`) and a start that failed before anything changed (`ImportError::NotStarted`) to `CodeModeError::NotApprovable`; any later failure may have started the write, so it stays an unknown outcome.
 - The owner connecting an app a session asked for produces an `app.connected` event (`agent_harness::domain::app_connections`).
+- `src/code_mode/review_origins.rs` (`StoredReviewOrigins`, wired with `with_review_origins`) tells the harness which turn was running when a review was created (`ReviewRecord::turn_id`, from `ReviewSession::active_turn`), who decided it, and whose account it uses, so a wake the owner's own review decision or import plan caused can act for them (`agent_harness::domain::owner_wakes`).
 
 The composition root wires `PgExternalReplyStore` into the harness and recovers
 unfinished external chat replies alongside conversation recovery every ten seconds.
@@ -884,8 +906,10 @@ must use distinct identities; replicas of one control plane share an identity.
 An enabled fleet also requires `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE`; how
 far each host is overcommitted is its own row's settings
 (`docs/runbooks/computer-overcommit.md`).
-The dev computer operator leases service-only runtime update requests and
-runs the fixed guest helper through the existing Firecracker mTLS identity.
+The computer operator leases service-only runtime update requests (an
+operator's, through `/internal/runtime-updates`, and release rollouts') and runs the fixed guest helper as root: through
+the existing Firecracker mTLS identity, or `docker exec -u 0` on a local
+Docker computer.
 See the [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 Firecracker additionally requires `COMPUTERS_FIRECRACKER_CLIENT_CERT` and

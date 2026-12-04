@@ -25,10 +25,16 @@ to YAML, plus the files derived from them (`checks.lock`,
 - Change an action's or reusable workflow's inputs: run `cargo x workflows`
   once before callers use the new setter (bindings come from the rendered files).
 
-- `agent_runtime_rollout.rs` builds the static rollout CLI from the workflow
-  commit and publishes an immutable bundle from the selected `main` commit on
-  Namespace. The in-VPC migrator verifies the CLI's SHA-256 and submits one dev
-  computer request using the image rollout's bucket and database credentials.
+- `agent_runtime_rollout.rs` builds a static `teammates_admin` from the
+  workflow commit and publishes an immutable bundle from the selected `main`
+  commit on Namespace. The roll-out job verifies the CLI's SHA-256, presigns
+  the bundle with the image rollout's bucket credentials, and runs
+  `teammates_admin runtime update --wait` against dev's agent_harness_service
+  with its `INTERNAL_API_KEY` (from Doppler via `DOPPLER_TOKEN`); it has no
+  database access. `scripts/build_rollout_cli.sh` builds `CLI_BIN` of
+  `CLI_PACKAGE` (with `CLI_FEATURE` when set, and without default features
+  when `CLI_DEFAULT_FEATURES=false`), as the image rollout does for
+  `image-upgrade`.
 - `main_tests.rs` runs the test suites after pushes to `main`: it calls
   `web_app_tests.rs` and `cloud_storage_tests.rs`, which reuse the jobs of the
   PR checks `web_app_check_main.rs` and `code_check_cloud_storage.rs`, over

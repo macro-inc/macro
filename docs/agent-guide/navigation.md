@@ -1107,9 +1107,17 @@ Markdown description, and editable property pills, including Due date, and the
 same **Customer / Contact** pill as the task composer when its flags are on (see
 [tasks](tasks.md)). Extraction never fills that pill.
 Calendar uses the event composer's date/time popovers and calendar, guest, and
-location and recurrence pills, including the shared custom recurrence builder.
+location and recurrence pills, including the calendar's own custom repeat editor.
 Manual recurrence choices, including Does not repeat, survive later predictions.
 All these controls preserve manual edits during inference.
+The event draft keeps time in the person's own zone, as the composer does a new
+event: their time zone setting, else the device's. Extraction resolves "tomorrow
+at 3pm" there, the draft shows that zone under its times, and its repeat rule
+reads its weekday there, so a weekly series keeps its hour across daylight
+saving. It speaks the interface language whole, with the composer's messages:
+its labels, menus, date picker, repeat editor and the reason **Create event**
+is disabled. **Cmd/Ctrl+Enter** creates the event from any of its fields,
+the description and an open time or location field included.
 The submit shortcut is shown beside the
 action label in its button. Ambiguous names require a specific selection. Calendar
 shows the absolute date, time, timezone, calendar, and invitees. For example,

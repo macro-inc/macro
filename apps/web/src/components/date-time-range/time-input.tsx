@@ -21,11 +21,16 @@ import {
   type TimeOption,
 } from './time-options';
 
-export const dateLabelFormatter = new Intl.DateTimeFormat(undefined, {
+export const DATE_LABEL_FORMAT: Intl.DateTimeFormatOptions = {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
-});
+};
+
+export const dateLabelFormatter = new Intl.DateTimeFormat(
+  undefined,
+  DATE_LABEL_FORMAT
+);
 
 type TimeInputProps = {
   id: string;
@@ -122,8 +127,10 @@ export function TimeInput(props: TimeInputProps) {
       else moveHighlight(event.key === 'ArrowDown' ? 1 : -1);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      event.stopPropagation();
       model.commit();
+      // Ctrl/Cmd+Enter commits the typed time and goes on to the form, whose
+      // shortcut it is.
+      if (!(event.metaKey || event.ctrlKey)) event.stopPropagation();
     } else if (event.key === 'Escape') {
       if (!model.isOpen() && model.state.typed === undefined) return;
       event.preventDefault();
@@ -198,9 +205,7 @@ export function TimeInput(props: TimeInputProps) {
                 }
               }}
             >
-              <Popover.Title class="sr-only">
-                Choose {props.label}
-              </Popover.Title>
+              <Popover.Title class="sr-only">{props.label}</Popover.Title>
               <Dropdown.GroupFrame
                 ref={(element) => {
                   list = element;

@@ -145,6 +145,9 @@ pub struct FakeRepo {
     pub fail_runtime_update_stamps: AtomicBool,
     /// Notified after each runtime update progress stamp is written.
     pub runtime_update_stamped: tokio::sync::Notify,
+    /// Computers whose runtime release was forgotten, in order: what an
+    /// earlier lease of an update left them running is unknown.
+    pub runtime_versions_forgotten: Mutex<Vec<ComputerId>>,
 }
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {
@@ -918,6 +921,7 @@ pub fn deployment() -> crate::domain::enrollment::Deployment {
         app_url: "http://10.210.0.1:3000".parse().unwrap(),
         egress_url: "http://10.210.0.1:41027".parse().unwrap(),
         telemetry_url: None,
+        runtime_bucket_url: Some("https://fixture.s3.amazonaws.com".parse().unwrap()),
     }
 }
 

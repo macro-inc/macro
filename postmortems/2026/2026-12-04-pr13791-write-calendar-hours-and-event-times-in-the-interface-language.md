@@ -21,7 +21,6 @@ paths:
   - "apps/web/src/features/calendar/utils/time-format.ts"
   - "apps/web/src/features/property/utils/formatting.ts"
   - "apps/web/src/features/property/utils/start-due.ts"
-  - "apps/web/src/features/universal-input/views/calendar-draft.tsx"
   - "postmortems/2026/2026-12-04-pr13791-write-calendar-hours-and-event-times-in-the-interface-language.md"
 severity: user-facing
 source: written
@@ -59,8 +58,9 @@ A range names a day period both ends share once, where the language puts
 it. The calendar's time helpers pass `formatLocale()`. Callers on surfaces
 not translated yet, or whose text is sent elsewhere, keep the browser's
 clock: the schedule line's English variant, copied availability, task
-properties, the universal input's draft hint, and the composer's When
-summary, whose time fields are shared with Settings → Calendar.
+properties, and the composer's When summary, whose time fields are shared
+with Settings → Calendar. Command K's event draft, translated alongside,
+reads the calendar's helper and so writes the interface language's clock.
 
 Korean's 12-hour hour labels (`오전 10시`) then broke over two lines in the
 phone grid's fixed 46px gutter. The gutter now keeps them on one line and

@@ -1,7 +1,13 @@
-import { formatClockTime } from '@app/components/date-time-range/clock-format';
 import { DateTimeRangeFields } from '@app/components/date-time-range/date-time-range-fields';
+import { formatLocale, t } from '@app/lib/i18n';
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { isValid, parseISO } from 'date-fns';
+import {
+  COMMAND_PRIORITY_HIGH,
+  KEY_ENTER_COMMAND,
+  type LexicalEditor,
+} from 'lexical';
 import {
   createEffect,
   createMemo,
@@ -22,9 +28,12 @@ import {
   type EventEditorInitialValues,
   guestEmail,
 } from '../../calendar/components/composer/event-form-model';
-import { RecurrenceBuilder } from '../../calendar/components/composer/RecurrenceBuilder';
+import { CustomRecurrence } from '../../calendar/components/composer/recurrence/CustomRecurrence';
+import { useCalendarTimeZoneSettingFlag } from '../../calendar/hooks/use-calendar-ui-flag';
+import { composerTimeZoneLabel } from '../../calendar/primitives/composer-time-zone';
 import { useCalendarPreferences } from '../../calendar/utils/preferences';
 import { buildRecurrenceLines } from '../../calendar/utils/recurrence';
+import { formatCalendarTime } from '../../calendar/utils/time-format';
 import type { InputDisplay } from '../context/capabilities';
 import { formatRecipientTerms } from '../core/recipients';
 import { parseRecurrenceDraft } from '../core/recurrence';
@@ -41,7 +50,25 @@ export function CalendarDraft(props: {
   const a = props.actions;
   const hintId = createUniqueId();
   const [preferences] = useCalendarPreferences();
+  const namesPlace = useCalendarTimeZoneSettingFlag();
   onCleanup(() => a.captureCalendarEditor?.(undefined));
+  // The description is an editor whose own Enter would add a paragraph first,
+  // so it takes Ctrl/Cmd+Enter itself and leaves Enter and Shift+Enter alone.
+  const submitFromDescription = (editor: LexicalEditor) =>
+    editor.registerCommand(
+      KEY_ENTER_COMMAND,
+      (event) => {
+        if (!event || !(event.metaKey || event.ctrlKey) || event.isComposing)
+          return false;
+        event.preventDefault();
+        event.stopPropagation();
+        fireAndForget(s.submit(), 'universal-input');
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
+  let stopSubmitFromDescription = () => {};
+  onCleanup(() => stopSubmitFromDescription());
   const calendars = createMemo(() =>
     a.calendars().map((calendar) => ({
       id: calendar.id,
@@ -71,20 +98,14 @@ export function CalendarDraft(props: {
       guests: fields.guests,
       location: fields.location,
       conference: 'none',
-      recurrenceLines: config
-        ? buildRecurrenceLines(
-            config,
-            false,
-            Intl.DateTimeFormat().resolvedOptions().timeZone
-          )
-        : [],
+      recurrenceLines: config ? buildRecurrenceLines(config, false) : [],
     };
   };
+  // The draft's clock times are already in the person's zone, so the repeat
+  // rule reads them as they are; the submission puts both in that zone.
   const repetition = createEventEditorState({
     initialValues: recurrenceValues(),
     state: recurrenceValues,
-    recurrenceTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    english: true,
   });
   createEffect(
     on(
@@ -110,7 +131,22 @@ export function CalendarDraft(props: {
     if (s.draft().edited.calendar.includes('start') || !phrase) return;
     const start = parseISO(s.fields().start);
     if (!isValid(start)) return;
-    return `Assumed ${formatClockTime(start, preferences.timeFormat)} for “${phrase}”. Adjust the start time if you meant otherwise.`;
+    return t('calendar.draftAssumedStart', {
+      time: formatCalendarTime(start, preferences.timeFormat),
+      phrase,
+    });
+  };
+  // Ctrl/Cmd+Enter creates the event from any field, its popovers too: Solid
+  // hands their keys to this root through their portals.
+  const submitOnModEnter = (event: KeyboardEvent) => {
+    if (
+      event.key !== 'Enter' ||
+      !(event.metaKey || event.ctrlKey) ||
+      event.isComposing
+    )
+      return;
+    event.preventDefault();
+    fireAndForget(s.submit(), 'universal-input');
   };
   const changeStart = (start: string) => {
     const duration =
@@ -125,9 +161,17 @@ export function CalendarDraft(props: {
     }
   };
   return (
-    <div class="space-y-4">
+    <div class="space-y-4" onKeyDown={submitOnModEnter}>
       <DateTimeRangeFields
         subject="event"
+        labels={{
+          startDate: t('calendar.composerEditStartDate'),
+          endDate: t('calendar.composerEditEndDate'),
+          startTime: t('calendar.startTime'),
+          endTime: t('calendar.endTime'),
+          to: t('calendar.timeRangeTo'),
+        }}
+        locale={formatLocale()}
         start={s.fields().start}
         end={s.fields().end}
         allDay={false}
@@ -149,8 +193,8 @@ export function CalendarDraft(props: {
           </p>
         )}
       </Show>
-      <p class="text-xs text-ink-muted" aria-label="Time zone">
-        {Intl.DateTimeFormat().resolvedOptions().timeZone}
+      <p class="text-xs text-ink-muted" aria-label={t('calendar.timeZone')}>
+        {composerTimeZoneLabel(a.eventTimeZone(), namesPlace())}
       </p>
       <EventTitleInput
         value={s.fields().title}
@@ -164,12 +208,18 @@ export function CalendarDraft(props: {
         onChange={(value) => {
           if (value !== s.fields().body) s.edit('body', value);
         }}
-        captureEditor={(editor) => a.captureCalendarEditor?.(editor)}
+        captureEditor={(editor) => {
+          a.captureCalendarEditor?.(editor);
+          stopSubmitFromDescription();
+          stopSubmitFromDescription = submitFromDescription(editor);
+        }}
         resolveAppLink={a.resolveAppLink}
-        placeholder="Add description..."
+        placeholder={t('calendar.addDescription')}
         portalScope="local"
         floatingFormatMenu
-        domRef={(element) => element.setAttribute('aria-label', 'Description')}
+        domRef={(element) =>
+          element.setAttribute('aria-label', t('calendar.description'))
+        }
         class="h-auto min-h-12 [&>[contenteditable]]:min-h-12"
       />
       <div class="flex flex-wrap items-center gap-2">
@@ -204,7 +254,7 @@ export function CalendarDraft(props: {
         />
       </div>
       <Show when={repetition.recurrenceChoice() === 'custom'}>
-        <RecurrenceBuilder
+        <CustomRecurrence
           value={repetition.customConfig()}
           start={repetition.startForRecurrence()}
           allDay={false}

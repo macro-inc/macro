@@ -29,7 +29,10 @@ import { CommandState } from '../../command/state';
 import type { CommandMenuItem } from '../../command/useCommandItems';
 import { CommandResults } from '../../command/views/command-results';
 import { ComposeSubjectField } from '../../email-compose/components/compose-subject-field';
-import { SearchbarInput } from '../../next-soup/soup-view/filters-bar/soup-view-search-bar';
+import {
+  CLEAR_SEARCH_HOTKEY,
+  SearchbarInput,
+} from '../../next-soup/soup-view/filters-bar/soup-view-search-bar';
 import { parsePropertyDraft } from '../../property/utils/parse-property-draft';
 import type { InputLayoutParts } from '../context/capabilities';
 import { InputInferenceError } from '../core/failure';
@@ -70,6 +73,7 @@ import {
   type Submission,
 } from '../core/input';
 import { type Recipient, resolveRecipients } from '../core/recipients';
+import { draftEventProblem } from '../event-schedule';
 import { followDraftEdits } from '../primitives/follow-draft-edits';
 import { createUniversalInput } from '../primitives/universal-input';
 import { UniversalComposer } from '../views/universal-composer';
@@ -149,7 +153,7 @@ function OperatorSearchbarFixture(props: { short?: boolean }) {
   );
 }
 
-function SearchbarFixture() {
+function SearchbarFixture(props: { clearKey?: boolean }) {
   const [query, setQuery] = createSignal('');
   const [changes, setChanges] = createSignal(0);
   let controls: EditorControls | undefined;
@@ -157,6 +161,9 @@ function SearchbarFixture() {
     <div>
       <SearchbarInput
         label="Standalone search"
+        clearCommand={
+          props.clearKey ? { hotkey: CLEAR_SEARCH_HOTKEY } : undefined
+        }
         value={query()}
         onChange={(value) => {
           setChanges((count) => count + 1);
@@ -621,6 +628,9 @@ export function UniversalInputFixture(
         : [],
     selectedCalendar: () =>
       googleConnected() ? { id: 'calendar' } : undefined,
+    // `zone` stands in for an account whose calendar zone isn't the device's.
+    eventTimeZone: () =>
+      params.get('zone') ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     inboxes: () =>
       googleConnected()
         ? [{ id: 'inbox', email_address: 'you@example.com' }]
@@ -770,6 +780,13 @@ export function UniversalInputFixture(
         return 'Choose an unambiguous person';
     },
     validate: (input) => {
+      if (input.intent === 'calendar') {
+        const problem = draftEventProblem(
+          input.fields,
+          actions.eventTimeZone()
+        );
+        if (problem) return problem;
+      }
       if (input.intent === 'task' && params.has('task-references')) {
         const result = taskValues()?.(input.fields);
         if (!result || result.unresolved.length)
@@ -887,7 +904,7 @@ export function UniversalInputFixture(
                   </Show>
                 </Show>
                 <Show when={!props.embedded && params.has('searchbar')}>
-                  <SearchbarFixture />
+                  <SearchbarFixture clearKey={params.has('clear-key')} />
                 </Show>
                 <Show
                   when={!props.embedded && params.has('operator-searchbar')}
