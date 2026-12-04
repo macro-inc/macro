@@ -79,7 +79,9 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   stored with its other values in OpenBao, never in metadata. `SecretValues` is
   `deny_unknown_fields`, so a binary without the field cannot read a card that
   has it: every reader must deploy, and be the rollback target, before any
-  client writes it.
+  client writes it. Revealing a Card moves a legacy free-text `Expires` field
+  that reads as a month and year into `cardExpiry`
+  (`CardExpiry::adopt_legacy`); the web form then saves the typed form.
 - A Card's brand (`CardBrand`, `card-validate`'s prefix detection, never Luhn)
   lives in `password_item_entities.card_brand` with `card_brand_version`, the
   value version whose number it was read from; never in metadata or intents.
