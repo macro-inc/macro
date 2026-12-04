@@ -18,6 +18,7 @@ paths:
   - "apps/web/src/features/universal-input/browser-test/fixture.tsx"
   - "apps/web/src/features/universal-input/components/draft-editor.tsx"
   - "apps/web/src/features/universal-input/context/input-session.ts"
+  - "apps/web/src/features/universal-input/primitives/follow-draft-edits.ts"
   - "apps/web/src/features/universal-input/universal-input.tsx"
   - "docs/agent-guide/navigation.md"
   - "postmortems/2026/2026-12-04-pr13685-bring-back-what-was-typed-when-command-k-closes-on-escape.md"
