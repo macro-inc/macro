@@ -121,6 +121,14 @@ opens (Drive, Home, a CRM item, a Word file's PDF preview): `PdfDetailFrame`
 pads by `--mobile-content-inset-top` and zeroes it for the viewer, which would
 pad again. Checked by Drive's browser suite (`pdf-detail-frame`).
 
+On touch, an opened image or video sits between the floating header and the
+bottom bar wherever it opens (Drive, Home, a CRM item, `/app/image`,
+`/app/video`), and the video's comment field takes taps above the bar: the
+pinch-zoom image (`ImageContent`) and the phone video review
+(`MobileVideoReview`) pad by `--mobile-content-inset-top` and `-bottom` and
+zero them inside, so a host never pads for them. Checked by the image block's
+browser suite (`touch-pane`) and the video block's (`phone` project).
+
 On touch devices (phones and tablets), the Drive header holds only **Show
 sidebar** and the filter-drawer button, like Tasks; tabs and folders are picked
 from the sidebar sheet. Opening Files from the mobile dock starts on **Recent**;
