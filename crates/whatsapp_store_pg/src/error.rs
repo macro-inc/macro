@@ -1,8 +1,7 @@
 //! Store failures, and how they reach whatsmeow.
 
+use macro_kms::{CipherError, ContextError, KmsError};
 use whatsmeow::store::StoreError;
-
-use crate::kms::WhatsAppKmsError;
 
 /// Why a store operation failed.
 ///
@@ -23,7 +22,11 @@ pub enum WhatsAppStoreError {
     /// Wrapping or unwrapping the data key failed, including because the
     /// encryption context did not match.
     #[error(transparent)]
-    Kms(#[from] WhatsAppKmsError),
+    Kms(#[from] KmsError),
+    /// The account's encryption context could not be built from its owner,
+    /// so no data key of it can ever be unwrapped.
+    #[error(transparent)]
+    Context(#[from] ContextError),
     /// The device row was written by a scheme this build does not know.
     #[error("whatsapp store uses unsupported encryption version {0}")]
     UnsupportedVersion(i16),
@@ -53,10 +56,29 @@ impl WhatsAppStoreError {
     pub fn is_unreadable_device(&self) -> bool {
         match self {
             WhatsAppStoreError::Kms(error) => !error.is_retryable(),
-            WhatsAppStoreError::Decrypt
+            WhatsAppStoreError::Context(_)
+            | WhatsAppStoreError::Decrypt
             | WhatsAppStoreError::Malformed
             | WhatsAppStoreError::UnsupportedVersion(_) => true,
             _ => false,
+        }
+    }
+}
+
+impl From<CipherError> for WhatsAppStoreError {
+    fn from(error: CipherError) -> Self {
+        match error {
+            CipherError::Kms(error) => WhatsAppStoreError::Kms(error),
+            CipherError::UnsupportedVersion(version) => {
+                WhatsAppStoreError::UnsupportedVersion(version)
+            }
+            CipherError::InvalidDataKey | CipherError::MalformedEnvelope => {
+                WhatsAppStoreError::Malformed
+            }
+            CipherError::Open => WhatsAppStoreError::Decrypt,
+            CipherError::Seal | CipherError::ReadOnly | CipherError::PlaintextTooLarge => {
+                WhatsAppStoreError::Encrypt
+            }
         }
     }
 }
