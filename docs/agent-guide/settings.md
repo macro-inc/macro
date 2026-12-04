@@ -218,7 +218,7 @@ puts the switch back and shows a toast. See
 [call recording settings](calls.md#call-recording-settings) and
 [recording consent](calls.md#recording-consent) for what each choice does to
 a call. The backend-free desktop/phone regression, light and dark, also covers
-a participant joining (the consent notice, Stay muted, the Recording pill, and
+a participant joining (the consent notice's Join and Disconnect, the Recording pill, and
 no notice or pill when the call doesn't ask or isn't recorded):
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
 (`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).

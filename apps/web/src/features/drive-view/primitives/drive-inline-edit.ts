@@ -1,4 +1,4 @@
-import { type Accessor, createSignal } from 'solid-js';
+import { type Accessor, createSignal, untrack } from 'solid-js';
 
 export type InlineRenameTarget = {
   id: string;
@@ -23,14 +23,26 @@ export type DriveInlineEditState = {
   startCreateFolder: (target: InlineFolderCreateTarget) => void;
   cancelCreateFolder: () => void;
   cancelAll: () => void;
-  runCommit: <T>(operation: () => Promise<T>) => Promise<T | undefined>;
+  /**
+   * Runs the open field's write. A write that saves (resolves true) closes the
+   * field; one that fails (resolves false or rejects) leaves it open with its
+   * text, so the person can retry or cancel, unless Drive moved to another
+   * tab or folder while it ran, which closes it.
+   */
+  runCommit: (operation: () => Promise<boolean>) => Promise<boolean>;
 };
 
 /**
  * Coordinates inline rename and inline folder creation across Drive surfaces
  * so at most one inline text field is active at a time.
  */
-export function createDriveInlineEdit(): DriveInlineEditState {
+export function createDriveInlineEdit(options: {
+  /**
+   * A new value each time Drive moves to another tab or folder, back to an
+   * earlier one included.
+   */
+  visit: Accessor<unknown>;
+}): DriveInlineEditState {
   const [renaming, setRenaming] = createSignal<InlineRenameTarget>();
   const [creatingFolder, setCreatingFolder] =
     createSignal<InlineFolderCreateTarget>();
@@ -72,14 +84,18 @@ export function createDriveInlineEdit(): DriveInlineEditState {
     cancelAll,
 
     runCommit: async (operation) => {
-      if (isPending()) return undefined;
+      if (isPending()) return false;
+      const visit = untrack(options.visit);
       setIsPending(true);
+      let saved = false;
       try {
-        const result = await operation();
-        cancelAll();
-        return result;
+        saved = await operation();
+        return saved;
       } finally {
         setIsPending(false);
+        // A field left behind by a move elsewhere has nothing to retry: it
+        // would write into the folder it was started in.
+        if (saved || untrack(options.visit) !== visit) cancelAll();
       }
     },
   };

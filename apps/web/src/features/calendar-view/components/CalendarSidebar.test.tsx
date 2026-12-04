@@ -154,6 +154,7 @@ vi.mock('@core/user', () => {
     tryMacroId: (id: string) => id,
     macroIdToEmail: (id: string) => id.slice('macro|'.length),
     idToEmail: (id: string) => id.slice('macro|'.length),
+    getShownEmailFor: (id: string) => id.slice('macro|'.length),
     useAugmentUserWithDmActivity:
       () => (user: { id: string; email: string; name?: string }) =>
         user,

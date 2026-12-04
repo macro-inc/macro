@@ -110,6 +110,7 @@ export default defineConfig({
       'tool-preview.html',
       'colors.html',
       'menus.html',
+      'booking-links.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },
