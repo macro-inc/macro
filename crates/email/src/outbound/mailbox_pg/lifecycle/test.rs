@@ -851,6 +851,138 @@ async fn effect_claims_take_due_mailbox_effects_before_gmail_history_and_skip_ba
     assert_eq!(claimed, ["due", "history"]);
 }
 
+#[test]
+fn every_effect_kind_is_understood() {
+    let effects = [
+        InboxLifecycleEffect::GmailHistory {
+            work: crate::domain::mailbox::gmail_history::HistoryWork::Delete {
+                provider_id: "message".into(),
+            },
+        },
+        InboxLifecycleEffect::CleanupMicrosoftWatches {
+            grant_generation: 1,
+            sync_generation: 1,
+            attempt_ids: Vec::new(),
+            provider_ids: Vec::new(),
+        },
+        InboxLifecycleEffect::RevokeMicrosoftGrant {
+            grant_id: Uuid::nil(),
+            generation: 1,
+            owner: "owner".into(),
+        },
+        InboxLifecycleEffect::DeleteMailbox {
+            reason: DeletionReason::ManuallyDisabled,
+        },
+        InboxLifecycleEffect::GmailBackfill {
+            job_id: Uuid::nil(),
+        },
+        InboxLifecycleEffect::AccessRemoved {
+            viewer: "viewer".into(),
+        },
+    ];
+    let kinds: Vec<String> = effects
+        .iter()
+        .map(|effect| {
+            serde_json::to_value(effect).unwrap()["kind"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(kinds, UNDERSTOOD_EFFECT_KINDS);
+}
+
+/// A newer binary's effect this one cannot decode.
+async fn queue_unknown_effect(db: &PgPool, link: Uuid) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload,available_at) VALUES($1,$2,$3,now() - interval '2 minutes')",
+        id,
+        link,
+        serde_json::json!({ "kind": "a_future_effect" })
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    id
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn effect_claims_never_lease_a_kind_this_binary_does_not_understand(db: PgPool) {
+    let (repo, link) = super::super::test::fixture(&db).await;
+    let unknown = queue_unknown_effect(&db, link).await;
+    let known = InboxLifecycleEffect::AccessRemoved {
+        viewer: "known".into(),
+    };
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload) VALUES($1,$2,$3)",
+        Uuid::now_v7(),
+        link,
+        serde_json::to_value(known).unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let lease = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert!(matches!(
+        lease.effect,
+        InboxLifecycleEffect::AccessRemoved { ref viewer } if viewer == "known"
+    ));
+    assert!(repo.claim_effect(Uuid::now_v7()).await.unwrap().is_none());
+    let untouched = sqlx::query!(
+        "SELECT lease_id,attempts FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+        unknown
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(untouched.lease_id, None);
+    assert_eq!(untouched.attempts, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_mailbox_delete_waits_for_an_effect_this_binary_does_not_understand(db: PgPool) {
+    let (repo, link) = super::super::test::fixture(&db).await;
+    sqlx::query!(
+        "UPDATE email_links SET is_sync_active = false,disconnect_requested_at = now() WHERE id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let unknown = queue_unknown_effect(&db, link).await;
+    let delete = InboxLifecycleEffect::DeleteMailbox {
+        reason: DeletionReason::ManuallyDisabled,
+    };
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload) VALUES($1,$2,$3)",
+        Uuid::now_v7(),
+        link,
+        serde_json::to_value(delete).unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    assert!(!repo.ready_for_delete(link).await.unwrap());
+    assert!(repo.claim_effect(Uuid::now_v7()).await.unwrap().is_none());
+
+    sqlx::query!(
+        "DELETE FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+        unknown
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(repo.ready_for_delete(link).await.unwrap());
+    let lease = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert!(matches!(
+        lease.effect,
+        InboxLifecycleEffect::DeleteMailbox { .. }
+    ));
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn outlook_resync_drops_the_live_passes_of_the_rounds_it_restarts(db: PgPool) {
     let (repo, link, _) = shared(&db).await;
