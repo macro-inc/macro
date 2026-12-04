@@ -2,6 +2,7 @@
 mod test;
 
 use chrono::{DateTime, Utc};
+use macro_kms::SealedDirect;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use zeroize::Zeroizing;
@@ -143,17 +144,6 @@ impl std::fmt::Debug for ProviderApiKey {
 #[error("value does not look like an API key for this provider")]
 pub struct MalformedProviderApiKey;
 
-/// An encrypted key, as the row stores it.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct EncryptedProviderApiKey {
-    /// The KMS ciphertext blob.
-    pub key_ciphertext: Vec<u8>,
-    /// The scheme that produced the ciphertext.
-    pub encryption_version: i16,
-    /// The KMS key that encrypted it.
-    pub kms_key_id: String,
-}
-
 /// Who an agent belongs to, and so whose plan its key needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AgentOwner {
@@ -220,8 +210,8 @@ pub struct StoredAgentKey {
     pub agent: KeyedAgent,
     /// The provider the key is for.
     pub provider: ModelProvider,
-    /// The ciphertext.
-    pub encrypted: EncryptedProviderApiKey,
+    /// The key, sealed by KMS.
+    pub encrypted: SealedDirect,
 }
 
 /// An agent's key a turn may run on, decrypted for that turn.
