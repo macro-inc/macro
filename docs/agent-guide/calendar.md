@@ -720,7 +720,8 @@ A booking page shown in a language other than English has a **Language** switch
 in itself as Settings names it (`Deutsch`, `简体中文`), and `English`. The choice
 is kept in the browser (`booking-page-language-v1`) for every booking page, the
 receipt, rescheduling and cancelling included; the owner's page name, description
-and meeting names stay as written. Embedded booking dialogs have no switch.
+and meeting names stay as written. Embedded booking dialogs have no switch and
+stay in the visitor's language.
 In the native desktop, iOS and Android apps, standalone booking and receipt pages keep a
 sticky **Back to Macro** button below the device's top safe-area inset. It returns to
 the app through the router without reloading, including while the page is loading

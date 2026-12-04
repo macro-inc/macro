@@ -19,9 +19,12 @@ const storedChoiceSchema = z.literal(DEFAULT_LANGUAGE);
  * which this device remembers for every booking page: the booking page, its
  * receipt, rescheduling and cancelling. Create it once around those pages;
  * the rest of the app speaks the visitor's language again once it is
- * disposed.
+ * disposed. A page `framed` on a website has no switch, so it keeps the
+ * visitor's language whatever this device remembers.
  */
-export function createBookingLanguage(): BookingLanguage {
+export function createBookingLanguage(options: {
+  framed: boolean;
+}): BookingLanguage {
   const [english, setEnglish] = makePersistedState(createSignal(false), {
     storages: {
       restore: () => {
@@ -44,7 +47,7 @@ export function createBookingLanguage(): BookingLanguage {
       },
     },
   });
-  showInEnglish(english());
+  if (!options.framed) showInEnglish(english());
   onCleanup(() => showInEnglish(false));
   return {
     own: () => {

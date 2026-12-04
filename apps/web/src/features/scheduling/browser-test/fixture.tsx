@@ -15,7 +15,14 @@ import { interfaceLanguageReady } from '@app/lib/i18n';
 import type { SettingsTab } from '@core/constant/SettingsState';
 import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  type ParentProps,
+  Show,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { render } from 'solid-js/web';
 import { SettingsSearchTarget } from '../../settings/components/settings-search-target';
@@ -582,7 +589,7 @@ function Fixture() {
           </SchedulingProvider>
         </Show>
         <Show when={screen() === 'public' || screen() === 'receipt'}>
-          <BookingLanguageProvider value={createBookingLanguage()}>
+          <FixtureBookingLanguage>
             <Show when={screen() === 'public' && pageFailure()}>
               {(failure) => (
                 <BookingPageFallback
@@ -593,6 +600,7 @@ function Fixture() {
             </Show>
             <Show when={screen() === 'public' && !pageFailure()}>
               <PublicBookingView
+                embedded={framedFixture()}
                 profile={publicProfile()}
                 event={publicProfile().eventTypes.find(
                   (e) => e.slug === slug()
@@ -724,10 +732,23 @@ function Fixture() {
                 }}
               />
             </Show>
-          </BookingLanguageProvider>
+          </FixtureBookingLanguage>
         </Show>
       </div>
     </div>
+  );
+}
+
+/** Framed, the fixture's booking page is embedded, as the booking route makes it. */
+const framedFixture = () => window.parent !== window;
+
+/** The booking pages' language for as long as they show, as the booking shell keeps it. */
+function FixtureBookingLanguage(props: ParentProps) {
+  const language = createBookingLanguage({ framed: framedFixture() });
+  return (
+    <BookingLanguageProvider value={language}>
+      {props.children}
+    </BookingLanguageProvider>
   );
 }
 document.documentElement.dataset.touchDevice = String(isTouchDevice());

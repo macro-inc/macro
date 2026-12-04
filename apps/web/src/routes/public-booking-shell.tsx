@@ -14,10 +14,12 @@ import { type ParentProps, Show } from 'solid-js';
  */
 export function PublicBookingShell(props: ParentProps) {
   const navigate = useNavigate();
-  const showBack = () => isTauri() && window.parent === window;
+  const framed = window.parent !== window;
+  const showBack = () => isTauri() && !framed;
+  const language = createBookingLanguage({ framed });
 
   return (
-    <BookingLanguageProvider value={createBookingLanguage()}>
+    <BookingLanguageProvider value={language}>
       <div class="min-h-0 flex-1 overflow-y-auto bg-page text-ink">
         <Show when={showBack()}>
           <header class="sticky top-0 z-10 flex bg-panel/95 px-2 pb-2 pt-[calc(var(--safe-top,0px)+0.5rem)] backdrop-blur-sm">

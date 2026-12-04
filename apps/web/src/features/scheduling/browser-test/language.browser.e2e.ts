@@ -207,6 +207,30 @@ test.describe('a German browser', () => {
   });
 });
 
+test.describe('a German browser on a website', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('keeps a framed booking page in German after choosing English elsewhere', async ({
+    page,
+  }) => {
+    await openBookingPage(page);
+    await page
+      .getByRole('radiogroup', { name: 'Sprache' })
+      .getByText('English', { exact: true })
+      .click();
+    await expect(page.getByText('Find a time to connect')).toBeVisible();
+
+    await page.setContent(
+      `<iframe src="${new URL(fixture, page.url()).href}" style="width:1000px;height:800px"></iframe>`
+    );
+    const framed = page.frameLocator('iframe');
+    await framed.getByRole('button', { name: 'Public booking page' }).click();
+    await expect(framed.getByText('Termin finden')).toBeVisible();
+    await expect(framed.getByRole('radiogroup')).toHaveCount(0);
+    await expect(framed.locator('html')).toHaveAttribute('lang', 'de');
+  });
+});
+
 test.describe('a Traditional Chinese browser', () => {
   test.use({ locale: 'zh-TW' });
 

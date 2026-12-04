@@ -952,7 +952,8 @@ options), keeps the owner's text as written, carries English across a
 reload onto the receipt, rescheduling, cancelling and a receipt opened from
 its link (the fixture's `#receipt`), and keeps the switch on the brand's row
 in German and Chinese on desktop and a 390 px phone, under it for a long
-name (Português (Portugal)).
+name (Português (Portugal)), and keeps a framed (embedded) page, which has
+no switch, in the visitor's language.
 The booking link editor's Duration hours and minutes boxes, new and edited,
 show their value and three typed digits in Inter, Playfair Display, Roboto Mono
 and the system sans-serif on desktop and phone (`booking-link-editor.browser.e2e.ts`).
