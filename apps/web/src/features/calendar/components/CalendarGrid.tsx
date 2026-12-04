@@ -9,6 +9,7 @@ import type {
   DateSelectArg,
   DatesSetArg,
   EventClickArg,
+  EventContentArg,
   EventInput,
 } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
@@ -21,8 +22,10 @@ import {
   createMemo,
   createSignal,
   type JSX,
+  Match,
   onCleanup,
   Show,
+  Switch,
   untrack,
 } from 'solid-js';
 import {
@@ -119,6 +122,83 @@ function CurrentTimeAxisIndicator(props: {
         {formatCalendarTime(props.date, props.timeFormat)}
       </span>
     </span>
+  );
+}
+
+interface CalendarChipContentProps {
+  renderProps: EventContentArg;
+  eventByRenderId: (id: string) => CalendarEvent | undefined;
+  tasksById: Accessor<ReadonlyMap<string, CalendarTask>>;
+  taskDues?: CalendarGridTaskDues;
+  selectedEventId?: string;
+  timeFormat: CalendarTimeFormat;
+  isNarrow: boolean;
+}
+
+/**
+ * A chip's content. It stays mounted while FullCalendar redraws the week for
+ * a change to any event, so everything it shows is read reactively and an
+ * unchanged event keeps its DOM.
+ */
+function CalendarChipContent(props: CalendarChipContentProps) {
+  const taskId = createMemo(() => taskIdOfDueFlag(props.renderProps.event.id));
+  const taskDue = createMemo(() => {
+    const id = taskId();
+    const task = id === undefined ? undefined : props.tasksById().get(id);
+    const dues = props.taskDues;
+    return id !== undefined && task && dues ? { id, task, dues } : undefined;
+  });
+  const event = createMemo(() =>
+    props.eventByRenderId(calendarEventRenderId(props.renderProps.event))
+  );
+  const isSelectionPreview = () =>
+    isMultiDaySelectionPreview(props.renderProps.event) ||
+    (props.renderProps.isMirror &&
+      !props.renderProps.isDragging &&
+      !props.renderProps.isResizing);
+
+  return (
+    <Switch>
+      <Match when={taskId() !== undefined}>
+        <Show when={taskDue()}>
+          {(due) => (
+            <TaskDueChip
+              task={due().task}
+              overdue={due().dues.isOverdue(due().id)}
+              canComplete={due().dues.canComplete(due().id)}
+              onComplete={() => due().dues.complete(due().id)}
+            />
+          )}
+        </Show>
+      </Match>
+      <Match when={props.renderProps.event.id === DAY_DRAFT_ID}>
+        <DayDraftContent renderProps={props.renderProps} />
+      </Match>
+      <Match when={!event() && isSelectionPreview()}>
+        <div class="calendar-event-selection-preview flex h-full min-w-0 flex-col overflow-hidden px-1 py-0.5 text-xs leading-tight">
+          <span class="truncate font-semibold">New event</span>
+          <Show when={props.renderProps.timeText}>
+            <span class="truncate">{props.renderProps.timeText}</span>
+          </Show>
+        </div>
+      </Match>
+      <Match when={event()}>
+        {(event) => (
+          <EventContent
+            event={event()}
+            renderProps={props.renderProps}
+            isSelected={
+              props.selectedEventId !== undefined &&
+              calendarEventRenderIds(props.renderProps.event).includes(
+                props.selectedEventId
+              )
+            }
+            timeFormat={props.timeFormat}
+            isNarrow={props.isNarrow}
+          />
+        )}
+      </Match>
+    </Switch>
   );
 }
 
@@ -556,58 +636,17 @@ export function CalendarGrid(props: CalendarGridProps) {
       </FullCalendar.SlotLabelContent>
 
       <FullCalendar.EventContent>
-        {(renderProps) => {
-          const taskId = taskIdOfDueFlag(renderProps.event.id);
-          if (taskId !== undefined) {
-            const task = tasksById().get(taskId);
-            const dues = props.taskDues;
-            if (!task || !dues) return null;
-            return (
-              <TaskDueChip
-                task={task}
-                overdue={dues.isOverdue(taskId)}
-                canComplete={dues.canComplete(taskId)}
-                onComplete={() => dues.complete(taskId)}
-              />
-            );
-          }
-          const event = eventByRenderId(
-            calendarEventRenderId(renderProps.event)
-          );
-          if (renderProps.event.id === DAY_DRAFT_ID)
-            return <DayDraftContent renderProps={renderProps} />;
-          if (
-            !event &&
-            (isMultiDaySelectionPreview(renderProps.event) ||
-              (renderProps.isMirror &&
-                !renderProps.isDragging &&
-                !renderProps.isResizing))
-          ) {
-            return (
-              <div class="calendar-event-selection-preview flex h-full min-w-0 flex-col overflow-hidden px-1 py-0.5 text-xs leading-tight">
-                <span class="truncate font-semibold">New event</span>
-                <Show when={renderProps.timeText}>
-                  <span class="truncate">{renderProps.timeText}</span>
-                </Show>
-              </div>
-            );
-          }
-          if (!event) return null;
-
-          const selectedId = props.selection.eventId;
-          return (
-            <EventContent
-              event={event}
-              renderProps={renderProps}
-              isSelected={
-                selectedId !== undefined &&
-                calendarEventRenderIds(renderProps.event).includes(selectedId)
-              }
-              timeFormat={props.settings.timeFormat}
-              isNarrow={props.settings.useNarrowEventContent}
-            />
-          );
-        }}
+        {(renderProps) => (
+          <CalendarChipContent
+            renderProps={renderProps}
+            eventByRenderId={eventByRenderId}
+            tasksById={tasksById}
+            taskDues={props.taskDues}
+            selectedEventId={props.selection.eventId}
+            timeFormat={props.settings.timeFormat}
+            isNarrow={props.settings.useNarrowEventContent}
+          />
+        )}
       </FullCalendar.EventContent>
 
       <FullCalendar.MoreLinkContent>
