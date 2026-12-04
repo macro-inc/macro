@@ -901,7 +901,7 @@ card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a 
   render host (`apps/web/artifact-render.html`,
   `block-artifact/views/render-entry.tsx`) performs its requests with the
   bridge held to reads and refuses consent: only the page's own database and
-  its shared reads go out, which everyone who can open the artifact reads
+  its shared reads go out, which everyone the picture is served to reads
   through it. Anything the page would read as a person is refused
   (`consent_required`), so it shows its own empty or signed-out state there.
   The owner's credential reads more of the database than a reader's, and
@@ -916,8 +916,13 @@ card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a 
 - **Who sees it.** `GET /artifacts/{id}/preview` takes the document access
   extractor at view and refuses a visitor (403 `link_only`, by
   `ArtifactsApi::audience`): someone here only by the public link sees
-  neither the own database nor anything else through the page. 404 until a
-  render has stored one. The answer is the image (`image/webp`,
+  neither the own database nor anything else through the page. It also
+  refuses anyone who doesn't read the own database through the artifact
+  (`ArtifactsApi::sees_own_database`, a grant to them, a channel or a team;
+  a link is none), when it keeps one. 404 until a render has stored one,
+  and while a shared read was withdrawn since the last render: the picture
+  may show its rows, so it is not served, and the reader's request asks for
+  a new render. The answer is the image (`image/webp`,
   `etag: "v<version>"`, `cache-control: private, max-age=300`); the web app
   shows it from a blob URL, so any auth mode works.
 - **When it renders.** A saved version asks for a render 30 seconds later
@@ -932,7 +937,9 @@ card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a 
   save or the next day. A slower render of an older version never replaces
   a newer picture (`GREATEST`).
 - **Storage.** `artifacts.preview_version`, `preview_checked_at`,
-  `preview_due_at` and `preview_attempts`; the queue reads
+  `preview_rendered_at` (the last render that stored a picture, which a
+  withdrawn shared read is compared with, less the lease), `preview_due_at`
+  and `preview_attempts`; the queue reads
   `artifacts_preview_due_idx` (rows with a render due only). Images live
   under the artifact's prefix, which permanent deletion already removes. The
   renderer refuses an image over 512 KiB, and so does DSS, which also checks
