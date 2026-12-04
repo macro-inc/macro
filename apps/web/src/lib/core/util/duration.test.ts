@@ -13,7 +13,12 @@ describe('formatDuration', () => {
   });
 
   it('follows the locale', () => {
-    expect(formatDuration(75, 'de')).toBe('1 Std., 15 Min.');
+    expect(formatDuration(30, 'de')).toBe('30 Min.');
     expect(formatDuration(75, 'ja')).toBe('1h15m');
+  });
+
+  it('spells the units out when asked', () => {
+    expect(formatDuration(75, 'en', 'long')).toBe('1 hour, 15 minutes');
+    expect(formatDuration(30, 'en', 'long')).toBe('30 minutes');
   });
 });

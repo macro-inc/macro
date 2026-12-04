@@ -101,41 +101,69 @@ test.describe('desktop', () => {
       await expectDurationFits(page);
     });
   }
-});
 
-test("a booking link's duration reads one way everywhere", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 820 });
-  await openEditor(page, 'existing');
-  await page.getByLabel('Duration hours').fill('1');
-  await page.getByLabel('Duration minutes').fill('15');
-  await expect(page.getByRole('slider')).toHaveAttribute(
-    'aria-valuetext',
-    '1h 15m'
-  );
-  await expect(page.locator('[data-booking-slider-scale]')).toHaveText('5m8h');
+  test("a booking link's duration reads one way everywhere", async ({
+    page,
+  }) => {
+    await openEditor(page, 'existing');
+    await page.getByLabel('Duration hours').fill('1');
+    await page.getByLabel('Duration minutes').fill('15');
+    const slider = page.getByRole('slider');
+    await expect(slider).toHaveAttribute(
+      'aria-valuetext',
+      '1 hour, 15 minutes'
+    );
+    await slider.focus();
+    await expect(page.getByRole('tooltip', { includeHidden: true })).toHaveText(
+      '1h 15m'
+    );
+    await expect(page.locator('[data-booking-slider-scale]')).toHaveText(
+      '5m8h'
+    );
 
-  const save = page.getByRole('button', { name: 'Save changes' });
-  while (!(await save.isVisible()))
-    await page.getByRole('button', { name: 'Next' }).click();
-  const review = page.locator('[data-booking-step="review"]');
-  await expect(review.getByText('1h 15m', { exact: true })).toBeVisible();
-  await save.click();
+    for (const step of [
+      'Location & availability',
+      'Questions',
+      'Booking rules',
+      'Review',
+    ]) {
+      await page.getByRole('button', { name: 'Next' }).click();
+      await expect(
+        page.getByRole('heading', { name: step, exact: true })
+      ).toBeVisible();
+    }
+    const review = page.locator('[data-booking-step="review"]');
+    await expect(review.getByText('1h 15m', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Save changes' }).click();
 
-  const row = page.getByRole('article').filter({
-    has: page.getByRole('heading', { name: '30 minute meeting' }),
+    const row = page.getByRole('article').filter({
+      has: page.getByRole('heading', { name: '30 minute meeting' }),
+    });
+    await expect(row.getByText('1h 15m', { exact: true })).toBeVisible();
+    await row
+      .getByRole('button', { name: '30 minute meeting', exact: true })
+      .click();
+    const details = page.getByRole('dialog', { name: 'Booking link details' });
+    await expect(details.getByText('1h 15m', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Public booking page' }).click();
+    await expect(page.getByText(/^1h 15m ·/)).toBeVisible();
+    await page.getByText('30 minute meeting').first().click();
+    await expect(page.getByText('1h 15m', { exact: true })).toBeVisible();
   });
-  await expect(row.getByText('1h 15m', { exact: true })).toBeVisible();
-  await row
-    .getByRole('button', { name: '30 minute meeting', exact: true })
-    .click();
-  const details = page.getByRole('dialog', { name: 'Booking link details' });
-  await expect(details.getByText('1h 15m', { exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Public booking page' }).click();
-  await expect(page.getByText(/^1h 15m ·/)).toBeVisible();
-  await page.getByText('30 minute meeting').first().click();
-  await expect(page.getByText('1h 15m', { exact: true })).toBeVisible();
+  test("a booking's length reads like its link's duration", async ({
+    page,
+  }) => {
+    await page.goto(fixture);
+    await page
+      .getByRole('navigation', { name: 'Booking tabs' })
+      .getByRole('button', { name: 'Bookings' })
+      .click();
+    await expect(page.getByText('30m', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/\d+ mins\b/)).toHaveCount(0);
+  });
 });
 
 test.describe('a German browser', () => {

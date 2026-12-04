@@ -1882,11 +1882,12 @@ an info icon. Duration always shows a slider with numeric hours/minutes fields
 sharing a compact frame on the right. Both parts stay visible, including `0 hours`
 and `0 mins`; the unit labels are fixed, with no selector, presets, or minus/plus
 buttons. Excess minutes normalize into hours on blur. Errors appear below the
-slider and say “Duration must be between 5 mins and 8 hours.” Min/max labels appear
+slider and say “Duration must be between 5m and 8h.” Min/max labels appear
 above both ends. The slider uses 15-minute adjustments with a 5-minute lower limit;
 Ctrl enables one-minute pointer or keyboard adjustments. The shared Tooltip component
 shows each slider's current value on hover, focus, and drag, anchored to its thumb.
-Duration tooltips show hours and minutes for longer durations.
+Duration tooltips show hours and minutes in the shortest units (`30m`, `1h 15m`);
+screen readers hear them spelled out.
 Pressing a thumb without moving it preserves exact values, including values beyond
 the displayed scale. Duration dragging reaches the full 480-minute maximum.
 Saved exact values stay unchanged until an explicit input or slider movement.
