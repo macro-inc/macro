@@ -229,31 +229,33 @@ export function ChannelWideContent(props: {
   entity: ChannelEntity;
   showLatestMessage: boolean;
 }) {
+  const latestMessage = () =>
+    props.showLatestMessage ? props.entity.latestMessage : undefined;
+  const memberAddress = () => searchMemberAddress(props.entity);
   return (
     <Show
-      when={props.showLatestMessage && props.entity.latestMessage}
+      when={latestMessage() || memberAddress()}
       fallback={
         <span class="truncate flex gap-2">
           <Entity.Title entity={props.entity} />
         </span>
       }
     >
-      {(msg) => (
-        <>
-          <span class="w-(--title-width) shrink-0 truncate flex gap-2">
-            <Entity.Title entity={props.entity} hideMemberAddress />
+      <span class="w-(--title-width) shrink-0 truncate flex gap-2">
+        <Entity.Title entity={props.entity} hideMemberAddress />
+      </span>
+      {/* The name column is too narrow for the address beside the name, and
+          every channel row in the list puts it in the same place. */}
+      <Show when={memberAddress()}>
+        {(address) => (
+          <span class="ph-no-capture text-ink-extra-muted truncate max-w-1/3 shrink-0">
+            {address()}
           </span>
-          {/* The name column is too narrow for the address beside the name. */}
-          <Show when={searchMemberAddress(props.entity)}>
-            {(address) => (
-              <span class="ph-no-capture text-ink-extra-muted truncate max-w-1/3 shrink-0">
-                {address()}
-              </span>
-            )}
-          </Show>
-          <ChannelMessage message={msg()} />
-        </>
-      )}
+        )}
+      </Show>
+      <Show when={latestMessage()}>
+        {(msg) => <ChannelMessage message={msg()} />}
+      </Show>
     </Show>
   );
 }
