@@ -2314,9 +2314,13 @@ Rename and Delete use compact centered dialogs on desktop and the shared drawer
 on mobile, with actions in a separated footer. One selected
 item shows a compact name chip; multiple items show two chips and
 `+N`, which expands single-line names for review.
-Selected-item chips in action command menus and dialogs use the shared Badge,
-cap each name at 192px, and reveal truncated names on hover. Overflow counts
-remain on one line.
+Selected-item chips in action dialogs show the live item preview, and the
+shared selection badge with the item's name while it loads; action command
+menus use the badge. Chips cap each name at 192px and reveal truncated names
+on hover. Overflow counts remain on one line. The backend-free regression for
+a Delete confirmation whose previews are still loading is
+`bunx playwright test --config src/features/entity/browser-test/playwright.config.ts delete-dialog`
+(from `apps/web`).
 
 Bulk Rename uses bubble tabs for Prepend, Append, Replace, and Total. It starts
 with the first item’s name and shows one before/after example. Replace
