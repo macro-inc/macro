@@ -29,6 +29,7 @@ import { useSetupElapsed } from '../computers/primitives/setup-elapsed';
 import {
   type AgentSetupStage,
   agentSetupStages,
+  notRunningLabel,
   type TeamAgentRunState,
   teamAgentComputer,
 } from '../core/team-agent-setup';
@@ -96,13 +97,9 @@ function bannerText(state: NotRunning, name: string): string {
 }
 
 function chipText(state: DmAgentState): string {
-  return match(state)
-    .with('setting_up', () => t('teamAgents.statusProvisioning'))
-    .with('setup_failed', () => t('teamAgents.statusSetupFailed'))
-    .with('offline', () => t('teamAgents.statusOffline'))
-    .with('not_running', () => t('teamAgents.statusNotRunning'))
-    .with('removed', () => t('teamAgents.statusRemoved'))
-    .exhaustive();
+  return state === 'removed'
+    ? t('teamAgents.statusRemoved')
+    : notRunningLabel(state);
 }
 
 /**

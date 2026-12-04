@@ -1,6 +1,7 @@
-import type {
-  FindBarController,
-  FindBarField,
+import {
+  createFindBarFocus,
+  type FindBarController,
+  type FindBarField,
 } from '@core/component/createFindBarController';
 import { FindBar } from '@core/component/FindBar';
 import { IS_MAC } from '@core/constant/isMac';
@@ -25,6 +26,14 @@ export function SimpleSearch() {
   const [isOpen, setIsOpen] = createSignal(false);
   const [searchText, setSearchText] = createSignal('');
   const [isPending, setIsPending] = createSignal(false);
+  const focus = createFindBarFocus({
+    isOpen,
+    inputEl,
+    fallbackFocus: () =>
+      rootElement()
+        ?.querySelector<HTMLElement>('.pdfViewerContainer')
+        ?.focus({ preventScroll: true }),
+  });
 
   createEffect(() => {
     if (untrack(locationPending)) return;
@@ -71,9 +80,15 @@ export function SimpleSearch() {
     jumpToResult(matches[idx]);
   };
 
+  const open = () => {
+    focus.remember();
+    setIsOpen(true);
+  };
+
   const close = () => {
     closeSearchBar();
     setIsOpen(false);
+    focus.giveBack();
   };
 
   const controller: FindBarController = {
@@ -87,7 +102,7 @@ export function SimpleSearch() {
     resultsCount: total,
     canNext: () => total() > 0,
     canPrevious: () => total() > 0,
-    open: () => setIsOpen(true),
+    open,
     close,
     submit,
     next,
@@ -108,7 +123,7 @@ export function SimpleSearch() {
         input?.select();
       }
     } else {
-      setIsOpen(true);
+      open();
       input?.focus();
     }
   };
@@ -124,7 +139,10 @@ export function SimpleSearch() {
 
   return (
     <Show when={isOpen()}>
-      <FindBar controller={controller} />
+      <FindBar
+        class="absolute top-4 right-4 z-simple-search max-w-[calc(100%-2rem)] touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)] touch:right-3 touch:w-80 touch:max-w-[calc(100%-1.5rem)]"
+        controller={controller}
+      />
     </Show>
   );
 }

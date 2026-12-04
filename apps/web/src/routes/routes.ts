@@ -57,10 +57,13 @@ import {
 } from '@app/features/routines/routine-navigation';
 import { bookingLinksSearch } from '@app/features/scheduling/booking-links-search';
 import { forYouSearch } from '@app/features/suggestions/for-you-search';
+import { projectDetailSearch } from '@app/features/tasks-view/project-detail-search';
 import {
   defineRoute,
   type Entry,
+  parsePaneSearch,
   routeParams,
+  type SplitReference,
   type SplitRouteInfo,
 } from '@app/lib/split-router';
 import { callDetailSearch } from '@block-call/call-route';
@@ -740,6 +743,17 @@ export const projectTaskRoute = defineRoute({
   externalSearch: Object.values(MARKDOWN_URL_PARAMS),
 });
 
+/** A link to a project's discussion message mentions the project at that message. */
+function projectReference(
+  projectId: string,
+  discussionId: string | undefined
+): SplitReference | undefined {
+  const reference = uuidRouteReference(projectId, 'initiative');
+  const commentId = z.guid().safeParse(discussionId).data;
+  if (!reference || !commentId) return reference;
+  return { ...reference, params: { [COMMENT_LINK_PARAM]: commentId } };
+}
+
 export const projectDetailRoute = defineRoute({
   info: OPEN_TO_AGENTS,
   id: 'tasks-project',
@@ -753,7 +767,12 @@ export const projectDetailRoute = defineRoute({
     namespace: 'block',
     id: `initiative:${projectId}`,
   }),
-  toReference: ({ projectId }) => uuidRouteReference(projectId, 'initiative'),
+  toReference: ({ projectId }, query) =>
+    projectReference(
+      projectId,
+      parsePaneSearch(query.toString())[0]?.[projectDetailSearch.namespace]
+        ?.discussionId?.[0]
+    ),
 });
 
 export const tasksProjectsRoute = defineRoute({
@@ -1151,10 +1170,8 @@ export const legacyContentRoute = defineRoute({
   },
   toReference: ({ type, id }, query) => {
     const project = type === 'component' ? parseProjectRoute(id) : undefined;
-    // A project mention opens the project, not one of its discussions.
-    if (project?.discussionId) return;
     return project
-      ? uuidRouteReference(project.id, 'initiative')
+      ? projectReference(project.id, project.discussionId)
       : withDatabaseLinkParams(uuidRouteReference(id, type), query);
   },
 });

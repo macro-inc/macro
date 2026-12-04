@@ -90,6 +90,45 @@ it('resends an unreadable answer by itself but unlocks rejected requests', async
   }
 });
 
+it.each([
+  ['a time someone else took', 'CONFLICT', 'taken'],
+  ['any other refusal', 'HTTP_ERROR', 'rejected'],
+] as const)('says %s is %s', async (_, code, said) => {
+  const client = new QueryClient();
+  let flow!: ReturnType<typeof createBookingFlow>;
+  const dispose = createRoot((dispose) => {
+    createComponent(QueryClientProvider, {
+      client,
+      get children() {
+        flow = createBookingFlow(createPublicBookingSource(), 'profile');
+        return null;
+      },
+    });
+    return dispose;
+  });
+  try {
+    vi.mocked(schedulingClient.book).mockResolvedValueOnce(
+      err([
+        code === 'CONFLICT'
+          ? { code, message: 'Resource conflict' }
+          : { code, message: 'HTTP error! status: 422' },
+      ])
+    );
+    flow.select('2026-10-03T09:00:00Z');
+    await flow.submit('event', {
+      name: 'Guest',
+      email: 'guest@example.com',
+      timeZone: 'UTC',
+      answers: {},
+    });
+    expect(flow.error()).toBe(said);
+    expect(flow.finishing()).toBe(false);
+  } finally {
+    dispose();
+    client.clear();
+  }
+});
+
 const PROFILE: PublicProfile = {
   id: 'profile',
   name: 'Alex Morgan',

@@ -16,6 +16,7 @@ import {
   type WithNotification,
 } from '@entity';
 import { useEmailFocusQuery } from '@queries/email/focus';
+import { createEmailRestoreInboxProjection } from '@queries/email/trash-visibility';
 import { createGraphqlSoupDoneProjection } from '@queries/soup/graphql/done-projection';
 import { usePendingGraphqlSoupDone } from '@queries/soup/graphql/optimistic-done';
 import { type Accessor, createMemo } from 'solid-js';
@@ -119,6 +120,7 @@ export function useFocusEmailSource(
   );
   const pendingDone = usePendingGraphqlSoupDone();
   const projectDone = createGraphqlSoupDoneProjection();
+  const keepRestoredInInbox = createEmailRestoreInboxProjection();
   const facetContext = createMemo(
     (): EmailFacetContext => createTagFacetContext(options.tagSets())
   );
@@ -137,7 +139,9 @@ export function useFocusEmailSource(
       true,
       new Set()
     );
-    return projected?.entities.filter(isEmailEntity) ?? [];
+    return (
+      projected?.entities.filter(isEmailEntity).map(keepRestoredInInbox) ?? []
+    );
   });
 
   const built = createMemo((): EmailDataSourceItem[] => {

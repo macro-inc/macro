@@ -19,7 +19,6 @@ export default {
   callViews: 'Call views',
   reviewViews: 'Review views',
   agentViews: 'Agent views',
-  monthCalendar: 'Month calendar',
   vaultViews: 'Vault views',
   calendarOwner: 'Calendar owner',
   schedulingViews: 'Scheduling views',

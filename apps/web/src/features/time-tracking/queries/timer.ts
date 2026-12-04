@@ -125,7 +125,11 @@ function deviceTimeZone(): string | undefined {
  * The GraphQL client a timer write goes through, and the cache whose planned
  * and logged lists its reply edits; absent without the normalized cache.
  */
-export type TimerDependencies = { client: Client; host?: TimerListsHost };
+export type TimerDependencies = {
+  client: Client;
+  host?: TimerListsHost;
+  now?: () => Date;
+};
 
 const REPLACED_SESSION_REFUSED =
   /(?:Cannot query|Unknown) field ["'](?:stoppedReplacedSession|replacedSessionId)["']/;
@@ -150,15 +154,17 @@ async function settleStoppingWrite<TData, TOut>(
   result: OperationResult<TData, AnyVariables>,
   select: (data: TData) => TOut,
   stopped: (reply: TOut) => StoppedTimerReply,
-  host: TimerListsHost | undefined
+  dependencies: TimerDependencies
 ): Promise<TimeWriteResult<TOut>> {
+  const { host } = dependencies;
   const settled = authoritativeWriteResult(result, select);
   const outcome = settled.isOk() ? settled.value : undefined;
   if (host && outcome?.kind === 'committed' && outcome.data !== undefined) {
     await cacheStoppedTimer(
       host,
       stopped(outcome.data),
-      result.operation.context.cacheSessionGeneration
+      result.operation.context.cacheSessionGeneration,
+      dependencies.now?.() ?? new Date()
     );
   }
   return settled;
@@ -227,7 +233,7 @@ export async function startTimer(
   },
   dependencies: TimerDependencies
 ): Promise<TimeWriteResult<StartTimerMutation['startTimer']>> {
-  const { client, host } = dependencies;
+  const { client } = dependencies;
   const restore = args.restoreSession;
   const restored = restore
     ? {
@@ -259,7 +265,7 @@ export async function startTimer(
       result,
       (data) => data.startTimer,
       startStopped(restored),
-      host
+      dependencies
     );
   }
   const earlier = await client
@@ -269,7 +275,7 @@ export async function startTimer(
     earlier,
     (data) => ({ ...data.startTimer, stoppedReplacedSession: null }),
     startStopped(restored),
-    host
+    dependencies
   );
 }
 
@@ -285,7 +291,7 @@ export async function stopTimer(
   args: { timerId: string; endedAt?: string; logAll?: boolean },
   dependencies: TimerDependencies
 ): Promise<TimeWriteResult<StopTimerMutation['stopTimer']>> {
-  const { client, host } = dependencies;
+  const { client } = dependencies;
   const variables = {
     input: {
       timerId: args.timerId,
@@ -302,7 +308,7 @@ export async function stopTimer(
       result,
       (data) => data.stopTimer,
       (reply) => reply,
-      host
+      dependencies
     );
   }
   const earlier = await client
@@ -312,7 +318,7 @@ export async function stopTimer(
     earlier,
     (data) => ({ ...data.stopTimer, replacedSessionId: null }),
     (reply) => reply,
-    host
+    dependencies
   );
 }
 

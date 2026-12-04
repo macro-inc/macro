@@ -702,7 +702,12 @@ pub(in crate::api::search) struct SearchOperators {
 /// which Mail's operators can't join, unless the request reaches only
 /// email, as Mail's own field asks. No `OR` is left among the terms while
 /// an operator, Mail's among them, or another word to find (not one a minus
-/// leaves out) is.
+/// leaves out) is. A term typed in quotes, as [`split_operator_terms`] keeps
+/// it, is text to find, an `OR` among them: it names no operator and joins
+/// nothing, and it stays in quotes among the terms, for Mail's reader and the
+/// minus to pass over too, until [`as_searched`] takes them off.
+///
+/// [`split_operator_terms`]: super::terms::split_operator_terms
 pub(in crate::api::search) fn read_search_operators(
     terms: Vec<String>,
     reachable: Kinds,
@@ -1085,7 +1090,7 @@ fn property_filter(definition: Uuid, values: Vec<String>) -> PropertyFilterArg {
 /// kinds, task status, priority and assignees, authors, call status,
 /// channel senders and call speakers, and event organizers named by address.
 /// `user_id` is who `me` is. Returns the operators read, with the terms
-/// left, and the conditions they add.
+/// left, those typed in quotes still in them, and the conditions they add.
 pub(in crate::api::search) fn apply_search_operators(
     filters: &mut SearchEntityFilters,
     terms: Vec<String>,

@@ -305,3 +305,19 @@ fn manager_failure_does_not_turn_an_interrupted_runtime_update_into_refusal() {
         Ok(RuntimeUpdateOutcome::Refused)
     ));
 }
+
+#[test]
+fn a_busy_or_incompatible_guest_ends_the_update_without_changing_it() {
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=5"), 5),
+        Ok(RuntimeUpdateOutcome::Busy)
+    ));
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=6"), 6),
+        Ok(RuntimeUpdateOutcome::Incompatible)
+    ));
+    assert!(matches!(
+        terminal_outcome(Some("macro-agent-runtime-result=4"), 4),
+        Err(RuntimeUpdateTransportError::Interrupted(4))
+    ));
+}

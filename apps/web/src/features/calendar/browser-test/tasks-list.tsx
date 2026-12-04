@@ -23,9 +23,14 @@ declare global {
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
 const TITLES = ['Send the invoice', 'Book the venue', 'Pay the deposit'];
-const count = Number(
-  new URLSearchParams(location.search).get('tasks') ?? TITLES.length
-);
+const params = new URLSearchParams(location.search);
+const count = Number(params.get('tasks') ?? TITLES.length);
+// `untitled` adds a task with no name; `failed` makes the list's read fail.
+const titles = [
+  ...TITLES.slice(0, count),
+  ...(params.has('untitled') ? [''] : []),
+];
+const failed = params.has('failed');
 
 const openTask = (title: string, index: number): CalendarTaskItem =>
   calendarTaskOf({
@@ -38,7 +43,7 @@ const openTask = (title: string, index: number): CalendarTaskItem =>
     properties: [],
   });
 
-const [tasks, setTasks] = createSignal(TITLES.slice(0, count).map(openTask));
+const [tasks, setTasks] = createSignal(titles.map(openTask));
 let pressed: { id: string; onRefused?: () => void }[] = [];
 
 const actions: CalendarTaskActions = {
@@ -76,7 +81,7 @@ function Fixture() {
         source={{
           tasks,
           loading: () => false,
-          error: () => undefined,
+          error: () => (failed ? new Error('offline') : undefined),
           hasMore: () => false,
           loadingMore: () => false,
           loadMore: () => Promise.resolve(),
