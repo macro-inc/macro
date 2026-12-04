@@ -42,7 +42,8 @@ correct it.
 ## Fix
 
 Each search page records the cache's read state of its threads as it arrives
-(`readStatesAtFetch`). `followSearchReadStates` reads the threads a search
+(`readStatesAtFetch`), waiting on the cache for at most 200 ms.
+`followSearchReadStates` reads the threads a search
 lists again on each change to the cache's `email` bucket, and the query's
 `select` shows the cache's state for a thread whose state changed since its
 page arrived. The hook reads its data through `queryReadyGate` and follows the
@@ -56,8 +57,9 @@ Found while verifying #13657 and #13663 on their previews.
 
 `search-read-state.test.ts` covers showing a changed state and keeping an
 unchanged one, recording a page's states, following an open and a Mark
-unread, out-of-order reads, letting go of the cache, and the reads at 300 and
-600 listed threads. `search.test.tsx` checks the hook does not suspend the view
+unread, out-of-order reads, a slow cache not holding a search, keeping the
+states through a failed read, letting go of the cache, and the reads at 300
+and 600 listed threads. `search.test.tsx` checks the hook does not suspend the view
 that shows it. Each fails without its part of the change. The `select` wiring
 itself is covered by the preview and dev checks.
 
