@@ -153,3 +153,51 @@ it('stops following once the search lists no threads', async () => {
   await vi.waitFor(() => expect(search.states()).toEqual(new Map()));
   expect(cache.listeners.size).toBe(0);
 });
+
+it.each([300, 600])(
+  'reads only the %i threads a search lists, and updates its rows only when one of them changes',
+  async (listed) => {
+    vi.useFakeTimers();
+    const ids = Array.from({ length: listed }, (_, index) => `thread-${index}`);
+    const cache = fakeCache(Object.fromEntries(ids.map((id) => [id, true])));
+    cache.readStates['not-listed'] = false;
+    const updates: SearchReadStates[] = [];
+    const [entities] = createSignal(ids.map((id) => email(id, true)));
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      followSearchReadStates(cache.host, entities, (states) =>
+        updates.push(states)
+      );
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(cache.reads.map((keys) => keys.length)).toEqual(
+      listed > 500 ? [500, listed - 500] : [listed]
+    );
+    expect(updates.at(-1)?.size).toBe(listed);
+
+    const settle = async (buckets: string[]) => {
+      const reads = cache.reads.length;
+      const shown = updates.length;
+      cache.change(buckets);
+      await vi.advanceTimersByTimeAsync(1_000);
+      return {
+        batches: cache.reads.length - reads,
+        updates: updates.length - shown,
+      };
+    };
+
+    expect(await settle(['document'])).toEqual({ batches: 0, updates: 0 });
+    cache.readStates['not-listed'] = true;
+    expect(await settle(['email'])).toEqual({
+      batches: Math.ceil(listed / 500),
+      updates: 0,
+    });
+    cache.readStates['thread-0'] = false;
+    expect(await settle(['email'])).toEqual({
+      batches: Math.ceil(listed / 500),
+      updates: 1,
+    });
+    expect(updates.at(-1)?.get('thread-0')).toBe(false);
+  }
+);

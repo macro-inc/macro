@@ -190,4 +190,7 @@ A deletion also removes the item from cached server search results, which are
 kept per query outside the normalized cache (`dropDeletedSearchResults`), without
 cancelling a search in flight as the app's own delete does. A restore pushes
 nothing those results keep, so an email Trash's Undo puts its threads back
-where they were in them (`searchEntityRestorePoint`).
+where they were in them (`searchEntityRestorePoint`). Their email rows show the
+read state the normalized cache holds for each thread, read again when the
+cache's `email` bucket changes, so opening a thread or marking it unread
+reaches every search's rows without searching again (`followSearchReadStates`).
