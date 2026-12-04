@@ -78,9 +78,13 @@ struct WireRoutine {
     claimed: Option<DateTime<Utc>>,
     #[serde(default)]
     task: Value,
+    /// Its latest finished run, read with the routine rather than from its
+    /// whole history, which grows with every run.
+    #[serde(default)]
+    last_run: Option<WireRun>,
 }
 
-/// The fields of a finished run (`ExecutionRecordResponse`) a refresh reads.
+/// The fields of a finished run (`ActionExecutionRecord`) a refresh reads.
 #[derive(Deserialize)]
 struct WireRun {
     start_time: DateTime<Utc>,
@@ -137,28 +141,19 @@ impl OwnerRoutines for DssOwnerRoutines {
         }
         let routine: WireRoutine = response.json().await.map_err(internal)?;
 
-        let history = self
-            .send(
-                owner,
-                Method::GET,
-                &format!("scheduled-actions/{routine_id}/history"),
-            )
-            .await?;
-        if !history.status().is_success() {
-            return Err(internal(format!(
-                "reading a routine's runs answered {}",
-                history.status()
-            )));
-        }
-        let runs: Vec<WireRun> = history.json().await.map_err(internal)?;
-
         // A claim younger than the longest run is a run in progress; it
         // started when it was claimed, before any finished run it outlasts.
         let now = Utc::now();
         let running = routine
             .claimed
             .filter(|claimed| now - *claimed < MAX_RUN_TIME);
-        let last_started_at = runs.iter().map(|run| run.start_time).chain(running).max();
+        let last_started_at = routine
+            .last_run
+            .as_ref()
+            .map(|run| run.start_time)
+            .into_iter()
+            .chain(running)
+            .max();
         let (apps, has_agent_step) = task_facts(&routine.task);
         Ok(Some(RoutineFacts {
             name: routine.name,
