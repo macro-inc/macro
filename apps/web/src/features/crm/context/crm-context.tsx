@@ -21,10 +21,6 @@ export type ActivityFilters = {
 };
 
 import type {
-  CrmDisplayOptions,
-  CrmListColumnId,
-} from '../core/display-options';
-import type {
   EmailPrivacy,
   EmailPrivacyChange,
   ExcludedThreads,
@@ -48,14 +44,12 @@ import type {
   CrmQuery,
   CrmStageInput,
   CrmStagesResult,
-  DealStages,
   DefaultStagesSource,
   ExportDefinitionsSource,
   ItemListSource,
   ListsSource,
   MailboxRemovalSource,
   PersonalViewsSource,
-  PropertyCommands,
   TeamConfigSource,
   TeamSource,
   TeamViewsSource,
@@ -219,7 +213,6 @@ export type CrmContext = {
     record: { type: 'company' | 'contact'; id: string };
     order: number;
   }>;
-  createPropertyCommands(): PropertyCommands;
   /** Review and commit merges of one record type; admins and owners only. */
   createMergeCommands(recordType: MergeRecordType): MergeCommands;
   /** A stored property value as text, by its property, for a merge review. */
@@ -304,10 +297,6 @@ export type CrmContext = {
     progress: (count: number) => void
   ): Promise<CrmCompanyEntity[]>;
 
-  createDisplayOptions(): {
-    options: Accessor<CrmDisplayOptions>;
-    toggleListColumn(column: CrmListColumnId): void;
-  };
   openCreateCompany(): void;
   /** Without a company, the dialog asks which company the contact joins. */
   openCreateContact(company?: { companyId: string }): void;
@@ -323,7 +312,6 @@ export type CrmContext = {
   createTeamConfigSource(): TeamConfigSource;
   createBlockedDomains(): BlockedDomainsSource;
   createCapabilities(): CrmCapabilities;
-  createDealStages(): DealStages;
   createPersonalViews(): PersonalViewsSource;
   createTeamViews(): TeamViewsSource;
   createLists(teamId: Accessor<string | undefined>): ListsSource;

@@ -6,7 +6,7 @@ import { DesktopTimeZoneSettings } from './views/time-zone-settings';
 
 /** Settings › Calendar's time zone section, while the setting is on. */
 export function CalendarTimeZoneSettings() {
-  const timeZone = useCalendarTimeZone();
+  const timeZone = useCalendarTimeZone({ english: true });
   return (
     <Show when={timeZone.enabled()}>
       <Show

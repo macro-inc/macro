@@ -54,8 +54,7 @@ export const TaskGroupHeader = (
     const field = groupByField();
     if (
       field?.type !== 'property' ||
-      (field.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.ASSIGNEES &&
-        field.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.COMPANY_OWNER) ||
+      field.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.ASSIGNEES ||
       props.group.key === ''
     ) {
       return;

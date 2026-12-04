@@ -70,6 +70,23 @@ function rowDetail(row: SearchOperatorCompletion): string | undefined {
     .otherwise(() => undefined);
 }
 
+/** The nearest box around `element` that clips what overflows it. */
+export function clippingBox(element: HTMLElement): HTMLElement | undefined {
+  for (let box = element.parentElement; box; box = box.parentElement) {
+    if (getComputedStyle(box).overflowY !== 'visible') return box;
+  }
+  return undefined;
+}
+
+/** Whether the nearest box around `element` that clips what overflows it is
+ * one a person can scroll. */
+function inScroller(element: HTMLElement) {
+  const box = clippingBox(element);
+  if (!box) return false;
+  const { overflowY } = getComputedStyle(box);
+  return overflowY === 'auto' || overflowY === 'scroll';
+}
+
 /**
  * The operators and values the Search field offers for what is typed at its
  * end, each drawn as the field draws the operator it writes.
@@ -85,14 +102,18 @@ export function SearchOperatorSuggestions(props: {
   maxHeight?: number;
 }) {
   let list: HTMLDivElement | undefined;
-  // A menu that scrolls keeps its highlighted row in view as arrows move it
-  // and as its room changes. The new max-height is already on the list when
-  // this runs: Solid applies bindings before effects.
+  // The highlighted row stays in view as arrows move it and as its room
+  // changes. A list that scrolls brings it into view; rows that fit the list
+  // but are cut off by a box the person can scroll (a short Command K's card)
+  // scroll that box. A box that only hides what overflows it, as a split
+  // does, is not scrolled for them. The new max-height is already on the list
+  // when this runs: Solid applies bindings before effects.
   createEffect(
     on(
       [() => props.active, () => props.maxHeight],
       ([active]) => {
-        if (!list || list.scrollHeight <= list.clientHeight) return;
+        if (!list) return;
+        if (list.scrollHeight <= list.clientHeight && !inScroller(list)) return;
         list.ownerDocument
           .getElementById(`${props.listId}-${active}`)
           ?.scrollIntoView({ block: 'nearest' });

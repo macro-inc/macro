@@ -36,8 +36,12 @@ script's `startListening` reaches the one session (`bridge.ts`).
 Each session is one `listening.session` span (ended reason, audio seconds,
 windows judged, transcript lines, wakes) with a GenAI `chat` span per
 window (tokens), and the gateway's own spans and usage rows bill it.
-`state/run/listening/now.json` is the session listening now, which the
-indicator reads.
+`state/run/listening/now.json` is the session listening now. The indicator
+is the status line's: a session starting or ending kicks the status
+publisher, whose report carries `listening_until` to the harness
+(`team_agent_activity.listening_until`), and the screen viewer, the DM
+header and the teammate sidebar show "Listening" until then. Nothing is
+drawn on the computer's own screen: it would be in the agent's screenshots.
 
 ## Why these models
 

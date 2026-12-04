@@ -41,9 +41,6 @@ const listCompaniesHandler = createToolRenderer({
             <Show when={ctx.tool.data.search}>
               {(search) => <> matching "{search()}"</>}
             </Show>
-            <Show when={ctx.tool.data.stage}>
-              {(stage) => <> in stage {stage()}</>}
-            </Show>
           </span>
           <Show when={statusText()}>
             {(text) => (
@@ -61,11 +58,7 @@ const listCompaniesHandler = createToolRenderer({
 const getCompanyHandler = createToolRenderer({
   name: 'GetCompany',
   render: (ctx) => {
-    const statusText = () => {
-      if (!ctx.response) return undefined;
-      const data = ctx.response.data;
-      return data.stage?.label ?? data.domains[0];
-    };
+    const statusText = () => ctx.response?.data.domains[0];
 
     return (
       <BaseTool

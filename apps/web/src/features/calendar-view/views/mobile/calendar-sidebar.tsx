@@ -8,7 +8,6 @@ import { useSetCalendarColor } from '@app/features/calendar/hooks/use-calendar-c
 import { useCalendarTasksFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useHasTeammates } from '@app/features/calendar/hooks/use-team-ooo';
 import { TEAM_OOO_SOURCE_ID } from '@app/features/calendar/types';
-import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
 import { groupCalendarSourcesByAccount } from '@app/features/calendar/utils/calendar-source-groups';
 import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
@@ -34,23 +33,28 @@ import { CalendarTasksList } from '../shared/calendar-tasks-list';
 import { MobileCalendarBookingLinksSection } from './booking-links-section';
 
 const VIEWS = [
-  'agenda',
-  'timeGridDay',
-  'timeGridThreeDay',
-  'timeGridWeek',
-  'dayGridMonth',
+  { view: 'agenda', label: () => t('calendar.menuViewAgenda') },
+  { view: 'timeGridDay', label: () => t('calendar.menuViewDay') },
+  { view: 'timeGridThreeDay', label: () => t('calendar.menuViewThreeDays') },
+  { view: 'timeGridWeek', label: () => t('calendar.menuViewWeek') },
+  { view: 'dayGridMonth', label: () => t('calendar.menuViewMonth') },
 ] as const;
 
 function MobileCalendarTasks() {
   const enabled = useCalendarTasksFlag();
+  let heading: HTMLDivElement | undefined;
   return (
     <Show when={enabled()}>
       <section aria-label={t('calendar.tasks')} class="flex flex-col gap-2">
-        <div class="flex items-center justify-between px-3 text-xs font-medium text-ink-extra-muted">
+        <div
+          ref={heading}
+          tabIndex={-1}
+          class="flex items-center justify-between rounded-lg px-3 text-xs font-medium text-ink-extra-muted outline-none focus-visible:outline-2 focus-visible:outline-accent"
+        >
           <span>{t('calendar.tasks')}</span>
           <span class="font-normal">{t('calendar.tasksAssignedToMe')}</span>
         </div>
-        <CalendarTasksList />
+        <CalendarTasksList heading={() => heading} />
       </section>
     </Show>
   );
@@ -121,10 +125,11 @@ export function MobileCalendarSidebar() {
     <ViewSidebar.Root aria-label={t('calendar.navigation')} class="bg-menu">
       <ViewSidebar.Header>
         <div class="flex min-w-0 items-center gap-1">
-          <ViewSidebar.CloseButton class="shrink-0" />
-          <ViewSidebar.Title>
-            {t('calendar.composerCalendar')}
-          </ViewSidebar.Title>
+          <ViewSidebar.CloseButton
+            class="shrink-0"
+            aria-label={t('common.close')}
+          />
+          <ViewSidebar.Title>{t('nav.calendar')}</ViewSidebar.Title>
         </div>
       </ViewSidebar.Header>
       <div class="relative flex min-h-0 flex-1 flex-col">
@@ -137,10 +142,10 @@ export function MobileCalendarSidebar() {
                   <For each={VIEWS}>
                     {(item) => (
                       <ViewSidebar.Item
-                        active={navigation.periodView() === item}
-                        onClick={() => navigation.changeView(item)}
+                        active={navigation.periodView() === item.view}
+                        onClick={() => navigation.changeView(item.view)}
                       >
-                        {calendarPeriodLabel(item)}
+                        {item.label()}
                       </ViewSidebar.Item>
                     )}
                   </For>
@@ -224,7 +229,7 @@ export function MobileCalendarSidebar() {
                       >
                         <Checkbox.Control />
                         <Checkbox.Label>
-                          {t('calendar.eventKindOutOfOffice')}
+                          {t('calendar.menuOutOfOffice')}
                         </Checkbox.Label>
                       </Checkbox>
                       <MobileTeamOooConfigure />
@@ -247,7 +252,7 @@ export function MobileCalendarSidebar() {
                   }}
                 >
                   <BackIcon class="size-5" />
-                  {t('common.back')}
+                  {t('calendar.menuBack')}
                 </ViewSidebar.Item>
                 <h2 class="px-3 text-base font-medium">{source().name}</h2>
                 <div class="flex items-center justify-between px-3">

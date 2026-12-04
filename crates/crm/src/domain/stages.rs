@@ -5,21 +5,21 @@
 use std::collections::{HashMap, HashSet};
 
 use entity_access::domain::models::MemberTeamRole;
-use serde::{Deserialize, Serialize};
 use system_properties::StageOption;
 use uuid::Uuid;
 
 use crate::domain::{
     auth::CrmTeamReceipt,
-    model::{CrmError, CrmTeamSettings, CrmTeamSettingsPatch},
+    model::{CrmError, CrmTeamSettings, CrmTeamSettingsPatch, TeamStage},
 };
 
 #[cfg(test)]
 mod test;
 
-/// Name of the team-scoped definition that customized teams' companies hold
-/// their own Stage on; `Stage` is reserved by a trigger. Nothing writes its
-/// options since the stage list moved to the team's default stages.
+/// Name of the team-scoped definition that customized teams' companies held
+/// their own Stage on; `Stage` is reserved by a trigger. Nothing reads or
+/// writes it since deals moved to pipeline entries; it stays, frozen, until
+/// the cleanup release drops it.
 pub use system_properties::CRM_TEAM_STAGE_DEFINITION_NAME;
 
 /// Maximum stages in one pipeline.
@@ -38,15 +38,6 @@ const MACRO_STAGES: [StageOption; 7] = [
     StageOption::Customer,
     StageOption::Churned,
 ];
-
-/// One default stage.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TeamStage {
-    /// Stable id, kept through renames and moves.
-    pub id: Uuid,
-    /// Display label.
-    pub label: String,
-}
 
 /// A team's default stages, in pipeline order.
 #[derive(Debug, Clone, PartialEq, Eq)]

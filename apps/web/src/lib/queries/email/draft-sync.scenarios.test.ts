@@ -572,6 +572,122 @@ describe('sending', () => {
     expectQuiet();
   });
 
+  describe('the delivered message in the cache', () => {
+    const cachedDeliveries = () =>
+      world.queue.writes.flatMap((write) =>
+        write.operationName === 'EmailSendAttempt'
+          ? [
+              (
+                write.data as {
+                  user: { emailSendAttempt: { message: unknown } };
+                }
+              ).user.emailSendAttempt.message,
+            ]
+          : []
+      );
+    const journal = () => world.page.sends.readEmailSendIntents();
+    async function untilDelivered() {
+      for (let waited = 0; waited < 60_000; waited += 100) {
+        const rows = await journal();
+        if (
+          rows.some(
+            (row) => world.page.sends.settledSendAttempt(row)?.status === 'SENT'
+          )
+        )
+          return;
+        await world.advance(100);
+      }
+      throw new Error('The send was never delivered');
+    }
+
+    it('writes the delivered message over its draft before the send leaves the journal', async () => {
+      const composer = world.page.compose();
+      composer.type('Ship it');
+      await world.advance(2_000);
+      const serverId = world.server.row(composer.draftId()!)!.id;
+      await world.settle(composer.send());
+      await world.advance(30_000);
+
+      expect(cachedDeliveries()).toEqual([
+        expect.objectContaining({ id: serverId, isDraft: false, isSent: true }),
+      ]);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
+    it('keeps a delivered send in the journal until its message is in the cache', async () => {
+      const release = world.queue.holdWrites('EmailSendAttempt');
+      const composer = world.page.compose();
+      composer.type('Kept until cached');
+      await world.advance(2_000);
+      await world.settle(composer.send());
+      await untilDelivered();
+      await world.advance(1_000);
+      expect(cachedDeliveries()).toEqual([]);
+      expect(await journal()).toHaveLength(1);
+
+      release();
+      await world.advance(1_000);
+
+      expect(cachedDeliveries()).toHaveLength(1);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
+    it('leaves a delivered send for the next page when its page closes before the cache has it', async () => {
+      const release = world.queue.holdWrites('EmailSendAttempt');
+      const composer = world.page.compose();
+      composer.type('Sent, then closed');
+      await world.advance(2_000);
+      const serverId = world.server.row(composer.draftId()!)!.id;
+      await world.settle(composer.send());
+      await untilDelivered();
+      await world.advance(1_000);
+      expect(await journal()).toHaveLength(1);
+
+      await world.reload();
+      await world.advance(1_000);
+      expect(await journal()).toHaveLength(1);
+
+      release();
+      await world.advance(2_000);
+
+      expect(cachedDeliveries()).toEqual([
+        expect.objectContaining({ id: serverId, isDraft: false }),
+      ]);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
+    it('retires a delivered send whose status read never answers', async () => {
+      world.holdCacheStatusReads = true;
+      const composer = world.page.compose();
+      composer.type('Status read hangs');
+      await world.advance(2_000);
+      await world.settle(composer.send());
+      await untilDelivered();
+      await world.advance(10_000);
+
+      expect(cachedDeliveries()).toEqual([]);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
+    it('retires a delivered send whose cache write never lands', async () => {
+      world.queue.holdWrites('EmailSendAttempt');
+      const composer = world.page.compose();
+      composer.type('Cache write hangs');
+      await world.advance(2_000);
+      await world.settle(composer.send());
+      await untilDelivered();
+      await world.advance(10_000);
+
+      expect(cachedDeliveries()).toEqual([]);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+  });
+
   it('does not report a save that reaches the server after its own send', async () => {
     // The first save is dropped and its retry is slow, so the retry is still
     // on the wire when the send is accepted. The server then refuses it.

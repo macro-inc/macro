@@ -11,13 +11,13 @@ use super::{
     own_organizer_calendars, reaches_beyond_email, read_search_operators,
 };
 use crate::api::search::simple::SearchError;
-use crate::api::search::terms::split_search_terms;
+use crate::api::search::terms::{as_searched, split_operator_terms};
 use crate::domain::operator_names::{NamedIds, OwnOrganizers, TypedNames};
 
 const VIEWER: &str = "macro|viewer@example.com";
 
 fn terms(query: &str) -> Vec<String> {
-    split_search_terms(&[query.to_string()])
+    split_operator_terms(&[query.to_string()])
 }
 
 /// What a search of every kind sends, agent sessions included.
@@ -96,7 +96,8 @@ fn kind_names(kinds: Kinds) -> Vec<String> {
 }
 
 /// Typed queries and how many operators each holds: each is read as the
-/// operators listed, and the rest of its terms stay words.
+/// operators listed, and the rest of its terms stay words, searched without
+/// the quotes they were typed in.
 #[test]
 fn typed_queries_read_exactly_the_operators_listed() {
     let cases: Vec<TypedQuery> = serde_json::from_str(include_str!("typed_operators.json"))
@@ -105,7 +106,8 @@ fn typed_queries_read_exactly_the_operators_listed() {
     let wrong: Vec<String> = cases
         .iter()
         .filter_map(|case| {
-            let read = read_search_operators(terms(&case.typed), Kinds::ALL);
+            let mut read = read_search_operators(terms(&case.typed), Kinds::ALL);
+            read.terms = read.terms.into_iter().map(as_searched).collect();
             let kinds = kind_names(read.kinds());
             let wrong_kinds = case.kinds.as_ref().is_some_and(|want| *want != kinds);
             let wrong_terms = case.terms.as_ref().is_some_and(|want| *want != read.terms);
@@ -126,11 +128,11 @@ fn an_or_is_no_word_unless_it_is_all_there_is() {
     let read = read_search_operators(terms("tea OR coffee or"), Kinds::ALL);
     assert_eq!(read.terms, ["tea", "coffee"]);
 
-    let read = read_search_operators(terms("type:task from:me OR from:ana"), Kinds::ALL);
+    let read = read_search_operators(terms("type:email from:ana OR from:me"), Kinds::ALL);
     assert_eq!(
         read.terms,
-        ["from:me", "from:ana"],
-        "senders a task can't have stay words, without their OR"
+        ["from:ana", "from:me"],
+        "Mail's senders stay words, without their OR"
     );
 
     let read = read_search_operators(terms("OR"), Kinds::ALL);
@@ -430,16 +432,30 @@ fn an_author_beside_a_sender_without_a_type_names_the_events_organizer() {
 }
 
 #[test]
-fn operators_that_share_no_kind_without_a_type_match_nothing() {
+fn operators_that_share_no_kind_match_nothing() {
     for query in [
         "from:me assignee:me",
         "-from:me -assignee:me",
         "status:open from:ana@example.com",
         "assignee:me in:#launch",
+        "type:task from:me",
+        "type:task -from:me",
+        "type:calendar in:launch",
+        "type:doc in:#launch",
     ] {
         let (filters, read, _) = apply(query);
         assert!(kinds(&filters).is_empty(), "{query}: {:?}", kinds(&filters));
         assert_eq!(read.operators, 2, "{query}: both are read");
+        assert!(read.terms.is_empty(), "{query}: {:?}", read.terms);
+    }
+
+    for query in [
+        "status:open OR status:missed from:me author:me",
+        "type:task OR type:call from:me author:me",
+    ] {
+        let (filters, read, _) = apply(query);
+        assert!(kinds(&filters).is_empty(), "{query}: {:?}", kinds(&filters));
+        assert_eq!(read.operators, 4, "{query}: every one is read");
         assert!(read.terms.is_empty(), "{query}: {:?}", read.terms);
     }
 }
@@ -1816,6 +1832,8 @@ fn a_minus_sender_follows_the_plain_operator_where_it_reads_no_kind() {
 fn from_stays_a_word_where_the_request_reaches_no_event_channel_or_call() {
     let mut filters = every_kind();
     filters.should_include_calendar_events = false;
+    filters.should_include_channels = false;
+    filters.should_include_call_records = false;
     let (read, _) = apply_to(&mut filters, "type:calendar from:me");
     assert_eq!(read.terms, ["from:me"]);
 }

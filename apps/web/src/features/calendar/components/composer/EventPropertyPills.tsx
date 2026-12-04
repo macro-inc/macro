@@ -22,7 +22,7 @@ import type { EventType } from '@service-storage/generated/schemas/eventType';
 import { cn, Layer, Select, Tabs, Tooltip } from '@ui';
 import { type Accessor, createMemo, createSignal, For, Show } from 'solid-js';
 import {
-  formatReminderOffset,
+  formatReminderOffsetInEnglish,
   REMINDER_OVERRIDES_MAX,
   REMINDER_PRESET_MINUTES,
 } from '../../utils/event-reminders';
@@ -261,6 +261,7 @@ function GuestsEditor(props: {
           onChange={props.onChange}
           onClose={props.onClose}
           fillHeight={props.fillHeight}
+          english
         />
       }
     >
@@ -280,6 +281,7 @@ function GuestsEditor(props: {
               props.onChange([...currentGuests(), ...added])
             }
             onClose={props.onClose}
+            english
           />
         );
       }}
@@ -576,7 +578,7 @@ function reminderOption(minutes: number): EventComposerSelectOption {
   if (cached) return cached;
   const option = {
     value: String(minutes),
-    label: formatReminderOffset(minutes),
+    label: formatReminderOffsetInEnglish(minutes),
   };
   REMINDER_OPTION_CACHE.set(minutes, option);
   return option;
@@ -594,7 +596,7 @@ function reminderOptions(customMinutesKey: string) {
 
 function reminderPropertyLabel(minutes: number[]) {
   if (minutes.length === 0) return 'Choose reminders';
-  if (minutes.length === 1) return formatReminderOffset(minutes[0]);
+  if (minutes.length === 1) return formatReminderOffsetInEnglish(minutes[0]);
   return `${minutes.length} notifications`;
 }
 

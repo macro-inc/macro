@@ -1,9 +1,9 @@
 use super::helpers::*;
 use crate::domain::auth::CrmTeamReceipt;
-use crate::domain::model::CrmTeamSettingsPatch;
+use crate::domain::model::{CrmTeamSettingsPatch, TeamStage};
 use crate::domain::stages::{
     CRM_TEAM_STAGE_DEFINITION_NAME, CrmStageService, CrmStageServiceImpl, DefaultStageStore,
-    StageInput, TeamStage,
+    StageInput,
 };
 use crate::outbound::companies_repo::*;
 use entity_access::domain::models::{

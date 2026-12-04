@@ -29,7 +29,7 @@ pub async fn handler(ctx: Context, event: LambdaEvent<S3Event>) -> Result<(), Er
             .name
             .clone()
             .unwrap_or_else(|| "".to_string());
-        let span = tracing::span!(Level::TRACE, "process_record", key = key);
+        let span = tracing::span!(Level::TRACE, "process_record", bucket = %bucket);
         let _guard = span.enter();
         match service::document::process(ctx.clone(), &bucket, &key).await {
             Ok(_) => (),
@@ -40,7 +40,13 @@ pub async fn handler(ctx: Context, event: LambdaEvent<S3Event>) -> Result<(), Er
                 let document_key_parts = match DocumentKeyParts::from_s3_key(&key) {
                     Ok(parts) => parts,
                     Err(e) => {
-                        tracing::error!(error=?e, key=?key, bucket=?bucket, "invalid key format");
+                        // The key's owner segment is an email address: log the rest.
+                        tracing::error!(
+                            error=?e,
+                            key_after_owner = key.split_once('/').map(|(_, rest)| rest),
+                            bucket = %bucket,
+                            "invalid key format"
+                        );
                         return Err(err.into());
                     }
                 };

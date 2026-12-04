@@ -75,7 +75,10 @@ calendar account metadata and other conferencing providers keep their original U
 
 With the calendar cache, `Create event` and `Save` close the composer as soon as
 the write is saved locally and queued (as property saves do), before the provider
-answers; the event is already on the grid under a local id. The composer hands
+answers; the event is already on the grid under a local id. The create puts that
+copy on every week whose dates hold it as the queue takes the create, without
+waiting for the cache to read the week again (`calendar.create_event` records
+how many as `calendar.create.shown_viewports`). The composer hands
 the create the calendar it shows, so the create reads no calendar list first.
 Its details open while the reply is on its way and move to the server's copy
 the create's answer carries as soon as it arrives, before the grid's own reads
@@ -85,7 +88,9 @@ until the grid replaces it. A local copy, new or moved, shows no
 occurrences. A refused save shows
 `Failed to create event` or `Failed to update event` afterwards, and a refused
 create leaves the grid. An edit that adds a new Macro call still waits for the
-call to be linked. Over REST the composer closes when the provider answers.
+call to be linked. Over REST the composer closes when the provider answers;
+a create sent before the cache has answered a read still shows the same local
+copy at once, until the week is read again after the provider answers.
 
 A moved event keeps its id, but its occurrence is keyed by its start, so the
 server's answer to a drag or a time edit that changes the start replaces the
@@ -93,8 +98,17 @@ occurrence. Details opened on it stay open while the move is answered, then
 follow the occurrence the answer names to its chip, and the URL drops a link's
 locator for the old one. A resize, and a one-occurrence move of a series, keep
 the key. When the answer cannot say
-which occurrence replaced the moved one (a whole series moved, a queued move),
-the details close as the old occurrence leaves the grid.
+which occurrence replaced the moved one (a queued move), or another tab or
+device moved the event, details opened from the grid on a standalone event
+follow it to its new chip when the page has exactly one occurrence of it, and
+leave the event's notifications as they were; only a landing the answer names
+marks the event read. Following any of these keeps the card or drawer the same
+element, so an open delete confirmation and the keyboard in it stay. They close as the old occurrence leaves the grid for a
+series (a whole series moved, or an event that became a series elsewhere), an
+event with more than one occurrence on the page, a teammate's card, and a move
+onto a hidden calendar or out of the dates shown. Details opened from a list
+are left to it: Agenda closes them as the moved event's row leaves it, and the
+Calls view's Upcoming list keeps them on the event as it was.
 
 If a permission change retires a successful create response, the composer uses
 the preserved server identity. If that identity cannot be read yet, it closes
@@ -187,7 +201,13 @@ do not discard pin intent; explicit unpin or confirmed disappearance clears it.
 
 Desktop creation shows Event/Out of office choices and session-local summary groups
 for dates/repeat, guests, and calendar/reminders/visibility. Opening a group replaces
-its summary in place; several groups can remain open. Dates and times join with a
+its summary in place and moves focus to its first field; several groups can remain
+open. Tab and Shift+Tab leave Description like any field, and an Escape there that
+no menu takes moves to the next field (on touch it only leaves the field). A new
+event opened as a popover split (`b` on an email thread, a Mail draft's Create
+event) starts on its title. A title is one line: Enter saves, Shift+Enter adds
+nothing, and a pasted line break goes in as a space at the caret; a save sends
+it on one line, except an edited event's untouched title. Dates and times join with a
 comma. The date group contains the shared All day switch, Time zone, and Repeat,
 without Duration or More/Fewer. Desktop and agent date/time controls use the same
 control surface, height, and radius. Guest/reminder multiselects preserve protected
@@ -217,7 +237,8 @@ consume Escape before the composer closes.
 One sheet owns the header, scroll body, and fixed footer. Its order is title,
 creation kind, When, People, Call/Calendar/Reminders/Visibility, optional fields,
 and guest permissions. The compact title overlays scrolling without shifting
-content. Adding an optional field opens it in place; blur leaves it open and its
+content. Return in the title puts the keyboard away (its key reads Done) and adds
+no line. Adding an optional field opens it in place; blur leaves it open and its
 remove action restores the add row.
 Drawer input focus leaves already visible fields and pinned chrome in place.
 When the keyboard covers a field, only the drawer's scroll body moves enough to
@@ -620,7 +641,8 @@ Outlook puts on every event of a read-only calendar are not meetings. The switch
 saves at once and restores itself with a toast when the save fails. Phones reach
 the same rows from the global mobile Settings sheet's **Calendar** page or from
 Calendar's drawer → **Settings** → **Availability** → **Busy calendars**. The latter
-is a full-page drill-in, not another drawer. Visibility and colors remain separate
+is a full-page drill-in, not another drawer, that lists each account's calendars
+under its address, as the drawer does. Visibility and colors remain separate
 controls in Calendar's navigation drawer.
 
 The **Sidebar** section's **Next meeting countdown** switch (on by default, saved in
@@ -634,9 +656,13 @@ With `enable-calendar-tasks` (read with `enable-task-start-date` by
 the mini calendar, above Booking links: the viewer's open tasks (the Tasks view's
 My tasks, default statuses), soonest due first and undated last, five rows and then
 `More tasks`, which pages through the rest. The header's `Assigned to me` is a fixed
-label, not a menu. A row's circle completes the task (as the Tasks list does) and
-the row opens it in a new split beside the calendar, or focuses the split already
-showing it; on touch it opens in place. Each task with a due date, completed ones
+label, not a menu. A row's circle completes the task (as the Tasks list does): it
+ticks at once and the row stays until the list drops it (about a second), or
+unticks if the save is refused. When a row that holds keyboard focus leaves,
+focus moves to the next row's circle, else the previous row's, else the section
+header (the phone drawer's `Tasks` heading); focus a mouse press left there is not
+moved. The row opens the task in a new split beside
+the calendar, or focuses the split already showing it; on touch it opens in place. Each task with a due date, completed ones
 included and canceled ones not, also shows on its local due day as an all-day item
 with a flag (red once overdue): a chip in Day, 3-day and Week's all-day row (timed
 dues too), a bar in phone Month whose day sheet lists it with its checkbox, and a
@@ -664,8 +690,9 @@ Cancel / **Plan**. Arrow keys move through the tasks from the search,
 Enter or Plan plans the selected one on the slot (`usePlanSpan('calendar.popover')`)
 and closes the popover, Escape closes it as before, a slot that can't be planned
 (ended, over 24 hours, more than a year ahead) says why with Plan off, and a
-refused plan shows its reason in the popover. Focus moves to the search when
-the Task choice opens it and back to the title on Event. B on a focused row of the Tasks section plans time on that
+refused plan shows its reason in the popover. A click on the Task choice moves
+focus to the search, and one on Event back to the title; arrow keys keep it on
+the choices. B on a focused row of the Tasks section plans time on that
 task (see Planned time in the tasks walkthrough).
 
 With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
@@ -690,14 +717,17 @@ due flag's does, its time, Start timer (or the running count with Stop), `Log
 while one of its sessions in the next 28 days has not ended. Start timer on a
 planned or missed block starts the task's timer from that session
 (`plannedSessionId`): the entry Stop saves replaces it, and Stop's reply
-(`replacedSessionId`, or `stoppedReplacedSessionId` when a start on another
+(`replacedSessionId`, or `stoppedReplacedSession` when a start on another
 task stops it) turns the block logged at once, by editing the cached planned
 and logged windows (`cacheStoppedTimer`); the `plannedSessions` push still
-reads them again. A server older than that field refuses it, and so does the
-server for a session gone since the page read it; the start then goes again
-without it (`running-timer.ts`). A server from before planned sessions refuses
-a document selecting the replaced session, and the write goes again without it
-(`StopTimerWithoutSession`, `StartTimerWithoutSession`).
+reads them again. Undo on that switch plans the block again
+(`restoreSession`), and the restart's reply puts it back on the cached planned
+windows and its task's list the same way. A server older than that field
+refuses it, and so does the server for a session gone since the page read it;
+the start then goes again without it (`running-timer.ts`). A server from
+before the replaced session was in replies refuses a document selecting it,
+and the write goes again without it (`StopTimerWithoutSession`,
+`StartTimerWithoutSession`).
 A server without the planned-session fields fails the reads: no blocks, and rows
 don't drag.
 
@@ -716,9 +746,9 @@ primary writable calendar connects sets up the default personal booking link
 (`usePersonalBookingProfile`). Until then the sidebar section and drawer offer
 `Connect calendar` instead of links, the workspace's personal Booking links,
 Availability and Booking page tabs show `Connect your calendar`
-(`ConnectCalendarPrompt`) with no New or Create with agent, and the scheduling
-service refuses to save a first personal profile. A profile saved earlier keeps
-its links and keeps saving. Each of those `Connect calendar` actions
+(`ConnectCalendarPrompt`) with no New, Create with agent, or search (nor its
+hotkey), and the scheduling service refuses to save a first personal profile. A
+profile saved earlier keeps its links and keeps saving. Each of those `Connect calendar` actions
 (`useConnectCalendar`) first asks the viewer's own inbox that lacks working
 calendar access for it, primary first, at its provider with its address
 preselected, as the Enable calendar prompt's Grant access (or Reconnect) does;
@@ -750,6 +780,13 @@ not be loaded. Please retry or contact the host.` with **Try again** where the
 times go. Try again reads that day again and leaves the keyboard on Refresh; a
 503 or a refused read says so at once.
 The private confirmation shows the meeting, date, timezone, location, and guest.
+A booking page shown in a language other than English has a **Language** switch
+(a radiogroup) at the end of the Macro brand's row: the visitor's language, named
+in itself as Settings names it (`Deutsch`, `简体中文`), and `English`. The choice
+is kept in the browser (`booking-page-language-v1`) for every booking page, the
+receipt, rescheduling and cancelling included; the owner's page name, description
+and meeting names stay as written. Embedded booking dialogs have no switch and
+stay in the visitor's language.
 In the native desktop, iOS and Android apps, standalone booking and receipt pages keep a
 sticky **Back to Macro** button below the device's top safe-area inset. It returns to
 the app through the router without reloading, including while the page is loading
@@ -765,7 +802,11 @@ and 15 seconds); after four unanswered resends it says `Still finishing your boo
 six it stops and offers `Try again`, which resends the same request. Each resend that reaches the
 server before a booking exists spends the link's public booking budget, hence the cap. A refusal
 of an automatic resend also stops there with the request held, since the first send may still be
-reserving; only the visitor's `Try again` settles a refusal. Never create a replacement booking. Receipt pages poll while the calendar update is
+reserving; only the visitor's `Try again` settles a refusal. A refusal because the time is no
+longer free (a 409: someone else took it, or its day filled) says `That time is no longer
+available. Choose another time.`, reads the day's times again and returns the guest to them with
+their details kept; rescheduling to such a time does the same with the new times, choosing none.
+Other refusals keep their messages. Never create a replacement booking. Receipt pages poll while the calendar update is
 pending: every 2 seconds while `processing`, every 5 while a failed write is being retried. A receipt
 read that fails on a dropped connection or a server fault (not a 404 or 403) is retried three times,
 and a receipt that still can't be read offers `Try again`. A link the server refuses outright (404,
@@ -1167,7 +1208,9 @@ meeting countdown, and flag-gated team sharing. The Settings page places its car
 at Layer depth 2 over the page surface in both themes, including the busy-calendar subpage.
 Its Back action uses the shared circular mobile-header control. Cards use the
 32px radius token and consistent 8px vertical row padding, including account
-connection actions and the Busy calendars drill-in.
+connection actions and the Busy calendars drill-in. While a persistent prompt
+such as Enable notifications shows, both pages leave room under their last row
+for it, so that row scrolls above the prompt instead of sitting under it.
 
 On desktop, clicking or dragging empty grid time opens the event composer.
 While an event's details are open, a press on empty grid time closes them and
@@ -1582,7 +1625,8 @@ Each tab's heading appears in the main topbar, with its description available
 through an info tooltip rather than a separate large header. Desktop Booking links
 uses one header row: title and owner, a grouped **Create with agent** icon,
 outlined **New**, and expandable Search. Command-F expands and focuses the
-search field; Close or Escape clears it and returns to the icon. New opens the
+search field; Escape leaves it with the query kept (an empty field returns to
+the icon), and Close clears it and returns to the icon. New opens the
 manual editor. On touch devices, the header has separate
 sparkle and plus buttons for agent and manual creation. Create with agent opens an editable,
 unsent request in an agent conversation and carries the selected Personal/team
