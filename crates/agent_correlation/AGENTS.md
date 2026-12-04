@@ -41,7 +41,9 @@ code, not in its prompt. The harness also signs the scope into the credential
   deleting what has no trash: files, initiatives, call records, sessions,
   routines, passwords, the account and the like) and
   `TEAM_MEMBERSHIP_CHANGES` (removing a teammate, withdrawing or turning
-  down an invitation or join link, joining by a link or an offer). Both
+  down an invitation or join link, joining by a link or an offer) and
+  `ARTIFACT_CODE_CHANGES` (making or remixing an artifact, publishing or
+  restoring a version, whose code later runs as everyone who opens it). Both
   allow `ARTIFACT_PAGE_ROUTES`, which every background scope is refused: a
   page's refresh, and a call to one of its viewer's own connected apps
   (`POST /connected-apps/{id}/calls`, whose handler runs a page's call only
