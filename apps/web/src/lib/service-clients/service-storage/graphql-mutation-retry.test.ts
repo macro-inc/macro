@@ -204,6 +204,54 @@ describe('GraphQL mutation retries', () => {
     });
   });
 
+  describe('calendar writes', () => {
+    const answer = (...retryable: boolean[]) =>
+      new CombinedError({
+        graphQLErrors: retryable.map((flag) => ({
+          message: flag ? 'try again' : 'refused',
+          extensions: {
+            code: flag ? 'retryable' : 'read_only',
+            retryable: flag,
+          },
+        })),
+      });
+    const write = (operationName = 'CreateCalendarEvent') => ({
+      transactionId: '1',
+      uuid: crypto.randomUUID(),
+      operationName,
+    });
+
+    it.each([
+      'CreateCalendarEvent',
+      'UpdateCalendarEvent',
+      'DeleteCalendarEvent',
+      'RespondToCalendarEvent',
+      'InviteCalendarEventGuests',
+      'SetCalendarColor',
+    ])(
+      'retries a failure the calendar marks retryable on %s twice, then gives up',
+      (operationName) => {
+        const mutation = write(operationName);
+        expect(shouldRetryGraphqlMutation(answer(true), mutation)).toBe(true);
+        expect(shouldRetryGraphqlMutation(answer(true), mutation)).toBe(true);
+        expect(shouldRetryGraphqlMutation(answer(true), mutation)).toBe(false);
+      }
+    );
+
+    it('does not retry a refusal, alone or beside a retryable failure', () => {
+      expect(shouldRetryGraphqlMutation(answer(false), write())).toBe(false);
+      expect(shouldRetryGraphqlMutation(answer(true, false), write())).toBe(
+        false
+      );
+    });
+
+    it('does not retry a retryable failure on another kind of write', () => {
+      expect(
+        shouldRetryGraphqlMutation(answer(true), write('SendTeamAgentMail'))
+      ).toBe(false);
+    });
+  });
+
   it('does not retry a response that also contains a permanent rejection', () => {
     expect(
       shouldRetryGraphqlMutation(
