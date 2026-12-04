@@ -946,26 +946,28 @@ states, the controls that show the rest of a long list and hide it again,
 by mouse and keyboard, and how a series repeats, worded on the reader's
 days (a Tokyo Thursday morning repeats on Wednesdays in New York; a rule no
 wording says there names Tokyo's zone), in the same suite, as does a
-teammate's card opened from a row. Forwarded invitations, an email sent
+teammate's card opened from a row, an untitled time off's name included. Forwarded invitations, an email sent
 elsewhere, say how a series repeats in English
 (`eventRecurrenceDescriptionInEnglish`). Agenda's rows, the phone Month
 grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
-real components), while the composer, not translated yet, keeps its All day toggle
-in English beside its other labels (`composer.browser.e2e.ts`). Event
+real components). Event
 details speak it whole on desktop and phone, with their delete confirmation
 and guest editors (`calendar-view/browser-test/language.browser.e2e.ts`,
 in `just test-calendar-details-browser`), and so does the Outlook Replace
-dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`).
-Parts they share with the composer or the email invitation card take an
-`english` option there (`inEnglishWhen`) until those are translated. The phone
+dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`),
+and the card a mentioned event opens on hover
+(`LexicalMarkdown/component/decorator/browser-test/event-mention.browser.e2e.ts`:
+where the viewer holds it, its schedule, Ask to join and Add to calendar
+with their toasts, and a deleted event). Parts they share with the email
+invitation card take an `english` option there (`inEnglishWhen`; Add to
+calendar's in `calendar-invitation.test.tsx`) until it is translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
 `MobileCalendarSidebar`; the fixture leaves out its Tasks list and Copy
 availability): its title, views, section headings and controls, a calendar's
 options page and color picker, and the Configure sheet's buttons and empty
 search. The Tasks list's rows and its empty and failed states are checked in
 `tasks-list.browser.e2e.ts`. Where the menu shares a message with a surface not
-translated yet (the header's view names, the desktop Booking links, the
-composer), it reads its own `calendar.menu*` key; Settings → Calendar keeps
+translated yet (the header's view names, the desktop Booking links), it reads its own `calendar.menu*` key; Settings → Calendar keeps
 the color picker in English (`CalendarColorPicker`'s `english`), which
 `colors.browser.e2e.ts` checks in German. The banners above the grid and in
 Agenda speak it too (`setup.browser.e2e.ts`, the real `SetupBanner`,
