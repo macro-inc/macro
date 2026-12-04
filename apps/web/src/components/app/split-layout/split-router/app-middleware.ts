@@ -283,7 +283,10 @@ function redirectLegacyRoutes(
     // Like a task, a project opens in Tasks, under its Projects tab.
     .with({ type: 'initiative' }, ({ id }) => {
       const query = new URLSearchParams();
-      replacePaneSearchParams(query, [{ tasks: { tab: ['projects'] } }]);
+      // An explicit query replaces the entry's search, so keep what it carries.
+      replacePaneSearchParams(query, [
+        { ...to.location.search, tasks: { tab: ['projects'] } },
+      ]);
       return `/tasks/projects/${encodeURIComponent(id)}/overview?${query}`;
     })
     .otherwise((content) => {

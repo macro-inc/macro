@@ -73,6 +73,9 @@ NOT_IN_DESKTOP_BUILDS: dict[str, str] = {
     "apps/web/tauri/callkit_plugin/src/android-init.js": "Android only: the call-kit plugin's js_init_script",
 }
 
+# Paths the builder adds with `lib.fileset.maybeMissing`: absent is fine.
+OPTIONAL_IMPLICIT = {"apps/web/tauri/src-tauri/capabilities"}
+
 # Identifiers in a source list that stand for crane's common Cargo sources.
 CARGO_SOURCE_NAMES = {"cefCargoSources"}
 
@@ -208,6 +211,9 @@ def built_sources(crate: str, tracked: set[str]) -> list[str]:
             continue
         parts = name[len(prefix) :].split("/")
         if TEST_DIRS.intersection(parts[:-1]) or TEST_FILE.search(parts[-1]) or parts[:2] == ["src", "bin"]:
+            continue
+        # A nested directory with its own Cargo.toml is another crate (a fuzz target, say), not this one.
+        if any(f"{prefix}{'/'.join(parts[:depth])}/Cargo.toml" in tracked for depth in range(1, len(parts))):
             continue
         found.append(name)
     return sorted(found)
@@ -398,6 +404,21 @@ def check(tracked: set[str], nix: str) -> list[str]:
         if problems:
             continue
         entries += [Entry(path) for path in build.implicit]
+        for entry in entries:
+            # `lib.fileset.unions` throws on a path that does not exist, and a flake source holds
+            # only tracked files, so a stale entry fails the build at evaluation.
+            if entry.path in OPTIONAL_IMPLICIT:
+                continue
+            if entry.path and not files_under(entry.path, tracked):
+                where = (
+                    f"`{entry.path}`, which the builder adds for the {build.name},"
+                    if entry.path in build.implicit
+                    else f"`../{entry.path}` in `{build.attribute}` after `{build.owner}`"
+                )
+                findings.append(
+                    f"{NIX_FILE}: {where} is not a tracked file or directory, so Nix cannot evaluate the "
+                    f"{build.name}; remove it, restore the file, or wrap it in `lib.fileset.maybeMissing`"
+                )
         crates, unfound = crates_of(build.workspace)
         for name in sorted(unfound):
             findings.append(

@@ -1,6 +1,12 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import {
+  BookingRejectedError,
+  TimeTakenError,
+} from '@app/features/scheduling/core/booking-error';
+import type { BookingRequest } from '@app/features/scheduling/core/types';
 import { interfaceLanguageReady } from '@app/lib/i18n';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { FormProvider } from '../context/form-context';
@@ -48,6 +54,13 @@ const BOOKING_STEP: FormSection = {
 
 /** `?form=plain`: no booking step, so Submit ends on Preview complete. */
 const PLAIN = new URLSearchParams(location.search).get('form') === 'plain';
+/**
+ * `?form=live`: a respondent's form, whose host refuses every booking.
+ * `?form=taken`: the same, but someone else takes the first time sent first.
+ */
+const TAKEN = new URLSearchParams(location.search).get('form') === 'taken';
+const LIVE =
+  TAKEN || new URLSearchParams(location.search).get('form') === 'live';
 
 function detail(): FormDetail {
   return {
@@ -111,10 +124,23 @@ function sampleSlots(date: string) {
 
 function Fixture() {
   const [timesFailures, setTimesFailures] = createSignal(0);
+  const [taken, setTaken] = createSignal<string[]>([]);
   let scroller: HTMLDivElement | undefined;
   const { context } = createMockFormContext({
     detail: detail(),
     booking: { events: EVENTS },
+    submitOutcome: {
+      kind: 'submitted',
+      responseId: 'response-1',
+      booking: LIVE
+        ? {
+            sectionId: BOOKING_STEP.id,
+            title: BOOKING_STEP.title,
+            description: BOOKING_STEP.description,
+            target: INTRO_CALL,
+          }
+        : null,
+    },
   });
   const withSource = {
     ...context,
@@ -126,10 +152,22 @@ function Fixture() {
             setTimesFailures((n) => n - 1);
             throw new TypeError('Failed to fetch');
           }
-          return sampleSlots(date);
+          return sampleSlots(date).filter(
+            (slot) => !taken().includes(slot.startsAt)
+          );
         },
-        book: async () => {
-          throw new Error('Preview books nothing');
+        book: async (
+          _profile: string,
+          _event: string,
+          request: BookingRequest
+        ) => {
+          if (TAKEN && !taken().length) {
+            setTaken([request.startsAt]);
+            throw new TimeTakenError();
+          }
+          throw LIVE
+            ? new BookingRejectedError()
+            : new Error('Preview books nothing');
         },
       }),
     },
@@ -148,12 +186,12 @@ function Fixture() {
             : 'Fail loading times'}
         </button>
       </div>
-      <div class="mx-auto w-full max-w-3xl p-4">
+      <div class="mx-auto w-full max-w-3xl">
         <FormProvider value={withSource}>
           <RespondView
             detail={detail()}
             compact={false}
-            preview
+            preview={!LIVE}
             scrollContainer={() => scroller}
             refetch={async () => true}
           />
@@ -163,6 +201,7 @@ function Fixture() {
   );
 }
 
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
 const root = document.getElementById('root');
 // Like the app's boot, paint once the browser language's messages are in.
 await interfaceLanguageReady(1000);

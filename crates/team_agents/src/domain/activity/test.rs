@@ -29,18 +29,19 @@ impl ActivityStore for FakeStore {
         agent: &MacroUserIdStr<'_>,
         line: &ActivityLine,
         kind: ActivityKind,
+        listening_until: Option<DateTime<chrono::Utc>>,
     ) -> Result<Option<Activity>, FakeError> {
         let mut rows = self.rows.lock().unwrap();
-        if rows
-            .get(agent.as_ref())
-            .is_some_and(|stored| stored.line == *line && stored.kind == kind)
-        {
+        if rows.get(agent.as_ref()).is_some_and(|stored| {
+            stored.line == *line && stored.kind == kind && stored.listening_until == listening_until
+        }) {
             return Ok(None);
         }
         let activity = Activity {
             line: line.clone(),
             kind,
             at: DateTime::UNIX_EPOCH,
+            listening_until,
         };
         rows.insert(agent.as_ref().to_owned(), activity.clone());
         Ok(Some(activity))
@@ -174,6 +175,7 @@ async fn asking_who_watches_writes_nothing() {
             ActivityReport {
                 line: None,
                 kind: ActivityKind::Working,
+                listening_until: None,
             },
         )
         .await
@@ -217,6 +219,7 @@ async fn a_changed_line_is_pushed_to_the_people_viewing_a_direct_message_and_the
     let report = ActivityReport {
         line: Some(ActivityLine::try_new("Reading the inbox").unwrap()),
         kind: ActivityKind::Working,
+        listening_until: None,
     };
 
     let first = reports.report(&agent, TEAM, report.clone()).await.unwrap();
@@ -268,6 +271,7 @@ async fn a_changed_line_is_pushed_to_the_people_viewing_a_direct_message_and_the
                     line: ActivityLine::try_new("Reading the inbox").unwrap(),
                     kind: ActivityKind::Working,
                     at: DateTime::UNIX_EPOCH,
+                    listening_until: None,
                 },
             },
         }]]
@@ -310,6 +314,7 @@ async fn a_direct_message_only_the_agent_views_or_whose_viewers_cannot_be_read_i
             ActivityReport {
                 line: Some(ActivityLine::try_new("Idle").unwrap()),
                 kind: ActivityKind::Idle,
+                listening_until: None,
             },
         )
         .await
@@ -350,6 +355,7 @@ async fn unchanged_reports_reuse_who_watched_for_a_moment_and_direct_messages_fo
     let ask = ActivityReport {
         line: None,
         kind: ActivityKind::Working,
+        listening_until: None,
     };
 
     let first = reports.report(&agent, TEAM, ask.clone()).await.unwrap();
@@ -365,6 +371,7 @@ async fn unchanged_reports_reuse_who_watched_for_a_moment_and_direct_messages_fo
             ActivityReport {
                 line: Some(ActivityLine::try_new("Reading the inbox").unwrap()),
                 kind: ActivityKind::Working,
+                listening_until: None,
             },
         )
         .await

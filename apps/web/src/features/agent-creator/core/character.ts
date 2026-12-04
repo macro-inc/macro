@@ -1,4 +1,4 @@
-import type { AgentLook } from './agent-portrait';
+import type { AgentLook } from '@macro-inc/agent-portrait';
 
 /**
  * The agent's face: a generated portrait in a picked colour and background,

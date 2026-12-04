@@ -19,6 +19,7 @@ import {
   threadOf,
 } from '../../capabilities/chat/prompt.ts';
 import { deliveryIn } from '../../capabilities/chat/receipts.ts';
+import type { BehaviorSettingsPorts } from '../../capabilities/settings/context.ts';
 import {
   FallbackCheck,
   fallbackAfter,
@@ -262,6 +263,25 @@ export const listen = async (
   if (queued) waiting.push(channelId, message);
 };
 
+/**
+ * Shows the agent typing in the conversation while it composes its reply,
+ * unless its `showTyping` setting is off.
+ */
+export const startTyping = async (
+  channelId: string,
+  root: string | undefined,
+  {
+    typing,
+    behaviorSettings,
+  }: {
+    readonly typing: Pick<ChatContext['typing'], 'start'>;
+    readonly behaviorSettings: Pick<BehaviorSettingsPorts, 'read'>;
+  }
+): Promise<void> => {
+  const { settings } = await behaviorSettings.read();
+  if (settings.showTyping) typing.start(channelId, root);
+};
+
 /** What a reply run uses of the context. */
 export type Replying = {
   readonly typing: Pick<ChatContext['typing'], 'stop'>;
@@ -400,10 +420,13 @@ export const chatHandlers = (
 ) =>
   behavior<
     ChatContext & {
+      readonly behaviorSettings: BehaviorSettingsPorts;
       readonly wakes: Wakes;
       readonly steer: SteerPorts;
       readonly schedules: Pick<Schedules, 'set' | 'remove'>;
       readonly paused: Paused;
+      /** Summaries of a conversation's calls in the last day. */
+      readonly callNotes: (channelId: string) => Promise<readonly string[]>;
     }
   >()
     .use(sources)
@@ -433,10 +456,11 @@ export const chatHandlers = (
         const last = conversation.messages.at(-1);
         if (last === undefined)
           return context.waiting.release(conversation.channelId);
-        context.typing.start(conversation.channelId, threadOf(last));
+        await startTyping(conversation.channelId, threadOf(last), context);
         const request = replyPrompt(
           conversation,
-          await context.history.recent(conversation.channelId, promptHistory)
+          await context.history.recent(conversation.channelId, promptHistory),
+          await context.callNotes(conversation.channelId).catch(() => [])
         );
         void trackMaintenanceTask(() =>
           replyTurn(conversation, request, context)

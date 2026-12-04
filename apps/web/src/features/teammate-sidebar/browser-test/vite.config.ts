@@ -21,7 +21,11 @@ const STUBBED_FILES: Record<string, string> = {
     stub('use-tasks-query.ts'),
   [`${src}features/passwords/queries/agent-requests.ts`]:
     stub('agent-requests.ts'),
-  [`${src}features/passwords/queries/source.ts`]: stub('password-source.ts'),
+  [`${src}features/passwords/queries/vault-metadata.ts`]:
+    stub('vault-metadata.ts'),
+  [`${src}lib/queries/team-agents/activity.ts`]: stub('team-agent-activity.ts'),
+  [`${src}lib/service-clients/service-storage/graphql-soup.ts`]:
+    stub('graphql-soup.ts'),
   [`${src}features/agent-screen/route-views.tsx`]: stub('route-views.tsx'),
   [`${src}features/agent-screen/screen-user-action.ts`]: stub(
     'screen-user-action.ts'

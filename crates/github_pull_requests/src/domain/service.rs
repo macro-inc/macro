@@ -24,13 +24,14 @@ use macro_user_id::user_id::MacroUserIdStr;
 use super::{
     events::GithubPullRequestUpdated,
     models::{
-        CodeReviewReference, EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE,
+        CodeReviewStack, EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE,
         GithubPullRequestError, GithubPullRequestFacets, GithubPullRequestRow,
-        GithubPullRequestSortDirection, GithubPullRequestStatus, GithubPullRequestWrite,
-        StoredGithubPullRequest, UpsertGithubPullRequest, UpsertedGithubPullRequest,
+        GithubPullRequestSortDirection, GithubPullRequestStackUpdate, GithubPullRequestStatus,
+        GithubPullRequestWrite, StoredGithubPullRequest, UpsertGithubPullRequest,
+        UpsertedGithubPullRequest,
     },
     ports::{
-        CodeReviewStackProvider, GithubPullRequestEventPublisher, GithubPullRequestFacetRepository,
+        GithubPullRequestEventPublisher, GithubPullRequestFacetRepository,
         GithubPullRequestFacetService, GithubPullRequestListing,
         GithubPullRequestListingRepository, GithubPullRequestRepository, GithubPullRequestService,
     },
@@ -41,7 +42,6 @@ pub struct GithubPullRequestServiceImpl<F, R> {
     foreign_entity_service: F,
     repo: R,
     events: Option<Arc<dyn GithubPullRequestEventPublisher>>,
-    stacks: Option<Arc<dyn CodeReviewStackProvider>>,
 }
 
 impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestServiceImpl<F, R> {
@@ -52,7 +52,6 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             foreign_entity_service,
             repo,
             events: None,
-            stacks: None,
         }
     }
 
@@ -62,65 +61,28 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         self
     }
 
-    /// Read optional external stack facts through a replaceable provider boundary.
-    pub fn with_stack_provider(mut self, provider: impl CodeReviewStackProvider) -> Self {
-        self.stacks = Some(Arc::new(provider));
-        self
-    }
-
-    #[tracing::instrument(name = "code_review_stack.read", skip_all, fields(items = tracing::field::Empty), err)]
-    async fn populate_stack(
+    async fn resolve_stack(
         &self,
-        stored: &mut StoredGithubPullRequest,
+        stack: &mut CodeReviewStack,
+        github_key: &str,
         source: &SourceId,
         viewer: &MacroUserIdStr<'static>,
-    ) -> Result<(), GithubPullRequestError> {
-        let (Some(provider), Ok(number)) = (&self.stacks, u64::try_from(stored.number)) else {
-            return Ok(());
-        };
-        let review = CodeReviewReference {
-            repository: format!("{}/{}", stored.owner, stored.repo),
-            number,
-        };
-        let mut stack = match provider.read_stack(viewer, &review).await {
-            Ok(Some(stack)) => stack,
-            Ok(None) => return Ok(()),
-            Err(error) => {
-                tracing::warn!(error = ?error, "optional code-review stack could not be read");
-                return Ok(());
-            }
-        };
-        // Never publish a partial provider stack or use a provider-supplied Macro record ID.
-        if stack.items.len() > 1000
-            || stack.position == 0
-            || stack
-                .items
-                .get(stack.position as usize - 1)
-                .is_none_or(|item| item.number != number)
-        {
-            tracing::warn!("invalid code-review stack position or size");
-            return Ok(());
+    ) -> Result<bool, GithubPullRequestError> {
+        if stack.items.len() > 1000 {
+            return Ok(false);
         }
-        let keys: Vec<String> = stack
-            .items
-            .iter()
-            .map(|item| format!("{}/{}/pull/{}", stored.owner, stored.repo, item.number))
-            .collect();
+        let keys = stack.github_keys(github_key);
+        if keys.len() != stack.items.len() {
+            return Ok(false);
+        }
         let ids = self
             .repo
             .stack_pr_ids(&keys, source, viewer)
             .await
             .map_err(repository_error)?;
-        for (item, key) in stack.items.iter_mut().zip(keys) {
-            item.macro_pr_id = if item.number == number {
-                Some(stored.id)
-            } else {
-                ids.get(&key).copied()
-            };
-        }
-        tracing::Span::current().record("items", stack.items.len() as i64);
-        stored.stack = Some(stack);
-        Ok(())
+        let allowed = ids.contains_key(github_key);
+        stack.set_macro_ids(&keys, &ids);
+        Ok(allowed)
     }
 
     async fn publish_updated(&self, github_key: &str, foreign_entity_ids: Vec<Uuid>) {
@@ -361,6 +323,64 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         Ok(refreshed)
     }
 
+    async fn lock_stack_sync(
+        &self,
+        repository: &str,
+    ) -> Result<Box<dyn Send>, GithubPullRequestError> {
+        self.repo
+            .lock_stack_sync(repository)
+            .await
+            .map_err(repository_error)
+    }
+
+    async fn stored_stack(
+        &self,
+        github_key: &str,
+    ) -> Result<Option<CodeReviewStack>, GithubPullRequestError> {
+        self.repo
+            .stored_stack(github_key)
+            .await
+            .map_err(repository_error)
+    }
+
+    async fn stored_stacks(
+        &self,
+        repository_id: i64,
+        github_keys: &[String],
+    ) -> Result<std::collections::BTreeMap<String, Option<CodeReviewStack>>, GithubPullRequestError>
+    {
+        if github_keys.len() > 1000 {
+            return Err(GithubPullRequestError::BadRequest(
+                "stack snapshot batch exceeds 1000".into(),
+            ));
+        }
+        self.repo
+            .stored_stacks(repository_id, github_keys)
+            .await
+            .map_err(repository_error)
+    }
+
+    async fn update_stacks(
+        &self,
+        repository_id: i64,
+        updates: &[GithubPullRequestStackUpdate],
+    ) -> Result<(), GithubPullRequestError> {
+        if updates.len() > 2000 {
+            return Err(GithubPullRequestError::BadRequest(
+                "code-review stack batch exceeds 2000".into(),
+            ));
+        }
+        let changed = self
+            .repo
+            .update_stacks(repository_id, updates)
+            .await
+            .map_err(repository_error)?;
+        for (key, ids) in changed {
+            self.publish_updated(&key, ids).await;
+        }
+        Ok(())
+    }
+
     #[tracing::instrument(err, skip(self))]
     async fn stored_sources(
         &self,
@@ -387,18 +407,68 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         if record.foreign_entity_source != GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE {
             return Err(GithubPullRequestError::NotFound(record.id));
         }
-        let row = self
+        let repository_id = record
+            .metadata
+            .get("repositoryId")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|id| i64::try_from(id).ok())
+            .filter(|id| *id > 0);
+        let mut row = self
             .repo
             .pull_request_row(&record.foreign_entity_id)
             .await
             .map_err(repository_error)?;
-
+        if let Some(repository_id) = repository_id {
+            row = row.filter(|row| row.repository_id == Some(repository_id));
+            if row.is_none()
+                && let Some(number) = record
+                    .metadata
+                    .get("number")
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|number| i64::try_from(number).ok())
+                && let Some(key) = self
+                    .repo
+                    .github_key_for(repository_id, number)
+                    .await
+                    .map_err(repository_error)?
+                && key.eq_ignore_ascii_case(&record.foreign_entity_id)
+            {
+                row = self
+                    .repo
+                    .pull_request_row(&key)
+                    .await
+                    .map_err(repository_error)?
+                    .filter(|row| row.repository_id == Some(repository_id));
+            }
+        }
+        let stored_identity = row
+            .as_ref()
+            .and_then(|row| row.repository_id.map(|id| (row.github_key.clone(), id)));
         let mut stored = StoredGithubPullRequest::from_record(&record, row)?;
+        stored.stack = if let Some((key, repository_id)) = stored_identity {
+            self.repo
+                .stored_stacks(repository_id, std::slice::from_ref(&key))
+                .await
+                .map_err(repository_error)?
+                .into_values()
+                .next()
+                .flatten()
+        } else {
+            None
+        };
         let Some(viewer) = viewer else {
+            stored.stack = None;
             return Ok(stored);
         };
         let source = SourceId::new(record.stored_for_id, record.stored_for_auth_entity);
-        self.populate_stack(&mut stored, &source, &viewer).await?;
+        if let Some(stack) = &mut stored.stack
+            && (!matches!(source.auth_entity.as_str(), "team" | "user")
+                || !self
+                    .resolve_stack(stack, &record.foreign_entity_id, &source, &viewer)
+                    .await?)
+        {
+            stored.stack = None;
+        }
         // Sharing a PR grants access to its content, not its source's people directory.
         match source.auth_entity.as_str() {
             "team" if Uuid::parse_str(&source.id).is_ok() => {}

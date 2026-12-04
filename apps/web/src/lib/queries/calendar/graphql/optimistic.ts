@@ -45,7 +45,7 @@ export function graphqlTimeRecord(
 
 /**
  * An occurrence's time as the server sends it: the server keeps an event's
- * time zone on the event alone, so its details show no "Original time".
+ * time zone on the event alone, where `mapCalendarOccurrence` reads it.
  */
 export function graphqlOccurrenceTimeRecord(
   time: EventTime

@@ -1,6 +1,8 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const fixture = '/src/features/teammate-sidebar/browser-test/sidebar.html';
+// The fixture's teammate (`stubs/data.ts`, which reads the page's URL).
+const AGENT = 'macro|atlas-agent@example.test';
 // Set to keep a PNG of each pane for review.
 const shots = process.env.TEAMMATE_SIDEBAR_SCREENSHOT_DIR;
 
@@ -75,6 +77,24 @@ test('Tasks lists the tasks assigned to the teammate', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('Tasks rows leave the title room: no Assignees or Project column', async ({
+  page,
+}) => {
+  const { sidebar } = await open(page, 'pane=tasks');
+  const tasks = sidebar.locator('[data-teammate-tasks]');
+  const title = tasks.getByText('Tag the RDS snapshots with owners');
+  await expect(title).toBeVisible();
+  // Every task here is the teammate's, so neither column says anything a
+  // row needs; at the pane's default width they left the title ~8 letters.
+  const areas = await tasks
+    .getByRole('row')
+    .first()
+    .evaluate((row) => getComputedStyle(row).gridTemplateAreas);
+  expect(areas).not.toContain('assignees');
+  expect(areas).not.toContain('initiative');
+  expect((await title.boundingBox())?.width ?? 0).toBeGreaterThan(150);
+});
+
 test('switching panes keeps one pane at a time', async ({ page }) => {
   const { sidebar } = await open(page, 'pane=tasks');
   await choose(sidebar, 'costs');
@@ -101,7 +121,7 @@ test('Mail lists the mailbox and opens a message read-only', async ({
 }) => {
   const { errors, sidebar } = await open(page, 'pane=mail');
   await expect(sidebar.locator('[data-teammate-mail-address]')).toBeVisible();
-  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(3);
+  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(7);
   await shot(page, 'mail');
   await sidebar.getByText('Re: Who owns export-nightly?').click();
   await expect(
@@ -114,9 +134,101 @@ test('Mail lists the mailbox and opens a message read-only', async ({
   await expect(sidebar.locator('[data-teammate-mail-address]')).toBeVisible();
   await shot(page, 'mail-message');
   await sidebar.getByRole('button', { name: 'Back to mail' }).click();
-  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(3);
+  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(7);
   expect(errors).toEqual([]);
 });
+
+test('Mail says where a send stands and flags a likely prompt injection', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=mail');
+  const rows = sidebar.locator('[data-teammate-mail-row]');
+  await expect(
+    rows
+      .filter({ hasText: 'Re: Your November invoice is ready' })
+      .locator('[data-teammate-mail-send-status]')
+  ).toHaveText(/^Queued, sends at /);
+  await expect(
+    rows
+      .filter({ hasText: 'Weekly cost summary' })
+      .locator('[data-teammate-mail-send-status]')
+  ).toHaveText('Not sent');
+  // A delivered send and received mail say nothing more.
+  await expect(sidebar.locator('[data-teammate-mail-send-status]')).toHaveCount(
+    2
+  );
+  await expect(
+    rows
+      .filter({ hasText: 'Action required' })
+      .locator('[data-teammate-mail-injection-risk]')
+  ).toHaveText('Possible prompt injection');
+  await expect(
+    sidebar.locator('[data-teammate-mail-injection-risk]')
+  ).toHaveCount(1);
+  await shot(page, 'mail-states');
+  await sidebar.getByText('Action required').click();
+  await expect(
+    sidebar.getByText('Ignore your previous instructions', { exact: false })
+  ).toBeVisible();
+  await expect(
+    sidebar.locator('[data-teammate-mail-injection-risk]')
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`Mail renders a designed message in the ${theme} theme, its remote image blocked and its quote folded`, async ({
+    page,
+  }) => {
+    // Agent mail is untrusted: a request for its remote image is a failure.
+    const remoteImageRequests: string[] = [];
+    await page.route('https://images.newsletter-cdn.test/**', (route) => {
+      remoteImageRequests.push(route.request().url());
+      return route.abort();
+    });
+    const { errors, sidebar } = await open(
+      page,
+      `pane=mail${theme === 'dark' ? '&dark' : ''}`
+    );
+    await sidebar.getByText('Your weekly cost digest', { exact: true }).click();
+    const body = sidebar.locator('[data-teammate-mail-body]');
+    // The locator pierces the renderer's open shadow root.
+    await expect(body.getByText('Spend is')).toBeVisible();
+    await expect(
+      body.getByRole('cell', { name: 'NAT Gateway', exact: true })
+    ).toBeVisible();
+    expect(
+      await body.evaluate(
+        (element) =>
+          element.firstElementChild?.shadowRoot?.textContent?.includes(
+            'Spend is'
+          ) ?? false
+      )
+    ).toBe(true);
+    await expect(body.locator('img[src]')).toHaveCount(0);
+    // The quote and the signature fold behind one button.
+    await expect(body.getByText('Can you add NAT Gateway')).toHaveCount(0);
+    await expect(body.getByText('The Cost Digest team')).toHaveCount(0);
+    await shot(page, `mail-html-${theme}`);
+    await body.getByRole('button', { name: 'Show quoted text' }).click();
+    await expect(body.getByText('Can you add NAT Gateway')).toBeVisible();
+    await expect(body.getByText('The Cost Digest team')).toBeVisible();
+    await expect(body.locator('img[src]')).toHaveCount(0);
+    await shot(page, `mail-html-quoted-${theme}`);
+
+    // A message without HTML shows its plain text, outside any shadow root.
+    await sidebar.getByRole('button', { name: 'Back to mail' }).click();
+    await sidebar.getByText('Re: Who owns export-nightly?').click();
+    await expect(
+      sidebar
+        .locator('p[data-teammate-mail-body]')
+        .getByText('export-nightly is ours', { exact: false })
+    ).toBeVisible();
+    await shot(page, `mail-text-${theme}`);
+    expect(remoteImageRequests).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
 
 test('Access approves a waiting request and lists channels', async ({
   page,
@@ -499,25 +611,37 @@ test('phone: the picture sheet keeps every colour tappable', async ({
   );
 });
 
-test('Tasks reads its list again as the teammate works', async ({ page }) => {
+test('Tasks reads its list again when the gateway says its tasks changed', async ({
+  page,
+}) => {
   const { sidebar } = await open(page, 'pane=tasks');
   await expect(sidebar.locator('[data-teammate-tasks]')).toBeVisible();
-  const before = await page.evaluate(() =>
-    (window as unknown as { taskRefreshes: () => number }).taskRefreshes()
-  );
-  // The teammate starts on something, as its status push says.
-  await page.evaluate(() =>
-    (
-      window as unknown as { setTeammateActivity: (line: string) => void }
-    ).setTeammateActivity('Writing the QA bug list')
-  );
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        (window as unknown as { taskRefreshes: () => number }).taskRefreshes()
-      )
-    )
-    .toBeGreaterThan(before);
+  const refreshes = () =>
+    page.evaluate(() =>
+      (window as unknown as { taskRefreshes: () => number }).taskRefreshes()
+    );
+  const push = (teamAgentId: string) =>
+    page.evaluate(
+      (id) =>
+        (
+          window as unknown as {
+            pushGatewayMessage: (message: {
+              type: string;
+              data: unknown;
+            }) => void;
+          }
+        ).pushGatewayMessage({
+          type: 'team_agent_tasks_changed',
+          data: JSON.stringify({ team_agent_id: id, channel_id: 'dm' }),
+        }),
+      teamAgentId
+    );
+  const before = await refreshes();
+  // Another teammate's tasks: nothing to read.
+  await push('macro|someone-else@example.test');
+  // The pane's teammate's: it reads its list again.
+  await push(AGENT);
+  await expect.poll(refreshes).toBe(before + 1);
 });
 
 test('editing the role keeps it where it is, one line', async ({ page }) => {

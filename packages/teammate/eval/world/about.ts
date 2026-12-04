@@ -41,6 +41,7 @@ export const aboutMe = (context: WorldContext): Promise<AboutMe> =>
       spentToday: async () => 0,
       pausedForCredits: async () => false,
       skills: async () => [],
+      voice: async () => 'aura-2-thalia-en',
     },
     {
       me: context.world.seed.me,

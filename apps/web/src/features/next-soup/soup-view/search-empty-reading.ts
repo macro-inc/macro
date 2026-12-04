@@ -21,6 +21,7 @@ import type { SearchOperatorLookup } from '../core/search-operator-filters';
 import {
   type SearchOperatorBinding,
   searchOperatorIndexes,
+  searchOperatorsApart,
   searchQueryParts,
 } from '../core/search-operators';
 import {
@@ -106,8 +107,11 @@ export function unmatchedSearchMessage(
 /**
  * Why a typed search found nothing, as Search reads it on every surface: an
  * operator that names nothing (`tag:`, `in:`, `inbox:`, a person), with the
- * closest known name as a fix, or a mail folder the search never holds
- * (`in:trash`), which Mail opens. Read only while `enabled` (typed search).
+ * closest known name as a fix, a mail folder the search never holds
+ * (`in:trash`), which Mail opens, or operators that share no kind of item.
+ * Operators apart find nothing whatever their names name, so no name is
+ * asked or called missing beside them. Read only while `enabled` (typed
+ * search).
  */
 export function createSearchEmptyReading(options: {
   text: Accessor<string>;
@@ -115,12 +119,19 @@ export function createSearchEmptyReading(options: {
   lookup: Accessor<SearchOperatorLookup | undefined>;
   enabled: Accessor<boolean>;
 }) {
+  // Operators that share no kind of item, so nothing can match them all.
+  const apart = createMemo(() => {
+    if (!options.enabled()) return undefined;
+    return searchOperatorsApart(
+      searchQueryParts(options.text(), options.bindings()).read
+    );
+  });
   // Whom each person's name in the search names, as the search service
   // resolves it, asked here with or without a word beside the name.
   const personNames = createMemo(
     () => {
       const lookup = options.lookup();
-      if (!options.enabled() || !lookup) return [];
+      if (!options.enabled() || !lookup || apart()) return [];
       return searchPersonNames(options.text(), lookup, options.bindings());
     },
     [],
@@ -142,7 +153,7 @@ export function createSearchEmptyReading(options: {
     );
   const unmatched = createMemo(() => {
     const lookup = options.lookup();
-    if (!options.enabled() || !lookup) return undefined;
+    if (!options.enabled() || !lookup || apart()) return undefined;
     return unmatchedSearchOperator(
       options.text(),
       { ...lookup, people: namedPeople, labels: labelsNamed },
@@ -205,7 +216,12 @@ export function createSearchEmptyReading(options: {
     if (!searchOperatorIndexes(read).includes('email')) return undefined;
     return parseEmailSearch(text).unsearched;
   };
-  return { unmatched, fix, unsearchedFolder };
+  return { unmatched, fix, unsearchedFolder, apart };
+}
+
+/** What Search says of two operators that share no kind of item. */
+export function apartSearchMessage([first, second]: [string, string]): string {
+  return t('searchResults.operatorsApart', { first, second });
 }
 
 /**

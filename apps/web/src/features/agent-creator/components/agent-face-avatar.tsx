@@ -1,6 +1,6 @@
+import { portraitOf } from '@macro-inc/agent-portrait';
 import { Avatar } from '@ui';
 import { Match, Switch } from 'solid-js';
-import { portraitOf } from '../core/agent-portrait';
 import type { AgentFace } from '../core/character';
 import { GeneratedPortrait } from './portrait/generated-portrait';
 

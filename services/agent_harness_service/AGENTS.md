@@ -358,7 +358,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   test keys once each through the real adapter, and fails when
   `CAPSOLVER_API_KEY` is unset or blank.
 - `src/voice_gateway.rs`: `GET /voices` and `GET /voices/{model}/sample` for
-  team admins behind `enable-agent-teammates` (`team_agents::domain::voice`).
+  team admins behind `enable-agent-teammates`, and for an agent teammate
+  choosing its own voice under its creator's rollout (`PgAgentCreators`);
+  plain members are refused (`team_agents::domain::voice`).
   The Deepgram catalog (Aura-2 only) is cached for a day, and each voice's
   fixed-line WAV sample per process, billed to the admin's team when it is
   synthesized.
@@ -402,14 +404,50 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   5 s) does the work.
   `POST /internal/computers/{id}/retry` (same file, same key) retries a
   computer that gave up as the operator (`Event::OperatorRetry`).
+- `src/computers/agent_redelivery.rs`: `POST /internal/computers/{id}/agent/redeliver`
+  and `POST /internal/agents/{user_id}/redeliver` (internal API key only,
+  `teammates_admin computers redeliver`): hand a running agent teammate its
+  environment again (`hosted_runtimes::domain::agent_redelivery`, run by
+  the operator). The operator takes a per-computer Redis lock
+  (`agent-harness.agent-redelivery.lock.<computer>`, 180 s, so two
+  redeliveries never land out of order), broadcasts a `RedeliverAgent` (its
+  own bus event, which older replicas drop rather than run as a first-start
+  hand-off) and waits (`BLPOP`, 75 s) for the replica holding macrod's socket, which issues through the auth service's
+  `/internal/team_agent_enrollment/{computer}/{generation}/redeliver`
+  (the agent's current key stays until it reports online with the new one),
+  replaces what `IssuedAgents` kept, sends it and answers on
+  `agent-harness.agent-redelivery.<id>`. 409 when the computer can't take
+  it now (not running, macrod away, held, first start not over, another
+  redelivery under way).
 - The operator's image upgrade pass (every 10 s, development only:
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
   Firecracker image rollout workflow records with the `image-upgrade` binary.
+- The runtime update pass (every 10 s) and the release rollout pass (every
+  30 s, `computers::release_rollout`) run in every environment; release
+  channel rows decide what rolls, and with none nothing does. The rollout
+  pass reads release records from, and presigns bundle downloads in, the
+  required `TEAMMATE_RUNTIME_BUCKET` in the process's AWS region. The
+  agent-harness-service Pulumi stack owns the value (`macro-nix-cache`) and
+  writes it into Doppler dev/prd; `local/lcl_personal` sets it by hand; the task role may list that bucket and read
+  only `agent-runtime-bundles/*` in it. Its origin is
+  `TeammateRuntimeBucketUrl`, which enrollments carry to computers and the
+  update pass checks bundles against: keep the two naming one bucket. The
+  rollout pass runs on the hosts the operator drives (`driven_hosts`).
+  See hosted_runtimes' `domain::release_rollout`.
+- `src/runtime_operations.rs`: the operator's teammate runtime routes,
+  internal key only (`hosted_runtimes::inbound::operator_router`):
+  `/internal/release-channels*` (list, create, settings, candidate,
+  target, promote, pause, resume, pin; `ChannelAdmin` over MacroDB and the
+  release catalog in `TEAMMATE_RUNTIME_BUCKET`) and, where a fleet is
+  attached, `/internal/runtime-updates*` (request one computer's update,
+  read its outcome). `teammates_admin channels` and `runtime` call them,
+  as does the Agent runtime rollout workflow; answers carry ids, versions,
+  settings and counts, never the bundle's presigned URL.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal
   `/internal/team_agent_enrollment` route, so an agent computer never enrolls
-  without its agent.
+  without its agent; a redelivery asks its `/redeliver` sibling.
 - `src/computers.rs`: passes shared computer/pairing IDs and validated Macro buyer IDs
   directly between the hosted-runtime and harness services; configures the optional fleet operator, runs fleet effects,
   timers and reconciliation, and reports macrod presence. `COMPUTERS_FLEET` selects
@@ -804,12 +842,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 ## Tool contracts
 
 - Internal session tools require explicit `acting_as`, resolved by the shared gate, plus existing owner/edit authorization. SDK executions choose one account for the whole program; review decisions use the saved acting account. Keep their restricted prompt/stop route separate from human approval controls.
-- An import review's draft is `{source, excluded, shared, personal}` (`source` is `notion`, `linear`, `jira`, `hubspot`, `attio`, or `asana`): the rows the owner left out and the rows whose sharing they flipped, passed to `start_workspace_write` as `NotionWriteChoices`.
-- One `ai_tools::ImportJobs` serves the whole process: session tools, public MCP, and `cognition::build` (the `/import/*` routes and the only stalled workspace-import sweeper, which adopts Notion, Linear, Jira and Asana runs) share it, and `run()` in `lib.rs` hands running imports over on shutdown (`ImportJobs::hand_over`).
-- The import service registers read-only Notion, Linear, Jira, Asana, HubSpot and Attio readers over the connectors' API connections, and the CRM writer both CRM imports share, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
+- An import review's draft is `{source, excluded, shared, personal}` (`source` is `notion`, `linear`, `jira`, `hubspot`, `attio`, `asana`, `clickup`, or `google_drive`): the rows the owner left out and the rows whose sharing they flipped, passed to `start_workspace_write` as `NotionWriteChoices`.
+- One `ai_tools::ImportJobs` serves the whole process: session tools, public MCP, and `cognition::build` (the `/import/*` routes and the only stalled workspace-import sweeper, which adopts Notion, Linear, Jira, Asana, ClickUp and Google Drive runs) share it, and `run()` in `lib.rs` hands running imports over on shutdown (`ImportJobs::hand_over`).
+- The import service registers read-only Notion, Linear, Jira, Asana, ClickUp, HubSpot, Attio and Google Drive readers over the connectors' API connections, the shared CRM writer (`ai_tools::CrmRecordWriter`, used by every CRM source) and Drive's document writer, wherever it is built (`cognition/server.rs` and `ai_tools::build_context`, which public MCP reuses), with `ai_tools::import_rollout` deciding imports still behind a rollout flag (Asana's, ClickUp's and Google Drive's). `importable_apps` lists Google Drive's REST API as importable only where `enable-google-drive-import` is on (`Importable::with_flagged`, read per user through the connectors router's `with_import_flags`); elsewhere Drive stays an agent-led MCP import. Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
 - The agent approves a presented review after its account holder says yes in chat by submitting it with `DecideReview`: `Actions::session` reports the turn's prompter from `agent_session.turn_prompter`, and `approvable` refuses an import whose plan is not `ready` for that review.
 - Presenting an import review ties its plan to the review and the session (`attach_workspace_review`); the import then produces `import.planned` and `review.settled` for that session itself, in the run's transaction (`crates/import`). A run that is not planning or ready is refused before the review is saved (`ReviewActions::presentable`, from the run's report) and again when it is attached (`ImportError::RunNotReviewable`, answered as `CodeModeError::Unpresentable`, which dismisses the saved review); the agent is told why instead of an empty card being shown. `start_import` maps the write fence's refusal (`start_reviewed_write`) and a start that failed before anything changed (`ImportError::NotStarted`) to `CodeModeError::NotApprovable`; any later failure may have started the write, so it stays an unknown outcome.
 - The owner connecting an app a session asked for produces an `app.connected` event (`agent_harness::domain::app_connections`).
+- `src/code_mode/review_origins.rs` (`StoredReviewOrigins`, wired with `with_review_origins`) tells the harness which turn was running when a review was created (`ReviewRecord::turn_id`, from `ReviewSession::active_turn`), who decided it, and whose account it uses, so a wake the owner's own review decision or import plan caused can act for them (`agent_harness::domain::owner_wakes`).
 
 The composition root wires `PgExternalReplyStore` into the harness and recovers
 unfinished external chat replies alongside conversation recovery every ten seconds.
@@ -867,8 +906,10 @@ must use distinct identities; replicas of one control plane share an identity.
 An enabled fleet also requires `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE`; how
 far each host is overcommitted is its own row's settings
 (`docs/runbooks/computer-overcommit.md`).
-The dev computer operator leases service-only runtime update requests and
-runs the fixed guest helper through the existing Firecracker mTLS identity.
+The computer operator leases service-only runtime update requests (an
+operator's, through `/internal/runtime-updates`, and release rollouts') and runs the fixed guest helper as root: through
+the existing Firecracker mTLS identity, or `docker exec -u 0` on a local
+Docker computer.
 See the [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 Firecracker additionally requires `COMPUTERS_FIRECRACKER_CLIENT_CERT` and

@@ -19,7 +19,10 @@ the site's standard terms, confirming it from your own mailbox, and turning
 on its two-step sign-in is yours to do: it speaks only for you, and you can
 close it. Before signing up, look for an account of your own: your notes
 list it, and a vault item you made is usable at once. If you have one, log
-in. An item you would have to ask access for is someone else's (another
+in. Otherwise sign up with the sign-up skill (`runSkill` `macro/sign-up`),
+which makes the login in the vault with a generated password and confirms
+the email; only if it ends `blocked` or `failed` finish by hand, with that
+item. An item you would have to ask access for is someone else's (another
 teammate on your team may have signed up too): it isn't yours, and it doesn't
 stop you making your own. Once you have a Google account, prefer
 "Continue with Google"; otherwise use your own address. Keep a line per

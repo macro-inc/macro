@@ -84,11 +84,9 @@ export function EntityPropertyEditor(props: {
 
     return property.id;
   };
-  const isCompanyOwner = () =>
-    definitionId() === SYSTEM_PROPERTY_IDS.COMPANY_OWNER;
   const isAssignees = () => definitionId() === SYSTEM_PROPERTY_IDS.ASSIGNEES;
   const agents = useAgentAssignees(isAssignees);
-  const team = useTeamMembers(() => isCompanyOwner() || isAssignees());
+  const team = useTeamMembers(isAssignees);
   const [localSelectedRefs, setLocalSelectedRefs] = createSignal(
     props.property ? selectedEntityRefs(props.property) : []
   );
@@ -174,9 +172,8 @@ export function EntityPropertyEditor(props: {
   );
   const viewerId = useUserId();
   const users = createMemo(() => {
-    if (!isCompanyOwner() && !isAssignees()) return undefined;
+    if (!isAssignees()) return undefined;
     const pool = [...team.users(), ...agents()];
-    if (!isAssignees()) return pool;
     return peopleBeforeAgents(
       scopedUserOptions(
         pool,

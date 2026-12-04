@@ -52,6 +52,10 @@ stacks. Process isolation belongs to
   prompted it, or rewrote the queued prompt, or a routine step ran it; per
   `ReviewSession::prompter`), and a Submit only once the action is
   `approvable`.
+  A new review records the turn running when it was created
+  (`ReviewRecord::turn_id`, from `ReviewSession::active_turn`, never from the
+  caller; kept out of the API schema), which the harness reads to let a
+  decision on a draft the owner's own turn asked for act for them.
   An import review only starts its write: its `review.decided` is quiet, and
   its `review.settled` comes from the import when the write ends; only an
   import that could not start settles here.
@@ -175,8 +179,8 @@ longer delivery state.
   `packages/code-mode-sdk`, never a generated file.
 
 Import reviews contain exactly one draft, with source `notion`, `linear`,
-`jira`, `hubspot`, `asana` or `clickup`. Source selection stays on that draft through
-presentation and approval.
+`jira`, `hubspot`, `asana`, `clickup` or `google_drive`. Source selection stays on that
+draft through presentation and approval.
 The optional `copySkipped` list records skipped Notion pages the owner chose
 to copy. The import service applies it to the approved plan. Roll out the
 server that decodes `copySkipped` before serving a web build that writes it.

@@ -49,7 +49,7 @@ export function EndTime(props: { class?: string }) {
     <Show when={!range.allDay}>
       <TimeInput
         id={`range-end-time-${fieldId}`}
-        label={`${range.subject} end time`}
+        label={range.labels?.endTime ?? `${range.subject} end time`}
         value={value()}
         timeFormat={range.timeFormat}
         options={options()}

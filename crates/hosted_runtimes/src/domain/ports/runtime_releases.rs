@@ -6,6 +6,17 @@ use semver::Version;
 
 use crate::domain::runtime_release::{RuntimeCatalogError, RuntimeRelease};
 
+/// Short-lived download URLs of release bundles, for a guest to fetch.
+pub trait BundleUrls: Send + Sync {
+    /// A URL that downloads `release`'s bundle archive for `lifetime`. It
+    /// grants access: never log or store it beyond the update it is for.
+    fn bundle_url(
+        &self,
+        release: &RuntimeRelease,
+        lifetime: std::time::Duration,
+    ) -> impl Future<Output = Result<String, RuntimeCatalogError>> + Send;
+}
+
 /// The published teammate runtime releases. Read-only: only CI writes the
 /// catalog.
 pub trait RuntimeReleaseCatalog: Send + Sync {

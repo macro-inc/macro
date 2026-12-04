@@ -39,6 +39,7 @@ import { refreshOnNewMail } from './primitives/new-mail-refresh';
 import { createOptimisticThreadSend } from './primitives/optimistic-send';
 import { createThreadReadReceipts } from './read-receipts';
 import { createThreadActionAdapter } from './thread-action-adapter';
+import { createThreadPresence } from './thread-presence-adapter';
 import {
   EmailThreadSurface,
   type EmailThreadSurfaceProps,
@@ -66,6 +67,7 @@ export function EmailThread(props: EmailThreadProps) {
     viewerEmail,
     viewerLoading: user.isLoading,
     isTouch: isTouchDevice,
+    present: createThreadPresence(),
     // Thread addresses remain scoped to the thread; personal suggestions come
     // from each open composer's directory source, not a retained address book.
     recipients: () => [],
@@ -97,10 +99,14 @@ export function EmailThread(props: EmailThreadProps) {
         message.operation && !operationSettled(message.operation) ? (
           <EmailMessageOperation message={message} />
         ) : undefined,
-      renderDraftOrigin: (draftId: string) => (
+      renderDraftOrigin: (
+        draftId: string,
+        actions: { onRewrite: () => void }
+      ) => (
         <SuggestionDraftOrigin
           draftId={draftId}
           thread={{ id: props.threadId(), name: props.title }}
+          onRewrite={actions.onRewrite}
         />
       ),
       renderTags: () => (

@@ -46,6 +46,7 @@ location_check = []
 [dependencies]
 passwords = { path = "../../crates/passwords" }
 password_events = { path = "../../crates/password_events" }
+password_realtime = { path = "../../crates/password_realtime" }
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
 access_requests = { path = "../../crates/access_requests" }
 async-trait = { workspace = true }
@@ -58,6 +59,7 @@ dictation = { path = "../../crates/dictation", features = ["inbound", "outbound"
 initiative_description = { path = "../../crates/initiative_description" }
 agent_session = { path = "../../crates/agent_session", features = ["outbound"] }
 agent_session_realtime = { path = "../../crates/agent_session_realtime" }
+agent_mail_realtime = { path = "../../crates/agent_mail_realtime" }
 activity = { path = "../../crates/activity" }
 ai_tools = { path = "../../crates/ai_tools" }
 ai_usage = { path = "../../crates/ai_usage" }
@@ -174,6 +176,8 @@ github_pull_requests = { path = "../../crates/github_pull_requests", default-fea
 graphql_soup = { path = "../../crates/graphql_soup" }
 graphql_crm = { path = "../../crates/graphql_crm" }
 graphql_initiative = { path = "../../crates/graphql_initiative" }
+graphql_team_agent_mail = { path = "../../crates/graphql_team_agent_mail" }
+graphql_passwords = { path = "../../crates/graphql_passwords" }
 graphql_time_tracking = { path = "../../crates/graphql_time_tracking" }
 graphql_databases = { path = "../../crates/graphql_databases" }
 
@@ -302,7 +306,7 @@ task_dedup = { path = "../../crates/task_dedup" }
 task_templates = { path = "../../crates/task_templates" }
 entity_templates = { path = "../../crates/entity_templates" }
 project_templates = { path = "../../crates/project_templates" }
-time_tracking = { path = "../../crates/time_tracking", features = ["inbound", "outbound"] }
+time_tracking = { path = "../../crates/time_tracking", features = ["consumer", "inbound", "outbound"] }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
