@@ -57,7 +57,7 @@ export function UnifiedModelTriggerContent() {
           class="flex h-lh min-w-0 flex-1 flex-wrap items-center overflow-hidden text-ink-extra-muted mobile:hidden"
         >
           <span class="h-lh w-0" />
-          <span class="flex min-w-12 flex-1 basis-0 items-center gap-1">
+          <span class="flex min-w-8 flex-1 basis-0 items-center gap-1">
             <span class="min-w-0 truncate">{model()}</span>
             <Show when={state.modelKept}>
               <PinFill class="size-3.5 shrink-0" />
@@ -66,7 +66,16 @@ export function UnifiedModelTriggerContent() {
         </span>
       </Show>
       <Show when={thinking()}>
-        <span class="shrink-0 text-ink-extra-muted">{thinking()}</span>
+        {/* Beside an agent it gives way first, so the agent stays named. */}
+        <span
+          class="text-ink-extra-muted"
+          classList={{
+            'shrink-0': !custom(),
+            'min-w-0 shrink-[100] truncate': Boolean(custom()),
+          }}
+        >
+          {thinking()}
+        </span>
       </Show>
       <Show
         when={

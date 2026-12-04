@@ -1,8 +1,10 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 // The fixture's model: long enough to overflow any phone composer.
 const MODEL_NAME =
   'Claude Opus 5.5 Extended Thinking Preview (OpenRouter, 1M context)';
+// The fixture's custom agent (`?agent`).
+const AGENT_NAME = 'Cursor';
 
 // The Agents view's `ChatSessionInput`, a session block's `AgentInput`, and
 // that block on a custom agent, whose trigger names the agent before the model.
@@ -17,6 +19,17 @@ function widths(project: string) {
   if (project === 'phone') return [320, 375, 390, 430];
   if (project === 'tablet') return [500, 768];
   return [1280];
+}
+
+/** The trigger's model wrapped below its one clipped line, out of sight. */
+function droppedBelow(label: Locator) {
+  return label.evaluate((element) => {
+    const line = element.closest('[data-trigger-model]');
+    if (!line) return false;
+    return (
+      element.getBoundingClientRect().top >= line.getBoundingClientRect().bottom
+    );
+  });
 }
 
 async function open(page: Page, query: string) {
@@ -56,24 +69,50 @@ for (const composer of COMPOSERS) {
     });
     const label = trigger.getByText(MODEL_NAME, { exact: true });
 
+    const agentSession = composer.query.includes('agent');
+    // An agent's trigger also drops its model in a narrow desktop pane.
+    const sizes = [
+      ...widths(info.project.name),
+      ...(agentSession && info.project.name === 'desktop' ? [360] : []),
+    ];
     await open(page, composer.query);
-    for (const width of widths(info.project.name)) {
+    for (const width of sizes) {
       await page.setViewportSize({ width, height: 800 });
       expect(await page.evaluate(() => innerWidth)).toBe(width);
       await expectInside(page, 'Send');
-      // The name gives up the room, ending in an ellipsis, and stays inside
-      // its trigger rather than painting over the controls beside it.
-      await expect
-        .poll(() =>
-          label.evaluate((element) => element.scrollWidth > element.clientWidth)
-        )
-        .toBe(true);
-      const labelBox = await label.boundingBox();
-      const triggerBox = await trigger.boundingBox();
-      if (!labelBox || !triggerBox) throw new Error('No layout');
-      expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(
-        triggerBox.x + triggerBox.width
-      );
+      if (agentSession) {
+        // The agent leads, named whole.
+        const agent = trigger.getByText(AGENT_NAME, { exact: true });
+        await expect(agent).toBeVisible();
+        expect(
+          await agent.evaluate(
+            (element) => element.scrollWidth <= element.clientWidth
+          )
+        ).toBe(true);
+      }
+      if (agentSession && info.project.name !== 'desktop' && width < 640) {
+        // Phones name the agent alone.
+        await expect(label).toBeHidden();
+      } else if (agentSession && (await droppedBelow(label))) {
+        // Too narrow for even a few letters of the model: the agent alone.
+        expect(info.project.name).toBe('desktop');
+      } else {
+        // The name gives up the room, ending in an ellipsis, and stays inside
+        // its trigger rather than painting over the controls beside it.
+        await expect
+          .poll(() =>
+            label.evaluate(
+              (element) => element.scrollWidth > element.clientWidth
+            )
+          )
+          .toBe(true);
+        const labelBox = await label.boundingBox();
+        const triggerBox = await trigger.boundingBox();
+        if (!labelBox || !triggerBox) throw new Error('No layout');
+        expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(
+          triggerBox.x + triggerBox.width
+        );
+      }
       await page.screenshot({
         path: info.outputPath(
           `${composer.query.replace('&', '-') || 'chat'}-${width}.png`

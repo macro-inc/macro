@@ -13,6 +13,7 @@ import {
   type RosterInput,
   rosterAgentForMention,
   rosterForAgentPicker,
+  sessionSelectorAgent,
 } from './roster';
 
 function persisted(
@@ -285,5 +286,42 @@ describe('rosterAgentForMention', () => {
       rosterAgentForMention(roster, 'macro|me@example.com')
     ).toBeUndefined();
     expect(rosterAgentForMention(roster, 'bot|unknown')).toBeUndefined();
+  });
+});
+
+describe('sessionSelectorAgent', () => {
+  const bot = { name: 'Reviewer', avatarUrl: 'https://example.com/a.png' };
+
+  it("names the session's agent for its model selector", () => {
+    expect(sessionSelectorAgent('bot-1', bot)).toEqual({
+      id: 'bot-1',
+      botId: 'bot-1',
+      name: 'Reviewer',
+      avatarUrl: 'https://example.com/a.png',
+    });
+    expect(sessionSelectorAgent(CURSOR_BOT_ID, { name: 'Cursor' })?.id).toBe(
+      CURSOR_BOT_ID
+    );
+    expect(
+      sessionSelectorAgent('bot|bot-1', { name: 'Reviewer', avatarUrl: null })
+    ).toEqual({
+      id: 'bot-1',
+      botId: 'bot-1',
+      name: 'Reviewer',
+      avatarUrl: undefined,
+    });
+  });
+
+  it("leaves Macro's own sessions to their model", () => {
+    for (const id of [MACRO_NEW_BOT_ID, MACRO_AGENT_BOT_ID, MACRO_CODER_BOT_ID])
+      expect(sessionSelectorAgent(id, { name: 'Macro' })).toBeUndefined();
+    expect(
+      sessionSelectorAgent(`bot|${MACRO_NEW_BOT_ID}`, { name: 'Macro' })
+    ).toBeUndefined();
+  });
+
+  it('shows the model until the session and its bot have loaded', () => {
+    expect(sessionSelectorAgent(undefined, bot)).toBeUndefined();
+    expect(sessionSelectorAgent('bot-1', undefined)).toBeUndefined();
   });
 });
