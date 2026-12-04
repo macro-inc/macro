@@ -151,6 +151,26 @@ pub fn task_mention(task_id: &str, title: &str) -> Result<String, serde_json::Er
     ))
 }
 
+/// Serialize any item the app shows as a document mention chip: `block_name`
+/// is the app's block for its kind (`email`, `calendar`, `initiative`, ...),
+/// and an empty `document_name` lets the app show the item's live name.
+pub fn item_mention(
+    document_id: &str,
+    document_name: &str,
+    block_name: &str,
+) -> Result<String, serde_json::Error> {
+    let payload = tag_json(&DocumentMention {
+        document_id,
+        block_name,
+        document_name,
+        block_params: serde_json::Map::new(),
+        collapsed: false,
+    })?;
+    Ok(format!(
+        "<m-document-mention>{payload}</m-document-mention>"
+    ))
+}
+
 /// Serialize a markdown document as an in-app document mention node.
 pub fn document_mention(
     document_id: &str,

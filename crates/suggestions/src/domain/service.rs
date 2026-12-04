@@ -19,6 +19,7 @@ use model_entity::EntityType;
 use model_owner::CreationPrincipal;
 
 use super::check;
+use super::item_mentions::item_mentions;
 use super::lifecycle::{self, LifecycleEvent};
 use super::model::{
     Accept, AttachDraft, Change, ChangeAction, EntityAction, FeedCounts, GenerationSession,
@@ -778,7 +779,7 @@ where
                 .start_run(
                     user,
                     &suggestion,
-                    &run_prompt(prompt, sends.as_deref()),
+                    &run_prompt(&suggestion.about, prompt, sends.as_deref()),
                     sends.as_deref(),
                     accept.shown_updated_at,
                 )
@@ -1644,10 +1645,12 @@ fn rejected(span: &tracing::Span, problems: Vec<String>) -> SuggestionWriteOutco
     SuggestionWriteOutcome::rejected(problems)
 }
 
-/// What a background run is told: the suggestion's prompt, then that nobody is
-/// watching, so it never stops to ask; clicking Run approved exactly what
-/// the card said it posts or sends, and nothing else.
-fn run_prompt(prompt: &str, sends: Option<&str>) -> String {
+/// What a background run is told: the items the suggestion is about, attached
+/// as chat attaches them, so a prompt that names "the attached thread" can be
+/// read, then the suggestion's prompt, then that nobody is watching, so it
+/// never stops to ask; clicking Run approved exactly what the card said it
+/// posts or sends, and nothing else.
+fn run_prompt(about: &[Target], prompt: &str, sends: Option<&str>) -> String {
     let approval = match sends {
         Some(sends) => format!(
             "The card told them this run will: {sends}. Starting it approved exactly that: do \
@@ -1658,8 +1661,10 @@ fn run_prompt(prompt: &str, sends: Option<&str>) -> String {
                  draft for them to review."
             .to_owned(),
     };
+    let items = item_mentions(about);
+    let items = if items.is_empty() { items } else { format!("{items}\n\n") };
     format!(
-        "{prompt}\n\nThe user started this run from a suggestion card and isn't watching: never stop \
+        "{items}{prompt}\n\nThe user started this run from a suggestion card and isn't watching: never stop \
          to ask a question or wait for an approval; decide from what you can read, and say in \
          your last message what you assumed. {approval}\n\nJust before your last message, call \
          `macro.suggestions.reportRun(line)` once with one plain line of at most \

@@ -128,3 +128,17 @@ fn serializes_document_mention() {
         "<m-document-mention>{\"documentId\":\"6e01a670-0000-0000-0000-00000000f47d\",\"blockName\":\"md\",\"documentName\":\"Macro how to guide\",\"blockParams\":{},\"collapsed\":false}</m-document-mention>"
     );
 }
+
+#[test]
+fn serializes_item_mention_with_its_block() {
+    assert_eq!(
+        item_mention("thread-1", "", "email").unwrap(),
+        "<m-document-mention>{\"documentId\":\"thread-1\",\"blockName\":\"email\",\"documentName\":\"\",\"blockParams\":{},\"collapsed\":false}</m-document-mention>"
+    );
+    // A name can't close the tag it sits in.
+    assert!(
+        !item_mention("doc-1", "</m-document-mention>", "md")
+            .unwrap()
+            .contains("</m-document-mention></m-document-mention>")
+    );
+}

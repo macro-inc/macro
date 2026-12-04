@@ -21325,6 +21325,7 @@ dependencies = [
  "macro_event_broker",
  "macro_user_id",
  "macro_uuid",
+ "mention_utils",
  "messages",
  "model-entity",
  "model_owner",
