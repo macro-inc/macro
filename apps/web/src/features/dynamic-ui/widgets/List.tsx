@@ -22,7 +22,7 @@ import type { GroupMeta } from '@queries/soup/grouped/types';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import { formatDocumentName } from '@service-storage/util/filename';
 import { createMemo, For, Match, Show, Suspense, Switch } from 'solid-js';
-import { previewEntity } from '../core/preview-entity';
+import { messageTarget } from '../core/preview-entity';
 import type { EntityRef, WidgetOf } from '../view';
 import { ChannelMessageRow } from './ChannelMessageRow';
 import { listSoupInput } from './list-input';
@@ -177,12 +177,6 @@ function kindLabel(type: EntityRef['type']): string {
  * as an unavailable row, so no ref is dropped.
  */
 function ReferenceRow(props: { entity: EntityRef }) {
-  const message = () => {
-    const entity = previewEntity(props.entity);
-    return entity?.type === 'channel' && entity.messageId
-      ? { channelId: entity.id, messageId: entity.messageId }
-      : undefined;
-  };
   return (
     <Switch
       fallback={
@@ -194,7 +188,7 @@ function ReferenceRow(props: { entity: EntityRef }) {
         />
       }
     >
-      <Match when={message()}>
+      <Match when={messageTarget(props.entity)}>
         {(target) => (
           <ChannelMessageRow
             channelId={target().channelId}

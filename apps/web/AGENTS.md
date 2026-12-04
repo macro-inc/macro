@@ -3018,10 +3018,12 @@ hovering a day's outermost edges or a bar low beside a shorter one names that
 day), a view titled like its chart prints the title once, and
 only several series get a legend; `CHART_SCREENSHOT_DIR` saves a screenshot of
 each view. Its `messages.browser.e2e.ts` lays out an items list's channel
-message rows (`PlainRow` with its author, its words as inert one-line Markdown,
-and its channel and date) at 1100, 390 and 320px: long words, links and names
-truncate inside the card, touch rows are 44px, a row the viewer can't read is
-no button, and pressing a row's words opens it;
+message rows (the real `ChannelMessageRowView` over `messageRow` from
+synthetic channel previews: author, words as inert one-line Markdown, channel
+and date) at 1100, 390 and 320px: long words, links and names truncate inside
+the card, touch rows are 44px, an attachment-only message says so, rows the
+viewer can't read, deleted or still loading are no buttons (deleted struck),
+and pressing a row's words opens it, a reply in its thread;
 `MESSAGE_ROWS_SCREENSHOT_DIR` saves its screenshots. Run it under `tests/view-parity/isolated-network.sh ""` while a local
 stack runs.
 
