@@ -37,6 +37,7 @@ import { EntityIcon } from '@core/component/EntityIcon';
 import { getPermissions, Permissions } from '@core/component/SharePermissions';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { useDocumentShareModal } from '@core/component/TopBar/shareModal';
+import { UnavailableFileMenu } from '@core/component/views/shared/unavailable-file-menu';
 import { blockNameToDefaultFile } from '@core/constant/allBlocks';
 import { useUserId } from '@core/context/user';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
@@ -121,7 +122,7 @@ function HomeEntityBreadcrumb(props: {
             <span class="truncate">{props.name()}</span>
           </ViewBreadcrumbs.Button>
           <Show when={props.fileMenu}>
-            <div class="shrink-0">{props.fileMenu}</div>
+            {(fileMenu) => <div class="shrink-0">{fileMenu()}</div>}
           </Show>
         </div>
       )}
@@ -256,9 +257,9 @@ function HomeDocumentBreadcrumb(props: {
 
 /**
  * A file's breadcrumb beside a panel that says why it can't be shown: its
- * icon and name. The file menu waits for the access its load would bring.
+ * icon, name and menu.
  */
-function HomeUnavailableBreadcrumb(props: {
+export function HomeUnavailableBreadcrumb(props: {
   target: EntityDetailTarget;
   value: Accessor<string>;
 }) {
@@ -273,6 +274,12 @@ function HomeUnavailableBreadcrumb(props: {
       name={name}
       target={props.target}
       value={props.value}
+      fileMenu={
+        <UnavailableFileMenu
+          documentId={props.target.id}
+          entityKind={entityDetailBlockType(props.target) ?? 'unknown'}
+        />
+      }
     />
   );
 }
