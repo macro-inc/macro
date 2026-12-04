@@ -3030,6 +3030,10 @@ async fn run_server() -> anyhow::Result<()> {
         graphql_calendar_mutation_context,
         initiative_service: initiative_service.clone(),
         project_template_applications: Arc::new(project_templates::outbound::application::PgProjectApplications::new(db.clone())),
+        whole_day_dates: properties::outbound::whole_day_dates::whole_day_dates(
+            matches!(config.environment, Environment::Local),
+            Some(flags.clone()),
+        ),
         initiative_state: InitiativeRouterState::new(
             initiative_service,
             entity_access_service.clone(),
