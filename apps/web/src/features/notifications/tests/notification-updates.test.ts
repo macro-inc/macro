@@ -135,3 +135,34 @@ it.each(['entity_access_requested', 'entity_access_granted'] as const)(
     expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
   }
 );
+
+it('refreshes both lists of agent access states on a new password access request', async () => {
+  const { queryClient } = await import('@queries/client');
+  const { passwordKeys } = await import('../../passwords/queries/keys');
+  const notification: UnifiedNotification = {
+    id: 'password-request-1',
+    entity_id: 'team-1',
+    entity_type: 'team',
+    created_at: '2026-12-04T09:00:00Z',
+    updated_at: '2026-12-04T09:00:00Z',
+    state: 'unseen',
+    sent: true,
+    notification_event_type: 'password_access_requested',
+    notification_metadata: {
+      tag: 'password_access_requested',
+      content: {
+        requestId: 'request-1',
+        teamId: 'team-1',
+        itemId: 'item-1',
+        itemName: 'Deploy login',
+      },
+    },
+  };
+
+  handleNotificationUpdate(notification);
+
+  expect(vi.mocked(queryClient.invalidateQueries).mock.calls).toEqual([
+    [{ queryKey: passwordKeys.agentRequests._def }],
+    [{ queryKey: passwordKeys.agentAccess._def }],
+  ]);
+});
