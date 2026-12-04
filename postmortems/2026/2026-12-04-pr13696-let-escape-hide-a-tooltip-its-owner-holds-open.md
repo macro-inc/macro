@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13696
 title: "fix(ui): let Escape hide a tooltip its owner holds open"
 date: 2026-12-04
 area: "ui"
@@ -10,14 +10,14 @@ paths:
   - "apps/web/AGENTS.md"
   - "apps/web/src/components/ui/components/Tooltip.tsx"
   - "apps/web/src/features/scheduling/browser-test/booking-link-editor.browser.e2e.ts"
-  - "postmortems/2026/2026-12-04-pr0-let-escape-hide-a-tooltip-its-owner-holds-open.md"
+  - "postmortems/2026/2026-12-04-pr13696-let-escape-hide-a-tooltip-its-owner-holds-open.md"
 severity: user-facing
 source: written
 ---
 
 # fix(ui): let Escape hide a tooltip its owner holds open
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13696](https://github.com/macro-inc/macro/pull/13696), merged YYYY-MM-DD.
 
 ## Symptom
 
