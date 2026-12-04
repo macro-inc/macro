@@ -8,7 +8,6 @@ import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { Select } from '@kobalte/core/select';
-import { propertyDisplayName } from '@property/utils/transforms';
 import { queryReadyGate } from '@queries/gate';
 import { isCatalogConflict } from '@queries/properties/catalog/errors';
 import {
@@ -704,14 +703,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
               <Match when={reservedBuiltIn()}>
                 {(builtIn) => (
                   <NameNote>
-                    <p>
-                      {builtInNameMessage(
-                        propertyDisplayName(
-                          builtIn().id,
-                          builtIn().display_name
-                        )
-                      )}
-                    </p>
+                    <p>{builtInNameMessage(builtIn().display_name)}</p>
                     <Show when={canUseBuiltIn(builtIn().id)}>
                       <Button
                         variant="secondary"
@@ -724,11 +716,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
                           )
                         }
                       >
-                        Use{' '}
-                        {propertyDisplayName(
-                          builtIn().id,
-                          builtIn().display_name
-                        )}
+                        Use {builtIn().display_name}
                       </Button>
                     </Show>
                   </NameNote>

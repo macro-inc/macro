@@ -6,7 +6,6 @@ import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_BEARER_TOKEN_AUTH } from '@core/constant/featureFlags';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { requireNativeUpdate } from '@core/mobile/nativeUpdateRequired';
-import { firstOrAborted } from '@core/util/abort-signal';
 import { hasLoginCookie } from '@core/util/cookies';
 import { fetchToken } from '@core/util/fetchWithToken';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -20,10 +19,7 @@ import {
   reportMutationQueueCleared,
 } from '@graphql-cache/exchange/mutation-queue-telemetry';
 import { networkRevalidationExchange } from '@graphql-cache/exchange/network-revalidation-exchange';
-import {
-  HYDRATE_ONLY_CONTEXT_KEY,
-  normalizedCacheExchange,
-} from '@graphql-cache/exchange/normalized-cache-exchange';
+import { normalizedCacheExchange } from '@graphql-cache/exchange/normalized-cache-exchange';
 import { optimisticResolversExchange } from '@graphql-cache/exchange/optimistic-resolvers';
 import {
   cacheSessionExchange,
@@ -62,10 +58,8 @@ import { localDraftQueueLifecycle } from '@queries/email/local-drafts';
 import { getMacroApiToken } from '@service-auth/fetch';
 import { raceTimeout } from '@solid-primitives/promise';
 import {
-  type AnyVariables,
   type Client,
   createClient,
-  type DocumentInput,
   fetchExchange,
   type Operation,
 } from '@urql/core';
@@ -75,7 +69,6 @@ import {
   type Client as GraphqlWsClient,
 } from 'graphql-ws';
 import { batch, createSignal, untrack } from 'solid-js';
-import { filter, pipe } from 'wonka';
 import { delegateChannelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
 import { resolveSoupExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
@@ -111,7 +104,6 @@ import type {
   ChannelListItemFieldsFragment,
   GroupSoupQuery,
   MailFolderSoupQuery,
-  SoupBackfillResult,
   SoupInitialInput,
   SoupInput,
   SoupItemPreviewFieldsFragment,
@@ -1117,62 +1109,3 @@ export type GraphqlSoupItem =
     })
   | (ChannelListItemFieldsFragment & { notifications?: never })
   | (SoupItemPreviewFieldsFragment & { notifications?: never });
-
-export type GraphqlSoupHydrationPage = {
-  nextCursor: string | null;
-  /** Explicit membership evidence returned by a complete-scope backfill query. */
-  entityIds?: string[];
-};
-
-/**
- * Fetches and persists a Soup page while returning only fields not marked
- * `@cacheOnly`. The generated GraphQL response type is deliberately narrowed
- * to the directive-projected cursor shape at this boundary.
- */
-export async function hydrateGraphqlSoup<
-  Data extends SoupBackfillResult,
-  Variables extends AnyVariables,
->(
-  document: DocumentInput<Data, Variables>,
-  variables: Variables,
-  options: { signal?: AbortSignal } = {}
-): Promise<GraphqlSoupHydrationPage> {
-  const client = getGraphqlSoupClient();
-  if (!getGraphqlCacheHost()) {
-    throw new Error('GraphQL cache hydration requires an active cache');
-  }
-  // An abort leaves the query's result source, which is what ends urql's
-  // request: urql replaces a `fetchOptions.signal` with its own.
-  const settled = await firstOrAborted(
-    pipe(
-      client.query<SoupBackfillResult, Variables>(
-        document as DocumentInput<SoupBackfillResult, Variables>,
-        variables,
-        { requestPolicy: 'network-only', [HYDRATE_ONLY_CONTEXT_KEY]: true }
-      ),
-      // The answer, as urql's own toPromise takes it.
-      filter((result) => !result.stale && !result.hasNext)
-    ),
-    options.signal
-  );
-  if (settled.kind === 'aborted') {
-    options.signal?.throwIfAborted();
-    throw new Error('GraphQL Soup hydration was cancelled');
-  }
-  if (settled.kind === 'ended')
-    throw new Error('GraphQL Soup hydration ended without an answer');
-  const result = settled.value;
-  if (result.error) throw result.error;
-  if (!result.data) {
-    throw new Error('GraphQL Soup hydration returned no cursor projection');
-  }
-  const soup = result.data.user.soup as typeof result.data.user.soup & {
-    scopeIds?: Array<{ id: string }>;
-  };
-  return {
-    nextCursor: soup.nextCursor,
-    ...(soup.scopeIds
-      ? { entityIds: soup.scopeIds.map((item) => item.id) }
-      : {}),
-  };
-}

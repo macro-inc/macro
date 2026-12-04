@@ -21806,6 +21806,8 @@ export const SetEntityProperty = z.object({
       z.null(),
     ])
     .optional(),
+  add_entity_ids: z.union([z.array(z.string().uuid()), z.null()]).optional(),
+  remove_entity_ids: z.union([z.array(z.string().uuid()), z.null()]).optional(),
   link_url: z.union([z.string(), z.null()]).optional(),
   link_urls: z.union([z.array(z.string()), z.null()]).optional(),
 });

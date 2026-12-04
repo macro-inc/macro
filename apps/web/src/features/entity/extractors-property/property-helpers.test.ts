@@ -154,11 +154,3 @@ describe('soupPropertyToProperty dates', () => {
     expect('hasTime' in day).toBe(false);
   });
 });
-
-it('translates dependency labels without renaming the supplied wire definition', () => {
-  const source = stageSoupProperty('launch');
-  source.definition.id = SYSTEM_PROPERTY_IDS.DEPENDS_ON;
-  source.definition.display_name = 'Depends On';
-  expect(soupPropertyToProperty(source).displayName).toBe('Blocked by');
-  expect(source.definition.display_name).toBe('Depends On');
-});

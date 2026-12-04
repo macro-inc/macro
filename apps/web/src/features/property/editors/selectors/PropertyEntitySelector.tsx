@@ -57,7 +57,7 @@ import {
 import {
   allowsEntityType,
   type CombinedEntity,
-  canEditTask,
+  canChooseBlockingTask,
   createEntitySearchConfig,
   createRosterSearch,
   getEntitySearchText,
@@ -169,7 +169,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     () =>
       props.config.specificEntityType !== 'THREAD' &&
       !(props.config.specificEntityType === 'USER' && props.config.users),
-    () => props.config.excludedIds?.() ?? new Set<string>()
+    () => props.config.excludedIds?.() ?? new Set<string>(),
+    undefined,
+    () => !!props.config.requireTaskEdit
   );
   const isQuickAccessLoading = quickAccess.isLoading;
 
@@ -611,12 +613,16 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   // Selected rows stay first without dropping retained, inaccessible references.
   const selectableEntities = createMemo(() =>
     props.config.requireTaskEdit
-      ? filteredEntities().filter((entity) => canEditTask(entity))
+      ? filteredEntities().filter((entity) =>
+          canChooseBlockingTask(entity, props.selectedOptions().has(entity.id))
+        )
       : filteredEntities()
   );
   const selectablePool = createMemo(() =>
     props.config.requireTaskEdit
-      ? entities().filter((entity) => canEditTask(entity))
+      ? entities().filter((entity) =>
+          canChooseBlockingTask(entity, props.selectedOptions().has(entity.id))
+        )
       : entities()
   );
   const sortedEntities = useSelectedFirst({
@@ -629,7 +635,11 @@ export function PropertyEntitySelector(props: EntityInputProps) {
 
   const toggleEntity = (entity: CombinedEntity, custom = false) => {
     const entityType = getEntityType(entity);
-    if (!entityType || (props.config.requireTaskEdit && !canEditTask(entity)))
+    if (
+      !entityType ||
+      (props.config.requireTaskEdit &&
+        !canChooseBlockingTask(entity, props.selectedOptions().has(entity.id)))
+    )
       return;
     const newSelected = new Set(props.selectedOptions());
     const isCurrentlySelected = newSelected.has(entity.id);

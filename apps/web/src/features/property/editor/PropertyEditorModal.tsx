@@ -37,7 +37,6 @@ import {
   toPropertyApiValue,
   toPropertyDefinitionDomain,
 } from '@property/utils';
-import { propertyDisplayName } from '@property/utils/transforms';
 import { fetchPropertyDefinitionWithOptions } from '@queries/properties/definitions';
 import {
   useBulkUpdateEntityPropertyOptionsMutation,
@@ -112,7 +111,7 @@ function tagDefinitionDomain(
 ): PropertyDefinitionDomain {
   return {
     id: definition.id,
-    displayName: propertyDisplayName(definition.id, definition.displayName),
+    displayName: definition.displayName,
     valueType: 'TAG',
     isMultiSelect: true,
     isMetadata: definition.isMetadata,

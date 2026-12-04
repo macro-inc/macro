@@ -2080,7 +2080,9 @@ describe('Quick Access source integration', () => {
       documents: [{ ...page(0, 1).documents[0], bucket: 'task' }],
       nextCursor: null,
     });
-    const list = setup((source) => source.useList({ buckets: ['task'] }));
+    const list = setup((source) =>
+      source.useList({ buckets: ['task'], documentPermissions: () => true })
+    );
     await vi.waitFor(() => expect(list.items()).toHaveLength(1));
     const before = list.items()[0];
     expect(
@@ -2138,7 +2140,9 @@ describe('Quick Access source integration', () => {
         ],
         nextCursor: null,
       });
-      const list = setup((source) => source.useList({ buckets: ['task'] }));
+      const list = setup((source) =>
+        source.useList({ buckets: ['task'], documentPermissions: () => true })
+      );
       await vi.waitFor(() =>
         expect(list.items().map((item) => item.id)).toEqual(['outside-window'])
       );

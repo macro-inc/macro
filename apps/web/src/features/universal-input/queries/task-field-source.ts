@@ -6,10 +6,7 @@ import {
   SYSTEM_PROPERTY_IDS,
 } from '@property/constants';
 import type { PropertyApiValues } from '@property/types';
-import {
-  propertyDisplayName,
-  propertyNameMatches,
-} from '@property/utils/transforms';
+import { propertyNameMatches } from '@property/utils/transforms';
 import { useContactReferences } from '@queries/contacts/use-references';
 import {
   loadPropertyDefinitionsWithOptions,
@@ -138,7 +135,7 @@ export function createTaskFieldSource(
           ({ definition }) => definition.id !== SYSTEM_PROPERTY_IDS.DUE_DATE
         )
         .map(({ definition, options }) => ({
-          name: propertyDisplayName(definition.id, definition.display_name),
+          name: definition.display_name,
           options: options.map((option) => String(option.value.value)),
         })),
     createDefinitions: async () =>

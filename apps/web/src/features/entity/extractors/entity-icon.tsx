@@ -5,12 +5,7 @@ import {
   type EntityIconProps as CoreEntityIconProps,
   getEntityIconType,
 } from '@core/component/EntityIcon';
-import {
-  resolveTaskStatusId,
-  TaskStatusIcon,
-} from '@core/component/TaskStatusIcon';
-import { isOpenStatus } from '@property/core/task-dependencies';
-import { TaskDependencyHoverCard } from '@property/views/task-dependency-hover-card';
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import type { StreamEvent } from '@service-connection/generated/schemas';
 import { Match, Switch } from 'solid-js';
 import { ChatProviderIcon } from '../components/ChatProviderIcon';
@@ -72,29 +67,15 @@ export function EntityIcon(props: EntityIconProps) {
     >
       <Match when={task()}>
         {(entity) => (
-          <TaskDependencyHoverCard
-            taskId={entity().id}
-            disabled={
-              !entity().isBlocked ||
-              !isOpenStatus(
-                resolveTaskStatusId(
-                  getTaskStatusOptionId(entity()),
-                  entity().subType.is_completed
-                )
-              )
-            }
+          <TaskStatusIcon
+            statusId={getTaskStatusOptionId(entity())}
+            completed={entity().subType.is_completed}
+            blocked={entity().isBlocked}
+            size="fill"
+            weight={props.weight}
+            theme={props.theme}
             class={props.class}
-          >
-            <TaskStatusIcon
-              statusId={getTaskStatusOptionId(entity())}
-              completed={entity().subType.is_completed}
-              blocked={entity().isBlocked}
-              size="fill"
-              weight={props.weight}
-              theme={props.theme}
-              class={props.class}
-            />
-          </TaskDependencyHoverCard>
+          />
         )}
       </Match>
       <Match when={channel()}>

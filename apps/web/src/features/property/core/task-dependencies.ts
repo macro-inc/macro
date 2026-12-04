@@ -76,8 +76,3 @@ export function dependencyExcludedIds(
   }
   return ids;
 }
-
-export type TaskDependencyDisplayProperty = 'blockedBy' | 'blocking';
-export type TaskDependencyCountValues = { blockedBy: number; blocking: number };
-export const DEFAULT_TASK_DEPENDENCY_DISPLAY_PROPERTIES: readonly TaskDependencyDisplayProperty[] =
-  [];

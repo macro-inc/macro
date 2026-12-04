@@ -14,9 +14,7 @@ import type { NamedSubType } from '@entity';
 import EyeSlash from '@icon/system/regular/eye-slash.svg';
 import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
-import { isOpenStatus } from '@property/core/task-dependencies';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import { TaskDependencyHoverCard } from '@property/views/task-dependency-hover-card';
 import {
   enqueuePreviewWakeup,
   type ItemEntity,
@@ -45,11 +43,7 @@ import {
 } from './EntityIcon';
 import { ICON_SIZE_CLASSES } from './entity-icon-sizes';
 import { HoverCard } from './HoverCard';
-import {
-  resolveTaskStatusColor,
-  resolveTaskStatusId,
-  TaskStatusIcon,
-} from './TaskStatusIcon';
+import { resolveTaskStatusColor, TaskStatusIcon } from './TaskStatusIcon';
 
 export function useItemPreviewData(
   entity: Accessor<ItemEntity>,
@@ -162,12 +156,7 @@ export function useItemPreviewData(
           />
         }
       >
-        <TaskDependencyHoverCard
-          taskId={entity().id}
-          disabled={
-            !blocked() ||
-            !isOpenStatus(resolveTaskStatusId(statusId(), completed()))
-          }
+        <span
           class={cn(
             ICON_SIZE_CLASSES[layout.size ?? 'xs'],
             iconProps.theme === 'monochrome'
@@ -185,7 +174,7 @@ export function useItemPreviewData(
             completed={completed()}
             blocked={blocked()}
           />
-        </TaskDependencyHoverCard>
+        </span>
       </Show>
     );
   };

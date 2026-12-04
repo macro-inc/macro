@@ -1,12 +1,10 @@
-import type { toast } from '@core/component/Toast/Toast';
-import { Telemetry } from '@macro-inc/observability';
 import type { Property } from '@property/types';
 import {
   onlineManager,
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/solid-query';
-import { type Client, CombinedError } from '@urql/core';
+import type { Client } from '@urql/core';
 import { err, ok } from 'neverthrow';
 import {
   type Accessor,
@@ -16,15 +14,7 @@ import {
   untrack,
 } from 'solid-js';
 import { render } from 'solid-js/web';
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeSubject, onEnd, pipe } from 'wonka';
 import {
   DeleteEntityPropertyDocument,
@@ -39,10 +29,6 @@ const createGraphqlBulkSaveEntityPropertiesMutationMock = vi.hoisted(() =>
   vi.fn()
 );
 const buildEntityPropertiesInputMock = vi.hoisted(() => vi.fn());
-const openWithSplitMock = vi.hoisted(() => vi.fn());
-vi.mock('@components/app/split-layout/layout', () => ({
-  useSplitLayout: () => ({ openWithSplit: openWithSplitMock }),
-}));
 const mapGraphqlEntityPropertiesMock = vi.hoisted(() => vi.fn());
 const createGraphqlEntityPropertiesQueryMock = vi.hoisted(() => vi.fn());
 const graphqlQueryMock = vi.hoisted(() => vi.fn());
@@ -64,7 +50,6 @@ const initiativePropertyDeleteMock = vi.hoisted(() =>
 );
 
 vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlCacheHost: () => ({}),
   getGraphqlSoupClient: () => ({
     query: initiativePropertyQueryMock,
     mutation: initiativePropertyDeleteMock,
@@ -85,17 +70,7 @@ const refreshCrmListsMock = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('../soup/crm-association', () => ({
   refreshCrmAssociatedSoupQueries: refreshCrmListsMock,
 }));
-const readFirstOpenBlockerMock = vi.hoisted(() =>
-  vi.fn(async (): Promise<string | undefined> => undefined)
-);
-const readUneditableDependencyTaskMock = vi.hoisted(() =>
-  vi.fn(async (): Promise<string | undefined> => undefined)
-);
-vi.mock('./graphql/task-dependencies', () => ({
-  readFirstOpenBlocker: readFirstOpenBlockerMock,
-  readUneditableDependencyTask: readUneditableDependencyTaskMock,
-}));
-const toastFailureMock = vi.hoisted(() => vi.fn<typeof toast.failure>());
+const toastFailureMock = vi.hoisted(() => vi.fn());
 const trackMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@app/lib/analytics', () => ({
@@ -858,55 +833,6 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     expect(toastFailureMock).not.toHaveBeenCalled();
   });
 
-  it('detects blocked completion by code even when the message changes', async () => {
-    const reportError = vi
-      .spyOn(Telemetry, 'error')
-      .mockImplementation(() => {});
-    onTestFinished(() => reportError.mockRestore());
-    readFirstOpenBlockerMock.mockResolvedValueOnce('visible-blocker');
-    const error = new CombinedError({
-      graphQLErrors: [
-        {
-          message: 'wrapped completion rejection',
-          extensions: { code: 'TASK_BLOCKED', taskId: 'rejected-task' },
-        },
-      ],
-    });
-    graphqlEntityPropertyMutationMock.mockResolvedValue({
-      kind: 'permanently-failed',
-      error,
-    });
-
-    await expect(mutation.mutateAsync(variables)).rejects.toBe(error);
-
-    expect(readFirstOpenBlockerMock).toHaveBeenCalledWith({}, 'rejected-task');
-    expect(toastFailureMock).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ actions: expect.any(Array) })
-    );
-    const action = toastFailureMock.mock.lastCall?.[1]?.actions?.[0];
-    expect(action).toBeDefined();
-    action?.onClick();
-    expect(openWithSplitMock).toHaveBeenCalledExactlyOnceWith(
-      { type: 'md', id: 'visible-blocker' },
-      { activate: true }
-    );
-    expect(reportError).not.toHaveBeenCalled();
-  });
-
-  it('does not treat matching message text as a blocked completion code', async () => {
-    const error = new CombinedError({ graphQLErrors: ['Task is blocked'] });
-    graphqlEntityPropertyMutationMock.mockResolvedValue({
-      kind: 'permanently-failed',
-      error,
-    });
-
-    await expect(mutation.mutateAsync(variables)).rejects.toBe(error);
-
-    expect(readFirstOpenBlockerMock).not.toHaveBeenCalled();
-    expect(toastFailureMock).toHaveBeenCalledWith('Failed to save properties');
-  });
-
   it('invalidates GraphQL permanent failures without snapshot rollback', async () => {
     graphqlEntityPropertyMutationMock.mockResolvedValue({
       kind: 'permanently-failed',
@@ -919,174 +845,6 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
 
     expect(testQueryClient.invalidateQueries).toHaveBeenCalled();
     expect(toastFailureMock).toHaveBeenCalledOnce();
-  });
-
-  it('names only changed dependents after Blocking denial without blaming a view-only primary blocker', async () => {
-    const diagnosis = Promise.withResolvers<string | undefined>();
-    readUneditableDependencyTaskMock.mockReturnValueOnce(diagnosis.promise);
-    const error = new CombinedError({ graphQLErrors: ['Access denied'] });
-    graphqlEntityPropertyMutationMock.mockResolvedValue({
-      kind: 'permanently-failed',
-      error,
-    });
-    const input = {
-      properties: [
-        {
-          ...variables.properties[0],
-          property: {
-            ...variables.properties[0].property,
-            propertyDefinitionId: '00000001-0000-0000-0000-000000000017',
-            valueType: 'ENTITY' as const,
-            value: [
-              { entity_id: 'retained-hidden', entity_type: 'TASK' as const },
-              { entity_id: 'removed-task', entity_type: 'TASK' as const },
-            ],
-          },
-          apiValues: {
-            valueType: 'ENTITY' as const,
-            refs: [
-              { entity_id: 'retained-hidden', entity_type: 'TASK' as const },
-              { entity_id: 'view-only-task', entity_type: 'TASK' as const },
-            ],
-          },
-        },
-      ],
-    };
-    await expect(mutation.mutateAsync(input)).rejects.toBe(error);
-    expect(readUneditableDependencyTaskMock).toHaveBeenCalledWith(
-      ['removed-task', 'view-only-task'],
-      expect.any(String)
-    );
-    expect(toastFailureMock).not.toHaveBeenCalled();
-    diagnosis.resolve('Read-only dependent');
-    await vi.waitFor(() =>
-      expect(toastFailureMock).toHaveBeenCalledWith(
-        expect.stringContaining('Read-only dependent')
-      )
-    );
-  });
-
-  it('diagnoses only primary edit access after Blocked by denial', async () => {
-    const error = new CombinedError({ graphQLErrors: ['Access denied'] });
-    graphqlEntityPropertyMutationMock.mockResolvedValue({
-      kind: 'permanently-failed',
-      error,
-    });
-    await expect(
-      mutation.mutateAsync({
-        properties: [
-          {
-            ...variables.properties[0],
-            property: {
-              ...variables.properties[0].property,
-              propertyDefinitionId: '00000001-0000-0000-0000-000000000007',
-              valueType: 'ENTITY',
-              value: [],
-            },
-            apiValues: {
-              valueType: 'ENTITY',
-              refs: [{ entity_id: 'view-only-blocker', entity_type: 'TASK' }],
-            },
-          },
-        ],
-      })
-    ).rejects.toBe(error);
-    expect(readUneditableDependencyTaskMock).toHaveBeenCalledWith(
-      ['task-1'],
-      expect.any(String)
-    );
-  });
-
-  it.each(['Task dependency cycle', 'A task cannot depend on itself'])(
-    'explains rejected relationship %s without looking up task names',
-    async (message) => {
-      const error = new CombinedError({ graphQLErrors: [message] });
-      graphqlEntityPropertyMutationMock.mockResolvedValue({
-        kind: 'permanently-failed',
-        error,
-      });
-      await expect(
-        mutation.mutateAsync({
-          properties: [
-            {
-              ...variables.properties[0],
-              property: {
-                ...variables.properties[0].property,
-                propertyDefinitionId: '00000001-0000-0000-0000-000000000007',
-              },
-            },
-          ],
-        })
-      ).rejects.toBe(error);
-      expect(toastFailureMock).toHaveBeenCalledWith(
-        expect.stringContaining(
-          message.includes('cycle') ? 'block each other' : 'cannot block itself'
-        )
-      );
-      expect(readUneditableDependencyTaskMock).not.toHaveBeenCalled();
-    }
-  );
-
-  it('keeps dependency denial feedback generic when fresh names are unavailable', async () => {
-    readUneditableDependencyTaskMock.mockRejectedValueOnce(
-      new Error('offline')
-    );
-    const error = new CombinedError({ graphQLErrors: ['Access denied'] });
-    graphqlEntityPropertyMutationMock.mockResolvedValue({
-      kind: 'permanently-failed',
-      error,
-    });
-    await expect(
-      mutation.mutateAsync({
-        properties: [
-          {
-            ...variables.properties[0],
-            property: {
-              ...variables.properties[0].property,
-              propertyDefinitionId: '00000001-0000-0000-0000-000000000007',
-            },
-            apiValues: {
-              valueType: 'ENTITY',
-              refs: [{ entity_id: 'hidden-task', entity_type: 'TASK' }],
-            },
-          },
-        ],
-      })
-    ).rejects.toBe(error);
-    await vi.waitFor(() =>
-      expect(toastFailureMock).toHaveBeenCalledWith(
-        expect.stringContaining('edit access to the blocked task')
-      )
-    );
-  });
-
-  it('saves several editable task references without preflight reads or filtering the selection', async () => {
-    const input = {
-      properties: [
-        {
-          ...variables.properties[0],
-          property: {
-            ...variables.properties[0].property,
-            propertyDefinitionId: '00000001-0000-0000-0000-000000000007',
-          },
-          apiValues: {
-            valueType: 'ENTITY' as const,
-            refs: [
-              { entity_id: 'editable-a', entity_type: 'TASK' as const },
-              { entity_id: 'editable-b', entity_type: 'TASK' as const },
-              { entity_id: 'editable-c', entity_type: 'TASK' as const },
-            ],
-          },
-        },
-      ],
-    };
-    await expect(mutation.mutateAsync(input)).resolves.toBeUndefined();
-    expect(graphqlEntityPropertyMutationMock).toHaveBeenCalledWith({
-      kind: 'save',
-      ...input.properties[0],
-    });
-    expect(readUneditableDependencyTaskMock).not.toHaveBeenCalled();
-    expect(toastFailureMock).not.toHaveBeenCalled();
   });
 
   // A saved property is the viewer's own touch: Recent moves the item now.

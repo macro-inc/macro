@@ -1,7 +1,10 @@
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import type { EntityProperty } from '@property/types';
 import { createClient, type Exchange } from '@urql/core';
 import { createEffect, createRoot, createSignal } from 'solid-js';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { filter, fromPromise, map, mergeMap, pipe } from 'wonka';
+import { taskDependencyDelta } from './task-dependencies';
 
 const fixture = vi.hoisted(() => ({
   client: undefined as ReturnType<typeof createClient> | undefined,
@@ -14,6 +17,39 @@ vi.mock('@service-storage/graphql-soup', () => ({
 }));
 
 import { createTaskDependencyStatesSource } from '@property/queries/task-dependencies';
+
+it.each([SYSTEM_PROPERTY_IDS.DEPENDS_ON, SYSTEM_PROPERTY_IDS.BLOCKING])(
+  'captures only the opened draft changes for dependency %s',
+  (propertyDefinitionId) => {
+    const property: EntityProperty = {
+      propertyId: 'assignment',
+      propertyDefinitionId,
+      displayName: 'Relationship',
+      isMultiSelect: true,
+      owner: { scope: 'system' },
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+      valueType: 'ENTITY',
+      value: [
+        { entity_id: 'a', entity_type: 'TASK' },
+        { entity_id: 'hidden', entity_type: 'TASK' },
+      ],
+    };
+    const delta = taskDependencyDelta(property, {
+      valueType: 'ENTITY',
+      refs: [
+        { entity_id: 'hidden', entity_type: 'TASK' },
+        { entity_id: 'b', entity_type: 'TASK' },
+      ],
+    });
+    // A later canonical update cannot turn an unobserved teammate link into a removal.
+    property.value = [
+      ...(property.value ?? []),
+      { entity_id: 'teammate', entity_type: 'TASK' },
+    ];
+    expect(delta).toEqual({ addIds: ['b'], removeIds: ['a'] });
+  }
+);
 
 it('loads 1001 task facts in three requests and releases facts when the search closes', async () => {
   const requests: string[][] = [];

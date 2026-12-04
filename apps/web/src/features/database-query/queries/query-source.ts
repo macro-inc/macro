@@ -1,7 +1,6 @@
 import { databaseSqlAnswer } from '@core/database-sql/answer';
 import { databaseSqlSchema } from '@core/database-sql/catalog';
 import type { DatabaseSqlFailure } from '@core/database-sql/driver';
-import { propertyDisplayName } from '@property/utils/transforms';
 import {
   createDatabaseSqlQuery,
   type DatabaseSqlQueryCapabilities,
@@ -51,10 +50,7 @@ export function toQuerySchema(
         columns: table.columns.map((column) => ({
           name:
             column.column.display_name ??
-            propertyDisplayName(
-              column.definition.definition.id,
-              column.definition.definition.display_name
-            ),
+            column.definition.definition.display_name,
           sqlName: column.sql_name,
           type: column.definition.definition.data_type,
           multiple:

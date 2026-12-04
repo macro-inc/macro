@@ -12,7 +12,7 @@ when adding context; movement targets own any selection clearing.
 
 ## Property display
 
-Convert Soup definition labels with the canonical `propertyDisplayName` mapping in `features/property/utils/transforms.ts`; keep wire names and IDs unchanged.
+Use canonical server definition labels at conversion boundaries; shared entity icons accept status/blocked facts, and task hosts compose dependency hover cards.
 ## Folder writes
 
 Use `moveEntity` or the bounded `moveEntities` and `duplicateEntities` requests

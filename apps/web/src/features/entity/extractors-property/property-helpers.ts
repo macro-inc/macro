@@ -4,7 +4,6 @@ import {
   SYSTEM_PROPERTY_IDS,
 } from '@property/constants';
 import type { Property, PropertyOption, ValueType } from '@property/types';
-import { propertyDisplayName } from '@property/utils/transforms';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { timeRangeFromInstants } from '../../database/core/cell-date-range';
 import {
@@ -161,7 +160,7 @@ export function soupPropertyToProperty(soupProperty: SoupProperty): Property {
   const baseProperty = {
     propertyId: soupProperty.id,
     propertyDefinitionId: definition.id,
-    displayName: propertyDisplayName(definition.id, definition.display_name),
+    displayName: definition.display_name,
     isMultiSelect: definition.is_multi_select,
     isMetadata: definition.is_metadata,
     isSystemProperty: definition.is_system,

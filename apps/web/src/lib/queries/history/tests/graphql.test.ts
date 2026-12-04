@@ -416,6 +416,44 @@ describe('cached GraphQL history', () => {
       ]);
     }
   );
+  it('keeps complete task rows when optional permission reads fail', async () => {
+    const host = cacheHost(
+      async () => ({
+        documents: [
+          {
+            profile: 'quick-access-v1',
+            recordKey: 'GraphqlSoupDocument:task',
+            bucket: 'task',
+            searchText: 'Task',
+            timestampMs: 1,
+            sourceHash: 'hash',
+          },
+        ],
+        nextCursor: null,
+      }),
+      async ({ fragmentName }) => {
+        if (fragmentName === 'GraphqlDocumentQuickAccessPermission') {
+          throw new Error('cache unavailable');
+        }
+        return [
+          {
+            recordKey: 'GraphqlSoupDocument:task',
+            record: {
+              __typename: 'GraphqlSoupDocument',
+              name: 'Task',
+              ownerId: 'owner',
+              createdAt: '2025-01-01T00:00:00Z',
+              subType: { __typename: 'GraphqlTaskSubType', isCompleted: false },
+            },
+          },
+        ];
+      }
+    );
+    const items = await readCachedGraphqlHistoryItems(host);
+    expect(items).toMatchObject([
+      { id: 'task', name: 'Task', viewerPermission: undefined },
+    ]);
+  });
 });
 
 describe('cached history views', () => {

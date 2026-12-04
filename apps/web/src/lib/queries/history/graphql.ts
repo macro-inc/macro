@@ -127,7 +127,8 @@ function historyItemFromSearchDocument(
 /** Materializes only the supplied compact document/chat/project search hits. */
 export async function materializeCachedGraphqlHistoryItems(
   cacheHost: Pick<CacheHost, 'readRecordsByKeys'>,
-  documents: SearchDocumentWire[]
+  documents: SearchDocumentWire[],
+  includeDocumentPermissions = true
 ): Promise<HistoryItem[]> {
   const supported = documents.filter((document) =>
     /^(GraphqlSoupDocument|GraphqlSoupChat|GraphqlSoupProject):/.test(
@@ -159,16 +160,20 @@ export async function materializeCachedGraphqlHistoryItems(
   const documentKeys = supported
     .filter((document) => document.recordKey.startsWith('GraphqlSoupDocument:'))
     .map((document) => document.recordKey);
-  if (documentKeys.length) {
-    // Permission is optional in older cached records; an incomplete permission
-    // fragment must not discard the complete name projection.
-    const permissions = await readRecordsByKeys(
-      cacheHost,
-      selectRecords(GraphqlDocumentQuickAccessPermissionFragmentDoc),
-      documentKeys
-    );
-    for (const { recordKey, record } of permissions.records) {
-      permissionByKey.set(recordKey, record.viewerPermission);
+  if (includeDocumentPermissions && documentKeys.length) {
+    // Permission is optional metadata. Older or unavailable cached grants must
+    // never discard complete name rows; the server still authorizes mutations.
+    try {
+      const permissions = await readRecordsByKeys(
+        cacheHost,
+        selectRecords(GraphqlDocumentQuickAccessPermissionFragmentDoc),
+        documentKeys
+      );
+      for (const { recordKey, record } of permissions.records) {
+        permissionByKey.set(recordKey, record.viewerPermission);
+      }
+    } catch {
+      // Missing grants remain unknown, not an authorization denial.
     }
   }
 

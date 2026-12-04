@@ -406,8 +406,9 @@ export function useTasksDataSource(
           property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
       )?.value;
       const completed =
-        status?.__typename === 'GraphqlSelectOptionPropertyValue' &&
-        status.optionIds.includes(PROPERTY_OPTION_IDS.STATUS.COMPLETED);
+        status?.__typename === 'GraphqlSelectOptionPropertyValue'
+          ? status.optionIds.includes(PROPERTY_OPTION_IDS.STATUS.COMPLETED)
+          : task.subType.is_completed;
       return {
         ...task,
         properties,

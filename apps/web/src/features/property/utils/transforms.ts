@@ -1,4 +1,3 @@
-import { t } from '@app/lib/i18n';
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
 import type { PropertyOption } from '@service-properties/generated/schemas/propertyOption';
 import { match } from 'ts-pattern';
@@ -9,19 +8,7 @@ import type {
   PropertyDefinitionDomain,
 } from '../types';
 
-/** Keep the system definition's wire name stable while translating its UI label. */
-export function propertyDisplayName(
-  definitionId: string,
-  serverName: string
-): string {
-  if (definitionId === SYSTEM_PROPERTY_IDS.DEPENDS_ON)
-    return t('entityActions.taskBlockedBy');
-  if (definitionId === SYSTEM_PROPERTY_IDS.BLOCKING)
-    return t('entityActions.taskBlocking');
-  return serverName;
-}
-
-/** Accept displayed names and unchanged wire names in authored suggestions and builtin matching. */
+/** Accept the deployed dependency name in authored suggestions without rewriting labels. */
 export function propertyNameMatches(
   definitionId: string,
   serverName: string,
@@ -30,8 +17,8 @@ export function propertyNameMatches(
   const normalized = name.trim().toLowerCase();
   return (
     serverName.trim().toLowerCase() === normalized ||
-    propertyDisplayName(definitionId, serverName).trim().toLowerCase() ===
-      normalized
+    (definitionId === SYSTEM_PROPERTY_IDS.DEPENDS_ON &&
+      normalized === 'depends on')
   );
 }
 
@@ -103,7 +90,7 @@ export function toPropertyDefinitionDomain(
 ): PropertyDefinitionDomain {
   return {
     id: definition.id,
-    displayName: propertyDisplayName(definition.id, definition.display_name),
+    displayName: definition.display_name,
     valueType: definition.data_type,
     isMultiSelect: definition.is_multi_select,
     isMetadata: definition.is_metadata,

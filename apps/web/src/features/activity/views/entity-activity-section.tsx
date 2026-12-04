@@ -1,6 +1,5 @@
 import { SidePanel } from '@components/app/side-panel/SidePanel';
 import CaretUpDownIcon from '@icon/system/regular/caret-up-down.svg';
-import { propertyDisplayName } from '@property/utils/transforms';
 import { cn } from '@ui';
 import {
   createMemo,
@@ -205,9 +204,7 @@ function DroppedValue(props: {
   const label = () => propertyValueLabel(props.value, definition());
   const name = () => {
     const value = definition();
-    return value
-      ? propertyDisplayName(value.id, value.displayName)
-      : 'A property';
+    return value ? value.displayName : 'A property';
   };
   return (
     <li class="min-w-0 truncate">

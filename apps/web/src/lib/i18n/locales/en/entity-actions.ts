@@ -17,14 +17,6 @@ export default {
   taskDependencyCycleError: 'These tasks already block each other',
   taskDependencySelfError: 'A task cannot block itself.',
   taskDependenciesGallery: 'Task dependencies',
-  taskBlockedByCount: {
-    one: 'Blocked by {{count}} task',
-    other: 'Blocked by {{count}} tasks',
-  },
-  taskBlockingCount: {
-    one: 'Blocking {{count}} task',
-    other: 'Blocking {{count}} tasks',
-  },
   taskDependencyCount: {
     one: '{{count}} task',
     other: '{{count}} tasks',

@@ -1,7 +1,6 @@
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
 import { TagDot } from '@property/tags/TagDot';
 import type { PropertyDefinitionDomain } from '@property/types';
-import { propertyDisplayName } from '@property/utils/transforms';
 import { For, Show } from 'solid-js';
 import type { ActivityAction } from '../core/event';
 import {
@@ -32,9 +31,7 @@ export function PropertyChangeText(props: {
   const definition = () => props.definition;
   const name = () => {
     const value = definition();
-    return value
-      ? propertyDisplayName(value.id, value.displayName)
-      : 'a property';
+    return value ? value.displayName : 'a property';
   };
   const cleared = () =>
     props.action.to === null || props.action.to === undefined;

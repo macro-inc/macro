@@ -29,7 +29,7 @@ vi.mock('@core/context/quickAccess', () => ({
 import type { IUser } from '@core/user';
 import type { CombinedEntity } from './entityUtils';
 import {
-  canEditTask,
+  canChooseBlockingTask,
   createEntitySearchConfig,
   getEntityType,
   sortEntitiesWithSelfFirst,
@@ -75,7 +75,7 @@ describe('getEntityType', () => {
 });
 
 describe('Blocking cached access', () => {
-  it('updates eligibility when permission changes and rejects missing or opaque grants', () => {
+  it('allows unknown grants, rejects known View, and retains selected removal', () => {
     const task: { kind: 'entity'; id: string; data: TaskEntity } = {
       kind: 'entity',
       id: 'task',
@@ -88,29 +88,30 @@ describe('Blocking cached access', () => {
         subType: { type: 'task' },
       },
     };
-    expect(canEditTask(task)).toBe(false);
+    expect(canChooseBlockingTask(task)).toBe(true);
     task.data.viewerPermission = {
       __typename: 'GraphqlAccessLevelPermission',
       accessLevel: 'EDIT',
     };
-    expect(canEditTask(task)).toBe(true);
+    expect(canChooseBlockingTask(task)).toBe(true);
     task.data.viewerPermission = {
       __typename: 'GraphqlAccessLevelPermission',
       accessLevel: 'OWNER',
     };
-    expect(canEditTask(task)).toBe(true);
+    expect(canChooseBlockingTask(task)).toBe(true);
     task.data.viewerPermission = {
       __typename: 'GraphqlAccessLevelPermission',
       accessLevel: 'VIEW',
     };
-    expect(canEditTask(task)).toBe(false);
+    expect(canChooseBlockingTask(task)).toBe(false);
+    expect(canChooseBlockingTask(task, true)).toBe(true);
     task.data.viewerPermission = { __typename: 'GraphqlTeamRolePermission' };
-    expect(canEditTask(task)).toBe(false);
+    expect(canChooseBlockingTask(task)).toBe(true);
     task.data.viewerPermission = null;
-    expect(canEditTask(task)).toBe(false);
+    expect(canChooseBlockingTask(task)).toBe(true);
   });
 
-  it('does not treat an opaque selected reference as an editable choice', () => {
+  it('permits removing an opaque selected reference', () => {
     const selected: CombinedEntity = {
       kind: 'entity',
       id: 'unreadable',
@@ -123,7 +124,7 @@ describe('Blocking cached access', () => {
         subType: { type: 'task' },
       },
     };
-    expect(canEditTask(selected)).toBe(false);
+    expect(canChooseBlockingTask(selected, true)).toBe(true);
   });
 });
 

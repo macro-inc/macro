@@ -1304,10 +1304,13 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               const rowHost = searchRowHost(projectionHost, query);
               const idOf = (recordKey: string) =>
                 recordKey.slice(recordKey.indexOf(':') + 1);
-              // Document permissions can change without names or timestamps changing.
+              // Only dependency pickers refresh grants on existing document rows.
+              const refreshPermissions =
+                options.documentPermissions?.() === true;
               const missing = documents.filter(
                 ({ recordKey }) =>
-                  recordKey.startsWith('GraphqlSoupDocument:') ||
+                  (refreshPermissions &&
+                    recordKey.startsWith('GraphqlSoupDocument:')) ||
                   !itemCache.has(idOf(recordKey))
               );
               // Like its rows, a typed search's inbox and share reads run
@@ -1323,7 +1326,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                 cachedEmails,
                 cachedInitiatives,
               ] = await Promise.all([
-                materializeCachedGraphqlHistoryItems(rowHost, missing),
+                materializeCachedGraphqlHistoryItems(
+                  rowHost,
+                  missing,
+                  refreshPermissions
+                ),
                 materializeCachedGraphqlChannels(rowHost, documents),
                 materializeCachedGraphqlCrmCompanies(rowHost, missing),
                 materializeCachedGraphqlCrmContacts(rowHost, missing),
@@ -1397,6 +1404,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                 const historyItem = historyById.get(id);
                 if (
                   cached &&
+                  refreshPermissions &&
                   document.recordKey.startsWith('GraphqlSoupDocument:') &&
                   cached.kind === 'entity' &&
                   cached.data.type === 'document'

@@ -1,10 +1,5 @@
 import { isMobile } from '@core/mobile/isMobile';
-import type {
-  TaskDependencyCountValues,
-  TaskDependencyDisplayProperty,
-} from '@property/core/task-dependencies';
 import { EntityRowTags } from '@property/tags';
-import { TaskDependencyCountsView } from '@property/views/task-dependency-counts-view';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { cn } from '@ui';
 import { children, type ParentProps, Show } from 'solid-js';
@@ -30,14 +25,7 @@ import { NarrowRowGrid } from './narrow-row-grid';
 import { RowEnd } from './row-end';
 import { type LayoutProps, RowIndicator } from './shared';
 
-export function NarrowLayout(
-  props: ParentProps<
-    LayoutProps & {
-      dependencyProperties?: readonly TaskDependencyDisplayProperty[];
-      dependencyCounts?: TaskDependencyCountValues;
-    }
-  >
-) {
+export function NarrowLayout(props: ParentProps<LayoutProps>) {
   const compactTask = () => isMobile() && isTaskEntity(props.entity);
   const trailingMetadata = children(() => props.children);
   const pullRequest = () => {
@@ -170,9 +158,6 @@ export function NarrowLayout(
           trailingMetadata() ||
           props.referenceProperties ||
           props.scheduleStatus ||
-          (isTaskEntity(props.entity) &&
-            props.dependencyProperties?.length &&
-            props.dependencyCounts) ||
           (!props.hasNotifications &&
             !(isChannelEntity(props.entity) && isSearchEntity(props.entity)))
         }
@@ -183,12 +168,6 @@ export function NarrowLayout(
         >
           {props.referenceProperties}
           {props.scheduleStatus}
-          <Show when={isTaskEntity(props.entity)}>
-            <TaskDependencyCountsView
-              counts={props.dependencyCounts}
-              properties={props.dependencyProperties}
-            />
-          </Show>
           {trailingMetadata()}
           <Show when={!props.hasNotifications}>
             <RowEnd actions={props.actions} leadingAction={props.leadingAction}>

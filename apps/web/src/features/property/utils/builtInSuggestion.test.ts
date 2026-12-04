@@ -43,18 +43,3 @@ it('finds the built-in property that owns a name, whatever its case', () => {
   expect(builtInPropertyNamed('Region', definitions)).toBeUndefined();
   expect(builtInPropertyNamed('', definitions)).toBeUndefined();
 });
-
-it('reserves both the dependency display label and the unchanged server name', () => {
-  const definitions = [
-    {
-      id: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
-      display_name: 'Depends On',
-      is_system: true,
-    },
-  ];
-  expect(builtInPropertyNamed(' blocked BY ', definitions)).toBe(
-    definitions[0]
-  );
-  expect(builtInPropertyNamed('depends on', definitions)).toBe(definitions[0]);
-  expect(definitions[0].display_name).toBe('Depends On');
-});

@@ -21,42 +21,7 @@ import type { SelectProperty } from '../../types';
 import type { PropertyOptionSelector } from '../selectors/PropertyOptionSelector';
 import { SelectEditor } from './SelectEditor';
 
-const catalog = vi.hoisted(() => ({
-  options: [] as PropertyOption[],
-  realSelector: false,
-}));
-const taskFacts = vi.hoisted(() => ({
-  blocked: true,
-  teamId: '00000000-0000-4000-8000-000000000001',
-  ownerId: '00000000-0000-4000-8000-000000000001',
-  prevent: true,
-}));
-
-vi.mock('@property/queries/task-dependencies', () => ({
-  createTaskDependencyQuery: () => ({
-    data: { taskDependencies: { isBlocked: taskFacts.blocked } },
-  }),
-}));
-vi.mock('@queries/storage/document-metadata', () => ({
-  useDocumentMetadataQuery: () => ({
-    isSuccess: true,
-    data: { owner: taskFacts.ownerId },
-  }),
-}));
-vi.mock('@queries/team/teams', () => ({
-  useCurrentTeamQuery: () => ({
-    isSuccess: true,
-    data: {
-      team: {
-        id: taskFacts.teamId,
-        prevent_completing_blocked_tasks: taskFacts.prevent,
-      },
-    },
-  }),
-}));
-vi.mock('@property/views/task-status-blockers', () => ({
-  TaskStatusBlockers: () => null,
-}));
+const catalog = vi.hoisted(() => ({ options: [] as PropertyOption[] }));
 
 vi.mock('@queries/properties/options', () => ({
   usePropertyOptionsQuery: () => ({ data: catalog.options, isLoading: false }),
@@ -69,7 +34,6 @@ vi.mock('@queries/properties/options', () => ({
 vi.mock('../../utils', async () => ({
   ...(await import('../../utils/typeGuards')),
   ...(await import('../../utils/formatting')),
-  useSearchInputFocus: () => {},
 }));
 
 // Keep the real editor state/save coordination; the presentation stubs expose
@@ -83,63 +47,33 @@ vi.mock('./EditorPopover', () => ({
   ),
 }));
 
-vi.mock('../selectors/PropertyOptionSelector', async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import('../selectors/PropertyOptionSelector')
-    >();
-  return {
-    PropertyOptionSelector: (
-      props: ComponentProps<typeof PropertyOptionSelector>
-    ) =>
-      catalog.realSelector ? (
-        <actual.PropertyOptionSelector {...props} />
-      ) : (
-        <>
-          <ul aria-label="Available options">
-            <For each={props.options}>
-              {(option) => <li>{option.label}</li>}
-            </For>
-          </ul>
-          <button
-            onClick={() => {
-              props.onToggleOption('doing');
-              if (!props.config.isMultiSelect) props.onClose?.();
-            }}
-          >
-            Pick option
-          </button>
-          <button
-            onClick={() =>
-              props.onToggleOption(PROPERTY_OPTION_IDS.STATUS.COMPLETED)
-            }
-            disabled={
-              props.options.find(
-                (option) => option.id === PROPERTY_OPTION_IDS.STATUS.COMPLETED
-              )?.disabled
-            }
-          >
-            Pick Completed
-          </button>
-          <button
-            onClick={() =>
-              props.onToggleOption(PROPERTY_OPTION_IDS.STATUS.COMPLETED)
-            }
-          >
-            Force Completed
-          </button>
-          <button
-            onClick={() => {
-              props.clearOption?.onClear();
-              props.onClose?.();
-            }}
-          >
-            Clear
-          </button>
-        </>
-      ),
-  };
-});
+vi.mock('../selectors/PropertyOptionSelector', () => ({
+  PropertyOptionSelector: (
+    props: ComponentProps<typeof PropertyOptionSelector>
+  ) => (
+    <>
+      <ul aria-label="Available options">
+        <For each={props.options}>{(option) => <li>{option.label}</li>}</For>
+      </ul>
+      <button
+        onClick={() => {
+          props.onToggleOption('doing');
+          if (!props.config.isMultiSelect) props.onClose?.();
+        }}
+      >
+        Pick option
+      </button>
+      <button
+        onClick={() => {
+          props.clearOption?.onClear();
+          props.onClose?.();
+        }}
+      >
+        Clear
+      </button>
+    </>
+  ),
+}));
 
 const property: SelectProperty = {
   propertyId: 'status-assignment',
@@ -153,7 +87,7 @@ const property: SelectProperty = {
   value: ['todo'],
 };
 
-function setup(value = property, taskId?: string, ownerId?: string) {
+function setup(value = property) {
   const pending = Promise.withResolvers<void>();
   const onSave = vi.fn(() => pending.promise);
   const [editorOpen, setEditorOpen] = createSignal(true);
@@ -169,7 +103,7 @@ function setup(value = property, taskId?: string, ownerId?: string) {
   };
   render(() => (
     <PropertyRootContext.Provider value={context}>
-      <SelectEditor taskId={taskId} ownerId={ownerId} />
+      <SelectEditor />
     </PropertyRootContext.Provider>
   ));
   return { pending, onSave, context };
@@ -178,11 +112,6 @@ function setup(value = property, taskId?: string, ownerId?: string) {
 afterEach(cleanup);
 beforeEach(() => {
   catalog.options = [];
-  catalog.realSelector = false;
-  taskFacts.blocked = true;
-  taskFacts.teamId = '00000000-0000-4000-8000-000000000001';
-  taskFacts.ownerId = '00000000-0000-4000-8000-000000000001';
-  taskFacts.prevent = true;
 });
 
 it('offers only the three project statuses even when the shared catalog contains task statuses', () => {
@@ -260,60 +189,6 @@ it('does not rewrite an existing project status when its picker is dismissed', (
   expect(scoped.value).toEqual(historicalStatus.value);
 });
 
-it.each([
-  {
-    ownerId: '00000000-0000-4000-8000-000000000001',
-    blocked: true,
-    prevent: true,
-    disabled: true,
-  },
-  {
-    ownerId: '00000000-0000-4000-8000-000000000002',
-    blocked: true,
-    prevent: true,
-    disabled: false,
-  },
-  {
-    ownerId: '00000000-0000-4000-8000-000000000001',
-    blocked: true,
-    prevent: false,
-    disabled: false,
-  },
-  {
-    ownerId: '00000000-0000-4000-8000-000000000001',
-    blocked: false,
-    prevent: true,
-    disabled: false,
-  },
-])(
-  'guards Completed only for owner policy and authoritative blocked facts: %j',
-  ({ ownerId, blocked, prevent, disabled }) => {
-    taskFacts.blocked = blocked;
-    taskFacts.prevent = prevent;
-    catalog.options = Object.entries(PROPERTY_OPTION_IDS.STATUS).map(
-      ([name, id], display_order) => ({
-        id,
-        property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
-        value: { type: 'string', value: name },
-        display_order,
-        color: null,
-        created_at: '',
-        updated_at: '',
-      })
-    );
-    const { onSave } = setup(
-      { ...property, propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS },
-      'task-1',
-      ownerId
-    );
-    expect(
-      (screen.getByText('Pick Completed') as HTMLButtonElement).disabled
-    ).toBe(disabled);
-    fireEvent.click(screen.getByText('Force Completed'));
-    fireEvent.click(screen.getByText('Dismiss'));
-    expect(onSave).toHaveBeenCalledTimes(disabled ? 0 : 1);
-  }
-);
 describe('SelectEditor save dismissal', () => {
   it('closes immediately while saving the selected status', async () => {
     const { pending, onSave, context } = setup();
@@ -391,44 +266,3 @@ describe('SelectEditor save dismissal', () => {
     await pending.promise;
   });
 });
-
-it.each([
-  { prevent: true, method: 'mouse' },
-  { prevent: true, method: 'keyboard' },
-  { prevent: false, method: 'mouse' },
-  { prevent: false, method: 'keyboard' },
-])(
-  'uses the main selector guards for $method completion with policy $prevent',
-  ({ prevent, method }) => {
-    catalog.realSelector = true;
-    taskFacts.prevent = prevent;
-    catalog.options = Object.entries(PROPERTY_OPTION_IDS.STATUS).map(
-      ([name, id], display_order) => ({
-        id,
-        property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
-        value: { type: 'string', value: name },
-        display_order,
-        color: null,
-        created_at: '',
-        updated_at: '',
-      })
-    );
-    const { onSave } = setup(
-      {
-        ...property,
-        propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
-        isRequired: true,
-        value: [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED],
-      },
-      'task-1',
-      taskFacts.ownerId
-    );
-    const input = screen.getByPlaceholderText('Change status...');
-    fireEvent.input(input, { target: { value: 'COMPLETED' } });
-    if (method === 'mouse') fireEvent.click(screen.getByText('COMPLETED'));
-    else fireEvent.keyDown(input, { key: 'Enter' });
-    expect(onSave).toHaveBeenCalledTimes(prevent ? 0 : 1);
-    if (prevent) expect(screen.queryByRole('dialog')).not.toBeNull();
-    else expect(screen.queryByRole('dialog')).toBeNull();
-  }
-);

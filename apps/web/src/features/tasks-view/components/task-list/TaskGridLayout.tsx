@@ -29,10 +29,6 @@ import {
   PropertiesProvider,
   type PropertySaveHandler,
 } from '@property/context/PropertiesContext';
-import type {
-  TaskDependencyCountValues,
-  TaskDependencyDisplayProperty,
-} from '@property/core/task-dependencies';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
@@ -40,7 +36,6 @@ import { EntityRowTags } from '@property/tags';
 import type { Property, PropertyApiValues } from '@property/types';
 import { isDateProperty } from '@property/utils';
 import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
-import { TaskDependencyCountsView } from '@property/views/task-dependency-counts-view';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
@@ -99,8 +94,6 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   compact?: boolean;
   calendar: Accessor<DateBucketBoundaries>;
   referencePropertyIds?: readonly string[];
-  dependencyProperties?: readonly TaskDependencyDisplayProperty[];
-  dependencyCounts?: TaskDependencyCountValues;
 };
 
 export function TaskGridLayout(props: TaskGridLayoutProps) {
@@ -327,10 +320,6 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                   collapse={collapseController.collapser}
                   onFilterByTag={props.onFilterByTag}
                   class="ml-auto"
-                />
-                <TaskDependencyCountsView
-                  counts={props.dependencyCounts}
-                  properties={props.dependencyProperties}
                 />
               </PriorityCollapseOverflowSensor>
             </Entity.Slot>

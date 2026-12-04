@@ -4,16 +4,11 @@ import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
-import type {
-  TaskDependencyCountValues,
-  TaskDependencyDisplayProperty,
-} from '@property/core/task-dependencies';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
 import { hasValue, isDateProperty } from '@property/utils/typeGuards';
-import { TaskDependencyCountsView } from '@property/views/task-dependency-counts-view';
 import { Button } from '@ui/components/Button';
 import {
   type Accessor,
@@ -55,8 +50,6 @@ export function TaskBoardView(props: {
   data: TaskBoardData;
   onOpen(task: TaskBoardTask, event: MouseEvent): void;
   onCreate?: (columnId: string) => void;
-  dependencyProperties?: readonly TaskDependencyDisplayProperty[];
-  dependencyCounts?: ReadonlyMap<string, TaskDependencyCountValues>;
   /** Wraps a card's content, such as in the host's context menu. */
   renderCard: (
     task: Accessor<TaskBoardTask>,
@@ -252,10 +245,6 @@ export function TaskBoardView(props: {
         <div data-kanban-no-drag class="flex shrink-0 items-center">
           {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.STATUS, true)}
         </div>
-        <TaskDependencyCountsView
-          counts={props.dependencyCounts?.get(task().id)}
-          properties={props.dependencyProperties}
-        />
         <div data-kanban-no-drag class="contents">
           <For each={cardPropertyIds()}>
             {(id) => {

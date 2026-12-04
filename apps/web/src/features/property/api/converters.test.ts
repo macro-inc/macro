@@ -1,4 +1,3 @@
-import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { describe, expect, it } from 'vitest';
 import { entityPropertyFromApi, propertyValueToApi } from './converters';
 
@@ -23,25 +22,6 @@ const assignment = {
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 } as const;
-
-it('maps dependency system names without changing the saved definition', () => {
-  const input = {
-    definition: {
-      ...definition,
-      id: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
-      display_name: 'Depends On',
-      data_type: 'ENTITY' as const,
-      is_multi_select: true,
-    },
-    property: {
-      ...assignment,
-      property_definition_id: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
-    },
-    value: null,
-  };
-  expect(entityPropertyFromApi(input).displayName).toBe('Blocked by');
-  expect(input.definition.display_name).toBe('Depends On');
-});
 
 describe('time-range property values', () => {
   it('reads two stored UTC midnights as an all-day range of local days', () => {

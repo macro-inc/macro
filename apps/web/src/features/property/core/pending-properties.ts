@@ -1,4 +1,3 @@
-import { propertyDisplayName } from '@property/utils/transforms';
 import { match } from 'ts-pattern';
 import type { Property, PropertyDefinitionDomain } from '../types';
 
@@ -8,7 +7,7 @@ export function propertyFromPendingDefinition(
   const base = {
     propertyId: `pending:${definition.id}`,
     propertyDefinitionId: definition.id,
-    displayName: propertyDisplayName(definition.id, definition.displayName),
+    displayName: definition.displayName,
     isMultiSelect: definition.isMultiSelect,
     isMetadata: definition.isMetadata,
     isSystemProperty: definition.isSystem,

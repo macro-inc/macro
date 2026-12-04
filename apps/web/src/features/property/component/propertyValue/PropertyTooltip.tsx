@@ -32,7 +32,6 @@ import {
   Switch,
 } from 'solid-js';
 import type { DependencyMember } from '../../core/task-dependencies';
-import { propertyDisplayName } from '../../utils/transforms';
 import { TaskReference } from '../TaskReference';
 import { PropertyValueIcon } from './PropertyValueIcon';
 
@@ -144,12 +143,7 @@ const TooltipWrapper = (props: PropertyTooltipProps) => {
             >
               {props.icon}
             </Show>
-            <span class="min-w-0 text-xs">
-              {propertyDisplayName(
-                props.property.propertyDefinitionId,
-                props.property.displayName
-              )}
-            </span>
+            <span class="min-w-0 text-xs">{props.property.displayName}</span>
           </div>
           <Show when={stacked() && trailingAction.toArray().length > 0}>
             <div class="ml-auto shrink-0">{trailingAction()}</div>

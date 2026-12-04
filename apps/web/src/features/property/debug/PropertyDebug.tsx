@@ -4,7 +4,6 @@ import { StaticSplitLabel } from '@components/app/split-layout/components/SplitL
 import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { seedMockDisplayNames } from '@core/user';
 import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
-import { TaskDependencyCounts } from '../component/TaskDependencyCounts';
 import { PROPERTY_OPTION_IDS } from '../identifiers';
 import {
   PROPERTIES_EMPTY,
@@ -130,11 +129,6 @@ const PropertyDebug: Component = () => {
                       badgeSize={badge.size}
                     />
                   </span>
-                  <TaskDependencyCounts
-                    properties={['blockedBy', 'blocking']}
-                    blockedBy={1}
-                    blocking={3}
-                  />
                 </div>
               )}
             </For>
