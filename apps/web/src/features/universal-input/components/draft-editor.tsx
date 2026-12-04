@@ -30,7 +30,10 @@ function shapeOf(state: EditorState) {
   const shape = (node: SerializedLexicalNode): unknown => {
     if (node.type === 'text') return (node as SerializedTextNode).text;
     const { children, textFormat, textStyle, ...rest } =
-      node as SerializedElementNode & { textFormat?: unknown; textStyle?: unknown };
+      node as SerializedElementNode & {
+        textFormat?: unknown;
+        textStyle?: unknown;
+      };
     if (!children) return rest;
     const merged: unknown[] = [];
     for (const child of children) {

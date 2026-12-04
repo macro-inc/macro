@@ -325,7 +325,10 @@ test('closes the format bar on the first Escape and Command K on the next', asyn
   const { dialog, search } = await commandK(page, '');
   const text = 'search messages from julia about budget';
   await search.fill(text);
-  const input = dialog.getByRole('textbox', { name: 'Your input', exact: true });
+  const input = dialog.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
   await expect(input).toBeFocused();
   await expect(
     dialog.getByRole('textbox', { name: 'Search for', exact: true })
@@ -353,9 +356,15 @@ test('keeps the extracted Search for while formatting leaves the words as they w
   // A second extraction would take a minute, showing the typed words meanwhile.
   const { dialog, search } = await commandK(page, '&later-extract-delay=60000');
   await search.fill('search messages from julia about budget');
-  const query = dialog.getByRole('textbox', { name: 'Search for', exact: true });
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
   await expect(query).toHaveText('type:channel from:julia@macro.com budget');
-  const input = dialog.getByRole('textbox', { name: 'Your input', exact: true });
+  const input = dialog.getByRole('textbox', {
+    name: 'Your input',
+    exact: true,
+  });
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('ControlOrMeta+b');
   await expect(input.locator('strong, b')).toHaveText(
@@ -371,7 +380,10 @@ test('extracts Search for again when an edit changes the words', async ({
 }) => {
   const { dialog, search } = await commandK(page, '');
   await search.fill('search messages from julia about budget');
-  const query = dialog.getByRole('textbox', { name: 'Search for', exact: true });
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
   await expect(query).toHaveText('type:channel from:julia@macro.com budget');
   await page.keyboard.press('End');
   for (let i = 0; i < 'budget'.length; i++) {
