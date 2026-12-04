@@ -178,7 +178,15 @@ describe('sourceElement', () => {
       style: 'padding: {{pad}}px; color: #000',
       attributes: { style: 'padding: {{pad}}px; color: #000' },
       bound: true,
+      shape: 'div',
     });
+  });
+
+  it('reads the elements around it on the way to it', () => {
+    expect(sourceElement(COMPONENT, 'component', [0, 1])?.shape).toBe(
+      'div/span b'
+    );
+    expect(sourceElement(COMPONENT, 'component', [])?.shape).toBe('');
   });
 });
 

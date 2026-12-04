@@ -613,7 +613,16 @@ export function SlidesView(props: {
                       onReplaceImage={
                         artifacts.images
                           ? () => {
-                              replacing = editing.target();
+                              // An image its source does not hold, such as
+                              // one a script drew, has nothing to replace.
+                              const target = editing.target();
+                              if (!target) {
+                                props.onRefused?.(
+                                  sourceEditMessage({ kind: 'not-found' })
+                                );
+                                return;
+                              }
+                              replacing = target;
                               imageInput.click();
                             }
                           : undefined

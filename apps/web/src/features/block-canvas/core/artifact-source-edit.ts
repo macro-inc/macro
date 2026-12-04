@@ -362,6 +362,11 @@ export interface SourceElement {
   attributes: Readonly<Record<string, string>>;
   /** Its text comes from the component's logic. */
   bound: boolean;
+  /**
+   * The tags of the children of each element on the way to it, its own
+   * siblings last: an element added or removed on the way changes it.
+   */
+  shape: string;
 }
 
 export function sourceElement(
@@ -375,6 +380,14 @@ export function sourceElement(
 
   return {
     tag: element.localName,
+    shape: path
+      .map((_, depth) =>
+        Array.from(
+          elementAt(parsed.root, path.slice(0, depth))?.children ?? [],
+          (child) => child.localName
+        ).join(' ')
+      )
+      .join('/'),
     style: element.getAttribute('style') ?? '',
     attributes: Object.fromEntries(
       Array.from(element.attributes, (attribute) => [

@@ -323,8 +323,12 @@ test.describe('Slides', () => {
       .poll(async () => (await artifactHtml(page)).join('\n'))
       .toContain('border-radius: 0px');
 
-    // Loaded again from its source, the slide keeps them.
-    await page.getByRole('option', { name: /^Slide 1\b/ }).click();
+    // Turned away from with the heading still picked, then loaded again from
+    // its source, the slide keeps them.
+    await page.getByRole('button', { name: 'Previous slide' }).click();
+    await expect(page.getByTestId('slides-pager')).toHaveText(
+      `${SLIDE_COUNT} / ${SLIDE_COUNT + 1}`
+    );
     await last.click();
     await expect(heading).toHaveCSS('opacity', '1');
     await expect(heading).toHaveCSS('border-top-left-radius', '0px');

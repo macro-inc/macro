@@ -71,7 +71,7 @@ describe('artifact element editing', () => {
       dispose();
     }));
 
-  it('keeps a held image through a restyle, and puts the upload in it', () =>
+  it('keeps a held image through a new style and description, and puts the upload in it', () =>
     createRoot((dispose) => {
       const { editing, html, pick } = editPage(
         '<img src="first.png" alt="First"><img src="second.png" alt="Second">'
@@ -81,26 +81,46 @@ describe('artifact element editing', () => {
       expect(target).toBeDefined();
 
       editing.setStyle('width', '120px');
+      editing.setAttribute('alt', 'A described first');
       expect(editing.setAttributeAt(target!, 'src', 'new.png')).toBe(true);
-      expect(html()).toContain('src="new.png" alt="First"');
+      expect(html()).toContain('src="new.png" alt="A described first"');
       expect(html()).toContain('src="second.png" alt="Second"');
+      dispose();
+    }));
+
+  it('puts the later of two uploads for one image in it', () =>
+    createRoot((dispose) => {
+      const { editing, html, pick } = editPage(
+        '<img src="first.png" alt=""><img src="second.png" alt="">'
+      );
+      pick([0], 'img');
+      const earlier = editing.target();
+      const later = editing.target();
+      expect(earlier && later).toBeDefined();
+
+      expect(editing.setAttributeAt(earlier!, 'src', 'one.png')).toBe(true);
+      expect(editing.setAttributeAt(later!, 'src', 'two.png')).toBe(true);
+      expect(html()).toContain(
+        '<img src="two.png" alt=""><img src="second.png"'
+      );
       dispose();
     }));
 
   it('does not put an upload in the image that took a deleted one’s place', () =>
     createRoot((dispose) => {
       const { editing, html, pick } = editPage(
-        '<img src="first.png" alt="First"><img src="second.png" alt="Second">'
+        '<img src="first.png" alt=""><img src="second.png" alt="">'
       );
       pick([0], 'img');
       const target = editing.target();
       expect(target).toBeDefined();
 
-      // Deleted while its replacement uploads: the next image moves up.
+      // Deleted while its replacement uploads: the next image, alike but for
+      // the picture it shows, moves up.
       editing.remove();
       expect(html()).not.toContain('first.png');
       expect(editing.setAttributeAt(target!, 'src', 'new.png')).toBe(false);
-      expect(html()).toContain('src="second.png" alt="Second"');
+      expect(html()).toContain('src="second.png"');
       expect(html()).not.toContain('new.png');
       dispose();
     }));

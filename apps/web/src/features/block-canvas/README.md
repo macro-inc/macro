@@ -128,7 +128,9 @@ written on each of its slides. The artifacts and the style commit as one history
 removes the import. Uploaded images (`/_blob/<id>`) are stored
 with the static file service and rewritten to `macro-static:<id>`, which composing
 turns into this environment's address. Files and archive entries are capped at
-25 MB each and 200 MB in all, one that does not fit what is left being skipped; an artifact over the canvas's 256,000-character source limit is
+25 MB each and 200 MB in all, one that does not fit what is left being skipped;
+an archive entry counts at the larger of its stored and declared sizes, and again
+at what came out. An artifact over the canvas's 256,000-character source limit is
 left out and named in an alert. `core/artifact-import.ts` is pure and unit-tested.
 
 **Slides** (`views/slides-view.tsx`, desktop only; touch keeps the canvas) is a
@@ -166,7 +168,9 @@ or move elements, so on a page an edit, retyped text included, stops when the
 source no longer holds an element of the picked tag at the picked place; one of
 the same tag is not told apart. An image replacement that ends after an upload
 (`target` and `setAttributeAt`) goes only into the image held when it was asked
-for, matched by tag and every attribute but `style`. `components/element-properties.tsx` and
+for: the same tag, the same elements around it on the way to it, and the same
+attributes but its style, its description and the one being written. An image
+the source does not hold cannot be replaced. `components/element-properties.tsx` and
 `components/text-format-toolbar.tsx` are the properties panel and the floating
 text toolbar. An artboard's Edit dialog (`views/artifact-editor.tsx`) has its own
 detached hotkey scope, so undo, Delete and duplicate act on its element, never on

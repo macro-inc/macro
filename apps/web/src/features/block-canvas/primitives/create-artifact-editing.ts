@@ -40,15 +40,26 @@ export interface ElementTarget {
   id: string;
   path: ElementPath;
   tag: string;
-  /** Its attributes but style, as its source writes them when it is held. */
+  /** The elements around it on the way to it, as its source has them. */
+  shape: string;
+  /** Its attributes, as its source writes them when it is held. */
   attributes: Readonly<Record<string, string>>;
 }
 
-/** What tells an element from its neighbours, apart from how it is styled. */
-const identity = (attributes: Readonly<Record<string, string>>) => {
-  const { style: _style, ...rest } = attributes;
-  return rest;
-};
+/**
+ * What tells an element from its neighbours: its attributes, but those the
+ * person may change while it is held (its style and description) and the
+ * one being written.
+ */
+const identity = (
+  attributes: Readonly<Record<string, string>>,
+  written: string
+) =>
+  Object.fromEntries(
+    Object.entries(attributes).filter(
+      ([name]) => name !== 'style' && name !== 'alt' && name !== written
+    )
+  );
 
 /**
  * Picking and changing the elements of one artifact at a time. The frame shows
@@ -302,14 +313,16 @@ export function createArtifactEditing(options: {
             id,
             path: element.path,
             tag: element.tag,
-            attributes: identity(held.attributes),
+            shape: held.shape,
+            attributes: held.attributes,
           }
         : undefined;
     },
     /**
      * An attribute on a held element. False when it is no longer there: its
      * artifact is not the one open, or another element took its place, such
-     * as the next one after it was deleted. A restyle meanwhile keeps it.
+     * as the next one after it was deleted. A new style or description, or
+     * another value for the same attribute, meanwhile keeps it.
      */
     setAttributeAt(target: ElementTarget, name: string, value: string | null) {
       const item = options.item();
@@ -318,7 +331,11 @@ export function createArtifactEditing(options: {
       const now = sourceElement(item.geometry.html, artifact, target.path);
       if (
         now?.tag !== target.tag ||
-        !deepEqual(identity(now.attributes), target.attributes)
+        now.shape !== target.shape ||
+        !deepEqual(
+          identity(now.attributes, name),
+          identity(target.attributes, name)
+        )
       )
         return false;
       return commit({ kind: 'attribute', name, value }, target.path, false);

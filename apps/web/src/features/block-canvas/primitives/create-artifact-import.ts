@@ -108,22 +108,31 @@ async function archiveEntries(
   let total = 0;
   const unzipped = unzipSync(new Uint8Array(await archive.arrayBuffer()), {
     filter: (entry) => {
+      // An entry stored as it is comes out at its stored size, whatever size
+      // it declares, so the larger of the two counts.
+      const size = Math.max(entry.size, entry.originalSize);
       const wanted =
         isProjectFile(entry.name) &&
-        entry.originalSize <= ENTRY_LIMIT &&
-        total + entry.originalSize <= budget;
-      if (wanted) total += entry.originalSize;
+        size <= ENTRY_LIMIT &&
+        total + size <= budget;
+      if (wanted) total += size;
       return wanted;
     },
   });
-  return Object.entries(unzipped).map(([name, bytes]) => {
+  // What came out is checked again: an archive's own sizes can be false.
+  let kept = 0;
+  return Object.entries(unzipped).flatMap(([name, bytes]) => {
+    if (bytes.length > ENTRY_LIMIT || kept + bytes.length > budget) return [];
+    kept += bytes.length;
     const extension = name.split('.').pop()?.toLowerCase() ?? '';
-    return {
-      path: name,
-      file: new File([bytes], name.split('/').pop() ?? name, {
-        type: IMAGE_TYPES[extension] ?? 'text/plain',
-      }),
-    };
+    return [
+      {
+        path: name,
+        file: new File([bytes], name.split('/').pop() ?? name, {
+          type: IMAGE_TYPES[extension] ?? 'text/plain',
+        }),
+      },
+    ];
   });
 }
 
