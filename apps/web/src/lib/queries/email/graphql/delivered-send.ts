@@ -9,7 +9,7 @@ import {
   getGraphqlSoupClient,
   graphqlCacheEnabled,
 } from '@service-storage/graphql-soup';
-import { ok, ResultAsync, type Result } from 'neverthrow';
+import { ok, type Result, ResultAsync } from 'neverthrow';
 import { filter, pipe } from 'wonka';
 import { emailSendFailureKind } from '../send-telemetry';
 
