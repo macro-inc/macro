@@ -616,11 +616,18 @@ async fn error_for_status(response: reqwest::Response) -> anyhow::Result<reqwest
     )
 }
 
-/// A request to Pipedream that got no answer (unreachable, timed out, cut
-/// off) as an outage. The URL is dropped: the proxy's carries the user.
+/// A request to Pipedream that failed in flight: one that got no answer
+/// (unreachable, timed out, cut off) is an outage; one we could not build is
+/// our bug and stays plain. The URL is dropped: the proxy's carries the user.
 fn unanswered(error: reqwest::Error) -> anyhow::Error {
-    let failure = UpstreamFailure::from_transport(&error);
-    anyhow::Error::new(error.without_url()).context(upstream(failure))
+    let outage =
+        error.is_connect() || error.is_timeout() || error.is_request() || error.is_body();
+    let error = anyhow::Error::new(error.without_url());
+    if outage {
+        error.context(upstream(UpstreamFailure::Unavailable))
+    } else {
+        error
+    }
 }
 
 fn upstream(failure: UpstreamFailure) -> UpstreamError {

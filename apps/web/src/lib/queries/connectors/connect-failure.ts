@@ -6,7 +6,7 @@ import { CONNECTOR_UPSTREAM_UNAVAILABLE } from '@service-cognition/connector-err
  * Whether connecting failed because the service Macro connects apps through
  * is down or throttling for now, so trying again in a few minutes can help.
  */
-function isConnectUnavailable(error: unknown): boolean {
+export function isConnectUnavailable(error: unknown): boolean {
   return thrownResultErrorHasCode(error, CONNECTOR_UPSTREAM_UNAVAILABLE);
 }
 

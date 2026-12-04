@@ -38,6 +38,9 @@ describe('connectFailureMessage', () => {
     );
 
     expect(error.errors[0]?.code).toBe(CONNECTOR_UPSTREAM_UNAVAILABLE);
+    expect(connectFailureMessage(error, 'Linear')).toBe(
+      'Linear can’t be connected right now. Try again in a few minutes.'
+    );
   });
 
   it('keeps the plain failure for our own errors and a bare gateway 503', async () => {

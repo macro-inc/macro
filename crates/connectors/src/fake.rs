@@ -228,9 +228,10 @@ impl FakeConnectors {
         self
     }
 
-    /// Pipedream is down: every call to it fails as an outage, as when its
-    /// API answers 503. The connections it holds still list, from Macro's
-    /// own table.
+    /// Pipedream is down: connecting, asking what it serves and addressing
+    /// an app there fail as an outage, as when its API answers 503. The
+    /// connections it holds still list, from Macro's own table, and the
+    /// fake connections' own calls still answer.
     pub fn with_pipedream_down(mut self) -> Self {
         self.pipedream_down = true;
         self

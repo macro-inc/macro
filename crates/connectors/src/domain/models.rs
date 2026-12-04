@@ -866,9 +866,9 @@ pub enum ConnectorsError {
     /// The display name is empty.
     #[error("the name is empty")]
     EmptyName,
-    /// A provider a source goes through (Pipedream) is down, throttling, or
-    /// answered with something unusable: retrying later can help.
-    #[error("{error}: {report:?}")]
+    /// A provider a source goes through (Pipedream) is down or throttling:
+    /// retrying later can help.
+    #[error("connectors upstream error: {report:?}")]
     Upstream {
         /// The outage, named the way users know the provider.
         error: UpstreamError,

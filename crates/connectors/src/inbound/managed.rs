@@ -148,7 +148,6 @@ pub struct ManagedAccountPath {
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
-        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
         (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
@@ -184,7 +183,6 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
-        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
         (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
@@ -227,7 +225,6 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
-        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
         (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
@@ -268,7 +265,6 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse, description = "Not connected yet; poll again while the connect page is open"),
         (status = 500, body = ErrorResponse),
-        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
         (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
@@ -304,7 +300,6 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
-        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
         (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]
@@ -340,7 +335,6 @@ where
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
-        (status = 502, body = UpstreamErrorResponse, description = "A provider the connections go through answered with something unusable"),
         (status = 503, body = UpstreamErrorResponse, description = "A provider the connections go through is down; try again in a few minutes"),
     )
 )]

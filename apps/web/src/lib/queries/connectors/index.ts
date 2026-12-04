@@ -7,7 +7,10 @@ export {
   type ConnectOutcome,
   connectConnector,
 } from './connect';
-export { connectFailureMessage } from './connect-failure';
+export {
+  connectFailureMessage,
+  isConnectUnavailable,
+} from './connect-failure';
 export {
   appConnectorKey,
   type CatalogApp,

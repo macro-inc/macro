@@ -128,9 +128,9 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   `upstream_error::UpstreamError` on a 5xx, 429 or unanswered call (the
   token fetch too), `outbound::reported` keeps it on top of the report, and
   `ConnectorsError::from` makes it `ConnectorsError::Upstream`, which the
-  `/connectors` and `/teammates/{account}/connectors` routes answer 503 (502
-  for an unusable answer) with `UpstreamErrorResponse`, and the agent tools
-  as unavailable. Users never see "Pipedream": the outage is named "The app
+  `/connectors` and `/teammates/{account}/connectors` routes answer 503 with
+  `UpstreamErrorResponse`, and the agent tools as unavailable. A body that
+  does not decode and a dead MCP dial are still internal. Users never see "Pipedream": the outage is named "The app
   connection service". `FakeConnectors::with_pipedream_down` stands one in.
 - `FakeConnection::answering_in_turn` takes text and byte answers in one
   queue; a text call answered with non-UTF-8 bytes fails, as a decode would.
