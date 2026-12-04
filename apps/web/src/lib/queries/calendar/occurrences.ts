@@ -757,6 +757,40 @@ function sameEventTime(a: EventTime, b: EventTime) {
     .otherwise(() => false);
 }
 
+/**
+ * Gives a created event's local occurrences the server's id once a create
+ * sent over REST lands, on each viewport that shows them, so a write made on
+ * one before the viewports are read again addresses, and patches, the event
+ * the server's copy will arrive as. A viewport that already lists the
+ * server's copy drops the local one.
+ */
+export function landShownEvent(
+  client: QueryClient,
+  localId: string,
+  serverId: string
+) {
+  for (const query of client
+    .getQueryCache()
+    .findAll({ queryKey: calendarKeys.occurrences._def })) {
+    const data = client.getQueryData<CalendarOccurrencesData>(query.queryKey);
+    if (!data?.items.some((item) => item.event.id === localId)) continue;
+    const listed = data.items.some((item) => item.event.id === serverId);
+    client.setQueryData(query.queryKey, {
+      ...data,
+      items: data.items.flatMap((item) => {
+        if (item.event.id !== localId) return [item];
+        if (listed) return [];
+        return [
+          {
+            event: { ...item.event, id: serverId },
+            occurrence: { ...item.occurrence, eventId: serverId },
+          },
+        ];
+      }),
+    });
+  }
+}
+
 function removeShownEvent(client: QueryClient, eventIds: readonly string[]) {
   const isEvent = (item: CalendarOccurrenceItem) =>
     eventIds.includes(item.event.id);

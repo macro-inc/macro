@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime\n            SET image = $2,\n                runtime_version = CASE WHEN image IS DISTINCT FROM $2 THEN NULL\n                                       ELSE runtime_version END\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e0333e86042293a4fab3c8cb6e9bc1210ed34cdae805f2244fe0abc2554c6fd"
+}

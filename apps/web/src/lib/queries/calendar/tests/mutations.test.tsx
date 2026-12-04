@@ -889,13 +889,18 @@ describe('useCreateCalendarEventMutation before the local cache answers', () => 
     });
   });
 
-  it('shows the new event on every week holding it before the provider answers, then the provider’s copy', async () => {
+  it('shows the new event on every week holding it before the provider answers, then settles under the provider’s id while the week is read again', async () => {
     const answer = deferredResult();
     createCalendarEventMock.mockReturnValue(answer.promise);
     const viewport = watchViewportA();
     const create = renderHook(() => useCreateCalendarEventMutation());
+    let settled = false;
 
-    const saved = create.mutateAsync(standup());
+    const saved = (async () => {
+      const event = await create.mutateAsync(standup());
+      settled = true;
+      return event;
+    })();
     await vi.waitFor(() => expect(createCalendarEventMock).toHaveBeenCalled());
     const [localId] = standupIds(viewportA);
     expect(localId).toBeDefined();
@@ -906,14 +911,50 @@ describe('useCreateCalendarEventMutation before the local cache answers', () => 
     serverCopy.event.id = 'server-1';
     serverCopy.event.title = 'Standup';
     answer.resolve(ok(serverCopy.event));
-    await vi.waitFor(() => expect(viewport.refetch).toHaveBeenCalledTimes(1));
+    // The composer closes when the create settles: at the provider's answer,
+    // not after the week's reread, which can take seconds.
+    await vi.waitFor(() => expect(settled).toBe(true));
+    expect(viewport.refetch).toHaveBeenCalledTimes(1);
     expect(createdCalendarEventId(localId!)).toBe('server-1');
-    expect(standupIds(viewportA)).toEqual([localId]);
+    expect(standupIds(viewportA)).toEqual(['server-1']);
+    expect(standupIds(viewportB)).toEqual(['server-1']);
 
     viewport.answer({ items: [serverCopy], syncStatus: 'ready' });
     await saved;
+    await vi.waitFor(() =>
+      expect(
+        testQueryClient.getQueryState(
+          calendarKeys.occurrences('user', viewportA).queryKey
+        )?.fetchStatus
+      ).toBe('idle')
+    );
     expect(standupIds(viewportA)).toEqual(['server-1']);
     viewport.unsubscribe();
+  });
+
+  it('deletes the chip a settled create leaves on the week under the provider’s id', async () => {
+    const answer = deferredResult();
+    createCalendarEventMock.mockReturnValue(answer.promise);
+    deleteCalendarEventMock.mockResolvedValue(ok({}));
+    const actions = renderHook(() => ({
+      create: useCreateCalendarEventMutation(),
+      remove: useDeleteCalendarEventMutation(),
+    }));
+
+    const saved = actions.create.mutateAsync(standup());
+    await vi.waitFor(() => expect(standupIds(viewportA)).toHaveLength(1));
+    answer.resolve(ok({ id: 'server-1' }));
+    await saved;
+
+    // Before the week is read again, its chip is the provider's event.
+    const [shownId] = standupIds(viewportA);
+    expect(shownId).toBe('server-1');
+    await actions.remove.mutateAsync({ eventId: shownId! });
+    expect(deleteCalendarEventMock).toHaveBeenCalledWith(
+      'server-1',
+      expect.anything()
+    );
+    expect(standupIds(viewportA)).toEqual([]);
   });
 
   it('takes the new event off every week when the provider refuses it, leaving the composer to its caller', async () => {

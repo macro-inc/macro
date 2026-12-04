@@ -21,6 +21,17 @@ function capitalize(value: string): string {
   return value.length === 0 ? value : value[0].toUpperCase() + value.slice(1);
 }
 
+// The record keeps its icon and a value's floor of letters (6ch). A name of
+// up to 8 letters is about that wide, so it never truncates instead: a floor
+// wider than the name would leave a gap after it.
+const RECORD_FLOOR_LETTERS = 8;
+
+function recordFloor(name: string | undefined) {
+  return (name?.length ?? 0) > RECORD_FLOOR_LETTERS
+    ? 'min-w-[calc(6ch+1.5em)]'
+    : 'shrink-0';
+}
+
 function Separator() {
   return (
     <span aria-hidden class="shrink-0 text-ink-extra-muted">
@@ -130,10 +141,11 @@ export function ActivityTimelineRow(props: {
             <ActorName name={actorName()} />
           </span>
         </Show>
-        {/* The sentence gives way in order: the entity name truncates to its
-            icon, a property change's name and then its values to their first
-            letters, then the sentence clips at its right edge. The actor, the
-            count and the time outside this box always stay. */}
+        {/* The sentence gives way in order: a property change's name
+            truncates to its first letters, then its values and the entity
+            name share what is left down to their first letters (the entity
+            keeping its icon), then the sentence clips at its right edge. The
+            actor, the count and the time outside this box always stay. */}
         <span
           class={cn(
             'flex min-w-0 max-w-max flex-1 items-center overflow-hidden',
@@ -191,9 +203,7 @@ export function ActivityTimelineRow(props: {
                     <span class="shrink-0 text-ink-muted">{connector()}</span>
                   )}
                 </Show>
-                {/* Zero basis grown to its own content: the mention takes
-                    only the room left, so a long name gives way first. */}
-                <span class="min-w-[3ch] max-w-max flex-1 truncate">
+                <span class={cn('truncate', recordFloor(display().name()))}>
                   <EntityMention
                     entityId={head().entityId}
                     display={display()}

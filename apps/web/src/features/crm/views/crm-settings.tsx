@@ -352,7 +352,6 @@ export function StagesSection() {
     teamCrmConfig,
     replaceMutation,
     resetMutation,
-    onSuccess: useCrmContext().feedback.success,
   });
 
   // Settings render inside the app-wide DragDropProvider (ItemDndProvider);

@@ -239,7 +239,9 @@ field narrows, down to its 96px minimum, before the header's other actions
 would push its end out of view, and keeps its full width when there is room.
 Inside an `@container/split-header` 600px or narrower, the toolbar New (`ViewCreateButton`) drops its label, keeping
 its icon, its caret when it opens a menu, its name and its tooltip, as header
-actions do. `list-split.browser.e2e.ts` resizes a list view (`asideList`) opened
+actions do. Suppress the default label-only hint while New is fully visible;
+retain explicit contextual hints and shortcuts. Breadcrumb hints measure the
+inner `truncate` text span (or the button for plain text) and open only on overflow. `list-split.browser.e2e.ts` resizes a list view (`asideList`) opened
 as a second split across 720px: the list docks beside the empty preview above it
 and fills the split below it, never leaving an empty preview behind Show
 navigation. `view-tabs.browser.e2e.ts` holds the Tab rule over the real hotkey engine,
@@ -299,6 +301,15 @@ breadcrumbs, the touch header beside a list, and the load gate's failed panel,
 with every request failing): Rename, Move to folder and Delete for a PDF and
 an image, and Share on touch. It is in the same Drive suite:
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts unavailable-file-menu`.
+
+Every touch Drive view (List, Grid, Recent, Shared with me, Starred, Trash, a
+folder, search results and the sidebar sheet) scrolls to its last item at
+390x844: by a touch drag in Chromium, and in WebKit, which Playwright can't
+drag a finger in, by the wheel after a synthetic touch drag shows nothing
+cancels it. The backend-free regression is
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts drive-mobile-scroll.browser.e2e.ts`.
+The Drive suite's `phone-webkit` project needs `bunx playwright install webkit`;
+`--project chromium` runs the suite without it.
 
 The keyboard around a tutorial entry (the real row, sidebar items and video
 dialog, with the support link stubbed out) has a backend-free regression:
@@ -368,6 +379,13 @@ set a Firefox user agent so Lexical composes the way Firefox and Safari do.
 `composer.browser.e2e.ts` drives a real Chromium composition over CDP
 (`Input.imeSetComposition`) to check that committing it asks for no extra
 prediction.
+Command K's event draft (`event-draft.browser.e2e.ts`) drafts an account in New
+York on a device far east of it (the fixture's `zone`) in New York, its repeats
+included; speaks German whole, down to its repeat menus, date picker, the
+lengths in its end time list, location field and the reason it can't be
+created; and creates the event on
+Ctrl/Cmd+Enter from its title, description, start time and location, while
+Shift+Enter in the description still adds a line.
 Command K's list (the top hit selected only when its name holds the typed
 words, `#name` finding channels, reopening on All, typing going on in the
 field after a category is clicked, the selected one too, arrow keys on a
@@ -500,6 +518,17 @@ nowhere to break breaks to fit its column.
 Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
+
+A shared routine template opened by someone else (the real template card,
+new routine page with its template review, and the created routine's page,
+over a fixture template with private items, the author's person knob and a
+scoped trigger) has a backend-free desktop/phone regression: the card's one
+button, each kind of missing value red and listed while both Creates stay
+off, one of the author's items in two places picked once for both (and filled into a single agent's open instructions at once, `?steps=agent`), an Ask AI step's agent the viewer can't run required until picked (and
+kept when they can), a listed value scrolling to its flashed field, the top card's Create
+when every value was filled in, and Create once everything is filled in,
+posting no placeholder:
+`bunx playwright test --config src/features/routines/browser-test/playwright.config.ts templates.browser.e2e.ts`.
 
 The video review player (the real `VideoReview` over a bundled clip and
 comments kept in memory) has a backend-free desktop and phone regression:
@@ -862,7 +891,9 @@ confirmation deleting the server's copy a created event's details landed on
 (`?follow=created`), and the
 phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
-hiding an hour label the current time would overlap:
+hiding an hour label the current time would overlap, and widening past its
+46px, with the days beside it, to fit a 12-hour label in Japanese or Korean
+on one line (`오전 10시`):
 `just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. The same command
 runs the desktop header's case (`calendar-view/browser-test/header`, its own Vite
@@ -872,7 +903,8 @@ where the header does in every view, labels that, once dropped, stay dropped
 in every narrower pane, an open Search that hides the controls it covers, and
 Escape from Search leaving the keyboard on the Search icon through the measure
 that follows, with Tab and Shift+Tab going on from it (from the field where
-Search is one), and every letter typed into an open Search staying.
+Search is one), Escape from inside its results giving the keyboard back to the
+field or the icon, and every letter typed into an open Search staying.
 The same server reads the calendar in German and Japanese: the header (Today,
 every view's arrows, the view switch, New, Search and its filter menu;
 `language.browser.e2e.ts`), the phone header and its month sheet under touch
@@ -880,7 +912,7 @@ emulation (`phone-language.browser.e2e.ts`), the desktop sidebar
 (`sidebar.html`: its title, sections, Watch tutorial, the Settings menu and
 an upcoming event's start; `sidebar-language.browser.e2e.ts`), and the
 time-zone and notifications prompts and the turn-off confirmation, which
-Settings shows in English (`prompts.html`, which waits for the interface
+Settings → Email shows in English (`prompts.html`, which waits for the interface
 language as the app's first render does; `prompts-language.browser.e2e.ts`).
 A prompt opened before the messages arrive (`prompts.html?late`) or left open
 while the language changes reads its title and buttons again: the time-zone,
@@ -943,8 +975,9 @@ list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone. In German and Japanese it draws a new event,
 which the composer names as the grid's block does, and walks the composer on
 desktop and phone (its folded groups, repeat menu, custom repeat, out of
-office and time wheel), failing on any calendar or common message still in
-English (`language.ts`). It walks
+office, the lengths in its end time list and time wheel), failing on any
+calendar or common message still in English (`language.ts`, where a
+`{{count}}` stands for a number only). It walks
 the composer by keyboard too: Tab, Shift+Tab and Escape leave the real
 description editor for the fields beside it (an Escape the mention search
 takes stays), a folded summary opened by Enter or a click focuses the first
@@ -961,7 +994,8 @@ with no calendar to write to it shows no calendar row and asks for none in the
 preview, only a notice saying what to do (connect, reconnect or wait); with
 another calendar it keeps the row and offers it; and the row and its menu come
 back once a calendar arrives. In German and Japanese its notices, buttons and
-preview speak the interface language.
+preview speak the interface language. On a device far east of the zone the
+agent gave it, it shows, repeats and creates the event in that zone.
 `DRAFT_SCREENSHOT_DIR` saves its screenshots:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts draft.browser.e2e.ts`.
 
@@ -993,8 +1027,10 @@ too (`grid.browser.e2e.ts`). The Copy availability dialog speaks it whole on
 desktop and phone (`copy-availability.browser.e2e.ts`, the real dialog over
 the calendar routes): its ranges, each range button's name, its times and
 their wheels, and what it says once it has copied; the text it copies keeps
-its own format. Settings → Calendar keeps its availability wheels in English
-(`AvailabilityPhoneTime`'s `english`).
+its own format.
+The week's 12-hour clock reads the interface language (an hour label, an
+event's time and the current time in English, German, Japanese and Korean;
+`clock.browser.e2e.ts`), as do Agenda's and the day sheet's times.
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
@@ -1011,12 +1047,24 @@ details speak it whole on desktop and phone, with their delete confirmation
 and guest editors (`calendar-view/browser-test/language.browser.e2e.ts`,
 in `just test-calendar-details-browser`), and so does the Outlook Replace
 dialog (`email-compose/browser-test/calendar-replacement.browser.e2e.ts`),
-and the card a mentioned event opens on hover
+and a mentioned event's chip and the card it opens on hover
 (`LexicalMarkdown/component/decorator/browser-test/event-mention.browser.e2e.ts`:
-where the viewer holds it, its schedule, Ask to join and Add to calendar
-with their toasts, a deleted event and one the viewer can't open, and its
-dates under a browser in another language; the reference menu every item's
-card shares stays English). Parts they share with the email
+when the chip says the event starts, at a fixed clock on either 12/24-hour
+setting, where the viewer holds it, its schedule, Ask to join and Add to
+calendar with their toasts, a deleted event and one the viewer can't open,
+and its dates under a browser in another language; the reference menu every
+item's card shares stays English). The same file walks the card by keyboard
+over the app's hotkey engine, in a stand-in message list whose Escape returns
+to the list as a channel's does: Tab from the chip into the card's buttons,
+Shift+Tab back, Tab past the last on to the next chip, Enter pressing a
+button (Ask to join, disabled while its request is out and then turned into
+Requested, leaves the keyboard on the control now in its place), Escape in the card or on the chip closing it
+with the keyboard left on the chip, and a scroll closing the card around the
+keyboard leaving it on the chip without the card opening again, and the card
+mounting once per open (HoverCard's `keyboard` option,
+`createHoverCardKeyboard`). The keyboard walk runs in WebKit too
+(`--project webkit`), whose disabled control stays focused until the next
+frame. Parts they share with the email
 invitation card take an `english` option there (`inEnglishWhen`; Add to
 calendar's in `calendar-invitation.test.tsx`) until it is translated. The phone
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
@@ -1029,10 +1077,14 @@ its empty search. The Tasks list's rows and its empty and failed states are chec
 from before the header and the desktop Booking links were translated. Show
 sidebar and the sheet it
 opens are in the view shell suite's `touch-sidebar-language.browser.e2e.ts`.
-Settings → Calendar keeps
-the color picker in English (`CalendarColorPicker`'s `english`), which
-`colors.browser.e2e.ts` checks in German. The banners above the grid and in
-Agenda speak it too (`setup.browser.e2e.ts`, the grid's real
+Settings → Calendar speaks it whole, its color picker and turn-off
+confirmation included, and so do the phone Calendar settings page, its
+availability wheels and its Busy calendars (`settings-language.browser.e2e.ts`, the real
+`CalendarSettings` and `MobileCalendarSettingsPage` over the calendar, inbox,
+availability, time zone and team sharing routes in `settings.html`;
+`SETTINGS_SCREENSHOT_DIR` saves its screenshots); `colors.browser.e2e.ts`
+checks the picker Settings → Calendar opens in German. The banners above the
+grid and in Agenda speak it too (`setup.browser.e2e.ts`, the grid's real
 `CalendarGridColumn` over the inbox and calendar queries): each setup state
 (connect, grant access, turned off, reconnect, a calendar that stopped
 syncing), the first sync, dates the calendar doesn't hold, and German messages
@@ -1446,6 +1498,13 @@ Its `display-options.browser.e2e.ts` checks that desktop Notifications has
 All and Unread and Display options in place of a settings gear, that
 Condensed turns rows into Home's one-line rows and back, and that phones have
 no Display options.
+
+Its `row-menu.browser.e2e.ts` right-clicks a row, an unfolded notification
+and a condensed row and checks Home's choices in Home's order, that an
+unfolded notification's Mark Done and Copy Link act on it alone, that Escape
+gives the list the keyboard on that row, and that a phone's long press opens
+them in the action drawer without the split and tab choices, whose buttons
+stay mounted while the row updates under it.
 
 Its `stacks.browser.e2e.ts` runs the same view with a pointer: an open stack's
 row keeps its toggle in place as Hide (beside the Hide under its last
@@ -2191,7 +2250,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `bunx playwright test --config src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/playwright.config.ts system-notification.browser.e2e.ts`
   (`SYSTEM_NOTIFICATION_SCREENSHOT_DIR` saves its screenshots).
 - Passive PR mentions must not retry initial GitHub status failures on remount; preserve confirmed status through refetch errors and keep pending data reads out of their parent Suspense boundary.
-- Keep native stacks and async merge outcomes in the shared PR data layer; retain account-fenced accepted UUIDs across navigation and failed reads, distinguish queue admission from merged, and expose read-only status recovery without resubmitting.
+- Read native stacks from the normalized Soup PR record without a separate stack request; keep async merge outcomes in the shared PR data layer, retain account-fenced accepted UUIDs across navigation and failed reads, distinguish queue admission from merged, and expose read-only status recovery without resubmitting.
 - Refresh agent-session PR statistics from matching PR pushes across capture keys; retain focus and connection recovery instead of periodic polling.
 - PR description and comment images are remote URL images: rewrite GitHub blob/`raw` links to `raw.githubusercontent.com` and load them through the image proxy so COEP does not block github.com. Load Macro's own static-file URLs and public Klipy GIFs directly with anonymous CORS, including in the image viewer. The proxy authenticates by session cookie, so a proxied `<img>` uses `crossorigin="use-credentials"` and a fetch of it `credentials: 'include'` (`isImageProxyUrl`); `anonymous` drops the cookie cross-origin and the proxy answers 401. The native apps keep that cookie in the native HTTP client's jar, not the webview's, so there `MarkdownImage` fetches proxied images through `platformFetch` and shows a blob URL (`createNativeImageSrc`); email does the same (`fetchImagesViaPlatform`).
 - Download selected GIFs without re-encoding through the shared abortable static-file uploader, and insert an `sfs` image only after success; preserve the caret, discard failed or unaccepted uploads, reject stale completions, and keep failure retry in the picker. Give explicit GIF picker opens precedence over formatting and link menus, and anchor to the editor when the browser selection is missing or has no rendered geometry.
@@ -2456,7 +2515,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   shows); only the public booking pages use it, through
   `createBookingLanguage` in their shell, which turns it off on leaving.
 - When adding or changing a feature flag, follow the `feature-flags` skill.
-- Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page shows the template on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
+- Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page opens the template as a new routine to review and create (`RoutineFromTemplate`) on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
 - Gate the Agent pings notification setting and its settings-search entry on `enable-agent-notifications`; the notification service refuses `notifications.send` for a sender under the same key.
 - When adding or changing a view's feature tour, follow the `add-tour` skill.
 - Keep Tasks date ranges on view-owned date-bucket boundaries in `features/tasks-view/core/task-due-date.ts`; send `sort_method=property` with the selected definition and direction, use keyed `date_ranges` grouping, and restart pages when midnight/timezone/resume changes the query key; preserve text-search ordering.
@@ -3019,7 +3078,14 @@ draws (as bars a pixel or so wide at phone width, on a 1x display too, where
 hovering a day's outermost edges or a bar low beside a shorter one names that
 day), a view titled like its chart prints the title once, and
 only several series get a legend; `CHART_SCREENSHOT_DIR` saves a screenshot of
-each view. Run it under `tests/view-parity/isolated-network.sh ""` while a local
+each view. Its `messages.browser.e2e.ts` lays out an items list's channel
+message rows (the real `ChannelMessageRowView` over `messageRow` from
+synthetic channel previews: author, words as inert one-line Markdown, channel
+and date) at 1100, 390 and 320px: long words, links and names truncate inside
+the card, touch rows are 44px, an attachment-only message says so, rows the
+viewer can't read, deleted or still loading are no buttons (deleted struck),
+and pressing a row's words opens it, a reply in its thread;
+`MESSAGE_ROWS_SCREENSHOT_DIR` saves its screenshots. Run it under `tests/view-parity/isolated-network.sh ""` while a local
 stack runs.
 
 ### Inline property values

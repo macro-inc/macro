@@ -162,10 +162,13 @@ where
 
         // A release while these were issued (the agent removed, or a second
         // failed first start) may have revoked the agent's credentials
-        // before they existed: revoke the key again and void the repo token
-        // by issuing one nobody gets, as removing an agent does. The
-        // repository stays: a removal keeps it, and a take-back deletes it.
+        // before they existed, and deleted its repository before the create
+        // above made it again: revoke the key again and delete the
+        // repository, as removing the agent and taking it back both do.
+        // Never create it to void the token: that brings back a repository
+        // a removal deleted.
         if self.released(record.team_id, computer_id).await? {
+            tracing::info!("the computer was released while issuing; revoking what was issued");
             self.api_keys.revoke_all(&agent).await.map_err(|error| {
                 tracing::error!(error = ?error, "could not revoke a released computer's agent key");
                 AgentEnrollmentError::IssuanceFailed
@@ -177,13 +180,10 @@ where
                     tracing::error!(error = ?error, "could not revoke a released computer's browser network key");
                     AgentEnrollmentError::IssuanceFailed
                 })?;
-            self.repos
-                .create(&agent, record.team_id, &record.persona_seed)
-                .await
-                .map_err(|error| {
-                    tracing::error!(error = ?error, "could not void a released computer's repo token");
-                    AgentEnrollmentError::IssuanceFailed
-                })?;
+            self.repos.delete(&agent).await.map_err(|error| {
+                tracing::error!(error = ?error, "could not delete a released computer's repository");
+                AgentEnrollmentError::IssuanceFailed
+            })?;
             return Ok(None);
         }
 

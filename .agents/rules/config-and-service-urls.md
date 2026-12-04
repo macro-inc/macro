@@ -48,6 +48,12 @@ startup loudly.
   the model stand-in of `crates/email_e2e`): the provider's host in
   every environment, with the override as the only way to point elsewhere.
   They are not part of the hand-copied table below.
+- `TeammateRuntimeBucketUrl` is the S3 bucket Macro computers download
+  teammate runtime bundles from (dev and prod: the bucket's virtual-hosted
+  origin), and locally LocalStack's, path-style, over the
+  `OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL` that `xtask_local` sets. It is the
+  only plain-http origin a computer accepts, and only locally. Only Rust
+  reads it, so it is not in the hand-copied table.
 - A third-party host a browser also opens gets two types, because a container
   and a browser reach a local double at different addresses:
   `MicrosoftLoginUrl` for the calls a service makes and
