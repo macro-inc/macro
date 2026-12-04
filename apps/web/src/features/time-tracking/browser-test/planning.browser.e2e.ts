@@ -197,9 +197,7 @@ test.describe('desktop pill and panel', () => {
         .getByRole('textbox', { name: 'Length to log or time to plan' })
         .fill('tue 2pm 1h');
       await page.keyboard.press('Enter');
-      await expect(pill(page)).toHaveAccessibleName(
-        /Next planned: Tue 2\sPM$/
-      );
+      await expect(pill(page)).toHaveAccessibleName(/Next planned: Tue 2\sPM$/);
     });
   });
 
