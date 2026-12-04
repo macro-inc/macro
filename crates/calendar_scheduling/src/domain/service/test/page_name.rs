@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::booking_links::{BookingLinkDraft, BookingLinks};
 
 fn service(memory: Arc<Memory>) -> TestService {
     TestService::new(memory, Arc::new(Calendar::default()), Members)
@@ -96,6 +97,47 @@ async fn clearing_the_name_saves_and_shows_whose_page_it_is_again() {
     );
 }
 
+fn stored_name(memory: &Memory, id: Uuid) -> String {
+    memory.profiles.lock().unwrap()[&id].profile.name.clone()
+}
+
+#[tokio::test]
+async fn saving_the_name_a_read_filled_in_keeps_the_page_unnamed() {
+    let memory = Arc::new(Memory::default());
+    let service = service(memory.clone());
+    let team = Some(Uuid::new_v4());
+
+    for (user, team, name) in [
+        ("admin", None, "Ada Lovelace"),
+        ("member", team, "Analytical Engines"),
+    ] {
+        let mut page = profile(team);
+        page.name = service.settings(user, team).await.unwrap().name;
+
+        let saved = service.save(user, team, page).await.unwrap();
+
+        assert_eq!(saved.name, name);
+        assert_eq!(stored_name(&memory, saved.id), "", "follows later renames");
+    }
+}
+
+#[tokio::test]
+async fn adding_a_booking_link_keeps_the_page_unnamed() {
+    let memory = Arc::new(Memory::default());
+    let service = service(memory.clone());
+    let base = profile(None);
+    let mut draft = BookingLinkDraft::from_parts(&base.event_types[0], &base.schedules[0]);
+    draft.event.hosts = vec!["admin".into()];
+
+    let link = service.create_link("admin", None, draft).await.unwrap();
+
+    assert_eq!(stored_name(&memory, link.profile_id), "");
+    assert_eq!(
+        service.public_profile(link.profile_id).await.unwrap().name,
+        "Ada Lovelace"
+    );
+}
+
 /// A directory whose name lookups fail, as during a database outage.
 struct NamesUnavailable;
 impl Directory for NamesUnavailable {
@@ -114,22 +156,34 @@ impl Directory for NamesUnavailable {
 }
 
 #[tokio::test]
-async fn a_save_is_reported_saved_when_the_name_lookup_fails_after_it() {
+async fn a_failed_name_lookup_shows_the_page_without_a_name() {
+    let memory = Arc::new(Memory::default());
+    let id = stored(&memory, None, "").await;
+    let service = Service::new(
+        memory.clone(),
+        Arc::new(Calendar::default()),
+        NamesUnavailable,
+    );
+
+    let page = service.public_profile(id).await.unwrap();
+
+    assert_eq!(page.name, "");
+    assert_eq!(page.event_types.len(), 1);
+    assert_eq!(service.settings("admin", None).await.unwrap().name, "");
+}
+
+#[tokio::test]
+async fn a_failed_name_lookup_fails_the_save_before_anything_is_stored() {
     let memory = Arc::new(Memory::default());
     let service = Service::new(
         memory.clone(),
         Arc::new(Calendar::default()),
         NamesUnavailable,
     );
-    let mut page = profile(None);
-    page.name = String::new();
 
-    let saved = service.save("admin", None, page).await.unwrap();
-
-    assert_eq!(saved.revision, 1);
-    assert_eq!(saved.name, "");
     assert!(matches!(
-        service.public_profile(saved.id).await,
+        service.save("admin", None, profile(None)).await,
         Err(Error::Unavailable)
     ));
+    assert!(memory.profiles.lock().unwrap().is_empty());
 }

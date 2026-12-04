@@ -78,9 +78,12 @@ MacroDB migrations.
   never sees the primary address the owner chose to hide. Booker-facing
   responses drop `hosts` for the same reason.
 - A page name that is blank, or exactly the old default "My calendar", is
-  unset: `Service::named` gives every read (settings, save, public page) the
-  team's or owner's name instead. Never store a default name; it would show
-  untranslated to every visitor.
+  unset: `Service::named` gives every read (settings, public page) the team's
+  or owner's name instead, or none when that lookup fails. `Service::save`
+  stores a name equal to that one as unset, because every client sends the
+  filled-in name back (editor, booking-link edits, default-link creation).
+  Never store a default name; it would show untranslated to every visitor and
+  miss later renames.
 
 ## Related
 
