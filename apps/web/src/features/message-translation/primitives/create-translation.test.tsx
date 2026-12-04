@@ -6,16 +6,6 @@ import { TranslationButton } from '../components/translation-button';
 import type { TranslateSegments, TranslationTarget } from '../core/translation';
 import { createTranslation } from './create-translation';
 
-vi.mock('@app/observability/ui-operation', () => ({
-  startUiOperation: () => ({
-    run: (work: () => unknown) => work(),
-    span: { error: vi.fn() },
-    finish: vi.fn(),
-    afterPaint: vi.fn(),
-    cancel: vi.fn(),
-  }),
-}));
-
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {

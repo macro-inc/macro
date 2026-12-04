@@ -31,7 +31,7 @@ describe('email text targets', () => {
   it('excludes hidden preheaders from detection and translation', () => {
     const root = document.createElement('div');
     root.innerHTML =
-      '<div style="display: none"><span>Hidden preheader in another language</span></div><p>Bonjour le monde</p><div style="visibility: hidden">Invisible preview</div>';
+      '<div style="display: none"><span>Hidden preheader in another language</span></div><p>Bonjour le monde</p><div style="visibility: hidden">Invisible preview</div><div style="opacity: 0">Transparent preview</div><div style="font-size: 0">Zero-size preview</div><div style="max-height: 0; overflow: hidden">Clipped preview</div>';
     document.body.append(root);
     const target = htmlTranslationTarget(root);
     expect(target.segments).toEqual(['Bonjour le monde']);

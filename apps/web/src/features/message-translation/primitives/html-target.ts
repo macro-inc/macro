@@ -23,7 +23,11 @@ export function htmlTranslationTarget(
         if (
           style?.display === 'none' ||
           style?.visibility === 'hidden' ||
-          style?.visibility === 'collapse'
+          style?.visibility === 'collapse' ||
+          style?.opacity === '0' ||
+          Number.parseFloat(style?.fontSize ?? '') === 0 ||
+          (Number.parseFloat(style?.maxHeight ?? '') === 0 &&
+            style?.overflow === 'hidden')
         ) {
           return NodeFilter.FILTER_REJECT;
         }
