@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const errorResponse = z.object({
   error: z.literal(true),
   message: z.string(),
+  kind: z.string().optional(),
 });
 
 export const standardErrorResponses = {
