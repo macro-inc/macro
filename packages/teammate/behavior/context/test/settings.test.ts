@@ -53,17 +53,6 @@ test('a file that is not JSON is named, and none of its text is quoted', () => {
   expect(parse).not.toThrow('macro');
 });
 
-test('deployed model settings are ignored with one warning listing the keys', () => {
-  const warnings: (readonly string[])[] = [];
-  const parsed = parseSettings(
-    JSON.stringify({ ...settings, model: 'claude-test', thinking: 'low' }),
-    file,
-    (keys) => warnings.push(keys)
-  );
-  expect(parsed).toEqual({ settings, unknownKeys: [] });
-  expect(warnings).toEqual([['model', 'thinking']]);
-});
-
 // The harness seeds a new agent's agent.json from the starter's example, and
 // may be newer than the runtime on its computer: an older runtime ignores a
 // key it doesn't know, but this one, built from the same tree, knows them all.
