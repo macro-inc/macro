@@ -16,7 +16,7 @@ import { useCalendarPreferences } from '../../../utils/preferences';
 import {
   isValidRecurrenceConfig,
   recurrencePresetsFor,
-  WEEKDAY_CODES,
+  weekdayChoices,
 } from '../../../utils/recurrence';
 
 function CustomRepeatPage() {
@@ -29,16 +29,7 @@ function CustomRepeatPage() {
     )?.config ?? composer.controller.customConfig();
   const [value, setValue] = createSignal(seed);
   const [dateOpen, setDateOpen] = createSignal(false);
-  const weekdays = createMemo(() => {
-    const long = new Intl.DateTimeFormat(formatLocale(), { weekday: 'long' });
-    const short = new Intl.DateTimeFormat(formatLocale(), {
-      weekday: 'narrow',
-    });
-    return WEEKDAY_CODES.map((code, index) => {
-      const date = new Date(2026, 10, 1 + index);
-      return { code, label: long.format(date), shortLabel: short.format(date) };
-    });
-  });
+  const weekdays = createMemo(() => weekdayChoices(formatLocale()));
   const model = createCustomRecurrence({
     get value() {
       return value();

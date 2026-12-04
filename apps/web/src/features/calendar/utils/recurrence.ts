@@ -386,6 +386,19 @@ function weekdayName(weekday: ParsedWeekdayCode, locale: string) {
   return formatter.format(new Date(Date.UTC(2024, 0, WEEKDAYS[weekday].day)));
 }
 
+/** A repeat dialog's weekday toggles in `locale`, Sunday first: each day's name and its one-letter face. */
+export function weekdayChoices(locale: string) {
+  const narrow = new Intl.DateTimeFormat(locale, {
+    weekday: 'narrow',
+    timeZone: 'UTC',
+  });
+  return WEEKDAY_CODES.map((code) => ({
+    code,
+    label: weekdayName(code, locale),
+    shortLabel: narrow.format(new Date(Date.UTC(2024, 0, WEEKDAYS[code].day))),
+  }));
+}
+
 function weekdayLabel({ weekday, ordinal }: RecurrenceWeekday, locale: string) {
   const name = weekdayName(weekday, locale);
   if (ordinal === undefined) return name;
@@ -905,7 +918,12 @@ export function recurrencePresetsFor(
     return { id, label: label ?? '', config };
   };
   return [
-    preset('daily', { frequency: 'DAILY', interval: 1, byDay: [], ends: NEVER }),
+    preset('daily', {
+      frequency: 'DAILY',
+      interval: 1,
+      byDay: [],
+      ends: NEVER,
+    }),
     preset('weekly', {
       frequency: 'WEEKLY',
       interval: 1,
