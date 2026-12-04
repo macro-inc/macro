@@ -558,7 +558,10 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
         ),
       });
     }
-    values.push({ value: 'custom', label: say(() => t('calendar.repeatCustom')) });
+    values.push({
+      value: 'custom',
+      label: say(() => t('calendar.repeatCustom')),
+    });
     return values;
   });
   const selectedRecurrenceOption = () =>

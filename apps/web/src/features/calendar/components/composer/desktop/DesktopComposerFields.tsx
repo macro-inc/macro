@@ -134,10 +134,7 @@ export function DesktopComposerFields(props: {
   const calendarDetail = () =>
     desktopSummaryDetails(
       controller.reminderMinutes().length
-        ? controller
-            .reminderMinutes()
-            .map(formatReminderOffset)
-            .join(', ')
+        ? controller.reminderMinutes().map(formatReminderOffset).join(', ')
         : t('calendar.addReminder'),
       model.transparency() === 'transparent'
         ? t('calendar.free').toLowerCase()

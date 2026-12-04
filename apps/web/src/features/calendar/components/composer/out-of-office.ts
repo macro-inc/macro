@@ -47,13 +47,11 @@ export function outOfOfficeNoticeFor(
   declineMessage?: string | null
 ): OutOfOfficeNotice {
   const effect = match(autoDeclineMode ?? 'decline_none')
-    .with(
-      'decline_all_conflicting_invitations',
-      () => t('calendar.outOfOfficeDeclinesAll')
+    .with('decline_all_conflicting_invitations', () =>
+      t('calendar.outOfOfficeDeclinesAll')
     )
-    .with(
-      'decline_only_new_conflicting_invitations',
-      () => t('calendar.outOfOfficeDeclinesNew')
+    .with('decline_only_new_conflicting_invitations', () =>
+      t('calendar.outOfOfficeDeclinesNew')
     )
     .otherwise(() => t('calendar.outOfOfficeDeclinesNone'));
   return { effect, declineMessage: declineMessage?.trim() || undefined };
