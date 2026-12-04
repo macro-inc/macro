@@ -43,15 +43,18 @@ An opening request that carried MCP servers, refused by an agent that did not
 offer HTTP MCP with an error saying MCP is not supported, is sent once more
 without them. What the refused request carried decides, not the server list
 at the time of the refusal. The session runs without Macro's servers until its
-next opening, which offers them again, and its tools are listed for telemetry
-once an opening hands them over. Any other refusal still stops the session.
+next opening, which offers them again, and its current servers' tools are
+listed for telemetry once an opening hands them over. Any other refusal still
+stops the session.
 
 ## How it was found
 
 Reports of agents on customers' computers that never answered, traced in
 production to `session/new` refused with the bridge's error. Review of the
 first version found the retry reading the current server list, matching any
-error that mentioned MCP, and skipping the tool listing for good.
+error that mentioned MCP, and skipping the tool listing for good. A second
+review found the check still matching a path such as `/work/mcp-support`, and
+the listing using the servers the session started with.
 
 ## Prevention
 
@@ -59,8 +62,8 @@ error that mentioned MCP, and skipping the tool listing for good.
 new, resume and load openings, a second refusal, a refusal with no servers to
 drop, servers replaced while the request is out, refusals that do not name MCP
 or only mention it, an agent that offers HTTP MCP, and a reload that offers the
-servers again. `service/test.rs` checks on the actor that the tools are listed
-once a later opening hands the servers over. The
+servers again. `service/test.rs` checks on the actor that the tools of the
+servers a later opening hands over are listed, after the user changed them. The
 `crates/agent_session/AGENTS.md` note records the retry.
 
 ## Prior art
