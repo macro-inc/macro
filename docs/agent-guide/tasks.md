@@ -594,8 +594,8 @@ input; a log made offline lands once after reconnecting.
 
 ### Planned time
 
-With `enable-calendar-tasks` (`useCalendarTasksFlag`), a person plans when they
-will work on a task: sessions of their own, each a start and an end
+With `enable-calendar-tasks` and `enable-task-start-date` (both read by
+`useCalendarTasksFlag`), a person plans when they will work on a task: sessions of their own, each a start and an end
 (`features/time-tracking`, over the shared planned-session queries and writes in
 `queries/planned-sessions.ts` and `primitives/create-planned-sessions.ts`). **B**
 on one task focused in a list, an open task, or a row of the calendar's Tasks
@@ -609,12 +609,14 @@ nothing in a text field. The desktop Time popover's field reads **Log or plan
 time…**: a length logs as before, anything else is read the same way and offers
 **Plan …** rows (Enter takes the first). The viewer's planned sessions on the
 task list above the logged entries, by day and earliest first, each with a ⋯
-menu (**Log it** once it has started, **Remove**). The pill reads `1h 40m · Fri
+menu (**Log it** once it has started, for whoever can edit the task, and
+**Remove**). The pill reads `1h 40m · Fri
 10am` with the next session that has not ended, `Fri 10am` beside a calendar mark
 with only plans, and stays exactly `Time` with neither. On touch the Time sheet
 adds a **Plan time…** row that opens a page in place (Back, the typed line and
-its readings, Day, Start and Length fields, Cancel and Plan); planned rows swipe
-left to remove and right to log once started. A server that cannot answer the
+its readings, Day, Start and Length fields, which show what the line reads as
+until one is changed by hand, Cancel and Plan); planned rows have the same ⋯
+menu and swipe left to remove and right to log. A server that cannot answer the
 planned-session read leaves the pill and panel as they are without plans; a
 refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
 with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
