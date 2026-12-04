@@ -553,7 +553,7 @@ export function useEventEditor(props: UseEventEditorProps) {
             : {}),
           onAccepted: closeAccepted,
           onRefused: (error) =>
-            toast.failure('Failed to create event', {
+            toast.failure(t('calendar.createEventFailed'), {
               subtext: error.message,
             }),
         });
