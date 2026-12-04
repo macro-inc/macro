@@ -10,6 +10,7 @@ import { match } from 'ts-pattern';
 import { fill } from '../../prompt/fill.ts';
 import { emailChannel, type Receipts } from '../chat/receipts.ts';
 import type {
+  InjectionRisk,
   Mailbox,
   MailboxInfo,
   MailPage,
@@ -19,6 +20,7 @@ import type {
   Sent,
 } from './macro.ts';
 import queuedText from './queued.md' with { type: 'text' };
+import refusedReplyText from './refused-reply.md' with { type: 'text' };
 import sendingText from './sending.md' with { type: 'text' };
 
 export type MailboxContext = { readonly mailbox: Mailbox };
@@ -146,11 +148,15 @@ export const sendMyEmail = async (
   );
 };
 
+/** The injection risks a reply is refused for: whoever wrote that mail gets no answer from the agent. */
+const unanswerable: ReadonlySet<InjectionRisk> = new Set(['medium', 'high']);
+
 /**
  * Replies to a message in your own mailbox, now, or queues the reply past
  * your send caps, as sendMyEmail does. A reply to mail someone sent goes to
  * its sender; a reply to mail you sent goes to everyone it went to.
- * `purpose` works as in sendMyEmail.
+ * `purpose` works as in sendMyEmail. Mail Macro rates a `medium` or higher
+ * injection risk is never replied to: the call fails and nothing is sent.
  */
 export const replyToMyEmail = async (
   context: SendingContext,
@@ -163,14 +169,17 @@ export const replyToMyEmail = async (
     readonly text: string;
     readonly purpose: string;
   }
-): Promise<SendReport> =>
-  filed(
-    context,
-    await context.mailbox.reply(nonEmpty('messageId', messageId), {
-      text: nonEmpty('text', text),
-      purpose: nonEmpty('purpose', purpose),
-    })
-  );
+): Promise<SendReport> => {
+  const id = nonEmpty('messageId', messageId);
+  const reply = {
+    text: nonEmpty('text', text),
+    purpose: nonEmpty('purpose', purpose),
+  };
+  const { injectionRisk } = await context.mailbox.read(id);
+  if (unanswerable.has(injectionRisk))
+    throw new Error(fill(refusedReplyText, { messageId: id, injectionRisk }).trim());
+  return filed(context, await context.mailbox.reply(id, reply));
+};
 
 /** What cancelling a queued email came to. */
 export type CancelReport =

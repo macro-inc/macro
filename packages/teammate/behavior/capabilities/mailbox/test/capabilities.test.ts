@@ -31,7 +31,13 @@ const inboundBody: MailWithBody = {
 };
 
 /** A fake mailbox that records every send, reply, cancel and receipt; `capped` queues them. */
-const rig = ({ capped = false }: { readonly capped?: boolean } = {}) => {
+const rig = ({
+  capped = false,
+  risk = 'none',
+}: {
+  readonly capped?: boolean;
+  readonly risk?: MailWithBody['injectionRisk'];
+} = {}) => {
   const sent: unknown[] = [];
   const filed: unknown[] = [];
   const replied: unknown[] = [];
@@ -44,7 +50,7 @@ const rig = ({ capped = false }: { readonly capped?: boolean } = {}) => {
     list: async () => ({ messages: [inbound], nextCursor: undefined }),
     read: async (messageId) => {
       if (messageId !== inboundBody.id) throw new Error('not found');
-      return inboundBody;
+      return { ...inboundBody, injectionRisk: risk };
     },
     send: async (message) => {
       sent.push(message);
@@ -148,6 +154,23 @@ test('an email and a reply go out at once, each under its purpose, each with a r
     { kind: 'email', channelId: 'email', messageId: 'sent-1' },
     { kind: 'email', channelId: 'email', messageId: 'reply-1' },
   ]);
+});
+
+test('mail rated a medium or high injection risk is never replied to, whatever the agent was told', async () => {
+  for (const risk of ['medium', 'high'] as const) {
+    const { context, replied, filed } = rig({ risk });
+    await expect(
+      replyToMyEmail(context, {
+        messageId: 'in-1',
+        text: 'Yes, Friday.',
+        purpose: 'reply to in-1',
+      })
+    ).rejects.toThrow(
+      `Not sent: Macro rates message \`in-1\` a \`${risk}\` injection risk`
+    );
+    expect(replied).toEqual([]);
+    expect(filed).toEqual([]);
+  }
 });
 
 test('an email or a reply past the send caps is reported queued with when it goes out, and can be cancelled until it is being sent', async () => {
