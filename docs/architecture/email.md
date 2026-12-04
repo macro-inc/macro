@@ -338,6 +338,12 @@ discarding queues the same attempt, and the two coalesce. Only the server's
 refusal withdraws a request: a cache read that gives up, or an enqueue the
 cache does not take, leaves it for the next start. Until then it keeps saves of
 that revision out.
+
+A discard from the composer or the Drafts list, through the queue or REST,
+publishes a draft lifecycle change (`draft-lifecycle-events.ts`, every tab):
+an open composer on that draft rereads it and closes, and For you drops the
+draft from the card that links it. A delete the queue holds behind an earlier
+write is marked `queued`, so readers that ask the server wait for it.
 The list's Discard draft queues the deletes of working copies on this device
 while it reads the thread for the server's other drafts. A discard on its way to the server is never
 shown as a failure. **Retry discard** follows a server rejection or a delete the
@@ -656,6 +662,9 @@ mutation queue until then. Both then name the target by the draft handle it was
 written under; the server resolves a reply target through the caller-scoped
 draft handle mapping, as it does the draft's own handle, and a sent message
 keeps its binding.
+When a status check finds a send delivered, `outbox-session.ts` publishes a
+`sent` draft lifecycle change for its draft, once, from the tab that saw it, so
+For you reads again; composers ignore it and follow their own send.
 Cancellation requested before any submission claim stays local; after a claim it
 requires authoritative server cancellation. The exception is a definitive inbox-access
 rejection of the first exclusive submission: the journal records local cancellation

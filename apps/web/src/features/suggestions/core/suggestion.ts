@@ -166,6 +166,25 @@ export function draftOrigin(
   return undefined;
 }
 
+/**
+ * `feed` with the draft `draftId` gone from the cards that link it, as the
+ * server answers once the draft is deleted or sent.
+ */
+export function withoutDraft(
+  feed: SuggestionFeed,
+  draftId: string
+): SuggestionFeed {
+  return {
+    ...feed,
+    suggestions: feed.suggestions.map((suggestion) => {
+      if (suggestion.kind !== 'entity' || suggestion.draft?.partId !== draftId)
+        return suggestion;
+      const { draft: _gone, ...rest } = suggestion;
+      return rest;
+    }),
+  };
+}
+
 /** How long someone has waited, in whole hours or days; nothing under an hour. */
 export function waitingFor(
   since: string,

@@ -422,6 +422,13 @@ export function createEmailComposeContext(): EmailComposeContext {
           if (outcome.kind === 'rejected') {
             throw new DraftPersistRejected(outcome.code);
           }
+          try {
+            publishDraftLifecycleChange(input.draftId, inboxId, {
+              queued: outcome.kind === 'queued',
+            });
+          } catch (error) {
+            reportError(error);
+          }
           return;
         }
         await remove.mutateAsync({

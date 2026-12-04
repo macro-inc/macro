@@ -34,6 +34,8 @@ export function createEmailSendDispatcher(options: {
     signal: AbortSignal
   ): Promise<EmailSendAttemptFieldsFragment | null>;
   report(intent: EmailSendIntent, error?: unknown): void;
+  /** The provider delivered the send; told once, by the tab that saw it. */
+  sent?(intent: EmailSendIntent, attempt: EmailSendAttemptFieldsFragment): void;
 }) {
   const worker = crypto.randomUUID();
   const controllers = new Set<AbortController>();
@@ -93,6 +95,7 @@ export function createEmailSendDispatcher(options: {
           nextAttemptAt: Date.now() + 5_000,
         }
       );
+      if (attempt?.status === 'SENT') options.sent?.(claimed, attempt);
       options.report(claimed);
     } catch (error) {
       if (disposed) return;

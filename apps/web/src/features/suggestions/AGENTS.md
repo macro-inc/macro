@@ -14,9 +14,17 @@ none of it: its idle pane is the composer alone.
   `context/`.
 - Polling is narrow on purpose. `queries/generation.ts` reads
   `GET /suggestions/generation` once, then every 3 s only while a generation
-  runs. The feed is read again after each write, every 10 s while a
-  run or a generation is under way, and once when a generation ends. Nothing
-  else polls; `queries/polling.test.tsx` holds these numbers.
+  runs. The feed is read each time For you opens (`refetchOnMount:
+  'always'`, as the Routines list does), again after each write, every 10 s
+  while a run or a generation is under way, and once when a generation ends.
+  Mail's draft changes (`@queries/email/draft-lifecycle-events`, from this
+  tab or another) reach it too: a draft a card links that is deleted or sent
+  leaves the card at once, then the feed is read, except for a delete still
+  queued behind an earlier write, which the server doesn't have yet. The
+  server closes a reply's suggestion from the send's event a moment after
+  delivery, so a card still open after that read is read once more 10 s
+  later. An Undo of a send that restores a linked draft reads it again.
+  Nothing else polls; `queries/polling.test.tsx` holds these numbers.
 - `primitives/refresh.ts` and `components/refresh-suggestions.tsx` are the
   header's Refresh control (`POST /suggestions/regenerate`): running while a
   generation runs, "Available at h:mm" during the hourly cooldown (one timer

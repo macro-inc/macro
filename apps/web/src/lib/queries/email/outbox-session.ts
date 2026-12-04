@@ -6,6 +6,7 @@ import {
   submitEmailSend,
 } from '@service-storage/email-send';
 import { queryPersistence } from '../client';
+import { publishDraftSent } from './draft-lifecycle-events';
 import { createEmailSendDispatcher } from './email-send-dispatcher';
 import { createEmailSendRecovery } from './email-send-recovery';
 import {
@@ -101,5 +102,10 @@ async function start(accountId: string, current: number) {
         },
         intent
       ),
+    sent: (intent, attempt) => {
+      const { input } = intent.metadata.payload;
+      const ids = new Set([String(input.message.draftId), attempt.message?.id]);
+      for (const id of ids) if (id) publishDraftSent(id, input.attempt.linkId);
+    },
   });
 }

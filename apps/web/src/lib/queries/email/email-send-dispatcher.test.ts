@@ -191,6 +191,34 @@ describe('independent email dispatch', () => {
     });
   });
 
+  it('tells of a delivery once, when a status check finds the send sent', async () => {
+    const storage = await setup();
+    await storage.journal.putSend(storage.session, intent(), true);
+    const delivered = { ...accepted, status: 'SENT' as const };
+    const sent = vi.fn();
+    const runner = run({
+      ...storage,
+      submit: vi.fn(async () => accepted),
+      status: vi.fn(async () => delivered),
+      cancel: vi.fn(),
+      report: vi.fn(),
+      sent,
+    });
+    await runner.wake();
+    expect(sent).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(5_000);
+    await runner.wake();
+    expect(sent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ uuid: 'attempt' }),
+      delivered
+    );
+
+    vi.advanceTimersByTime(5_000);
+    await runner.wake();
+    expect(sent).toHaveBeenCalledOnce();
+  });
+
   it('retries after the API returns while navigator.onLine still reads offline', async () => {
     // Native webviews can report offline while the API is reachable, and
     // then never fire `online`.
