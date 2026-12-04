@@ -176,6 +176,9 @@ export function AgentComposer(props: {
     return option ? changingConfig(messages(), option.id) : undefined;
   };
 
+  // The agent the session runs as; Macro's own sessions show their model.
+  const selectorAgent = () => sessionSelectorAgent(session()?.botId, bot());
+
   const sessionModel = (): string | undefined => {
     const model = metadata()?.model ?? undefined;
     return model && shownSessionModel(model, session()?.harness);
@@ -423,7 +426,7 @@ export function AgentComposer(props: {
             <div class="min-w-0">
               <UnifiedModelSelector
                 state={{
-                  agent: sessionSelectorAgent(session()?.botId, bot()),
+                  agent: selectorAgent(),
                   model:
                     changingModel(messages(), metadata()?.model ?? null) ??
                     sessionModel(),

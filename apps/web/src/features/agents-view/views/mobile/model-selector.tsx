@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { createCloseOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { isMobile } from '@core/mobile/isMobile';
 import * as Popover from '@kobalte/core/popover';
 import { Button } from '@ui';
 import { createSignal, onCleanup, Show, untrack } from 'solid-js';
@@ -72,7 +73,8 @@ export function MobileModelSelector() {
         onPointerDown={(event: PointerEvent) => event.preventDefault()}
         onMouseDown={(event: MouseEvent) => event.preventDefault()}
       >
-        <UnifiedModelTriggerContent />
+        {/* Phones name a selected agent alone; tablets add its model. */}
+        <UnifiedModelTriggerContent agentOnly={isMobile()} />
       </Popover.Trigger>
       <Show when={cardOpen()}>
         <Popover.Portal>

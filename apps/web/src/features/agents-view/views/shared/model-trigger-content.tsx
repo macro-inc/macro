@@ -10,7 +10,10 @@ import { useUnifiedModelSelector } from '../../components/unified-model-selector
 import { speedChoices, speedTier } from '../../core/model-selection';
 import { MACRO_PERSONA_ID } from '../../core/roster';
 
-export function UnifiedModelTriggerContent() {
+export function UnifiedModelTriggerContent(props: {
+  /** Name a selected agent without its model (phones). */
+  agentOnly?: boolean;
+}) {
   const state = useUnifiedModelSelector();
   const custom = () => state.agent && state.agent.id !== MACRO_PERSONA_ID;
   const model = () =>
@@ -18,7 +21,7 @@ export function UnifiedModelTriggerContent() {
     catalogModelLabel(state.model, state.models);
   const label = () => (custom() ? state.agent?.name : model());
   // The agent leads; its model follows as secondary text wherever it fits.
-  const showModel = () => custom() && state.model;
+  const showModel = () => custom() && state.model && !props.agentOnly;
   const thinking = () => {
     const effort = state.effort;
     if (!effort || effort.options.length < 2) return;
@@ -51,10 +54,10 @@ export function UnifiedModelTriggerContent() {
             own), so a long model never hides which agent runs the session.
             One line tall: with less room than the model's minimum, the model
             wraps below the zero-width first item and is clipped, leaving the
-            agent alone. Phones name the agent alone. */}
+            agent alone. */}
         <span
           data-trigger-model
-          class="flex h-lh min-w-0 flex-1 flex-wrap items-center overflow-hidden text-ink-extra-muted mobile:hidden"
+          class="flex h-lh min-w-0 flex-1 flex-wrap items-center overflow-hidden text-ink-extra-muted"
         >
           <span class="h-lh w-0" />
           <span class="flex min-w-8 flex-1 basis-0 items-center gap-1">
