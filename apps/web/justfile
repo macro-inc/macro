@@ -577,12 +577,13 @@ build-sync-worker:
     scripts/cached-wasm-build.sh sync_service {{sync_service_dir}}/build -- bash -c 'tool="$1/bin/worker-build"; [ -x "$tool" ] || cargo install -q worker-build@0.8.4 --locked --root "$1"; cd "$0" && "$tool" --features create-default-state,bebop-owned-all' {{sync_service_dir}} {{worker_build_root}}
 
 # Dev fast path: build the sync Worker only when it is missing or any of its
-# sources is newer than the built shim.
+# sources (with the workspace crates it compiles) is newer than the built shim.
 ensure-sync-worker:
     #!/usr/bin/env bash
     set -euo pipefail
     SHIM="{{sync_service_dir}}/build/worker/shim.mjs"
-    if [ ! -f "$SHIM" ] || [ -n "$(find "{{sync_service_dir}}/src" "{{sync_service_dir}}/bebop-schema" "{{sync_service_dir}}/Cargo.toml" -newer "$SHIM" -print -quit)" ]; then
+    CRATES="{{justfile_directory()}}/../../crates"
+    if [ ! -f "$SHIM" ] || [ -n "$(find "{{sync_service_dir}}/src" "{{sync_service_dir}}/bebop-schema" "{{sync_service_dir}}/build.rs" "{{sync_service_dir}}/Cargo.toml" "$CRATES/macro_sync_service_jwt" "$CRATES/worker-rs-otel" -newer "$SHIM" -print -quit)" ]; then
         just --justfile "{{justfile()}}" build-sync-worker
     fi
 
