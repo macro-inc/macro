@@ -19255,6 +19255,58 @@ export type PresentationEditRequest = {
     operations: Array<EditOp>;
 };
 
+/**
+ * Which slides to render.
+ */
+export type PresentationRenderRequest = {
+    /**
+     * 1-based slide numbers to render, at most 8 shown; omit for the first 8.
+     */
+    slides?: Array<number> | null;
+};
+
+/**
+ * Slides rendered as at most two PNGs, kept as the caller's files.
+ */
+export type PresentationRendered = {
+    /**
+     * The images, in slide order.
+     */
+    images: Array<PresentationSlideImage>;
+    /**
+     * Slides asked for but not rendered, over the limit of 8.
+     */
+    omitted: Array<number>;
+    /**
+     * Slides in the deck.
+     */
+    slideCount: number;
+};
+
+/**
+ * A stored PNG of one or more slides.
+ */
+export type PresentationSlideImage = {
+    /**
+     * Static file id of the PNG; read it through
+     * `GET /documents/{document_id}/presentation/renders/{file_id}`.
+     */
+    fileId: string;
+    /**
+     * Height in pixels.
+     */
+    height: number;
+    /**
+     * 1-based slides it shows, left to right, top to bottom, in a grid of
+     * two columns when there are several.
+     */
+    slides: Array<number>;
+    /**
+     * Width in pixels.
+     */
+    width: number;
+};
+
 export type PresignedUrl = {
     /**
      * The presigned url used to upload the sha
@@ -35411,6 +35463,89 @@ export type EditPresentationResponses = {
 };
 
 export type EditPresentationResponse = EditPresentationResponses[keyof EditPresentationResponses];
+
+export type RenderPresentationData = {
+    body: PresentationRenderRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/presentation/render';
+};
+
+export type RenderPresentationErrors = {
+    /**
+     * Not a readable PowerPoint presentation, or a slide outside the deck
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type RenderPresentationError = RenderPresentationErrors[keyof RenderPresentationErrors];
+
+export type RenderPresentationResponses = {
+    200: PresentationRendered;
+};
+
+export type RenderPresentationResponse = RenderPresentationResponses[keyof RenderPresentationResponses];
+
+export type GetPresentationRenderData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+        /**
+         * Static file id of the render
+         */
+        file_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/presentation/renders/{file_id}';
+};
+
+export type GetPresentationRenderErrors = {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * No such document, or no render of it with this id
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type GetPresentationRenderError = GetPresentationRenderErrors[keyof GetPresentationRenderErrors];
+
+export type GetPresentationRenderResponses = {
+    /**
+     * The PNG
+     */
+    200: Array<number>;
+};
+
+export type GetPresentationRenderResponse = GetPresentationRenderResponses[keyof GetPresentationRenderResponses];
 
 export type GetDocumentProcessingResultData = {
     body?: never;
