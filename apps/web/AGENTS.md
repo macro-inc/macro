@@ -1266,7 +1266,9 @@ card), is `inert`, and so is a result's highlighted name (`EntityTitle`, and
 with a name highlight), so pressing a link in either opens the result; a
 highlight splits a URL, so a live link opened only its first part. Run
 `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts search-snippet.browser.e2e.ts`,
-which presses a snippet's or title's link on desktop and taps it on phone.
+which presses a snippet's or title's link on desktop and taps it on phone,
+and checks that a calendar event's row, in every layout and on phone, shows
+the day the event happens in the viewer's zone, not the day it last synced.
 
 A swipe row folds only what is inside it: draw a row's divider inside its
 `SwipableRow` (as `InboxListEntity` does), or the folded row leaves its line
