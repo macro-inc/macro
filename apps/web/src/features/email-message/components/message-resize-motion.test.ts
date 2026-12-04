@@ -14,6 +14,18 @@ afterEach(() => vi.unstubAllGlobals());
 function setup(reducedMotion = false) {
   const [aboveSentReply, setAboveSentReply] = createSignal(false);
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
+  const frames = new Map<number, FrameRequestCallback>();
+  let frameId = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++frameId, callback);
+    return frameId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+  const nextFrame = () => {
+    const due = [...frames.values()];
+    frames.clear();
+    for (const callback of due) callback(0);
+  };
   const card = document.createElement('div');
   const content = document.createElement('div');
   card.style.padding = '16px';
@@ -42,7 +54,7 @@ function setup(reducedMotion = false) {
     return dispose;
   });
   resize({ width: 500, height: 40 });
-  return { animate, animations, rect, dispose, setAboveSentReply };
+  return { animate, animations, rect, dispose, setAboveSentReply, nextFrame };
 }
 
 it('continues a reversed transition from the visible height and releases sizing at rest', () => {
@@ -94,8 +106,23 @@ it('folds at once when a send folds the card above its reply, and moves for the 
   expect(state.animations[0].cancel).toHaveBeenCalledOnce();
   expect(state.animate).toHaveBeenCalledOnce();
 
+  state.nextFrame();
+  state.nextFrame();
   resize({ width: 500, height: 240 });
   resize({ width: 500, height: 40 });
   expect(state.animate).toHaveBeenCalledTimes(3);
+  state.dispose();
+});
+
+it('moves when the reader folds a card the send left open', () => {
+  const state = setup();
+  resize({ width: 500, height: 240 });
+  state.animations[0].onfinish?.();
+
+  state.setAboveSentReply(true);
+  state.nextFrame();
+  state.nextFrame();
+  resize({ width: 500, height: 40 });
+  expect(state.animate).toHaveBeenCalledTimes(2);
   state.dispose();
 });

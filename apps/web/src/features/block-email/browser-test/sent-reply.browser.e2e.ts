@@ -216,6 +216,32 @@ test('Reply... clicked where it first shows, while the reply sends, opens a repl
   expect(await page.evaluate(() => window.lastReplyingTo())).toBe(sentReply);
 });
 
+test('a card the reader opened before sending still folds with motion afterwards', async ({
+  page,
+}) => {
+  const opened = page.locator('[data-message-body-id="message-5"]');
+  await opened.click();
+  await expect(page.getByText('Message 5 of the thread.')).toBeVisible();
+  await sendFirstReply(page);
+  await expect
+    .poll(async () => (await cards(page)).newest)
+    .not.toBe('message-6');
+  // Past the frames in which the send folds the cards above its reply.
+  for (let frame = 0; frame < 3; frame++)
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(page.getByText('Message 5 of the thread.')).toBeVisible();
+
+  await opened.getByText('Ada').first().click();
+  const moving = await opened.evaluate(async (card) => {
+    for (let frame = 0; frame < 2; frame++)
+      await new Promise(requestAnimationFrame);
+    return card
+      .getAnimations()
+      .some((animation) => animation.playState === 'running');
+  });
+  expect(moving).toBe(true);
+});
+
 test('R pressed while a reply sends leaves the keyboard in a reply opened on another message since', async ({
   page,
 }) => {

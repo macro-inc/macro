@@ -85,7 +85,7 @@ export type EmailThreadState = {
      *  opened. A reply the reader sends from here folds the ones they saw
      *  above it, as it always has. */
     shownExpanded: (message: OpenTargetMessage) => boolean;
-    /** Folded by a reply the reader sent from here, below it. */
+    /** Seen above a reply the reader sent from here. */
     aboveSentReply: (message: OpenTargetMessage) => boolean;
     targetMessageId: Accessor<string | undefined>;
     clearTargetMessage: () => void;

@@ -41,9 +41,10 @@ aimed at the bar landed on the empty space it had left.
 
 ## Fix
 
-The motion settles at once when a card shrinks as it becomes one of the cards
-above a reply sent from here, the same way it settles on a viewport resize. The
-reader's own expanding and folding of those cards still animate.
+The motion settles a shrink at once when it lands in the two frames after a
+card becomes one of the cards above a reply sent from here, the same way it
+settles a viewport resize. Cards the send leaves open (opened by the reader, with a
+draft, or unread) and the reader's later expanding and folding still animate.
 
 ## How it was found
 
@@ -55,9 +56,10 @@ div while the answered card's height animated.
 
 `sent-reply.browser.e2e.ts` records where the bar is painted for ten frames
 after it shows, requires it to stay put, and clicks it there with a raw mouse
-click while the send is still held; it fails on the old motion. A unit test in
-`message-resize-motion.test.ts` covers the send's fold and the reader's later
-toggles.
+click while the send is still held; it fails on the old motion. A second test
+there folds a card the reader opened before sending and requires it to move.
+`message-resize-motion.test.ts` covers the send's fold, the reader's later
+toggles, and a card the send left open.
 
 ## Prior art
 

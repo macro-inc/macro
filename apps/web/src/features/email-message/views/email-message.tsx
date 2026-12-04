@@ -47,8 +47,8 @@ export interface EmailMessageViewProps {
   isSelected: boolean;
   allowHover: boolean;
   isExpanded: boolean;
-  /** Folded by a reply the reader sent from here: the card takes its new
-   *  height at once, so the reply appears where it stays. */
+  /** Seen above a reply the reader sent from here: the send's fold takes
+   *  effect at once, so the reply appears where it stays. */
   aboveSentReply?: boolean;
   onExpand?: () => void;
   onExpandedChange?: (expanded: boolean) => void;

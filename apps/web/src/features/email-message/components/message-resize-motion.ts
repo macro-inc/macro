@@ -1,6 +1,6 @@
 import { createAnimationGroup } from '@app/lib/utils/create-animation-group';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { createSignal, onCleanup, onMount } from 'solid-js';
+import { createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
 
 /** Keep the card in flow while its message or inline reply changes height. */
 export function createMessageResizeMotion(options: {
@@ -11,26 +11,46 @@ export function createMessageResizeMotion(options: {
   const motion = createAnimationGroup();
   let previousHeight = 0;
   let previousWidth = 0;
-  let wasAboveSentReply = false;
+  // A send folds the cards above its reply in the same update that puts them
+  // there, so only a shrink laid out in the next frames is the send's fold. A
+  // card the send left open folds later, for the reader, and still moves.
+  let sendFolding = false;
+  let sendFoldFrame = 0;
+  const endSendFold = () => {
+    cancelAnimationFrame(sendFoldFrame);
+    sendFolding = false;
+  };
+  createEffect(
+    on(
+      options.aboveSentReply,
+      (above) => {
+        endSendFold();
+        if (!above) return;
+        sendFolding = true;
+        sendFoldFrame = requestAnimationFrame(() => {
+          sendFoldFrame = requestAnimationFrame(endSendFold);
+        });
+      },
+      { defer: true }
+    )
+  );
 
   onMount(() => {
     previousHeight = content()?.getBoundingClientRect().height ?? 0;
     previousWidth = content()?.getBoundingClientRect().width ?? 0;
-    wasAboveSentReply = options.aboveSentReply();
   });
-  onCleanup(motion.cancel);
+  onCleanup(() => {
+    endSendFold();
+    motion.cancel();
+  });
 
   createResizeObserver(content, ({ height, width }) => {
     if (!card) return;
     const fromHeight = previousHeight;
     const widthChanged = Math.abs(width - previousWidth) > 1;
     // A send folds the cards above its reply at once: the reply appears where
-    // it stays, so a click aimed at it lands. The reader's own expanding and
-    // folding of these cards later still moves.
-    const aboveSentReply = options.aboveSentReply();
-    const foldedBySend =
-      aboveSentReply && !wasAboveSentReply && height < fromHeight;
-    wasAboveSentReply = aboveSentReply;
+    // it stays, so a click aimed at it lands.
+    const foldedBySend = sendFolding && height < fromHeight;
     previousHeight = height;
     previousWidth = width;
     if (widthChanged || foldedBySend) {
