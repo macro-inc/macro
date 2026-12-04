@@ -245,7 +245,10 @@ loads, the rows already on screen stay, dimmed, instead of a blank list and a
 spinner. Once its own results arrive, a new search starts at the top of the list,
 wherever the list was scrolled. With the field focused, up to five recent searches containing the
 typed text are listed above the results: `ArrowDown` walks them before it
-reaches the results, `Enter` or a click runs one and moves to its first
+reaches the results, `ArrowUp` from the field goes round to the last row and
+from the first row back to the field (as in Search, so the cursor stays where
+it is; on a phone with a hardware keyboard too, and an arrow with a modifier
+stays the field's), and `Enter` or a click runs one and moves to its first
 result. A search is remembered, with its `in:` filter, once the person settles
 on it: `Enter` (the phone's Search key too), a picked recent search, opening a
 thread from its results, or leaving the field with that search's own results on
@@ -883,7 +886,11 @@ Undo of a Trash the cache has not sent yet cancels it, so it never reaches the
 provider. An Undo whose tab closes before its restore is sent restores the
 threads the next time the app starts for that account, unless the Trash itself
 was never sent. An Undo made while the cache is paused restores them once it
-is back.
+is back. Undo also puts the threads back in the cached search results the
+Trash's deletion dropped them from, such as Mail's search, at Undo and again
+once the restore it sends is answered (an Undo left to the replay gets only the
+first); a refused restore reads those searches again, and a Trash that fails
+puts its threads back in them.
 Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read
@@ -1125,7 +1132,8 @@ tablets) the thread header has only Back, the subject, and the Info button:
 tapping the subject opens the title menu as a sheet, which holds every thread
 action including **Ask Macro**, **Create task**, and **Remind me**, and Info
 opens the details sheet. On a phone, Delete from the title menu of a thread
-opened from a list returns to that list. A thread open in Mail on touch has the
+opened from a list returns to that list; Mark unread returns only to Search
+(`mobileListExits`). A thread open in Mail on touch has the
 same header. Beside the list on wide touch it has no Back. The arrows
 follow the current filtered list and disable at its ends. When the open thread
 leaves the list while it stays open (a reply in Signal marks it done, or another
@@ -1193,7 +1201,9 @@ thread copies `/app/mail/<thread-id>` from a row, the title menu, the Share
 dialog, or a reminder notification. The link opens the thread in Mail and
 pastes as an email mention, which shows the subject on one line. Click a message header to
 expand or collapse it; `Show N hidden messages` reveals the collapsed middle of
-a longer conversation. A standalone link with
+a longer conversation. The arrows and `n`/`p` stop on that row, which then
+shows the selected wash, and Enter there opens the hidden messages. A
+standalone link with
 `?email_message_id=<message-id>` loads older pages as needed, expands the target,
 scrolls it into view, and briefly highlights it. For navigation regressions,
 exercise both a recent message and one outside the first page. Open another

@@ -119,6 +119,77 @@ export function dropSearchEntities(
   });
 }
 
+type SearchEntityRestorePoint = {
+  /** Puts each held result its search has lost since back where it was. */
+  restore: () => void;
+  /** Reads again the searches that held the results. */
+  refresh: () => void;
+};
+
+/**
+ * Where entities of one type sit in the cached search results now. A deletion
+ * the server pushes drops them from every cached search
+ * (`dropDeletedSearchResults`), and restoring them pushes nothing a search
+ * keeps, so whoever restores them puts them back with `restore`.
+ */
+export function searchEntityRestorePoint(
+  entityIds: ReadonlySet<string>,
+  type: UnifiedSearchResponseItem['type']
+): SearchEntityRestorePoint {
+  const held = queryClient
+    .getQueriesData<SoupSearchInfiniteData>({
+      queryKey: soupKeys.search._def,
+    })
+    .flatMap(([queryKey, data]) => {
+      const results = (data?.pages ?? []).flatMap((page, pageIndex) =>
+        page.results.flatMap((result, index) => {
+          const id = getSearchResultId(result);
+          return result.type === type && entityIds.has(id)
+            ? [{ id, pageIndex, index, result }]
+            : [];
+        })
+      );
+      return results.length > 0 ? [{ queryKey, results }] : [];
+    });
+
+  return {
+    restore: () => {
+      for (const { queryKey, results } of held) {
+        queryClient.setQueryData<SoupSearchInfiniteData>(queryKey, (prev) => {
+          if (!prev || prev.pages.length === 0) return prev;
+          const listed = new Set(
+            prev.pages.flatMap((page) =>
+              page.results.flatMap((result) =>
+                result.type === type ? [getSearchResultId(result)] : []
+              )
+            )
+          );
+          const lost = results.filter(({ id }) => !listed.has(id));
+          if (lost.length === 0) return prev;
+
+          const pages = [...prev.pages];
+          // In list order, so each one goes back after the ones before it.
+          for (const { pageIndex, index, result } of lost) {
+            const at = Math.min(pageIndex, pages.length - 1);
+            const pageResults = [...pages[at].results];
+            pageResults.splice(Math.min(index, pageResults.length), 0, result);
+            pages[at] = { ...pages[at], results: pageResults };
+          }
+          return { ...prev, pages };
+        });
+      }
+    },
+    refresh: () => {
+      for (const { queryKey } of held) {
+        fireAndForget(
+          queryClient.invalidateQueries({ queryKey, exact: true }),
+          'soup-normalized-cache'
+        );
+      }
+    },
+  };
+}
+
 /** What a write tells the Soup lists about the entity it wrote. */
 export type SoupEntityWrite =
   | { ownTouch: true; refreshGraphql?: boolean }

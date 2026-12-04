@@ -136,8 +136,8 @@ const VoiceModel = z
 
 /**
  * Change the voice you speak with on calls to `voice`, a `model` from
- * `listVoices` (such as `aura-2-orion-en`), when someone asks. A call you
- * are in keeps its voice; your next call speaks with the new one. Resolves
+ * `listVoices` (such as `aura-2-orion-en`), when someone asks. Your next
+ * call speaks with the new one (on a call, use its change_voice tool). Resolves
  * once the change is saved where your next call reads it.
  */
 export const setVoice = (

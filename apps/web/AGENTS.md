@@ -231,12 +231,13 @@ buttons) is centered on the traffic lights, 22px down; move it with
 `trafficLightPosition` in the Tauri macOS configs.
 The same suite's `list-search.browser.e2e.ts` drives the list header's search
 field, and the sidebar's (`?surface=sidebar`), over the real hotkey engine and
-list controller: ArrowDown and Enter move to the first result, and Escape keeps
-the search in the field and clears it from the list after a selection. In a real
-`ListHeader` (`?surface=header&width=<px>`) the open field narrows, down to its
-96px minimum, before the header's other actions would push its end out of view,
-and keeps its full width when there is room. Inside an `@container/split-header`
-600px or narrower, the toolbar New (`ViewCreateButton`) drops its label, keeping
+list controller: ArrowDown and Enter move to the first result, ArrowUp over
+listed suggestions (`?wide`) highlights the last one and leaves the cursor, and
+Escape keeps the search in the field and clears it from the list after a
+selection. In a real `ListHeader` (`?surface=header&width=<px>`) the open
+field narrows, down to its 96px minimum, before the header's other actions
+would push its end out of view, and keeps its full width when there is room.
+Inside an `@container/split-header` 600px or narrower, the toolbar New (`ViewCreateButton`) drops its label, keeping
 its icon, its caret when it opens a menu, its name and its tooltip, as header
 actions do. `list-split.browser.e2e.ts` resizes a list view (`asideList`) opened
 as a second split across 720px: the list docks beside the empty preview above it
@@ -519,7 +520,11 @@ open reply, and that Up in an empty reply selects the last message.
 `thread-selection.browser.e2e.ts` checks that after a click on a message, or
 Escape from a reply, the arrows and `n`/`p` move the selected card
 (`data-selected`) and return the keyboard to the thread, and that Escape
-unselecting a message leaves no card focused. Every page mounts
+unselecting a message leaves no card focused. `hidden-messages.browser.e2e.ts`
+checks that Down or `n` from the first message selects the
+`Show N hidden messages` row with a selected card's wash, that Enter there
+opens the hidden messages and selects the first, and that a reply opened from
+it leaves the row unselected. Every page mounts
 `thread-fixture.tsx`, which attaches the global hotkey scope to the body as
 `Layout` does (without it, focus moving into the reply never makes the
 reply's own keys active) and registers the thread's Enter and Escape as
@@ -871,6 +876,10 @@ or Monday: a backend-free regression over the real grid, since Month's header
 dates are FullCalendar's UTC weekday markers rather than local dates:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts weekday-headers.browser.e2e.ts`.
 
+The hidden all-day label in Week and Day never widens the hour gutter, so a
+long translation of it (French, Italian) leaves the days their width:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts hour-gutter.browser.e2e.ts`.
+
 A click on empty grid time that closes an open calendar menu only closes it,
 and the next click creates: a backend-free regression over a selectable week,
 with the real New menu (its trigger stubbed) and color picker, which are
@@ -908,7 +917,10 @@ Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
 states, and the controls that show the rest of a long list and hide it again,
-by mouse and keyboard, in the same suite.
+by mouse and keyboard, in the same suite. Agenda's rows, the phone Month
+grid and its day sheet speak it whole (`agenda.browser.e2e.ts`, over their
+real components), while the composer, not translated yet, keeps its All day toggle
+in English beside its other labels (`composer.browser.e2e.ts`).
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -946,6 +958,18 @@ without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
 private-link line. A German browser books in German, dates and times
 included, and reads a day whose times failed in German, and a browser in a language Macro doesn't offer books in English.
+A booking page shown in a language other than English offers a Language
+switch at the end of the brand's row (the shared `Tabs`, `variant="ink"`):
+the visitor's language, named as Settings names it, and English. The device
+remembers the choice for every booking page (`booking-page-language-v1`):
+`language.browser.e2e.ts` checks it is absent in English, switches both
+ways by mouse, keyboard (one Tab stop, arrows, Space) and touch (44 px
+options), keeps the owner's text as written, carries English across a
+reload onto the receipt, rescheduling, cancelling and a receipt opened from
+its link (the fixture's `#receipt`), and keeps the switch on the brand's row
+in German and Chinese on desktop and a 390 px phone, under it for a long
+name (Português (Portugal)), and keeps a framed (embedded) page, which has
+no switch, in the visitor's language.
 The booking link editor's Duration hours and minutes boxes, new and edited,
 show their value and three typed digits in Inter, Playfair Display, Roboto Mono
 and the system sans-serif on desktop and phone (`booking-link-editor.browser.e2e.ts`).
@@ -2282,6 +2306,10 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   in the other languages. See the [i18n rule](../../.agents/rules/web/i18n.md).
   The resolved interface language is reported to PostHog as the person
   property `interface_language` when the account language loads.
+  `showInEnglish` shows the interface in English without changing that
+  language (`ownInterfaceLanguage` keeps it; `interfaceLanguage` is what
+  shows); only the public booking pages use it, through
+  `createBookingLanguage` in their shell, which turns it off on leaving.
 - When adding or changing a feature flag, follow the `feature-flags` skill.
 - Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page shows the template on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
 - Gate the Agent pings notification setting and its settings-search entry on `enable-agent-notifications`; the notification service refuses `notifications.send` for a sender under the same key.
@@ -3047,3 +3075,11 @@ legacy header does not reserve an empty band. The responsive vault fixture is ex
 per-file worker (`lib/core/password-import`); the parsed export lives only in
 the import primitive's closure while the dialog is open, and sessionStorage
 holds only the import id. See the [Passwords walkthrough](../../docs/agent-guide/passwords.md).
+
+Vault metadata GraphQL documents live in `features/passwords/graphql/`
+(codegen reads them beside the service-storage documents; regenerate with
+`bun run gen-graphql`). `PasswordVault`, `PasswordItem` and `PasswordFolder`
+are normalized by their `id`; reads go under `user { id … passwordVault(id) }`
+so each result carries its viewer. Pass a small explicit `limit` to `items`,
+select `canGrantToAgent` only on lists not already filtered by
+`grantableToAgent`, and never select `grants` or `agentAccess` across a list.

@@ -2,8 +2,9 @@ use super::*;
 use crate::domain::{
     models::{AgentPortrait, ComputerId, PortraitBackground, PortraitColour, TeamAgents},
     oversight::{
-        CostMonth, MailPageRequest, TeamAgentCosts, TeamAgentMail, TeamAgentMailPage,
-        TeamAgentMailbox, TeamAgentOversight,
+        CostMonth, MailPageRequest, TeamAgentCosts, TeamAgentMail, TeamAgentMailCursor,
+        TeamAgentMailEntry, TeamAgentMailIndexPage, TeamAgentMailPage, TeamAgentMailbox,
+        TeamAgentOversight,
     },
     voice::AgentVoice,
 };
@@ -477,6 +478,22 @@ impl TeamAgentOversight for OversightReached {
         _: &MacroUserIdStr<'_>,
         _: &str,
     ) -> Result<TeamAgentMail, TeamAgentError> {
+        self.reached()
+    }
+    async fn mail_index(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: Option<TeamAgentMailCursor>,
+    ) -> Result<TeamAgentMailIndexPage, TeamAgentError> {
+        self.reached()
+    }
+    async fn mail_entry(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: &str,
+    ) -> Result<TeamAgentMailEntry, TeamAgentError> {
         self.reached()
     }
     async fn costs(

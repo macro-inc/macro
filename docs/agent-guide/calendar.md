@@ -634,9 +634,13 @@ With `enable-calendar-tasks` (read with `enable-task-start-date` by
 the mini calendar, above Booking links: the viewer's open tasks (the Tasks view's
 My tasks, default statuses), soonest due first and undated last, five rows and then
 `More tasks`, which pages through the rest. The header's `Assigned to me` is a fixed
-label, not a menu. A row's circle completes the task (as the Tasks list does) and
-the row opens it in a new split beside the calendar, or focuses the split already
-showing it; on touch it opens in place. Each task with a due date, completed ones
+label, not a menu. A row's circle completes the task (as the Tasks list does): it
+ticks at once and the row stays until the list drops it (about a second), or
+unticks if the save is refused. When a row that holds keyboard focus leaves,
+focus moves to the next row's circle, else the previous row's, else the section
+header (the phone drawer's `Tasks` heading); focus a mouse press left there is not
+moved. The row opens the task in a new split beside
+the calendar, or focuses the split already showing it; on touch it opens in place. Each task with a due date, completed ones
 included and canceled ones not, also shows on its local due day as an all-day item
 with a flag (red once overdue): a chip in Day, 3-day and Week's all-day row (timed
 dues too), a bar in phone Month whose day sheet lists it with its checkbox, and a
@@ -690,14 +694,17 @@ due flag's does, its time, Start timer (or the running count with Stop), `Log
 while one of its sessions in the next 28 days has not ended. Start timer on a
 planned or missed block starts the task's timer from that session
 (`plannedSessionId`): the entry Stop saves replaces it, and Stop's reply
-(`replacedSessionId`, or `stoppedReplacedSessionId` when a start on another
+(`replacedSessionId`, or `stoppedReplacedSession` when a start on another
 task stops it) turns the block logged at once, by editing the cached planned
 and logged windows (`cacheStoppedTimer`); the `plannedSessions` push still
-reads them again. A server older than that field refuses it, and so does the
-server for a session gone since the page read it; the start then goes again
-without it (`running-timer.ts`). A server from before planned sessions refuses
-a document selecting the replaced session, and the write goes again without it
-(`StopTimerWithoutSession`, `StartTimerWithoutSession`).
+reads them again. Undo on that switch plans the block again
+(`restoreSession`), and the restart's reply puts it back on the cached planned
+windows and its task's list the same way. A server older than that field
+refuses it, and so does the server for a session gone since the page read it;
+the start then goes again without it (`running-timer.ts`). A server from
+before the replaced session was in replies refuses a document selecting it,
+and the write goes again without it (`StopTimerWithoutSession`,
+`StartTimerWithoutSession`).
 A server without the planned-session fields fails the reads: no blocks, and rows
 don't drag.
 
@@ -716,9 +723,9 @@ primary writable calendar connects sets up the default personal booking link
 (`usePersonalBookingProfile`). Until then the sidebar section and drawer offer
 `Connect calendar` instead of links, the workspace's personal Booking links,
 Availability and Booking page tabs show `Connect your calendar`
-(`ConnectCalendarPrompt`) with no New or Create with agent, and the scheduling
-service refuses to save a first personal profile. A profile saved earlier keeps
-its links and keeps saving. Each of those `Connect calendar` actions
+(`ConnectCalendarPrompt`) with no New, Create with agent, or search (nor its
+hotkey), and the scheduling service refuses to save a first personal profile. A
+profile saved earlier keeps its links and keeps saving. Each of those `Connect calendar` actions
 (`useConnectCalendar`) first asks the viewer's own inbox that lacks working
 calendar access for it, primary first, at its provider with its address
 preselected, as the Enable calendar prompt's Grant access (or Reconnect) does;
@@ -750,6 +757,13 @@ not be loaded. Please retry or contact the host.` with **Try again** where the
 times go. Try again reads that day again and leaves the keyboard on Refresh; a
 503 or a refused read says so at once.
 The private confirmation shows the meeting, date, timezone, location, and guest.
+A booking page shown in a language other than English has a **Language** switch
+(a radiogroup) at the end of the Macro brand's row: the visitor's language, named
+in itself as Settings names it (`Deutsch`, `简体中文`), and `English`. The choice
+is kept in the browser (`booking-page-language-v1`) for every booking page, the
+receipt, rescheduling and cancelling included; the owner's page name, description
+and meeting names stay as written. Embedded booking dialogs have no switch and
+stay in the visitor's language.
 In the native desktop, iOS and Android apps, standalone booking and receipt pages keep a
 sticky **Back to Macro** button below the device's top safe-area inset. It returns to
 the app through the router without reloading, including while the page is loading

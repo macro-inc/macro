@@ -1,0 +1,21 @@
+[package]
+name = "graphql_team_agent_mail"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-graphql = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+entity_access = { path = "../entity_access", default-features = false, features = ["axum", "inbound", "ports"] }
+macro_user_id = { path = "../macro_user_id" }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+team_agents = { path = "../team_agents", default-features = false }
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "sync"] }

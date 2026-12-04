@@ -107,10 +107,13 @@ event in `sN.calendar.*`, with the row in the same entry; the list keeps its pla
 A project shows beside the list as well, at the discussion message its
 notification names, as Home previews one; when another split already shows the
 project, a click or Enter brings that split forward and focuses it instead, as for
-any open item. A preview that reaches an item open in another split by `j`/`k`
-or the arrows, by moving on from a done, or by Back and Forward leaves the list
-active, so `e` and the arrows keep working there; it says **Content already
-open**, or for a channel message moves that split's channel to the message.
+any open item, and a project open in Tasks lands on the message. A preview that
+reaches an item open in another split by `j`/`k` or the arrows, by moving on from
+a done, or by Back and Forward leaves the list active, so `e` and the arrows keep
+working there. A click, Enter or keyboard move (not Back and Forward, for a
+project) moves that split to the comment or channel message the notification
+names, on a task, document, project in Tasks or customer record; otherwise the
+preview says **Content already open**.
 Shift-click or the
 alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
@@ -201,8 +204,9 @@ use: the filter drawer (Type), then All and Unread pills. Rows keep the same ana
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
 out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
-full-screen in place (a company's or contact's Discussion row at its message, as the
-desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
+full-screen in place, at its comment or message as the desktop preview does (a
+task's Discussion sheet, a document's Discussion or anchored thread, a project's,
+company's or contact's Discussion), tapping a stack's caret unfolds it, a left swipe marks it
 done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
