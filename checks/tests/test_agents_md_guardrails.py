@@ -33,6 +33,11 @@ class AgentsMdGuardrails(unittest.TestCase):
             code = agents_md_guardrails.main()
         return code, out.getvalue()
 
+    def write_rule(self, rel: str, content: str) -> None:
+        path = self.root / ".agents/rules" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+
     def test_valid_tree_passes(self) -> None:
         self.assertEqual(self.run_check(), (0, ""))
 
@@ -58,20 +63,34 @@ class AgentsMdGuardrails(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("crates/orphan/CLAUDE.md: orphan CLAUDE.md", out)
 
-    def test_exceeding_line_budget_fails(self) -> None:
+    def test_exceeding_subdir_line_budget_fails(self) -> None:
         (self.root / "crates/good/AGENTS.md").write_text(
-            "# good\n" + "".join(f"- line {i}\n" for i in range(95))
+            "# good\n" + "".join(f"- line {i}\n" for i in range(52))
         )
         code, out = self.run_check()
         self.assertEqual(code, 1)
-        self.assertIn("crates/good/AGENTS.md: 96 lines", out)
-        self.assertIn("exceeds budget", out)
+        self.assertIn("crates/good/AGENTS.md: 53 lines", out)
+        self.assertIn("50 lines / 3,000 bytes", out)
 
-    def test_exceeding_byte_budget_on_few_lines_fails(self) -> None:
-        (self.root / "crates/good/AGENTS.md").write_text("# good\n\n" + ("x" * 6000) + "\n")
+    def test_exceeding_subdir_byte_budget_on_few_lines_fails(self) -> None:
+        (self.root / "crates/good/AGENTS.md").write_text("# good\n\n" + ("x" * 3100) + "\n")
         code, out = self.run_check()
         self.assertEqual(code, 1)
-        self.assertIn("crates/good/AGENTS.md: 3 lines / 6,009 bytes exceeds budget", out)
+        self.assertIn("crates/good/AGENTS.md: 3 lines / 3,109 bytes exceeds budget", out)
+
+    def test_root_and_web_root_budgets_enforced(self) -> None:
+        (self.root / "CLAUDE.md").write_text("# Root\n" + "".join(f"- {i}\n" for i in range(125)))
+        (self.root / "apps/web").mkdir(parents=True)
+        (self.root / "apps/web/AGENTS.md").write_text(
+            "# Web\n" + "".join(f"- {i}\n" for i in range(85))
+        )
+        os.symlink("AGENTS.md", self.root / "apps/web/CLAUDE.md")
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("CLAUDE.md: 126 lines", out)
+        self.assertIn("120 lines / 7,000 bytes", out)
+        self.assertIn("apps/web/AGENTS.md: 86 lines", out)
+        self.assertIn("80 lines / 5,000 bytes", out)
 
     def test_broken_relative_markdown_link_fails(self) -> None:
         (self.root / "crates/good/AGENTS.md").write_text(
@@ -98,6 +117,66 @@ class AgentsMdGuardrails(unittest.TestCase):
         fixture.mkdir(parents=True)
         (fixture / "AGENTS.md").write_text("# seeded fixture\n")
         (fixture / "CLAUDE.md").write_text("# seeded fixture copy\n")
+        self.assertEqual(self.run_check(), (0, ""))
+
+    def test_rule_per_file_line_and_byte_budget_enforced(self) -> None:
+        self.write_rule(
+            "web/too-long.md",
+            '---\ndescription: "Test"\npaths:\n  - "apps/web/src/components/**"\n'
+            'globs: "apps/web/src/components/**"\nalwaysApply: false\n---\n'
+            + "".join(f"- rule {i}\n" for i in range(60)),
+        )
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn(".agents/rules/web/too-long.md:", out)
+        self.assertIn("60 lines / 4,000 bytes", out)
+
+    def test_rule_paths_and_globs_mismatch_fails(self) -> None:
+        self.write_rule(
+            "web/mismatch.md",
+            '---\ndescription: "Test"\npaths:\n  - "apps/web/src/components/**"\n'
+            'globs: "apps/web/**"\nalwaysApply: false\n---\n# Rule\n',
+        )
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("frontmatter `paths` and `globs` differ", out)
+
+    def test_rule_broken_link_fails(self) -> None:
+        self.write_rule(
+            "web/link.md",
+            '---\ndescription: "Test"\npaths:\n  - "apps/web/src/components/**"\n'
+            'globs: "apps/web/src/components/**"\nalwaysApply: false\n---\n'
+            "See [missing](../../../docs/nope.md).\n",
+        )
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn(".agents/rules/web/link.md: broken markdown link", out)
+
+    def test_blanket_rules_total_byte_cap_enforced_and_narrow_excluded(self) -> None:
+        # 7 blanket/alwaysApply rules * ~3,800B = ~26,600B > 25,000B cap.
+        pad = "a" * 3700
+        self.write_rule(
+            "global.md",
+            f'---\ndescription: "G"\nalwaysApply: true\n---\n{pad}\n',
+        )
+        for idx in range(6):
+            self.write_rule(
+                f"web/blanket-{idx}.md",
+                f'---\ndescription: "B{idx}"\npaths:\n  - "apps/web/**"\n'
+                f'globs: "apps/web/**"\nalwaysApply: false\n---\n{pad}\n',
+            )
+        code, out = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("blanket/alwaysApply rules total", out)
+        self.assertIn("exceeding 25,000 byte cap", out)
+
+        # Narrowing 2 of them off blanket globs brings blanket total below 25,000B.
+        for idx in (4, 5):
+            self.write_rule(
+                f"web/blanket-{idx}.md",
+                f'---\ndescription: "N{idx}"\npaths:\n  - "apps/web/src/components/**"\n'
+                f'globs: "apps/web/src/components/**"\nalwaysApply: false\n---\n{pad}\n',
+            )
         self.assertEqual(self.run_check(), (0, ""))
 
 
