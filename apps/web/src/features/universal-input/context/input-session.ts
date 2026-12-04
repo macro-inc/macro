@@ -10,6 +10,7 @@ export interface InputSession {
   editor?: JSX.Element;
   onTextChange(text: string): void;
   onSendingChange?(sending: boolean): void;
-  onComplete(): void;
+  /** `takesKeyboard`: what the result opens takes the keyboard from the host. */
+  onComplete(result?: { takesKeyboard?: boolean }): void;
   onNavigate(): void;
 }

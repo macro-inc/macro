@@ -60,7 +60,7 @@ function CalendarTasksContent() {
         </span>
       </CollapsibleSection.Header>
       <CollapsibleSection.Content>
-        <CalendarTasksList />
+        <CalendarTasksList dragToPlan />
       </CollapsibleSection.Content>
     </CollapsibleSection.Root>
   );
