@@ -20,7 +20,11 @@ wires this crate in `services/agent_harness_service/src/code_mode/`.
 - Credentials carry the session bot for attribution but the selected
   `acting_as` account's permissions. ExecuteCode requires the prompt's
   `turn_id`, and saved retries must match both actor and turn.
-- Programs are type-checked (`check_program`) before credentials are issued.
+- Programs (`source` or `revise` via `Program::Revision`, with user runs stored
+  1 day in Redis via `UserPrograms`) are type-checked (`check_program`) before
+  credentials are issued.
+- New reviews record `ReviewRecord::turn_id` (`ReviewSession::active_turn`,
+  never caller-supplied, kept out of API schema) for owner-wake attribution.
 - Never replay an uncertain submitted action. A write refused by its fence goes
   back to pending with the typed `refused` outcome, never `unknown`.
 - Only the review's acting account edits or submits. Programs
