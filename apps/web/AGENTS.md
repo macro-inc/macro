@@ -943,7 +943,10 @@ search. The Tasks list's rows and its empty and failed states are checked in
 translated yet (the header's view names, the desktop Booking links, the
 composer), it reads its own `calendar.menu*` key; Settings → Calendar keeps
 the color picker in English (`CalendarColorPicker`'s `english`), which
-`colors.browser.e2e.ts` checks in German.
+`colors.browser.e2e.ts` checks in German. The setup banner above the grid and
+in Agenda (`setup.browser.e2e.ts`, the real `SetupBanner` over the inbox and
+calendar queries) speaks it in each state: connect, grant access, turned off,
+reconnect, and a calendar that stopped syncing.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a

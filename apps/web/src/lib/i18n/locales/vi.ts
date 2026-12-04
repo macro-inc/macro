@@ -1026,6 +1026,25 @@ export default {
     subscriptionCalendar: 'Lịch đăng ký',
     syncFailed: 'Đồng bộ không thành công: {{error}}',
     connectAccount: 'Kết nối tài khoản lịch',
+    setupConnectTitle: 'Kết nối lịch của bạn',
+    setupConnectDescription:
+      'Kết nối tài khoản Google hoặc Microsoft để hiển thị các sự kiện trong lịch của bạn.',
+    setupConnectAction: 'Kết nối lịch',
+    setupPermissionTitle: 'Bật lịch',
+    setupPermissionDescription:
+      'Cấp quyền truy cập lịch để hiển thị sự kiện của bạn trong Macro.',
+    setupPermissionAction: 'Cấp quyền truy cập',
+    setupDisabledTitle: 'Lịch đang tắt',
+    setupDisabledDescription:
+      'Cấp lại quyền truy cập lịch để hiển thị sự kiện của bạn trong Macro.',
+    setupDisabledAction: 'Bật',
+    setupReauthTitle: 'Kết nối lại lịch',
+    setupReauthDescription: 'Kết nối lại tài khoản để tiếp tục đồng bộ lịch.',
+    setupReconnect: 'Kết nối lại',
+    setupStoppedTitle: 'Lịch đã ngừng đồng bộ',
+    setupStoppedTitleFor: 'Lịch của {{address}} đã ngừng đồng bộ',
+    setupStoppedDescription:
+      'Kết nối lại để hiển thị lại các sự kiện của lịch này trong Macro.',
     team: 'Nhóm',
     options: 'Tùy chọn lịch',
     color: 'Màu lịch',

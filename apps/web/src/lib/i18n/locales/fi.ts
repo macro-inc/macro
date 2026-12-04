@@ -1057,6 +1057,26 @@ export default {
     subscriptionCalendar: 'Tilattu kalenteri',
     syncFailed: 'Synkronointi epäonnistui: {{error}}',
     connectAccount: 'Yhdistä kalenteritili',
+    setupConnectTitle: 'Yhdistä kalenterisi',
+    setupConnectDescription:
+      'Yhdistä Google- tai Microsoft-tili, niin kalenterisi tapahtumat näkyvät.',
+    setupConnectAction: 'Yhdistä kalenteri',
+    setupPermissionTitle: 'Ota kalenteri käyttöön',
+    setupPermissionDescription:
+      'Anna kalenterin käyttöoikeus, niin tapahtumasi näkyvät Macrossa.',
+    setupPermissionAction: 'Anna käyttöoikeus',
+    setupDisabledTitle: 'Kalenteri on pois päältä',
+    setupDisabledDescription:
+      'Anna kalenterin käyttöoikeus uudelleen, niin tapahtumasi näkyvät Macrossa.',
+    setupDisabledAction: 'Ota käyttöön',
+    setupReauthTitle: 'Yhdistä kalenteri uudelleen',
+    setupReauthDescription:
+      'Yhdistä tilisi uudelleen, niin kalenterin synkronointi jatkuu.',
+    setupReconnect: 'Yhdistä uudelleen',
+    setupStoppedTitle: 'Kalenterin synkronointi pysähtyi',
+    setupStoppedTitleFor: 'Kalenterin {{address}} synkronointi pysähtyi',
+    setupStoppedDescription:
+      'Yhdistä uudelleen, niin sen tapahtumat näkyvät taas Macrossa.',
     team: 'Tiimi',
     options: 'Kalenterin valinnat',
     color: 'Kalenterin väri',

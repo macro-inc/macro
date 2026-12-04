@@ -1091,6 +1091,26 @@ export default {
     subscriptionCalendar: 'Calendario in abbonamento',
     syncFailed: 'Sincronizzazione non riuscita: {{error}}',
     connectAccount: 'Collega un account di calendario',
+    setupConnectTitle: 'Collega il tuo calendario',
+    setupConnectDescription:
+      'Collega un account Google o Microsoft per mostrare gli eventi del tuo calendario.',
+    setupConnectAction: 'Collega calendario',
+    setupPermissionTitle: 'Attiva il calendario',
+    setupPermissionDescription:
+      'Concedi l’accesso al calendario per mostrare i tuoi eventi in Macro.',
+    setupPermissionAction: 'Concedi l’accesso',
+    setupDisabledTitle: 'Il calendario è disattivato',
+    setupDisabledDescription:
+      'Concedi di nuovo l’accesso al calendario per mostrare i tuoi eventi in Macro.',
+    setupDisabledAction: 'Attiva',
+    setupReauthTitle: 'Ricollega il calendario',
+    setupReauthDescription:
+      'Ricollega il tuo account per riprendere la sincronizzazione del calendario.',
+    setupReconnect: 'Ricollega',
+    setupStoppedTitle: 'Il calendario non si sincronizza più',
+    setupStoppedTitleFor: 'Il calendario di {{address}} non si sincronizza più',
+    setupStoppedDescription:
+      'Ricollegalo per mostrare di nuovo i suoi eventi in Macro.',
     team: 'Team',
     options: 'Opzioni del calendario',
     color: 'Colore del calendario',

@@ -1055,6 +1055,26 @@ export default {
     subscriptionCalendar: 'Prenumererad kalender',
     syncFailed: 'Synkroniseringen misslyckades: {{error}}',
     connectAccount: 'Anslut ett kalenderkonto',
+    setupConnectTitle: 'Anslut din kalender',
+    setupConnectDescription:
+      'Anslut ett Google- eller Microsoft-konto för att visa dina kalenderhändelser.',
+    setupConnectAction: 'Anslut kalender',
+    setupPermissionTitle: 'Aktivera kalendern',
+    setupPermissionDescription:
+      'Ge åtkomst till kalendern för att visa dina händelser i Macro.',
+    setupPermissionAction: 'Ge åtkomst',
+    setupDisabledTitle: 'Kalendern är avstängd',
+    setupDisabledDescription:
+      'Ge åtkomst till kalendern igen för att visa dina händelser i Macro.',
+    setupDisabledAction: 'Slå på',
+    setupReauthTitle: 'Anslut kalendern igen',
+    setupReauthDescription:
+      'Anslut ditt konto igen för att återuppta kalendersynkroniseringen.',
+    setupReconnect: 'Anslut igen',
+    setupStoppedTitle: 'Kalendern har slutat synkronisera',
+    setupStoppedTitleFor: 'Kalendern för {{address}} har slutat synkronisera',
+    setupStoppedDescription:
+      'Anslut igen för att visa dess händelser i Macro igen.',
     team: 'Team',
     options: 'Kalenderalternativ',
     color: 'Kalenderfärg',

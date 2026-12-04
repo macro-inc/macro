@@ -1095,6 +1095,26 @@ export default {
     subscriptionCalendar: 'Calendário subscrito',
     syncFailed: 'A sincronização falhou: {{error}}',
     connectAccount: 'Ligar uma conta de calendário',
+    setupConnectTitle: 'Ligue o seu calendário',
+    setupConnectDescription:
+      'Ligue uma conta Google ou Microsoft para mostrar os eventos do seu calendário.',
+    setupConnectAction: 'Ligar calendário',
+    setupPermissionTitle: 'Ativar calendário',
+    setupPermissionDescription:
+      'Conceda acesso ao calendário para mostrar os seus eventos no Macro.',
+    setupPermissionAction: 'Conceder acesso',
+    setupDisabledTitle: 'O calendário está desativado',
+    setupDisabledDescription:
+      'Conceda novamente acesso ao calendário para mostrar os seus eventos no Macro.',
+    setupDisabledAction: 'Ativar',
+    setupReauthTitle: 'Voltar a ligar o calendário',
+    setupReauthDescription:
+      'Volte a ligar a sua conta para retomar a sincronização do calendário.',
+    setupReconnect: 'Voltar a ligar',
+    setupStoppedTitle: 'O calendário deixou de sincronizar',
+    setupStoppedTitleFor: 'O calendário de {{address}} deixou de sincronizar',
+    setupStoppedDescription:
+      'Volte a ligá-lo para mostrar novamente os seus eventos no Macro.',
     team: 'Equipa',
     options: 'Opções do calendário',
     color: 'Cor do calendário',

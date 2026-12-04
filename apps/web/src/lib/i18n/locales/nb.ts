@@ -1054,6 +1054,27 @@ export default {
     subscriptionCalendar: 'Abonnert kalender',
     syncFailed: 'Synkronisering mislyktes: {{error}}',
     connectAccount: 'Koble til en kalenderkonto',
+    setupConnectTitle: 'Koble til kalenderen din',
+    setupConnectDescription:
+      'Koble til en Google- eller Microsoft-konto for å vise kalenderhendelsene dine.',
+    setupConnectAction: 'Koble til kalender',
+    setupPermissionTitle: 'Slå på kalenderen',
+    setupPermissionDescription:
+      'Gi tilgang til kalenderen for å vise hendelsene dine i Macro.',
+    setupPermissionAction: 'Gi tilgang',
+    setupDisabledTitle: 'Kalenderen er slått av',
+    setupDisabledDescription:
+      'Gi tilgang til kalenderen igjen for å vise hendelsene dine i Macro.',
+    setupDisabledAction: 'Slå på',
+    setupReauthTitle: 'Koble til kalenderen på nytt',
+    setupReauthDescription:
+      'Koble til kontoen din på nytt for å fortsette kalendersynkroniseringen.',
+    setupReconnect: 'Koble til på nytt',
+    setupStoppedTitle: 'Kalenderen har sluttet å synkronisere',
+    setupStoppedTitleFor:
+      'Kalenderen for {{address}} har sluttet å synkronisere',
+    setupStoppedDescription:
+      'Koble til på nytt for å vise hendelsene i Macro igjen.',
     team: 'Team',
     options: 'Kalenderalternativer',
     color: 'Kalenderfarge',

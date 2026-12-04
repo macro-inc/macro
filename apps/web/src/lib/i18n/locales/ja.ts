@@ -1025,6 +1025,26 @@ export default {
     subscriptionCalendar: '購読カレンダー',
     syncFailed: '同期に失敗しました: {{error}}',
     connectAccount: 'カレンダーアカウントを接続',
+    setupConnectTitle: 'カレンダーを接続しましょう',
+    setupConnectDescription:
+      'Google または Microsoft アカウントを接続すると、カレンダーの予定が表示されます。',
+    setupConnectAction: 'カレンダーを接続',
+    setupPermissionTitle: 'カレンダーを有効にする',
+    setupPermissionDescription:
+      'カレンダーへのアクセスを許可すると、Macro に予定が表示されます。',
+    setupPermissionAction: 'アクセスを許可',
+    setupDisabledTitle: 'カレンダーはオフです',
+    setupDisabledDescription:
+      'カレンダーへのアクセスをもう一度許可すると、Macro に予定が表示されます。',
+    setupDisabledAction: 'オンにする',
+    setupReauthTitle: 'カレンダーを再接続',
+    setupReauthDescription:
+      'アカウントを再接続すると、カレンダーの同期が再開されます。',
+    setupReconnect: '再接続',
+    setupStoppedTitle: 'カレンダーの同期が停止しました',
+    setupStoppedTitleFor: '{{address}} のカレンダーの同期が停止しました',
+    setupStoppedDescription:
+      '再接続すると、このカレンダーの予定が再び Macro に表示されます。',
     team: 'チーム',
     options: 'カレンダーのオプション',
     color: 'カレンダーの色',

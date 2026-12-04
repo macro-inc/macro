@@ -1032,6 +1032,26 @@ export default {
     subscriptionCalendar: 'Kalender langganan',
     syncFailed: 'Sinkronisasi gagal: {{error}}',
     connectAccount: 'Hubungkan akun kalender',
+    setupConnectTitle: 'Hubungkan kalender Anda',
+    setupConnectDescription:
+      'Hubungkan akun Google atau Microsoft untuk menampilkan acara kalender Anda.',
+    setupConnectAction: 'Hubungkan kalender',
+    setupPermissionTitle: 'Aktifkan kalender',
+    setupPermissionDescription:
+      'Berikan akses kalender untuk menampilkan acara Anda di Macro.',
+    setupPermissionAction: 'Berikan akses',
+    setupDisabledTitle: 'Kalender nonaktif',
+    setupDisabledDescription:
+      'Berikan akses kalender lagi untuk menampilkan acara Anda di Macro.',
+    setupDisabledAction: 'Aktifkan',
+    setupReauthTitle: 'Hubungkan ulang kalender',
+    setupReauthDescription:
+      'Hubungkan ulang akun Anda untuk melanjutkan sinkronisasi kalender.',
+    setupReconnect: 'Hubungkan ulang',
+    setupStoppedTitle: 'Kalender berhenti menyinkronkan',
+    setupStoppedTitleFor: 'Kalender untuk {{address}} berhenti menyinkronkan',
+    setupStoppedDescription:
+      'Hubungkan ulang untuk menampilkan acaranya di Macro lagi.',
     team: 'Tim',
     options: 'Opsi kalender',
     color: 'Warna kalender',
