@@ -1,3 +1,4 @@
+import { CREATE_MENU_COMMAND_SCOPE } from '@app/constants/hotkeys';
 import { setHotkeyRoot } from '@app/signal/hotkeyRoot';
 import {
   attachGlobalDOMScope,
@@ -8,7 +9,7 @@ import { setActiveScope } from '@core/hotkey/state';
 import { TOKENS } from '@core/hotkey/tokens';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { cleanup, render } from '@solidjs/testing-library';
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('@components/app/split-layout/layout', () => ({
@@ -50,6 +51,7 @@ vi.mock('./DetailsLauncher', () => ({}));
 vi.mock('./CarouselLauncher', () => ({}));
 
 import { CreateContextProvider } from './context/create-context';
+import { registerCreateMenuCommands } from './create-menu-commands';
 import { createMenuOpen, LauncherShell, setCreateMenuOpen } from './Launcher';
 import type { CreatableBlock } from './types';
 
@@ -78,7 +80,7 @@ function type(key: string, shiftKey = false) {
   }
 }
 
-async function openWithC() {
+function renderHarness() {
   const createEmail = vi.fn(() => {
     setCreateMenuOpen(false);
     return true;
@@ -95,9 +97,13 @@ async function openWithC() {
       keyDownHandler: createEmail,
     },
   ];
+  // The launcher layout is loaded lazily; until it mounts, keys after `c`
+  // reach the `c` shortcut's command scope.
+  const [layoutLoaded, setLayoutLoaded] = createSignal(true);
   function Harness() {
     setHotkeyRoot(useHotKeyRoot());
-    // The global `c` shortcut, as GlobalHotkeys registers it.
+    // The global `c` shortcut and its command scope, as GlobalHotkeys
+    // registers them.
     registerHotkey({
       hotkey: 'c',
       scopeId: 'global',
@@ -106,11 +112,13 @@ async function openWithC() {
         setCreateMenuOpen((prev) => !prev);
         return true;
       },
+      activateCommandScopeId: CREATE_MENU_COMMAND_SCOPE,
     });
+    registerCreateMenuCommands(blocks);
     return (
       <div ref={(element) => attachGlobalDOMScope(element)}>
         <div tabIndex={0} data-testid="page" />
-        <Show when={createMenuOpen()}>
+        <Show when={createMenuOpen() && layoutLoaded()}>
           <LauncherShell
             blocks={blocks}
             onClose={() => setCreateMenuOpen(false)}
@@ -128,15 +136,19 @@ async function openWithC() {
       </MemoryRouter>
     </CreateContextProvider>
   ));
-  const page = view.getByTestId('page');
-  page.focus();
+  return { createEmail, page: view.getByTestId('page'), setLayoutLoaded };
+}
+
+async function openWithC() {
+  const harness = renderHarness();
+  harness.page.focus();
   press('c');
   expect(createMenuOpen()).toBe(true);
   // The launcher focuses its search box (search mode is the default).
   await vi.waitFor(() =>
     expect(document.activeElement).toBeInstanceOf(HTMLInputElement)
   );
-  return { createEmail, page };
+  return harness;
 }
 
 it('types the key pressed right after c into the search box in search mode', async () => {
@@ -158,8 +170,18 @@ it('types shift and a letter after c into the search box in search mode', async 
   expect(input instanceof HTMLInputElement && input.value).toBe('E');
 });
 
+it('does not run a create shortcut pressed before the launcher has mounted, in search mode', () => {
+  const { createEmail, page, setLayoutLoaded } = renderHarness();
+  setLayoutLoaded(false);
+  page.focus();
+  press('c');
+  press('e');
+  expect(createEmail).not.toHaveBeenCalled();
+  expect(createMenuOpen()).toBe(true);
+});
+
 it('runs the create shortcut after c with search mode off', async () => {
-  const { createEmail, page } = await openWithC();
+  const { createEmail, page, setLayoutLoaded } = await openWithC();
   press('/');
   await vi.waitFor(() =>
     expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement)
@@ -168,7 +190,16 @@ it('runs the create shortcut after c with search mode off', async () => {
   expect(createEmail).toHaveBeenCalledOnce();
   expect(createMenuOpen()).toBe(false);
 
+  // Before the launcher has mounted too.
+  setLayoutLoaded(false);
+  page.focus();
+  press('c');
+  press('e');
+  expect(createEmail).toHaveBeenCalledTimes(2);
+  expect(createMenuOpen()).toBe(false);
+
   // Search mode is a persisted preference: turn it back on.
+  setLayoutLoaded(true);
   page.focus();
   press('c');
   await vi.waitFor(() => expect(document.activeElement).not.toBe(page));

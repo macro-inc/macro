@@ -112,6 +112,8 @@ const [launcherSearchMode, setLauncherSearchModePreference] = makePersisted(
   { name: LAUNCHER_SEARCH_MODE_STORE }
 );
 
+export { launcherSearchMode };
+
 export function useRecentCreateMenuBlocks(items: Accessor<CreatableBlock[]>) {
   return createMemo(() => recentLauncherBlocks(items(), launcherFrecencyStore));
 }

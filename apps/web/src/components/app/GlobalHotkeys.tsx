@@ -4,6 +4,7 @@ import {
   CREATE_MENU_COMMAND_SCOPE,
 } from '@app/constants/hotkeys';
 import { type CategoryFilter, CommandState } from '@app/features/command';
+import { registerCreateMenuCommands } from '@app/features/command/create-menu-commands';
 import {
   createMenuOpen,
   setCreateMenuOpen,
@@ -268,26 +269,7 @@ export default function GlobalShortcuts() {
   });
 
   const createCommands = useCreateCommands();
-  createCommands.forEach((item) => {
-    registerHotkey({
-      hotkeyToken: item.hotkeyToken,
-      hotkey: item.hotkey,
-      scopeId: CREATE_MENU_COMMAND_SCOPE,
-      description: item.description,
-      condition: () =>
-        (item.condition?.() ?? true) && (item.enabled?.() ?? true),
-      // Entries that deliberately share a key (the flagged agent pair) opt
-      // into 'add' so both survive registration and the dispatcher picks the
-      // one whose condition passes, rather than the later silently winning.
-      registrationType: item.registrationType,
-      keyDownHandler: item.keyDownHandler,
-      icon: Plus,
-      tags: item.tags,
-      keywords: item.keywords,
-      hide: () => !(item.enabled?.() ?? true),
-      runWithInputFocused: item.runWithInputFocused ?? true,
-    });
-  });
+  registerCreateMenuCommands(createCommands);
 
   registerHotkey({
     hotkey: 'escape',
