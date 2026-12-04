@@ -166,6 +166,13 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
       );
     })
   );
+  // Nothing will sync and nothing can be chosen: no inbox of theirs holds the
+  // requested calendar, none has a calendar they can write to, and none is
+  // still discovering its first calendars.
+  const noCalendarToChoose = () =>
+    !requestedInbox() &&
+    writableCalendars().length === 0 &&
+    !agent.model.calendarFirstSync();
   const calendarsSpanInboxes = () => spansMultipleInboxes(writableCalendars());
   const calendarOptions = createMemo(() =>
     writableCalendars().map((calendar) => ({
@@ -315,10 +322,16 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
           >
             <Show when={!loadingCalendars()} fallback="Loading your calendars…">
               <span>
-                The requested calendar is unavailable.{' '}
-                {requestedNeedsAccess()
-                  ? 'Reconnect it or choose another calendar.'
-                  : 'Wait for it to sync or choose another calendar.'}
+                {noCalendarToChoose() ? (
+                  'Connect a calendar to create this event.'
+                ) : (
+                  <>
+                    The requested calendar is unavailable.{' '}
+                    {requestedNeedsAccess()
+                      ? 'Reconnect it or choose another calendar.'
+                      : 'Wait for it to sync or choose another calendar.'}
+                  </>
+                )}
               </span>
               <Show when={requestedNeedsAccess() && requestedInbox()}>
                 {(link) => (

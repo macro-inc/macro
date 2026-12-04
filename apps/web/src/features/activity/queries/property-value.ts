@@ -6,6 +6,7 @@ import {
   formatNumber,
   formatOptionValue,
 } from '@property/utils/formatting';
+import { readStoredDate } from '@property/utils/whole-day';
 import { match } from 'ts-pattern';
 
 /** One resolved select option of a stored property value. */
@@ -78,11 +79,15 @@ export function selectOptionEntries(
  */
 function asTaggedValue(
   raw: unknown
-): { type: string; value: unknown } | undefined {
+): { type: string; value: unknown; hasTime: boolean } | undefined {
   if (raw === null || typeof raw !== 'object') return undefined;
   const record = raw as Record<string, unknown>;
   if (typeof record.type !== 'string' || !('value' in record)) return undefined;
-  return { type: record.type, value: record.value };
+  return {
+    type: record.type,
+    value: record.value,
+    hasTime: record.has_time === true,
+  };
 }
 
 /**
@@ -111,7 +116,9 @@ export function propertyValueLabel(
         : undefined
     )
     .with('Date', () =>
-      typeof tagged.value === 'string' ? formatDate(tagged.value) : undefined
+      typeof tagged.value === 'string'
+        ? formatDate(readStoredDate(tagged.value, tagged.hasTime))
+        : undefined
     )
     .with('SelectOption', () => {
       if (!Array.isArray(tagged.value)) return undefined;
