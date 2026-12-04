@@ -65,6 +65,21 @@ fn an_html_line_keeps_its_link_and_its_space() {
 }
 
 #[test]
+fn a_line_after_a_block_tag_is_relabeled() {
+    for html in [
+        format!("<div>Notes<br>\r\n<br>\r\nManage this booking: {URL}</div>"),
+        format!(r#"<p>Notes</p><p class="MsoNormal">Manage this booking: {URL}</p>"#),
+        format!(r#"Notes<BR/>Manage this booking: {URL}"#),
+    ] {
+        assert_eq!(
+            relabel(&html, URL, Language::Dutch),
+            Some(html.replace("Manage this booking:", "Deze boeking beheren:")),
+            "{html}"
+        );
+    }
+}
+
+#[test]
 fn an_indented_line_keeps_its_indentation() {
     assert_eq!(
         relabel(
@@ -86,6 +101,24 @@ fn a_line_the_host_removed_or_reworded_is_left_alone() {
     assert_eq!(
         relabel(
             &format!("Do not use Manage this booking: {URL}"),
+            URL,
+            Language::German
+        ),
+        None
+    );
+    assert_eq!(
+        relabel(
+            &format!("Go to Settings > Manage this booking: {URL}"),
+            URL,
+            Language::German
+        ),
+        None
+    );
+    assert_eq!(
+        relabel(
+            &format!(
+                r#"<p>Do not use the <b>old</b> Manage this booking: <a href="{URL}">{URL}</a></p>"#
+            ),
             URL,
             Language::German
         ),

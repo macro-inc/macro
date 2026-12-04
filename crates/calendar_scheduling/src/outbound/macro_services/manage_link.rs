@@ -61,11 +61,29 @@ pub(super) fn relabel(description: &str, url: &str, language: Language) -> Optio
 }
 
 /// Whether the text after `before` starts a line: it follows the start of the
-/// description, a line break or an HTML tag such as `<p>` or `<br>`, after
-/// any indentation.
+/// description, a line break, or a tag that breaks a line (`<p>`, `<div>`,
+/// `<li>`, `<br>`, or one closing such a block), after any indentation. An
+/// inline tag such as `</b>` or a `>` in the text continues the line.
 fn ends_a_line(before: &str) -> bool {
     let before = before.trim_end_matches([' ', '\t', '\u{a0}']);
-    before.is_empty() || before.ends_with(['\n', '\r', '>'])
+    if before.is_empty() || before.ends_with(['\n', '\r']) {
+        return true;
+    }
+    let Some(tag) = before
+        .strip_suffix('>')
+        .and_then(|before| before.rsplit_once('<'))
+        .map(|(_, tag)| tag)
+    else {
+        return false;
+    };
+    let name = tag
+        .trim_start_matches('/')
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .next()
+        .unwrap_or_default();
+    ["p", "div", "li", "br"]
+        .iter()
+        .any(|block| name.eq_ignore_ascii_case(block))
 }
 
 /// The label in `language` and what separates it from the link.
