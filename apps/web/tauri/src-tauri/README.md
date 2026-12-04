@@ -872,7 +872,9 @@ the browser and the `macro://` callback, cold and warm; notifications; calls
 with camera, microphone and screen share; macrod; an update between two signed
 builds). Only then does the installer reach the release as
 `Macro-<version>-x86_64-windows-setup.exe` and the update feed as
-`windows-x86_64`.
+`windows-x86_64`. Until then a Windows build installed from the workflow
+artifact finds no `windows-x86_64` in the feed and reports itself up to date
+(`platform_missing`).
 
 `PR CI` builds no desktop installer, as for macOS. To try a branch's Windows
 build before a tag, run the smoke build on it by hand
@@ -984,7 +986,12 @@ once verified; it is then offered as a new update, not as another try at an
 install that failed (`failedInstallVersion` is cleared). A failed download, a feed
 that offers nothing newer, or a release this Mac can't run leaves the ready
 update as it is. The next launch deletes a staged download a quit left
-behind. A ready update installs on normal app quit;
+behind. A feed with no build for this platform (Windows while its releases
+are unpublished, or a platform whose publish failed) offers nothing: the
+updater refuses it before comparing versions, so the check reports
+`platform_missing`, shows the app as up to date, keeps a ready or saved
+download, and checks again on the six-hour timer instead of retrying.
+A ready update installs on normal app quit;
 closing/hiding a window only installs if it actually exits the app. No network
 work is started during quit. Errors retry with backoff.
 
@@ -1160,7 +1167,8 @@ The coordinator queues up to 32 reports (`desktop_update/report.rs`) and emits
 when it mounts and after each emit, so each report goes out once. A check
 carries `check_trigger` (`launch`, `timer`, `wake`, `focus`, `retry`, or
 `bundle_required` when the web bundle updater asked; null for installs) and
-reports `up_to_date`, `needs_newer_os` (a newer release whose
+reports `up_to_date`, `platform_missing` (the feed has no build for this
+platform; not a failure), `needs_newer_os` (a newer release whose
 `minimumSystemVersion` this Mac is below, with that minimum; not downloaded),
 `update_found` then `downloaded` (with `resumed_bytes`, the bytes kept from an
 earlier launch or attempt; equal to `download_bytes` when a saved download was
