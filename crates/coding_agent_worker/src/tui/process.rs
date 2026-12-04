@@ -5,6 +5,8 @@
 //! process's own children. Display-only: `None` here says nothing reliable
 //! about whether a harness is running.
 
+use std::process::Stdio;
+
 #[cfg(test)]
 mod test;
 
@@ -13,16 +15,29 @@ pub(crate) type Child = (u32, String);
 
 /// The pid and name of the spawned harness process, when one can be found.
 pub(crate) fn harness_child(harness_command: &str) -> Option<Child> {
-    let output = std::process::Command::new("ps")
-        .args(["-axo", "pid=,ppid=,comm="])
-        .output()
-        .ok()?;
-    let table = String::from_utf8_lossy(&output.stdout);
-    pick(children(&table, std::process::id()), harness_command)
+    pick(own_children()?, harness_command)
 }
 
-/// Direct children of `parent` in a `ps -axo pid=,ppid=,comm=` table.
-fn children(table: &str, parent: u32) -> Vec<Child> {
+/// This process's direct children, as `ps` lists them.
+fn own_children() -> Option<Vec<Child>> {
+    let ps = std::process::Command::new("ps")
+        .args(["-axo", "pid=,ppid=,comm="])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let lister = ps.id();
+    let output = ps.wait_with_output().ok()?;
+    let table = String::from_utf8_lossy(&output.stdout);
+    Some(children(&table, std::process::id(), lister))
+}
+
+/// Direct children of `parent` in a `ps -axo pid=,ppid=,comm=` table, without
+/// `lister`: the `ps` that printed the table is itself one of them, and left
+/// in, a harness running under another name (`python`, `node`) is never the
+/// only child.
+fn children(table: &str, parent: u32, lister: u32) -> Vec<Child> {
     table
         .lines()
         .filter_map(|line| {
@@ -31,7 +46,8 @@ fn children(table: &str, parent: u32) -> Vec<Child> {
             let ppid: u32 = fields.next()?.parse().ok()?;
             // The command may itself contain spaces; the rest of the row is it.
             let command = fields.collect::<Vec<_>>().join(" ");
-            (ppid == parent && !command.is_empty()).then(|| (pid, basename(&command)))
+            (ppid == parent && pid != lister && !command.is_empty())
+                .then(|| (pid, basename(&command)))
         })
         .collect()
 }
