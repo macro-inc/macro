@@ -539,6 +539,8 @@ export function createThreadNavigation(
   const openHotkeyTarget = (replyType: ReplyType) => {
     const target = getHotkeyTarget();
     if (!target) return false;
+    // The reply answers the newest message, not the hidden-messages row.
+    if (context.messages.hiddenChipFocused()) leaveHiddenChip();
 
     return openEmailReplyComposerForMessage({
       ctx: context,

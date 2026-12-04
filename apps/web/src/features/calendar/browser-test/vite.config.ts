@@ -121,6 +121,7 @@ export default defineConfig({
       'tasks-list.html',
       'sessions.html',
       'draft.html',
+      'agenda.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

@@ -176,6 +176,16 @@ let rsvpRevisionCounter = 0;
  * occurrence a newer mutation has since answered.
  */
 const rsvpLastWriter = new Map<string, number>();
+/**
+ * Answers whose held patch can still apply, oldest first, until none is out.
+ * A held answer gives way to any newer answer here for the same occurrence and
+ * attendee, settled or not, so an older answer never shows over a newer one.
+ */
+const rsvpAnswers: {
+  revision: number;
+  args: RsvpCalendarEventArgs;
+  settled: boolean;
+}[] = [];
 
 function respondingAttendee(
   item: CalendarOccurrenceItem,
@@ -198,6 +208,20 @@ function rsvpWriterKey(
     item.occurrence.occurrenceKey,
     attendee?.email.toLowerCase(),
   ]);
+}
+
+function answeredSince(
+  item: CalendarOccurrenceItem,
+  args: RsvpCalendarEventArgs,
+  revision: number
+) {
+  const key = rsvpWriterKey(item, args);
+  return rsvpAnswers.some(
+    (answer) =>
+      answer.revision > revision &&
+      answeredByRsvp(item, answer.args) &&
+      rsvpWriterKey(item, answer.args) === key
+  );
 }
 
 function withResponse(
@@ -323,6 +347,7 @@ export function useRsvpCalendarEventMutation(callbacks?: RsvpCallbacks) {
     >(
       {
         onMutate: async (args) => {
+          const session = queryAccountSession();
           occurrenceWriteRevision += 1;
           const revision = ++rsvpRevisionCounter;
           await queryClient.cancelQueries({
@@ -342,8 +367,24 @@ export function useRsvpCalendarEventMutation(callbacks?: RsvpCallbacks) {
                 : item
             )
           );
+          rsvpAnswers.push({ revision, args, settled: false });
+          const held = holdOccurrencePatch(
+            (items) =>
+              items.map((item) =>
+                answeredByRsvp(item, args) &&
+                !answeredSince(item, args, revision)
+                  ? withResponse(item, args, args.response)
+                  : item
+              ),
+            session
+          );
           return {
             rollback: () => {
+              held.drop();
+              const failed = rsvpAnswers.findIndex(
+                (answer) => answer.revision === revision
+              );
+              if (failed !== -1) rsvpAnswers.splice(failed, 1);
               patchRsvpQueries((items) =>
                 items.map((item) => {
                   if (!answeredByRsvp(item, args)) return item;
@@ -363,6 +404,14 @@ export function useRsvpCalendarEventMutation(callbacks?: RsvpCallbacks) {
               );
             },
             release: () => {
+              held.release();
+              const own = rsvpAnswers.find(
+                (answer) => answer.revision === revision
+              );
+              if (own) own.settled = true;
+              if (rsvpAnswers.every((answer) => answer.settled)) {
+                rsvpAnswers.length = 0;
+              }
               for (const key of previous.keys()) {
                 if (rsvpLastWriter.get(key) === revision) {
                   rsvpLastWriter.delete(key);

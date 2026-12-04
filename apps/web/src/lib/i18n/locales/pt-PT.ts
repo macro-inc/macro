@@ -1085,6 +1085,23 @@ export default {
     keepCurrentTime: 'Manter horário atual',
   },
   calendar: {
+    dayEvents: 'Eventos do dia',
+    createOnDay: 'Criar evento no dia selecionado',
+    monthCalendar: 'Calendário do mês',
+    agendaEvents: 'Eventos da agenda',
+    agendaStarting: 'Agenda a partir de {{date}}',
+    agendaSignIn: 'Inicie sessão para ver os eventos.',
+    agendaLoadError: 'Não foi possível carregar os eventos.',
+    agendaNoEvents: 'Sem eventos',
+    agendaUntitled: '(Sem título)',
+    agendaUntitledTask: 'Tarefa sem título',
+    agendaOutOfRange:
+      'Esta data está fora do intervalo disponível do calendário.',
+    allDay: 'Todo o dia',
+    scheduleAllDay: '{{date}} · Todo o dia',
+    scheduleAt: '{{date}}, {{time}}',
+    scheduleNoDuration: '{{date}}, {{time}} · Sem duração',
+    scheduleRange: '{{start}} – {{end}}',
     moreEvents: {
       one: '+{{count}} mais',
       many: '+{{count}} mais',
