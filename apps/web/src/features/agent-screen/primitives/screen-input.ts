@@ -10,7 +10,6 @@ import {
   FIT_VIEWPORT,
   frameTransform,
   keepInView,
-  type Rotation,
   type Size,
   type ViewGeometry,
   type Viewport,
@@ -47,7 +46,6 @@ export const HAND_BACK_HOLD_MS = 1000;
 export type ScreenInputOptions = {
   frame: Accessor<ScreenFrameSize | undefined>;
   container: Accessor<Size>;
-  rotation: Accessor<Rotation>;
   /** This viewer holds the driver lease. */
   sendsInput: Accessor<boolean>;
   send: (event: ScreenInputEvent) => void;
@@ -198,7 +196,6 @@ export function createScreenInput(options: ScreenInputOptions) {
     return {
       container: options.container(),
       frame,
-      rotation: options.rotation(),
     };
   };
 
