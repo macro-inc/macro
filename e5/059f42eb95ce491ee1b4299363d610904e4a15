@@ -1,0 +1,73 @@
+apps/web/src/components/list/find/list-find-machine.ts
+  s_0a899b04421f3d::t_af9dc6d0e99e7b 1-158
+apps/web/src/components/list/find/create-list-find-controller.ts
+  s_0a899b04421f3d::t_60c26db38c930f 1-133,140-171,173,175-185,187-189,191-408
+  s_0a899b04421f3d::t_7747e05bf8f382 134-139,172,174,186,190
+apps/web/src/components/list/find/list-find-highlight.ts
+  s_0a899b04421f3d::t_949be02388131b 1-112
+apps/web/src/vite-env.d.ts
+  s_0a899b04421f3d::t_a19fa7e3c63bce 52
+apps/web/src/lib/core/hotkey/tokens.ts
+  s_0a899b04421f3d::t_ab71a56cbeb06c 8-11
+apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx
+  s_0a899b04421f3d::t_948135adb092eb 1,286-293,300-310,367-369
+apps/web/src/index.css
+  s_0a899b04421f3d::t_31836c94a5b709 2013-2022
+apps/web/src/lib/i18n/locales/en.ts
+  s_0a899b04421f3d::t_25fe4bf17c1f68 123
+  s_0a899b04421f3d::t_38b65251a0b8ba 39
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_0a899b04421f3d::t_ac0133ef78e2c7 1171-1181
+apps/web/src/components/list/find/list-find-matches.ts
+  s_0a899b04421f3d::t_eff6cd7df3c03f 1-112
+apps/web/src/components/list/find/ListFindBar.tsx
+  s_0a899b04421f3d::t_9999ea6e55cb45 4,125-128,132
+  s_0a899b04421f3d::t_02fa6136cdfb08 1-3,5-124,129-131,133-136
+apps/web/src/lib/queries/soup/find.ts
+  s_0a899b04421f3d::t_d8fdf3d5bbc7ce 1-8,10,12-186,188-192,194-402
+  s_0a899b04421f3d::t_2f367cc48dd8a8 9,11,187,193
+apps/web/src/lib/i18n/locales/en/list-find.ts
+  s_0a899b04421f3d::t_38b65251a0b8ba 1-14
+apps/web/src/features/next-soup/soup-view/soup-view-context.tsx
+  s_0a899b04421f3d::t_2fe948bea94836 280-285,288-293,2031-2039
+  s_0a899b04421f3d::t_031f5a7ba3a418 115-119
+apps/web/src/components/view-shell/use-view-control-hotkeys.ts
+  s_0a899b04421f3d::t_130da788ffa4cf 2,31-32,41-42,45,50-58
+apps/web/src/features/next-soup/soup-view/soup-view-find.ts
+  s_0a899b04421f3d::t_ce6620847c3f9f 1-7,11-93
+  s_c8cd1a478013ea::t_d3ac6a9a09c3ff 8-10
+apps/web/src/features/entity/extractors/entity-title.tsx
+  s_0a899b04421f3d::t_71ab80fe946e52 65-72
+  s_0a899b04421f3d::t_4129dbb8170c8b 12-17,38,59-64,73-86
+  s_0a899b04421f3d::t_b4e3b06be72085 87
+apps/web/src/lib/queries/soup/graphql/entity-input.ts
+  s_0a899b04421f3d::t_2f288aa3e84923 19,58-59
+apps/web/src/components/list/find/use-list-find-hotkeys.ts
+  s_0a899b04421f3d::t_4b2b61b127ef18 1-43
+apps/web/src/features/next-soup/soup-view/soup-view.tsx
+  s_c8cd1a478013ea::t_a274cdda276c29 62-63,139,419-424,431,433-450,616-617,674-680,706-707,736-737,973-989,1422-1427,1991-1995
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e5059f42eb95ce491ee1b4299363d610904e4a15",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
