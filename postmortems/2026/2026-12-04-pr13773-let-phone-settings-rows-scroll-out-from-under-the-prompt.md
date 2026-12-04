@@ -22,7 +22,7 @@ source: written
 
 # fix(calendar): let phone settings rows scroll out from under the prompt
 
-[#13773](https://github.com/macro-inc/macro/pull/13773), merged YYYY-MM-DD.
+[#13773](https://github.com/macro-inc/macro/pull/13773), merged 2026-12-04.
 
 ## Symptom
 
