@@ -6,7 +6,8 @@ Agent teammates: AI members of a team, each a real Macro account with its own
 Macro computer and workspace repository, behind the `enable-agent-teammates`
 PostHog flag. Served at `/team_agents` in authentication_service, except the
 browser network routes (`inbound::browser_network_router`), which
-agent_harness_service serves with the proxy pool. Both build
+agent_harness_service serves with the proxy pool, and the People routes
+(`inbound::people_router`), which it serves beside the computers' screens. Both build
 `outbound/agent_addresses.rs`, the computer-facing addresses
 (`EnrollmentEnvironment`) that enrollments carry and the browser bypasses.
 
@@ -243,6 +244,24 @@ pool has proxies to spare` (info) and `agent browser proxy line not served`
 no monitor yet). Those and `agent browser proxy marked bad` (warn) are what
 `infra/stacks/monitoring/monitors/agent-browser-proxies.ts` alerts on.
 
+`domain::people` is the People pane's read: who an agent knows and how it
+feels about them, for its owner only (`ManagedBy(m)` → `m`; `Unmanaged` → the
+team's owner, by `AgentTeams`; not a teammate, anyone else, a program run, a
+viewer without `enable-teammate-people` or an agent outside its creator's
+`enable-agent-teammates` → 404 "no such teammate"). The records live only on
+the agent's computer; `PeopleReader` (agent_harness_service's adapter over the
+guest exec, `src/teammates/people.rs`) asks it each time, and nothing is
+stored. Only a `Ready`/`AwaitingAgent` computer is read: `Paused` (hibernated,
+stopped, waking) answers `asleep` and is never woken; none, purchasing,
+setting up or released → `unavailable`/`noComputer`; unhealthy or failed →
+`agentStopped`; the reader's failures → `asleep` (off by then), `outdated`
+(old image or runtime) or `unreachable`. `inbound::people_router` serves
+`GET /teammates/{agent_user_id}/people` and `.../people/{key}` (a 16-hex
+`PersonKey`, never an email), `no-store`, in span
+`teammate.people.read_request` (telemetry id, `op`, `outcome`, counts and
+`answer.bytes`; never names, notes, keys or user ids) with child
+`teammate.people.owner_check`.
+
 `domain::admission::AgentAdmission::admit(agent, team)` answers whether an
 account is an agent the vault may admit, from current facts each call: its
 `team_agents` row is for that team, `"User"."isAgent"` is set, it is still a
@@ -355,6 +374,8 @@ and outcome.
 - `src/domain/admission.rs`: agent admission for the vault.
 - `src/domain/oversight.rs` + `src/inbound/oversight_router.rs`: team
   admins' read-only mail and costs.
+- `src/domain/people.rs` + `src/inbound/people_router.rs`: an owner's read
+  of who their teammate knows, from its computer.
 - `src/domain/browser_network.rs`: the browser network the computer runs.
 - `src/domain/browser_proxies.rs`: the proxy pool, its leases and ports;
   `src/outbound/pg_browser_proxies.rs` stores it.

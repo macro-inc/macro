@@ -21948,6 +21948,7 @@ dependencies = [
  "rootcause",
  "serde",
  "serde_json",
+ "serde_repr",
  "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",

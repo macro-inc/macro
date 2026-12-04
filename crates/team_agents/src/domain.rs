@@ -6,6 +6,7 @@ pub mod browser_network;
 pub mod browser_proxies;
 pub mod models;
 pub mod oversight;
+pub mod people;
 pub mod ports;
 pub mod service;
 pub mod tasks_changed;
