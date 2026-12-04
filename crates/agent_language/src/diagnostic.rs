@@ -248,7 +248,6 @@ impl ErrorCode {
         Self::Banned,
         Self::Angle,
         Self::Switch,
-        Self::Callee,
         Self::Char,
         Self::Regex,
         Self::Var,

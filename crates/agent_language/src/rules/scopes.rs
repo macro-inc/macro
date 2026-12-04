@@ -1,5 +1,5 @@
 //! Name resolution and the rules that need it: S1-S5, G3, the scope early
-//! errors of G6, and the shape of a callee.
+//! errors of G6. (The shape of a callee, E-CALLEE, is the analyzer's.)
 //!
 //! Scoping is JavaScript's: a block's `let`, `const` and function
 //! declarations are collected when the block is entered (function
@@ -145,17 +145,6 @@ fn collect_names<'t>(target: &'t BindingTarget, names: &mut Vec<&'t Ident>) {
             }
             names.extend(pattern.rest.iter());
         }
-    }
-}
-
-/// Words for a callee that is not a name or `.name`.
-fn describe_callee(callee: &Expression) -> &'static str {
-    match callee.kind {
-        ExpressionKind::Paren(_) => "a parenthesized expression",
-        ExpressionKind::Index { .. } => "an index `[…]`",
-        ExpressionKind::Call { .. } => "the result of a call",
-        ExpressionKind::NonNull(_) => "an expression with `!`",
-        _ => "an expression that is not a name",
     }
 }
 
@@ -735,15 +724,7 @@ impl Walker {
                     self.expression(object, Position::Value)?;
                 }
             }
-            _ => {
-                return Err(Diagnostic::new(
-                    ErrorCode::Callee,
-                    callee.span,
-                    format!("a call of {}", describe_callee(callee)),
-                    "a call is written as `name(…)` or `object.method(…)` so the checker can tell what is called",
-                    Some("call a function by its name".to_string()),
-                ));
-            }
+            _ => self.expression(callee, Position::Value)?,
         }
         self.arguments(arguments, conversion_callback)
     }

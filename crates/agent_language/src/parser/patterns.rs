@@ -1,10 +1,8 @@
 //! 2.3 Binding identifiers, binding patterns and formal parameters.
 
-use nom::Parser as _;
-use nom::combinator::cut;
 
 use super::lexical::is_reserved;
-use super::{PResult, Parser};
+use super::{PResult, Parser, cut};
 use crate::ast::{
     ArrayBindingPattern, BindingElement, BindingProperty, BindingTarget, Expression, FormalParameter, Ident,
     LiteralPropertyName, ObjectBindingPattern,
@@ -239,7 +237,7 @@ impl<'a> Parser<'a> {
     /// `Initializer : = AssignmentExpression`.
     pub(crate) fn initializer(&self, i: &'a str) -> PResult<'a, Expression> {
         let (rest, _) = self.punctuator(i, "=")?;
-        cut(|i| self.assignment_expression(i)).parse(rest)
+        cut(self.assignment_expression(rest))
     }
 
     /// `Initializer opt`.
