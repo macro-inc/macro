@@ -1,0 +1,234 @@
+postmortems/2026/2026-12-04-pr13953-pin-the-image-runtime-to-release-4-0-5.md
+  s_89f96a40917feb::t_a26d60b73a6dab 1-50
+apps/web/src/features/property/editors/popover/EntityEditor.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 31-35,37-40,150-152,173-177,188-189,192,194-199,232-236,239-262,315,324-329
+services/document_storage_service/src/api/entity/get_outside_team_people.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 1-47
+apps/web/src/features/property/editors/selectors/outside-assignees.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-94
+crates/entity_access/src/outbound/pg_access_repo.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 205-223
+apps/web/src/features/property/README.md
+  s_89f96a40917feb::t_a26d60b73a6dab 232-239,251,254-255
+apps/web/src/features/calendar/core/task-drop.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-137
+apps/web/src/features/settings/views/team-agent-dm-status.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 106-108,110-151
+docs/agent-guide/settings.md
+  s_89f96a40917feb::t_a26d60b73a6dab 370
+apps/web/src/features/property/editor/saved-value-guard.test.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 60-62
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 13,405,1052,1388,1410,1559
+packages/teammate/behavior/capabilities/calls/join.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 26,381-382
+apps/web/src/features/calendar-view/components/Page.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 1,92,350,516-518,630-637
+crates/entity_access/src/domain/service/test/outside_team_people.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 1-106
+crates/entity_access/src/outbound/pg_access_repo/queries/outside_team_people.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 1-62
+apps/web/src/features/entity/extractors-property/index.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 5
+infra/stacks/fusionauth-instance/hide-theme-magic-link.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-121
+apps/web/src/features/property/editor/entity-property-editor.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 7,29-34,41,59-60,72-73,153,184-187,189-212,219,273-284,286,289,294-302,333-341,453-466
+postmortems/2026/2026-12-04-pr13915-build-the-call-crate-without-its-ports-feature-again.md
+  s_89f96a40917feb::t_a26d60b73a6dab 1-41
+apps/web/src/features/calendar/core/task-drop.test.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-258
+apps/web/src/features/property/editors/selectors/address-lookup.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 50-52,56
+apps/web/src/features/property/editor/PropertyEditorModal.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 77,1453-1460
+apps/web/src/features/property/editors/selectors/recent-outside-assignees.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-64
+apps/web/src/features/soup/assignee-picker.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 9,26-29,37,42-44,55-57,78
+packages/sdk/specs/storage.json
+  s_89f96a40917feb::t_a26d60b73a6dab 20239-20286,61711-61723
+  s_89f96a40917feb::t_230b2933f181a9 61724
+apps/web/src/features/calendar/browser-test/sessions.browser.e2e.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 72-88,119-122,128-341,343-485,508-511,513-522,524,527-536,538,541-543,546-548
+apps/web/src/features/calendar/core/task-drop-question.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-115
+apps/web/src/features/entity/extractors-property/property-helpers.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 342-362
+  s_89f96a40917feb::t_15dbf851203784 340-341
+apps/web/src/lib/core/user/people-before-agents.test.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 5,57-66
+  s_89f96a40917feb::t_a2d46cb419619f 67
+apps/web/src/lib/queries/properties/graphql/entity.test.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 3,8,901-946,1672-1673
+docs/agent-guide/search.md
+  s_89f96a40917feb::t_a26d60b73a6dab 427-428,581-582
+apps/web/src/lib/queries/share/outside-team-people.test.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-81
+crates/entity_access/src/domain/ports.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 8-11,51-63,1198-1210
+  s_89f96a40917feb::t_3a8067f0a8d0d7 1211
+apps/docs/product/tasks.mdx
+  s_89f96a40917feb::t_a26d60b73a6dab 41-43,86
+  s_89f96a40917feb::t_a383f2d9895f54 87
+apps/web/src/lib/i18n/locales/en/view-menus.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 149
+apps/web/src/lib/queries/properties/graphql/entity.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 7,9,502-515
+crates/entity_access/src/outbound/pg_access_repo/queries/outside_team_people/people.sql
+  s_89f96a40917feb::t_a26d60b73a6dab 1-80
+apps/web/src/lib/core/user/people-before-agents.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 62-65,69-70,73-75
+infra/stacks/fusionauth-instance/theme-api.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-131
+packages/teammate/behavior/capabilities/people/index.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 10,40,102,119
+apps/web/src/features/property/editors/selectors/assignee-options.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-126
+apps/web/src/lib/queries/share/outside-team-people.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-62
+apps/docs/product/calendar.mdx
+  s_89f96a40917feb::t_a26d60b73a6dab 43-47
+apps/web/src/features/calendar/calendar.css
+  s_89f96a40917feb::t_a26d60b73a6dab 1175-1209
+apps/web/AGENTS.md
+  s_89f96a40917feb::t_a26d60b73a6dab 31-32
+apps/web/src/features/calendar/browser-test/sessions.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 5-6,8,17,25-26,60-62,75-78,92-93,103-105,191,230-234,236-239,241,277-318,337,339
+apps/web/src/features/property/editors/selectors/assignee-options.test.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-154
+apps/web/src/features/calendar/AGENTS.md
+  s_89f96a40917feb::t_a26d60b73a6dab 3,14,50
+apps/web/src/features/property/browser-test/outside-assignee.browser.e2e.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 193-254
+apps/web/src/features/calendar/components/tasks/TaskDueChip.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 2,32-43
+  s_89f96a40917feb::t_dc8d2a53a4597c 44-47
+apps/web/src/features/calendar-view/views/task-drop-question.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 1-267
+apps/web/src/lib/queries/share/keys.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 10-12
+apps/web/src/features/property/editors/selectors/scoped-user-options.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 5-6
+crates/entity_access/src/domain/service/test.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 9,94-96,166-167,416-427
+  s_89f96a40917feb::t_9d007b8c7bbe09 428-429
+docs/agent-guide/calendar.md
+  s_89f96a40917feb::t_a26d60b73a6dab 718-745
+apps/web/src/features/property/editors/popover/EntityEditor.test.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 39-46,84-96,306-308,325-349,368-370,961-1148
+  s_89f96a40917feb::t_b025813ad94396 1149-1150
+crates/entity_access/src/outbound/pg_access_repo/queries/outside_team_people/test.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 1-177
+packages/teammate/behavior/capabilities/calls/config.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 6,15-30
+packages/teammate/behavior/capabilities/calls/place.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 10-14,17,41-50,121-124,186,307-309
+packages/teammate/behavior/capabilities/calls/test/watch.test.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 13,528
+packages/teammate/behavior/capabilities/people/rules.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 8,21-22
+postmortems/2026/2026-12-04-pr13932-hide-hosted-magic-link.md
+  s_89f96a40917feb::t_a26d60b73a6dab 1-55
+apps/web/src/lib/i18n/locales/en/calendar.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 433-439
+apps/web/src/features/property/editor/hooks/useEntitiesForProperty.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 49-50,214-219
+apps/web/src/features/calendar/utils/fullcalendar-task-day-drag.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-73
+apps/web/src/features/property/editors/selectors/address-lookup.test.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-66
+apps/web/src/features/property/editors/selectors/PropertyEntityRow.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 3,50,52-53,72-78,176-219
+  s_89f96a40917feb::t_d940329a20e36f 220-221
+apps/web/src/lib/queries/properties/entity.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 2,8,569-570,574-581,640-645,647-652
+crates/call/src/domain/models.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 993
+packages/sdk/generated/storage/index.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 4
+apps/web/src/features/property/editors/selectors/crm-search-rows.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-90
+apps/web/src/features/property/editors/selectors/recent-outside-assignees.test.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-82
+crates/entity_access/src/domain/service.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 1455-1487
+packages/sdk/src/coverage/skipped.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 446-447
+crates/entity_access/src/domain/models.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 820-823
+infra/stacks/fusionauth-instance/update-theme-message.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 1-7,12-17,19-23,31,33,43,48-51,53-65,69-72
+packages/teammate/behavior/capabilities/calls/watch.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 35-36,387,488-495,654,712
+infra/stacks/fusionauth-instance/README.md
+  s_89f96a40917feb::t_a26d60b73a6dab 61,65-86
+  s_89f96a40917feb::t_1b6a6f8f90ad1e 87
+services/document_storage_service/src/api/entity.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 2,8-16
+services/document_storage_service/src/api/swagger.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 575,1376
+apps/web/src/features/property/editors/selectors/types.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 49-53
+packages/teammate/behavior/capabilities/calls/capabilities/ledgers.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 5,151
+apps/web/src/features/calendar/components/tasks/TaskDropChoices.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 1-152
+apps/web/src/features/calendar-view/views/task-drops.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 1-182
+apps/web/src/features/calendar/components/CalendarGrid.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 55-62,83,97-101,226-235,334-343,359,524-527,530,543-546,579-582,587,642,684,688-693,742-745,779
+docs/agent-guide/tasks.md
+  s_89f96a40917feb::t_a26d60b73a6dab 22-23,650-661,1919-1920,1931-1961,1963-1964
+apps/web/src/lib/service-clients/service-storage/client.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 152,1944-1956
+  s_89f96a40917feb::t_923b54a8139568 1957-1959
+nix/macro-box/image-runtime.json
+  s_89f96a40917feb::t_a26d60b73a6dab 2-5
+crates/entity_access/src/outbound/pg_access_repo/queries.rs
+  s_89f96a40917feb::t_a26d60b73a6dab 45
+packages/sdk/generated/storage/sdk.gen.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 5,3649-3655
+  s_89f96a40917feb::t_d9b649c89b7d5f 3656-3657
+packages/teammate/behavior/capabilities/calls/arbiter.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 16,427,734,909
+packages/teammate/behavior/capabilities/calls/test/place.test.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 10,306-311,322
+crates/entity_access/AGENTS.md
+  s_89f96a40917feb::t_a26d60b73a6dab 3-4,11,45-48
+docs/runbooks/teammates-prod-launch.md
+  s_89f96a40917feb::t_a26d60b73a6dab 46-48,86-87
+docs/design/teammates-control-plane.md
+  s_89f96a40917feb::t_a26d60b73a6dab 153,166-169
+packages/sdk/generated/storage/types.gen.ts
+  s_89f96a40917feb::t_a26d60b73a6dab 17062-17070,36477-36512
+  s_89f96a40917feb::t_e54f3e928fd14d 17061,36513
+apps/web/src/features/property/editors/selectors/PropertyEntitySelector.tsx
+  s_89f96a40917feb::t_a26d60b73a6dab 45-49,72-77,160-166,169,172-173,178-180,223-224,230-231,237-238,241-242,255-257,259,262-264,266,402-403,406,429,504-509,515,646-647,709-710,712-713,806-814,882-890,911-921
+.sqlx/query-98a8ac80a3c175dfcc3d9fc4fa33419d914446d4cc0f4aeac2ede3f4822f963e.json
+  s_89f96a40917feb::t_9beb940fcb637f 1-28
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_89f96a40917feb::t_7219cb5fbdbbbd 2392
+apps/web/src/lib/service-clients/service-storage/generated/schemas/outsideTeamPeopleResponse.ts
+  s_89f96a40917feb::t_270f9091090ae2 1-15
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_89f96a40917feb::t_ccc1611c9b4eed 43759-43776
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_89f96a40917feb::t_61a92402379ea0 20239-20286,61711-61724
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "070360ccae52e0532e0d0961a78c23e938975e04",
+  "prompts": {},
+  "sessions": {
+    "s_89f96a40917feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56e5e406-c54f-4688-89fb-d4da00d4df13",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
