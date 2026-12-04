@@ -1,4 +1,5 @@
 import type { CacheHost } from '@app/lib/graphql-cache/host/types';
+import { NOOP_SPAN } from '@macro-inc/observability';
 import type {
   GraphqlCrmContactExpr,
   GraphqlCrmContactFieldsFragment,
@@ -149,3 +150,12 @@ const client = createClient({
   },
 });
 export const getGraphqlSoupClient = () => client;
+export const getGraphqlSoupNetworkClient = () => client;
+export const getGraphqlCacheHost = () => undefined;
+export function observeGraphqlSoupDeletions() {}
+export const useFlow = () => ({
+  span: NOOP_SPAN,
+  task: <T>(_name: string, operation: (span: typeof NOOP_SPAN) => T) =>
+    operation(NOOP_SPAN),
+  run: <T>(work: () => T) => work(),
+});

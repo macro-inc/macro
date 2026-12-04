@@ -8,8 +8,17 @@ import type {
   SearchData,
   WithSearch,
 } from '@entity';
+import { queryReadyGate } from '@queries/gate';
 import { soupKeys } from '@queries/soup/keys';
 import { straightenQuotes } from '@queries/soup/search-quotes';
+import {
+  followSearchReadStates,
+  forgetMovedReadStates,
+  NO_SEARCH_READ_STATES,
+  readStatesAtFetch,
+  type SearchReadStates,
+  withCachedReadStates,
+} from '@queries/soup/search-read-state';
 import {
   channelSearchMetadata,
   createSearchResponseItemMapper,
@@ -20,12 +29,14 @@ import {
   searchClient,
 } from '@service-search/client';
 import type { UnifiedSearchRequest } from '@service-search/generated/models';
+import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import {
   infiniteQueryOptions,
   keepPreviousData,
   useInfiniteQuery,
+  useQueryClient,
 } from '@tanstack/solid-query';
-import { type Accessor, createMemo } from 'solid-js';
+import { type Accessor, createMemo, createSignal } from 'solid-js';
 
 export type SearchSoupQueryArgs = {
   params: {
@@ -107,10 +118,12 @@ function mergeRepeatedEntities(
   return rows;
 }
 
-// Only plain request values and channel metadata enter the cached callbacks.
+// Only plain request values, channel metadata and the cache's read states
+// enter the cached callbacks.
 function searchSoupQueryOptions(
   args: SearchSoupQueryArgs,
   channels: Parameters<typeof createSearchResponseItemMapper>[0],
+  readStates: SearchReadStates,
   enabled: boolean,
   staleTime: number | undefined
 ) {
@@ -119,7 +132,7 @@ function searchSoupQueryOptions(
     queryKey: soupKeys.search({ params: args.params, body: args.body })
       .queryKey,
     queryFn: async (ctx) => {
-      return throwOnErr(
+      const page = await throwOnErr(
         async () =>
           await searchClient.search(
             {
@@ -129,6 +142,13 @@ function searchSoupQueryOptions(
             { signal: ctx.signal }
           )
       );
+      return {
+        ...page,
+        readStatesAtFetch: await readStatesAtFetch(
+          getGraphqlSoupCacheHost(),
+          page.results
+        ),
+      };
     },
     initialPageParam: {
       cursor: null as string | null,
@@ -144,11 +164,15 @@ function searchSoupQueryOptions(
     select: (data) => {
       const searchQuery = args.body.query;
       return mergeRepeatedEntities(
-        data.pages.flatMap((page) => {
-          return page.results
-            .flatMap((result) => mapSearchResponseItem(result, searchQuery))
-            .filter((entity): entity is WithSearch<EntityData> => !!entity);
-        })
+        data.pages.flatMap((page) =>
+          withCachedReadStates(
+            page.results
+              .flatMap((result) => mapSearchResponseItem(result, searchQuery))
+              .filter((entity): entity is WithSearch<EntityData> => !!entity),
+            page.readStatesAtFetch,
+            readStates
+          )
+        )
       );
     },
     enabled: enabled,
@@ -182,15 +206,31 @@ export const useSearchSoupQuery = (
 
   const { channels } = useChannelDirectory();
   const channelMetadata = createMemo(() => channelSearchMetadata(channels()));
+  const [readStates, setReadStates] = createSignal(NO_SEARCH_READ_STATES);
 
-  return useInfiniteQuery(() =>
+  const queryOptions = createMemo(() =>
     searchSoupQueryOptions(
       { params: args().params, body: request() },
       channelMetadata(),
+      readStates(),
       enabled(),
       options?.().staleTime
     )
   );
+  const query = useInfiniteQuery(queryOptions);
+  const cacheHost = createMemo(() => getGraphqlSoupCacheHost());
+  followSearchReadStates(
+    cacheHost,
+    () => (queryReadyGate(query) ? query.data : undefined),
+    setReadStates
+  );
+  forgetMovedReadStates(
+    useQueryClient(),
+    () => queryOptions().queryKey,
+    () => query.dataUpdatedAt,
+    readStates
+  );
+  return query;
 };
 
 type SearchChannelQueryArgs = {

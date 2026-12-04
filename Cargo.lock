@@ -583,7 +583,6 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "base64 0.22.1",
  "bot_id",
  "bots",
  "calendar_events",
@@ -4766,6 +4765,7 @@ dependencies = [
  "models_permissions",
  "non_empty",
  "notification",
+ "password_events",
  "rdkafka",
  "recursion",
  "rootcause",
@@ -7378,6 +7378,7 @@ dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "password_events",
+ "password_realtime",
  "passwords",
  "project_templates",
  "projects",
@@ -7658,6 +7659,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-sdk-lambda",
+ "aws-sdk-s3",
  "aws-sdk-sqs",
  "aws_lambda_events",
  "bots",
@@ -7677,6 +7679,7 @@ dependencies = [
  "macro_uuid",
  "model",
  "model_owner",
+ "opentelemetry",
  "redis",
  "s3_client",
  "s3_key",
@@ -7686,6 +7689,7 @@ dependencies = [
  "sqs_client",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
  "urlencoding",
  "workspace-hack",
  "zip",
@@ -10324,12 +10328,18 @@ name = "graphql_passwords"
 version = "0.1.0"
 dependencies = [
  "async-graphql",
+ "async-stream",
+ "broadcast",
  "chrono",
+ "futures",
  "graphql_common",
  "macro_user_id",
+ "password_events",
+ "password_realtime",
  "passwords",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
  "uuid",
  "workspace-hack",
 ]
@@ -11116,6 +11126,7 @@ dependencies = [
  "macro_aws_config",
  "macro_db_migrator",
  "macro_env",
+ "macro_service_urls",
  "macro_user_id",
  "model-error-response",
  "model_user",
@@ -16296,6 +16307,7 @@ dependencies = [
 name = "password_events"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "macro_event_broker",
  "macro_event_topics",
  "macro_user_id",
@@ -16334,6 +16346,24 @@ dependencies = [
  "serde-wasm-bindgen",
  "serde_json",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "password_realtime"
+version = "0.1.0"
+dependencies = [
+ "broadcast",
+ "kafka_util",
+ "macro_event_broker",
+ "opentelemetry",
+ "password_events",
+ "rdkafka",
+ "rootcause",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -21105,12 +21135,14 @@ dependencies = [
  "aws-sdk-sqs",
  "axum",
  "chrono",
+ "database_env_vars",
  "doppler-config",
  "macro_auth",
  "macro_authorization",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
+ "macro_db_migrator",
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
@@ -21123,6 +21155,8 @@ dependencies = [
  "serde",
  "serde_dynamo",
  "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
  "strum_macros 0.27.2",
  "thiserror 2.0.18",
  "tokio",
@@ -22025,6 +22059,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "serde",
+ "serde_json",
  "sqlx",
  "team_agents",
  "tokio",
@@ -25475,6 +25510,7 @@ dependencies = [
  "macro_queues",
  "rdkafka",
  "regex",
+ "semver",
  "serde",
  "serde_json",
  "serde_yaml",

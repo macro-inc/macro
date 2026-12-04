@@ -25,8 +25,9 @@ use crate::{
     vault_error,
 };
 
-const ITEM_TYPE: &str = "PasswordItem";
-const FOLDER_TYPE: &str = "PasswordFolder";
+/// Cache typenames for deletion markers, shared with the subscription.
+pub(crate) const ITEM_TYPE: &str = "PasswordItem";
+pub(crate) const FOLDER_TYPE: &str = "PasswordFolder";
 
 /// Vault mutations, merged into the complete schema's mutation root.
 #[derive(Default)]

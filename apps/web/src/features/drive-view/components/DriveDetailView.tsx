@@ -19,6 +19,7 @@ import { SidePanel } from '@components/app/side-panel';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { useDocumentShareModal } from '@core/component/TopBar/shareModal';
+import { UnavailableFileMenu } from '@core/component/views/shared/unavailable-file-menu';
 import { For, Match, Show, Switch } from 'solid-js';
 import { useOptionalDriveView } from '../context/drive-context';
 import { driveLocationBreadcrumbs } from '../core/breadcrumbs';
@@ -226,6 +227,38 @@ function StackEntityDetail(props: {
   );
 }
 
+/** The breadcrumb of a file that can't be shown: its name and its menu. */
+export function DriveUnavailableBreadcrumb(props: {
+  entry: EntityDetailNavigationEntry;
+  order: number;
+  onDelete: () => void;
+}) {
+  return (
+    // Only the entry's own file view, not one nested in a block.
+    <Show
+      when={
+        entityDetailHostsSplitHeader(props.entry.data) &&
+        entityDetailBlockType(props.entry.data)
+      }
+    >
+      {(entityKind) => (
+        <EntityDetailBreadcrumbItem
+          entry={props.entry}
+          order={props.order}
+          setsSplitDisplayName
+          fileMenu={
+            <UnavailableFileMenu
+              documentId={props.entry.data.id}
+              entityKind={entityKind()}
+              onDelete={props.onDelete}
+            />
+          }
+        />
+      )}
+    </Show>
+  );
+}
+
 export function DriveDetailView() {
   const drive = useOptionalDriveView();
   const navigationStack = useDriveDetailNavigation();
@@ -262,14 +295,11 @@ export function DriveDetailView() {
               >
                 <FileDetailUnavailableHeader
                   value={() => (
-                    // Only the entry's own file view, not one nested in a block.
-                    <Show when={entityDetailHostsSplitHeader(entry().data)}>
-                      <EntityDetailBreadcrumbItem
-                        entry={entry()}
-                        order={activeOrder()}
-                        setsSplitDisplayName
-                      />
-                    </Show>
+                    <DriveUnavailableBreadcrumb
+                      entry={entry()}
+                      order={activeOrder()}
+                      onDelete={navigationStack.pop}
+                    />
                   )}
                 >
                   <StackEntityDetail entry={entry()} order={activeOrder()} />

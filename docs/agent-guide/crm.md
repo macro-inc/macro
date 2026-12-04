@@ -168,7 +168,8 @@ is unchanged. The **Visible / Archived** filter selects one view on People,
 Companies and company Team. Archived is available to admins/owners; People recovery
 is scoped to their current team. Search and sorting stay in place when switching.
 Archived rows carry a chip. Open a record and choose **Restore** beside its identity
-chip; the row leaves Archived and returns to ordinary lists and Cmd-K. People under
+chip, or **Restore company** / **Restore person** at the foot of **Record details**
+from any section; the row leaves Archived and returns to ordinary lists and Cmd-K. People under
 an archived company require that company to be restored first. There is no permanent
 explanatory banner or recovery UI inside Cmd-K.
 
@@ -460,15 +461,19 @@ blocked. A rejected save retains the prior state and an actionable retry. Only t
 admins/owners can archive or restore; other members see a disabled action.
 
 An archived record has a single **Archived** chip and a compact secondary **Restore**
-button beside its name on desktop, grouped beneath it on phones. Its toolbar keeps
+button beside its name on desktop, grouped beneath it on phones. **Record details**
+offers **Restore company** or **Restore person** where Archive was, so every section
+can restore it. Its toolbar keeps
 Ask Macro, Share, Copy link and Details. Hover or focus the chip for the explanation; tap on phones.
 Escape dismisses it. Restore is a separate focus target. Verify 320px and 390px phone
 widths, aligned 24px visible controls and metadata, and separate 44px touch targets.
 Tap above and below the painted Archived, Restore and company controls to verify
 their expanded targets, then check focus after confirmation or cancellation:
-Archive moves focus to Restore and Restore to Archive. When that control isn't on
-screen (details closed, or another section open), focus goes to the open section's
-tab, or the section picker on phones; a details sheet that stays open keeps it.
+the Record details control keeps focus as it turns from Archive into Restore and
+back, and can be pressed again while the lists refresh. Restore beside the name moves focus to Archive in the open details; when the
+details are closed, focus goes to the open section's tab, or the section picker on
+phones. On phones the section picker is a radio group with one Tab stop: the arrow
+keys, Home and End move between sections, and Enter or Space opens one.
 An archived record's email lists don't read its mail, which the server refuses:
 Overview's **Recent emails** says "Hidden while this person is archived." (or
 company), and **Emails** says the emails are hidden. Restoring a person loads them

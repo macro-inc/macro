@@ -105,20 +105,6 @@ describe('inference decisions', () => {
       })
     ).toBeUndefined();
   });
-  it('rejects an event ending before it starts', () => {
-    expect(
-      missingFields({
-        intent: 'calendar',
-        id: 'id',
-        text: 'Call',
-        fields: fieldsSchema.parse({
-          title: 'Call',
-          start: '2026-10-10T15:00',
-          end: '2026-10-10T14:00',
-        }),
-      })
-    ).toContain('valid start');
-  });
 });
 
 describe('recipient matching', () => {

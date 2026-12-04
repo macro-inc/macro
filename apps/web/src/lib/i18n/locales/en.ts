@@ -48,6 +48,7 @@ import routineDrafts from './en/routine-drafts';
 import routineFilters from './en/routine-filters';
 import routineMenu from './en/routine-menu';
 import routineSuggestions from './en/routine-suggestions';
+import routineTemplates from './en/routine-templates';
 import routinesList from './en/routines-list';
 import runtimeSharing from './en/runtime-sharing';
 import searchOperators from './en/search-operators';
@@ -66,6 +67,7 @@ import taskDates from './en/task-dates';
 import teamAgents from './en/team-agents';
 import teamJoin from './en/team-join';
 import teamMembers from './en/team-members';
+import teammatePeople from './en/teammate-people';
 import teammateSidebar from './en/teammate-sidebar';
 import timeTracking from './en/time-tracking';
 import tutorials from './en/tutorials';
@@ -126,6 +128,7 @@ export default {
   routineDrafts,
   routineFilters,
   routineMenu,
+  routineTemplates,
   routineSuggestions,
   planRaise,
   routinesList,
@@ -145,6 +148,7 @@ export default {
   teamAgents,
   teamJoin,
   teamMembers,
+  teammatePeople,
   teammateSidebar,
   timeTracking,
   tutorials,

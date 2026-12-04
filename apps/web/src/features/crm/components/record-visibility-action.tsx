@@ -28,9 +28,19 @@ type RecordVisibilityActionProps = {
 
 /** Archive uses the existing reversible, team-scoped hidden state. */
 export function RecordVisibilityAction(props: RecordVisibilityActionProps) {
+  // A labelled control remounts when its record flips, as the identity one
+  // does, so its confirmation unmounts with the old state instead of closing
+  // over the new one: on phones that close can stall halfway.
   return (
     <Show when={props.recordId} keyed>
-      {(recordId) => <VisibilityControl {...props} recordId={recordId} />}
+      {(recordId) => (
+        <Show
+          when={props.labelled && props.hidden}
+          fallback={<VisibilityControl {...props} recordId={recordId} />}
+        >
+          <VisibilityControl {...props} recordId={recordId} />
+        </Show>
+      )}
     </Show>
   );
 }
@@ -71,23 +81,35 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
     alive = false;
     if (!submitting() || !returnFocus) return;
     const id = props.recordId;
+    const labelled = props.labelled;
     requestAnimationFrame(() => {
-      // Someone who moved on while the change saved keeps their focus.
-      if (!focusLost()) return;
-      // A details sheet that stays open would pull focus back into itself.
-      if (sheet?.isConnected) {
-        sheet.focus({ preventScroll: true });
-        return;
-      }
+      const open = sheet?.isConnected ? sheet : undefined;
+      // Someone who moved on while the change saved keeps their focus. A sheet
+      // focuses itself when its control goes, which isn't moving on.
+      if (!focusLost() && document.activeElement !== open) return;
       // The same record can be open in another split.
-      const scope = pane ?? document;
-      const opposite = scope.querySelector<HTMLButtonElement>(
-        `[data-crm-visibility-record="${CSS.escape(id)}"]`
-      );
+      const scope = open ?? pane ?? document;
+      const controls = [
+        ...scope.querySelectorAll<HTMLButtonElement>(
+          `[data-crm-visibility-record="${CSS.escape(id)}"]`
+        ),
+      ];
+      // The details control turns into its opposite in place.
+      const opposite =
+        (labelled &&
+          controls.find((control) =>
+            control.hasAttribute('data-crm-visibility-labelled')
+          )) ||
+        controls[0];
       opposite?.focus();
       if (opposite && document.activeElement === opposite) return;
-      // The opposite control isn't on screen with the details closed or
-      // another section open; the record keeps focus instead.
+      // A details sheet that stays open would pull focus back into itself.
+      if (open) {
+        open.focus({ preventScroll: true });
+        return;
+      }
+      // The opposite control isn't on screen with the details closed; the
+      // record keeps focus instead.
       if (focusOpenSection(scope)) return;
       pane?.focus({ preventScroll: true });
     });
@@ -99,8 +121,9 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
     if (!props.canManage) return permissionHint;
     return props.hidden || props.labelled ? undefined : label();
   };
+  const chip = () => props.hidden && !props.labelled;
   const text = () => {
-    if (props.hidden) return label();
+    if (chip()) return label();
     return `${label()} ${props.kind === 'company' ? 'company' : 'person'}`;
   };
   const submit = () => {
@@ -145,11 +168,12 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
         component={props.grouped ? ButtonGroup.Button : Button}
         ref={button}
         data-crm-visibility-record={props.recordId}
-        variant={props.hidden ? 'secondary' : 'ghost'}
-        finish={props.hidden ? 'flat' : undefined}
+        data-crm-visibility-labelled={props.labelled ? '' : undefined}
+        variant={chip() ? 'secondary' : 'ghost'}
+        finish={chip() ? 'flat' : undefined}
         size={controlSize(props)}
         class={
-          props.hidden
+          chip()
             ? "focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-6 touch:min-w-11 touch:my-2.5 touch:before:absolute touch:before:-inset-x-px touch:before:top-1/2 touch:before:h-11 touch:before:-translate-y-1/2 touch:before:content-['']"
             : undefined
         }

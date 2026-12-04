@@ -1,4 +1,9 @@
 import {
+  deviceTimeZone,
+  isSameTimeZone,
+} from '@app/features/calendar-time-zone/core/time-zone';
+import { t } from '@app/lib/i18n';
+import {
   type CombinedRecipientItem,
   recipientEntityMapper,
   type WithCustomUserInput,
@@ -23,6 +28,7 @@ import {
   startOfHour,
 } from 'date-fns';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';
+import { clockInstantIn } from '../../primitives/composer-time-zone';
 import type { CalendarEvent } from '../../types';
 import { isTimedPointEvent } from '../../utils/calendar-date';
 import {
@@ -48,6 +54,18 @@ const DATE_VALUE = 'yyyy-MM-dd';
 /** `<input type="datetime-local">` value. */
 const DATETIME_VALUE = "yyyy-MM-dd'T'HH:mm";
 
+/**
+ * A clock time as the moment it names in `timeZone`, the device's when that
+ * is omitted or is the device's own; `undefined` when it names none.
+ */
+function clockInstant(value: string, timeZone: string | undefined) {
+  if (timeZone && !isSameTimeZone(timeZone, deviceTimeZone() ?? '')) {
+    return clockInstantIn(value, timeZone);
+  }
+  const instant = new Date(value);
+  return Number.isNaN(instant.getTime()) ? undefined : instant;
+}
+
 /** Shared feedback for incomplete or unparseable composer dates. */
 export function eventDateValidationError(
   state: Pick<EventEditorInitialValues, 'allDay' | 'start' | 'end'>
@@ -56,15 +74,15 @@ export function eventDateValidationError(
     const value = state[endpoint];
     if (!value)
       return endpoint === 'start'
-        ? 'Enter a start date.'
-        : 'Enter an end date.';
+        ? t('calendar.enterStartDate')
+        : t('calendar.enterEndDate');
     const valid = state.allDay
       ? parseLocalDate(value) !== undefined
       : !Number.isNaN(new Date(value).getTime());
     if (!valid)
       return endpoint === 'start'
-        ? 'Enter a valid start date.'
-        : 'Enter a valid end date.';
+        ? t('calendar.enterValidStartDate')
+        : t('calendar.enterValidEndDate');
   }
   return undefined;
 }
@@ -331,7 +349,8 @@ export function calendarEventToEditorInitialValues(
 }
 
 export function buildEventTime(
-  state: EventEditorInitialValues
+  state: EventEditorInitialValues,
+  timeZone?: string
 ): EventTime | undefined {
   if (state.allDay) {
     if (eventDateValidationError(state) || state.end < state.start) {
@@ -356,43 +375,44 @@ export function buildEventTime(
     };
   }
 
-  const start = new Date(state.start);
-  const end = new Date(state.end);
-  if (
-    Number.isNaN(start.getTime()) ||
-    Number.isNaN(end.getTime()) ||
-    end <= start
-  ) {
-    return undefined;
-  }
+  const start = clockInstant(state.start, timeZone);
+  const end = clockInstant(state.end, timeZone);
+  if (!start || !end || end <= start) return undefined;
   return {
     kind: 'timed',
     startsAt: start.toISOString(),
     endsAt: end.toISOString(),
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
 }
 
 /** Copy shown when guests would be invited to an event that already ended. */
-export const PAST_EVENT_GUESTS_WARNING =
-  'This event has already ended — guests will still be invited.';
+export function pastEventGuestsWarning() {
+  return t('calendar.pastEventGuestsWarning');
+}
 
-/** When the edited range ends, or `undefined` while the range does not parse. */
-export function eventEndsAt(state: EventEditorInitialValues): Date | undefined {
+/**
+ * When the edited range ends, its clock read in `timeZone` (the device's when
+ * omitted), or `undefined` while the range does not parse.
+ */
+export function eventEndsAt(
+  state: EventEditorInitialValues,
+  timeZone?: string
+): Date | undefined {
   if (state.allDay) {
     const end = parseLocalDate(state.end);
     return end ? endOfDay(end) : undefined;
   }
-  const end = new Date(state.end);
-  return Number.isNaN(end.getTime()) ? undefined : end;
+  return clockInstant(state.end, timeZone);
 }
 
 /** Whether the edited range finished before `now`. In-progress events do not. */
 export function eventHasEnded(
   state: EventEditorInitialValues,
-  now = new Date()
+  now = new Date(),
+  timeZone?: string
 ) {
-  const endsAt = eventEndsAt(state);
+  const endsAt = eventEndsAt(state, timeZone);
   return endsAt !== undefined && endsAt.getTime() < now.getTime();
 }
 
@@ -408,6 +428,23 @@ export type SelectedEventEditorGuest =
 
 export function guestEmail(option: SelectedEventEditorGuest) {
   return option.data.email;
+}
+
+const LINE_BREAK_RUN = /\s*[\n\v\f\r\u0085\u2028\u2029]\s*/g;
+
+/** Turns each run of spaces that holds a line break into one space. */
+export function lineBreaksToSpaces(text: string): string {
+  return text.replace(LINE_BREAK_RUN, ' ');
+}
+
+/**
+ * An event title is one line: a line break inside it becomes a space, and one
+ * at either end goes, with the spaces around it.
+ */
+export function singleLineTitle(title: string): string {
+  return title.replace(LINE_BREAK_RUN, (run, offset: number) =>
+    offset === 0 || offset + run.length === title.length ? '' : ' '
+  );
 }
 
 export function initialGuestOptions(
@@ -456,6 +493,19 @@ export interface CreateEventEditorStateOptions {
   initialValues: EventEditorInitialValues;
   state: Accessor<EventEditorInitialValues>;
   recurrenceTimeZone?: string;
+  /**
+   * The form's clock times are written in `recurrenceTimeZone`, so a rule's
+   * weekday is read from them as they are; otherwise they are the device's
+   * and are moved into that zone first. The rule's end date is in
+   * `recurrenceTimeZone` either way.
+   */
+  clockInRecurrenceTimeZone?: boolean;
+  /**
+   * The zone the form's clock times are in, the device's when it gives none.
+   * A rule the form builds ends on a day in it, unless `recurrenceTimeZone`
+   * names another.
+   */
+  clockTimeZone?: Accessor<string | undefined>;
   isEdit?: boolean;
 }
 
@@ -475,17 +525,19 @@ function recurrenceStartOf(
  * The editable form of the event's rule, read at `start`. A weekly rule
  * without BYDAY repeats on the start's weekday (RFC 5545), so that weekday
  * is spelled out, as the weekly preset and the custom editor's day chips
- * show it.
+ * show it. `timeZone` is the rule's, for its end date; `startTimeZone` is
+ * the one the start's clock is moved into, none when it is already there.
  */
 function recurrenceConfigFor(
   values: EventEditorInitialValues,
-  timeZone?: string,
-  start: Pick<EventEditorInitialValues, 'allDay' | 'start'> = values
+  timeZone: string | undefined,
+  start: Pick<EventEditorInitialValues, 'allDay' | 'start'>,
+  startTimeZone: string | undefined
 ) {
   if (values.recurrenceLines.length === 0) return undefined;
   const config = parseRecurrenceConfig(values.recurrenceLines, timeZone);
   if (config?.frequency !== 'WEEKLY' || config.byDay.length > 0) return config;
-  const startsAt = recurrenceStartOf(start, timeZone);
+  const startsAt = recurrenceStartOf(start, startTimeZone);
   if (!startsAt) return config;
   return {
     ...config,
@@ -495,12 +547,13 @@ function recurrenceConfigFor(
 
 function recurrenceChoiceFor(
   values: EventEditorInitialValues,
-  timeZone?: string
+  timeZone: string | undefined,
+  startTimeZone: string | undefined
 ) {
   if (values.recurrenceLines.length === 0) return 'none';
-  const config = recurrenceConfigFor(values, timeZone);
+  const config = recurrenceConfigFor(values, timeZone, values, startTimeZone);
   if (!config) return 'existing';
-  const start = recurrenceStartOf(values, timeZone) ?? new Date();
+  const start = recurrenceStartOf(values, startTimeZone) ?? new Date();
   const preset = recurrencePresetsFor(start).find((candidate) =>
     recurrenceConfigsEqual(candidate.config, config)
   );
@@ -510,8 +563,16 @@ function recurrenceChoiceFor(
 /** Shared recurrence and validation state used by event editor layouts. */
 export function createEventEditorState(options: CreateEventEditorStateOptions) {
   const [initialValues, setInitialValues] = createSignal(options.initialValues);
+  const startTimeZone = options.clockInRecurrenceTimeZone
+    ? undefined
+    : options.recurrenceTimeZone;
   const initialConfig = createMemo(() =>
-    recurrenceConfigFor(initialValues(), options.recurrenceTimeZone)
+    recurrenceConfigFor(
+      initialValues(),
+      options.recurrenceTimeZone,
+      initialValues(),
+      startTimeZone
+    )
   );
   const hasUnrepresentableRule = () =>
     initialValues().recurrenceLines.length > 0 && !initialConfig();
@@ -520,32 +581,40 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     const state = options.state();
     const parsed = state.allDay ? parseISO(state.start) : new Date(state.start);
     if (Number.isNaN(parsed.getTime())) return new Date();
-    return !state.allDay && options.recurrenceTimeZone
-      ? TZDateMini.tz(options.recurrenceTimeZone, parsed)
+    return !state.allDay && startTimeZone
+      ? TZDateMini.tz(startTimeZone, parsed)
       : parsed;
   });
   const presets = createMemo(() => recurrencePresetsFor(startForRecurrence()));
   const [recurrenceChoice, setRecurrenceChoice] = createSignal(
-    recurrenceChoiceFor(options.initialValues, options.recurrenceTimeZone)
+    recurrenceChoiceFor(
+      options.initialValues,
+      options.recurrenceTimeZone,
+      startTimeZone
+    )
   );
   const recurrenceOptions = createMemo<EventEditorRecurrenceOption[]>(() => {
     const values = [
-      { value: 'none', label: 'Does not repeat' },
+      { value: 'none', label: t('calendar.repeatNone') },
       ...presets().map((preset) => ({
         value: preset.id,
         label: preset.label,
       })),
     ];
     if (hasUnrepresentableRule()) {
+      const lines = initialValues().recurrenceLines;
+      const rule = formatRecurrenceDescription(lines);
       values.push({
         value: 'existing',
-        label: `Custom: ${
-          formatRecurrenceDescription(initialValues().recurrenceLines) ??
-          'existing rule'
-        } (unchanged)`,
+        label: rule
+          ? t('calendar.repeatExisting', { rule })
+          : t('calendar.repeatExistingUnknown'),
       });
     }
-    values.push({ value: 'custom', label: 'Custom' });
+    values.push({
+      value: 'custom',
+      label: t('calendar.repeatCustom'),
+    });
     return values;
   });
   const selectedRecurrenceOption = () =>
@@ -585,7 +654,8 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     const originalConfig = recurrenceConfigFor(
       initialValues(),
       options.recurrenceTimeZone,
-      options.state()
+      options.state(),
+      startTimeZone
     );
     if (
       originalConfig &&
@@ -600,7 +670,7 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     return buildRecurrenceLines(
       config,
       options.state().allDay,
-      options.recurrenceTimeZone
+      options.recurrenceTimeZone ?? options.clockTimeZone?.()
     );
   };
   const unchangedImportedPoint = () => {
@@ -619,20 +689,24 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     if (!current.start || !current.end) return undefined;
     if (current.allDay) {
       return current.end < current.start
-        ? 'End date cannot be before the start date.'
+        ? t('calendar.endDateBeforeStart')
         : undefined;
     }
-    const start = new Date(current.start);
-    const end = new Date(current.end);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-      return undefined;
-    }
+    if (eventDateValidationError(current)) return undefined;
+    const timeZone = options.clockTimeZone?.();
+    const start = clockInstant(current.start, timeZone);
+    const end = clockInstant(current.end, timeZone);
+    // Only another zone than the device's leaves a well-formed time naming no
+    // moment: one its daylight-saving change skips.
+    if (!start || !end) return t('calendar.invalidTimeZoneRange');
     return end <= start && !unchangedImportedPoint()
-      ? 'End time must be after the start time.'
+      ? t('calendar.endTimeBeforeStart')
       : undefined;
   });
   const eventTime = createMemo(
-    () => buildEventTime(options.state()) ?? unchangedImportedPoint()
+    () =>
+      buildEventTime(options.state(), options.clockTimeZone?.()) ??
+      unchangedImportedPoint()
   );
   const canSave = () =>
     options.state().title.trim() !== '' &&
@@ -642,11 +716,15 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     batch(() => {
       setInitialValues(() => next);
       setRecurrenceChoice(
-        recurrenceChoiceFor(next, options.recurrenceTimeZone)
+        recurrenceChoiceFor(next, options.recurrenceTimeZone, startTimeZone)
       );
       setCustomConfig(
-        recurrenceConfigFor(next, options.recurrenceTimeZone) ??
-          defaultCustomConfig(startForRecurrence())
+        recurrenceConfigFor(
+          next,
+          options.recurrenceTimeZone,
+          next,
+          startTimeZone
+        ) ?? defaultCustomConfig(startForRecurrence())
       );
     });
   };

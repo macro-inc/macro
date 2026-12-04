@@ -30,7 +30,7 @@ export default defineConfig(async (env) => {
           if (!importer) return;
           if (
             importer.includes('/features/channel/Call/') &&
-            /(?:^|\/)CallContext$/.test(id)
+            /(?:^|\/)(CallContext|use-toggle-share-with-team)$/.test(id)
           )
             return mock;
         },

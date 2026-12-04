@@ -10,8 +10,11 @@ openssl_out=$(nix build --inputs-from . --no-link --print-out-paths 'nixpkgs#pkg
 export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_INCLUDE_DIR="$openssl_dev/include"
 export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_LIB_DIR="$openssl_out/lib"
 export X86_64_UNKNOWN_LINUX_MUSL_OPENSSL_STATIC=1
-cargo zigbuild --release --locked --target "$target" -p hosted_runtimes \
-  --features "$CLI_FEATURE" --bin "$CLI_BIN"
+features=()
+[[ ${CLI_DEFAULT_FEATURES:-true} == false ]] && features+=(--no-default-features)
+[[ -n ${CLI_FEATURE:-} ]] && features+=(--features "$CLI_FEATURE")
+cargo zigbuild --release --locked --target "$target" -p "$CLI_PACKAGE" \
+  "${features[@]}" --bin "$CLI_BIN"
 
 binary="${CARGO_TARGET_DIR:-target}/$target/release/$CLI_BIN"
 headers=$(readelf -lW "$binary")

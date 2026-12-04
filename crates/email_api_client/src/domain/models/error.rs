@@ -7,12 +7,25 @@ use thiserror::Error;
 pub struct RateLimitRefusal {
     /// Delay suggested before retrying, when one is known.
     pub retry_after: Option<Duration>,
+    /// The request gate's limit that refused it, when a gate decided.
+    pub limit: Option<GateLimit>,
 }
 
 impl RateLimitRefusal {
     /// Creates a rate-limit refusal with an optional retry delay.
     pub fn new(retry_after: Option<Duration>) -> Self {
-        Self { retry_after }
+        Self {
+            retry_after,
+            limit: None,
+        }
+    }
+
+    /// A refusal by a request gate's `limit`.
+    pub fn by(limit: GateLimit, retry_after: Option<Duration>) -> Self {
+        Self {
+            retry_after,
+            limit: Some(limit),
+        }
     }
 }
 
@@ -89,8 +102,8 @@ impl EmailApiError {
 pub enum RateLimitOrigin {
     /// Refused by local quota policy before any provider call was made.
     Local,
-    /// Refused by the shared per-mailbox Microsoft request gate before any
-    /// provider call was made, naming the limit that refused it.
+    /// Refused by a shared per-mailbox request gate (Gmail's or Microsoft's)
+    /// before any provider call was made, naming the limit that refused it.
     Gate(GateLimit),
     /// The provider itself throttled the request.
     Provider {
@@ -115,7 +128,9 @@ impl From<RateLimitRefusal> for EmailApiError {
     fn from(refusal: RateLimitRefusal) -> Self {
         Self::RateLimited {
             retry_after: refusal.retry_after,
-            origin: RateLimitOrigin::Local,
+            origin: refusal
+                .limit
+                .map_or(RateLimitOrigin::Local, RateLimitOrigin::Gate),
         }
     }
 }

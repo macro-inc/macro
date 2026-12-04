@@ -24,7 +24,7 @@ export function ComposerTimeZone(
         onChange={model.setTimeZone}
         options={options()}
         disabled={model.timeZoneIsDisabled()}
-        label={t('calendar.timeZone')}
+        label={t('calendar.composerTimeZone')}
         selectionLabel={selectionLabel()}
         appearance={props.ghost ? 'ghost' : 'value'}
         open={when.state.active === 'time-zone'}
