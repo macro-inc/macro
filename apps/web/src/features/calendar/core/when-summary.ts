@@ -32,8 +32,8 @@ export function whenSummary(
   const range = timeRangeFromValue({ start, end, allDay });
   if (!range) return first;
   const { start: from, end: to } = range;
-  // Its clock stays the browser's until the composer's time fields, which
-  // Settings → Calendar shares, write the interface language too.
+  // Its clock stays the browser's, like the composer's time fields beside it,
+  // until both move to the interface language.
   if (sameDay) return `${first}${joiner}${formatClockRange(from, to, format)}`;
   const clock = (date: Date) =>
     formatClockTime(date, format, { compact: true });

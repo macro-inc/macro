@@ -138,6 +138,15 @@ in-call chat.
 - `GET /call/{channel_id}` remains the shipped get-or-create path. New callers
   start with `POST /call/{channel_id}` and join a specific live session with
   `POST /call/record/{call_id}/join`; the latter never creates a call.
+- A call with no channel is a standalone Macro call (never team-shared, listed
+  only through a viewer's own grant) unless it is imported
+  (`CallRecord::imported`): its owner may share an import with the team, and
+  team and channel grants list it like a channel call's (`team_shareable`,
+  `list_reach`).
+  Imports are not in `call_records`, so call search does not see them:
+  `get_accessible_call_ids` and the search backfill read only `call_records`,
+  and keep their own channel-or-own-grant rule for native calls. Making
+  imports searchable means changing both, not only `list_reach`.
 - A view grant alone does not admit a user to a live call. Channel membership,
   standalone ownership, attendance, or an explicit invite is required.
 - Every authenticated token-producing HTTP route refuses a program

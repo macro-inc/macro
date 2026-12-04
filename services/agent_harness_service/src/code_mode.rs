@@ -440,6 +440,7 @@ pub mod review_origins;
 pub mod reviews;
 pub mod teammate_apps;
 pub mod ui_commands;
+pub mod user_programs;
 
 async fn approve_run(
     gate: &dyn NativeToolGate,

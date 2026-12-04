@@ -18,8 +18,16 @@ type HistoryEntry = { path: string; state: unknown };
 export function createFakeSolidRouter(
   initial: string,
   /** Host paths after the current entry, as if the user had gone back. */
-  ahead: readonly string[] = []
+  ahead: readonly string[] = [],
+  /**
+   * Like `HashRouter`: no state after Back or Forward, and before-leave
+   * listeners hear of Forward by the path it landed on.
+   */
+  options: { hash?: boolean } = {}
 ) {
+  const hashRouter = options.hash ?? false;
+  const traversalState = (entry: HistoryEntry) =>
+    hashRouter ? undefined : entry.state;
   const first = parseLocation(initial);
   const [pathname, setPathname] = createSignal(first.path);
   const [search, setSearch] = createSignal(first.search);
@@ -31,6 +39,7 @@ export function createFakeSolidRouter(
   }));
   let index = 0;
   const calls: [string | number, unknown?][] = [];
+  let heldLandings: (() => void)[] | undefined;
 
   const show = (value: string, nextState: unknown) => {
     const next = parseLocation(value);
@@ -44,10 +53,14 @@ export function createFakeSolidRouter(
   };
 
   const traverse = (delta: number) => {
-    index += delta;
-    const entry = entries[index]!;
+    const entry = entries[index + delta];
+    // Like `history.go`, a step past either end does nothing.
+    if (!entry) return;
 
-    show(entry.path, entry.state);
+    index += delta;
+    const land = () => show(entry.path, traversalState(entry));
+    if (heldLandings) heldLandings.push(land);
+    else land();
   };
 
   const record = (entry: HistoryEntry, replace: boolean | undefined) => {
@@ -98,7 +111,8 @@ export function createFakeSolidRouter(
   /** A browser Back or Forward: the URL moves, then before-leave listeners may send it back. */
   const pop = (delta: number) => {
     index += delta;
-    const event = leave(delta);
+    const forwardPath = hashRouter && delta > 0;
+    const event = leave(forwardPath ? entries[index]!.path : delta);
 
     if (event.defaultPrevented) {
       index -= delta;
@@ -106,7 +120,7 @@ export function createFakeSolidRouter(
     }
 
     const entry = entries[index]!;
-    show(entry.path, entry.state);
+    show(entry.path, traversalState(entry));
 
     return event;
   };
@@ -135,6 +149,18 @@ export function createFakeSolidRouter(
     leave,
     pop,
     landed: () => entries[index]!.path,
+    /** Moves `navigate(delta)` without updating the location until the returned release, like a slow route transition. */
+    holdLandings: () => {
+      heldLandings = [];
+
+      return () => {
+        const landings = heldLandings ?? [];
+        heldLandings = undefined;
+        for (const land of landings) land();
+      };
+    },
+    /** The history state the current entry holds, which `HashRouter` leaves out of its location. */
+    landedState: () => entries[index]!.state,
     entries: () => entries,
 
     beforeLeave: (listener: (event: SolidBeforeLeaveEvent) => void) => {

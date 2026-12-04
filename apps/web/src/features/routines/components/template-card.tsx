@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import ClockCounterIcon from '@icon/system/regular/clock-counter-clockwise.svg';
 import LightningIcon from '@icon/system/regular/lightning.svg';
 import { Button, Card } from '@ui';
@@ -10,10 +11,10 @@ export function TemplateCard(props: {
   authorName: string;
   triggers: readonly string[];
   activeCount: number;
-  /** False for the author, whose own routine this is. */
-  canActivate: boolean;
+  /** The viewer shared it: the button opens their own routine. */
+  own: boolean;
+  /** Opens the template as a new routine to review, or the author's own. */
   onView(): void;
-  onActivate(): void;
 }) {
   return (
     <Card
@@ -53,22 +54,11 @@ export function TemplateCard(props: {
             : `Active for ${props.activeCount} people`}
         </Card.Metadata>
         <Card.Actions>
-          <Button
-            variant={props.canActivate ? 'ghost' : 'secondary'}
-            size="sm"
-            onClick={() => props.onView()}
-          >
-            View template
+          <Button variant="secondary" size="sm" onClick={() => props.onView()}>
+            {props.own
+              ? t('routineTemplates.openRoutine')
+              : t('routineTemplates.viewTemplate')}
           </Button>
-          <Show when={props.canActivate}>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => props.onActivate()}
-            >
-              Activate for me
-            </Button>
-          </Show>
         </Card.Actions>
       </Card.Footer>
     </Card>

@@ -1925,6 +1925,7 @@ fn call_record_for_mutation() -> CallRecord {
         guests: Vec::new(),
         transcript: Vec::new(),
         source: None,
+        imported: false,
     }
 }
 
@@ -2785,6 +2786,39 @@ async fn standalone_call_team_memory_can_be_explicitly_cleared_live_and_archived
     }
 }
 
+/// An imported call (Granola and others) has no channel either, but it is its
+/// importer's to share: the team-memory refusal is for standalone Macro calls.
+fn imported_record() -> CallRecord {
+    let mut record = standalone_record(false);
+    record.imported = true;
+    record
+}
+
+#[tokio::test]
+async fn creator_shares_an_imported_call_with_the_team() {
+    for request in [
+        team_edit(Some(team_share_request(Some(AccessLevel::View))), None),
+        team_edit(None, Some(true)),
+    ] {
+        let repo = mock_team_share_repo(
+            team_share_facts(),
+            imported_record(),
+            Some(TeamShareLevel::View),
+        );
+        let events = RecordingEventBroker::default();
+        let service = build_mutation_service(repo, events.clone());
+
+        service
+            .edit_call_record(creator_mutation_receipt(), request)
+            .await
+            .expect("the importer may share an imported call with the team");
+        let published = events.events();
+        assert_eq!(published.len(), 1);
+        assert_eq!(published[0].envelope["metadata"]["share_with_team"], true);
+        assert!(published[0].envelope["metadata"]["channel_id"].is_null());
+    }
+}
+
 #[tokio::test]
 async fn standalone_team_memory_toggle_cannot_enable_but_can_clear_old_intent() {
     for old_intent in [true, false] {
@@ -3084,6 +3118,7 @@ fn summarized_call_record(custom_name: Option<&str>) -> CallRecord {
             sequence_num: 1,
         }],
         source: None,
+        imported: false,
     }
 }
 

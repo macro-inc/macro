@@ -516,6 +516,17 @@ Keep `KnobEntityValue` an inline grid whose name column can shrink to 0: an
 inline flex row is as wide as its whole name, which pushed the card's edge aside:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts knob-overflow.browser.e2e.ts`.
 
+A shared routine template opened by someone else (the real template card,
+new routine page with its template review, and the created routine's page,
+over a fixture template with private items, the author's person knob and a
+scoped trigger) has a backend-free desktop/phone regression: the card's one
+button, each kind of missing value red and listed while both Creates stay
+off, one of the author's items in two places picked once for both, an Ask AI step's agent the viewer can't run required until picked (and
+kept when they can), a listed value scrolling to its flashed field, the top card's Create
+when every value was filled in, and Create once everything is filled in,
+posting no placeholder:
+`bunx playwright test --config src/features/routines/browser-test/playwright.config.ts templates.browser.e2e.ts`.
+
 The video review player (the real `VideoReview` over a bundled clip and
 comments kept in memory) has a backend-free desktop and phone regression:
 timeline marks, comments at the playhead and on the whole video, regions
@@ -898,7 +909,7 @@ emulation (`phone-language.browser.e2e.ts`), the desktop sidebar
 (`sidebar.html`: its title, sections, Watch tutorial, the Settings menu and
 an upcoming event's start; `sidebar-language.browser.e2e.ts`), and the
 time-zone and notifications prompts and the turn-off confirmation, which
-Settings shows in English (`prompts.html`, which waits for the interface
+Settings → Email shows in English (`prompts.html`, which waits for the interface
 language as the app's first render does; `prompts-language.browser.e2e.ts`).
 A prompt opened before the messages arrive (`prompts.html?late`) or left open
 while the language changes reads its title and buttons again: the time-zone,
@@ -1012,8 +1023,7 @@ too (`grid.browser.e2e.ts`). The Copy availability dialog speaks it whole on
 desktop and phone (`copy-availability.browser.e2e.ts`, the real dialog over
 the calendar routes): its ranges, each range button's name, its times and
 their wheels, and what it says once it has copied; the text it copies keeps
-its own format. Settings → Calendar keeps its availability wheels in English
-(`AvailabilityPhoneTime`'s `english`).
+its own format.
 The week's 12-hour clock reads the interface language (an hour label, an
 event's time and the current time in English, German, Japanese and Korean;
 `clock.browser.e2e.ts`), as do Agenda's and the day sheet's times.
@@ -1063,10 +1073,14 @@ its empty search. The Tasks list's rows and its empty and failed states are chec
 from before the header and the desktop Booking links were translated. Show
 sidebar and the sheet it
 opens are in the view shell suite's `touch-sidebar-language.browser.e2e.ts`.
-Settings → Calendar keeps
-the color picker in English (`CalendarColorPicker`'s `english`), which
-`colors.browser.e2e.ts` checks in German. The banners above the grid and in
-Agenda speak it too (`setup.browser.e2e.ts`, the grid's real
+Settings → Calendar speaks it whole, its color picker and turn-off
+confirmation included, and so do the phone Calendar settings page, its
+availability wheels and its Busy calendars (`settings-language.browser.e2e.ts`, the real
+`CalendarSettings` and `MobileCalendarSettingsPage` over the calendar, inbox,
+availability, time zone and team sharing routes in `settings.html`;
+`SETTINGS_SCREENSHOT_DIR` saves its screenshots); `colors.browser.e2e.ts`
+checks the picker Settings → Calendar opens in German. The banners above the
+grid and in Agenda speak it too (`setup.browser.e2e.ts`, the grid's real
 `CalendarGridColumn` over the inbox and calendar queries): each setup state
 (connect, grant access, turned off, reconnect, a calendar that stopped
 syncing), the first sync, dates the calendar doesn't hold, and German messages
@@ -1480,6 +1494,13 @@ Its `display-options.browser.e2e.ts` checks that desktop Notifications has
 All and Unread and Display options in place of a settings gear, that
 Condensed turns rows into Home's one-line rows and back, and that phones have
 no Display options.
+
+Its `row-menu.browser.e2e.ts` right-clicks a row, an unfolded notification
+and a condensed row and checks Home's choices in Home's order, that an
+unfolded notification's Mark Done and Copy Link act on it alone, that Escape
+gives the list the keyboard on that row, and that a phone's long press opens
+them in the action drawer without the split and tab choices, whose buttons
+stay mounted while the row updates under it.
 
 Its `stacks.browser.e2e.ts` runs the same view with a pointer: an open stack's
 row keeps its toggle in place as Hide (beside the Hide under its last
@@ -2490,7 +2511,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   shows); only the public booking pages use it, through
   `createBookingLanguage` in their shell, which turns it off on leaving.
 - When adding or changing a feature flag, follow the `feature-flags` skill.
-- Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page shows the template on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
+- Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page opens the template as a new routine to review and create (`RoutineFromTemplate`) on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
 - Gate the Agent pings notification setting and its settings-search entry on `enable-agent-notifications`; the notification service refuses `notifications.send` for a sender under the same key.
 - When adding or changing a view's feature tour, follow the `add-tour` skill.
 - Keep Tasks date ranges on view-owned date-bucket boundaries in `features/tasks-view/core/task-due-date.ts`; send `sort_method=property` with the selected definition and direction, use keyed `date_ranges` grouping, and restart pages when midnight/timezone/resume changes the query key; preserve text-search ordering.
