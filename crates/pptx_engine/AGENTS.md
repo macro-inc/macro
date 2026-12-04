@@ -43,6 +43,9 @@ and to WebAssembly for the browser presentation editor.
 - `cargo test -p pptx_engine` (`SQLX_OFFLINE` unset) — includes the corpus
   regression test against `tests/corpus/baseline.json`.
 - `cargo test -p pptx_engine --features cli` for the `pptx_corpus` CLI.
+- `just pptx-loop` (repository root) for fidelity: pinned LibreOffice
+  references, SSIM score against `tests/corpus/baseline.json`, round-trip,
+  and a scoreboard row under `PPTX_WORK` (`tests/corpus/README.md`).
 - `just build-pptx-engine-wasm` (from `apps/web`) for the wasm build.
 
 ## Related
