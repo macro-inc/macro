@@ -6,6 +6,7 @@ import {
   chartCellValue,
   growRanges,
   rangeBounds,
+  rangesAfterChange,
   shiftRanges,
 } from './chart-sheet';
 
@@ -71,6 +72,24 @@ describe('chart ranges', () => {
     // Anywhere else changes nothing.
     expect(growRanges(ROWS, { row: 7, column: 7 })).toBe(ROWS);
     expect(growRanges(ROWS, { row: 1, column: 2 })).toBe(ROWS);
+  });
+
+  it('grows for typed cells only, never for recalculated results', () => {
+    // C2 typed; the totals in C4 (a formula under the data) recalculate.
+    const before = {
+      C2: { source: '', number: undefined },
+      C4: { source: '=SUM(C2:C3)', number: 1.4 },
+    };
+    const after = {
+      C2: { source: '3', number: 3 },
+      C4: { source: '=SUM(C2:C3)', number: 4.4 },
+    };
+    expect(rangesAfterChange(ROWS, before, after)).toBe(ROWS);
+    // A name typed in A4 is a new series.
+    expect(
+      rangesAfterChange(ROWS, after, { ...after, A4: { source: 'Total' } })
+        .series
+    ).toHaveLength(3);
   });
 
   it('follows inserted and deleted rows and columns', () => {

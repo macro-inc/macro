@@ -1,12 +1,11 @@
 import type { ChartDataRanges } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { parseCellAddress } from '@macro-inc/spreadsheet/spreadsheet-document';
 import { type Accessor, createEffect, createSignal, on } from 'solid-js';
 import type { ChartSheetEdit } from '../context/chart-sheet-source';
 import {
   type AxisChange,
   chartCellEdits,
-  growRanges,
+  rangesAfterChange,
   type SheetCell,
   sameRanges,
   shiftRanges,
@@ -33,6 +32,7 @@ export function createChartSheetSync(options: {
   let sent: Record<string, SheetCell> | undefined;
   let committed = options.ranges;
   let again = false;
+  let moved = false;
 
   async function flush() {
     if (!sent) return;
@@ -45,18 +45,22 @@ export function createChartSheetSync(options: {
       do {
         again = false;
         const current = options.cells();
+        const base = ranges();
         const cells = chartCellEdits(sent, current);
-        let next = ranges();
-        for (const edit of cells) {
-          const at = parseCellAddress(edit.cell);
-          if (at && edit.value.type !== 'empty') next = growRanges(next, at);
-        }
-        const moved = !sameRanges(next, committed);
-        if (cells.length === 0 && !moved) continue;
-        await options.commit({ cells, ...(moved ? { ranges: next } : {}) });
+        // Cells moved by an inserted or deleted row or column are not typed:
+        // the ranges already moved with them.
+        const next = moved ? base : rangesAfterChange(base, sent, current);
+        moved = false;
+        const rangesChanged = !sameRanges(next, committed);
+        if (cells.length === 0 && !rangesChanged) continue;
+        await options.commit({
+          cells,
+          ...(rangesChanged ? { ranges: next } : {}),
+        });
         sent = current;
         committed = next;
-        setRanges(next);
+        // Unless rows or columns moved the ranges meanwhile.
+        if (ranges() === base) setRanges(next);
         setError(undefined);
       } while (again);
     } catch (reason) {
@@ -91,6 +95,9 @@ export function createChartSheetSync(options: {
      * commit carries the moved cells and the ranges that read them.
      */
     shifted: (change: AxisChange) => shiftRanges(ranges(), change),
-    moveTo: (next: ChartDataRanges) => setRanges(next),
+    moveTo: (next: ChartDataRanges) => {
+      moved = true;
+      setRanges(next);
+    },
   };
 }

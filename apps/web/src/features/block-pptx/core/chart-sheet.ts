@@ -309,6 +309,25 @@ function compareAddresses(a: string, b: string): number {
   return pa.row - pb.row || pa.column - pb.column;
 }
 
+/**
+ * The ranges after a change to the sheet: they grow only for cells whose
+ * source was typed or pasted, never for formula results that changed with
+ * them (a totals row under the data must not become a series).
+ */
+export function rangesAfterChange(
+  ranges: ChartDataRanges,
+  before: Record<string, SheetCell>,
+  after: Record<string, SheetCell>
+): ChartDataRanges {
+  let next = ranges;
+  for (const [address, cell] of Object.entries(after)) {
+    if (!cell.source || before[address]?.source === cell.source) continue;
+    const at = parseCellAddress(address);
+    if (at) next = growRanges(next, at);
+  }
+  return next;
+}
+
 export function sameRanges(a: ChartDataRanges, b: ChartDataRanges): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
