@@ -41,7 +41,8 @@ const RESTORED_ROW_WAIT_MS = 5_000;
 function reportTrashedEmails(
   handle: ReturnType<typeof trashEmails>,
   count: number,
-  onUndo?: (undone: Promise<boolean>) => void
+  /** Takes over confirming the Undo; `restored` says whether it went through. */
+  onUndo?: (undone: Promise<void>, restored: () => boolean) => void
 ) {
   const toastId = toast.success(
     count > 1
@@ -58,15 +59,17 @@ function reportTrashedEmails(
             if (toastId != null) toast.dismiss(toastId);
             // A host that shows the rows again confirms the Undo itself;
             // without one, the restore happens off screen.
+            let restored = false;
             const undone = undoTrashWithNotice(handle, {
-              restored: onUndo
-                ? undefined
-                : () =>
-                    toast.success(t('entityActions.toastRestoredFromTrash')),
+              restored: () => {
+                restored = true;
+                if (!onUndo)
+                  toast.success(t('entityActions.toastRestoredFromTrash'));
+              },
               failed: () =>
                 toast.failure(t('entityActions.toastRestoreFromTrashFailed')),
             });
-            onUndo?.(undone);
+            onUndo?.(undone, () => restored);
             fireAndForget(undone, 'email.trash.undo');
           },
           keepFocus: true,
@@ -130,12 +133,14 @@ async function refocusAfterUndo(
  * the list doesn't show it again in time. */
 async function confirmUndoInList(
   soup: EntityActionListState,
-  undone: Promise<boolean>,
+  undone: Promise<void>,
+  restored: () => boolean,
   restoreRowId: string | undefined,
   leftOnRowId: string | undefined
 ) {
   const listed = await refocusAfterUndo(soup, restoreRowId, leftOnRowId);
-  if (!listed && (await undone))
+  await undone;
+  if (!listed && restored())
     toast.success(t('entityActions.toastRestoredFromTrash'));
 }
 
@@ -339,9 +344,9 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       }
       const leftOnRowId = soup.focus.id();
 
-      reportTrashedEmails(handle, emailEntities.length, (undone) =>
+      reportTrashedEmails(handle, emailEntities.length, (undone, restored) =>
         fireAndForget(
-          confirmUndoInList(soup, undone, restoreRowId, leftOnRowId),
+          confirmUndoInList(soup, undone, restored, restoreRowId, leftOnRowId),
           'entity-actions'
         )
       );

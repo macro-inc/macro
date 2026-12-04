@@ -1152,12 +1152,11 @@ export type TrashEmailsHandle = {
 export type TrashEmailTarget = { id: string; linkId?: string };
 
 /** Undoes a Trash and says how it went, once: a restore the queue admitted
- * can be refused before Undo resolves (one batch of several) or after.
- * Resolves with whether the restore went through when Undo resolved. */
+ * can be refused before Undo resolves (one batch of several) or after. */
 export async function undoTrashWithNotice(
   handle: TrashEmailsHandle,
   notice: { restored?: () => void; failed: () => void }
-): Promise<boolean> {
+): Promise<void> {
   let failed = false;
   const fail = () => {
     if (failed) return;
@@ -1168,10 +1167,9 @@ export async function undoTrashWithNotice(
     await handle.undo({ onRefused: fail });
   } catch {
     fail();
-    return false;
+    return;
   }
   if (!failed) notice.restored?.();
-  return !failed;
 }
 
 /**
