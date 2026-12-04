@@ -20,7 +20,10 @@ describe('markdownRouteLocation', () => {
 
   it('keeps a search hit to its place', () => {
     expect(
-      markdownRouteLocation(search({ documentId: 'doc', nodeId: 'node' }), 'doc')
+      markdownRouteLocation(
+        search({ documentId: 'doc', nodeId: 'node' }),
+        'doc'
+      )
     ).toEqual({ node_id: 'node' });
   });
 

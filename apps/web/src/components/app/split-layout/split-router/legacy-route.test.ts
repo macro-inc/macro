@@ -278,17 +278,14 @@ describe('opening an app URL', () => {
     '/app/task/task-1?comment_id=comment-1',
     '/app/md/document-1?comment_id=comment-1',
     '/app/md/document-1?node_id=node-1',
-  ])(
-    'keeps the place a document link names on touch: %s',
-    async (url) => {
-      vi.useFakeTimers();
-      const { solid, router } = openApp(url, true);
-      await router.settled();
-      vi.runAllTimers();
+  ])('keeps the place a document link names on touch: %s', async (url) => {
+    vi.useFakeTimers();
+    const { solid, router } = openApp(url, true);
+    await router.settled();
+    vi.runAllTimers();
 
-      expect(solid.landed()).toBe(url);
-    }
-  );
+    expect(solid.landed()).toBe(url);
+  });
   it.each([
     '/drive/md/document',
     '/drive/recent/pdf/document',

@@ -34,8 +34,7 @@ export function markdownCommentRoute(content: {
   const blockType = isBlockAlias(content.type)
     ? resolveBlockAlias(content.type)
     : content.type;
-  if (blockType !== 'md' || typeof commentId !== 'string' || !commentId)
-    return;
+  if (blockType !== 'md' || typeof commentId !== 'string' || !commentId) return;
   return {
     [markdownDetailSearch.namespace]: markdownDetailSearchCodec.serialize({
       documentId: content.id,

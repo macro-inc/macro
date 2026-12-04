@@ -543,7 +543,12 @@ export const homeChannelRoute = defineRoute({
 
 /** The URL keys a document block reads its location from, by block type. */
 function documentLocationKeys(type: unknown): string[] {
-  if (type === 'md' || type === 'task' || type === 'snippet' || type === 'skill')
+  if (
+    type === 'md' ||
+    type === 'task' ||
+    type === 'snippet' ||
+    type === 'skill'
+  )
     return Object.values(MARKDOWN_URL_PARAMS);
   if (type === 'pdf') return Object.values(PDF_URL_PARAMS);
   return type === 'spreadsheet' ? [MARKDOWN_URL_PARAMS.commentId] : [];
