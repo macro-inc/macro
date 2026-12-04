@@ -130,6 +130,9 @@ it('reads an approval request with its screenshot', () => {
   expect(
     decodeAgentRequestPayload({ ...APPROVAL, screenshot: null })
   ).toMatchObject({ kind: 'approval', screenshot: null });
+  expect(
+    decodeAgentRequestPayload({ ...APPROVAL, danger: 'contact_outsider' })
+  ).toMatchObject({ kind: 'approval', danger: 'contact_outsider' });
 });
 
 it('drops an approval whose screenshot has no size, since its card could not reserve the room', () => {

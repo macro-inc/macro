@@ -679,7 +679,7 @@ live state comes from `GET /passwords/teams/{team}/credential-requests/{request}
 An agent about to do something risky asks for approval the same way
 (`kind: approval`): the card reads "Asks for your approval", with a red chip
 for the risk (Payment, Sends money, Deletes data, Can’t be undone, Shares a
-secret, Posts publicly, Accepts terms), the question as a quote, and the
+secret, Posts publicly, Accepts terms, Writes to someone outside the team), the question as a quote, and the
 agent's screenshot (`[data-approval-screenshot]`, a fixed-height frame) when
 it sent one. The people the agent asked see **Approve** and **Decline** (on
 touch, side by side); everyone else sees "Waiting for `<who>`". Outcomes:

@@ -62,4 +62,5 @@ export default {
   danger_share_secret: 'Shares a secret',
   danger_post_publicly: 'Posts publicly',
   danger_accept_terms: 'Accepts terms',
+  danger_contact_outsider: 'Writes to someone outside the team',
 };

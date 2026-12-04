@@ -35,7 +35,8 @@ export type ApprovalDanger =
   | 'irreversible_submit'
   | 'share_secret'
   | 'post_publicly'
-  | 'accept_terms';
+  | 'accept_terms'
+  | 'contact_outsider';
 
 /**
  * A screenshot the agent took of what it is about to do, as a static file.

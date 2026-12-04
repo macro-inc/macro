@@ -29,6 +29,7 @@ const DANGERS = [
   'share_secret',
   'post_publicly',
   'accept_terms',
+  'contact_outsider',
 ] as const;
 const APPROVAL_STATUSES = ['open', 'approved', 'declined', 'expired'] as const;
 
