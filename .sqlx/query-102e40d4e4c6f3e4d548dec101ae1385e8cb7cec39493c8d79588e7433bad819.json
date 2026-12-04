@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE scheduled_action\n        SET name = $1,\n            schedule = $2,\n            kind = $3,\n            timezone = $4,\n            task = $5,\n            next_run_at = $6,\n            enabled = $7,\n            trigger_type = $8,\n            event_filters = $9,\n            configuration_revision = $10,\n            event_activated_at = $11,\n            trigger_config = $14,\n            run_visibility = $15,\n            description = $16,\n            paused_by_parent = $17,\n            updated_at = now()\n        WHERE id = $12\n          AND configuration_revision = $10::bigint - 1\n          AND (\n              claimed IS NULL OR claimed < $13\n              OR (\n                  NOT $7 AND name = $1 AND kind = $3 AND task = $5\n                  AND trigger_type = $8\n                  AND schedule IS NOT DISTINCT FROM $2\n                  AND timezone IS NOT DISTINCT FROM $4\n                  AND event_filters IS NOT DISTINCT FROM $9\n                  AND trigger_config IS NOT DISTINCT FROM $14\n                  AND run_visibility = $15\n                  AND description = $16\n              )\n          )\n        RETURNING id, owner, name, schedule, kind, timezone, task, claimed, created_at,\n                  updated_at, next_run_at, enabled, trigger_type, event_filters,\n                  configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS \"appearance: _\", suggestion_id,\n               description, parent_id, created_by_run_id, child_key, paused_by_parent\n        ",
+  "query": "\n        UPDATE scheduled_action\n        SET name = $1,\n            schedule = $2,\n            kind = $3,\n            timezone = $4,\n            task = $5,\n            next_run_at = $6,\n            enabled = $7,\n            trigger_type = $8,\n            event_filters = $9,\n            configuration_revision = $10,\n            event_activated_at = $11,\n            trigger_config = $14,\n            run_visibility = $15,\n            description = $16,\n            paused_by_parent = $17,\n            created_by_run_id = CASE\n                WHEN parent_id IS NULL THEN created_by_run_id\n                ELSE COALESCE($18, created_by_run_id)\n            END,\n            updated_at = now()\n        WHERE id = $12\n          AND configuration_revision = $10::bigint - 1\n          AND (\n              claimed IS NULL OR claimed < $13\n              OR (\n                  NOT $7 AND name = $1 AND kind = $3 AND task = $5\n                  AND trigger_type = $8\n                  AND schedule IS NOT DISTINCT FROM $2\n                  AND timezone IS NOT DISTINCT FROM $4\n                  AND event_filters IS NOT DISTINCT FROM $9\n                  AND trigger_config IS NOT DISTINCT FROM $14\n                  AND run_visibility = $15\n                  AND description = $16\n              )\n          )\n        RETURNING id, owner, name, schedule, kind, timezone, task, claimed, created_at,\n                  updated_at, next_run_at, enabled, trigger_type, event_filters,\n                  configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS \"appearance: _\", suggestion_id,\n               description, parent_id, created_by_run_id, child_key, paused_by_parent\n        ",
   "describe": {
     "columns": [
       {
@@ -152,7 +152,8 @@
         "Jsonb",
         "Text",
         "Text",
-        "Bool"
+        "Bool",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -184,5 +185,5 @@
       false
     ]
   },
-  "hash": "2ab86c7232d822da01873bf859c458f997308503bddc92963b79df681e8af50b"
+  "hash": "102e40d4e4c6f3e4d548dec101ae1385e8cb7cec39493c8d79588e7433bad819"
 }
