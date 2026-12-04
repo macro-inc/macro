@@ -102,7 +102,7 @@ async fn send(router: &Router, request: Request<Body>) -> (StatusCode, serde_jso
 }
 
 fn settings(batches: &[u8], is_default: bool) -> serde_json::Value {
-    serde_json::json!({ "batches": batches, "pauseOnRollback": true, "isDefault": is_default })
+    serde_json::json!({ "batches": batches, "pauseOnRollback": true, "isDefault": is_default, "followNewest": false })
 }
 
 #[tokio::test]
