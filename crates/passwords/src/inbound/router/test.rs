@@ -92,6 +92,7 @@ fn flagged_app(
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
             setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
+            changes: Arc::new(crate::domain::ports::NoVaultChanges),
             repository: repository.clone(),
             provider: provider.clone(),
             availability: Arc::new(PasswordAvailability {
@@ -423,6 +424,7 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
             setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
+            changes: Arc::new(crate::domain::ports::NoVaultChanges),
             repository: repository.clone(),
             provider: provider.clone(),
             availability: Arc::new(Enabled),
@@ -431,6 +433,7 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
     let item = record.metadata.id.0;
     let interaction_service = PasswordService {
         setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
+        changes: Arc::new(crate::domain::ports::NoVaultChanges),
         repository: repository.clone(),
         provider: provider.clone(),
         availability: Arc::new(Enabled),
@@ -748,6 +751,7 @@ async fn lifecycle_routes_reject_human_agent_and_api_credentials_before_any_muta
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
             setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
+            changes: Arc::new(crate::domain::ports::NoVaultChanges),
             repository: repository.clone(),
             provider: Arc::new(UnavailableProvider),
             availability: Arc::new(Disabled),

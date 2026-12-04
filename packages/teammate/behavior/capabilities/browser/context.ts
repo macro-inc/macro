@@ -25,6 +25,7 @@ import type {
   StoreSecret,
 } from '../../contracts.ts';
 import { screenPorts } from '../screen/context.ts';
+import { behaviorSettingsPorts } from '../settings/context.ts';
 import {
   bridgeClient,
   bridgeHandler,
@@ -262,6 +263,12 @@ const makePorts = (base: Base): BrowserPorts => {
       await rm(file, { force: true });
     }
   };
+  // Read at each typing, so a changed setting holds from the next field on.
+  const behaviorSettings = behaviorSettingsPorts({
+    disk: base.disk,
+    root: base.config.root,
+    join: base.join,
+  });
   const session = browserSession({
     endpoint: config.endpoint,
     downloads: config.downloads,
@@ -269,6 +276,8 @@ const makePorts = (base: Base): BrowserPorts => {
     join: base.join,
     places,
     captureScreen,
+    keyDelayMs: async () =>
+      (await behaviorSettings.read()).settings.typingKeyDelayMs,
   });
   const guarded = (action: Step, parent?: string) =>
     busy.hold(() =>

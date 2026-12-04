@@ -49,6 +49,8 @@ pub struct FakeRepository {
     /// Answer `ensure_folder` without keeping the folder, as if it were
     /// deleted right after.
     pub forget_ensured_folders: AtomicBool,
+    /// Ensuring this folder id fails as unavailable.
+    pub fail_ensure_folder: Mutex<Option<Uuid>>,
     /// Vault setup rows: state and failed attempts.
     pub vault_setups: Mutex<HashMap<Uuid, (VaultSetupState, u32)>>,
     /// Teams `vault_setup_due` returns while their row is still `SettingUp`.
@@ -84,6 +86,7 @@ impl FakeRepository {
             reconciled: Mutex::new(vec![]),
             team_lookups: AtomicUsize::new(0),
             forget_ensured_folders: AtomicBool::new(false),
+            fail_ensure_folder: Mutex::new(None),
             vault_setups: Mutex::new(HashMap::new()),
             setup_due: Mutex::new(vec![]),
             live_teams: Mutex::new(vec![]),
@@ -562,6 +565,62 @@ impl Repository for FakeRepository {
             .cloned()
             .collect())
     }
+    /// Name order, kind, folder and managed filters only; enough for service paging.
+    async fn page(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        query: &PageQuery,
+    ) -> Result<Vec<RankedRecord>, Error> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let admin = self
+            .admins
+            .lock()
+            .expect("fixture lock")
+            .contains(&(actor.user_id.to_string(), team));
+        let mut rows: Vec<RankedRecord> = self
+            .records
+            .lock()
+            .expect("fixture lock")
+            .values()
+            .filter(|record| record.metadata.team_id == team && !record.deleting)
+            // The repository's visibility, before any limit.
+            .filter(|record| admin || PasswordService::permission(actor, team, record, false))
+            .filter(|record| {
+                query.kinds.is_empty()
+                    || query.kinds.iter().any(|kind| {
+                        std::mem::discriminant(kind)
+                            == std::mem::discriminant(&record.metadata.kind)
+                    })
+            })
+            .filter(|record| !query.managed_only || admin || record.user_id == actor.user_id)
+            .filter(|record| {
+                query.folders.as_ref().is_none_or(|folders| {
+                    record
+                        .metadata
+                        .folder_id
+                        .is_some_and(|folder| folders.contains(&folder))
+                })
+            })
+            .map(|record| RankedRecord {
+                position: ItemCursor::Name {
+                    name: record.metadata.name.to_lowercase(),
+                    id: record.metadata.id.0,
+                },
+                record: record.clone(),
+            })
+            .collect();
+        let key = |row: &RankedRecord| match &row.position {
+            ItemCursor::Name { name, id } => (name.clone(), *id),
+            ItemCursor::Search { .. } => unreachable!("the fake pages by name only"),
+        };
+        rows.sort_by_key(key);
+        if let Some(ItemCursor::Name { name, id }) = &query.cursor {
+            rows.retain(|row| key(row) > (name.clone(), *id));
+        }
+        rows.truncate(usize::from(query.limit));
+        Ok(rows)
+    }
     async fn matching(
         &self,
         _: &Actor,
@@ -717,6 +776,9 @@ impl Repository for FakeRepository {
         parent_id: Option<Uuid>,
     ) -> Result<Folder, Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        if *self.fail_ensure_folder.lock().unwrap() == Some(id) {
+            return Err(Error::Unavailable);
+        }
         let mut folders = self.folders.lock().unwrap();
         if self.forget_ensured_folders.load(Ordering::SeqCst) {
             return Ok(Folder {
@@ -782,9 +844,12 @@ impl Repository for FakeRepository {
             parent_id: parent,
         })
     }
-    async fn delete_folder(&self, _: TeamId, _: Uuid) -> Result<(), Error> {
+    async fn delete_folder(&self, _: TeamId, id: Uuid) -> Result<FolderDeletion, Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        Ok(())
+        Ok(FolderDeletion {
+            folders: vec![id],
+            items: vec![],
+        })
     }
 }
 type UsernameGate = (Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>);

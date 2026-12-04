@@ -11,7 +11,7 @@
 //! masking the masked text again finds nothing new. The TypeScript copy in
 //! `packages/teammate/behavior/redaction` walks the same way.
 
-use crate::table::{CompiledSecret, CompiledShape, FollowedBy, Holds, TABLE};
+use crate::table::{CompiledSecret, CompiledShape, FollowedBy, Holds, SecretKind, TABLE};
 use crate::{Masked, masked_as, replaced};
 use std::borrow::Cow;
 use std::ops::Range;
@@ -149,11 +149,19 @@ fn holds(shape: &CompiledShape, secret: &str) -> bool {
     }
 }
 
-/// `text` with every known token shape in it masked.
-pub(crate) fn mask(text: &str) -> Masked<'_> {
+/// A known token shape found in a text: where it is (its hint and secret),
+/// and where its secret starts.
+pub(crate) struct ShapeMatch {
+    pub(crate) kind: SecretKind,
+    pub(crate) range: Range<usize>,
+    pub(crate) secret_start: usize,
+}
+
+/// Every known token shape in `text`, in order, not overlapping.
+pub(crate) fn scan(text: &str) -> Vec<ShapeMatch> {
     let table = &*TABLE;
     let bytes = text.as_bytes();
-    let mut replacements: Vec<(Range<usize>, String)> = Vec::new();
+    let mut found_shapes: Vec<ShapeMatch> = Vec::new();
     let mut cursor = 0;
 
     while let Some(candidate) = table.candidates.find_at(text, cursor) {
@@ -170,9 +178,9 @@ pub(crate) fn mask(text: &str) -> Masked<'_> {
         }
 
         // Right after a mask is a start too, as it is when this text is masked again.
-        let after_mask = replacements
+        let after_mask = found_shapes
             .last()
-            .is_some_and(|(range, _)| range.end == at);
+            .is_some_and(|found| found.range.end == at);
         let starts = after_mask || starts_at(bytes, at, word);
         let window = window(rest, table.longest_match);
         let matched = table
@@ -188,17 +196,33 @@ pub(crate) fn mask(text: &str) -> Masked<'_> {
 
         let secret_start = at + found.hint;
         let end = secret_start + found.secret;
-        let secret = &text[secret_start..end];
-        if !holds(shape, secret) {
+        if !holds(shape, &text[secret_start..end]) {
             // The secret's text is scanned on, as it is once what follows in
             // it was masked, when this text is masked again.
             cursor = secret_start;
             continue;
         }
 
-        replacements.push((at..end, masked_as(&text[at..secret_start], secret)));
+        found_shapes.push(ShapeMatch {
+            kind: shape.kind,
+            range: at..end,
+            secret_start,
+        });
         cursor = end;
     }
+    found_shapes
+}
+
+/// `text` with every known token shape in it masked.
+pub(crate) fn mask(text: &str) -> Masked<'_> {
+    let replacements: Vec<(Range<usize>, String)> = scan(text)
+        .into_iter()
+        .map(|found| {
+            let hint = &text[found.range.start..found.secret_start];
+            let secret = &text[found.secret_start..found.range.end];
+            (found.range, masked_as(hint, secret))
+        })
+        .collect();
 
     let count = replacements.len();
     if count == 0 {

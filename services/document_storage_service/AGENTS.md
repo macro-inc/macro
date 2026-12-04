@@ -62,8 +62,9 @@ activity), plus mounts for search, calls, CRM, time tracking and Passwords.
   `disable-soup-sync-stream` fails open.
 - Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
   `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup);
-  values stay in OpenBao, and account or membership deletion never erases
-  vault items.
+  values stay in OpenBao, account/membership deletion never erases items, and
+  `src/outbound/passwords_vault_changes.rs` publishes committed metadata ids
+  (≤ 500) to `macro.password_vault` fire-and-forget.
 - The `x-macro-crm-access` hint (`src/api/middleware/crm_access.rs`) is a
   cache hint only; it never authorizes a record.
 - Debug builds run 8 MiB worker stacks (`src/main.rs`); raise that rather than

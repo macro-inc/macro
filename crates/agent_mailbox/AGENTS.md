@@ -28,9 +28,10 @@ provider (DeadSimple for now) behind the provider-neutral `MailProvider` port.
 ## Boundaries
 
 - Hosted by `services/email_service/src/composition/agent_mailboxes.rs`.
-- Called by authentication_service
-  (`services/authentication_service/src/outbound/agent_mailboxes.rs`): provision
-  on invite, release on removal and account deletion, admins' read-only views.
+- Provisioned/released by authentication_service
+  (`services/authentication_service/src/outbound/agent_mailboxes.rs`); admin
+  read-only views go through `team_agents::outbound::email_service_mail` (REST
+  via authentication_service, GraphQL via DSS).
 - authentication_service's name reads show an agent's ready mailbox address,
   never its `.invalid` placeholder
   (`services/authentication_service/src/domain/shown_emails.rs`).

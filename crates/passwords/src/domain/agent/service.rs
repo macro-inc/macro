@@ -13,6 +13,7 @@ use super::{
 use crate::domain::{
     models::{
         Grant, GranteeKind, ItemId, ItemKind, ItemMetadata, Permission, Record, TeamId, TotpKeyId,
+        VaultChange,
     },
     ports::IntentOrigin,
     service::PasswordService,
@@ -844,6 +845,8 @@ impl AgentVaultService {
                 .repository
                 .activate_totp(team, item, key, record.revision)
                 .await?;
+            // Published once activation commits, before its audit can fail.
+            self.vault.changes.publish(VaultChange::item(team, item));
             self.agents.audit(&[audit]).await?;
             Ok(())
         })
@@ -859,6 +862,7 @@ impl AgentVaultService {
         item: ItemId,
         body: Result<AccessRequestBody, AgentError>,
     ) -> Result<Requested, AgentError> {
+        let team = call.team;
         Self::bounded(async {
             let agent = self.admit(&call).await?;
             let body = body?;
@@ -921,6 +925,15 @@ impl AgentVaultService {
             )))
         })
         .await
+        .inspect(|requested| {
+            if let Requested::Pending(state) = requested {
+                self.vault.changes.publish(VaultChange::AgentAccess {
+                    team,
+                    item,
+                    request: state.request_id,
+                });
+            }
+        })
     }
 
     /// This agent's own request state for the item.

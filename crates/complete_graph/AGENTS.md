@@ -4,7 +4,7 @@
 
 Composes the domain GraphQL adapter crates (`graphql_soup`,
 `graphql_properties`, `graphql_notification`, `graphql_email`,
-`graphql_entity_mutation`, and others, on `graphql_common`) into the one
+`graphql_entity_mutation`, `graphql_team_agent_mail`, and others, on `graphql_common`) into the one
 GraphQL schema the web client's normalized cache reads. The cache build
 checks shapes, not semantics: the conventions below are what schema review
 must check.

@@ -52,6 +52,8 @@ export type AboutPorts = {
   /** Whether the owner was told AI credits ran out, and that hasn't lifted. */
   readonly pausedForCredits: () => Promise<boolean>;
   readonly skills: () => Promise<readonly string[]>;
+  /** The voice its calls speak with, `aura-2-<voice>-<language>`. */
+  readonly voice: () => Promise<string>;
 };
 
 /** What is known without asking anything. */
@@ -74,6 +76,8 @@ export type AboutMe = {
     readonly name: string;
     /** False until you have written who you are with writeIdentity. */
     readonly identityWritten?: boolean;
+    /** The voice your calls speak with; change it with setVoice. */
+    readonly voice?: string;
   };
   readonly owner: { readonly id: string; readonly name?: string };
   readonly team?: { readonly name: string };
@@ -202,6 +206,7 @@ export const picture = async (
     spentToday,
     paused,
     skills,
+    voice,
   ] = await Promise.all([
     within(ports.ownerName, timeoutMs),
     within(ports.teamName, timeoutMs),
@@ -216,6 +221,7 @@ export const picture = async (
     within(ports.spentToday, timeoutMs),
     within(ports.pausedForCredits, timeoutMs),
     within(ports.skills, timeoutMs),
+    within(ports.voice, timeoutMs),
   ]);
   const unavailable: Unavailable[] = [];
   /** The value, or undefined with the part noted as unavailable. */
@@ -245,6 +251,7 @@ export const picture = async (
   const spent = take('spent today', spentToday);
   const pausedForCredits = take('credits', paused);
   const skillNames = take('skills', skills);
+  const callVoice = take('voice', voice);
 
   const screenText = holder === undefined ? undefined : screenLine(holder);
   return {
@@ -252,6 +259,7 @@ export const picture = async (
       id: facts.me,
       name: facts.name,
       ...(written === undefined ? {} : { identityWritten: written }),
+      ...(callVoice === undefined ? {} : { voice: callVoice }),
     },
     owner: {
       id: facts.owner,

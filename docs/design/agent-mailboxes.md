@@ -32,7 +32,7 @@ flowchart LR
 | Routes and wire bodies | `crates/agent_mailbox/src/inbound`, `src/wire.rs` |
 | Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
-| Read-only callers | the same adapter, for `team_agents`' `/team_agents/{agent}/mailbox` routes (admins of the agent's team); never makes a mailbox |
+| Read-only callers | `team_agents::outbound::email_service_mail`, for the admins of the agent's team: authentication_service's `/team_agents/{agent}/mailbox` routes, and DSS's GraphQL `GraphqlUser.teamAgentMailbox` / `teamAgentMailMessage`, which list the index (`/index`) and read a message's HTML from the provider only when asked; never makes a mailbox |
 | Fake provider | `crates/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
 
 ## Decisions

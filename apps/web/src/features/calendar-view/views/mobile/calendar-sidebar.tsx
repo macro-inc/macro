@@ -43,14 +43,19 @@ const VIEWS = [
 
 function MobileCalendarTasks() {
   const enabled = useCalendarTasksFlag();
+  let heading: HTMLDivElement | undefined;
   return (
     <Show when={enabled()}>
       <section aria-label={t('calendar.tasks')} class="flex flex-col gap-2">
-        <div class="flex items-center justify-between px-3 text-xs font-medium text-ink-extra-muted">
+        <div
+          ref={heading}
+          tabIndex={-1}
+          class="flex items-center justify-between rounded-lg px-3 text-xs font-medium text-ink-extra-muted outline-none focus-visible:outline-2 focus-visible:outline-accent"
+        >
           <span>{t('calendar.tasks')}</span>
           <span class="font-normal">{t('calendar.tasksAssignedToMe')}</span>
         </div>
-        <CalendarTasksList />
+        <CalendarTasksList heading={() => heading} />
       </section>
     </Show>
   );

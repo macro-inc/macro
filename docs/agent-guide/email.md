@@ -29,7 +29,10 @@ its inline reply draft. Hidden messages unfold with the shared collapse
 transition. Check repeated toggles during motion: the card should continue from
 its visible height and settle to natural sizing, with no clipped editor or
 attachments. Resizing the viewport and enabling reduced motion should settle
-immediately. Touch replies keep their existing drawer behavior.
+immediately, and so does the fold a send causes in the cards above the sent
+reply, so Reply... clicked right after Send lands; cards the send leaves open
+still move when the reader folds them later. Touch replies keep their existing
+drawer behavior.
 
 An open thread keeps the layout it opened with: each message's default
 expansion is decided the first time the thread shows it (expanded if it was the
