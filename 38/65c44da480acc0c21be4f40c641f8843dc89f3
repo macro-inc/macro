@@ -1,0 +1,35 @@
+crates/scheduled_action/src/outbound/pg_routine_template_repo/test.rs
+  s_544dc3384d6509::t_cde21ea568879b 333-337,339-355,360-368,374,380-382
+  s_544dc3384d6509::t_a26aa88bd07d82 338,356-359,369-373,375-379,383-390
+  s_544dc3384d6509::t_f8dc7d82c32694 391
+crates/scheduled_action/AGENTS.md
+  s_544dc3384d6509::t_65877de872b604 459-462
+crates/scheduled_action/src/domain/templates/test.rs
+  s_544dc3384d6509::t_cde21ea568879b 26-35,47-51,54,76,1146-1215
+  s_544dc3384d6509::t_a26aa88bd07d82 36-46
+  s_544dc3384d6509::t_18956b9e1c9411 1216
+crates/macro_db_client/migrations/20261203220852_routine_template_versions.sql
+  s_544dc3384d6509::t_4af42ba0d827d2 20-23,26
+crates/scheduled_action/src/outbound/pg_routine_template_repo.rs
+  s_544dc3384d6509::t_7e55538365d745 18,77-87,109-122,149-150,176
+.sqlx/query-ab6089fcc48618197fe5087d00e44294be2fe099b6182415e00369a502bddf5a.json
+  s_544dc3384d6509::t_fc0dd9efc6535b 1-22
+.sqlx/query-d59d25b14d0c85529b05f035dfe4660956baba5f4f2c9f6afd38294728fda9ec.json
+  s_544dc3384d6509::t_1cbe6fc9e939ac 3,27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3865c44da480acc0c21be4f40c641f8843dc89f3",
+  "prompts": {},
+  "sessions": {
+    "s_544dc3384d6509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4f985f5b-d5cd-4487-b741-6cdb5dfe5946",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
