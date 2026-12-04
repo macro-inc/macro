@@ -865,7 +865,10 @@ Copying rechecks the occurrences and current time, so changes since opening do
 not enter the copied text. The option keeps its width while a left spinner and
 `Copying…` crossfade to `Copied` with a green check icon; the button keeps its
 neutral styling. Reduced-motion preferences skip the crossfade and spin.
-The main `Upcoming events` list and the `Calendars` section follow. Connected accounts
+The main `Upcoming events` list and the `Calendars` section follow. Each desktop
+section (Tasks, Booking links, Upcoming events, Calendars) and each account and
+`Team out of office` group remembers whether it is folded, per account, across
+reloads; the phone navigation drawer has no folded sections. Connected accounts
 start expanded, with trailing disclosure buttons and animated collapse. Their
 calendar rows nest beneath them using the shared sidebar branch and rail, with
 visibility checkboxes before the swatch and label. Account and individual-calendar

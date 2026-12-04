@@ -1,55 +1,24 @@
-import {
-  CollapsibleSection,
-  createCollapsedSidebarSectionsStorage,
-  setSidebarSectionCollapsed,
-} from '@app/components/view-shell';
+import { CollapsibleSection } from '@app/components/view-shell';
 import { useCalendarTasksFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { t } from '@app/lib/i18n';
-import { makePersistedState } from '@app/lib/persistence';
-import { useUserId } from '@core/context/user';
-import { createEffect, on, Show } from 'solid-js';
-import { createStore } from 'solid-js/store';
+import { Show } from 'solid-js';
+import { createSidebarSectionOpen } from '../primitives/create-sidebar-section-open';
 import { CalendarTasksList } from './shared/calendar-tasks-list';
 
 const SECTION_ID = 'tasks';
 
 function CalendarTasksContent() {
-  const userId = useUserId();
-  const storage = createCollapsedSidebarSectionsStorage({
+  const section = createSidebarSectionOpen({
     key: 'calendar-tasks-sidebar',
-    userId,
-    restore: true,
+    sectionId: SECTION_ID,
   });
-  const [sections, setSections] = makePersistedState(
-    createStore({ collapsedSidebarSectionIds: [] as string[] }),
-    { storages: storage }
-  );
-  createEffect(
-    on(
-      userId,
-      () => {
-        const restored = storage.restore(sections);
-        setSections(
-          'collapsedSidebarSectionIds',
-          restored?.collapsedSidebarSectionIds ?? []
-        );
-      },
-      { defer: true }
-    )
-  );
   let trigger: HTMLButtonElement | undefined;
-  const open = () => !sections.collapsedSidebarSectionIds.includes(SECTION_ID);
-  const setOpen = (value: boolean) =>
-    setSections(
-      'collapsedSidebarSectionIds',
-      setSidebarSectionCollapsed(SECTION_ID, value)
-    );
   return (
     <CollapsibleSection.Root
       sectionId={SECTION_ID}
       sectionLabel={t('calendar.tasks')}
-      open={open()}
-      onOpenChange={setOpen}
+      open={section.open()}
+      onOpenChange={section.setOpen}
     >
       <CollapsibleSection.Header>
         <CollapsibleSection.Trigger

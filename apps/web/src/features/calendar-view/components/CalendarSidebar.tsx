@@ -71,6 +71,7 @@ import {
 import { createStore } from 'solid-js/store';
 import { CalendarCallSidebar } from '../calendar-call-sidebar';
 import { useCalendarFocus } from '../calendar-focus-target';
+import { createSidebarSectionOpen } from '../primitives/create-sidebar-section-open';
 import { CALENDAR_TOUR } from '../tour';
 import { CalendarBookingLinksSection } from '../views/booking-links-section';
 import { MobileCalendarSidebar } from '../views/mobile/calendar-sidebar';
@@ -153,14 +154,17 @@ const CALENDAR_TUTORIAL_WORDING: TutorialEntryWording = {
 };
 
 function UpcomingEventsSection() {
-  const [open, setOpen] = createSignal(true);
+  const section = createSidebarSectionOpen({
+    key: 'calendar-upcoming-sidebar',
+    sectionId: 'upcoming',
+  });
 
   return (
     <CollapsibleSection.Root
       sectionId="upcoming"
       sectionLabel={t('calendar.upcomingEvents')}
-      open={open()}
-      onOpenChange={setOpen}
+      open={section.open()}
+      onOpenChange={section.setOpen}
     >
       <CollapsibleSection.Header ref={tourTarget(CALENDAR_TOUR.upcoming)}>
         <CollapsibleSection.Trigger class="min-w-0 flex-1">
