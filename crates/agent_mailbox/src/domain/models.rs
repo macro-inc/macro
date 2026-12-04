@@ -208,6 +208,11 @@ pub struct MailMessage {
     pub subject: String,
     /// Plain-text body, when the provider returned one.
     pub text_body: Option<String>,
+    /// HTML body as the provider returned it: unsanitized. Never on the
+    /// agent's routes, so its context stays text; only the team admins'
+    /// read carries it, sanitized ([`OverseenMailMessage`]).
+    #[cfg_attr(feature = "wire", serde(skip))]
+    pub html_body: Option<String>,
     /// When the provider recorded it.
     pub created_at: Option<DateTime<Utc>>,
     /// The provider's prompt-injection verdict. Advisory: a message rated
@@ -217,6 +222,46 @@ pub struct MailMessage {
     /// shown to the agent.
     #[cfg_attr(feature = "wire", serde(skip))]
     pub headers: BTreeMap<String, String>,
+}
+
+/// One message as the agent's team admins read it: the message with its
+/// HTML body, which is untrusted and shown only through the web app's email
+/// renderer with remote images blocked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wire", serde(rename_all = "camelCase"))]
+pub struct OverseenMailMessage {
+    /// The message, without its HTML body.
+    #[cfg_attr(feature = "wire", serde(flatten))]
+    pub message: MailMessage,
+    /// The HTML body, sanitized as every email body Macro shows is.
+    pub html_body: Option<String>,
+    /// [`Self::html_body`] with the quoted thread cut off, as the email
+    /// view's replyless body is.
+    pub replyless_html_body: Option<String>,
+}
+
+impl From<MailMessage> for OverseenMailMessage {
+    fn from(mut message: MailMessage) -> Self {
+        let html_body = message
+            .html_body
+            .take()
+            .filter(|html| !html.trim().is_empty())
+            .map(|html| email_utils::sanitize_email_html(&html));
+        let replyless_html_body = html_body.as_deref().and_then(|html| {
+            email_utils::body_replyless::compute_body_replyless(
+                Some(&message.subject),
+                Some(html),
+                None,
+            )
+        });
+        Self {
+            message,
+            html_body,
+            replyless_html_body,
+        }
+    }
 }
 
 /// Which page of messages to list.
