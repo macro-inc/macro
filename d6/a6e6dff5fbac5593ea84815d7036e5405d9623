@@ -1,0 +1,21 @@
+docs/agent-guide/calls.md
+  s_43ab34a2e1da95::t_7cc8219a01c327 1044-1045,1047-1049
+crates/call/src/domain/service/recording.rs
+  s_43ab34a2e1da95::t_7cc8219a01c327 23,142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d6a6e6dff5fbac5593ea84815d7036e5405d9623",
+  "prompts": {},
+  "sessions": {
+    "s_43ab34a2e1da95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "821dd7ba-4044-463c-bf2f-7b1c4804bfb0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
