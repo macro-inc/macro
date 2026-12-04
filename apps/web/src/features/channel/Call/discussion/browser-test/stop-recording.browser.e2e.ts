@@ -174,7 +174,7 @@ test('a stop recording that fails keeps recording and says so', async ({
   await expect(pillButton(page)).toBeVisible();
 });
 
-test('other participants see the pill but no stop recording, and lose the pill when it stops', async ({
+test('other participants see the pill but no stop recording, and it says Recording stopped while stopped', async ({
   page,
 }, testInfo) => {
   const project = testInfo.project.name;
@@ -207,7 +207,13 @@ test('other participants see the pill but no stop recording, and lose the pill w
     window.dispatchEvent(new Event('fixture-recording-stopped'))
   );
   await expect(pill(page)).toHaveText('Recording stopped');
-  await expect(pill(page)).toBeHidden({ timeout: 10_000 });
+  await expect(pill(page)).toHaveRole('status');
+  await expect(pill(page)).toHaveAccessibleName(
+    'Nothing is being recorded or transcribed right now'
+  );
+  // It stays, so the call's state is always readable.
+  await page.waitForTimeout(5_000);
+  await expect(pill(page)).toHaveText('Recording stopped');
 });
 
 test('an unrecorded call shows no recording pill', async ({ page }) => {
@@ -218,14 +224,15 @@ test('an unrecorded call shows no recording pill', async ({ page }) => {
   await expect(pill(page)).toHaveCount(0);
 });
 
-test('a call joined after its recording stopped shows no recording pill', async ({
+test('a call joined after its recording stopped says Recording stopped', async ({
   page,
 }) => {
-  await open(page, 'recording=stopped');
+  await open(page, 'recording=participant&stopped=true');
   await expect(page.locator('[data-call-participant-stage]')).toBeVisible({
     timeout: 30_000,
   });
-  await expect(pill(page)).toHaveCount(0);
+  await expect(pill(page)).toHaveText('Recording stopped');
+  await expect(pill(page)).toHaveRole('status');
 });
 
 test('stop recording lifts the consent ask for a participant', async ({
@@ -246,5 +253,4 @@ test('stop recording lifts the consent ask for a participant', async ({
   await expect(notice).toBeHidden();
   await expect(pill(page)).toHaveText('Recording stopped');
   await shot(page, 'consent-after', testInfo.project.name);
-  await expect(pill(page)).toBeHidden({ timeout: 10_000 });
 });

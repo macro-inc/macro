@@ -698,6 +698,16 @@ export const enableCalendarTeamOoo = defineFlag({
   default: onInDev,
 });
 
+// Tasks on the calendar: the side panel's Tasks section (my open tasks, soonest
+// due first) and a flag on each task's due day in the all-day row, month and
+// agenda. Purely additive: when off, the section never mounts and no task
+// query is issued. Read together with enable-task-start-date.
+export const enableCalendarTasks = defineFlag({
+  key: 'enable-calendar-tasks',
+  env: 'ENABLE_CALENDAR_TASKS',
+  default: onInDev,
+});
+
 // Read-only team calendar projections; the server separately controls rollout.
 export const enableCalendarTeamSharing = defineFlag({
   key: 'enable-calendar-team-sharing',
@@ -1112,4 +1122,16 @@ export const enableAsanaImport = defineFlag({
 export const enableClickupImport = defineFlag({
   key: 'enable-clickup-import',
   env: 'ENABLE_CLICKUP_IMPORT',
+});
+
+/**
+ * A task or project date without a time, held at 00:00 UTC, is that calendar
+ * day for every viewer: the app reads it as that day, writes whole days that
+ * way, and sends its time zone so lists compare them by the viewer's day. Off
+ * keeps today's instants.
+ */
+export const enableWholeDayDates = defineFlag({
+  key: 'enable-whole-day-dates',
+  env: 'ENABLE_WHOLE_DAY_DATES',
+  default: onInDev,
 });

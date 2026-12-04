@@ -506,7 +506,11 @@ keep their own Space; backend-free, desktop only:
 `bunx playwright test --config src/features/block-email/browser-test/playwright.config.ts`.
 The same suite delivers new mail into an open thread under a reply being
 written and checks that it lands below without moving or folding a card, and
-the reply keeps its text and focus. Both pages mount `thread-fixture.tsx`.
+the reply keeps its text and focus. Its `reply-keys.browser.e2e.ts` checks,
+at desktop and 390px widths, that Escape in a reply hands the keyboard back to
+the message it answers (keeping a draft with text, closing an empty one, after
+an open emoji search takes the first Escape), and that `n` and `p` pass over an
+open reply. Every page mounts `thread-fixture.tsx`.
 
 The email reminder menu reads typed times through the real natural-time wasm
 package; its backend-free desktop/phone regression, at a fixed New York clock,
@@ -563,18 +567,19 @@ On a machine with many network interfaces, run it under `bwrap --dev-bind / / --
 Chromium otherwise aborts module requests with `ERR_NETWORK_CHANGED`.
 Settings › Calls (recording on/off and asking for consent, the consent switch
 disabled while recording is off) and a participant joining over the real
-consent primitive, notice and Recording pill (Agree publishes, Stay muted asks
-again on unmute, no notice when the owner did not ask, no pill when the call
-isn't recorded) have a backend-free desktop/phone regression over a scripted
+consent primitive, notice and Recording pill (Join publishes, Disconnect
+leaves, no notice when the owner did not ask, no pill when the call isn't
+recorded) have a backend-free desktop/phone regression over a scripted
 call service, light and dark:
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`.
 The owner stopping a call's recording (clicking or tapping the Recording pill,
 which is a button only for the owner, or the More menu's item on desktop; the
-confirm, a failed stop, and the pill saying Recording stopped, leaving for
-everyone else) and resuming it (the stopped pill or the More menu, then the confirm;
-everyone's pill saying Recording resumed, and the consent notice again for
-whoever never agreed; a resume that fails after the room heard of it leaving
-the owner on Resume) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
+confirm, a failed stop, and everyone's pill saying Recording stopped for as
+long as it is stopped, in the same box and frame as Recording) and resuming it
+(the stopped pill or the More menu, then the confirm; everyone's pill saying
+Recording resumed, back in its box from before the stop and on top of the
+stage, and the Join or Disconnect notice again for whoever never agreed; a
+resume that fails after the room heard of it leaving the owner on Resume) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
@@ -827,6 +832,12 @@ change, and a remounted row closes its open picker. Keep the picker's `overlap`:
 without it a picker with no room for all of it above or below its square runs
 off the window.
 
+The grid's weekday headers name the days under them in Month, Week, Day and
+3-day, west and east of UTC (New York, Tokyo), with weeks starting on Sunday
+or Monday: a backend-free regression over the real grid, since Month's header
+dates are FullCalendar's UTC weekday markers rather than local dates:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts weekday-headers.browser.e2e.ts`.
+
 A click on empty grid time that closes an open calendar menu only closes it,
 and the next click creates: a backend-free regression over a selectable week,
 with the real New menu (its trigger stubbed) and color picker, which are
@@ -837,6 +848,13 @@ The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
 the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone.
+
+The phone calendar sidebar's Booking links follow the desktop section's
+states, over the real booking page, calendar list and inbox queries: a saved
+link stays listed (and copies) while no calendar can take bookings, Connect
+calendar shows only before a booking page is saved, and never while the page
+loads, and the first link is made once a calendar can take bookings:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts booking-links.browser.e2e.ts`.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -859,6 +877,14 @@ included, and reads a day whose times failed in German, and a browser in a langu
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
+
+A form's Preview has a backend-free browser regression
+(`/src/features/block-form/browser-test/index.html`: the real respond view over
+the mock form context; `?form=plain` has no booking step): when a day's times
+fail, the picker's Try again is the only one and reloads the day, and the
+preview's Start over, there and on Preview complete, returns to an empty first
+page. `FORM_SCREENSHOT_DIR` saves its screenshots:
+`bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long
 descriptions wrapping inside the card, collapsed and expanded, the guest row
@@ -1160,6 +1186,16 @@ same suite's `swipe-done.browser.e2e.ts` swipes a row in the real
 `NotificationsView` at phone width and checks it folds over frames before the
 feed takes it, the row below slides up without a jump, Undo restores it, and
 reduced motion skips the fold.
+
+A channel message's preview is its own words (`channelMessagePreview` in
+`features/notifications/notification-metadata.ts`): `withoutReplyQuotes` leaves
+out the `<m-reply-target>` quotes a reply opens with, which `StaticMarkdown` otherwise
+draws as a raw chip once a sender name or "Reacted to:" precedes it, and a
+message of only attachments (`hasAttachments`) says "Sent an attachment", as
+pushes and the digest do. An invite's message (Notifications rows) and a
+message that names a document (Home cards) leave the quotes out too. The same suite's `message-previews.browser.e2e.ts`
+(`?previews`) checks a quoting reply in a direct message, a group chat and a
+reaction, and an image-only message, on desktop and phone.
 
 Its `keyboard-done.browser.e2e.ts` presses `e` again and again on rows and on
 an unfolded notification, with and without a preview, and checks each press
@@ -1499,9 +1535,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Switch view drawer that honors host collapse and square copy-link islands; keep
   phone breadcrumbs above the switcher and leave the workspace view strip unchanged.
   Open linked items under their Customers source URL; typed record sections append
-  only `<id>` and reject redundant typed URLs. Workspace activity and record
-  Files and Overview items (notes, Recent emails threads) retain item metadata
-  on their own scoped routes. Keep
+  only `<id>` and reject redundant typed URLs. Workspace activity and any other
+  record item (Overview, Files, a reference opened on a tab that doesn't list
+  its type) retain item metadata on their own scoped routes. Keep
   source and record breadcrumbs without section labels or extra preview-title
   separators, retain entity menus and sharing, and return the current record
   breadcrumb to its captured section and history entry.
@@ -1648,6 +1684,63 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   failed or lost a cache write since),
   for readers that must not trust a cached record read before then to still
   exist: its removal may never have reached the cache.
+- Signing out (`signOutDevice` in `core/auth/logout.ts`) first stops session
+  refreshes (`suspendSessionRefresh`, which waits for every one under way,
+  including one a login's `unsetTokenPromise` detached) and
+  closes the Soup websockets (`closeGraphqlSoupWebSockets`), whose reconnects
+  refresh: a refresh landing after `POST /logout` cleared the cookies would
+  write the signed-out account's back. Where push is registered (iOS,
+  Android), `useLogout` refreshes a stale session before the push unregister,
+  which can outlast its time box and could not refresh on a late 401 once
+  refreshes are suspended; elsewhere it skips the refresh, which would only
+  mint tokens the sign-out discards and hold it for its 12 s deadline.
+  `authServiceClient.logout` is a plain request (the server ends the
+  account's SSO sessions from an expired access token cookie too).
+  `endServerSession` gives up after 15 s (`SERVER_SIGN_OUT_TIMEOUT_MS`) and
+  checks the logout's result and, on a 401 from an auth service that
+  predates optional-auth logout, refreshes once (`refreshSessionForSignOut`)
+  and retries. `useSyncLoginCookie` ends the Soup session before clearing its
+  account on a 401, so no live socket is asked who it is again. A sign-out whose local clear or server request throws resumes
+  refreshes once both have settled; its Soup websockets stay closed until the
+  page reloads. A logout the server answers with an error still signs this
+  device out: the page then leaves or reloads, which ends the suspension.
+- The Soup websockets are keyed on the signed-in account, like the connection
+  gateway's: `setGraphqlSoupSessionAccount` terminates them when a login
+  reports another account than the last one (through a pending login too), so
+  they reopen with the new account's cookies, and wakes reconnect waits
+  (`wakeGraphqlSoupWebSocketRetries`) so the previous socket's backoff does
+  not hold the new account's. terminate() cannot stop an attempt still
+  resolving its URL, so one resolved across such a login resolves again. The
+  cache clients stay: the login's cache swap
+  still needs their host.
+- On every connect, and whenever the signed-in account changes under an open
+  socket, the Soup GraphQL websocket reads `user { id }` over itself
+  (`SocketViewer`) and compares it with the signed-in account
+  (`setGraphqlSoupSessionAccount`, from `useSyncLoginCookie`, which forgets the
+  account while a login replaces the session and until the query shows the new
+  identity); `graphql-soup-socket-identity.ts` holds live notification patches
+  until then, through a login however long it takes (at most 50 per check;
+  the rest are dropped). The viewer is read from the result frame, not its
+  `complete`, so the timeout cannot land between them. A socket authenticated as
+  another account has its notifications dropped and is terminated to
+  reconnect, at most three times in a row until the account changes. A check
+  that fails (an error or no viewer) while a login hides the account asks the
+  socket again once the account is known. Otherwise a check
+  that fails or takes five seconds releases them, so a server hiccup never
+  silences notifications, unless a socket was already found to be another
+  account's for this account and none verified since (a login that hides the
+  account and reports it again keeps that evidence): then it drops them and
+  reconnects, within the same limit. The account wait is a plain callback list, not `until`: a check
+  can start inside the hook's effect, whose next run would dispose a reactive
+  wait.
+  A socket that closes or is replaced before its verdict drops what it held,
+  which may be another account's. A dropped patch stays on the server, but this
+  device skips everything it drives (banner, sound, the inbox's refetch) until
+  the inbox next refetches. The check's span is anonymous and carries
+  `user.id_hash` (`graphql.websocket.identity_check`,
+  `notification.identity_gate`). Only notification listeners are gated: the
+  normalized cache and the socket's other subscriptions are not. DSS records
+  the opaque `viewer.id` on the `graphql.websocket.upgrade` span.
 - The page that owns the cache engine keeps the engine's compiled WebAssembly
   and hands it to each new engine worker (`worker/compiled-engine.ts`), keyed by
   the asset it was compiled from: the browser compiles the engine's functions
@@ -1886,7 +1979,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   channel and Calendar. Leaving from a channel's Call tab stays in the channel. Preserve the session ID and send the server leave before media
   teardown; once the last participant drops, the server ends the call first.
 - Bind channel Join, recovery, and retry to one call ID; only explicit Start or Call again may use get-or-create. Preserve that intent and ID through channel navigation.
-- In a call whose join response has `consentRequired` (the owner's **Ask people to agree before they’re recorded**), publish no call media (microphone, camera, screen) before this participant's consent: every publish path in `CallContext` checks `blockedByRecordingConsent` (state in `Call/primitives/create-recording-consent.ts`), which shows the notice instead; other calls publish as before. Show the Recording pill from `isRecorded` (the join response's `recordingEnabled`), whatever the consent setting. A new path that enables media goes through the gate; `Call/tests/create-recording-consent.test.ts` covers the gate's decisions, and the full call host fixture's `?consent=ask` (`recording-consent.browser.e2e.ts`; `?recording=off` for an unrecorded call) covers the notice, Stay muted, hold-to-talk, the notice's focus and the pill in a real browser. See [recording consent](../../docs/agent-guide/calls.md#recording-consent).
+- In a call whose join response has `consentRequired` (the owner's **Ask people to agree before they’re recorded**), publish no call media (microphone, camera, screen) before this participant's consent: every publish path in `CallContext` checks `blockedByRecordingConsent` (state in `Call/primitives/create-recording-consent.ts`), which keeps the notice up instead; other calls publish as before. The notice is answered only by Join (consent) or Disconnect (leave, through `useLeaveActiveCall`); never give it a dismissal that leaves someone in the call listen-only. Show the Recording pill from `isRecorded` (the join response's `recordingEnabled`), whatever the consent setting. A new path that enables media goes through the gate; `Call/tests/create-recording-consent.test.ts` covers the gate's decisions, and the full call host fixture's `?consent=ask` (`recording-consent.browser.e2e.ts`; `?recording=off` for an unrecorded call) covers Join, Disconnect, that nothing dismisses the notice, its focus and the pill in a real browser. See [recording consent](../../docs/agent-guide/calls.md#recording-consent).
 - Keep active phone calls viewport-filling with visible header islands and idle
   controls below the video; Back dismisses without leaving, while setup and
   tablet/desktop chrome stay unchanged.
@@ -2099,9 +2192,15 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 
 - Pass persistent touch row controls through `ListEntity.touchActions`; hover actions are hidden on touch, and the narrow inbox layout must retain the touch controls.
 
+- Show or copy a user's email with `getShownEmail`/`getShownEmailFor`
+  (`@core/user`), never `macroIdToEmail`/`idToEmail`: an agent teammate's id
+  carries a `.invalid` placeholder, and its address is the mailbox address the
+  name read serves, or none. Hide the email row and Copy email when it is none.
+
 Conventions for this app live in `.agents/rules/web/` and load when you touch
 matching files: data fetching, Solid reactivity, architecture, UI, UI primitives,
-the startup bundle, Lexical nodes, and translated menu labels.
+the startup bundle, Lexical nodes, and translated menu labels. State machines
+use `@macro-inc/machine` (FE-79 and FE-80).
 
 ### Good Reference
 - https://github.com/solidjs-community/solid-primitives
@@ -2726,6 +2825,21 @@ and bot personas share one renderer; keep surface sizing in the caller.
 
 - Advertise Mail v5 capsules only for the current browser engine or a verified supported installed native build; OTA bundle version alone cannot establish native capability.
 - Bound native Mail capability discovery to 1.5 seconds and cache the legacy profile on failure or timeout so stalled IPC cannot block GraphQL transport; record the selected profile and bounded outcome in HTTP and WebSocket setup spans without error text.
+
+### Assigning someone outside the team
+
+A task's Assignees pill (the real pill, `EntityEditor`, picker and Share over
+scripted service answers and an empty Quick Access) has a backend-free
+regression: a whole address with no account offers Invite, which opens the
+task's Share with that address, and closing Share hands the keyboard back to
+the pill, also when Share opens at once; inside a hover card Share opens on
+its own and the card closes; a task whose details can't load ends the invite
+with a toast. The same page checks the bulk editor (`EntityPropertyEditor`): a
+whole address assigns an outsider with an account, and one without an account
+says so, also above Clear all, which Enter leaves alone until it is chosen.
+Run it (under `tests/view-parity/isolated-network.sh ""` where interfaces
+change) with
+`bunx playwright test --config src/features/property/browser-test/playwright.config.ts outside-assignee.browser.e2e.ts`.
 
 ### Inline comment drafts
 

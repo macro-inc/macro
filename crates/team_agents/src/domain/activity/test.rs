@@ -63,18 +63,8 @@ struct FakeAudience {
     lookups: Mutex<Vec<&'static str>>,
 }
 
-impl ActivityAudience for FakeAudience {
+impl DirectMessageViewers for FakeAudience {
     type Err = FakeError;
-
-    async fn screen_watched(
-        &self,
-        team_id: Uuid,
-        _agent: &MacroUserIdStr<'_>,
-    ) -> Result<bool, FakeError> {
-        assert_eq!(team_id, TEAM);
-        self.lookups.lock().unwrap().push("screen");
-        Ok(self.screen)
-    }
 
     async fn direct_messages(&self, _agent: &MacroUserIdStr<'_>) -> Result<Vec<Uuid>, FakeError> {
         self.lookups.lock().unwrap().push("direct_messages");
@@ -96,6 +86,18 @@ impl ActivityAudience for FakeAudience {
                     .collect()
             })
             .ok_or(FakeError)
+    }
+}
+
+impl ActivityAudience for FakeAudience {
+    async fn screen_watched(
+        &self,
+        team_id: Uuid,
+        _agent: &MacroUserIdStr<'_>,
+    ) -> Result<bool, FakeError> {
+        assert_eq!(team_id, TEAM);
+        self.lookups.lock().unwrap().push("screen");
+        Ok(self.screen)
     }
 
     async fn push(&self, pushes: Vec<DmPush>) -> Result<(), FakeError> {

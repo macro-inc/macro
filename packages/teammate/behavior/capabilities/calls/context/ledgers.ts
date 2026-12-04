@@ -204,6 +204,18 @@ export const ledgerPorts = (
         owner: config.owner,
         rows: outbound,
         noCall,
+        calledByAgent: async () => {
+          const text = await disk
+            .read(paths.calledByAgent)
+            .catch(() => undefined);
+          try {
+            return text === undefined
+              ? undefined
+              : Temporal.Instant.from(text.trim());
+          } catch {
+            return undefined;
+          }
+        },
         lock,
         clock,
         suffix,

@@ -100,7 +100,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   reads the field (`session.read`, in turn with the steps and checked against who drives) and
   stores it through the secrets area (`storeSecret`), and the script gets back the item. Its
   `browser.save_to_vault` span has the field and the item's id, never the value.
-- **Spans** carry the step's kind, the host, who drove the screen (`agent`, `owner`, `solver`), the
+- **Spans** carry the step's kind, the host, the network the browser runs on (`browser.exit`:
+  `residential` or `direct`, from the image's snapshot, `exit.ts`; absent off a computer), who drove the screen (`agent`, `owner`, `solver`), the
   outcome (`ok`, `blocked_owner_control`, `blocked_solver`, `unavailable` when the browser never
   answered, `error`), whether a dialog is open and how many events came, as `computer.*` and
   `browser.*` attributes shared with the desktop server's `desktop.action` spans
@@ -109,6 +110,12 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 - **On a call, a share shows this browser** (the calls area's `share_screen`, which opens its page
   with muppet's `withTab` outside the session): what it is signed in to is visible to everyone on
   the call. Passwords are pasted, never shown.
+- **Searches don't go through a search engine's page.** `searchWeb` asks Macro's search service
+  (`macro.web.search`, cognition's `POST /web/search`, Tavily) as the agent's own account and
+  returns title, URL and snippet per result; its `browser.search_web` span has the result count,
+  never the query. `invalid` (browse.ts) refuses `open` of Google's, Bing's and DuckDuckGo's own
+  search pages (`searchEnginePage`), which show a browser on a shared or datacenter address a
+  reCAPTCHA within seconds; Google's other hosts open.
 - **Two speeds.** The wake's model plans; `runSubgoal` runs a subgoal in a fast inner loop (`fast/loop.ts`):
   an `observe` step (one `ariaSnapshot({ mode: 'ai', boxes: true })`, kept to the controls in the
   viewport, with password and one-time-code fields marked from their `type`/`autocomplete`; text

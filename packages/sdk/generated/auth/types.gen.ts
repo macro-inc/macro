@@ -3245,6 +3245,13 @@ export type UserLinkResponse = {
 };
 
 export type UserName = {
+    /**
+     * The address to show and copy for this account. A person's is the
+     * email their id carries; an agent teammate's is its mailbox address,
+     * and it has none until its mailbox is made. Never an address under
+     * `.invalid`, the placeholder an agent teammate's account is made with.
+     */
+    email?: string | null;
     first_name?: string | null;
     id: string;
     /**
@@ -4667,6 +4674,13 @@ export type LogoutData = {
     path?: never;
     query?: never;
     url: '/logout';
+};
+
+export type LogoutErrors = {
+    /**
+     * A browser request from an origin outside Macro's
+     */
+    403: unknown;
 };
 
 export type LogoutResponses = {
