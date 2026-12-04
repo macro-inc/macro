@@ -294,6 +294,19 @@ impl InfraEnv {
             ),
         );
         env.insert("KAFKA_BROKERS".into(), self.kafka_brokers.clone());
+        // The harness presigns teammate runtime bundles against LocalStack
+        // path-style, and Docker computers on the services network download
+        // them from there: the bucket's origin is LocalStack in-network, the
+        // one plain-http origin a computer accepts. `TeammateRuntimeBucketUrl`'s
+        // local default is the host port.
+        env.insert(
+            "OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL".into(),
+            format!(
+                "{}/{}",
+                self.local_aws_url,
+                resources::TEAMMATE_RUNTIME_BUCKET
+            ),
+        );
         // In-network services resolve the gateway through the OVERRIDE_ var;
         // without it the resolver's Environment::Local default
         // (http://localhost:8082) points at the calling container itself and

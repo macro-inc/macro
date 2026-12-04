@@ -16,4 +16,5 @@ export const notificationKeys = createQueryKeys('notification', {
   preferences: null,
   channelSettings: null,
   sectionSettings: null,
+  agentSessionSettings: null,
 });

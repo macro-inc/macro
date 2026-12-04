@@ -12,10 +12,12 @@ import { dirname, join as joinPath } from 'node:path';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { channel } from '@macro-inc/muppet/core/event';
 import type { Base } from '../../context/index.ts';
+import { keyHeader } from '../../context/relay.ts';
 import type { Bucket } from '../../context/state.ts';
 import { limits, owner, paths, settings } from './config.ts';
 import type { Entry, Rule, Tree } from './prune.ts';
-import type { Held } from './repository.ts';
+import { remoteHandler, routeName, scriptGit } from './remote.ts';
+import { agentGit, type Git, type Held } from './repository.ts';
 import type { StuckCheck } from './stuck.ts';
 
 /** What other areas hand the heartbeat when the behavior is composed. */
@@ -100,6 +102,35 @@ const tree: Tree = {
   },
 };
 
+/**
+ * Git in the live checkout, as the agent: its identity from its settings,
+ * never git config. In a script's process, what reaches the remote goes to
+ * the agent's process (`remote.ts`): only that one can read the
+ * credentials the remote takes.
+ */
+export const gitOf = (base: Base): Git => {
+  const local = agentGit(base);
+  const side = base.side;
+  if (side.kind === 'script')
+    return scriptGit({
+      local,
+      relay: base.relay,
+      keyHeader,
+      send: (request) => fetch(request),
+      trace: base.trace,
+    });
+  side.serve(
+    routeName,
+    remoteHandler({
+      git: local,
+      remote: settings.remote,
+      main: settings.main,
+      trace: base.trace,
+    })
+  );
+  return local;
+};
+
 export const heartbeatContext = (base: Base, extras: Extras = {}) => {
   const { state, clock, join, config } = base;
   const worktrees = join(config.root, settings.worktrees);
@@ -118,6 +149,8 @@ export const heartbeatContext = (base: Base, extras: Extras = {}) => {
     .decorate({
       stuckChecks: { push: checks.push },
       heartbeat: {
+        /** Git in the live checkout, as the agent (`gitOf`). */
+        git: gitOf(base),
         paths: paths({ state, join }),
         /** The state directory and its buckets. */
         stateRoot: dirname(memory),

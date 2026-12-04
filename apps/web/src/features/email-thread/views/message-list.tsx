@@ -197,8 +197,12 @@ export function MessageList(props: MessageListProps) {
       >
         <Layer depth={1}>
           <StaticMarkdownContext>
-            {/* Key by db_id so prepends and refetches keep per-row state. */}
-            <Key each={context.messages.list()} by="db_id">
+            {/* Key by the card's identity so prepends, refetches and the
+              server's copy of a sent reply keep per-row state. */}
+            <Key
+              each={context.messages.list()}
+              by={(message) => context.messages.cardKey(message)}
+            >
               {(message) => {
                 const chronologicalIndex = createMemo(() =>
                   context.messages
@@ -291,7 +295,13 @@ export function MessageList(props: MessageListProps) {
                     >
                       <div class="shrink-0 w-full flex justify-center">
                         <div class="macro-message-width macro-message-padding w-full">
-                          <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                          <div
+                            class={cn(
+                              'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-[28px]',
+                              props.hiddenChipFocused &&
+                                'overlay-[color-mix(in_oklab,var(--color-ink)_2%,transparent)]'
+                            )}
+                          >
                             <span
                               aria-hidden="true"
                               class="border-t border-edge-muted"
@@ -306,6 +316,9 @@ export function MessageList(props: MessageListProps) {
                                 props.hiddenChipFocused && 'text-ink-muted'
                               )}
                               data-hidden-messages
+                              data-selected={
+                                props.hiddenChipFocused ? '' : undefined
+                              }
                               onPointerEnter={() =>
                                 context.messages.setHovered({
                                   kind: 'hidden-chip',

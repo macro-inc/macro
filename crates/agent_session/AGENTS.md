@@ -51,7 +51,7 @@ consumer talks to.
   `macro_authorization`.
 - Used by: `agent_harness`, `agent_inmem`, `agent_egress`, `agent_trigger`,
   `agent_changes`, `agent_session_realtime`, `ai_tools` (coding-agent
-  toolset), `complete_graph`, `graphql_registered_work`, `webhook`,
+  toolset), `complete_graph`, `webhook`,
   `search_service`, `soup_realtime`,
   and the cloud-agent crates (`cursor_cloud_agents`, `codex_cloud_agents`).
 
@@ -92,10 +92,11 @@ before the next real prompt attempts to attach quiet events.
 Discovery uses bounded cursor pages so callers can
 advance past unavailable sessions. Quiet batches bind to the actual prompt action ID;
 notification-only turns record `PrompterKind::System` and no human authority,
-except a batch of only `app.connected` events whose connect buttons the
-owner's turns offered, with no one else's turn and no system turn since,
-which the harness records as `Program` for the owner (see `agent_harness`'s
-`continues_for_owner`).
+except a batch the owner's own clicks caused that answers what a turn acting
+for the owner raised, which the harness records as `Program` for the owner
+(see `agent_harness`'s `owner_wakes`). `recorded_turns` gives each turn's
+logged actor, whether it was a system turn, the events attached to its prompt,
+and its last prose.
 A prompt from a program (`ControlPrincipal::Program`, including a session
 created with a first prompt) or a routine's agent step, and a queued prompt a
 program rewrote, record `PrompterKind::Program`: the user's access, never the
@@ -146,21 +147,15 @@ restore, so a session auto-archives at most once. A session archives for pull
 requests once every linked pull request is closed and at least one merged;
 links with no `github_pull_request` row count as open.
 
-Registered work (`domain/work_registration.rs`, `outbound/postgres/work_registration.rs`,
-`inbound/axum_router/work_registration.rs`, `inbound/work_registration_sweep.rs`): any account
-registers a session it can edit as its work; registering shares nothing, and readers see only
-sessions they can view. Rows in `work_registration` end, never delete, and a later turn does
-not bring one back. Finished pull requests end them from the pull request consumer regardless
-of auto-archive preferences; every archive path ends them in its own transaction, so a new
-archive path must call `end_work_registrations_on_archive`; the sweep ends idle and blocked
-sessions and catches up on the rest, in one guarded statement that is safe across replicas.
-GraphQL is `graphql_registered_work`.
+The `work_registration` table and its `work_registration_end_reason` type are no longer read or
+written (the work registration feature was removed); a later migration drops them once no
+deployed replica writes them. Never use them.
 
-Session lists: `SessionListRealtime` (`domain/work_registration.rs`) wraps a session service's
+Session lists: `SessionListRealtime` (`domain/session_list_realtime.rs`) wraps a session service's
 realtime so every session's list-field changes (turn state, rename, archive, pull request,
 branch, task: whatever calls `publish_updated`, `publish_turn_updated` or `publish_renamed`)
-reach its viewers as Soup patches (`soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal`),
-for their Soup lists and registered work; wrap any new publisher of list-field changes. The
+reach its viewers as Soup patches (`soup_realtime::outbound::agent_sessions::SoupSessionListSignal`),
+for their Soup lists; wrap any new publisher of list-field changes. The
 signal is best effort, spawned off the caller under an `agent_session.soup_patch` span. A
 session entering lists (`opened`, including a warm claim) or leaving them (`deleted`) reaches
 them from the lifecycle topic instead, through `soup_realtime`'s consumer.

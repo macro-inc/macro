@@ -186,6 +186,31 @@ pub fn decode_macro_access_token_allow_expired(
 #[derive(serde::Deserialize)]
 struct FusionAuthAccessToken {
     iat: u64,
+    #[serde(default)]
+    sub: Option<String>,
+}
+
+/// Decodes a token FusionAuth issued for this application (signature, audience and issuer),
+/// expired or not, without the Macro claims.
+fn decode_fusionauth_access_token_allow_expired(
+    access_token: &str,
+    args: &JwtValidationArgs,
+) -> Result<FusionAuthAccessToken, MacroAuthError> {
+    let mut validation = Validation::new(Algorithm::HS256);
+    validation.set_audience(&[args.audience.as_ref()]);
+    validation.set_issuer(&[args.issuer.as_ref()]);
+    validation.set_required_spec_claims(&["exp", "aud", "iss"]);
+    validation.validate_exp = false;
+
+    Ok(decode::<FusionAuthAccessToken>(
+        access_token,
+        &DecodingKey::from_secret(args.jwt_secret.as_ref().as_bytes()),
+        &validation,
+    )
+    .map_err(|e| MacroAuthError::JwtValidationFailed {
+        details: e.to_string(),
+    })?
+    .claims)
 }
 
 /// Checks that a token was issued by FusionAuth for this application (signature, audience and
@@ -196,26 +221,26 @@ pub fn validate_fusionauth_access_token_allow_expired(
     access_token: &str,
     args: &JwtValidationArgs,
 ) -> Result<SystemTime, MacroAuthError> {
-    let mut validation = Validation::new(Algorithm::HS256);
-    validation.set_audience(&[args.audience.as_ref()]);
-    validation.set_issuer(&[args.issuer.as_ref()]);
-    validation.set_required_spec_claims(&["exp", "aud", "iss"]);
-    validation.validate_exp = false;
-
-    let token = decode::<FusionAuthAccessToken>(
-        access_token,
-        &DecodingKey::from_secret(args.jwt_secret.as_ref().as_bytes()),
-        &validation,
-    )
-    .map_err(|e| MacroAuthError::JwtValidationFailed {
-        details: e.to_string(),
-    })?
-    .claims;
+    let token = decode_fusionauth_access_token_allow_expired(access_token, args)?;
 
     UNIX_EPOCH
         .checked_add(Duration::from_secs(token.iat))
         .ok_or_else(|| MacroAuthError::JwtValidationFailed {
             details: "iat is out of range".to_string(),
+        })
+}
+
+/// The FusionAuth user (`sub`) a token FusionAuth issued for this application names, expired or
+/// not, checked as [`validate_fusionauth_access_token_allow_expired`] checks it.
+pub fn fusionauth_user_of_access_token_allow_expired(
+    access_token: &str,
+    args: &JwtValidationArgs,
+) -> Result<String, MacroAuthError> {
+    decode_fusionauth_access_token_allow_expired(access_token, args)?
+        .sub
+        .filter(|sub| !sub.is_empty())
+        .ok_or_else(|| MacroAuthError::JwtValidationFailed {
+            details: "the token names no user".to_string(),
         })
 }
 

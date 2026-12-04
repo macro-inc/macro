@@ -1,4 +1,5 @@
 mod notification_state;
+mod review_metadata;
 
 use std::sync::Arc;
 
@@ -696,7 +697,7 @@ async fn list_includes_me_matches_the_typed_participants(pool: PgPool) {
         .await
         .expect("includes_me filter should be applied");
 
-    assert_eq!(entities, vec![involved]);
+    assert_eq!(ids(&entities), vec![involved.id]);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -819,7 +820,7 @@ async fn list_includes_me_composes_with_other_filters(pool: PgPool) {
         .await
         .expect("includes_me composed with a source filter should be applied");
 
-    assert_eq!(entities, vec![involved]);
+    assert_eq!(ids(&entities), vec![involved.id]);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -842,7 +843,7 @@ async fn list_includes_me_composes_with_the_pull_request_filter(pool: PgPool) {
         )
     };
 
-    assert_eq!(list(false).await.unwrap(), vec![involved]);
+    assert_eq!(ids(&list(false).await.unwrap()), vec![involved.id]);
     assert!(list(true).await.unwrap().is_empty());
 }
 
@@ -1613,4 +1614,120 @@ async fn exact_ids_preserve_both_pr_sources_and_enforce_visibility(pool: PgPool)
         .await
         .unwrap();
     assert_eq!(ids(&personal_only), vec![personal.id]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn exact_ids_dedupe_repeated_ids_and_ignore_missing_or_denied(pool: PgPool) {
+    let records = PgForeignEntityRepo::new(pool.clone());
+    let listing = PgGithubPullRequestRepo::new(pool);
+    let visible = insert_foreign_entity_for_source(
+        &records,
+        "macro/app/pull/visible",
+        "github_pull_request",
+        "macro|user@example.com",
+        "user",
+    )
+    .await;
+    let denied = insert_foreign_entity_for_source(
+        &records,
+        "macro/app/pull/denied",
+        "github_pull_request",
+        "macro|other@example.com",
+        "user",
+    )
+    .await;
+    let missing = Uuid::now_v7();
+    let filter = Some(Arc::new(Expr::or(
+        Expr::or(
+            Expr::val(ForeignEntityLiteral::Id(visible.id)),
+            Expr::val(ForeignEntityLiteral::Id(visible.id)),
+        ),
+        Expr::or(
+            Expr::val(ForeignEntityLiteral::Id(denied.id)),
+            Expr::val(ForeignEntityLiteral::Id(missing)),
+        ),
+    )));
+    let result = listing
+        .list_pull_requests(
+            None,
+            vec![SourceId::user("macro|user@example.com")],
+            10,
+            filter_query(filter),
+            None,
+            GithubPullRequestSortDirection::Desc,
+        )
+        .await
+        .unwrap();
+    assert_eq!(ids(&result), vec![visible.id]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn exact_ids_respect_cursor_and_empty_input(pool: PgPool) {
+    let records = PgForeignEntityRepo::new(pool.clone());
+    let listing = PgGithubPullRequestRepo::new(pool);
+    let first = insert_foreign_entity_for_source(
+        &records,
+        "macro/app/pull/first",
+        "github_pull_request",
+        "macro|user@example.com",
+        "user",
+    )
+    .await;
+    let second = insert_foreign_entity_for_source(
+        &records,
+        "macro/app/pull/second",
+        "github_pull_request",
+        "macro|user@example.com",
+        "user",
+    )
+    .await;
+    let first_time = Utc::now() - chrono::Duration::days(2);
+    let second_time = Utc::now() - chrono::Duration::days(1);
+    set_timestamps(&listing.pool, &records, &first, first_time, first_time).await;
+    set_timestamps(&listing.pool, &records, &second, second_time, second_time).await;
+
+    let filter = Some(Arc::new(Expr::or(
+        Expr::val(ForeignEntityLiteral::Id(first.id)),
+        Expr::val(ForeignEntityLiteral::Id(second.id)),
+    )));
+    let query = Query::Cursor(Cursor {
+        id: second.id,
+        limit: 10,
+        val: CursorVal {
+            sort_type: SimpleSortMethod::CreatedAt,
+            last_val: second_time,
+        },
+        filter,
+    });
+    let result = listing
+        .list_pull_requests(
+            None,
+            vec![SourceId::user("macro|user@example.com")],
+            10,
+            query,
+            None,
+            GithubPullRequestSortDirection::Desc,
+        )
+        .await
+        .unwrap();
+    assert_eq!(ids(&result), vec![first.id]);
+
+    let empty = listing
+        .fetch_listing(super::ListingQuery {
+            source_ids: &["macro|user@example.com".to_owned()],
+            source_auth_entities: &["user".to_owned()],
+            sort_method: SimpleSortMethod::CreatedAt,
+            filter_jsonpath: None,
+            notification_user_id: None,
+            notification_sets: None,
+            cursor_id: None,
+            cursor_value: None,
+            limit: 10,
+            github_pull_request_jsonpath: None,
+            ascending: false,
+            entity_ids: Some(&[]),
+        })
+        .await
+        .unwrap();
+    assert!(empty.is_empty());
 }

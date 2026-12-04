@@ -5,8 +5,9 @@ use sqlx::{Pool, Postgres};
 /// `recording_key` is the MP4 key without the `calls/` prefix. `preview_key`
 /// is the stable S3 object key/path for the preview image, for example
 /// `calls/{room}/{recording_stem}/PREVIEW.jpg`. Returns the total number
-/// of active and archived rows updated so callers can retry when no matching
-/// recording row exists yet.
+/// of active, archived and recording-part rows updated (a later part of a
+/// recording its owner stopped and resumed has its own file) so callers can
+/// retry when no matching recording row exists yet.
 #[tracing::instrument(skip(db), err)]
 pub async fn update_preview_key(
     db: &Pool<Postgres>,
@@ -39,9 +40,23 @@ pub async fn update_preview_key(
     .execute(tx.as_mut())
     .await?;
 
+    // A later part of a recording its owner stopped and resumed has its own
+    // file; part 0's is the call's own, above.
+    let parts = sqlx::query!(
+        r#"
+        UPDATE call_recording_parts
+        SET preview_key = $2
+        WHERE recording_key = $1
+        "#,
+        recording_key,
+        preview_key,
+    )
+    .execute(tx.as_mut())
+    .await?;
+
     tx.commit().await?;
 
-    Ok(active.rows_affected() + archived.rows_affected())
+    Ok(active.rows_affected() + archived.rows_affected() + parts.rows_affected())
 }
 
 #[cfg(test)]
@@ -234,6 +249,37 @@ mod test {
 
         assert_eq!(rows, 0);
         assert!(preview_url_for_active_call(&pool).await?.is_none());
+        assert!(preview_url_for_archived_call(&pool).await?.is_none());
+        Ok(())
+    }
+
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn update_preview_key_updates_a_resumed_recordings_later_part(
+        pool: Pool<Postgres>,
+    ) -> anyhow::Result<()> {
+        insert_channel(&pool).await?;
+        insert_archived_call(&pool, OTHER_RECORDING_KEY).await?;
+        sqlx::query!(
+            r#"
+            INSERT INTO call_recording_parts (call_id, part_index, started_at, recording_key)
+            VALUES ($1, 1, NOW(), $2)
+            "#,
+            ARCHIVED_CALL_ID,
+            MATCHING_RECORDING_KEY,
+        )
+        .execute(&pool)
+        .await?;
+
+        let rows = update_preview_key(&pool, MATCHING_RECORDING_KEY, PREVIEW_KEY).await?;
+
+        assert_eq!(rows, 1);
+        let part_preview = sqlx::query_scalar!(
+            "SELECT preview_key FROM call_recording_parts WHERE call_id = $1",
+            ARCHIVED_CALL_ID,
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(part_preview.as_deref(), Some(PREVIEW_KEY));
         assert!(preview_url_for_archived_call(&pool).await?.is_none());
         Ok(())
     }

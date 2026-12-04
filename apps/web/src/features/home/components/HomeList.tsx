@@ -905,6 +905,7 @@ export function HomeList(props: HomeListProps) {
           <EntitySelectionToolbar
             selected={selectedEntities()}
             onClear={listInteractions.selection.clear}
+            list={listRoot}
             analyticsSource="home_view_selection_toolbar"
           />
         </Show>

@@ -24,7 +24,8 @@ export function useCompanyEmailsQuery(
   domains: Accessor<string[]>,
   view: Accessor<EmailView>,
   signalView: Accessor<EmailSignalView>,
-  primaryLinkId: Accessor<string | undefined>
+  primaryLinkId: Accessor<string | undefined>,
+  pageSize?: number
 ) {
   return createQuery(
     () =>
@@ -32,6 +33,7 @@ export function useCompanyEmailsQuery(
         view: view(),
         signalView: signalView(),
         primaryLinkId: primaryLinkId(),
+        pageSize,
       }),
     () => ({
       enabled: domains().length > 0 && (view() !== 'me' || !!primaryLinkId()),

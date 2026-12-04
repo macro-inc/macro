@@ -20,6 +20,9 @@ fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
+/// The sharing history entry of an admin's stop.
+const STOP: Uuid = Uuid::from_u128(13);
+
 fn mailbox(owner: &str, sharing: bool) -> SharedMailbox {
     SharedMailbox {
         link_id: id(7),
@@ -86,6 +89,13 @@ fn members_see_only_their_own_removals() {
 struct Repo {
     mailbox: Option<SharedMailbox>,
     replay_owner: Option<String>,
+    /// The removal fails after sharing stopped.
+    fail_remove: bool,
+    /// An admin's stop of the mailbox its owner's sharing has not changed
+    /// since.
+    standing_stop: Option<Uuid>,
+    /// The removal says it started, then waits to be resumed.
+    gate: Option<(tokio::sync::Notify, tokio::sync::Notify)>,
     calls: Mutex<Vec<String>>,
 }
 
@@ -138,10 +148,19 @@ impl MailboxRemovalRepository for Arc<Repo> {
         scope: &RemovalScope,
         mailbox: &SharedMailbox,
         _: Uuid,
-    ) -> Result<bool, RemovalError> {
+    ) -> Result<Option<Uuid>, RemovalError> {
         assert!(scope.admin);
         self.log(format!("stop {}", mailbox.user_id));
-        Ok(true)
+        Ok(Some(STOP))
+    }
+
+    async fn standing_admin_stop(
+        &self,
+        _: Uuid,
+        mailbox: &SharedMailbox,
+    ) -> Result<Option<Uuid>, RemovalError> {
+        self.log(format!("standing stop {}", mailbox.user_id));
+        Ok(self.standing_stop)
     }
 
     async fn remove(
@@ -151,7 +170,14 @@ impl MailboxRemovalRepository for Arc<Repo> {
         _: &RemovalCommand,
     ) -> Result<RemovalCommitted, RemovalError> {
         assert!(!mailbox.sharing, "the removal runs once sharing stopped");
+        if let Some((started, resume)) = &self.gate {
+            started.notify_one();
+            resume.notified().await;
+        }
         self.log(format!("remove as {}", scope.actor));
+        if self.fail_remove {
+            return Err(RemovalError::Crm(CrmError::AccessDenied));
+        }
         Ok(RemovalCommitted {
             removal_id: Some(id(9)),
             companies: records().companies,
@@ -213,12 +239,18 @@ impl MailboxRemovalRepository for Arc<Repo> {
 }
 
 #[derive(Default)]
-struct Notices(Mutex<Vec<String>>);
+struct Notices(
+    Mutex<Vec<String>>,
+    Mutex<Vec<TrashedCounts>>,
+    Mutex<Vec<Uuid>>,
+);
 
 #[async_trait::async_trait]
 impl RemovalNotices for Notices {
-    async fn sharing_stopped(&self, _: Uuid, member: &str, _: Uuid) {
+    async fn sharing_stopped(&self, _: Uuid, member: &str, key: Uuid, trashed: TrashedCounts) {
         self.0.lock().unwrap().push(member.to_owned());
+        self.1.lock().unwrap().push(trashed);
+        self.2.lock().unwrap().push(key);
     }
 }
 
@@ -380,6 +412,120 @@ async fn an_admin_stops_a_sharing_mailbox_first_and_tells_its_owner() {
         ]
     );
     assert_eq!(*notices.0.lock().unwrap(), [MEMBER]);
+    assert_eq!(
+        *notices.1.lock().unwrap(),
+        [TrashedCounts {
+            companies: 1,
+            contacts: 2
+        }]
+    );
+    assert_eq!(*notices.2.lock().unwrap(), [STOP]);
+}
+
+#[tokio::test]
+async fn a_failed_removal_still_tells_the_owner_their_sharing_stopped() {
+    let repo = Arc::new(Repo {
+        mailbox: Some(mailbox(MEMBER, true)),
+        fail_remove: true,
+        ..Repo::default()
+    });
+    let notices = Arc::new(Notices::default());
+    let service = MailboxRemovalService::new(repo.clone()).with_notices(notices.clone());
+    assert!(
+        service
+            .remove(&receipt(ADMIN, TeamRole::Admin), &command())
+            .await
+            .is_err()
+    );
+    assert_eq!(*notices.0.lock().unwrap(), [MEMBER]);
+    assert_eq!(*notices.1.lock().unwrap(), [TrashedCounts::default()]);
+    // The counts that follow go under the stop's entry, not this request.
+    assert_eq!(*notices.2.lock().unwrap(), [command().request_key]);
+}
+
+#[tokio::test]
+async fn a_retry_after_an_admin_stop_tells_the_owner_what_went_to_the_trash() {
+    for (standing_stop, told) in [(Some(STOP), vec![MEMBER]), (None, vec![])] {
+        let repo = Arc::new(Repo {
+            mailbox: Some(mailbox(MEMBER, false)),
+            standing_stop,
+            ..Repo::default()
+        });
+        let notices = Arc::new(Notices::default());
+        let service = MailboxRemovalService::new(repo.clone()).with_notices(notices.clone());
+        let outcome = service
+            .remove(&receipt(ADMIN, TeamRole::Admin), &command())
+            .await
+            .unwrap();
+        assert!(!outcome.stopped_sharing);
+        assert_eq!(
+            repo.calls(),
+            [
+                format!("remove as {ADMIN}"),
+                format!("standing stop {MEMBER}")
+            ]
+        );
+        assert_eq!(*notices.0.lock().unwrap(), told);
+        if standing_stop.is_some() {
+            assert_eq!(
+                *notices.1.lock().unwrap(),
+                [TrashedCounts {
+                    companies: 1,
+                    contacts: 2
+                }]
+            );
+            // One notice per stop: a stop whose own removal went through, or
+            // an earlier retry, already sent this one.
+            assert_eq!(*notices.2.lock().unwrap(), [STOP]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_dropped_request_still_removes_and_tells_the_owner() {
+    let repo = Arc::new(Repo {
+        mailbox: Some(mailbox(MEMBER, true)),
+        gate: Some(Default::default()),
+        ..Repo::default()
+    });
+    let notices = Arc::new(Notices::default());
+    let service = Arc::new(MailboxRemovalService::new(repo.clone()).with_notices(notices.clone()));
+    let request = tokio::spawn({
+        let service = service.clone();
+        async move {
+            service
+                .remove(&receipt(ADMIN, TeamRole::Admin), &command())
+                .await
+        }
+    });
+    let (started, resume) = repo.gate.as_ref().unwrap();
+    started.notified().await;
+    request.abort();
+    assert!(request.await.unwrap_err().is_cancelled());
+    resume.notify_one();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while notices.0.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the owner hears of the stop");
+    assert_eq!(
+        *notices.1.lock().unwrap(),
+        [TrashedCounts {
+            companies: 1,
+            contacts: 2
+        }]
+    );
+    assert_eq!(*notices.2.lock().unwrap(), [STOP]);
+    assert_eq!(
+        repo.calls(),
+        [
+            format!("replay as {ADMIN}"),
+            format!("stop {MEMBER}"),
+            format!("remove as {ADMIN}")
+        ]
+    );
 }
 
 #[tokio::test]

@@ -29,7 +29,7 @@ import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
 import type { Receipt } from '../../chat/receipts.ts';
 import { logs, paths } from '../config.ts';
-import type { HeartbeatContext } from '../context.ts';
+import { gitOf, type HeartbeatContext } from '../context.ts';
 import { heartbeatCapabilities } from '../index.ts';
 import { lateRequest } from '../prompt.ts';
 import { tick } from '../schedules.ts';
@@ -114,6 +114,7 @@ const setup = (trace: Trace = passthrough) => {
   };
   const lock = { held: false };
   const heartbeat: HeartbeatContext['heartbeat'] = {
+    git: gitOf(base),
     paths: paths({ state, join }),
     stateRoot: join(root, 'state'),
     buckets: {

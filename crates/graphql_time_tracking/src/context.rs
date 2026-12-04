@@ -2,6 +2,7 @@
 
 use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
 
+use chrono::{DateTime, Utc};
 use entity_access::domain::{
     models::{
         AccessError, EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission,
@@ -16,7 +17,11 @@ use time_tracking::domain::{
         LoggedTime, NewTimeEntry, StartTimer, StartedTimer, StopTimer, StoppedTimer, TaskTimeTotal,
         TimeEntryChanges, TimeEntryPage, TimeEntryPageRequest, TimeTrackingError, TimerState,
     },
-    service::TimeTrackingService,
+    planned::{
+        DayRange, LogPlannedSession, LoggedEntries, NewPlannedSession, PlannedSession,
+        PlannedSessionPage, PlannedSessionPageRequest, PlannedSessions, SessionRange,
+    },
+    service::{TimeTrackingService, planned::PlannedSessionService},
 };
 use uuid::Uuid;
 
@@ -81,6 +86,43 @@ pub(crate) trait TimeTrackingApi: Send + Sync {
     ) -> ApiFuture<'_, StartedTimer>;
     fn stop(&self, user: MacroUserIdStr<'static>, stop: StopTimer) -> ApiFuture<'_, StoppedTimer>;
     fn discard(&self, user: MacroUserIdStr<'static>, timer_id: Uuid) -> ApiFuture<'_, ()>;
+    /// The viewer's sessions on a task they can see.
+    fn task_sessions(
+        &self,
+        user: MacroUserIdStr<'static>,
+        task_id: String,
+        page: PlannedSessionPageRequest,
+    ) -> ApiFuture<'_, PlannedSessionPage>;
+    fn sessions_between(
+        &self,
+        user: MacroUserIdStr<'static>,
+        range: SessionRange,
+    ) -> ApiFuture<'_, PlannedSessions>;
+    fn logged_between(
+        &self,
+        user: MacroUserIdStr<'static>,
+        days: DayRange,
+    ) -> ApiFuture<'_, LoggedEntries>;
+    fn plan(
+        &self,
+        user: MacroUserIdStr<'static>,
+        task_id: String,
+        session: NewPlannedSession,
+    ) -> ApiFuture<'_, PlannedSession>;
+    fn move_session(
+        &self,
+        user: MacroUserIdStr<'static>,
+        session_id: Uuid,
+        starts_at: DateTime<Utc>,
+        ends_at: DateTime<Utc>,
+    ) -> ApiFuture<'_, PlannedSession>;
+    fn remove_session(&self, user: MacroUserIdStr<'static>, session_id: Uuid) -> ApiFuture<'_, ()>;
+    fn log_session(
+        &self,
+        user: MacroUserIdStr<'static>,
+        session_id: Uuid,
+        log: LogPlannedSession,
+    ) -> ApiFuture<'_, LoggedTime>;
 }
 
 /// Request-scoped time tracking capability, shared by viewer reads and mutations.
@@ -150,7 +192,7 @@ impl<A: EntityAccessService> TimeTrackingAuthorizer for A {
 
 impl TimeTrackingGraphqlContext {
     /// Compose the time tracking use cases and the receipt-minting boundary.
-    pub fn new<S: TimeTrackingService, A: TimeTrackingAuthorizer>(
+    pub fn new<S: TimeTrackingService + PlannedSessionService, A: TimeTrackingAuthorizer>(
         service: Arc<S>,
         access: Arc<A>,
     ) -> Self {
@@ -164,7 +206,7 @@ struct TimeTrackingApiAdapter<S, A> {
     access: Arc<A>,
 }
 
-impl<S: TimeTrackingService, A: TimeTrackingAuthorizer> TimeTrackingApi
+impl<S: TimeTrackingService + PlannedSessionService, A: TimeTrackingAuthorizer> TimeTrackingApi
     for TimeTrackingApiAdapter<S, A>
 {
     fn entry_pages(
@@ -251,5 +293,79 @@ impl<S: TimeTrackingService, A: TimeTrackingAuthorizer> TimeTrackingApi
 
     fn discard(&self, user: MacroUserIdStr<'static>, timer_id: Uuid) -> ApiFuture<'_, ()> {
         Box::pin(async move { Ok(self.service.discard_timer(&user, timer_id).await?) })
+    }
+
+    fn task_sessions(
+        &self,
+        user: MacroUserIdStr<'static>,
+        task_id: String,
+        page: PlannedSessionPageRequest,
+    ) -> ApiFuture<'_, PlannedSessionPage> {
+        Box::pin(async move {
+            let receipt = self
+                .access
+                .authorize::<ViewAccessLevel>(&user, &task_id)
+                .await?;
+            Ok(self.service.task_sessions(&receipt, page).await?)
+        })
+    }
+
+    fn sessions_between(
+        &self,
+        user: MacroUserIdStr<'static>,
+        range: SessionRange,
+    ) -> ApiFuture<'_, PlannedSessions> {
+        Box::pin(async move { Ok(self.service.sessions_between(&user, range).await?) })
+    }
+
+    fn logged_between(
+        &self,
+        user: MacroUserIdStr<'static>,
+        days: DayRange,
+    ) -> ApiFuture<'_, LoggedEntries> {
+        Box::pin(async move { Ok(self.service.logged_between(&user, days).await?) })
+    }
+
+    fn plan(
+        &self,
+        user: MacroUserIdStr<'static>,
+        task_id: String,
+        session: NewPlannedSession,
+    ) -> ApiFuture<'_, PlannedSession> {
+        Box::pin(async move {
+            let receipt = self
+                .access
+                .authorize::<EditAccessLevel>(&user, &task_id)
+                .await?;
+            Ok(self.service.plan_session(&receipt, session).await?)
+        })
+    }
+
+    fn move_session(
+        &self,
+        user: MacroUserIdStr<'static>,
+        session_id: Uuid,
+        starts_at: DateTime<Utc>,
+        ends_at: DateTime<Utc>,
+    ) -> ApiFuture<'_, PlannedSession> {
+        Box::pin(async move {
+            Ok(self
+                .service
+                .move_session(&user, session_id, starts_at, ends_at)
+                .await?)
+        })
+    }
+
+    fn remove_session(&self, user: MacroUserIdStr<'static>, session_id: Uuid) -> ApiFuture<'_, ()> {
+        Box::pin(async move { Ok(self.service.remove_session(&user, session_id).await?) })
+    }
+
+    fn log_session(
+        &self,
+        user: MacroUserIdStr<'static>,
+        session_id: Uuid,
+        log: LogPlannedSession,
+    ) -> ApiFuture<'_, LoggedTime> {
+        Box::pin(async move { Ok(self.service.log_session(&user, session_id, log).await?) })
     }
 }

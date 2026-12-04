@@ -492,3 +492,36 @@ fn the_workflow_builds_the_cli_before_publish_and_runs_it_without_cargo_on_the_m
     assert!(!rollout.contains("actions/checkout@"));
     assert!(!rollout.contains("cargo "));
 }
+
+#[test]
+fn the_image_is_built_only_after_the_teammate_checks_pass_at_its_commit() {
+    let yaml = super::firecracker_image_rollout()
+        .to_string()
+        .expect("render rollout workflow");
+    let workflow: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("parse rollout workflow");
+    let jobs = &workflow["jobs"];
+
+    let needs: Vec<&str> = jobs["build"]["needs"]
+        .as_sequence()
+        .expect("build needs")
+        .iter()
+        .map(|job| job.as_str().expect("job name"))
+        .collect();
+    assert_eq!(needs, ["validate", "check-teammate"]);
+
+    let steps = jobs["check-teammate"]["steps"]
+        .as_sequence()
+        .expect("check steps");
+    let image_checkout = steps
+        .iter()
+        .position(|step| step["with"]["ref"].as_str() == Some("${{ inputs.source_sha }}"))
+        .expect("checks out the image's commit");
+    let check = steps
+        .iter()
+        .position(|step| {
+            step["run"].as_str() == Some("bun run check")
+                && step["working-directory"].as_str() == Some("packages/teammate")
+        })
+        .expect("runs the teammate check");
+    assert!(image_checkout < check);
+}

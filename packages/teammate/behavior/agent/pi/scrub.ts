@@ -3,14 +3,15 @@
  * live session file keeps everything; the committed copy is the same Pi
  * session, one entry per entry, with:
  *
- * 1. every value of a secret this teammate holds replaced by `[secret:<name>]`,
- * 2. anything shaped like a credential (private keys, bearer tokens, JWTs,
- *    provider and GitHub keys, auth and cookie headers) by `[secret:<shape>]`,
- * 3. each image taken out into a blob, named by its sha256, and
- * 4. each text block over 64 KB cut to its first and last 8 KB.
+ * 1. every value of a secret this teammate holds, and anything shaped like
+ *    a secret, masked (`maskSecrets`: `…[redacted MACRO_API_KEY]`,
+ *    `xoxb-…[redacted 44 chars]`),
+ * 2. each image taken out into a blob, named by its sha256, and
+ * 3. each text block over 64 KB cut to its first and last 8 KB.
  *
  * It is pure: hashing is given, and the blobs come back to be written.
  */
+import { maskSecrets } from '../../redaction/index.ts';
 
 /** A secret whose value must never be written, by the name it is known by. */
 export type KnownSecret = { readonly name: string; readonly value: string };
@@ -30,87 +31,11 @@ export type Scrubbed = {
   readonly redactions: number;
 };
 
-/** Shorter values are too likely to be ordinary text to replace everywhere. */
-const shortestSecret = 8;
 const textLimit = 64 * 1024;
 const keptEnd = 8 * 1024;
 
-/** Credential shapes, each replaced whole by `[secret:<name>]`. */
-const shapes: readonly { readonly name: string; readonly pattern: RegExp }[] = [
-  {
-    name: 'private-key',
-    pattern:
-      /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
-  },
-  {
-    name: 'jwt',
-    pattern: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
-  },
-  { name: 'anthropic-key', pattern: /\bsk-ant-[A-Za-z0-9_-]{20,}/g },
-  { name: 'openai-key', pattern: /\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}/g },
-  {
-    name: 'github-token',
-    pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})/g,
-  },
-  { name: 'aws-access-key', pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
-  { name: 'google-api-key', pattern: /\bAIza[0-9A-Za-z_-]{35}/g },
-  { name: 'slack-token', pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}/g },
-  {
-    name: 'bearer',
-    pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/g,
-  },
-  {
-    name: 'header',
-    pattern:
-      /\b(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-macro-user-api-key)\s*[:=]\s*[^\n"\\]+/gi,
-  },
-];
-
 const record = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** Each occurrence of `find` in `text` replaced, and how many there were. */
-const replaceAll = (
-  text: string,
-  find: string | RegExp,
-  by: string
-): { readonly text: string; readonly count: number } => {
-  let count = 0;
-  const replaced =
-    typeof find === 'string'
-      ? text.split(find).join(by)
-      : text.replace(find, () => {
-          count += 1;
-          return by;
-        });
-  return {
-    text: replaced,
-    count: typeof find === 'string' ? text.split(find).length - 1 : count,
-  };
-};
-
-/** Every secret in one string replaced, and how many. */
-export const redact = (
-  text: string,
-  secrets: readonly KnownSecret[]
-): { readonly text: string; readonly count: number } => {
-  let result = text;
-  let count = 0;
-  // Longest first, so a secret containing another is replaced whole.
-  for (const { name, value } of [...secrets]
-    .filter(({ value }) => value.length >= shortestSecret)
-    .sort((a, b) => b.value.length - a.value.length)) {
-    const replaced = replaceAll(result, value, `[secret:${name}]`);
-    result = replaced.text;
-    count += replaced.count;
-  }
-  for (const { name, pattern } of shapes) {
-    const replaced = replaceAll(result, pattern, `[secret:${name}]`);
-    result = replaced.text;
-    count += replaced.count;
-  }
-  return { text: result, count };
-};
 
 /** Content to hash: bytes (as base64) or text (as UTF-8). */
 export type Hashed = { readonly base64: string } | { readonly text: string };
@@ -130,9 +55,9 @@ export const scrub = (
   let redactions = 0;
   const walk = (value: unknown): unknown => {
     if (typeof value === 'string') {
-      const { text, count } = redact(value, secrets);
-      redactions += count;
-      return text;
+      const masked = maskSecrets(value, { known: secrets });
+      redactions += masked.count;
+      return masked.value;
     }
     if (Array.isArray(value)) return value.map(walk);
     if (!record(value)) return value;

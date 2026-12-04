@@ -2,8 +2,8 @@
 
 use agent_client_protocol::schema::v1::McpServer;
 use agent_runtime_protocol::domain::schema::v0::ToServerMessage;
+use secret_masking::{KnownSecret, Masker};
 
-const REDACTED: &str = "[REDACTED]";
 const MIN_SECRET_LENGTH: usize = 16;
 
 /// `message` without any header value of `servers`, or `None` when that could
@@ -49,30 +49,34 @@ pub(super) fn redact_inbound_credentials(
     }
 }
 
-/// The frame with `secrets` replaced, or `None` when it holds none of them.
-/// Longest first, so a whole header value goes before the token inside it.
+/// The frame with `secrets` masked, or `None` when it holds none of them.
+/// Each is masked as it reads in JSON, so the frame's structure survives.
 fn scrubbed_json(
     message: &ToServerMessage,
-    mut secrets: Vec<&str>,
+    secrets: Vec<&str>,
 ) -> serde_json::Result<Option<ToServerMessage>> {
-    let mut serialized = serde_json::to_string(message)?;
-    secrets.sort_unstable_by_key(|secret| std::cmp::Reverse(secret.len()));
-    secrets.dedup();
+    let serialized = serde_json::to_string(message)?;
+    let escaped = secrets
+        .into_iter()
+        .map(|secret| -> serde_json::Result<String> {
+            let quoted = serde_json::to_string(secret)?;
+            let inner = quoted
+                .strip_prefix('"')
+                .and_then(|inner| inner.strip_suffix('"'));
+            Ok(inner.unwrap_or(&quoted).to_owned())
+        })
+        .collect::<serde_json::Result<Vec<_>>>()?;
+    let masker = Masker::new(
+        escaped
+            .iter()
+            .map(|value| KnownSecret { name: None, value }),
+    );
 
-    let mut found = false;
-    for secret in secrets {
-        let escaped = serde_json::to_string(secret)?;
-        let escaped = &escaped[1..escaped.len() - 1];
-        if serialized.contains(escaped) {
-            serialized = serialized.replace(escaped, REDACTED);
-            found = true;
-        }
-    }
-
-    if !found {
+    let masked = masker.mask_known(&serialized);
+    if masked.count == 0 {
         return Ok(None);
     }
-    serde_json::from_str(&serialized).map(Some)
+    serde_json::from_str(&masked.text).map(Some)
 }
 
 #[cfg(test)]

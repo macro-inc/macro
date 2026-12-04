@@ -165,6 +165,7 @@ test.skipIf(!available)(
           action: 'login',
           pageUrl: `${fixture.origin}/turnstile`,
         },
+        userAgent: expect.stringContaining('Mozilla/'),
       },
     });
     const filled = await withCurrentPage(endpoint, (page) =>
@@ -204,6 +205,7 @@ test.skipIf(!available)(
         enterprise: false,
         pageUrl: `${fixture.origin}/recaptcha`,
       },
+      userAgent: expect.stringContaining('Mozilla/'),
     });
   }
 );

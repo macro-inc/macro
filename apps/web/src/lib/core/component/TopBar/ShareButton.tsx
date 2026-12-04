@@ -72,6 +72,7 @@ import UsersIcon from '@icon/system/regular/users.svg';
 import IconX from '@icon/system/regular/x.svg';
 import { updateAgentSessionSharePermissions } from '@queries/agent-session/share-permissions';
 import {
+  isCallTeamShareable,
   setCallRecordTeamShareCache,
   sharePermissionFromCallRecord,
   updateCallTeamShare,
@@ -202,12 +203,8 @@ export function shareLevelsFor(
   return undefined;
 }
 
-const SHARE_LINK_SUBTEXT =
-  'Sending this link in a Macro message will automatically update permissions to include recipients.';
-
 // Only these items' owners (a pipeline's editors) can grant access, so only
-// they may forward. Their links don't grant access to recipients either, so
-// copying skips SHARE_LINK_SUBTEXT.
+// they may forward. Their links don't grant access to recipients either.
 const RESTRICTED_SHARE_DESCRIPTIONS: Partial<Record<ShareItemType, string>> = {
   external_chat:
     'Only the owner can share access to this chat. Sending always requires your own connected account.',
@@ -219,10 +216,19 @@ const RESTRICTED_SHARE_DESCRIPTIONS: Partial<Record<ShareItemType, string>> = {
     'Only the owner can share access to this project. You can copy a link for people who already have access.',
 };
 
+/** Copies a share link; false means nothing reached the clipboard. */
+type CopyLinkHandler = () => void | boolean | Promise<void | boolean>;
+
+/**
+ * What copying an entity's own link does for its recipients, shown in the
+ * header copy button's tooltip on desktop (the button confirms in place).
+ */
+const SHARE_LINK_SUBTEXT =
+  'Sending this link in a Macro message will automatically update permissions to include recipients.';
+
 type ChannelPermissionSetter = (
   channelId: string,
-  accessLevel: AccessLevel,
-  hideSuccessToast?: boolean
+  accessLevel: AccessLevel
 ) => Promise<boolean | undefined>;
 
 /**
@@ -242,8 +248,7 @@ function forwardTarget(
     accessLevel: AccessLevel | null
   ) => {
     const granted =
-      accessLevel &&
-      (await setChannelPermissions(channelId, accessLevel, true));
+      accessLevel && (await setChannelPermissions(channelId, accessLevel));
     if (!granted)
       throw new Error(
         `Could not share this ${blockAlias === 'pipeline' ? 'pipeline' : 'project'}`
@@ -318,8 +323,11 @@ interface ShareModalProps extends ManagedDialogProps {
   owner?: string;
   name: string;
   id: string;
-  /** Override the entity-only URL with a host view's contextual URL. */
-  copyLink?: () => void;
+  /**
+   * Override the entity-only URL with a host view's contextual URL. Resolve to
+   * false when nothing was copied, so the copy button shows no check.
+   */
+  copyLink?: CopyLinkHandler;
   /** Rows for access the host grants outside channels, e.g. collaborators. */
   people?: Component;
   /** Entity-owned controls in the standard link-sharing area. */
@@ -388,14 +396,23 @@ function GroupChannelLabel(props: { channelId: string; fallbackName: string }) {
   const tooltipContent = createMemo(() =>
     others()
       .map((u) => u.name || u.email)
-      .join('\n')
+      .join(', ')
   );
 
   return (
     <Show when={others().length > 0} fallback={props.fallbackName}>
-      <Tooltip placement="bottom" label={tooltipContent()}>
-        <span>{label()}</span>
-      </Tooltip>
+      <Tooltip.Root placement="bottom">
+        <Tooltip.Trigger as="span" tabIndex={0}>
+          {label()}
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content>
+            <div class="max-w-80 whitespace-normal text-left">
+              {tooltipContent()}
+            </div>
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
     </Show>
   );
 }
@@ -408,7 +425,7 @@ interface LinkSharingControlsProps {
   hasExplicitShares: boolean;
   setLinkShareScope: (scope: LinkShareScope) => void;
   setLinkShareAccessLevel: (accessLevel: AccessLevel | null) => void;
-  copyLink: () => void;
+  copyLink: CopyLinkHandler;
   teamShare?: TeamShareControls;
   /** The current link setting is still loading; don't show it as off. */
   loading?: boolean;
@@ -530,10 +547,13 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
                 setPermissions={props.setLinkShareAccessLevel}
               />
             </div>
-            <Button variant="secondary" onClick={props.copyLink}>
-              <CopyIcon class="size-4" />
+            <CopyButton
+              variant="secondary"
+              onClick={() => props.copyLink()}
+              icon={<CopyIcon class="size-4" />}
+            >
               <span>Copy Link</span>
-            </Button>
+            </CopyButton>
           </div>
         </Show>
         <Show when={props.teamShare}>
@@ -652,7 +672,7 @@ interface MobileShareDrawerProps {
   setChannelPermissions: ChannelPermissionSetter;
   setLinkShareScope: (scope: LinkShareScope) => void;
   setLinkShareAccessLevel: (accessLevel: AccessLevel | null) => void;
-  copyLink: () => void;
+  copyLink: CopyLinkHandler;
   initialRecipients?: WithCustomUserInput<'user' | 'contact' | 'channel'>[];
 }
 
@@ -781,7 +801,7 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                   ref={(handle) => setForwardRef(handle)}
                   submitPermissionInfo={{
                     setChannelPermissions: (id, accessLevel) =>
-                      props.setChannelPermissions(id, accessLevel, true),
+                      props.setChannelPermissions(id, accessLevel),
                     userPermissions: props.userPermissions,
                     channelSharePermissions: props.recipients,
                   }}
@@ -801,10 +821,13 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
             </Show>
             <Show when={!props.canForward}>
               <div class="px-4 py-3">
-                <Button variant="secondary" onClick={props.copyLink}>
-                  <CopyIcon class="size-4" />
+                <CopyButton
+                  variant="secondary"
+                  onClick={() => props.copyLink()}
+                  icon={<CopyIcon class="size-4" />}
+                >
                   <span>Copy Link</span>
-                </Button>
+                </CopyButton>
               </div>
             </Show>
           </div>
@@ -1082,14 +1105,7 @@ export function ShareModal(props: ShareModalProps) {
 
   const copyLink = createCallback(() => {
     if (props.copyLink) return props.copyLink();
-    fireAndForget(
-      copyEntityLink(shareUrl(props.blockAlias, props.id), {
-        subtext: RESTRICTED_SHARE_DESCRIPTIONS[props.itemType]
-          ? undefined
-          : SHARE_LINK_SUBTEXT,
-      }),
-      'share-modal'
-    );
+    return copyEntityLink(shareUrl(props.blockAlias, props.id));
   });
 
   const sharedChannels = createMemo(
@@ -1161,7 +1177,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        toast.success('Removed channel access');
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1173,11 +1188,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        toast.success(
-          props.itemType === 'project'
-            ? 'Removed folder access'
-            : 'Removed channel access'
-        );
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1189,7 +1199,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        toast.success('Removed channel access');
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1201,7 +1210,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        toast.success('Removed channel access');
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1213,9 +1221,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        toast.success('Removed channel access', {
-          subtext: 'Channel no longer has access to this project',
-        });
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1229,7 +1234,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         await refetch();
-        toast.success('Removed channel access');
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1242,9 +1246,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         await refetch();
-        toast.success('Removed channel access', {
-          subtext: 'Its members can no longer respond',
-        });
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1254,11 +1255,7 @@ export function ShareModal(props: ShareModalProps) {
   });
 
   const setChannelPermissions = createCallback(
-    async (
-      channelId: string,
-      accessLevel: AccessLevel,
-      hideSuccessToast?: boolean
-    ) => {
+    async (channelId: string, accessLevel: AccessLevel) => {
       if (
         recipientPermissions() !== Permissions.OWNER ||
         props.itemType === 'external_chat'
@@ -1311,11 +1308,6 @@ export function ShareModal(props: ShareModalProps) {
 
       if (result && result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        if (!hideSuccessToast) {
-          toast.success('Changed channel access level', {
-            subtext: accessLevelText(accessLevel),
-          });
-        }
 
         analytics.track('share_entity', {
           entityType: props.itemType,
@@ -1355,7 +1347,6 @@ export function ShareModal(props: ShareModalProps) {
       if (userPermissions() !== Permissions.OWNER || !canShareWithTeam()) {
         return;
       }
-      const itemNoun = getShareItemNoun(props.itemType);
       const shared =
         getTeamShareScope(sharePermission.teamShareAccessLevel) !== 'NONE';
 
@@ -1406,14 +1397,8 @@ export function ShareModal(props: ShareModalProps) {
       if (props.itemType === 'call') {
         setCallRecordTeamShareCache(props.id, shared);
       }
-      if (scope === 'NONE') {
-        toast.success(`Removed team access for this ${itemNoun}`);
-        return;
-      }
+      if (scope === 'NONE') return;
 
-      toast.success('Updated team access', {
-        subtext: `The owner's team can ${scope} this ${itemNoun}`,
-      });
       analytics.track('share_entity', {
         entityType: props.itemType,
         entityId: props.id,
@@ -1430,7 +1415,7 @@ export function ShareModal(props: ShareModalProps) {
   const canShareWithTeam = () =>
     isTeamShareSupportedForItem(props.itemType) &&
     (props.itemType !== 'call' ||
-      (callRecordQuery.isSuccess && callRecordQuery.data.channelId != null));
+      (callRecordQuery.isSuccess && isCallTeamShareable(callRecordQuery.data)));
 
   // Calls read team access from their record; everything else waits for its
   // permissions so the control never shows "None" before the real level.
@@ -1487,22 +1472,10 @@ export function ShareModal(props: ShareModalProps) {
       }
 
       fireAndForget(refetch(), 'share-modal');
-      if (scope === 'NONE') {
-        toast.success(`Disabled link sharing for this ${entityLabel}`, {
-          subtext: getLinkShareScopeCopy('NONE').description,
-        });
-        return;
-      }
+      if (scope === 'NONE') return;
 
       const effectiveAccessLevel =
         sharePermission.linkShareAccessLevel ?? 'view';
-      const audience =
-        scope === 'PUBLIC'
-          ? 'Anyone with the link'
-          : "Members of the owner's team with the link";
-      toast.success(`Updated ${getLinkShareScopeCopy(scope).title} sharing`, {
-        subtext: `${audience} can ${accessLevelText(effectiveAccessLevel).toLowerCase()} this ${entityLabel}`,
-      });
 
       analytics.track('share_entity', {
         entityType: props.itemType,
@@ -1618,7 +1591,7 @@ export function ShareModal(props: ShareModalProps) {
                   editPermissionEnabled={editPermissionEnabled()}
                   submitPermissionInfo={{
                     setChannelPermissions: (id, accessLevel) =>
-                      setChannelPermissions(id, accessLevel, true),
+                      setChannelPermissions(id, accessLevel),
                     userPermissions: recipientPermissions(),
                     channelSharePermissions: recipients(),
                   }}
@@ -1639,10 +1612,13 @@ export function ShareModal(props: ShareModalProps) {
             </Show>
             <Show when={!canForward()}>
               <div class="flex justify-end px-4 py-3">
-                <Button variant="secondary" onClick={copyLink}>
-                  <CopyIcon class="size-4" />
+                <CopyButton
+                  variant="secondary"
+                  onClick={() => copyLink()}
+                  icon={<CopyIcon class="size-4" />}
+                >
                   <span>Copy Link</span>
-                </Button>
+                </CopyButton>
               </div>
             </Show>
           </Panel.Body>
@@ -1907,7 +1883,7 @@ export function ShareTrigger(props: {
   id?: string;
   blockType?: ShareBlockType;
   hotkeyScope?: string;
-  copyLink?: () => void;
+  copyLink?: CopyLinkHandler;
   size?: 'sm' | 'md';
   /** Compact mobile headers keep Copy link in the title drawer. */
   showCopyLink?: boolean;
@@ -2001,12 +1977,7 @@ export function ShareTrigger(props: {
 
   const copyLink = createCallback(() => {
     if (props.copyLink) return props.copyLink();
-    const result = copyEntityLink(shareUrl(blockType(), blockId()), {
-      subtext:
-        blockType() === 'agent' || blockType() === 'initiative'
-          ? undefined
-          : SHARE_LINK_SUBTEXT,
-    });
+    const result = copyEntityLink(shareUrl(blockType(), blockId()));
     analytics.track('copy_share_link', { blockType: blockType() });
     return result;
   });
@@ -2033,6 +2004,23 @@ export function ShareTrigger(props: {
   });
   const iconSize = () =>
     isTouchDevice() || props.size === 'md' ? 'icon-md' : 'icon-sm';
+  // The entity's own link updates recipients' access when sent in a message;
+  // say so where the old toast did, on desktop only. Restricted items' links
+  // grant no access, so they skip the note.
+  const copyLinkTooltip = () =>
+    isTouchDevice() ||
+    props.copyLink ||
+    blockType() === 'agent' ||
+    RESTRICTED_SHARE_DESCRIPTIONS[itemType()] !== undefined
+      ? 'Copy Share Link'
+      : {
+          content: (
+            <div class="flex max-w-64 flex-col gap-0.5">
+              <span>Copy Share Link</span>
+              <span class="text-ink-muted">{SHARE_LINK_SUBTEXT}</span>
+            </div>
+          ),
+        };
 
   const tooltip = () => {
     const share =
@@ -2079,7 +2067,7 @@ export function ShareTrigger(props: {
             as={ButtonGroup.Button}
             variant="ghost"
             aria-label="Copy Share Link"
-            tooltip="Copy Share Link"
+            tooltip={copyLinkTooltip()}
             size={iconSize()}
             onClick={ShareLinkAction().action}
             icon={

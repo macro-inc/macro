@@ -1,12 +1,15 @@
 use github::domain::models::{
     EnrichGithubPullRequestsProxyRequest, EnrichGithubPullRequestsResponse,
-    EnrichedGithubPullRequest, GithubMergeMethod, GithubPullRequestCheckRun,
-    GithubPullRequestComment, GithubPullRequestMergeability, GithubPullRequestMergeabilityEntry,
-    GithubPullRequestMergeabilityRequest, GithubPullRequestMergeabilityResponse,
-    GithubPullRequestNumber, GithubPullRequestRef, GithubPullRequestState, GithubPullRequestStatus,
-    MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
-    SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
-    SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse,
+    EnrichedGithubPullRequest, GithubAsyncMergeResult, GithubAutoMerge, GithubMergeMethod,
+    GithubMergeQueue, GithubMergeQueueEntry, GithubPullRequestCheckRun, GithubPullRequestComment,
+    GithubPullRequestMergeOptions, GithubPullRequestMergeability,
+    GithubPullRequestMergeabilityEntry, GithubPullRequestMergeabilityRequest,
+    GithubPullRequestMergeabilityResponse, GithubPullRequestNumber, GithubPullRequestRef,
+    GithubPullRequestState, GithubPullRequestStatus, MergeGithubPullRequestRequest,
+    MergeGithubPullRequestResponse, ReadGithubPullRequestMergeStatus,
+    SetGithubPullRequestAutoMergeRequest, SetGithubPullRequestDraftRequest,
+    SetGithubPullRequestDraftResponse, SetGithubPullRequestStateRequest,
+    SetGithubPullRequestStateResponse,
 };
 use gtm_invite::inbound::axum_router::dto::{
     CreateGtmInviteLinkRequest, GtmInviteLink, GtmInviteLinkList, GtmInviteLinkStatus,
@@ -128,6 +131,9 @@ use model::user::{
                 /// /github_pull_requests
                 github_pull_requests::handler,
                 github_pull_requests::merge_handler,
+                github_pull_requests::merge_status_handler,
+                github_pull_requests::merge_options_handler,
+                github_pull_requests::auto_merge_handler,
                 github_pull_requests::draft_handler,
                 github_pull_requests::state_handler,
                 github_pull_requests::mergeability_handler,
@@ -208,6 +214,7 @@ use model::user::{
                 team_agents::inbound::axum_router::list_team_agents_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 team_agents::inbound::axum_router::update_team_agent_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 team_agents::inbound::axum_router::delete_team_agent_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::axum_router::update_own_team_agent_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 team_agents::inbound::axum_router::agent_online_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 team_agents::inbound::axum_router::get_team_agent_voice_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 team_agents::inbound::axum_router::set_team_agent_voice_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
@@ -217,6 +224,7 @@ use model::user::{
                 team_agents::inbound::oversight_router::list_team_agent_mail_handler::<crate::api::context::TeamAgentOversightType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 team_agents::inbound::oversight_router::get_team_agent_mail_message_handler::<crate::api::context::TeamAgentOversightType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 team_agents::inbound::oversight_router::get_team_agent_costs_handler::<crate::api::context::TeamAgentOversightType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                team_agents::inbound::own_costs_router::get_own_team_agent_costs_handler::<crate::api::context::TeamAgentOwnCostsType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::domain_notice::handler::<crate::api::context::DomainNoticeServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::toggle_non_admin_invites::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::reject_invitation::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
@@ -347,8 +355,15 @@ use model::user::{
                         GithubPullRequestRef,
                         GithubPullRequestStatus,
                         GithubMergeMethod,
+                        GithubPullRequestMergeOptions,
+                        GithubAutoMerge,
+                        GithubMergeQueue,
+                        GithubMergeQueueEntry,
+                        SetGithubPullRequestAutoMergeRequest,
                         MergeGithubPullRequestRequest,
                         MergeGithubPullRequestResponse,
+                        GithubAsyncMergeResult,
+                        ReadGithubPullRequestMergeStatus,
                         SetGithubPullRequestDraftRequest,
                         SetGithubPullRequestDraftResponse,
                         GithubPullRequestState,
@@ -415,6 +430,8 @@ use model::user::{
                         team_agents::domain::oversight::CostCurrency,
                         team_agents::domain::oversight::TeamAgentCostDay,
                         team_agents::domain::oversight::TeamAgentCosts,
+                        team_agents::domain::own_costs::TeamAgentSpend,
+                        team_agents::domain::own_costs::TeamAgentOwnCosts,
                         hosted_runtimes::domain::models::ComputerStatusKind,
                         hosted_runtimes::domain::models::SetupProgress,
                         hosted_runtimes::domain::models::SetupStep,
@@ -499,7 +516,7 @@ mod tests {
 
         let schemas = &openapi["components"]["schemas"];
         let request_properties = &schemas["MergeGithubPullRequestRequest"]["properties"];
-        for property in ["owner", "repo", "number", "mergeMethod"] {
+        for property in ["owner", "repo", "number", "mergeMethod", "includeStack"] {
             assert!(
                 request_properties.get(property).is_some(),
                 "missing request property {property}"
@@ -509,9 +526,31 @@ mod tests {
             schemas["GithubMergeMethod"]["enum"],
             serde_json::json!(["merge", "squash", "rebase"])
         );
-        let response_properties = &schemas["MergeGithubPullRequestResponse"]["properties"];
-        assert!(response_properties.get("sha").is_some());
-        assert!(response_properties.get("pullRequest").is_some());
+        let response = &schemas["MergeGithubPullRequestResponse"];
+        let parts = response["allOf"].as_array().unwrap();
+        assert!(
+            parts
+                .iter()
+                .any(|part| part["$ref"] == "#/components/schemas/GithubAsyncMergeResult")
+        );
+        assert!(
+            parts
+                .iter()
+                .any(|part| part["properties"].get("pullRequest").is_some())
+        );
+        let states: Vec<_> = schemas["GithubAsyncMergeResult"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|variant| variant["properties"]["status"]["enum"][0].as_str().unwrap())
+            .collect();
+        assert_eq!(states, vec!["pending", "merged", "enqueued", "failed"]);
+        let progress = &openapi["paths"]["/github_pull_requests/merge_status"]["post"];
+        assert_eq!(
+            progress["operationId"],
+            "get_github_pull_request_merge_status"
+        );
+        assert!(progress["responses"].get("404").is_some());
     }
 
     #[test]

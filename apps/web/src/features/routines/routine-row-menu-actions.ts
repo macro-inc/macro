@@ -10,6 +10,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { enableRoutineSharing } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
+import { copyFromMenu } from '@ui';
 import { createSignal, getOwner } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { RoutineRowMenuActions } from './components/routine-row-menu';
@@ -40,8 +41,9 @@ export function useRoutineRowMenuActions(
 ): RoutineRowMenuActions {
   const owner = getOwner();
   const sharing = useFeatureFlag(enableRoutineSharing);
-  const copyLink = makeCopyLinkAction();
-  const copyId = makeCopyEntityIdAction();
+  // The row menu closes on select: no check and no toast.
+  const copyLink = makeCopyLinkAction({ silent: true });
+  const copyId = makeCopyEntityIdAction({ silent: true });
   const operations = createRoutineRowOperations({
     onError: (operation, error) =>
       toast.alert(
@@ -67,7 +69,6 @@ export function useRoutineRowMenuActions(
           },
         ],
       }),
-    onKept: () => toast.success(t('subRoutines.kept')),
   });
   const share = (row: RoutineRow) =>
     openShareRoutineDialog({ routineId: row.id, name: row.name }, owner);
@@ -91,7 +92,6 @@ export function useRoutineRowMenuActions(
           const count = created();
           return count > 0 ? t('subRoutines.deleteNote', { count }) : undefined;
         },
-        onFinish: () => toast.success(t('entityActions.toastDeleted')),
         onError: () => toast.failure(t('entityActions.toastDeleteFailed')),
       },
       owner
@@ -117,8 +117,15 @@ export function useRoutineRowMenuActions(
     onDuplicate: (row) => operations.duplicate(row.id),
     onKeep: (row) => operations.keepAsOwn(row.id),
     onCopyLink: (row) =>
-      fireAndForget(copyLink.executeByBlock(row.id, 'routine'), 'routines'),
-    onCopyId: (row) => fireAndForget(copyId.executeById(row.id), 'routines'),
+      fireAndForget(
+        copyFromMenu(() => copyLink.executeByBlock(row.id, 'routine')),
+        'routines'
+      ),
+    onCopyId: (row) =>
+      fireAndForget(
+        copyFromMenu(() => copyId.executeById(row.id)),
+        'routines'
+      ),
     // Sharing turns a routine into a template others can start from.
     get onShare() {
       return sharing().enabled ? share : undefined;

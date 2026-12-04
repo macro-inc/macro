@@ -21,9 +21,19 @@ word docs, Illustrator/Photoshop files).
   the version its upload was signed for, by the upload finalizer's rule
   (`upload_alone_makes_ready`). Markdown and Word stay with the finalizer.
 - `src/domain/content.rs`: document content storage model (markdown vs legacy
-  Office formats, S3 locations).
+  Office formats, S3 locations) and lifecycle: `unknown`, `pending`, `ready`,
+  or `failed` with a `failure` reason (`"contentFailure"`, set exactly when
+  `"contentState"` is `failed`, which a DB check enforces). Every statement
+  that writes `"contentState"` writes `"contentFailure"` too (NULL unless
+  failed), or the check rejects it on a failed row: `set_document_content`,
+  `mark_document_uploaded`, `ready_imported_document`, the markdown backfill,
+  `macro_db_client::docx_unzip::update_uploaded_status` and seed_cli.
 - `src/domain/docx_export.rs`: DOCX export readiness policy; empty parts mean
-  extraction is pending. Its entry point requires a checked document receipt.
+  extraction is pending, unless the unzip step kept the original upload of a
+  file without Word parts: then that is the export. A document with neither,
+  older than the upload bucket's one-day expiry (`UPLOAD_RETENTION`), is
+  `Unavailable` (404). Its entry point requires a checked
+  document receipt.
 - Native Canvas creation follows markdown: metadata → canonical shared snapshot →
   ready SyncService content, with compensation on failure. `create_canvas` and
   CreateDocument with empty Canvas content need no browser initialization.
@@ -140,6 +150,27 @@ word docs, Illustrator/Photoshop files).
   `models_permissions::share_permission::InitialLinkShare` (re-exported from
   `domain::models`); `NewDocumentMetadata::builder(..).initial_link_share(Off)`
   selects `Exact(Off)` before the document row is inserted.
+- Let an import publish its own copy in the import's transaction: create it
+  with `create_markdown_text_pending` / `create_file_pending` (content stored,
+  left Pending, never cleaned up on failure), then call `import_copies`
+  (feature `import_copies`, part of `outbound`): `publish_pending`,
+  `hold_ready`, `trash_copy`, `exists` and `existing` take the caller's
+  open transaction, so they are the last lock it takes, and change only the
+  owner's untrashed document (`publish_pending` only a Pending or Unknown one, clearing `"contentFailure"`; a failed one stays failed). They are the only `"Document"`
+  statements another crate runs. `trash_copy` never deletes: it moves a
+  file to its owner's trash with the writes of `soft_delete_document`
+  (keep the two, and `pg_released_attachments::trash`, in step), only
+  while it proves the file untouched: it takes the row lock
+  `save_document` takes before adding a version, then requires the name
+  and folder the import gave it and one version made from the bytes whose
+  `content_sha` the import recorded. It never trashes a Doc (sync-service
+  can edit its body while the row is Pending). The trash's expiry purges
+  a trashed copy like any trashed document. Keep any new way to add or
+  replace a file version under that row lock. Other crates' tests seed
+  and read such copies through `import_copies::test_support` (feature
+  `import_copies_test_support`, dev-dependencies only): `save_version`
+  saves through `save_document`, `highlight` through the PDF annotation
+  writer, `restore` through the document restore.
 - Create a document with its source's dates (an import): set
   `NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`. Its folder
   and every folder above it then widen to those dates (`extend_project_dates`)

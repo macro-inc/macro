@@ -86,8 +86,10 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   replies, calls, mail and jobs keep running, and only the brain routes that
   drive the computer (CAPTCHA solving and its model) are held while a person
   drives (woken by a Postgres notification when the lease ends, bounded,
-  then 503 with Retry-After; at once on a harness shutdown). On hand-back it
-  is woken to look at the screen again only if a step was refused. The
+  then 503 with Retry-After; at once on a harness shutdown). Every hand-back
+  wakes it once to say control is back: whether a step was refused during the
+  drive, and whether it had asked for the take-over (a human check it
+  couldn't clear); it may have nothing to do. The take-over wakes nothing. The
   agent's main loop (requests its runtime marks `x-macro-agent-loop: main`
   that offer tools) also gets a notice on take-over and on hand-back (which
   can carry a note from the wire protocol), each claimed by one request at a

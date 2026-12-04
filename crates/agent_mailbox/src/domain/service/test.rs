@@ -822,7 +822,28 @@ impl TeammatesRollout for FakeRollout {
     }
 }
 
-type Service = AgentMailboxService<FakeRepository, FakeProvider, FakeDirectory, FakeRollout>;
+/// Every change hint, as the agent and its message ids.
+#[derive(Default)]
+struct FakeChanges(Mutex<Vec<(String, Vec<String>)>>);
+
+impl MailChanges for FakeChanges {
+    fn changed(&self, agent: &MacroUserIdStr<'_>, messages: &[ProviderMessageId]) {
+        self.0.lock().unwrap().push((
+            agent.as_ref().to_owned(),
+            messages.iter().map(|message| message.0.clone()).collect(),
+        ));
+    }
+}
+
+impl FakeChanges {
+    /// The hints so far, forgotten once read.
+    fn take(&self) -> Vec<(String, Vec<String>)> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
+
+type Service =
+    AgentMailboxService<FakeRepository, FakeProvider, FakeDirectory, FakeRollout, FakeChanges>;
 
 fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
@@ -851,6 +872,7 @@ fn service_with(rollout: FakeRollout) -> Service {
             ),
         ])),
         rollout,
+        FakeChanges::default(),
         VendorMode::Fake,
     )
 }
@@ -975,6 +997,7 @@ async fn a_reply_to_a_message_from_another_mailbox_is_not_found() {
         cc: vec![],
         subject: "Hi".to_owned(),
         text_body: Some("Hi".to_owned()),
+        html_body: None,
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
@@ -1041,6 +1064,7 @@ async fn the_read_only_views_never_make_a_mailbox() {
             cc: vec![],
             subject: "Hi".to_owned(),
             text_body: Some("Hi".to_owned()),
+            html_body: None,
             created_at: None,
             injection_risk: InjectionRisk::None,
             headers: BTreeMap::new(),
@@ -1055,6 +1079,7 @@ async fn the_read_only_views_never_make_a_mailbox() {
             cc: vec![],
             subject: "Not Ada's".to_owned(),
             text_body: None,
+            html_body: None,
             created_at: None,
             injection_risk: InjectionRisk::None,
             headers: BTreeMap::new(),
@@ -1091,6 +1116,7 @@ async fn sent_mail_and_a_reply_are_indexed_as_sent_and_listed_newest_first() {
         cc: vec![],
         subject: "Lunch?".to_owned(),
         text_body: Some("Lunch?".to_owned()),
+        html_body: None,
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
@@ -1128,6 +1154,15 @@ async fn sent_mail_and_a_reply_are_indexed_as_sent_and_listed_newest_first() {
     };
     let page = service.indexed_messages(&ada, None).await.unwrap();
     let opened = service.indexed_message(&ada, &sent.id).await.unwrap();
+
+    assert_eq!(
+        service.changes.take(),
+        vec![
+            (ada.as_ref().to_owned(), vec![sent.id.0.clone()]),
+            (ada.as_ref().to_owned(), vec![replied.id.0.clone()]),
+        ],
+        "each send is one hint; opening a message with its body is none"
+    );
 
     let listed: Vec<_> = page
         .messages
@@ -1195,6 +1230,7 @@ async fn a_mailbox_is_walked_once_and_indexes_only_its_own_mail() {
         cc: vec![],
         subject: "Old news".to_owned(),
         text_body: Some("From before the webhook".to_owned()),
+        html_body: None,
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
@@ -1231,6 +1267,11 @@ async fn a_mailbox_is_walked_once_and_indexes_only_its_own_mail() {
         }]
     );
     assert!(matches!(stray, Err(AgentMailboxError::NotFound)));
+    assert_eq!(
+        service.changes.take(),
+        vec![(ada.as_ref().to_owned(), vec!["old-1".to_owned()])],
+        "a page of the walk is one hint, without the stray"
+    );
     assert_eq!(walked, WalkRound::Walked(WalkOutcome::Walked));
     assert_eq!(
         again,
@@ -1254,6 +1295,7 @@ async fn a_walked_message_gets_its_body_from_the_provider_on_first_open_and_keep
         cc: vec![],
         subject: "Old news".to_owned(),
         text_body: None,
+        html_body: None,
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
@@ -1298,6 +1340,7 @@ async fn opening_a_body_less_message_while_the_provider_is_down_is_unavailable()
         cc: vec![],
         subject: "Old news".to_owned(),
         text_body: None,
+        html_body: None,
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
@@ -1324,6 +1367,7 @@ fn old_mail(count: usize) -> Vec<MailMessage> {
             cc: vec![],
             subject: "Old news".to_owned(),
             text_body: None,
+            html_body: None,
             created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
             injection_risk: InjectionRisk::None,
             headers: BTreeMap::new(),
@@ -1614,4 +1658,132 @@ async fn a_failed_release_is_retried_by_the_next_round() {
 
     assert_eq!(failed.release_failed, 1);
     assert_eq!(retried.released, 1);
+}
+
+/// Sign-up verification mail is often sent as HTML only, its text part
+/// missing or empty: the agent reads its HTML's text, code included, and
+/// never the HTML.
+#[tokio::test]
+async fn an_html_only_verification_mail_reads_as_text_with_its_code() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().messages.push(MailMessage {
+        id: ProviderMessageId("verify-1".to_owned()),
+        mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+        thread_id: None,
+        direction: MessageDirection::Inbound,
+        from: "noreply@example.com".to_owned(),
+        to: vec!["ada-lovelace@example.net".to_owned()],
+        cc: vec![],
+        subject: "Your verification code".to_owned(),
+        // Shaped like a real sign-up verification email: the provider gives
+        // its text part as empty, and its HTML centers nested tables with
+        // the code in a paragraph of its own.
+        text_body: Some(String::new()),
+        html_body: Some(include_str!("test/verification_mail.html").to_owned()),
+        created_at: Some("2026-12-04T09:00:00Z".parse().unwrap()),
+        injection_risk: InjectionRisk::None,
+        headers: BTreeMap::new(),
+    });
+
+    let read = service
+        .read_message(&ada, &ProviderMessageId("verify-1".to_owned()))
+        .await
+        .unwrap();
+
+    let text = read.text_body.unwrap();
+    assert!(
+        text.contains("Enter this temporary verification code"),
+        "{text}"
+    );
+    assert!(text.lines().any(|line| line.trim() == "482913"), "{text}");
+    assert!(!text.contains('<'), "no markup reaches the agent: {text}");
+}
+
+/// A text part is kept as it is, even when the mail has HTML too.
+#[tokio::test]
+async fn a_mail_with_a_text_part_reads_as_that_text() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().messages.push(MailMessage {
+        id: ProviderMessageId("both-1".to_owned()),
+        mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+        thread_id: None,
+        direction: MessageDirection::Inbound,
+        from: "grace@example.com".to_owned(),
+        to: vec!["ada-lovelace@example.net".to_owned()],
+        cc: vec![],
+        subject: "Lunch".to_owned(),
+        text_body: Some("Lunch at noon?".to_owned()),
+        html_body: Some("<p>Lunch at <b>noon</b>?</p>".to_owned()),
+        created_at: None,
+        injection_risk: InjectionRisk::None,
+        headers: BTreeMap::new(),
+    });
+
+    let read = service
+        .read_message(&ada, &ProviderMessageId("both-1".to_owned()))
+        .await
+        .unwrap();
+
+    assert_eq!(read.text_body.as_deref(), Some("Lunch at noon?"));
+}
+
+/// A walked HTML-only message opens with its HTML's text, and one whose body
+/// was stored blank is read again rather than kept empty.
+#[tokio::test]
+async fn a_walked_html_only_message_opens_with_its_text_and_a_blank_one_is_read_again() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    let listed = MailMessage {
+        id: ProviderMessageId("old-html".to_owned()),
+        mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+        thread_id: None,
+        direction: MessageDirection::Inbound,
+        from: "noreply@example.com".to_owned(),
+        to: vec!["ada-lovelace@example.net".to_owned()],
+        cc: vec![],
+        subject: "Your code".to_owned(),
+        text_body: None,
+        html_body: None,
+        created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
+        injection_risk: InjectionRisk::None,
+        headers: BTreeMap::new(),
+    };
+    service.provider.lock().messages.push(listed.clone());
+    service.walk_next().await.unwrap();
+    let blank = IndexedMessage {
+        text_body: Some(String::new()),
+        ..service
+            .repository
+            .indexed_message(&ada, &ProviderMessageId("old-html".to_owned()))
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    service
+        .repository
+        .index_message(
+            &ada,
+            &ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+            &blank,
+            None,
+        )
+        .await
+        .unwrap();
+    service.provider.lock().messages = vec![MailMessage {
+        html_body: Some("<p>Your code is <b>771204</b></p>".to_owned()),
+        ..listed
+    }];
+
+    let opened = service
+        .indexed_message(&ada, &ProviderMessageId("old-html".to_owned()))
+        .await
+        .unwrap();
+
+    assert_eq!(opened.text_body.as_deref(), Some("Your code is **771204**"));
+    assert_eq!(opened.preview, "Your code is **771204**");
 }

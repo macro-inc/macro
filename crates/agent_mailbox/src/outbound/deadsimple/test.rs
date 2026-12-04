@@ -155,6 +155,44 @@ async fn sends_under_the_idempotency_key_and_maps_the_send_cap() {
 }
 
 #[tokio::test]
+async fn reads_a_message_with_its_html_body_as_the_provider_sent_it() {
+    let (server, adapter) = adapter().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/v1/inboxes/{}/messages/msg-1", inbox_id().0)))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": {
+                "message_id": "msg-1",
+                "inbox_id": inbox_id().0,
+                "thread_id": "thread-1",
+                "direction": "inbound",
+                "from_email": "digest@example.com",
+                "to": ["nova@example.net"],
+                "subject": "Weekly digest",
+                "text_body": "Spend is up.",
+                "html_body": "<table><tr><td>Spend is <b>up</b>.</td></tr></table>",
+                "latest_reply": "Spend is up.",
+                "attachments": [{"attachment_id": "att-1", "filename": "logo.png", "inline": true, "content_id": "logo"}],
+                "created_at": "2026-12-01T16:20:00Z",
+                "injection_risk": "none",
+                "headers": {}
+            }
+        })))
+        .mount(&server)
+        .await;
+
+    let message = adapter
+        .read_message(&inbox_id(), &ProviderMessageId("msg-1".to_owned()))
+        .await
+        .unwrap();
+
+    assert_eq!(message.text_body.as_deref(), Some("Spend is up."));
+    assert_eq!(
+        message.html_body.as_deref(),
+        Some("<table><tr><td>Spend is <b>up</b>.</td></tr></table>")
+    );
+}
+
+#[tokio::test]
 async fn deleting_an_inbox_already_gone_succeeds() {
     let (server, adapter) = adapter().await;
     Mock::given(method("DELETE"))

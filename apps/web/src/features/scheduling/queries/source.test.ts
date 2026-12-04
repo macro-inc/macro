@@ -69,7 +69,7 @@ beforeEach(() => {
 
 const UNSAVED: SchedulingProfile = {
   id: 'profile',
-  name: 'My calendar',
+  name: 'Alex Morgan',
   description: '',
   revision: 0,
   schedules: [],

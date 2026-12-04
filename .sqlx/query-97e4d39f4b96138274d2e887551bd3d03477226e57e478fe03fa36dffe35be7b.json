@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT e.id, e.task_id, e.user_id, e.entry_date, e.minutes, e.note, e.started_at,\n                   e.ended_at, e.source AS \"source: TimeEntrySource\", e.created_at, e.updated_at\n            FROM time_entry e\n            JOIN \"Document\" d ON d.id = e.task_id\n            WHERE e.user_id = $1\n              AND e.entry_date >= $2\n              AND e.entry_date <= $3\n              AND d.\"deletedAt\" IS NULL\n            ORDER BY e.entry_date, e.id\n            LIMIT $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "task_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "entry_date",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 4,
+        "name": "minutes",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "note",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "started_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "ended_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "source: TimeEntrySource",
+        "type_info": {
+          "Custom": {
+            "name": "time_entry_source",
+            "kind": {
+              "Enum": [
+                "manual",
+                "timer"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Date",
+        "Date",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "97e4d39f4b96138274d2e887551bd3d03477226e57e478fe03fa36dffe35be7b"
+}

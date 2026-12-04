@@ -7,7 +7,7 @@ it out (`POST /brain/status`); this area decides what it says.
 ```
 wake start/end, tool calls (agent/wake.ts WakeStatus) ───┐
 job label (events/handlers/later.ts runJob)              ├─ board (signals.ts) ─ publisher (publisher.ts)
-captcha start/end: context.status.signal ────────────────┘     │ POST {brain}/status {line|null, kind}
+captcha start/end: context.status.signal ────────────────┘     │ POST {brain}/status {line|null, kind, listening_until}
    in a script's process: relay POST /local/status/signal      │ side call, `quick` role (context/side.ts)
 ```
 
@@ -42,6 +42,11 @@ captcha start/end: context.status.signal ─────────────
   that fails the checks (a control character included, which the harness would refuse every
   round) becomes "a task". A credential that can't be read fails the round's inputs
   (`inputs_failed`, the line stays) rather than going unchecked.
+- **A listening session rides with the line.** Every post carries `listening_until`, the end of
+  the session running now (`capabilities/listening`) or null, and the harness stores it with the
+  line, so the screen, the DM header and the sidebar show the agent listening until then. A
+  session starting or ending kicks a round (`refresh`); a round that would only ask who watches
+  sends the line up again when the session changed, since the harness stores it only with a line.
 - **Idle says what is next**: the soonest queued job or owner's schedule, or "Idle", never a
   schedule marked `internal`. The runtime marks every schedule of its own where it sets it (the
   standing ones, the job scan and quiet checks, the migrations check, the secrets poll, the

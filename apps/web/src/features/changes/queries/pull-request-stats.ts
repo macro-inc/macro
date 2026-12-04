@@ -16,8 +16,10 @@ export function pullRequestStatsQueryOptions(
 ) {
   const reference = url ? parseGithubPrUrl(url) : null;
   const githubKey = reference ? toGithubKey(reference) : '';
+  const canonicalGithubKey = githubKey.toLowerCase();
   return {
-    queryKey: changesKeys.pullRequestStats(githubKey, captureId ?? '').queryKey,
+    queryKey: changesKeys.pullRequestStats(canonicalGithubKey, captureId ?? '')
+      .queryKey,
     enabled: reference !== null,
     queryFn: async () => {
       if (!reference) return null;
@@ -34,7 +36,9 @@ export function pullRequestStatsQueryOptions(
           ],
         })
       );
-      const pr = response.pullRequests.find((pr) => pr.githubKey === githubKey);
+      const pr = response.pullRequests.find(
+        (pr) => pr.githubKey.toLowerCase() === canonicalGithubKey
+      );
       if (!pr) return null;
       // A title can be known even when GitHub totals are unavailable.
       return {
@@ -46,7 +50,8 @@ export function pullRequestStatsQueryOptions(
       };
     },
     staleTime: 30_000,
-    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     retry: false,
   };
 }

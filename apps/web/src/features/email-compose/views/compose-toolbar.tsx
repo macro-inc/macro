@@ -97,6 +97,7 @@ export function EmailComposeToolbar(props: {
               ref={(el) =>
                 fileSelector(el, () => ({
                   multiple: true,
+                  nativeUpload: true,
                   onSelect: ctx.onAddAttachments,
                 }))
               }
@@ -180,6 +181,15 @@ export function EmailComposeToolbar(props: {
 
 function MobileToolbar() {
   const ctx = useCompose();
+  const discard = () => {
+    const onDelete = ctx.onDelete;
+    if (!ctx.hasDraft() || !onDelete) return undefined;
+    return {
+      label: 'Delete draft',
+      disabled: ctx.deleteDisabled?.() ?? ctx.disabled(),
+      onDiscard: onDelete,
+    };
+  };
   const hasScheduleSummary = () => {
     const state = ctx.schedule.state();
     return state.type === 'scheduled' || state.intent.type === 'later';
@@ -202,12 +212,14 @@ function MobileToolbar() {
       </SplitHeaderLeft>
       <SplitHeaderRight>
         <MobileComposeActions
+          discard={discard()}
           attachRef={
             ctx.hideAttachments
               ? undefined
               : (el) =>
                   fileSelector(el, () => ({
                     multiple: true,
+                    nativeUpload: true,
                     onSelect: ctx.onAddAttachments,
                   }))
           }

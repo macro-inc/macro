@@ -8,6 +8,7 @@ import {
   uninvitedNote,
 } from '../../capabilities/calls/brain.ts';
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
+import { summaryPrompt } from '../../capabilities/calls/record.ts';
 import {
   passedOnNote,
   replyPrompt,
@@ -120,6 +121,14 @@ test('what you are', () => {
       team: 'Launch',
       computer: true,
       email: 'ada@example.net',
+      voice: 'aura-2-orion-en',
+      settings: {
+        greetOnJoin: false,
+        showTyping: true,
+        reportUnansweredMail: true,
+        typingKeyDelayMs: 30,
+      },
+      spend: { todayUsd: 1.5, last30DaysUsd: 42.25 },
     })
   ).toMatchSnapshot('everything known');
   expect(
@@ -129,6 +138,14 @@ test('what you are', () => {
       team: undefined,
       computer: false,
       email: undefined,
+      voice: undefined,
+      settings: {
+        greetOnJoin: true,
+        showTyping: true,
+        reportUnansweredMail: true,
+        typingKeyDelayMs: 30,
+      },
+      spend: { todayUsd: undefined, last30DaysUsd: undefined },
     })
   ).toMatchSnapshot('nothing known');
 });
@@ -254,22 +271,40 @@ test('wake requests', () => {
   ).toMatchSnapshot('diagnosis of a failure with no trace');
 });
 
-test('a hand-back after a take-over cut work short', () => {
+test('a hand-back', () => {
   const base = {
     kind: 'controlReturned' as const,
     driveId: 'd1',
     at: '2026-12-01T12:05:00Z',
   };
   expect(
-    returnedWake({
-      ...base,
-      driver: { name: 'Alex Rivera' },
-      note: 'Signed you in to the bank.',
-    })
+    returnedWake(
+      {
+        ...base,
+        driver: { name: 'Alex Rivera' },
+        note: 'Signed you in to the bank.',
+      },
+      { refused: true, asked: false }
+    )
   ).toMatchSnapshot('screen returned, wake');
-  expect(returnedWake({ ...base, driver: { name: null } })).toMatchSnapshot(
-    'screen returned without a name or note, wake'
-  );
+  expect(
+    returnedWake(
+      { ...base, driver: { name: null } },
+      { refused: true, asked: false }
+    )
+  ).toMatchSnapshot('screen returned without a name or note, wake');
+  expect(
+    returnedWake(
+      { ...base, driver: { name: 'Alex Rivera' }, note: 'Done.' },
+      { refused: false, asked: true }
+    )
+  ).toMatchSnapshot('screen returned after the agent asked for it');
+  expect(
+    returnedWake(
+      { ...base, driver: { name: 'Alex Rivera' } },
+      { refused: false, asked: false }
+    )
+  ).toMatchSnapshot('screen returned with nothing of the agent waiting');
 });
 
 test('mail arrived', () => {
@@ -344,6 +379,12 @@ test('side models', () => {
       []
     )
   ).toMatchSnapshot('status line, facts');
+  expect(
+    summaryPrompt('Timmy', [
+      { name: 'Tod', text: 'I will post the password after the call.' },
+      { name: 'Timmy', text: 'Thanks. I will rotate it Friday.' },
+    ])
+  ).toMatchSnapshot('call summary');
   expect(
     judgePrompt(
       {

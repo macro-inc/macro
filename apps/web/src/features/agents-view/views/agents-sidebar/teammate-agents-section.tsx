@@ -6,6 +6,7 @@ import { AgentFaceAvatar } from '@app/features/agent-creator/components/agent-fa
 import {
   type AgentDraft,
   agentDrafts,
+  dismissAgentDraft,
   forgetAgentDraft,
 } from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
@@ -24,6 +25,7 @@ import { agentInitial } from '@core/user/agent-initial';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
+import XIcon from '@icon/system/regular/x.svg';
 import { getTypingUsers } from '@queries/messages/typing';
 import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
 import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
@@ -197,7 +199,7 @@ function AgentDraftRow(props: {
     <ViewSidebar.Item
       as="div"
       active={props.active}
-      class="relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16"
+      class="group/teammate-row relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16"
       data-agent-draft={props.draft.id}
     >
       <button
@@ -222,6 +224,19 @@ function AgentDraftRow(props: {
           {t('teamAgents.railDraft')}
         </span>
       </span>
+      {/* Until Add, dismissing ends the draft at once (an added one has no X). */}
+      <Show when={!props.draft.channelId}>
+        <span class="absolute top-1/2 right-(--sidebar-action-inset) flex -translate-y-1/2">
+          <ViewSidebar.Control
+            aria-label={t('teamAgents.railDismissDraft', { name: name() })}
+            tooltip={t('teamAgents.railDismissDraft', { name: name() })}
+            class="opacity-0 transition-opacity group-hover/teammate-row:opacity-100 group-focus-within/teammate-row:opacity-100 focus-visible:opacity-100 touch:opacity-100"
+            onClick={() => dismissAgentDraft(props.draft.id)}
+          >
+            <XIcon class="size-3.5 touch:size-4" />
+          </ViewSidebar.Control>
+        </span>
+      </Show>
     </ViewSidebar.Item>
   );
 }

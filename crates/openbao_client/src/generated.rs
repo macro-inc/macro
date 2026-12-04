@@ -6,6 +6,34 @@ use progenitor_client::{ClientHooks, OperationInfo, RequestBuilderExt, encode_pa
 /// Types used as operation parameters and responses.
 #[allow(clippy::all)]
 pub mod types {
+    ///`AclPolicy`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AclPolicy {
+        pub policy: ::std::string::String,
+    }
+    ///`AclPolicyRequest`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AclPolicyRequest {
+        pub policy: ::std::string::String,
+    }
+    ///`AclPolicyResponse`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AclPolicyResponse {
+        pub data: AclPolicy,
+    }
+    ///`AuditDevice`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    pub struct AuditDevice {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub options: ::std::option::Option<
+            ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
+        >,
+    }
+    ///`AuditDevicesResponse`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AuditDevicesResponse {
+        pub data: ::std::collections::BTreeMap<::std::string::String, AuditDevice>,
+    }
     ///`CasOptions`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct CasOptions {
@@ -16,11 +44,140 @@ pub mod types {
     pub struct DestroyRequest {
         pub versions: ::std::vec::Vec<u64>,
     }
+    ///`EmptyRequest`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    #[serde(deny_unknown_fields)]
+    pub struct EmptyRequest {}
+    ///`EnableAuthRequest`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct EnableAuthRequest {
+        #[serde(rename = "type")]
+        pub type_: ::std::string::String,
+    }
+    ///`EnableMountRequest`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct EnableMountRequest {
+        pub options: ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
+        #[serde(rename = "type")]
+        pub type_: ::std::string::String,
+    }
     ///`ErrorResponse`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
     pub struct ErrorResponse {
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub errors: ::std::vec::Vec<crate::SecretString>,
+    }
+    ///`JwtConfig`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    pub struct JwtConfig {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub bound_issuer: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub jwks_url: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub jwt_supported_algs: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub jwt_validation_pubkeys: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub oidc_discovery_url: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub provider_config:
+            ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    }
+    ///`JwtConfigRequest`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct JwtConfigRequest {
+        pub bound_issuer: ::std::string::String,
+        pub jwt_supported_algs: ::std::vec::Vec<::std::string::String>,
+        pub jwt_validation_pubkeys: ::std::vec::Vec<::std::string::String>,
+    }
+    ///`JwtConfigResponse`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct JwtConfigResponse {
+        pub data: JwtConfig,
+    }
+    ///`JwtRole`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    pub struct JwtRole {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub bound_audiences: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub bound_claims:
+            ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub bound_subject: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub claim_mappings: ::std::option::Option<
+            ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
+        >,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub clock_skew_leeway: ::std::option::Option<i64>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub expiration_leeway: ::std::option::Option<i64>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub not_before_leeway: ::std::option::Option<i64>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub role_type: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub token_bound_cidrs: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub token_explicit_max_ttl: ::std::option::Option<i64>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub token_max_ttl: ::std::option::Option<i64>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub token_no_default_policy: ::std::option::Option<bool>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub token_num_uses: ::std::option::Option<i64>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub token_period: ::std::option::Option<i64>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub token_policies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub token_ttl: ::std::option::Option<i64>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub user_claim: ::std::option::Option<::std::string::String>,
+    }
+    ///`JwtRoleRequest`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct JwtRoleRequest {
+        pub bound_audiences: ::std::vec::Vec<::std::string::String>,
+        pub bound_claims:
+            ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
+        pub bound_subject: ::std::string::String,
+        pub claim_mappings:
+            ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
+        pub clock_skew_leeway: ::std::string::String,
+        pub expiration_leeway: ::std::string::String,
+        pub not_before_leeway: ::std::string::String,
+        pub role_type: ::std::string::String,
+        pub token_explicit_max_ttl: ::std::string::String,
+        pub token_max_ttl: ::std::string::String,
+        pub token_no_default_policy: bool,
+        pub token_policies: ::std::vec::Vec<::std::string::String>,
+        pub token_ttl: ::std::string::String,
+        pub user_claim: ::std::string::String,
+    }
+    ///`JwtRoleResponse`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct JwtRoleResponse {
+        pub data: JwtRole,
+    }
+    ///`KvConfig`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct KvConfig {
+        pub cas_required: bool,
+        pub max_versions: u64,
+    }
+    ///`KvConfigRequest`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct KvConfigRequest {
+        pub cas_required: bool,
+        pub max_versions: ::std::string::String,
+    }
+    ///`KvConfigResponse`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct KvConfigResponse {
+        pub data: KvConfig,
     }
     ///`KvMetadata`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -80,6 +237,21 @@ pub mod types {
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct LoginResponse {
         pub auth: LoginAuth,
+    }
+    ///`MountInfo`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct MountInfo {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub options: ::std::option::Option<
+            ::std::collections::BTreeMap<::std::string::String, ::std::string::String>,
+        >,
+        #[serde(rename = "type")]
+        pub type_: ::std::string::String,
+    }
+    ///`MountsResponse`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct MountsResponse {
+        pub data: ::std::collections::BTreeMap<::std::string::String, MountInfo>,
     }
     ///`NamespaceInfo`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -259,6 +431,290 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    ///Read an existing role
+    ///
+    ///Sends a `GET` request to `/v1/auth/macro-lifecycle/role/{name}`
+    ///
+    ///Arguments:
+    ///- `name`: Name of the role.
+    ///- `x_vault_token`
+    ///- `x_macro_audit_id`
+    pub async fn read_lifecycle_role<'a>(
+        &'a self,
+        name: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+    ) -> Result<ResponseValue<types::JwtRoleResponse>, Error<types::ErrorResponse>> {
+        let url = format!(
+            "{}/v1/auth/macro-lifecycle/role/{}",
+            self.baseurl,
+            encode_path(&name.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(3usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "read_lifecycle_role",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Register an role with the backend
+    ///
+    ///A role is required to authenticate with this backend. The role binds
+    ///		JWT token information with token policies and settings.
+    ///		The bindings, token polices and token settings can all be configured
+    ///		using this endpoint
+    ///
+    ///Sends a `POST` request to `/v1/auth/macro-lifecycle/role/{name}`
+    ///
+    ///Arguments:
+    ///- `name`: Name of the role.
+    ///- `x_vault_token`
+    ///- `x_macro_audit_id`
+    ///- `body`
+    pub async fn write_lifecycle_role<'a>(
+        &'a self,
+        name: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+        body: &'a types::JwtRoleRequest,
+    ) -> Result<ResponseValue<()>, Error<types::ErrorResponse>> {
+        let url = format!(
+            "{}/v1/auth/macro-lifecycle/role/{}",
+            self.baseurl,
+            encode_path(&name.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(3usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "write_lifecycle_role",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => Ok(ResponseValue::empty(response)),
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Authenticates to OpenBao using a JWT (or OIDC) token
+    ///
+    ///Sends a `POST` request to `/v1/auth/macro-provisioner/login`
+    ///
+    pub async fn login_provisioner<'a>(
+        &'a self,
+        x_vault_token: Option<&'a str>,
+        x_macro_audit_id: Option<&'a str>,
+        body: &'a types::LoginRequest,
+    ) -> Result<ResponseValue<types::LoginResponse>, Error<types::ErrorResponse>> {
+        let url = format!("{}/v1/auth/macro-provisioner/login", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(3usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        if let Some(value) = x_vault_token {
+            header_map.append("X-Vault-Token", value.to_string().try_into()?);
+        }
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "login_provisioner",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Read the current JWT authentication backend configuration
+    ///
+    ///Sends a `GET` request to `/v1/auth/macro/config`
+    ///
+    pub async fn read_jwt_config<'a>(
+        &'a self,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+    ) -> Result<ResponseValue<types::JwtConfigResponse>, Error<types::ErrorResponse>> {
+        let url = format!("{}/v1/auth/macro/config", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "read_jwt_config",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Configure the JWT authentication backend
+    ///
+    ///The JWT authentication backend validates JWTs (or OIDC) using the configured
+    ///credentials. If using OIDC Discovery, the URL must be provided, along
+    ///with (optionally) the CA cert to use for the connection. If performing JWT
+    ///validation locally, a set of public keys must be provided.
+    ///
+    ///Sends a `POST` request to `/v1/auth/macro/config`
+    ///
+    pub async fn write_jwt_config<'a>(
+        &'a self,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+        body: &'a types::JwtConfigRequest,
+    ) -> Result<ResponseValue<()>, Error<types::ErrorResponse>> {
+        let url = format!("{}/v1/auth/macro/config", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "write_jwt_config",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => Ok(ResponseValue::empty(response)),
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     ///Authenticates to OpenBao using a JWT (or OIDC) token
     ///
     ///Sends a `POST` request to `/v1/auth/macro/login`
@@ -306,6 +762,246 @@ impl Client {
         let response = result?;
         match response.status().as_u16() {
             200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Read an existing role
+    ///
+    ///Sends a `GET` request to `/v1/auth/macro/role/{name}`
+    ///
+    ///Arguments:
+    ///- `name`: Name of the role.
+    ///- `x_vault_namespace`
+    ///- `x_vault_token`
+    ///- `x_macro_audit_id`
+    pub async fn read_team_role<'a>(
+        &'a self,
+        name: &'a str,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+    ) -> Result<ResponseValue<types::JwtRoleResponse>, Error<types::ErrorResponse>> {
+        let url = format!(
+            "{}/v1/auth/macro/role/{}",
+            self.baseurl,
+            encode_path(&name.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "read_team_role",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Register an role with the backend
+    ///
+    ///A role is required to authenticate with this backend. The role binds
+    ///		JWT token information with token policies and settings.
+    ///		The bindings, token polices and token settings can all be configured
+    ///		using this endpoint
+    ///
+    ///Sends a `POST` request to `/v1/auth/macro/role/{name}`
+    ///
+    ///Arguments:
+    ///- `name`: Name of the role.
+    ///- `x_vault_namespace`
+    ///- `x_vault_token`
+    ///- `x_macro_audit_id`
+    ///- `body`
+    pub async fn write_team_role<'a>(
+        &'a self,
+        name: &'a str,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+        body: &'a types::JwtRoleRequest,
+    ) -> Result<ResponseValue<()>, Error<types::ErrorResponse>> {
+        let url = format!(
+            "{}/v1/auth/macro/role/{}",
+            self.baseurl,
+            encode_path(&name.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "write_team_role",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => Ok(ResponseValue::empty(response)),
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Read the backend level settings
+    ///
+    ///Sends a `GET` request to `/v1/passwords/config`
+    ///
+    pub async fn read_kv_config<'a>(
+        &'a self,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+    ) -> Result<ResponseValue<types::KvConfigResponse>, Error<types::ErrorResponse>> {
+        let url = format!("{}/v1/passwords/config", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "read_kv_config",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Configure backend level settings that are applied to every key in the key-value store
+    ///
+    ///Sends a `POST` request to `/v1/passwords/config`
+    ///
+    pub async fn write_kv_config<'a>(
+        &'a self,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+        body: &'a types::KvConfigRequest,
+    ) -> Result<ResponseValue<()>, Error<types::ErrorResponse>> {
+        let url = format!("{}/v1/passwords/config", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "write_kv_config",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => Ok(ResponseValue::empty(response)),
+            204u16 => Ok(ResponseValue::empty(response)),
             400u16..=499u16 => Err(Error::ErrorResponse(
                 ResponseValue::from_response(response).await?,
             )),
@@ -564,6 +1260,289 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    ///List the enabled audit devices
+    ///
+    ///Sends a `GET` request to `/v1/sys/audit`
+    ///
+    pub async fn list_audit_devices<'a>(
+        &'a self,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+    ) -> Result<ResponseValue<types::AuditDevicesResponse>, Error<types::ErrorResponse>> {
+        let url = format!("{}/v1/sys/audit", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(3usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_audit_devices",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Sends a `GET` request to `/v1/sys/auth`
+    ///
+    pub async fn list_auth_methods<'a>(
+        &'a self,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+    ) -> Result<ResponseValue<types::MountsResponse>, Error<types::ErrorResponse>> {
+        let url = format!("{}/v1/sys/auth", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_auth_methods",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Enables a new auth method
+    ///
+    ///After enabling, the auth method can be accessed and configured via the auth path specified as part of the URL. This auth path will be nested under the auth prefix.
+    ///
+    ///For example, enable the "foo" auth method will make it accessible at /auth/foo.
+    ///
+    ///Sends a `POST` request to `/v1/sys/auth/{path}`
+    ///
+    ///Arguments:
+    ///- `path`: The path to mount to. Cannot be delimited. Example: "user"
+    ///- `x_vault_namespace`
+    ///- `x_vault_token`
+    ///- `x_macro_audit_id`
+    ///- `body`
+    pub async fn enable_auth_method<'a>(
+        &'a self,
+        path: &'a str,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+        body: &'a types::EnableAuthRequest,
+    ) -> Result<ResponseValue<()>, Error<types::ErrorResponse>> {
+        let url = format!(
+            "{}/v1/sys/auth/{}",
+            self.baseurl,
+            encode_path(&path.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "enable_auth_method",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => Ok(ResponseValue::empty(response)),
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Sends a `GET` request to `/v1/sys/mounts`
+    ///
+    pub async fn list_mounts<'a>(
+        &'a self,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+    ) -> Result<ResponseValue<types::MountsResponse>, Error<types::ErrorResponse>> {
+        let url = format!("{}/v1/sys/mounts", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_mounts",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Enable a new secrets engine at the given path
+    ///
+    ///Sends a `POST` request to `/v1/sys/mounts/{path}`
+    ///
+    ///Arguments:
+    ///- `path`: The path to mount to. Example: "aws/east"
+    ///- `x_vault_namespace`
+    ///- `x_vault_token`
+    ///- `x_macro_audit_id`
+    ///- `body`
+    pub async fn enable_mount<'a>(
+        &'a self,
+        path: &'a str,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+        body: &'a types::EnableMountRequest,
+    ) -> Result<ResponseValue<()>, Error<types::ErrorResponse>> {
+        let url = format!(
+            "{}/v1/sys/mounts/{}",
+            self.baseurl,
+            encode_path(&path.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "enable_mount",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => Ok(ResponseValue::empty(response)),
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     ///Retrieve a namespace
     ///
     ///Sends a `GET` request to `/v1/sys/namespaces/{path}`
@@ -620,6 +1599,66 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    ///Create or update a namespace
+    ///
+    ///Sends a `POST` request to `/v1/sys/namespaces/{path}`
+    ///
+    ///Arguments:
+    ///- `path`: Path of the namespace.
+    ///- `x_vault_token`
+    ///- `x_macro_audit_id`
+    ///- `body`
+    pub async fn create_namespace<'a>(
+        &'a self,
+        path: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+        body: &'a types::EmptyRequest,
+    ) -> Result<ResponseValue<()>, Error<types::ErrorResponse>> {
+        let url = format!(
+            "{}/v1/sys/namespaces/{}",
+            self.baseurl,
+            encode_path(&path.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(3usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_namespace",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => Ok(ResponseValue::empty(response)),
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     ///Delete a namespace
     ///
     ///Sends a `DELETE` request to `/v1/sys/namespaces/{path}`
@@ -660,6 +1699,134 @@ impl Client {
             .build()?;
         let info = OperationInfo {
             operation_id: "delete_namespace",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => Ok(ResponseValue::empty(response)),
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Retrieve information about the named ACL policy
+    ///
+    ///Sends a `GET` request to `/v1/sys/policies/acl/{name}`
+    ///
+    ///Arguments:
+    ///- `name`: The name of the policy. Example: "ops"
+    ///- `x_vault_namespace`
+    ///- `x_vault_token`
+    ///- `x_macro_audit_id`
+    pub async fn read_policy<'a>(
+        &'a self,
+        name: &'a str,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+    ) -> Result<ResponseValue<types::AclPolicyResponse>, Error<types::ErrorResponse>> {
+        let url = format!(
+            "{}/v1/sys/policies/acl/{}",
+            self.baseurl,
+            encode_path(&name.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "read_policy",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16..=599u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    ///Add a new or update an existing ACL policy
+    ///
+    ///Sends a `POST` request to `/v1/sys/policies/acl/{name}`
+    ///
+    ///Arguments:
+    ///- `name`: The name of the policy. Example: "ops"
+    ///- `x_vault_namespace`
+    ///- `x_vault_token`
+    ///- `x_macro_audit_id`
+    ///- `body`
+    pub async fn write_policy<'a>(
+        &'a self,
+        name: &'a str,
+        x_vault_namespace: &'a str,
+        x_vault_token: &'a str,
+        x_macro_audit_id: Option<&'a str>,
+        body: &'a types::AclPolicyRequest,
+    ) -> Result<ResponseValue<()>, Error<types::ErrorResponse>> {
+        let url = format!(
+            "{}/v1/sys/policies/acl/{}",
+            self.baseurl,
+            encode_path(&name.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(4usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        header_map.append(
+            "X-Vault-Namespace",
+            x_vault_namespace.to_string().try_into()?,
+        );
+        header_map.append("X-Vault-Token", x_vault_token.to_string().try_into()?);
+        if let Some(value) = x_macro_audit_id {
+            header_map.append("x-macro-audit-id", value.to_string().try_into()?);
+        }
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "write_policy",
         };
         self.pre(&mut request, &info).await?;
         let result = self.exec(request, &info).await;

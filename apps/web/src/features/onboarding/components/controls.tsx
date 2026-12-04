@@ -1,5 +1,6 @@
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
-import { type JSX, onCleanup, onMount } from 'solid-js';
+import { CopyFeedback } from '@ui';
+import { type JSX, onCleanup, onMount, Show } from 'solid-js';
 
 export function FormInput(props: {
   id: string;
@@ -99,6 +100,8 @@ export function ContinueButton(props: {
 export function SecondaryButton(props: {
   label: string;
   icon?: JSX.Element;
+  /** For a copy action: the icon turns into a check while true. */
+  copied?: boolean;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -109,7 +112,9 @@ export function SecondaryButton(props: {
       onClick={props.onClick}
       class="flex min-h-14 items-center justify-center gap-2.5 rounded-full border border-edge bg-surface px-7 py-3.5 text-base font-medium text-ink transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-ink disabled:opacity-40"
     >
-      {props.icon}
+      <Show when={props.copied !== undefined} fallback={props.icon}>
+        <CopyFeedback copied={props.copied ?? false}>{props.icon}</CopyFeedback>
+      </Show>
       <span>{props.label}</span>
     </button>
   );

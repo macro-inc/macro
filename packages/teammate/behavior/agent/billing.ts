@@ -22,7 +22,11 @@ export const FinishAnswer = z.object({ finished: z.boolean() });
 export type WakeFinish =
   | { readonly outcome: 'finished' }
   | { readonly outcome: 'unknown' }
-  | { readonly outcome: 'refused'; readonly status: number }
+  | {
+      readonly outcome: 'refused';
+      readonly status: number;
+      readonly reason?: string;
+    }
   | { readonly outcome: 'unreachable'; readonly error: string }
   | { readonly outcome: 'malformed' };
 

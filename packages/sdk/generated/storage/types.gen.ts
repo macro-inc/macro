@@ -2837,6 +2837,15 @@ export type CallRecord = {
      */
     recordingEnabled: boolean;
     /**
+     * The recorded stretches of a call whose owner stopped and resumed its
+     * recording, or of a scheduled meeting that emptied and was rejoined
+     * before its end (one or more per session), in order, each with its own
+     * file; what was said between them was not recorded. Empty for a call
+     * never stopped or resumed: its one recording is `recording_url`, which
+     * is also part 0's file.
+     */
+    recordingParts: Array<CallRecordingPart>;
+    /**
      * Presigned URL for the call recording preview image, if available.
      */
     recordingPreviewUrl?: string | null;
@@ -2847,6 +2856,11 @@ export type CallRecord = {
      * this value when present, falling back to `started_at` otherwise.
      */
     recordingStartedAt?: string | null;
+    /**
+     * When the call's owner stopped its recording partway through, if they
+     * did and it stayed stopped. The recording and transcript end there.
+     */
+    recordingStoppedAt?: string | null;
     /**
      * Presigned URL for the call recording, if available.
      */
@@ -3025,6 +3039,53 @@ export type CallRecordTranscriptSegment = {
 };
 
 /**
+ * One recorded stretch of a call whose owner stopped and resumed its
+ * recording, or of a scheduled meeting rejoined before its end: from the
+ * call's start, a resume or a later session's start, until a stop or the
+ * session's end. Each part has its own file.
+ */
+export type CallRecordingPart = {
+    /**
+     * The part's place in the call, from 0.
+     */
+    index: number;
+    /**
+     * When its recorder began capturing: the file's time 0, for transcript
+     * sync. Falls back to `started_at` when unknown.
+     */
+    recordingStartedAt?: string | null;
+    /**
+     * Presigned URL for the part's file, once it is ready. Left out for an
+     * agent's program, which reads it through
+     * `GET /call/record/{id}/recording?part={index}`.
+     */
+    recordingUrl?: string | null;
+    /**
+     * When the stretch started.
+     */
+    startedAt: string;
+    /**
+     * When the owner stopped it or the call ended; `None` while it records.
+     */
+    stoppedAt?: string | null;
+};
+
+/**
+ * The answer to resuming a call's recording.
+ */
+export type CallRecordingResumed = {
+    /**
+     * The call whose recording resumed.
+     */
+    callId: string;
+    /**
+     * When it resumed. What was said while it was stopped is not recorded,
+     * transcribed or summarized.
+     */
+    resumedAt: string;
+};
+
+/**
  * A person's recording choices for the calls they own: channel calls they
  * start and meetings they organize. Each call keeps the choices its owner
  * had when it started.
@@ -3044,6 +3105,21 @@ export type CallRecordingSettings = {
 };
 
 /**
+ * The answer to stopping a call's recording.
+ */
+export type CallRecordingStopped = {
+    /**
+     * The call whose recording stopped.
+     */
+    callId: string;
+    /**
+     * When it stopped. The recording, transcript and AI summary cover only
+     * the call before this.
+     */
+    stoppedAt: string;
+};
+
+/**
  * Viewer-relative attendance status for a call record.
  * Serializes as `ATTENDED`, `MISSED`, or `UNATTENDED`.
  */
@@ -3057,6 +3133,16 @@ export type CallTokenResponse = {
      * The call identifier.
      */
     callId: string;
+    /**
+     * Whether this participant may resume the stopped recording: the call's
+     * owner, while it is stopped.
+     */
+    canResumeRecording: boolean;
+    /**
+     * Whether this participant may stop the recording: the call's owner,
+     * while the call is recorded.
+     */
+    canStopRecording: boolean;
     /**
      * The channel this call is associated with.
      */
@@ -3076,6 +3162,11 @@ export type CallTokenResponse = {
      * for as long as the participant is in it.
      */
     recordingEnabled: boolean;
+    /**
+     * Whether the call's owner stopped its recording and it may resume:
+     * nothing is recorded now, and `recording_enabled` is false.
+     */
+    recordingStopped: boolean;
     /**
      * The RTC room name.
      */
@@ -4394,6 +4485,68 @@ export type ClaimedPairing = {
 export type ClaudeMode = 'macro_credits' | 'own_account';
 
 export type CloudStorageItemType = 'document' | 'chat' | 'project';
+
+/**
+ * An authoritative base-to-tip stack, including the current review's one-based position.
+ */
+export type CodeReviewStack = {
+    /**
+     * Stable opaque provider or derived stack identity.
+     */
+    id: string;
+    /**
+     * Complete ordered members. Providers must reject truncated or inconsistent snapshots.
+     */
+    items: Array<CodeReviewStackItem>;
+    /**
+     * Current review position; one is nearest the base branch.
+     */
+    position: number;
+    /**
+     * Relationship authority.
+     */
+    source: CodeReviewStackSource;
+};
+
+/**
+ * One member of an ordered stack.
+ */
+export type CodeReviewStackItem = {
+    /**
+     * A visible record in the anchor's source; absent for unindexed or inaccessible records.
+     */
+    macroPrId?: string | null;
+    /**
+     * Provider review number.
+     */
+    number: number;
+    /**
+     * Stable opaque provider identity; never use this as a Macro navigation ID.
+     */
+    providerId: string;
+    /**
+     * Normalized review state.
+     */
+    status: CodeReviewStackStatus;
+    /**
+     * Review title.
+     */
+    title: string;
+    /**
+     * Provider URL, including for members without a Macro record.
+     */
+    url: string;
+};
+
+/**
+ * Where the stack relationship comes from.
+ */
+export type CodeReviewStackSource = 'provider_native' | 'derived';
+
+/**
+ * A review's display state, independent of its provider.
+ */
+export type CodeReviewStackStatus = 'open' | 'draft' | 'merged' | 'closed';
 
 /**
  * A collab surface, as returned by the API.
@@ -6598,6 +6751,11 @@ export type CrmContactResponse = {
      */
     lastInteraction: string;
     /**
+     * The person's LinkedIn profile (`https://www.linkedin.com/in/<slug>`),
+     * null when unset. Older servers omit it; clients then can't set one.
+     */
+    linkedinUrl?: string | null;
+    /**
      * Display name observed for the contact, if any.
      */
     name?: string | null;
@@ -6702,11 +6860,11 @@ export type CrmStageInput = {
 };
 
 /**
- * One stage of the team's custom pipeline.
+ * One of the team's default stages.
  */
 export type CrmStageResponse = {
     /**
-     * Property option id companies carry as their stage value.
+     * Stable id, kept through renames and moves.
      */
     id: string;
     /**
@@ -6716,13 +6874,13 @@ export type CrmStageResponse = {
 };
 
 /**
- * The team's custom stage set.
+ * The stages the team's new pipelines start with.
  */
 export type CrmStagesResponse = {
     /**
-     * Team-scoped stage definition id.
+     * Whether the team chose its own; otherwise these are Macro's.
      */
-    definition_id: string;
+    customized: boolean;
     /**
      * Stages in pipeline order.
      */
@@ -6749,7 +6907,7 @@ export type CrmTeamSettingsResponse = {
      */
     delete_records_role: CrmPermissionRole;
     /**
-     * Who can change the deal stage set in CRM settings.
+     * Who can change the default stages for new pipelines.
      */
     edit_stages_role: CrmPermissionRole;
     /**
@@ -7225,12 +7383,18 @@ export type DocumentBasic = {
  * API-visible content lifecycle and location metadata.
  */
 export type DocumentContent = {
+    failure?: null | DocumentContentFailure;
     location?: null | DocumentContentLocation;
     /**
      * The current lifecycle state of the content.
      */
     state: DocumentContentState;
 };
+
+/**
+ * Why a document's content can't be prepared from its stored file.
+ */
+export type DocumentContentFailure = 'password_protected' | 'damaged' | 'not_word_document';
 
 /**
  * Where document content is, or is expected to be, read from.
@@ -7240,7 +7404,7 @@ export type DocumentContentLocation = 'object_storage' | 'sync_service' | 'docx_
 /**
  * API-visible content lifecycle state derived from current document metadata.
  */
-export type DocumentContentState = 'unknown' | 'pending' | 'ready';
+export type DocumentContentState = 'unknown' | 'pending' | 'ready' | 'failed';
 
 /**
  * Metadata for [`DocumentTopicEvent::ContentUploaded`].
@@ -7942,6 +8106,20 @@ export type DocumentUpdatedMetadata = {
      * Whether share permissions were updated.
      */
     share_permission_updated: boolean;
+};
+
+/**
+ * One LinkedIn profile a merge drops.
+ */
+export type DroppedLinkedin = {
+    /**
+     * The person merged away who had it.
+     */
+    recordId: string;
+    /**
+     * The profile.
+     */
+    url: string;
 };
 
 /**
@@ -13273,6 +13451,7 @@ export type GithubPullRequestComment = {
      * Only ever present on `review_comment` sources.
      */
     pullRequestReviewId?: number | null;
+    reviewState?: null | GithubPullRequestReviewState;
     /**
      * The GitHub source for the comment, such as `issue_comment` or `review_comment`.
      */
@@ -14694,6 +14873,23 @@ export type LinePatch = {
 export type LinkShare = 'PUBLIC' | 'TEAM';
 
 /**
+ * People merged together whose LinkedIn profiles differ. As with a
+ * [`FieldConflict`], the profile of the person who stays is kept (else the
+ * first merged person's, by id); the others are dropped and kept in the
+ * merge log.
+ */
+export type LinkedinConflict = {
+    /**
+     * The profiles dropped, with the person each came from.
+     */
+    dropped: Array<DroppedLinkedin>;
+    /**
+     * The profile kept.
+     */
+    kept: string;
+};
+
+/**
  * A database's webhooks.
  */
 export type ListDatabaseWebhooksResponse = {
@@ -14931,6 +15127,20 @@ export type LocationResponseV3 = {
      */
     metadata: DocumentBasic;
     type: 'syncServiceContent';
+};
+
+/**
+ * How to log a planned session.
+ */
+export type LogPlannedSessionRequest = {
+    /**
+     * What the time was spent on, up to 2000 characters.
+     */
+    note?: string | null;
+    /**
+     * IANA zone whose calendar day the entry takes, from the session's start; UTC when omitted.
+     */
+    timeZone?: string | null;
 };
 
 /**
@@ -15292,6 +15502,7 @@ export type MergePreview = {
      * its own first.
      */
     identifiers: Array<string>;
+    linkedinConflict?: null | LinkedinConflict;
     /**
      * What moves.
      */
@@ -15360,6 +15571,12 @@ export type MergedRecord = {
      * Record id.
      */
     id: string;
+    /**
+     * What the review calls it when another record in the merge shares its
+     * name: the name and, in parentheses, what tells it apart. Absent when
+     * the name is enough.
+     */
+    label?: string | null;
     /**
      * Display name, as listings show it.
      */
@@ -17074,7 +17291,7 @@ export type PasswordAgentEditableMetadata = {
 /**
  * Closed, payload-free failure codes of the agent vault API.
  */
-export type PasswordAgentErrorCode = 'unauthorized' | 'invalid_agent' | 'invalid_session_attribution' | 'not_found' | 'not_granted' | 'pending' | 'forbidden' | 'invalid_request' | 'unsupported_kind' | 'field_not_set' | 'version_conflict' | 'vault_busy' | 'rate_limited' | 'vault_unavailable' | 'vault_not_provisioned' | 'credential_use_required';
+export type PasswordAgentErrorCode = 'unauthorized' | 'invalid_agent' | 'invalid_session_attribution' | 'not_found' | 'not_granted' | 'pending' | 'forbidden' | 'invalid_request' | 'unsupported_kind' | 'field_not_set' | 'version_conflict' | 'vault_busy' | 'rate_limited' | 'vault_unavailable' | 'vault_not_provisioned' | 'vault_setting_up' | 'vault_setup_failed' | 'vault_needs_recovery' | 'credential_use_required';
 
 /**
  * Sanitized agent vault failure.
@@ -17394,7 +17611,7 @@ export type PasswordCredentialUse = {
 /**
  * Closed, payload-free failure codes exposed by the human vault API.
  */
-export type PasswordErrorCode = 'not_found' | 'forbidden' | 'invalid_request' | 'version_conflict' | 'vault_busy' | 'folder_missing' | 'vault_unavailable' | 'vault_not_provisioned';
+export type PasswordErrorCode = 'not_found' | 'forbidden' | 'invalid_request' | 'version_conflict' | 'vault_busy' | 'folder_missing' | 'vault_unavailable' | 'vault_not_provisioned' | 'vault_setting_up' | 'vault_setup_failed' | 'vault_needs_recovery';
 
 /**
  * Sanitized vault failure shared with generated HTTP clients.
@@ -17509,7 +17726,7 @@ export type PasswordImportBatchResult = {
 /**
  * Closed, sanitized per-item failure categories.
  */
-export type PasswordImportErrorCode = 'not_found' | 'forbidden' | 'invalid_request' | 'version_conflict' | 'folder_missing' | 'busy' | 'vault_unavailable' | 'vault_not_provisioned';
+export type PasswordImportErrorCode = 'not_found' | 'forbidden' | 'invalid_request' | 'version_conflict' | 'folder_missing' | 'busy' | 'vault_unavailable' | 'vault_not_provisioned' | 'vault_setting_up' | 'vault_setup_failed' | 'vault_needs_recovery';
 
 /**
  * Source folder; parents must precede children in every batch.
@@ -17901,6 +18118,27 @@ export type PasswordUsername = {
      */
     version: number;
 };
+
+/**
+ * Why a team's vault setup failed.
+ */
+export type PasswordVaultFailureReason = 'incompatible' | 'needs_recovery';
+
+/**
+ * A team's vault readiness, as the API reports it.
+ */
+export type PasswordVaultReadiness = {
+    reason?: null | PasswordVaultFailureReason;
+    /**
+     * Setup progress.
+     */
+    state: PasswordVaultReadinessState;
+};
+
+/**
+ * Setup progress of a team's vault.
+ */
+export type PasswordVaultReadinessState = 'not_started' | 'setting_up' | 'ready' | 'failed';
 
 /**
  * Immutable provider version metadata, without historic values.
@@ -18380,6 +18618,7 @@ export type PeopleMergeReview = {
      * The addresses the person kept has afterwards, its own first.
      */
     identifiers: Array<string>;
+    linkedinConflict?: null | LinkedinConflict;
     /**
      * What moves to the person kept.
      */
@@ -18726,6 +18965,102 @@ export type PipelineSharing = 'private' | 'team';
  * Master ▸ Insert Placeholder menu).
  */
 export type PlaceholderKind = 'content' | 'text' | 'picture' | 'chart' | 'table' | 'smartArt' | 'media';
+
+/**
+ * Work to plan on a task.
+ */
+export type PlanTimeRequest = {
+    /**
+     * When it is to end, 1 minute to 24 hours after the start.
+     */
+    endsAt: string;
+    /**
+     * A UUIDv7 chosen by the client, so a retry plans once; generated when omitted.
+     */
+    id?: string | null;
+    /**
+     * When the work is to start; kept to the minute.
+     */
+    startsAt: string;
+};
+
+/**
+ * A person's plan to work on a task over a span.
+ */
+export type PlannedSession = {
+    /**
+     * When it was planned.
+     */
+    createdAt: string;
+    /**
+     * When it is planned to end, after the start, at most 24 hours later.
+     */
+    endsAt: string;
+    /**
+     * The session's id; the entry it becomes when logged keeps it.
+     */
+    id: string;
+    /**
+     * Length in whole minutes.
+     */
+    minutes: number;
+    /**
+     * When the work is planned to start, to the minute.
+     */
+    startsAt: string;
+    /**
+     * The task document the work is planned on.
+     */
+    taskId: string;
+    /**
+     * When it last moved.
+     */
+    updatedAt: string;
+    /**
+     * The person who planned it, the only one who sees it.
+     */
+    userId: string;
+};
+
+/**
+ * Where a page of a task's sessions continues: after this start and id,
+ * earliest first.
+ */
+export type PlannedSessionCursor = {
+    /**
+     * The id of the last session returned.
+     */
+    id: string;
+    /**
+     * The start of the last session returned.
+     */
+    startsAt: string;
+};
+
+/**
+ * The caller's sessions on a task, earliest start first.
+ */
+export type PlannedSessionPage = {
+    nextCursor?: null | PlannedSessionCursor;
+    /**
+     * Sessions of this page.
+     */
+    sessions: Array<PlannedSession>;
+};
+
+/**
+ * The caller's sessions overlapping a span, earliest start first.
+ */
+export type PlannedSessions = {
+    /**
+     * False when more than [`MAX_RANGE_SESSIONS`] overlapped the span.
+     */
+    complete: boolean;
+    /**
+     * The sessions, on tasks the caller can see, out of the Trash.
+     */
+    sessions: Array<PlannedSession>;
+};
 
 /**
  * Request body for `POST /channels/activity`.
@@ -19845,13 +20180,32 @@ export type ReorderSavedViewDefinitionsRequest = {
 export type RepeatUntil = 'untilNextClick' | 'untilEndOfSlide';
 
 /**
- * Request body for `PUT /crm/stages`: the whole stage set in order.
+ * Request body for `PUT /crm/stages`: the whole list in order.
  */
 export type ReplaceCrmStagesRequest = {
     /**
      * Stages first to last.
      */
     stages: Array<CrmStageInput>;
+};
+
+/**
+ * A planned session a stopped timer's entry replaced, as it stood: what
+ * Undo on that switch sends back to plan it again.
+ */
+export type ReplacedSession = {
+    /**
+     * When it was planned to end.
+     */
+    endsAt: string;
+    /**
+     * The session's id.
+     */
+    id: string;
+    /**
+     * When it was planned to start.
+     */
+    startsAt: string;
 };
 
 /**
@@ -20330,6 +20684,11 @@ export type RunningTimer = {
      */
     id: string;
     /**
+     * The caller's planned session it was started from, while that session
+     * exists; stopping the timer replaces the session with the entry.
+     */
+    plannedSessionId?: string | null;
+    /**
      * When it started, by the server's clock.
      */
     startedAt: string;
@@ -20782,6 +21141,18 @@ export type SetContactHiddenRequest = {
      * — does not affect populate/depopulate.
      */
     hidden: boolean;
+};
+
+/**
+ * Set a contact's LinkedIn profile.
+ */
+export type SetContactLinkedinRequest = {
+    /**
+     * A LinkedIn profile link, such as `linkedin.com/in/name`, with or
+     * without `https://`. It is stored as `https://www.linkedin.com/in/name`;
+     * anything else is refused (400).
+     */
+    url: string;
 };
 
 /**
@@ -23867,6 +24238,12 @@ export type StartTimerRequest = {
      */
     id?: string | null;
     /**
+     * The caller's planned session on the task to work from; the entry the
+     * timer saves replaces it.
+     */
+    plannedSessionId?: string | null;
+    restoreSession?: null | ReplacedSession;
+    /**
      * An earlier start within the last 24 hours; only Undo on a switch sends it.
      */
     startedAt?: string | null;
@@ -23885,6 +24262,7 @@ export type StartTimerRequest = {
  */
 export type StartedTimer = {
     stopped?: null | LoggedTime;
+    stoppedReplacedSession?: null | ReplacedSession;
     /**
      * The timer now running.
      */
@@ -23983,6 +24361,12 @@ export type StopTimerRequest = {
  */
 export type StoppedTimer = {
     logged?: null | LoggedTime;
+    /**
+     * The planned session the entry replaced, when the timer was started
+     * from one. A stop sent again after the first saved the entry leaves it
+     * out.
+     */
+    replacedSessionId?: string | null;
 };
 
 /**
@@ -24057,11 +24441,20 @@ export type StoredGithubPullRequest = {
      */
     checks: Array<GithubPullRequestCheckRun>;
     /**
+     * When GitHub closed the pull request, including merges.
+     */
+    closedAt?: string | null;
+    closedBy?: null | GithubPullRequestUser;
+    /**
      * Comments from the pull request's conversation, reviews, and review threads.
      * Comment `authorId` intentionally retains the shared numeric GitHub comment contract;
      * convert it to a decimal string before comparing it with `authorGithubUserId`.
      */
     comments: Array<GithubPullRequestComment>;
+    /**
+     * The base repository's default branch, when known.
+     */
+    defaultBranch?: string | null;
     /**
      * Lines deleted across the pull request's changes.
      */
@@ -24074,6 +24467,10 @@ export type StoredGithubPullRequest = {
      * Whether the pull request is a draft.
      */
     draft: boolean;
+    /**
+     * When GitHub opened the pull request; unknown until the next sync for older rows.
+     */
+    githubCreatedAt?: string | null;
     /**
      * The pull request's `owner/repo/pull/number` key.
      */
@@ -24092,6 +24489,17 @@ export type StoredGithubPullRequest = {
      */
     labels: Array<GithubPullRequestLabel>;
     /**
+     * GitHub user ids linked to Macro users within the record's source, resolved at read time.
+     */
+    linkedMacroUsers?: {
+        [key: string]: string;
+    };
+    /**
+     * When GitHub merged the pull request.
+     */
+    mergedAt?: string | null;
+    mergedBy?: null | GithubPullRequestUser;
+    /**
      * The pull request number within its repository.
      */
     number: number;
@@ -24107,11 +24515,16 @@ export type StoredGithubPullRequest = {
      * Stable numeric GitHub user ids of the users asked to review.
      */
     requestedReviewerGithubUserIds: Array<string>;
+    /**
+     * The users asked to review.
+     */
+    requestedReviewers?: Array<GithubPullRequestUser>;
     reviewDecision?: null | GithubPullRequestReviewDecision;
     /**
      * Each reviewer's latest submitted review.
      */
     reviews: Array<GithubPullRequestReview>;
+    stack?: null | CodeReviewStack;
     /**
      * The normalized pull request status.
      */
@@ -24810,6 +25223,11 @@ export type TeamOutOfOfficeItem = {
      * Macro user id of the teammate who is out.
      */
     ownerId: string;
+    /**
+     * RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the
+     * series this occurrence belongs to, empty for a one-off absence.
+     */
+    recurrenceLines?: Array<string>;
     /**
      * Occurrence time span.
      */
@@ -25881,6 +26299,20 @@ export type UpdateMeetingRequest = {
 };
 
 export type UpdateOperation = 'add' | 'remove' | 'replace';
+
+/**
+ * A planned session's new span.
+ */
+export type UpdatePlannedSessionRequest = {
+    /**
+     * The new end, 1 minute to 24 hours after the start.
+     */
+    endsAt: string;
+    /**
+     * The new start; kept to the minute.
+     */
+    startsAt: string;
+};
 
 /**
  * Replace content without changing ownership.
@@ -28899,7 +29331,15 @@ export type GetCallRecordingData = {
          */
         call_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The part of a recording its owner stopped and resumed, or of a
+         * scheduled meeting rejoined before its end (`recordingParts[].index`);
+         * the first part when left out, which is a call's only recording when
+         * it was never stopped or resumed.
+         */
+        part?: number;
+    };
     url: '/call/record/{call_id}/recording';
 };
 
@@ -28916,6 +29356,80 @@ export type GetCallRecordingResponses = {
 };
 
 export type GetCallRecordingResponse = GetCallRecordingResponses[keyof GetCallRecordingResponses];
+
+export type ResumeCallRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * The live call
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/recording/resume';
+};
+
+export type ResumeCallRecordingErrors = {
+    401: ErrorResponse;
+    /**
+     * Not the call's owner, or an agent's program
+     */
+    403: ErrorResponse;
+    /**
+     * No live call with this id
+     */
+    404: ErrorResponse;
+    /**
+     * The call isn't recorded, its recording was never stopped, or a stop or resume is under way
+     */
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ResumeCallRecordingError = ResumeCallRecordingErrors[keyof ResumeCallRecordingErrors];
+
+export type ResumeCallRecordingResponses = {
+    200: CallRecordingResumed;
+};
+
+export type ResumeCallRecordingResponse = ResumeCallRecordingResponses[keyof ResumeCallRecordingResponses];
+
+export type StopCallRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * The live call
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/recording/stop';
+};
+
+export type StopCallRecordingErrors = {
+    401: ErrorResponse;
+    /**
+     * Not the call's owner, or an agent's program
+     */
+    403: ErrorResponse;
+    /**
+     * No live call with this id
+     */
+    404: ErrorResponse;
+    /**
+     * The call isn't recorded
+     */
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type StopCallRecordingError = StopCallRecordingErrors[keyof StopCallRecordingErrors];
+
+export type StopCallRecordingResponses = {
+    200: CallRecordingStopped;
+};
+
+export type StopCallRecordingResponse = StopCallRecordingResponses[keyof StopCallRecordingResponses];
 
 export type GetCallRingStateData = {
     body?: never;
@@ -31341,6 +31855,59 @@ export type SetContactHiddenResponses = {
 
 export type SetContactHiddenResponse = SetContactHiddenResponses[keyof SetContactHiddenResponses];
 
+export type RemoveCrmContactLinkedinData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/linkedin';
+};
+
+export type RemoveCrmContactLinkedinErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveCrmContactLinkedinError = RemoveCrmContactLinkedinErrors[keyof RemoveCrmContactLinkedinErrors];
+
+export type RemoveCrmContactLinkedinResponses = {
+    200: CrmContactResponse;
+};
+
+export type RemoveCrmContactLinkedinResponse = RemoveCrmContactLinkedinResponses[keyof RemoveCrmContactLinkedinResponses];
+
+export type SetCrmContactLinkedinData = {
+    body: SetContactLinkedinRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/linkedin';
+};
+
+export type SetCrmContactLinkedinErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactLinkedinError = SetCrmContactLinkedinErrors[keyof SetCrmContactLinkedinErrors];
+
+export type SetCrmContactLinkedinResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactLinkedinResponse = SetCrmContactLinkedinResponses[keyof SetCrmContactLinkedinResponses];
+
 export type SetCrmContactNameData = {
     body: SetContactNameRequest;
     path: {
@@ -32262,6 +32829,27 @@ export type ResetCrmTeamStagesResponses = {
 };
 
 export type ResetCrmTeamStagesResponse = ResetCrmTeamStagesResponses[keyof ResetCrmTeamStagesResponses];
+
+export type GetCrmTeamStagesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/stages';
+};
+
+export type GetCrmTeamStagesErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCrmTeamStagesError = GetCrmTeamStagesErrors[keyof GetCrmTeamStagesErrors];
+
+export type GetCrmTeamStagesResponses = {
+    200: CrmStagesResponse;
+};
+
+export type GetCrmTeamStagesResponse = GetCrmTeamStagesResponses[keyof GetCrmTeamStagesResponses];
 
 export type PutCrmTeamStagesData = {
     body: ReplaceCrmStagesRequest;
@@ -39077,6 +39665,28 @@ export type PasswordsCopyUsernameResponses = {
 
 export type PasswordsCopyUsernameResponse = PasswordsCopyUsernameResponses[keyof PasswordsCopyUsernameResponses];
 
+export type PasswordsVaultReadinessData = {
+    body?: never;
+    path: {
+        team: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/vault';
+};
+
+export type PasswordsVaultReadinessErrors = {
+    403: PasswordFailure;
+    404: PasswordFailure;
+};
+
+export type PasswordsVaultReadinessError = PasswordsVaultReadinessErrors[keyof PasswordsVaultReadinessErrors];
+
+export type PasswordsVaultReadinessResponses = {
+    200: PasswordVaultReadiness;
+};
+
+export type PasswordsVaultReadinessResponse = PasswordsVaultReadinessResponses[keyof PasswordsVaultReadinessResponses];
+
 export type GetPinsHandlerData = {
     body?: never;
     path?: never;
@@ -40634,6 +41244,147 @@ export type ExportTimeResponses = {
 
 export type ExportTimeResponse = ExportTimeResponses[keyof ExportTimeResponses];
 
+export type ListPlannedSessionsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * The span's first instant, RFC 3339.
+         */
+        from: string;
+        /**
+         * The instant after its last, RFC 3339; at most 62 days after `from`.
+         */
+        to: string;
+    };
+    url: '/time/planned';
+};
+
+export type ListPlannedSessionsErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    500: TimeTrackingApiError;
+};
+
+export type ListPlannedSessionsError = ListPlannedSessionsErrors[keyof ListPlannedSessionsErrors];
+
+export type ListPlannedSessionsResponses = {
+    200: PlannedSessions;
+};
+
+export type ListPlannedSessionsResponse = ListPlannedSessionsResponses[keyof ListPlannedSessionsResponses];
+
+export type DeletePlannedSessionData = {
+    body?: never;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}';
+};
+
+export type DeletePlannedSessionErrors = {
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type DeletePlannedSessionError = DeletePlannedSessionErrors[keyof DeletePlannedSessionErrors];
+
+export type DeletePlannedSessionResponses = {
+    204: void;
+};
+
+export type DeletePlannedSessionResponse = DeletePlannedSessionResponses[keyof DeletePlannedSessionResponses];
+
+export type GetPlannedSessionData = {
+    body?: never;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}';
+};
+
+export type GetPlannedSessionErrors = {
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+};
+
+export type GetPlannedSessionError = GetPlannedSessionErrors[keyof GetPlannedSessionErrors];
+
+export type GetPlannedSessionResponses = {
+    200: PlannedSession;
+};
+
+export type GetPlannedSessionResponse = GetPlannedSessionResponses[keyof GetPlannedSessionResponses];
+
+export type UpdatePlannedSessionData = {
+    body: UpdatePlannedSessionRequest;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}';
+};
+
+export type UpdatePlannedSessionErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type UpdatePlannedSessionError = UpdatePlannedSessionErrors[keyof UpdatePlannedSessionErrors];
+
+export type UpdatePlannedSessionResponses = {
+    200: PlannedSession;
+};
+
+export type UpdatePlannedSessionResponse = UpdatePlannedSessionResponses[keyof UpdatePlannedSessionResponses];
+
+export type LogPlannedSessionData = {
+    body: LogPlannedSessionRequest;
+    path: {
+        /**
+         * The session's id.
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/time/planned/{session_id}/log';
+};
+
+export type LogPlannedSessionErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    409: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type LogPlannedSessionError = LogPlannedSessionErrors[keyof LogPlannedSessionErrors];
+
+export type LogPlannedSessionResponses = {
+    200: LoggedTime;
+};
+
+export type LogPlannedSessionResponse = LogPlannedSessionResponses[keyof LogPlannedSessionResponses];
+
 export type GetTimeSummaryData = {
     body?: never;
     path?: never;
@@ -40754,6 +41505,78 @@ export type LogTimeResponses = {
 };
 
 export type LogTimeResponse = LogTimeResponses[keyof LogTimeResponses];
+
+export type ListTaskPlannedSessionsData = {
+    body?: never;
+    path: {
+        /**
+         * The task document's id.
+         */
+        task_id: string;
+    };
+    query?: {
+        /**
+         * Sessions per page, 1 to 200; 50 when omitted.
+         */
+        limit?: number;
+        /**
+         * The `startsAt` of the previous page's `nextCursor`.
+         */
+        cursorStartsAt?: string;
+        /**
+         * The `id` of the previous page's `nextCursor`.
+         */
+        cursorId?: string;
+    };
+    url: '/time/tasks/{task_id}/planned';
+};
+
+export type ListTaskPlannedSessionsErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type ListTaskPlannedSessionsError = ListTaskPlannedSessionsErrors[keyof ListTaskPlannedSessionsErrors];
+
+export type ListTaskPlannedSessionsResponses = {
+    200: PlannedSessionPage;
+};
+
+export type ListTaskPlannedSessionsResponse = ListTaskPlannedSessionsResponses[keyof ListTaskPlannedSessionsResponses];
+
+export type PlanTimeData = {
+    body: PlanTimeRequest;
+    path: {
+        /**
+         * The task document's id.
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/time/tasks/{task_id}/planned';
+};
+
+export type PlanTimeErrors = {
+    400: TimeTrackingApiError;
+    401: ErrorResponse;
+    403: TimeTrackingApiError;
+    404: TimeTrackingApiError;
+    409: TimeTrackingApiError;
+    500: TimeTrackingApiError;
+    503: TimeTrackingApiError;
+};
+
+export type PlanTimeError = PlanTimeErrors[keyof PlanTimeErrors];
+
+export type PlanTimeResponses = {
+    200: PlannedSession;
+};
+
+export type PlanTimeResponse = PlanTimeResponses[keyof PlanTimeResponses];
 
 export type GetTimerData = {
     body?: never;

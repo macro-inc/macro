@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import PhoneIcon from '@icon/system/regular/phone.svg';
 import { Key } from '@solid-primitives/keyed';
 import { cn, Tooltip } from '@ui';
@@ -13,7 +14,7 @@ function CallListError(props: { message: string; onRetry: () => void }) {
     >
       <span>{props.message}</span>
       <button type="button" class="shrink-0 underline" onClick={props.onRetry}>
-        Retry
+        {t('calendar.retry')}
       </button>
     </div>
   );
@@ -23,8 +24,8 @@ export function CallSidebar(props: {
   active: ActiveQuickCall[];
   upcoming: UpcomingCalendarEvent[];
   upcomingLoading: boolean;
-  activeError?: string;
-  upcomingError?: string;
+  activeFailed?: boolean;
+  upcomingFailed?: boolean;
   selectedEventId?: string;
   when: (call: UpcomingCalendarEvent) => string;
   canJoin: (event: UpcomingCalendarEvent) => boolean;
@@ -41,7 +42,7 @@ export function CallSidebar(props: {
             type="button"
             class="flex w-full items-center gap-2 rounded-lg bg-hover px-2 py-2 text-left hover:bg-active focus-visible:bg-active"
             onClick={() => props.onJoin(call.url)}
-            aria-label={`Join ${call.title}`}
+            aria-label={t('calendar.joinEvent', { title: call.title })}
           >
             <PhoneIcon
               aria-hidden="true"
@@ -53,15 +54,16 @@ export function CallSidebar(props: {
               </span>
             </Tooltip>
             <span class="ml-auto shrink-0 text-[10px] text-success">
-              Live now
+              {t('calendar.liveNow')}
             </span>
           </button>
         )}
       </For>
-      <Show when={props.active.length > 0 && props.activeError}>
-        {(error) => (
-          <CallListError message={error()} onRetry={props.onRetryActive} />
-        )}
+      <Show when={props.active.length > 0 && props.activeFailed}>
+        <CallListError
+          message={t('calendar.activeCallsFailed')}
+          onRetry={props.onRetryActive}
+        />
       </Show>
       <Key each={props.upcoming} by="id">
         {(calendarEvent) => (
@@ -80,7 +82,9 @@ export function CallSidebar(props: {
                 onClick={(event) =>
                   props.onOpenEvent(calendarEvent(), event.currentTarget)
                 }
-                aria-label={`Open ${calendarEvent().title}`}
+                aria-label={t('calendar.openEvent', {
+                  title: calendarEvent().title,
+                })}
                 aria-current={
                   props.selectedEventId === calendarEvent().id
                     ? 'true'
@@ -112,10 +116,12 @@ export function CallSidebar(props: {
                   <button
                     type="button"
                     class="shrink-0 rounded-md bg-ink-muted/10 px-2 py-1 text-xs text-ink hover:bg-active"
-                    aria-label={`Join ${calendarEvent().title}`}
+                    aria-label={t('calendar.joinEvent', {
+                      title: calendarEvent().title,
+                    })}
                     onClick={() => props.onJoin(url())}
                   >
-                    Join
+                    {t('calendar.join')}
                   </button>
                 )}
               </Show>
@@ -126,26 +132,29 @@ export function CallSidebar(props: {
       <Show when={props.upcomingLoading && props.upcoming.length === 0}>
         <div
           role="status"
-          aria-label="Loading events"
+          aria-label={t('calendar.loadingEvents')}
           class="space-y-1 px-2 py-1"
         >
           <div class="skeleton-shimmer h-7 rounded-md bg-skeleton" />
           <div class="skeleton-shimmer h-7 rounded-md bg-skeleton" />
         </div>
       </Show>
-      <Show when={props.upcomingError}>
-        {(error) => (
-          <CallListError message={error()} onRetry={props.onRetryUpcoming} />
-        )}
+      <Show when={props.upcomingFailed}>
+        <CallListError
+          message={t('calendar.upcomingEventsFailed')}
+          onRetry={props.onRetryUpcoming}
+        />
       </Show>
       <Show
         when={
           !props.upcomingLoading &&
-          !props.upcomingError &&
+          !props.upcomingFailed &&
           props.upcoming.length === 0
         }
       >
-        <p class="px-2 py-1 text-xs text-ink-muted">No upcoming events</p>
+        <p class="px-2 py-1 text-xs text-ink-muted">
+          {t('calendar.noUpcomingEvents')}
+        </p>
       </Show>
     </div>
   );

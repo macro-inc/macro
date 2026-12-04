@@ -87,8 +87,13 @@ import { startRelay } from './relay.ts';
 import { startRemote } from './remote.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
-import { timedOut } from './shell.ts';
-import { type Configured, type Startup, variables } from './startup.ts';
+import { stopGraceMs, timedOut } from './shell.ts';
+import {
+  type Configured,
+  type Startup,
+  type TrustedRemote,
+  variables,
+} from './startup.ts';
 import { state as makeState, type State } from './state.ts';
 import { trace, type WatchedRing, watchedRing } from './telemetry.ts';
 
@@ -135,10 +140,14 @@ export type Base = {
   readonly effects: Effects;
   /** What a child is started under so it can't read the enrollment's secrets: `Startup.sandbox`. */
   readonly sandbox: readonly string[];
+  /** The agent's remote as its launcher set it up (`Startup.gitRemote`): only on a computer, in the agent's own process. */
+  readonly gitRemote?: TrustedRemote;
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
   readonly browserEndpoint: string;
   /** Where a use of the browser marks it busy (`Startup.browserBusy`). */
   readonly browserBusy?: string;
+  /** The image's snapshot of the browser's network (`Startup.browserNetwork`). */
+  readonly browserNetwork?: string;
   /**
    * Which process this is: the agent's own, which owns the relay and holds
    * the Macro key, or a script's (or a call's), which reaches both through
@@ -257,29 +266,51 @@ export const clock: Clock = {
 const environmentWith = (overrides: Environment = {}): Record<string, string> =>
   childEnvironment(process.env, overrides);
 
+/** Sends `signal` to a process group; one that already ended is no error. */
+const signalGroup = (pid: number, signal: NodeJS.Signals) => {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    // Every process in it has exited.
+  }
+};
+
 export const shell: Shell = {
   run: async (argv, options = {}) => {
+    const timeoutMs = options.timeoutMs;
     const child = Bun.spawn([...argv], {
       cwd: options.cwd,
       env: environmentWith(options.env),
       stdin: options.stdin === undefined ? 'ignore' : new Blob([options.stdin]),
       stdout: 'pipe',
       stderr: 'pipe',
+      // A group of its own, so its time limit reaches what it started: a
+      // script runs under bwrap, which passes on no signal and leaves its
+      // child running (holding the output open) when it is killed itself.
+      detached: timeoutMs !== undefined,
     });
     let late = false;
+    let kill: ReturnType<typeof setTimeout> | undefined;
+    // Asked to stop first, so a script's process can flush its spans, then
+    // killed if it hasn't.
     const timer =
-      options.timeoutMs === undefined
+      timeoutMs === undefined
         ? undefined
         : setTimeout(() => {
             late = true;
-            child.kill('SIGKILL');
-          }, options.timeoutMs);
+            signalGroup(child.pid, 'SIGTERM');
+            kill = setTimeout(
+              () => signalGroup(child.pid, 'SIGKILL'),
+              stopGraceMs
+            );
+          }, timeoutMs);
     const [stdout, stderr, code] = await Promise.all([
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
       child.exited,
     ]);
     clearTimeout(timer);
+    clearTimeout(kill);
     return { code: late ? timedOut : code, stdout, stderr };
   },
   start: (argv, options = {}) => {
@@ -715,10 +746,16 @@ export const base = (
               fetch: (request) => fetch(request),
             }),
       sandbox: startup.sandbox,
+      ...(startup.gitRemote === undefined
+        ? {}
+        : { gitRemote: startup.gitRemote }),
       browserEndpoint: startup.browserEndpoint,
       ...(startup.browserBusy === undefined
         ? {}
         : { browserBusy: startup.browserBusy }),
+      ...(startup.browserNetwork === undefined
+        ? {}
+        : { browserNetwork: startup.browserNetwork }),
       side:
         given === undefined
           ? {

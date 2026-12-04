@@ -26,6 +26,7 @@ import { AgentFaceAvatar } from './components/agent-face-avatar';
 import type { ConfirmComputer } from './components/confirm-step';
 import {
   agentDraft,
+  dismissAgentDraft,
   settleAgentDraft,
   updateAgentDraft,
 } from './primitives/agent-drafts';
@@ -163,6 +164,8 @@ function ProductionAgentCreator(props: {
   let disposed = false;
   onCleanup(() => {
     disposed = true;
+    // Left without Add: the draft ends with its creator.
+    dismissAgentDraft(props.draftId);
   });
   const openAgent = async (agent: TeamAgent) => {
     let placed = false;
@@ -194,7 +197,7 @@ function ProductionAgentCreator(props: {
       }),
     openAgent,
   });
-  // The list and a reopened creator show what was filled so far.
+  // The Agents list's row shows what was filled so far.
   createEffect(() =>
     updateAgentDraft(props.draftId, {
       name: creator.state.name,

@@ -9,6 +9,7 @@
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import type { TraceSpan } from '../../agent/trace.ts';
 import type { Base } from '../../context/index.ts';
 import { settings } from './config.ts';
 import {
@@ -16,11 +17,12 @@ import {
   apply,
   type Deciding,
   decline,
+  type Refused,
   stage,
 } from './decide.ts';
-import type { Status } from './manifest.ts';
+import { folderOf, type Status } from './manifest.ts';
 import { catalogOf, type Pending, pendingNow } from './pending.ts';
-import { scan } from './scan.ts';
+import { readFolder, scan } from './scan.ts';
 
 /** What the migrations functions are given. */
 export type MigrationsContext = Deciding & Pick<Base, 'trace'>;
@@ -106,11 +108,50 @@ export const listMigrations = async (
   };
 };
 
-/** Records the answer on a span: the migration and how it ended. */
+/**
+ * Gathers an answer the agent made on its own, to a migration that doesn't
+ * ask its owner (`ask_owner: false`), into its owner's next DM (`tell.ts`):
+ * one that changed the brain, with the owner message, or a decline, with its
+ * reason. One the owner was asked about, one the owner decided, one that
+ * changed nothing, and a failure are not told. Says whether on the span.
+ */
+const tellOwner = async (
+  context: MigrationsContext,
+  span: TraceSpan,
+  answered: Answered,
+  decidedBy: string
+): Promise<void> => {
+  const { number, status } = answered;
+  const changed =
+    (status === 'applied' || status === 'adapted') && answered.commit !== null;
+  const source = await readFolder(
+    context,
+    context.migrations.catalog,
+    folderOf(number)
+  );
+  const manifest = source?.kind === 'valid' ? source.manifest : undefined;
+  const told =
+    manifest !== undefined &&
+    !manifest.askOwner &&
+    decidedBy === settings.agent &&
+    (changed || status === 'declined');
+  span.set('agent.migration.owner_told', told);
+  if (!told) return;
+  context.migrations.tell.add({
+    number,
+    title: manifest.title,
+    status,
+    text:
+      status === 'declined' ? (answered.reason ?? '') : manifest.ownerMessage,
+  });
+};
+
+/** Records the answer on a span (the migration and how it ended) and tells the owner of one the agent decided. */
 const traced = (
   context: MigrationsContext,
   name: string,
   number: number,
+  decidedBy: string,
   answer: () => Promise<Answered>
 ): Promise<Answered> =>
   context.trace(name, async (span) => {
@@ -118,6 +159,7 @@ const traced = (
     const answered = await answer();
     span.set('agent.migration.status', answered.status);
     span.set('agent.migration.synced', answered.synced);
+    await tellOwner(context, span, answered, decidedBy);
     return answered;
   });
 
@@ -143,23 +185,43 @@ export const stageMigration = (
  * out, or changes anything outside the manifest's `touches` is undone and
  * recorded as `failed`, with why. When your owner decided, give their Macro
  * user id as `decidedBy`; otherwise it is you, `agent`.
+ *
+ * When you have uncommitted changes in a file it touches, it doesn't run:
+ * `refused: 'uncommitted-changes'` names the `files`. Commit them (git's
+ * `commit`) or undo them, then apply it again; nothing was recorded.
+ *
+ * When it doesn't ask your owner and you decided it yourself (no
+ * `decidedBy`), your owner gets a DM with its owner message once it changed
+ * your repository: don't send one too.
  */
 export const applyMigration = (
   context: MigrationsContext,
   input: { readonly number: number; readonly decidedBy?: string }
-): Promise<Answered> => {
+): Promise<Answered | Refused> => {
   const number = numberOf(input.number);
   const decidedBy = nonEmpty(input.decidedBy, 'decidedBy') ?? settings.agent;
-  return traced(context, 'agent.migration.apply', number, () =>
-    apply(context, { number, decidedBy })
-  );
+  return context.trace('agent.migration.apply', async (span) => {
+    span.set('agent.migration.number', number);
+    const answered = await apply(context, { number, decidedBy });
+    if ('refused' in answered) {
+      span.set('agent.migration.refused', answered.refused);
+      span.set('agent.migration.refused_files', answered.files.length);
+      return answered;
+    }
+    span.set('agent.migration.status', answered.status);
+    span.set('agent.migration.synced', answered.synced);
+    await tellOwner(context, span, answered, decidedBy);
+    return answered;
+  });
 };
 
 /**
  * Decline migration `number`, saying why (`reason`): when it would undo
  * something your owner wants, or doesn't fit your repository. Records it in
  * `.migrations/<NN>/MIGRATION.md` and pushes; nothing else changes. When
- * your owner decided, give their Macro user id as `decidedBy`.
+ * your owner decided, give their Macro user id as `decidedBy`; when it
+ * doesn't ask your owner and you decided yourself, your owner gets a DM
+ * with your reason.
  */
 export const declineMigration = (
   context: MigrationsContext,
@@ -172,7 +234,7 @@ export const declineMigration = (
   const number = numberOf(input.number);
   const reason = nonEmpty(input.reason, 'reason') ?? '';
   const decidedBy = nonEmpty(input.decidedBy, 'decidedBy') ?? settings.agent;
-  return traced(context, 'agent.migration.decline', number, () =>
+  return traced(context, 'agent.migration.decline', number, decidedBy, () =>
     decline(context, { number, reason, decidedBy })
   );
 };

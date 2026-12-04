@@ -18,6 +18,7 @@ export type AgentSetupCopy = {
   intro: string;
   teamJoinFailed: string;
   tokenLabel: string;
+  tokenIssued: string;
   useToken: string;
   docsHeading: string;
   productDocs: string;
@@ -33,22 +34,39 @@ function codeBlock(code: string, language: string) {
   return `\`\`\`${language}\n${code}\n\`\`\``;
 }
 
-/** An agent's first page: its SDK token and what to do with it. */
+/**
+ * An agent's first page: its SDK token, or that one was already issued, and
+ * what to do with it. In two parts: the page puts its new-token button between
+ * them when the token was already issued.
+ */
 export function agentSetupMarkdown(input: {
   copy: AgentSetupCopy;
-  apiKey: string;
+  /** The new token; absent when an earlier visit showed it. */
+  apiKey: string | undefined;
   teamJoinFailed: boolean;
   /** Confirms the token was saved and opens the app. */
   openAppUrl: string;
 }) {
   const { copy, apiKey, teamJoinFailed, openAppUrl } = input;
 
-  return [
-    `# ${copy.title}`,
-    copy.intro,
-    ...(teamJoinFailed ? [`> ${copy.teamJoinFailed}`] : []),
-    `## ${copy.tokenLabel}`,
-    codeBlock(apiKey, 'text'),
+  const notice = teamJoinFailed ? [`> ${copy.teamJoinFailed}`] : [];
+  const token =
+    apiKey === undefined
+      ? [
+          `# ${copy.title}`,
+          ...notice,
+          `## ${copy.tokenLabel}`,
+          copy.tokenIssued,
+        ]
+      : [
+          `# ${copy.title}`,
+          copy.intro,
+          ...notice,
+          `## ${copy.tokenLabel}`,
+          codeBlock(apiKey, 'text'),
+        ];
+
+  const rest = [
     `## ${copy.useToken}`,
     codeBlock(QUICK_START, 'sh'),
     `## ${copy.setProfile}`,
@@ -60,7 +78,9 @@ export function agentSetupMarkdown(input: {
     `- [${copy.productDocs}](${PRODUCT_DOCS_URL})\n- [${copy.sdkDocs}](${SDK_DOCS_URL})`,
     `## ${copy.openApp}`,
     `[${copy.openAppLink}](${openAppUrl})`,
-  ].join('\n\n');
+  ];
+
+  return { token: token.join('\n\n'), rest: rest.join('\n\n') };
 }
 
 export type MarkdownPart =

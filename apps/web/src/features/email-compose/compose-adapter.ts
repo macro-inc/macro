@@ -33,7 +33,10 @@ import {
   transferEmailDraft,
   useDeleteDraftMutation,
 } from '@queries/email/draft';
-import { subscribeToDraftLifecycleChanges } from '@queries/email/draft-lifecycle-events';
+import {
+  publishDraftDeleted,
+  subscribeToDraftLifecycleChanges,
+} from '@queries/email/draft-lifecycle-events';
 import {
   assertEmailDraftQueueAvailable,
   deleteEmailDraftQueued,
@@ -41,6 +44,7 @@ import {
   graphqlCacheRecoveryState,
   readEmailDraft,
   recoverDraftSynchronization,
+  requestEmailDraftDiscard,
   retryEmailDraftSynchronization,
   saveEmailDraftQueued,
   watchEmailDrafts,
@@ -69,6 +73,7 @@ import { useMailAccountsQuery } from '@queries/email/mail-accounts';
 import { useQueuedEmailSends } from '@queries/email/queued-sends';
 import {
   cancelEmailSendAndConfirm,
+  emailSendListed,
   emailSendLocked,
   emailSendMatchesDraft,
   sendEmailQueued,
@@ -262,6 +267,7 @@ export function createEmailComposeContext(): EmailComposeContext {
     notices: {
       feedback: {
         success: (message, options) => toast.success(message, notice(options)),
+        loading: (message, options) => toast.loading(message, notice(options)),
         failure: (message, options) => {
           if (options?.persistent) {
             const isDraftRecovery = options.actions?.some(
@@ -404,6 +410,10 @@ export function createEmailComposeContext(): EmailComposeContext {
         if (result.threadId) refreshEmailLists();
         return result;
       },
+      async requestDiscard({ draftId, threadId }) {
+        if (threadId && draftQueueActive())
+          await requestEmailDraftDiscard(draftId);
+      },
       async deleteDraft({ completingThread, inboxId, ...input }) {
         assertEmailDraftQueueAvailable();
         if (input.threadId && draftQueueActive()) {
@@ -416,6 +426,13 @@ export function createEmailComposeContext(): EmailComposeContext {
           if (outcome.kind === 'rejected') {
             throw new DraftPersistRejected(outcome.code);
           }
+          try {
+            publishDraftDeleted(input.draftId, inboxId, {
+              queued: outcome.kind === 'queued',
+            });
+          } catch (error) {
+            reportError(error);
+          }
           return;
         }
         await remove.mutateAsync({
@@ -424,7 +441,7 @@ export function createEmailComposeContext(): EmailComposeContext {
           skipSoupRefetch: completingThread,
         });
         try {
-          publishDraftLifecycleChange(input.draftId, inboxId);
+          publishDraftDeleted(input.draftId, inboxId);
         } catch (error) {
           reportError(error);
         }
@@ -440,16 +457,10 @@ export function createEmailComposeContext(): EmailComposeContext {
     delivery: {
       queueActive: () => true,
       outgoing: () =>
-        sends.intents().flatMap((intent) => {
+        [...sends.intents(), ...sends.departing()].flatMap((intent) => {
+          if (!emailSendListed(intent)) return [];
           const attempt = settledSendAttempt(intent);
           const { draft, input } = intent.metadata.payload;
-          if (
-            !emailSendLocked(intent) ||
-            intent.phase === 'failed' ||
-            attempt?.status === 'FAILED' ||
-            input.message.sendTime
-          )
-            return [];
           const contacts = (list: typeof draft.to) =>
             (list ?? []).map((contact) => ({
               email: contact.email,
@@ -474,6 +485,7 @@ export function createEmailComposeContext(): EmailComposeContext {
               ]),
               inboxId: draft.senderLinkId,
               delivered: attempt?.status === 'SENT',
+              sendTime: attempt?.sendTime ?? undefined,
               message: {
                 to: contacts(draft.to),
                 cc: contacts(draft.cc),

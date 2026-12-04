@@ -44,7 +44,12 @@ export type SchedulingCapabilities = {
     range: Accessor<{ from: string; to: string }>,
     loadBookings?: Accessor<boolean>
   ) => SchedulingSource;
-  copyLink: (profile: SchedulingProfile, slug?: string) => Promise<void>;
+  /** Rejects when nothing was copied; `silent` skips the success toast. */
+  copyLink: (
+    profile: SchedulingProfile,
+    slug?: string,
+    options?: { silent?: boolean }
+  ) => Promise<void>;
   link: (profile: SchedulingProfile, slug?: string) => string;
   openTeamSettings: () => void;
   manageBooking: (id: string) => Promise<void>;

@@ -400,12 +400,10 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "agent-harness.putAgentSessionAutoArchive",
         "agent-harness.putAgentSessionSandboxSize",
         "agent-harness.refreshAgentSessionChanges",
-        "agent-harness.registerAgentSessionWork",
         "agent-harness.removeQueuedAction",
         "agent-harness.renameAgentSession",
         "agent-harness.setAgentSessionArchived",
         "agent-harness.unlinkAgentSessionPullRequest",
-        "agent-harness.unregisterAgentSessionWork",
         // The person's own preferences.
         "agent-harness.putAgentAutoArchivePreferences",
         "agent-harness.putAgentCodingPreferences",
@@ -418,6 +416,9 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // The person's own call recording settings, which the route refuses
         // to every program anyway.
         "storage.setCallRecordingSettings",
+        // Stopping a call's recording captures less; the route refuses every
+        // program anyway.
+        "storage.stopCallRecording",
         // Rejecting a pending tool call runs nothing; running or rewriting
         // one is refused.
         "cognition.rejectToolCall",

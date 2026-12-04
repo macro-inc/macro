@@ -65,6 +65,7 @@ export function decodePlanEntries(
         'attio',
         'asana',
         'clickup',
+        'google_drive',
       ].includes(entity.source) ||
       entity.review_id !== reviewId
     )
@@ -108,15 +109,18 @@ export function decodePlanEntries(
           .with('hubspot_company', 'attio_company', () => 'company' as const)
           .with('hubspot_contact', 'attio_person', () => 'contact' as const)
           .with('hubspot_deal', 'attio_deal', () => 'deal' as const)
+          .with('drive_folder', () => 'folder' as const)
+          .with('drive_file', () => 'file' as const)
           .with(
             'page',
+            'document',
             'database',
             'row',
-            'document',
             'channel',
+            'drive_document',
             () => 'page' as const
           )
-          // A kind from a newer server reads as a page until this build knows it.
+          // A kind a newer server adds reads as a page until this build knows it.
           .exhaustive(() => 'page' as const),
         title: metadata.data.title,
         decision: plan.decision ?? null,
@@ -181,6 +185,16 @@ export function decodeImportProgress(
       reason: item.reason ?? '',
     })),
     crm: decodeCrmReport(source === 'attio' ? report.attio : report.hubspot),
+    drive: report.drive
+      ? {
+          outsideMyDrive: report.drive.outsideMyDrive,
+          fileLimit: report.drive.fileLimit,
+          bytes: report.drive.bytes,
+          exports: report.drive.exports ?? 0,
+          alreadyImported: report.drive.alreadyImported,
+          losses: report.drive.losses,
+        }
+      : null,
   };
 }
 

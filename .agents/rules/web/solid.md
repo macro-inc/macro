@@ -1,5 +1,5 @@
 ---
-description: "State ownership, reactivity, and async error handling."
+description: "State ownership, reactivity, state machines, and async error handling."
 paths:
   - "apps/web/**"
   - "packages/**"
@@ -9,7 +9,7 @@ alwaysApply: false
 
 # Solid reactivity and async
 
-State ownership, reactivity, and async error handling.
+State ownership, reactivity, state machines, and async error handling.
 
 - **FE-08** No ad-hoc global state modules — shared state for a subtree lives in
   a Context scoped to a clear ownership boundary.
@@ -25,6 +25,18 @@ State ownership, reactivity, and async error handling.
   in an effect that watches the library and corrects it afterwards.
 - **FE-11** Check `solid-primitives` before writing a custom reactive utility.
 - **FE-70** Keep related state that changes together in one createStore, not parallel signals.
+- **FE-80** Model a lifecycle as a state machine (FE-79), not as signals and
+  effects that guard each other: phases with timers, async work a later event
+  cancels or supersedes, resources held for one phase, or events that arrive
+  while an earlier one is still being handled. A state's scope starts that
+  work, and its cleanup, run when the state is left, cancels it or marks late
+  results stale so they dispatch nothing. A standalone union with none of
+  these (open or closed, the selected tab) stays a plain
+  `createSignal<Union>()`. Every accepted transition cleans up the current
+  scope and starts the next, even to the same tag: keep fast-changing values
+  such as typed text out of a state that owns a scope (give them their own
+  signal), and return `undefined` from `on` for an event that must leave a
+  running scope alone.
 - **FE-12** `async`/`await`, not `.then()`/`.catch()` chains; fallible calls
   return `Result` (FE-36) rather than being wrapped in `try`/`catch`. Enforced
   by oxlint `promise/prefer-await-to-then` — `bun run lint:oxlint` from the
@@ -57,6 +69,7 @@ State ownership, reactivity, and async error handling.
 - Use `Switch`/`Match` for mutually exclusive render states instead of nested `Show` fallbacks.
 - Resolve JSX children with `children(() => props.children)` before reusing or inspecting them; repeated prop reads can recreate components.
 - Omit props explicitly instead of overriding a spread prop with `undefined`; Solid's `mergeProps` falls back to the spread value.
+- Call a hook (a query, a mutation, `use*`) in the component body and pass its result, never inside a component's JSX prop (`source={useX()}`): Solid compiles that prop into a getter, so every read of `props.source` runs the hook again and starts a new query, and a context hook read from a handler or after an `await` throws, having no owner (`id={useBlockId()}` broke deleting a project on touch).
 
 - Avoid createEffect. Legitimate uses: syncing with external/imperative systems
   (DOM APIs, third-party libs). If you're using it to derive state or trigger

@@ -37,8 +37,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use trigger_context::TriggerContext;
 
-use super::app_connections::continues_for_owner;
 use super::model::{AnnounceOrigin, HeldToolCall};
+use super::owner_wakes::may_act_for_owner;
 
 #[cfg(test)]
 mod test;
@@ -171,16 +171,16 @@ impl From<&QueuedEntry> for QueuedControl {
 
 impl QueuedEntry {
     /// Who the turn this entry opens acts for: a system turn acts for nobody,
-    /// even when the batch names a user, unless it only continues the
-    /// owner's own work and was staged to act for them; then it acts as a
-    /// program does, with their access and never as their word.
+    /// even when the batch names a user, unless it is made of events the
+    /// owner's own action can cause and was staged to act for them; then it
+    /// acts as a program does, with their access and never as their word.
     pub fn prompter_kind(&self) -> PrompterKind {
         match &self.action {
             AgentAction::Prompt(prompt) => match prompt.notifications.as_ref() {
                 Some(input) if input.system_turn => {
                     if self.prompter == PrompterKind::Program
                         && self.actor.is_some()
-                        && continues_for_owner(&input.notifications)
+                        && may_act_for_owner(&input.notifications)
                     {
                         PrompterKind::Program
                     } else {

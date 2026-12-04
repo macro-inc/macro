@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.event_id AS \"event_id!\"\n               FROM crm_email_consent c\n               CROSS JOIN LATERAL (\n                   SELECT s.event_id, s.policy_version\n                   FROM crm_email_policy_audit s\n                   WHERE s.team_id = c.team_id AND s.user_id = c.user_id\n                     AND s.link_id = c.link_id\n                     AND s.consent_incarnation IS NOT DISTINCT FROM c.consent_incarnation\n                     AND s.action = 'stopped_by_admin'\n                   ORDER BY s.event_id DESC\n                   LIMIT 1\n               ) a\n               WHERE c.team_id = $1 AND c.user_id = $2 AND c.link_id = $3\n                 AND c.policy_version - a.policy_version = (\n                     SELECT count(*)\n                     FROM crm_email_policy_audit m\n                     WHERE m.team_id = c.team_id AND m.user_id = c.user_id\n                       AND m.event_id > a.event_id\n                       AND m.action = 'records_merged'\n                       AND m.consent_incarnation IS NOT DISTINCT FROM c.consent_incarnation\n                 )",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "event_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3075a29dd3820f1cb47199ea665a9a94ea3626f1c697f9b4bf3c4ae12eff4d51"
+}

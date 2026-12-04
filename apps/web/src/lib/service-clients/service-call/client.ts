@@ -6,7 +6,10 @@ import type { ActiveCallsResponse } from '@service-storage/generated/schemas/act
 import type { ActiveMeeting as ApiActiveMeeting } from '@service-storage/generated/schemas/activeMeeting';
 import type { CallActiveResponse } from '@service-storage/generated/schemas/callActiveResponse';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
+import type { CallRecordingPart } from '@service-storage/generated/schemas/callRecordingPart';
+import type { CallRecordingResumed } from '@service-storage/generated/schemas/callRecordingResumed';
 import type { CallRecordingSettings } from '@service-storage/generated/schemas/callRecordingSettings';
+import type { CallRecordingStopped } from '@service-storage/generated/schemas/callRecordingStopped';
 import type { CallTokenResponse as ApiCallTokenResponse } from '@service-storage/generated/schemas/callTokenResponse';
 import type { CreateMeetingRequest } from '@service-storage/generated/schemas/createMeetingRequest';
 import type { GuestChatMessage } from '@service-storage/generated/schemas/guestChatMessage';
@@ -25,7 +28,10 @@ import type { Message } from '@service-storage/messages';
 
 export type {
   CallRecord,
+  CallRecordingPart,
+  CallRecordingResumed,
   CallRecordingSettings,
+  CallRecordingStopped,
   CreateMeetingRequest,
   GuestChatMessage,
   GuestChatPage,
@@ -326,6 +332,28 @@ export const callServiceClient = {
         method: 'PUT',
         body: JSON.stringify(settings),
       }
+    );
+  },
+
+  /**
+   * `POST /call/record/{id}/recording/stop`: the call's owner stops recording
+   * and transcribing the rest of a live call. What was recorded is kept.
+   */
+  async stopCallRecording(callId: string) {
+    return await fetchWithToken<CallRecordingStopped>(
+      `${host}/call/record/${callId}/recording/stop`,
+      { method: 'POST' }
+    );
+  },
+
+  /**
+   * `POST /call/record/{id}/recording/resume`: the call's owner resumes the
+   * live call's stopped recording and transcription from now on.
+   */
+  async resumeCallRecording(callId: string) {
+    return await fetchWithToken<CallRecordingResumed>(
+      `${host}/call/record/${callId}/recording/resume`,
+      { method: 'POST' }
     );
   },
 

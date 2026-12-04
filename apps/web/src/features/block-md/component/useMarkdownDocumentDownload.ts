@@ -27,7 +27,8 @@ export function useDownloadDocumentAsMarkdownText() {
   });
 }
 
-export function useCopyDocumentAsMarkdown(options: { silent?: boolean } = {}) {
+/** Copies the document as Markdown, with no success toast; failures toast. */
+export function useCopyDocumentAsMarkdown() {
   const { state } = useMarkdownDocument();
 
   return createCallback(async () => {
@@ -38,7 +39,6 @@ export function useCopyDocumentAsMarkdown(options: { silent?: boolean } = {}) {
       await navigator.clipboard.writeText(
         editorStateAsMarkdown(editor, 'external')
       );
-      if (!options.silent) toast.success('Markdown copied to clipboard');
       return true;
     } catch (error) {
       console.error('Failed to copy markdown', error);

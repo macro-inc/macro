@@ -94,6 +94,13 @@ the harness list.
   cut with an ellipsis, and drops to its dot, with the line as its tooltip,
   in a narrow header. On touch, where the header has no chip, the line sits
   under the agent's name in the title.
+- **Listening:** while the agent runs a listening session (it hears its
+  computer's sound), a "Listening" badge with a microphone sits at the top
+  left of the picture, whoever drives; the DM header chip and the phone's
+  status line show a red microphone and "Listening · <line>", and the
+  teammate sidebar's head reads "Online · Listening". It comes with the
+  status line (`state.activity.listeningUntil`, `TeamAgentActivity.listeningUntil`)
+  and goes away by itself at that time, or when the session ends.
 - A hidden tab says so to the server (a heartbeat). After two minutes hidden
   the socket is closed ("Closed while this tab was hidden"), and it reconnects
   as soon as the tab is shown again.
@@ -165,7 +172,9 @@ regression over a stand-in transport (desktop split at 600 and 380 px, phone,
 light and dark), plus the real agent DM top bar (`ChannelDetailTopBar`) over
 stubbed channel and team queries, where the Offline chip drops to its dot
 before the agent's name truncates, the status line on each layout and as the
-DM header chip (`?activity=` and `?agent=` in the fixtures), and an agent's chat reply whose screen
+DM header chip after the tabs, cut before the title as the header narrows
+(`?activity=` and `?agent=` in the fixtures; `?teammate` adds the teammate
+sidebar's toggle, its own button right of Call), and an agent's chat reply whose screen
 links read as chips (`chat.html`): `just test-agent-screen-browser` from
 `apps/web`; `AGENT_SCREEN_SHOTS_DIR=<dir>` keeps a PNG of each state. The Browser
 Tests job of `Main Tests` runs it after a merge that changes the viewer, that

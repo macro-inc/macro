@@ -11,12 +11,17 @@
 //! their values (`tag:a OR tag:b`); repeated without it, each must hold
 //! (`tag:a tag:b`), except for the operators an item has one value of
 //! (`type:`, `status:`, `priority:`), whose values are alternatives however
-//! they are repeated (`type:task type:doc`).
+//! they are repeated (`type:task type:doc`). Anywhere else `OR` joins
+//! nothing and is no word to find either, so `tea OR coffee` finds what
+//! holds both words; only a search with no other word to find (`OR -draft`)
+//! looks for it.
 //! A term that names no operator, or one with an invalid value, stays a
 //! search term, and so do a `from:` and an `in:` that the email operators
 //! read.
 //! `type:` names the kinds outright; every other operator narrows the search
-//! to the kinds it applies to. `assignee:`, `author:` and `from:` take `me`,
+//! to the kinds it applies to. Without a `type:`, `author:` names a task's
+//! creator, unless another operator applies to no task: beside `from:` it
+//! names an event's organizer. `assignee:`, `author:` and `from:` take `me`,
 //! an address, or a person's name, which names the people it names in the
 //! caller's directory once the search has its turn. On a calendar event,
 //! `from:` and `author:` name its organizer, by address: an address as
@@ -45,7 +50,7 @@ use uuid::Uuid;
 
 use item_filters::{EmailLabelMatch, EmailTextMatch, EmailTextPart};
 
-use super::email_operators::{name_and_value, names_mail_view};
+use super::email_operators::{name_and_value, names_mail_view, reads_as_email_operator};
 use super::terms::{left_out, names_something};
 use crate::api::search::simple::SearchError;
 use crate::domain::operator_names::{NamedIds, TypedNames};
@@ -82,7 +87,9 @@ impl Kinds {
     const ALL: Self = Self(u8::MAX);
     const NONE: Self = Self(0);
     /// The kinds that say who sent or organized them: `from:` reads only
-    /// where the search reaches one.
+    /// where the search reaches one, except a `from:` of `me` and addresses
+    /// or a `-from:` joined by `OR`, which mail meets too
+    /// ([`reads_mail_senders`]).
     const WITH_SENDERS: Self = Self::CHANNELS.or(Self::CALLS).or(Self::CALENDAR);
     /// The kinds `in:` names the channel of.
     const IN_CHANNELS: Self = Self::CHANNELS.or(Self::CALLS);
@@ -284,15 +291,35 @@ impl Group {
     }
 
     /// Whether a `from:` or an `in:` applies to email too: mail meets one
-    /// sender by its From and one name without a `#` by its label, but
-    /// neither of two joined by `OR`, since its conditions all must hold. A
-    /// `from:` after a minus leaves out each of its senders, which mail can.
+    /// sender by its From and one name without a `#` by its label, and of
+    /// several joined by `OR`, `me` and addresses by one condition any of
+    /// them meets; neither of two names or labels, since its conditions all
+    /// must hold. A `from:` after a minus leaves out each of its senders,
+    /// which mail can.
     fn reaches_email(&self) -> bool {
         match self.name {
-            Name::From => self.exclude || self.values.len() == 1,
+            Name::From => self.exclude || self.values.len() == 1 || self.joins_mail_senders(),
             Name::Channel => self.label().is_some(),
             _ => false,
         }
+    }
+
+    /// Whether this `from:` joins `me` and addresses by `OR`, which mail
+    /// meets by one condition.
+    fn joins_mail_senders(&self) -> bool {
+        self.name == Name::From
+            && !self.exclude
+            && self.values.len() > 1
+            && self
+                .values
+                .iter()
+                .all(|value| matches!(value, Value::Person(Person::Me | Person::User(_))))
+    }
+
+    /// Whether this `-from:` joins senders by `OR`, each of whom mail
+    /// leaves out by its own condition.
+    fn leaves_out_senders(&self) -> bool {
+        self.name == Name::From && self.exclude && self.values.len() > 1
     }
 
     /// The Mail label an `in:` names: its one name without a `#`.
@@ -559,7 +586,7 @@ fn takes_one_value(name: Name) -> bool {
     matches!(name, Name::Type | Name::Status | Name::Priority)
 }
 
-fn is_or(term: &str) -> bool {
+pub(in crate::api::search) fn is_or(term: &str) -> bool {
     term.eq_ignore_ascii_case(OR)
 }
 
@@ -573,24 +600,11 @@ enum Entry {
 
 /// `terms` as words and operators, joining an operator to the one before it
 /// when `OR` stands between two of the same name, and to any before it of
-/// the same name that [`takes_one_value`]. An `OR` beside an operator that
-/// joins nothing is dropped: it means the operators' `OR`, not a word to
-/// find.
+/// the same name that [`takes_one_value`].
 fn entries(terms: Vec<String>) -> Vec<Entry> {
     let mut entries = joined_entries(terms);
-    let is_operator =
-        |entry: Option<&Entry>| matches!(entry, Some(Entry::Operator(_) | Entry::Folded(_)));
-    let mut kept: Vec<Entry> = Vec::with_capacity(entries.len());
-    let mut rest = entries.drain(..).peekable();
-    while let Some(entry) = rest.next() {
-        let stray_or = matches!(&entry, Entry::Word(word) if is_or(word))
-            && (is_operator(kept.last()) || is_operator(rest.peek()));
-        if !stray_or {
-            kept.push(entry);
-        }
-    }
-    kept.retain(|entry| !matches!(entry, Entry::Folded(_)));
-    kept
+    entries.retain(|entry| !matches!(entry, Entry::Folded(_)));
+    entries
 }
 
 fn joined_entries(terms: Vec<String>) -> Vec<Entry> {
@@ -682,7 +696,18 @@ pub(in crate::api::search) struct SearchOperators {
 /// can reach. `from:` names senders and organizers only while the other
 /// operators leave channels, calls or calendar events to search too, and
 /// `in:` names channels only while they leave channels or calls; otherwise
-/// they are Mail's, which the email operators read.
+/// they are Mail's, which the email operators read, or, with no email left,
+/// still read, leaving nothing to find. A `from:` of `me` and
+/// addresses, or a `-from:`, joined by `OR` is read beside email alone too,
+/// which Mail's operators can't join, unless the request reaches only
+/// email, as Mail's own field asks. No `OR` is left among the terms while
+/// an operator, Mail's among them, or another word to find (not one a minus
+/// leaves out) is. A term typed in quotes, as [`split_operator_terms`] keeps
+/// it, is text to find, an `OR` among them: it names no operator and joins
+/// nothing, and it stays in quotes among the terms, for Mail's reader and the
+/// minus to pass over too, until [`as_searched`] takes them off.
+///
+/// [`split_operator_terms`]: super::terms::split_operator_terms
 pub(in crate::api::search) fn read_search_operators(
     terms: Vec<String>,
     reachable: Kinds,
@@ -695,6 +720,13 @@ pub(in crate::api::search) fn read_search_operators(
             _ => None,
         })
         .reduce(Kinds::and);
+    let implied = narrows_by_default(
+        entries.iter().filter_map(|entry| match entry {
+            Entry::Operator(group) => Some(group),
+            _ => None,
+        }),
+        types,
+    );
     let narrowed = entries
         .iter()
         .filter_map(|entry| match entry {
@@ -702,7 +734,7 @@ pub(in crate::api::search) fn read_search_operators(
                 if !matches!(group.name, Name::Type | Name::Channel | Name::From)
                     && readable(group, Kinds::NONE) =>
             {
-                Some(narrowed_by(group, types))
+                Some(narrowed_by(group, implied))
             }
             _ => None,
         })
@@ -717,22 +749,47 @@ pub(in crate::api::search) fn read_search_operators(
         match entry {
             Entry::Word(word) => read.terms.push(word),
             Entry::Folded(_) => {}
-            Entry::Operator(group) if readable(&group, reached) => {
+            Entry::Operator(group)
+                if readable(&group, reached)
+                    || reads_mail_senders(&group, reached, reachable)
+                    || reads_beside_other_kinds(&group, reached, reachable) =>
+            {
                 read.operators += group.typed;
                 read.groups.push(group);
             }
             Entry::Operator(group) => read.terms.extend(group.terms),
         }
     }
+    let finds_a_word =
+        |term: &String| !is_or(term) && (left_out(term).is_none() || reads_as_email_operator(term));
+    if read.operators > 0 || read.terms.iter().any(finds_a_word) {
+        read.terms.retain(|term| !is_or(term));
+    }
     read
 }
 
-/// The kinds `group` narrows a search to: those it applies to when `type:`
-/// names kinds, else those it implies.
-fn narrowed_by(group: &Group, types: Option<Kinds>) -> Kinds {
-    match types {
-        Some(_) => group.applies(),
-        None => group.implied(),
+/// Whether `groups` narrow a search by the kinds they imply (`author:` a
+/// task's creator) rather than every kind they apply to: while no `type:`
+/// names kinds and every other operator applies to tasks too. Beside one
+/// that applies to no task, as `from:` does, each keeps the kinds it applies
+/// to, so `from:me author:me` finds the events the caller organized.
+fn narrows_by_default<'a>(
+    mut groups: impl Iterator<Item = &'a Group>,
+    types: Option<Kinds>,
+) -> bool {
+    types.is_none()
+        && groups.all(|group| {
+            matches!(group.name, Name::Type | Name::Author) || group.applies().has(Kinds::TASKS)
+        })
+}
+
+/// The kinds `group` narrows a search to: those it implies when the search
+/// [`narrows_by_default`], else those it applies to.
+fn narrowed_by(group: &Group, implied: bool) -> Kinds {
+    if implied {
+        group.implied()
+    } else {
+        group.applies()
     }
 }
 
@@ -746,6 +803,40 @@ fn readable(group: &Group, reached: Kinds) -> bool {
         Name::Status => group.call_statuses().len() <= 1,
         _ => true,
     }
+}
+
+/// Whether `group` is a `from:` joined by `OR` that meets the mail the
+/// search reaches when nothing with a sender is left, as beside
+/// `type:email`: of `me` and addresses, mail from any of them, and after a
+/// minus, mail from none of its senders. Mail's operators can't join
+/// senders, but a request that reaches only email, as Mail's own field
+/// sends, keeps them.
+fn reads_mail_senders(group: &Group, reached: Kinds, reachable: Kinds) -> bool {
+    (group.joins_mail_senders() || group.leaves_out_senders())
+        && reached.has(Kinds::EMAIL)
+        && reachable != Kinds::EMAIL
+}
+
+/// Whether `group`, a `from:` or an `in:` beside operators that leave none of
+/// the kinds it names, still reads where no email is left for Mail's
+/// operators to read it: as a word it would only search for its own text.
+/// The search then matches nothing, as no item meets both `from:me` and
+/// `assignee:me`, or `type:task` and `from:me`.
+fn reads_beside_other_kinds(group: &Group, reached: Kinds, reachable: Kinds) -> bool {
+    let named = match group.name {
+        Name::From => Kinds::WITH_SENDERS,
+        Name::Channel => Kinds::IN_CHANNELS,
+        _ => return false,
+    };
+    !reached.has(Kinds::EMAIL) && reachable.has(named)
+}
+
+/// The senders of one `from:` joined by `OR`, any of whom mail meets it
+/// from: the caller's own inboxes when `me`, and `addresses`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::api::search) struct MailFrom {
+    pub me: bool,
+    pub addresses: Vec<String>,
 }
 
 /// What the operators add to a search besides its entity filters.
@@ -763,6 +854,9 @@ pub(in crate::api::search) struct TypedConditions {
     /// `from:me` named the caller, whose mail comes from one of their own
     /// inboxes, and `-from:me` left that mail out.
     pub from_me: Option<bool>,
+    /// Each `from:` of `me` and addresses joined by `OR`: mail from any of
+    /// one group's senders meets it, and every group must hold.
+    pub mail_from: Vec<MailFrom>,
     /// What a minus before `from:`, `author:` or `assignee:` leaves out.
     pub left_out: LeftOut,
 }
@@ -829,9 +923,10 @@ impl SearchOperators {
     /// The kinds the operators leave: those `type:` named, or every kind,
     /// narrowed by each other operator.
     fn kinds(&self) -> Kinds {
+        let implied = narrows_by_default(self.groups.iter(), self.types);
         let mut kinds = self.types.unwrap_or(Kinds::ALL);
         for group in self.groups.iter().filter(|group| group.name != Name::Type) {
-            kinds = kinds.and(narrowed_by(group, self.types));
+            kinds = kinds.and(narrowed_by(group, implied));
         }
         kinds
     }
@@ -995,7 +1090,7 @@ fn property_filter(definition: Uuid, values: Vec<String>) -> PropertyFilterArg {
 /// kinds, task status, priority and assignees, authors, call status,
 /// channel senders and call speakers, and event organizers named by address.
 /// `user_id` is who `me` is. Returns the operators read, with the terms
-/// left, and the conditions they add.
+/// left, those typed in quotes still in them, and the conditions they add.
 pub(in crate::api::search) fn apply_search_operators(
     filters: &mut SearchEntityFilters,
     terms: Vec<String>,
@@ -1276,17 +1371,25 @@ pub(in crate::api::search) fn own_organizer_calendars(
     }
 }
 
-/// The mail a `from:` of one person reaches: from that address, or a sender
-/// that name names, as Mail's `from:` reads them (so a name finds external
-/// senders too), or for `me` from one of the caller's own inboxes. After a
-/// minus, the mail of each of its people is left out, as Mail's `-from:`
-/// leaves it out. `from:me` beside `-from:me` searches no mail, as Mail's
-/// opposite operators do.
+/// The mail a `from:` reaches: of one person, from that address, or a
+/// sender that name names, as Mail's `from:` reads them (so a name finds
+/// external senders too), or for `me` from one of the caller's own inboxes;
+/// of `me` and addresses joined by `OR`, from any of them. After a minus,
+/// the mail of each of its people is left out, as Mail's `-from:` leaves it
+/// out. `from:me` beside `-from:me` searches no mail, as Mail's opposite
+/// operators do.
 fn apply_mail_sender(
     group: &Group,
     filters: &mut SearchEntityFilters,
     conditions: &mut TypedConditions,
 ) {
+    if !group.exclude && group.joins_mail_senders() {
+        conditions.mail_from.push(MailFrom {
+            me: group.names_me(),
+            addresses: group.addresses(),
+        });
+        return;
+    }
     for value in &group.values {
         let text = match value {
             Value::Person(Person::Me) => {

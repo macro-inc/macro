@@ -2,6 +2,7 @@ import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-excha
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { NetworkRevalidation } from '@graphql-cache/exchange/network-revalidation-exchange';
 import { Telemetry } from '@macro-inc/observability';
+import type { CodeReviewStack } from '@service-storage/generated/schemas';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import type {
   Client,
@@ -119,6 +120,7 @@ import {
 import { registerChannelNotificationRefresh } from '../../channel/register-notification-refresh';
 import {
   EMAIL_TRASH_HOLD_MS,
+  emailFolderWrite,
   emailTrashHoldsOf,
   holdEmailRestore,
   holdEmailTrash,
@@ -437,7 +439,7 @@ describe('createGraphqlSoupItemsQuery', () => {
     }
   });
 
-  it('retains CRM dependency scope on opaque continuation pages', async () => {
+  it('retains CRM and PR dependencies on opaque continuation pages', async () => {
     const fake = makeFakeClient();
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
     const { query, dispose } = createRoot((dispose) => ({
@@ -456,6 +458,7 @@ describe('createGraphqlSoupItemsQuery', () => {
       await vi.waitFor(() => expect(fake.executions).toHaveLength(1));
       expect(fake.executions[0].context.externalCacheWriteTypes).toEqual([
         'GraphqlSoupCrmContact',
+        'GraphqlSoupForeignEntity',
       ]);
       fake.executions[0].next(
         graphqlSoupPage({ items: [], next_cursor: 'page-2' })
@@ -467,6 +470,7 @@ describe('createGraphqlSoupItemsQuery', () => {
       });
       expect(fake.executions[1].context.externalCacheWriteTypes).toEqual([
         'GraphqlSoupCrmContact',
+        'GraphqlSoupForeignEntity',
       ]);
       fake.executions[1].next(
         graphqlSoupPage({ items: [], next_cursor: null })
@@ -480,6 +484,7 @@ describe('createGraphqlSoupItemsQuery', () => {
   it.each([
     { entityType: 'CHANNEL', typename: 'GraphqlSoupChannel' },
     { entityType: 'DOCUMENT', typename: 'GraphqlSoupDocument' },
+    { entityType: 'FOREIGN_ENTITY', typename: 'GraphqlSoupForeignEntity' },
   ] as const)(
     'resolves an all-cached $entityType lookup without a network request',
     async ({ entityType, typename }) => {
@@ -591,6 +596,168 @@ describe('createGraphqlSoupItemsQuery', () => {
         });
         for (const changed of changes) changed(REVISION_2);
         await vi.waitFor(() => expect(query.data()?.entities).toEqual([]));
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it.each([100, 200])(
+    'shares PR records between a list and detail at %s cached records',
+    async (size) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const callbacks = new Set<(revision: string) => void>();
+      let revision = REVISION_0;
+      const stack: CodeReviewStack = {
+        id: 'stack-1',
+        source: 'provider_native',
+        position: 1,
+        items: [
+          {
+            providerId: 'provider-1',
+            macroPrId: 'pr-0',
+            number: 1,
+            title: 'First change',
+            status: 'open',
+            url: 'https://github.com/owner/repo/pull/1',
+          },
+          {
+            providerId: 'provider-2',
+            number: 2,
+            title: 'Second change',
+            status: 'draft',
+            url: 'https://github.com/owner/repo/pull/2',
+          },
+        ],
+      };
+      const records = new Map(
+        Array.from({ length: size }, (_, index) => [
+          `pr-${index}`,
+          {
+            __typename: 'GraphqlSoupForeignEntity' as const,
+            id: `pr-${index}`,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            sourceMetadata: {
+              status: 'open',
+              stack: index === 0 ? stack : null,
+            },
+          },
+        ])
+      );
+      const requested: string[][] = [];
+      entityFilterMock.mockImplementation(async (args) => {
+        if (args.liveQuery?.release) return { kind: 'unsupported' };
+        const id = args.filters.foreignEntityFilter?.literal?.id;
+        const ids = id ? [id] : ['pr-0', 'pr-1'];
+        requested.push(ids);
+        const selected = ids.flatMap((key) => {
+          const record = records.get(key);
+          return record
+            ? [{ recordKey: `GraphqlSoupForeignEntity:${key}`, record }]
+            : [];
+        });
+        return {
+          kind: 'live-query',
+          revision: parseCacheRevision(revision),
+          reset: true,
+          keys: selected.map(({ recordKey }) => recordKey),
+          upserts: selected,
+          patches: [],
+          removed: [],
+          retainedKeys: [],
+          optimistic: false,
+        };
+      });
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: true,
+        currentRevision: async () => revision,
+        entityFilter: entityFilterMock,
+        onCacheChanged: (callback: (value: string) => void) => {
+          callbacks.add(callback);
+          return () => callbacks.delete(callback);
+        },
+        onCacheGenerationChanged: () => () => {},
+      });
+      const { list, detail, dispose } = createRoot((dispose) => ({
+        list: createSoupLiveQuery(
+          () => ({ sortMethod: 'UPDATED_AT', limit: 2 }),
+          () => ({
+            cacheFirstEntities: [
+              { entityType: 'FOREIGN_ENTITY', entityId: 'pr-0' },
+              { entityType: 'FOREIGN_ENTITY', entityId: 'pr-1' },
+            ],
+            showSupportedForeignEntities: true,
+          })
+        ),
+        detail: createSoupLiveQuery(
+          () => ({
+            sortMethod: 'UPDATED_AT',
+            limit: 1,
+            filters: { foreignEntityFilter: { literal: { id: 'pr-0' } } },
+          }),
+          () => ({
+            cacheFirstEntities: [
+              { entityType: 'FOREIGN_ENTITY', entityId: 'pr-0' },
+            ],
+            showSupportedForeignEntities: true,
+          })
+        ),
+        dispose,
+      }));
+      try {
+        await vi.waitFor(() => expect(detail.data()).toHaveLength(1));
+        await vi.waitFor(() => expect(list.data()).toHaveLength(2));
+        expect(fake.executions).toHaveLength(0);
+        expect(detail.data()?.[0]).toMatchObject({ sourceMetadata: { stack } });
+        const updatedStack: CodeReviewStack = {
+          ...stack,
+          items: stack.items.map((item, index) =>
+            index === 0
+              ? { ...item, status: 'merged', title: 'Merged change' }
+              : item
+          ),
+        };
+        const unrelated = list.data()?.[1];
+        records.set('pr-0', {
+          ...records.get('pr-0')!,
+          sourceMetadata: { status: 'closed', stack: updatedStack },
+        });
+        revision = REVISION_1;
+        for (const callback of callbacks) callback(revision);
+        await vi.waitFor(() =>
+          expect(detail.data()?.[0]).toMatchObject({
+            sourceMetadata: { status: 'closed', stack: updatedStack },
+          })
+        );
+        await vi.waitFor(() =>
+          expect(list.data()?.[0]).toMatchObject({
+            sourceMetadata: { status: 'closed', stack: updatedStack },
+          })
+        );
+        expect(list.data()?.[1]).toEqual(unrelated);
+        expect(fake.executions).toHaveLength(0);
+        expect(Math.max(...requested.map((ids) => ids.length))).toBe(2);
+        expect(requested.flat()).not.toContain(`pr-${size - 1}`);
+        records.set('pr-0', {
+          ...records.get('pr-0')!,
+          sourceMetadata: { status: 'closed', stack: null },
+        });
+        revision = REVISION_2;
+        for (const callback of callbacks) callback(revision);
+        await vi.waitFor(() =>
+          expect(detail.data()?.[0]).toMatchObject({
+            sourceMetadata: { stack: null },
+          })
+        );
+        await vi.waitFor(() =>
+          expect(list.data()?.[0]).toMatchObject({
+            sourceMetadata: { stack: null },
+          })
+        );
+        expect(list.data()?.[1]).toEqual(unrelated);
+        expect(fake.executions).toHaveLength(0);
       } finally {
         dispose();
       }
@@ -7722,6 +7889,13 @@ describe('email trash holds', () => {
     };
   }
 
+  /** A Trash the queue took, as transaction `uuid`. */
+  const queuedWrite = (uuid: string) => {
+    const write = emailFolderWrite(uuid);
+    write.enqueued(uuid);
+    return write;
+  };
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -7732,7 +7906,7 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('bulk-trash', ['one']);
+      holdEmailTrash(queuedWrite('bulk-trash'), ['one']);
       expect(f.ids()).toEqual(['two']);
 
       // A revalidation issued before the write committed answers after it.
@@ -7759,13 +7933,13 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('failed', ['one']);
+      holdEmailTrash(queuedWrite('failed'), ['one']);
       expect(f.ids()).toEqual(['two']);
       f.failed('failed');
       expect(f.ids()).toEqual(['one', 'two']);
 
       // The host settles the whole batch; the answer refuses one thread.
-      const hold = holdEmailTrash('partial', ['one', 'two']);
+      const hold = holdEmailTrash(queuedWrite('partial'), ['one', 'two']);
       expect(f.ids()).toEqual([]);
       f.committed('partial');
       hold.settle(['one']);
@@ -7784,7 +7958,7 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('queued', ['one', 'two']);
+      holdEmailTrash(queuedWrite('queued'), ['one', 'two']);
       // A replay settles the whole write, then its answer accepts one thread.
       f.committed('queued');
       expect(f.ids()).toEqual([]);
@@ -7904,9 +8078,13 @@ describe('email restore holds', () => {
     };
   }
 
-  function hold(kind: Hold) {
+  /** A restore the cache queued, or with `unqueued` one an Undo started
+   * before it could queue it. */
+  function hold(kind: Hold, { unqueued = false } = {}) {
     if (kind === 'none') return { release: () => {} };
-    return holdEmailRestore(crypto.randomUUID(), [
+    const write = emailFolderWrite();
+    if (!unqueued) write.enqueued('restore');
+    return holdEmailRestore(write, [
       kind === 'restored thread' ? 'one' : 'three',
     ]);
   }
@@ -7979,6 +8157,34 @@ describe('email restore holds', () => {
     ]);
   });
 
+  it('keeps a restored thread when a server page read before the restore also leaves out another thread', async () => {
+    const f = fixture();
+    const restore = hold('restored thread');
+    try {
+      f.serve(['one', 'two', 'three']);
+      await f.cache('2', 'one', 'two', 'three');
+      expect(f.ids()).toEqual(['one', 'two', 'three']);
+      // 'three' left the inbox elsewhere; the page was read before the
+      // restore of 'one' was sent.
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['two'], write.promise);
+      const pending = f.ids();
+      write.resolve('3');
+      await Promise.resolve();
+      const written = f.ids();
+      await f.cache('4', 'one', 'two');
+      expect([pending, written, f.ids()]).toEqual([
+        ['one', 'two', 'three'],
+        ['one', 'two', 'three'],
+        ['one', 'two'],
+      ]);
+    } finally {
+      restore.release();
+      f.dispose();
+    }
+  });
+
   it("keeps the cache's evaluation when an older server page still lists a restored thread", async () => {
     const f = fixture();
     try {
@@ -8007,6 +8213,41 @@ describe('email restore holds', () => {
       }
     } finally {
       restore.release();
+    }
+  });
+
+  it("keeps showing a thread an Undo restores while the cache's lists leave it out before its restore is queued", async () => {
+    const f = fixture();
+    const undo = hold('restored thread', { unqueued: true });
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      // The Trash's prediction lands in the cache before the restore's.
+      await f.cache('3', 'two');
+      const trashed = f.ids();
+      await f.cache('4', 'one', 'two');
+      expect([trashed, f.ids()]).toEqual([
+        ['one', 'two'],
+        ['one', 'two'],
+      ]);
+    } finally {
+      undo.release();
+      f.dispose();
+    }
+  });
+
+  it("lets a thread an Undo restores go once its hold ends without the restore in the cache's lists", async () => {
+    const f = fixture();
+    const undo = hold('restored thread', { unqueued: true });
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      await f.cache('3', 'two');
+      expect(f.ids()).toEqual(['one', 'two']);
+      undo.release();
+      expect(f.ids()).toEqual(['two']);
+    } finally {
+      f.dispose();
     }
   });
 
