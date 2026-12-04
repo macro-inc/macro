@@ -1,11 +1,11 @@
 /**
  * The real sync service for browser tests: the compiled Rust Worker in an
  * isolated Miniflare instance, with a document JWT signed by its test secret.
- * Build the Worker first: `(\cd services/sync_service && just worker-build)`.
+ * Build the Worker first: `just ensure-sync-worker` from `apps/web`.
  */
 
 import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 
@@ -67,11 +67,13 @@ export async function startSyncServer() {
   });
   const url = (await server.ready).toString();
   const db = await server.getD1Database('USER_PEER_MAPPING');
-  for (const file of ['0001_add_users.sql', '0002_add_blame.sql']) {
-    const sql = readFileSync(
-      `${syncPath}/database/user-peer-mapping/migrations/${file}`,
-      'utf8'
-    );
+  // Every migration, in order, as `wrangler d1 migrations apply` runs them: a
+  // Worker that writes a column a newer migration added fails every request.
+  const migrations = `${syncPath}/database/user-peer-mapping/migrations`;
+  for (const file of readdirSync(migrations)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()) {
+    const sql = readFileSync(`${migrations}/${file}`, 'utf8');
     for (const statement of sql
       .split(';')
       .map((part) => part.trim())
