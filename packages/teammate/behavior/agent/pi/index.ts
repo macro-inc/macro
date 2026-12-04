@@ -21,7 +21,12 @@ import {
   type SessionManager,
   type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
-import type { Agent, EventContext } from '@macro-inc/muppet/core/agent';
+import type {
+  Agent,
+  EventContext,
+  WakeContext,
+  Woke,
+} from '@macro-inc/muppet/core/agent';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { match } from 'ts-pattern';
 import { Type } from 'typebox';
@@ -39,14 +44,18 @@ import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
   answerText,
   type Billing,
+  cancelledError,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
   type Profile,
   spannedWakes,
   startedEntry,
+  toldStatus,
   toolGate,
   toolMaskedAttribute,
+  type WakeStatus,
+  type WakeStops,
   type WakeTool,
   wakePrompt,
 } from '../wake.ts';
@@ -130,7 +139,8 @@ export type RunEnded = {
   readonly session: { readonly kind: SessionKind; readonly id: string };
   /** Set when the run continued a job's session. */
   readonly jobId?: string;
-  readonly outcome: 'done' | 'failed' | 'timed_out';
+  /** `cancelled`: the wake was called off (`WakeStops`, a job cancelled). */
+  readonly outcome: 'done' | 'failed' | 'timed_out' | 'cancelled';
   readonly reason?:
     | 'budget'
     | 'turns'
@@ -152,6 +162,8 @@ type Outcome =
   | { readonly kind: 'budget' }
   | { readonly kind: 'turns' }
   | { readonly kind: 'timeout' }
+  /** Called off (`WakeStops`, a job cancelled). */
+  | { readonly kind: 'cancelled' }
   | { readonly kind: 'provider_error'; readonly error: string }
   | { readonly kind: 'no_reply' };
 
@@ -251,14 +263,28 @@ export const agentPi = ({
   wakeId,
   billing,
   started: wakeStarted,
+  wakeOver,
   shownInRequest = [],
+  notes,
+  running,
   trace = passthrough,
   screenDriver,
   ownerRefused,
   processStopped = () => 0,
+  status,
+  stops,
+  calledOff = async () => false,
 }: {
   /** A wake runs on `brain`. A job retries on `deep` after two failures. */
   readonly roles: Pick<Roles, 'brain' | 'deep'>;
+  /** Where each wake registers its stop as it starts, so it can be called off (`cancelJob`). */
+  readonly stops?: Pick<WakeStops, 'register'>;
+  /**
+   * Whether the job a wake is asked to do was called off already: such a
+   * wake ends before its prompt. Asked after its stop is registered, so a
+   * cancel never falls between the two.
+   */
+  readonly calledOff?: (wake: Pick<WakeContext, 'request'>) => Promise<boolean>;
   readonly openSession: OpenSession;
   readonly sessions: Sessions;
   /** Where a run's scripts record their side effects: its session, while it runs. */
@@ -303,6 +329,8 @@ export const agentPi = ({
   readonly billing: Billing;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
   readonly started?: (event: EventContext, id: string) => void;
+  /** Told when a wake is over, however it ended. */
+  readonly wakeOver?: (wakeId: string) => void;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
   readonly trace?: Trace;
@@ -312,284 +340,335 @@ export const agentPi = ({
   readonly ownerRefused?: () => Promise<void>;
   /** How many times this process was stopped so far (`processStops`), so a desktop call the process was stopped during says so. */
   readonly processStopped?: () => number;
-}): Agent =>
-  spannedWakes({
-    trace,
-    wakeId,
-    billing,
-    started: wakeStarted,
-    run: async ({ request, systemPrompt, event, state }, id, span) => {
-      const started = clock.now();
-      const { budgetUsd, timeoutMs, cwd, maxTurns } = profile(event);
-      span.set('agent.brain', 'pi');
-      span.set('gen_ai.operation.name', 'invoke_agent');
-      const where = thread(event, id);
-      // The brain's until the session shows whether a job's run goes deep.
-      let role: 'brain' | 'deep' = 'brain';
-      let { model, thinking }: { model: ModelChoice; thinking: Thinking } =
-        roles.brain;
-      span.set('gen_ai.conversation.id', where.id);
-      span.set('agent.session.kind', where.kind);
-      const env = Object.fromEntries(
-        Object.entries(await environment()).flatMap(([name, value]) =>
-          value === undefined ? [] : [[name, value]]
-        )
+  /** Told as each wake starts and ends, and of its tool calls, for the status line. */
+  readonly status: WakeStatus;
+  /**
+   * A running wake's notes (a message about its job, a change to its
+   * computer), as one text, each taken once: shown to it with the result of
+   * its next tool call. Undefined when there are none.
+   */
+  readonly notes: (wakeId: string) => Promise<string | undefined>;
+  /**
+   * Told as each wake starts (with its event and request: a job's run is
+   * known by the request it is asked) and as it ends, so others can find it
+   * while it runs.
+   */
+  readonly running: {
+    readonly started: (
+      wake: Pick<WakeContext, 'event' | 'request'>,
+      wakeId: string
+    ) => Promise<void>;
+    readonly ended: (wakeId: string) => Promise<void>;
+  };
+}): Agent => {
+  // A note that can't be read now waits for the next tool call: it never
+  // fails this one.
+  const notesFor = (id: string, span: TraceSpan): Promise<string | undefined> =>
+    notes(id).catch((error: unknown) => {
+      // The tool call goes on; the notes wait for the next one.
+      span.set(
+        'agent.note.error',
+        error instanceof Error ? error.name : 'unknown'
       );
-      const gate = toolGate({
-        guards,
-        environment: env,
-        event,
-        trace,
-        driver: screenDriver,
-        ownerRefused,
-        stopped: processStopped,
-        parent: span.traceparent(),
-      });
-      const [runScript, describe] = capabilityTools(state, id, span);
-      let toolMasked = 0;
-      let host: ToolHost | undefined;
-      let extra: ExtraTools | undefined;
-      let sessionManager: SessionManager | undefined;
+      return undefined;
+    });
+  const wakeOnce = async (
+    { request, systemPrompt, event, state }: WakeContext,
+    id: string,
+    span: TraceSpan
+  ): Promise<Woke> => {
+    const started = clock.now();
+    const { budgetUsd, timeoutMs, cwd, maxTurns } = profile(event);
+    span.set('agent.brain', 'pi');
+    span.set('gen_ai.operation.name', 'invoke_agent');
+    const where = thread(event, id);
+    // The brain's until the session shows whether a job's run goes deep.
+    let role: 'brain' | 'deep' = 'brain';
+    let { model, thinking }: { model: ModelChoice; thinking: Thinking } =
+      roles.brain;
+    span.set('gen_ai.conversation.id', where.id);
+    span.set('agent.session.kind', where.kind);
+    const env = Object.fromEntries(
+      Object.entries(await environment()).flatMap(([name, value]) =>
+        value === undefined ? [] : [[name, value]]
+      )
+    );
+    const gate = toolGate({
+      guards,
+      environment: env,
+      event,
+      trace,
+      driver: screenDriver,
+      ownerRefused,
+      stopped: processStopped,
+      parent: span.traceparent(),
+    });
+    const [runScript, describe] = capabilityTools(state, id, span);
+    let toolMasked = 0;
+    let host: ToolHost | undefined;
+    let extra: ExtraTools | undefined;
+    let sessionManager: SessionManager | undefined;
 
-      let costUsd = 0;
-      let turns = 0;
-      // Input excludes what was read from or written to the cache, as each provider reports it.
-      const tokens = { input: 0, cached: 0, cacheWrite: 0, output: 0 };
-      let stopped: 'budget' | 'turns' | 'timeout' | undefined;
-      let session: AgentSession | undefined;
-      const stop = (why: 'budget' | 'turns' | 'timeout') => {
-        stopped ??= why;
-        void session?.abort();
-      };
-      const turnSpans = new Map<number, ReturnType<typeof openSpan>>();
-      let currentTurn: ReturnType<typeof openSpan> | undefined;
-      const toolSpans = new Map<string, ReturnType<typeof openSpan>>();
-      const refused = new Set<string>();
+    let costUsd = 0;
+    let turns = 0;
+    // Input excludes what was read from or written to the cache, as each provider reports it.
+    const tokens = { input: 0, cached: 0, cacheWrite: 0, output: 0 };
+    let stopped: 'budget' | 'turns' | 'timeout' | 'cancelled' | undefined;
+    let session: AgentSession | undefined;
+    const stop = (why: 'budget' | 'turns' | 'timeout' | 'cancelled') => {
+      stopped ??= why;
+      void session?.abort();
+    };
+    const turnSpans = new Map<number, ReturnType<typeof openSpan>>();
+    let currentTurn: ReturnType<typeof openSpan> | undefined;
+    const toolSpans = new Map<string, ReturnType<typeof openSpan>>();
+    const refused = new Set<string>();
 
-      const hooks: ExtensionFactory = (pi) => {
-        // The only check before a tool runs: a guard's refusal or a desktop
-        // call while a person drives the screen. Nothing waits for an answer.
-        pi.on('tool_call', async (call) => {
-          const shown = guardCall(call.toolName, call.input, cwd);
-          const reason = await gate.check({
-            id: call.toolCallId,
-            tool: shown.tool,
-            input: shown.input,
-            cwd,
-          });
-          if (reason === undefined) return undefined;
-          refused.add(call.toolCallId);
-          return { block: true, reason };
+    const hooks: ExtensionFactory = (pi) => {
+      // The only check before a tool runs: a guard's refusal or a desktop
+      // call while a person drives the screen. Nothing waits for an answer.
+      pi.on('tool_call', async (call) => {
+        const shown = guardCall(call.toolName, call.input, cwd);
+        const reason = await gate.check({
+          id: call.toolCallId,
+          tool: shown.tool,
+          input: shown.input,
+          cwd,
         });
-        // What other tools print (a shell, the desktop's accessibility tree)
-        // reaches the model and the session with its secrets masked. A
-        // file's content isn't: the model writes it back, or copies it into
-        // an edit. A script's result is masked where it runs.
-        pi.on('tool_result', ({ toolName, content }) => {
-          if (unmaskedTools.includes(toolName)) return undefined;
-          let count = 0;
-          const clean = content.map((block) => {
-            if (block.type !== 'text') return block;
-            const masked = maskSecrets(block.text);
-            count += masked.count;
-            return { ...block, text: masked.value };
-          });
-          if (count === 0) return undefined;
+        if (reason === undefined) {
+          status.tool(id, shown.tool, shown.input);
+          return undefined;
+        }
+        refused.add(call.toolCallId);
+        return { block: true, reason };
+      });
+      // What other tools print (a shell, the desktop's accessibility tree)
+      // reaches the model and the session with its secrets masked. A
+      // file's content isn't: the model writes it back, or copies it into
+      // an edit. A script's result is masked where it runs. Notes for the
+      // wake (a message about its job) come after any result.
+      pi.on('tool_result', async ({ toolName, content }) => {
+        let count = 0;
+        const clean = unmaskedTools.includes(toolName)
+          ? content
+          : content.map((block) => {
+              if (block.type !== 'text') return block;
+              const masked = maskSecrets(block.text);
+              count += masked.count;
+              return { ...block, text: masked.value };
+            });
+        if (count > 0) {
           toolMasked += count;
           span.set(toolMaskedAttribute, toolMasked);
-          return { content: clean };
-        });
-        pi.on('turn_start', ({ turnIndex }) => {
-          currentTurn = openSpan(
-            trace,
-            `chat ${modelName(model)}`,
-            span.traceparent()
+        }
+        const noted = await notesFor(id, span);
+        if (count === 0 && noted === undefined) return undefined;
+        return {
+          content:
+            noted === undefined
+              ? clean
+              : [...clean, { type: 'text' as const, text: noted }],
+        };
+      });
+      pi.on('turn_start', ({ turnIndex }) => {
+        currentTurn = openSpan(
+          trace,
+          `chat ${modelName(model)}`,
+          span.traceparent()
+        );
+        turnSpans.set(turnIndex, currentTurn);
+      });
+      // The provider's gateway span joins this turn's, and the gateway knows the main loop.
+      pi.on('before_provider_headers', async ({ headers }) => {
+        headers[mainLoopHeader.name] = mainLoopHeader.value;
+        headers[wakeHeader] = id;
+        const traceparent = await currentTurn?.traceparent;
+        if (traceparent !== undefined) headers.traceparent = traceparent;
+      });
+      pi.on('message_end', ({ message }) => {
+        if (message.role !== 'assistant') return undefined;
+        turns += 1;
+        costUsd += message.usage.cost.total;
+        tokens.input += message.usage.input;
+        tokens.cached += message.usage.cacheRead;
+        tokens.cacheWrite += message.usage.cacheWrite;
+        tokens.output += message.usage.output;
+        void currentTurn?.end((turn) => {
+          turn.set('gen_ai.provider.name', message.provider);
+          turn.set('gen_ai.request.model', model.id);
+          turn.set(
+            'gen_ai.response.model',
+            message.responseModel ?? message.model
           );
-          turnSpans.set(turnIndex, currentTurn);
-        });
-        // The provider's gateway span joins this turn's, and the gateway knows the main loop.
-        pi.on('before_provider_headers', async ({ headers }) => {
-          headers[mainLoopHeader.name] = mainLoopHeader.value;
-          headers[wakeHeader] = id;
-          const traceparent = await currentTurn?.traceparent;
-          if (traceparent !== undefined) headers.traceparent = traceparent;
-        });
-        pi.on('message_end', ({ message }) => {
-          if (message.role !== 'assistant') return undefined;
-          turns += 1;
-          costUsd += message.usage.cost.total;
-          tokens.input += message.usage.input;
-          tokens.cached += message.usage.cacheRead;
-          tokens.cacheWrite += message.usage.cacheWrite;
-          tokens.output += message.usage.output;
-          void currentTurn?.end((turn) => {
-            turn.set('gen_ai.provider.name', message.provider);
-            turn.set('gen_ai.request.model', model.id);
-            turn.set(
-              'gen_ai.response.model',
-              message.responseModel ?? message.model
-            );
-            turn.set('gen_ai.response.finish_reasons', message.stopReason);
-            turn.set('gen_ai.usage.input_tokens', message.usage.input);
-            turn.set('gen_ai.usage.output_tokens', message.usage.output);
-            turn.set(
-              'gen_ai.usage.cache_read.input_tokens',
-              message.usage.cacheRead
-            );
-            turn.set(
-              'gen_ai.usage.cache_creation.input_tokens',
-              message.usage.cacheWrite
-            );
-            turn.set('agent.cost_usd', message.usage.cost.total);
-            if (message.stopReason === 'error') turn.fail?.('provider_error');
-          });
-          currentTurn = undefined;
-          if (costUsd >= budgetUsd) stop('budget');
-          else if (maxTurns !== undefined && turns >= maxTurns) {
-            const terminal =
-              message.stopReason === 'error' ||
-              message.stopReason === 'aborted' ||
-              (message.stopReason === 'stop' &&
-                !message.content.some((part) => part.type === 'toolCall'));
-            // Block Pi's retries and compaction without replacing the final outcome.
-            if (terminal) void session?.abort();
-            else stop('turns');
-          }
-          return undefined;
-        });
-        pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
-          const opened = openSpan(
-            trace,
-            `execute_tool ${toolName}`,
-            span.traceparent()
+          turn.set('gen_ai.response.finish_reasons', message.stopReason);
+          turn.set('gen_ai.usage.input_tokens', message.usage.input);
+          turn.set('gen_ai.usage.output_tokens', message.usage.output);
+          turn.set(
+            'gen_ai.usage.cache_read.input_tokens',
+            message.usage.cacheRead
           );
-          toolSpans.set(toolCallId, opened);
+          turn.set(
+            'gen_ai.usage.cache_creation.input_tokens',
+            message.usage.cacheWrite
+          );
+          turn.set('agent.cost_usd', message.usage.cost.total);
+          if (message.stopReason === 'error') turn.fail?.('provider_error');
         });
-        pi.on('tool_execution_end', ({ toolCallId, toolName, isError }) => {
-          const outcome = refused.has(toolCallId)
-            ? 'refused'
-            : stopped !== undefined
-              ? 'interrupted'
-              : isError
-                ? 'error'
-                : 'ok';
-          if (outcome !== 'refused')
-            gate.finish(
-              toolCallId,
-              outcome === 'interrupted' ? 'interrupted' : outcome
-            );
-          void toolSpans.get(toolCallId)?.end((tool) => {
-            tool.set('gen_ai.tool.name', toolName);
-            tool.set('gen_ai.tool.call.id', toolCallId);
-            tool.set('agent.tool.outcome', outcome);
-            if (outcome === 'error') tool.fail?.('tool_error');
-          });
-          toolSpans.delete(toolCallId);
+        currentTurn = undefined;
+        if (costUsd >= budgetUsd) stop('budget');
+        else if (maxTurns !== undefined && turns >= maxTurns) {
+          const terminal =
+            message.stopReason === 'error' ||
+            message.stopReason === 'aborted' ||
+            (message.stopReason === 'stop' &&
+              !message.content.some((part) => part.type === 'toolCall'));
+          // Block Pi's retries and compaction without replacing the final outcome.
+          if (terminal) void session?.abort();
+          else stop('turns');
+        }
+        return undefined;
+      });
+      pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
+        const opened = openSpan(
+          trace,
+          `execute_tool ${toolName}`,
+          span.traceparent()
+        );
+        toolSpans.set(toolCallId, opened);
+      });
+      pi.on('tool_execution_end', ({ toolCallId, toolName, isError }) => {
+        const outcome = refused.has(toolCallId)
+          ? 'refused'
+          : stopped !== undefined
+            ? 'interrupted'
+            : isError
+              ? 'error'
+              : 'ok';
+        if (outcome !== 'refused')
+          gate.finish(
+            toolCallId,
+            outcome === 'interrupted' ? 'interrupted' : outcome
+          );
+        void toolSpans.get(toolCallId)?.end((tool) => {
+          tool.set('gen_ai.tool.name', toolName);
+          tool.set('gen_ai.tool.call.id', toolCallId);
+          tool.set('agent.tool.outcome', outcome);
+          if (outcome === 'error') tool.fail?.('tool_error');
         });
-      };
+        toolSpans.delete(toolCallId);
+      });
+    };
 
-      let finished: Outcome | undefined;
-      const cancel = after(timeoutMs, () => stop('timeout'));
-      try {
-        sessionManager = sessions.open(where.kind, where.id);
-        // A run that continues a session first answers what the last run left
-        // unanswered, and marks where it starts.
-        for (const cut of dangling(sessionManager.getBranch()))
-          sessionManager.appendMessage({
-            role: 'toolResult',
-            toolCallId: cut.toolCallId,
-            toolName: cut.toolName,
-            content: [{ type: 'text', text: cut.text }],
-            isError: true,
-            timestamp: started.epochMilliseconds,
-          });
-        const entries = sessionManager.getEntries();
-        const runs = entries.filter(
-          (entry) => entry.type === 'custom' && entry.customType === wakeEntry
-        ).length;
-        // A run that ended without an end entry was cut off or threw.
-        const doneRuns = entries.filter(
-          (entry) =>
-            entry.type === 'custom' &&
-            entry.customType === endEntry &&
-            ranTo(entry.data) === 'done'
-        ).length;
-        role = wakeRole({
-          job: where.kind === 'job',
-          failedRuns: runs - doneRuns,
+    let finished: Outcome | undefined;
+    const cancel = after(timeoutMs, () => stop('timeout'));
+    // Called off (a job cancelled): Pi's abort ends the turn and the tool
+    // calls in flight see the session abort. Registered first, then checked:
+    // a cancel saved before the stop was there is seen here, and the wake
+    // ends before its prompt.
+    const unregister = stops?.register(id, () => stop('cancelled'));
+    try {
+      if (await calledOff({ request })) stop('cancelled');
+      sessionManager = sessions.open(where.kind, where.id);
+      // A run that continues a session first answers what the last run left
+      // unanswered, and marks where it starts.
+      for (const cut of dangling(sessionManager.getBranch()))
+        sessionManager.appendMessage({
+          role: 'toolResult',
+          toolCallId: cut.toolCallId,
+          toolName: cut.toolName,
+          content: [{ type: 'text', text: cut.text }],
+          isError: true,
+          timestamp: started.epochMilliseconds,
         });
-        ({ model, thinking } = roles[role]);
-        span.set('agent.role', role);
-        span.set('agent.model', modelName(model));
-        span.set('agent.thinking', thinking);
-        const wakeEntryId = sessionManager.appendCustomEntry(wakeEntry, {
-          event: event.name,
-          wakeId: id,
-          run: runs + 1,
-          traceparent: span.traceparent() ?? null,
-        });
-        sessionManager.appendLabelChange(wakeEntryId, `run-${runs + 1}`);
-        effects?.attach(id, sessionManager);
-        host = toolHost(env);
-        extra = await extraTools();
-        span.set(desktopStatusAttribute, desktopStatus(extra.servers));
-        const tools: readonly ToolDefinition[] = [
-          piTool(runScript),
-          piTool(describe),
-          ...hostToolDefinitions(cwd, host),
-          ...extra.tools,
-        ];
-        session = await openSession({
-          cwd,
-          systemPrompt,
-          model,
-          thinking,
-          sessionManager,
-          tools,
-          hooks,
-        });
-        await record(startedEntry(event, where.id));
-        // A limit reached while the session opened ends the wake before its prompt.
-        if (stopped === undefined)
-          await session.prompt(wakePrompt(request, event, shownInRequest));
-        const last = lastAssistant(session);
-        const outcome: Outcome =
-          stopped !== undefined
-            ? { kind: stopped }
-            : last === undefined
-              ? { kind: 'no_reply' }
-              : last.stopReason === 'error'
-                ? {
-                    kind: 'provider_error',
-                    error: last.errorMessage ?? 'the provider failed',
-                  }
-                : { kind: 'done', reply: replyText(last) };
-        finished = outcome;
-        if (outcome.kind === 'provider_error') forgetFailedTurn(sessionManager);
-        span.set('agent.cost_usd', costUsd);
-        span.set('agent.turns', turns);
-        span.set('agent.tokens.input', tokens.input);
-        span.set('agent.tokens.cached', tokens.cached);
-        span.set('agent.tokens.cache_write', tokens.cacheWrite);
-        span.set('agent.tokens.output', tokens.output);
-        if (outcome.kind !== 'done') span.fail?.(outcome.kind);
-        sessionManager.appendCustomEntry(endEntry, {
-          wakeId: id,
-          outcome: outcome.kind,
+      const entries = sessionManager.getEntries();
+      const runs = entries.filter(
+        (entry) => entry.type === 'custom' && entry.customType === wakeEntry
+      ).length;
+      // A run that ended without an end entry was cut off or threw.
+      const doneRuns = entries.filter(
+        (entry) =>
+          entry.type === 'custom' &&
+          entry.customType === endEntry &&
+          ranTo(entry.data) === 'done'
+      ).length;
+      role = wakeRole({
+        job: where.kind === 'job',
+        failedRuns: runs - doneRuns,
+      });
+      ({ model, thinking } = roles[role]);
+      span.set('agent.role', role);
+      span.set('agent.model', modelName(model));
+      span.set('agent.thinking', thinking);
+      const wakeEntryId = sessionManager.appendCustomEntry(wakeEntry, {
+        event: event.name,
+        wakeId: id,
+        run: runs + 1,
+        traceparent: span.traceparent() ?? null,
+      });
+      sessionManager.appendLabelChange(wakeEntryId, `run-${runs + 1}`);
+      effects?.attach(id, sessionManager);
+      host = toolHost(env);
+      extra = await extraTools();
+      span.set(desktopStatusAttribute, desktopStatus(extra.servers));
+      const tools: readonly ToolDefinition[] = [
+        piTool(runScript),
+        piTool(describe),
+        ...hostToolDefinitions(cwd, host),
+        ...extra.tools,
+      ];
+      session = await openSession({
+        cwd,
+        systemPrompt,
+        model,
+        thinking,
+        sessionManager,
+        tools,
+        hooks,
+      });
+      await record(startedEntry(event, where.id));
+      // A limit reached while the session opened ends the wake before its prompt.
+      if (stopped === undefined)
+        await session.prompt(wakePrompt(request, event, shownInRequest));
+      const last = lastAssistant(session);
+      const outcome: Outcome =
+        stopped !== undefined
+          ? { kind: stopped }
+          : last === undefined
+            ? { kind: 'no_reply' }
+            : last.stopReason === 'error'
+              ? {
+                  kind: 'provider_error',
+                  error: last.errorMessage ?? 'the provider failed',
+                }
+              : { kind: 'done', reply: replyText(last) };
+      finished = outcome;
+      if (outcome.kind === 'provider_error') forgetFailedTurn(sessionManager);
+      span.set('agent.cost_usd', costUsd);
+      span.set('agent.turns', turns);
+      span.set('agent.tokens.input', tokens.input);
+      span.set('agent.tokens.cached', tokens.cached);
+      span.set('agent.tokens.cache_write', tokens.cacheWrite);
+      span.set('agent.tokens.output', tokens.output);
+      if (outcome.kind !== 'done' && outcome.kind !== 'cancelled')
+        span.fail?.(outcome.kind);
+      sessionManager.appendCustomEntry(endEntry, {
+        wakeId: id,
+        outcome: outcome.kind,
+        costUsd,
+        turns,
+        ms: clock.now().since(started).total('milliseconds'),
+      });
+      await record(
+        endedEntry(event, {
+          sessionId: where.id,
+          result: outcome.kind === 'done' ? 'success' : outcome.kind,
           costUsd,
           turns,
           ms: clock.now().since(started).total('milliseconds'),
-        });
-        await record(
-          endedEntry(event, {
-            sessionId: where.id,
-            result: outcome.kind === 'done' ? 'success' : outcome.kind,
-            costUsd,
-            turns,
-            ms: clock.now().since(started).total('milliseconds'),
-          })
-        );
-        return match(outcome)
+        })
+      );
+      return (
+        match(outcome)
           .with({ kind: 'done' }, ({ reply }) => ({
             kind: 'done' as const,
             reply,
@@ -606,6 +685,11 @@ export const agentPi = ({
             kind: 'failed' as const,
             error: `timed out after ${timeoutMs}ms`,
           }))
+          // Muppet's wake has no kind for it: a failure nothing reads as one.
+          .with({ kind: 'cancelled' }, () => ({
+            kind: 'failed' as const,
+            error: cancelledError,
+          }))
           .with({ kind: 'provider_error' }, ({ error }) => ({
             kind: 'failed' as const,
             error: `provider_error: ${error}`,
@@ -614,78 +698,96 @@ export const agentPi = ({
             kind: 'failed' as const,
             error: 'session ended without a reply',
           }))
-          .exhaustive();
-      } catch (error) {
-        // What it spent before it failed still counts toward the day.
-        await record(
-          endedEntry(event, {
-            sessionId: id,
-            result: 'error',
-            costUsd,
-            turns,
-            ms: clock.now().since(started).total('milliseconds'),
-          })
-        );
-        throw error;
-      } finally {
-        cancel();
-        // Cleaning up never turns a finished wake into a failed one: each
-        // step's failure is marked on the span and the rest still run.
-        const quietly = async (step: string, work: () => unknown) => {
-          try {
-            await work();
-          } catch {
-            span.set(`agent.cleanup.${step}`, 'failed');
-          }
-        };
-        await quietly('session', () => session?.dispose());
-        effects?.detach(id);
-        if (sessionManager !== undefined)
-          await quietly('release', () =>
-            sessions.release(where.kind, where.id)
-          );
-        await quietly('tool_host', () => host?.close());
-        await quietly('extra_tools', () => extra?.close());
-        for (const turn of turnSpans.values())
-          void turn.end((left) => left.set('agent.turn.outcome', 'abandoned'));
-        for (const tool of toolSpans.values())
-          void tool.end((left) => left.set('agent.tool.outcome', 'abandoned'));
-        await quietly('desktop_spans', () => gate.settle());
-        // `00-<trace id>-<span id>-<flags>`.
-        const traceId = span.traceparent()?.split('-')[1];
-        await quietly('ended', () =>
-          ended({
-            wakeId: id,
-            event: event.name,
-            session: where,
-            ...(where.kind === 'job' ? { jobId: where.id } : {}),
-            ...match(finished)
-              .with(undefined, () => ({
+          .exhaustive()
+      );
+    } catch (error) {
+      // What it spent before it failed still counts toward the day.
+      await record(
+        endedEntry(event, {
+          sessionId: id,
+          result: 'error',
+          costUsd,
+          turns,
+          ms: clock.now().since(started).total('milliseconds'),
+        })
+      );
+      throw error;
+    } finally {
+      cancel();
+      unregister?.();
+      // Cleaning up never turns a finished wake into a failed one: each
+      // step's failure is marked on the span and the rest still run.
+      const quietly = async (step: string, work: () => unknown) => {
+        try {
+          await work();
+        } catch {
+          span.set(`agent.cleanup.${step}`, 'failed');
+        }
+      };
+      await quietly('session', () => session?.dispose());
+      effects?.detach(id);
+      if (sessionManager !== undefined)
+        await quietly('release', () => sessions.release(where.kind, where.id));
+      await quietly('tool_host', () => host?.close());
+      await quietly('extra_tools', () => extra?.close());
+      for (const turn of turnSpans.values())
+        void turn.end((left) => left.set('agent.turn.outcome', 'abandoned'));
+      for (const tool of toolSpans.values())
+        void tool.end((left) => left.set('agent.tool.outcome', 'abandoned'));
+      await quietly('desktop_spans', () => gate.settle());
+      // `00-<trace id>-<span id>-<flags>`.
+      const traceId = span.traceparent()?.split('-')[1];
+      await quietly('ended', () =>
+        ended({
+          wakeId: id,
+          event: event.name,
+          session: where,
+          ...(where.kind === 'job' ? { jobId: where.id } : {}),
+          ...match(finished)
+            .with(undefined, () => ({
+              outcome: 'failed' as const,
+              reason: 'error' as const,
+            }))
+            .with({ kind: 'done' }, () => ({ outcome: 'done' as const }))
+            .with({ kind: 'timeout' }, () => ({
+              outcome: 'timed_out' as const,
+            }))
+            .with({ kind: 'cancelled' }, () => ({
+              outcome: 'cancelled' as const,
+            }))
+            .with(
+              { kind: 'budget' },
+              { kind: 'turns' },
+              { kind: 'provider_error' },
+              { kind: 'no_reply' },
+              ({ kind }) => ({
                 outcome: 'failed' as const,
-                reason: 'error' as const,
-              }))
-              .with({ kind: 'done' }, () => ({ outcome: 'done' as const }))
-              .with({ kind: 'timeout' }, () => ({
-                outcome: 'timed_out' as const,
-              }))
-              .with(
-                { kind: 'budget' },
-                { kind: 'turns' },
-                { kind: 'provider_error' },
-                { kind: 'no_reply' },
-                ({ kind }) => ({
-                  outcome: 'failed' as const,
-                  reason: kind,
-                })
-              )
-              .exhaustive(),
-            costUsd,
-            turns,
-            startedAt: started.toString(),
-            endedAt: clock.now().toString(),
-            ...(traceId === undefined ? {} : { traceId }),
-          })
-        );
+                reason: kind,
+              })
+            )
+            .exhaustive(),
+          costUsd,
+          turns,
+          startedAt: started.toString(),
+          endedAt: clock.now().toString(),
+          ...(traceId === undefined ? {} : { traceId }),
+        })
+      );
+    }
+  };
+  return spannedWakes({
+    trace,
+    wakeId,
+    billing,
+    started: wakeStarted,
+    ended: wakeOver,
+    run: toldStatus(status, async (wake, id, span) => {
+      await running.started(wake, id);
+      try {
+        return await wakeOnce(wake, id, span);
+      } finally {
+        await running.ended(id);
       }
-    },
+    }),
   });
+};

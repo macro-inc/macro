@@ -14,6 +14,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 | `bridge.ts`  | How a script's process sends its steps to the agent's session over the relay (`/local/browser/step`, and `/local/browser/save` for `saveToVault`). |
 | `context.ts` | The ports: in the agent's process the session, served on the relay; in a script's process the bridge.        |
 | `driver.ts`  | Who drives the screen: the agent, its owner (the harness's take-over file), or the CAPTCHA solver.              |
+| `busy.ts`    | The busy marker: a file per use of the browser while it runs, so the image restarts it only when quiet.        |
 | `index.ts`   | The functions the agent calls; `prompt.md` is the module's docs.                                                |
 | `fast/`      | The fast loop behind `runSubgoal`: candidates, the decision's questions, the text model, the loop, its platform calls. |
 
@@ -49,9 +50,13 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   (`computer.driver_end`) and whether the process was stopped mid-call (`computer.paused`: the event loop stood still
   over 5 s, so a shorter stop goes unseen and a long stall counts).
   A take-over pauses only this computer use: the rest of the agent keeps running, a refused
-  step records its drive (`capabilities/screen`), and the hand-back wakes the agent to look again
-  and carry on. Anything else the agent runs (a Bash `xdotool`) is stopped at its display by the
+  step records its drive (`capabilities/screen`), and every hand-back wakes the agent once, saying
+  whether its steps were refused and whether it had asked for the take-over, to look again and
+  carry on if it has something to do there. Anything else the agent runs (a Bash `xdotool`) is stopped at its display by the
   image's display gate (`nix/macro-box`).
+- **The agent's tab is the one on its screen.** Every step (and every `withPage` attach) first
+  brings the session's current tab to the front, so the owner watching the screen sees, and can
+  take over, the page the agent works in, never Chrome's first tab with the work in a tab behind.
 - **`withPage` is the only way to Playwright.** It hands `run` the session's current tab over a
   connection of the script's own, disconnects after, and returns what `run` returned as untrusted
   JSON. Attaching checks who drives itself, and while `run` runs who drives is checked every
@@ -59,6 +64,16 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   once and closes the connection under it. A
   dialog the page shows ends it too (that connection never answers one), and the session holds
   the dialog for `answerDialog`.
+- **A busy browser isn't restarted under the agent.** The image restarts the browser when the
+  residential proxy Macro leases the agent changes; off a residential IP that is at once (the old
+  one no longer works), but from direct to a residential IP it waits until the browser is quiet.
+  `busy.ts` marks it: each step (in the agent's process), each `withPage` run (in the script's
+  process) and each CAPTCHA solve holds a file of its own in `MUPPET_BROWSER_BUSY_DIRECTORY`
+  (`/run/macro-agent/browser-busy` on a computer; unset, nothing is marked), touched every 30 s
+  while it runs and left 20 s after it ends, so the gaps between one job's steps aren't quiet. The
+  image counts a file older than two minutes as stale and switches anyway after 30 minutes of
+  busy (`nix/macro-box/AGENTS.md`). A marker that can't be written never fails a step; it is
+  logged to the `browser` log stream.
 - **A script's files stay its own.** The agent's process writes screenshots and reads uploads for
   scripts that are sandboxed, so a step's paths must be under the workspace or the browser's own
   directories, where they really are: `files.ts` opens each file without following a link at its
@@ -85,7 +100,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   reads the field (`session.read`, in turn with the steps and checked against who drives) and
   stores it through the secrets area (`storeSecret`), and the script gets back the item. Its
   `browser.save_to_vault` span has the field and the item's id, never the value.
-- **Spans** carry the step's kind, the host, who drove the screen (`agent`, `owner`, `solver`), the
+- **Spans** carry the step's kind, the host, the network the browser runs on (`browser.exit`:
+  `residential` or `direct`, from the image's snapshot, `exit.ts`; absent off a computer), who drove the screen (`agent`, `owner`, `solver`), the
   outcome (`ok`, `blocked_owner_control`, `blocked_solver`, `unavailable` when the browser never
   answered, `error`), whether a dialog is open and how many events came, as `computer.*` and
   `browser.*` attributes shared with the desktop server's `desktop.action` spans
@@ -94,6 +110,12 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 - **On a call, a share shows this browser** (the calls area's `share_screen`, which opens its page
   with muppet's `withTab` outside the session): what it is signed in to is visible to everyone on
   the call. Passwords are pasted, never shown.
+- **Searches don't go through a search engine's page.** `searchWeb` asks Macro's search service
+  (`macro.web.search`, cognition's `POST /web/search`, Tavily) as the agent's own account and
+  returns title, URL and snippet per result; its `browser.search_web` span has the result count,
+  never the query. `invalid` (browse.ts) refuses `open` of Google's, Bing's and DuckDuckGo's own
+  search pages (`searchEnginePage`), which show a browser on a shared or datacenter address a
+  reCAPTCHA within seconds; Google's other hosts open.
 - **Two speeds.** The wake's model plans; `runSubgoal` runs a subgoal in a fast inner loop (`fast/loop.ts`):
   an `observe` step (one `ariaSnapshot({ mode: 'ai', boxes: true })`, kept to the controls in the
   viewport, with password and one-time-code fields marked from their `type`/`autocomplete`; text
@@ -123,7 +145,12 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   groups of capitals and digits such as `TVA-DEW`), and types it key by key, for codes split over
   one box per character. A code once entered is never given again, so a second code field waits
   for its own email; one a stale step didn't type is offered again. A password field hands back
-  (`secret_field`) for `pasteInto`. A code is never repeated in `steps`, to Jev, or in the final
+  (`secret_field`) for `pasteInto`, and so does DONE while a password field in view is still
+  empty (the decision model has called a sign-up done after the name and email). `pasteInto`
+  checks the field grew (read again 300 ms later, for pages that set it in their own paste
+  handler; a field gone by then took it) and fails `nothing_pasted:` when it didn't: a clipboard
+  past its one paste or 20 seconds pastes nothing, silently, and some pages refuse pastes into a
+  confirmation field. A code is never repeated in `steps`, to Jev, or in the final
   `page`, whose snapshot shows a placeholder for it. The mailbox is opened as the subgoal starts,
   but only an email or code field waits on it: if it can't be read, that field hands back
   (`no_mailbox`) and other work isn't held up.
@@ -139,8 +166,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   navigation's DOM and two frames (a combobox's suggestions up to 400 ms), not network quiet.
   Never call a locator's own `ariaSnapshot` here: it replaces the page's refs.
 - **Spans:** `browser.subgoal` (reason, steps, decisions, questions, text calls) and a
-  `browser.fast_step` per cycle (operation, target ref, probabilities and margins, decide/text/act
-  ms, outcome); the SDK's decision request carries the step's trace.
+  `browser.fast_step` per cycle (operation, target ref and role, probabilities and margins,
+  decide/text/act ms, outcome, and why a decision went unanswered); the SDK's decision request carries the step's trace.
 - **Regression check:** the bake-off rig that chose this design (snapshot + refs over the
   connect-per-step baseline, agent-browser and Playwright MCP) reruns its tasks against a
   candidate; see the Macro spec "Spec: Browser v2 (bake-off results)".

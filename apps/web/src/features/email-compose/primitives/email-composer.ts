@@ -1242,6 +1242,14 @@ export function createEmailComposer(props: EmailComposerOptions) {
       props.notices.reportError(error);
     }
     try {
+      // Recorded before waiting for a save still on its way, which can take
+      // the server's round trip: a page closed meanwhile still discards it.
+      await autosave.flushLocal().catch(props.notices.reportError);
+      const requested = currentDraftId();
+      if (requested)
+        await props.drafts
+          .requestDiscard?.({ draftId: requested, threadId: currentThreadId() })
+          .catch(props.notices.reportError);
       // A first save may still be creating the draft. Delete its returned ID
       // after it settles so discard cannot leave an orphan behind.
       await autosave.settled().catch(() => {});

@@ -35,25 +35,12 @@ import {
 import type { Skills } from './index.ts';
 import type { Kit, MemoryPolicy } from './kit.ts';
 import { type Listed, run } from './library.ts';
-import { type RoutePorts, route } from './routing.ts';
+import { type RoutePorts, route, routeAttributes } from './routing.ts';
 import { type Applied, refusal, retimed, SelfChange, tallied } from './self.ts';
 import { realKit } from './steps.ts';
 import { claudeSubgoal } from './subgoal.ts';
 import { parseSkillsConfig, switched } from './switches.ts';
 import { runAttributes, tally, traced, workLogLine } from './telemetry.ts';
-
-/** Characters a generated password is drawn from. */
-const passwordAlphabet =
-  'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+';
-const passwordLength = 24;
-
-/** A strong password, from the platform's cryptographic random source. */
-const newPassword = (): string => {
-  const bytes = crypto.getRandomValues(new Uint8Array(passwordLength));
-  return [...bytes]
-    .map((byte) => passwordAlphabet[byte % passwordAlphabet.length] ?? '')
-    .join('');
-};
 
 export const skillsContext = (
   base: Base,
@@ -69,6 +56,8 @@ export const skillsContext = (
     readonly decide: RoutePorts['decide'];
     /** The agent's schedules, which self skills may retime. */
     readonly schedules: Pick<Schedules, 'list' | 'set'>;
+    /** The self area's developCharacter, for the develop-character skill. */
+    readonly develop: Kit['self']['develop'];
   }
 ) => {
   const listed: readonly Listed[] = packageSkills.map((skill) => ({
@@ -156,6 +145,7 @@ export const skillsContext = (
   };
   const self = {
     memory,
+    develop: areas.develop,
     history: async (since: string) => ({
       since,
       skills: tallied(await linesSince(base.log.file(logStream), since)),
@@ -245,7 +235,7 @@ export const skillsContext = (
             url,
             kind: 'login',
             username,
-            password: newPassword(),
+            password: { generated: true },
           })
         ).item,
     },
@@ -274,15 +264,20 @@ export const skillsContext = (
     // One span per routing, with how it went; a wake never waits on it long.
     suggest: (wake) =>
       base.trace('skill.route', async (span) => {
+        const listed = await skills.list();
         const routed = await route(
-          await skills.list(),
+          listed,
           { decide: areas.decide, sleep: base.clock.sleep },
           wake
         );
-        span.set('skill.route.outcome', routed.kind);
-        if (routed.kind !== 'chosen') return [];
-        span.set('skill.route.chosen', routed.skills.length);
-        return routed.skills;
+        const asked = listed.filter((each) => each.off === undefined).length;
+        for (const [key, value] of Object.entries(
+          routeAttributes(routed, asked)
+        ))
+          span.set(key, value);
+        // The package version too: a routed skill that never ran is then told apart from one this version lacks.
+        span.set('skill.route.version', packageJson.version);
+        return routed.kind === 'chosen' ? routed.skills : [];
       }),
     // One span per run, each step a child; one work-log line with what it touched.
     run: (request) =>

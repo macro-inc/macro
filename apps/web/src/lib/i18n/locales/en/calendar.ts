@@ -24,8 +24,6 @@ export default {
   loadingBookingLinks: 'Loading booking links…',
   retryBookingLinks: 'Retry booking links',
   manageBookingLinks: 'Manage booking links',
-  noActiveBookingLinks: 'No active booking links',
-  bookingLinkCopied: 'Booking link copied',
   bookingLinkCopyError: 'Could not copy booking link',
   viewBookingLinkLabel: 'View booking link: {{title}}',
   editBookingLinkLabel: 'Edit booking link: {{title}}',
@@ -44,6 +42,9 @@ export default {
   syncFailed: 'Sync failed: {{error}}',
   connectAccount: 'Connect a calendar account',
   connectCalendar: 'Connect calendar',
+  connectYourCalendar: 'Connect your calendar',
+  connectForBookingLink:
+    'Connect a Google or Microsoft account to get your booking link.',
   team: 'Team',
   options: 'Calendar options',
   color: 'Calendar color',
@@ -82,6 +83,12 @@ export default {
   sharingBusy: 'Busy blocks',
   sharingDetails: 'Event details',
   sharingNothing: 'Nothing',
+  sharingBusyDescription:
+    "Teammates see when you're busy, and your time off without a title.",
+  sharingDetailsDescription:
+    'Teammates see your time off titles, and their agents can read your events, except private ones.',
+  sharingNothingDescription:
+    "Teammates don't see your availability or time off.",
   searchPageTitle: 'Calendar search',
   backToSearch: 'Back to search',
   searchOutsideRange: "Outside the calendar's navigable range",
@@ -151,6 +158,10 @@ export default {
   retry: 'Retry',
   allDay: 'All day',
   moreEvents: { one: '+{{count}} more', other: '+{{count}} more' },
+  showMoreEvents: {
+    one: 'Show {{count}} more event',
+    other: 'Show {{count}} more events',
+  },
   startTime: 'event start time',
   endTime: 'event end time',
   wheelHour: 'Hour',
@@ -178,6 +189,7 @@ export default {
   done: 'Done',
   addDescription: 'Add description',
   createEvent: 'Create event',
+  syncingCalendar: 'Syncing your calendar…',
   saveEvent: 'Save',
   thisEvent: 'This event',
   allEvents: 'All events',
@@ -256,4 +268,20 @@ export default {
   discardBody: 'Closing this event will discard your changes.',
   discard: 'Discard',
   keepEditing: 'Keep editing',
+  tasks: 'Tasks',
+  tasksAssignedToMe: 'Assigned to me',
+  loadingTasks: 'Loading tasks',
+  noOpenTasks: 'No open tasks',
+  retryTasks: 'Couldn’t load tasks. Try again',
+  moreTasks: 'More tasks',
+  untitledTask: 'Untitled task',
+  completeTask: 'Complete {{title}}',
+  taskCompleted: '{{title}}, completed',
+  // The flag on a task's chip on its due day.
+  taskDue: 'Due',
+  taskOverdue: 'Overdue',
+  // The flag on a day's "+N more" link while it hides a task's due flag.
+  moreIncludesTasksDue: 'Includes tasks due',
+  // The same flag, red, while one of the hidden tasks is overdue.
+  moreIncludesOverdueTasks: 'Includes overdue tasks',
 };

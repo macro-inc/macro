@@ -21,6 +21,7 @@ import {
 import { liftImages, type ToolContent } from './content.ts';
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
+import { inWake } from './wakes.ts';
 
 /** How one wake is run: what it may spend, how long it may take, and where it works. */
 export type Profile = {
@@ -95,6 +96,35 @@ export const scriptMaskedAttribute = 'agent.script_secrets_masked';
 /** How many were masked out of its other tools' output (a shell, the desktop's accessibility tree). */
 export const toolMaskedAttribute = 'agent.tool_output_secrets_masked';
 
+/** The tool a wake runs capability scripts with, by the name the model calls it. */
+export const scriptTool = 'RunCapabilityScript';
+
+/**
+ * What a wake tells the agent's status line (`capabilities/status`): that
+ * it started, each tool call the guards let through, and that it ended.
+ * Each is quick and never throws.
+ */
+export type WakeStatus = {
+  readonly started: (id: string, event: EventContext, request: string) => void;
+  readonly tool: (id: string, tool: string, input: unknown) => void;
+  readonly ended: (id: string) => void;
+};
+
+/** A wake's run that tells `status` as it starts and as it ends, however it ends. */
+export const toldStatus =
+  (
+    status: WakeStatus,
+    run: (wake: WakeContext, id: string, span: TraceSpan) => Promise<Woke>
+  ) =>
+  async (wake: WakeContext, id: string, span: TraceSpan): Promise<Woke> => {
+    status.started(id, wake.event, wake.request);
+    try {
+      return await run(wake, id, span);
+    } finally {
+      status.ended(id);
+    }
+  };
+
 /**
  * The two tools a wake uses its capabilities with (code mode): run a script,
  * and read capabilities' docs. Scripts run with the wake's id. What a script
@@ -108,7 +138,7 @@ export const capabilityTools = (
 ) => {
   let masked = 0;
   const runScript: WakeTool<{ source: z.ZodString }> = {
-    name: 'RunCapabilityScript',
+    name: scriptTool,
     description:
       'Type-check a TypeScript module that exports `async function main({ context, log })`, then run it with your context, and get back what main returned and everything it passed to log, or the type errors that kept it from running. Use it to use your capabilities.',
     shape: { source: z.string() },
@@ -215,6 +245,47 @@ export const wakeTimedOut = (error: string): boolean =>
   error.startsWith(timedOutPrefix);
 
 /**
+ * How a wake called off (`WakeStops`, a job cancelled) ends. Muppet's wake
+ * has no kind for it, so it ends `failed` with this error, which nothing
+ * reads as a fault: the job runner settles the job from the cancel on its
+ * digest, never from this.
+ */
+export const cancelledError = 'cancelled: called off';
+
+/** Whether a wake's error is it being called off. */
+export const wakeCancelled = (error: string): boolean =>
+  error === cancelledError;
+
+/**
+ * The wakes running in the agent's process that can be called off, by wake
+ * id: each brain registers its own stop for the wake it runs. A script's
+ * process has none; its cancels go to the agent's over the relay.
+ */
+export type WakeStops = {
+  /** As a wake starts: `stop` ends it. Returns the unregister, for when it ends. */
+  readonly register: (wakeId: string, stop: () => void) => () => void;
+  /** Stops the wake if it is registered here; says whether it was. */
+  readonly stop: (wakeId: string) => boolean;
+};
+
+export const wakeStops = (): WakeStops => {
+  const stops = new Map<string, () => void>();
+  return {
+    register: (wakeId, stop) => {
+      stops.set(wakeId, stop);
+      return () => {
+        if (stops.get(wakeId) === stop) stops.delete(wakeId);
+      };
+    },
+    stop: (wakeId) => {
+      const stop = stops.get(wakeId);
+      stop?.();
+      return stop !== undefined;
+    },
+  };
+};
+
+/**
  * An agent whose every wake is one `agent.wake` span with a fresh id, which
  * its scripts carry: `run` does the brain's part.
  */
@@ -222,6 +293,7 @@ export const spannedWakes = ({
   trace,
   wakeId,
   started,
+  ended,
   billing,
   run,
 }: {
@@ -234,6 +306,8 @@ export const spannedWakes = ({
   readonly billing: Billing;
   /** Told each wake's id as it starts, with its event, before the wake runs anything. */
   readonly started?: (event: EventContext, id: string) => void | Promise<void>;
+  /** Told when a wake is over, however it ended. */
+  readonly ended?: (id: string) => void;
   readonly run: (
     wake: WakeContext,
     id: string,
@@ -241,18 +315,22 @@ export const spannedWakes = ({
   ) => Promise<Woke>;
 }): Agent => ({
   wake: (wake) =>
-    trace(wakeSpan, async (span) => {
+    trace(wakeSpan, (span) => {
       const id = wakeId();
-      await started?.(wake.event, id);
-      span.set('agent.event', wake.event.name);
-      span.set(wakeIdAttribute, id);
-      try {
-        const woke = await run(wake, id, span);
-        span.set('agent.outcome', woke.kind);
-        return woke;
-      } finally {
-        await billing.finish(id);
-      }
+      return inWake(id, async () => {
+        span.set('agent.event', wake.event.name);
+        span.set(wakeIdAttribute, id);
+        try {
+          // Inside the try: a `started` that throws still ends the wake.
+          await started?.(wake.event, id);
+          const woke = await run(wake, id, span);
+          span.set('agent.outcome', woke.kind);
+          return woke;
+        } finally {
+          ended?.(id);
+          await billing.finish(id);
+        }
+      });
     }),
 });
 

@@ -1,4 +1,6 @@
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { ensureInternal } from '../heartbeat/schedules.ts';
+import type { Random } from '../tools/secrets.ts';
 import type { WorkLogPorts } from '../work-log/context.ts';
 import type { Clipboard } from './clipboard.ts';
 import { pollEvery, pollSchedule } from './config.ts';
@@ -10,6 +12,8 @@ export type SecretsPorts = {
   readonly clipboard: Clipboard;
   /** Milliseconds on a clock that only goes forward (performance.now), for timing a code's round trip. */
   readonly monotonic: () => number;
+  /** Randomness for a password made for a new item (`{ generated: true }`). */
+  readonly random: Random;
   /** The schedule that checks pending access requests: on while any is pending. */
   readonly polling: {
     readonly ensure: () => Promise<void>;
@@ -21,19 +25,16 @@ export type SecretsPorts = {
 
 /** Polling as a standing schedule: set while anything is pending, removed when nothing is. */
 export const polling = (
-  schedules: Pick<Schedules, 'set' | 'list' | 'remove'>
+  schedules: Pick<Schedules, 'set' | 'list' | 'remove' | 'pause'>
 ): SecretsPorts['polling'] => {
   const listed = async () =>
     (await schedules.list()).some(({ name }) => name === pollSchedule);
   return {
-    ensure: async () => {
-      if (await listed()) return;
-      const set = await schedules.set(pollSchedule, {
+    ensure: () =>
+      ensureInternal(schedules, pollSchedule, {
         every: pollEvery,
         why: 'Asks the vault whether the owner has decided on access the agent requested.',
-      });
-      if (set.kind === 'invalid') throw new Error(set.error);
-    },
+      }),
     stop: async () => {
       if (await listed()) await schedules.remove(pollSchedule);
     },

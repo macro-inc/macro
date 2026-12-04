@@ -81,6 +81,12 @@ pub struct UserName {
     /// is deactivated: it stays, with what it shared, but answers nothing.
     #[serde(default)]
     pub status: AccountStatus,
+    /// The address to show and copy for this account. A person's is the
+    /// email their id carries; an agent teammate's is its mailbox address,
+    /// and it has none until its mailbox is made. Never an address under
+    /// `.invalid`, the placeholder an agent teammate's account is made with.
+    #[serde(default)]
+    pub email: Option<String>,
 }
 
 /// Whether an account is active or deactivated.

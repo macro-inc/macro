@@ -11,7 +11,7 @@ import { type Dialog, chromium as playwright } from 'playwright-core';
 import { passthrough } from '../../../agent/trace.ts';
 import { keyHeader, startRelay } from '../../../context/relay.ts';
 import { bridgeClient, bridgeHandler, routeName } from '../bridge.ts';
-import { type Step, type Stepped, step } from '../browse.ts';
+import { nothingPastedMark, type Step, type Stepped, step } from '../browse.ts';
 import { connectTo } from '../context.ts';
 import { browserSession } from '../session.ts';
 
@@ -232,6 +232,13 @@ test.skipIf(!available)(
     await tab.evaluate("navigator.clipboard.writeText('s3cret-value')");
     await run({ kind: 'paste', target: { label: 'Password' } });
     expect(await tab.inputValue('#password')).toBe('s3cret-value');
+    // A clipboard that holds nothing (its one paste used, its time up) pastes nothing: said, not passed off as done.
+    await run({ kind: 'open', url: at('/form') });
+    await tab.evaluate("navigator.clipboard.writeText('')");
+    await expect(
+      run({ kind: 'paste', target: { label: 'Password' } })
+    ).rejects.toThrow(nothingPastedMark);
+    expect(await tab.inputValue('#password')).toBe('');
     await browser.close();
   }
 );
@@ -266,6 +273,7 @@ test.skipIf(!available)(
       )
     );
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: 'http://127.0.0.1:1',
       apiKey: 'not-used',
@@ -513,5 +521,43 @@ test.skipIf(!available)(
       ref: ref(opened, /textbox "Bot token"/),
     });
     expect(value).toBe(`${'xoxb-'}1234567890-abcdefghijklmnopqrstuvwx`);
+  }
+);
+
+test.skipIf(!available)(
+  'the tab the agent works in is brought to the screen, never left behind another',
+  async () => {
+    await run({ kind: 'open', url: at('/form') });
+    const browser = await playwright.connectOverCDP(endpoint);
+    const context = browser.contexts()[0];
+    const agentTab = context
+      ?.pages()
+      .find((each) => each.url() === at('/form'));
+    if (context === undefined || agentTab === undefined)
+      throw new Error('no page');
+    // Another tab in front of it, as Chrome's own first tab or a stray
+    // connection leaves one: not a tab the session opened or switched to.
+    const other = context.pages().find((each) => each !== agentTab);
+    const front = other ?? (await context.newPage());
+    if (other === undefined)
+      await run({
+        kind: 'switchTab',
+        index: context.pages().indexOf(agentTab),
+      });
+    await front.bringToFront();
+    // Chromium lists its tabs most recently shown first, headless too (where
+    // every tab reports itself visible).
+    const shown = async () => {
+      const listed = (await (await fetch(`${endpoint}/json/list`)).json()) as {
+        readonly type: string;
+        readonly url: string;
+      }[];
+      return listed.find((target) => target.type === 'page')?.url;
+    };
+    expect(await shown()).not.toBe(at('/form'));
+
+    await run({ kind: 'read' });
+    expect(await shown()).toBe(at('/form'));
+    await browser.close();
   }
 );

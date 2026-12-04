@@ -2,8 +2,9 @@
 //!
 //! - The agent's own routes, nested at `/email/agent-mailbox`: the mailbox is
 //!   always the authenticated caller's own; no route takes a mailbox id.
-//! - The internal release route, nested under `/internal/agent-mailboxes`,
-//!   called when an agent teammate is removed or its account deleted.
+//! - The internal routes, nested under `/internal/agent-mailboxes`: release,
+//!   called when an agent teammate is removed or its account deleted, and
+//!   the read-only views team_agents serves to the agent's team admins.
 
 #[cfg(test)]
 mod test;
@@ -13,11 +14,10 @@ use std::sync::Arc;
 use axum::{
     Json, Router,
     extract::{FromRef, Path, Query, State},
-    http::{HeaderValue, StatusCode, header},
+    http::StatusCode,
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
-use chrono::{DateTime, Utc};
 use macro_authorization::{
     InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
     UserOrInternal,
@@ -27,13 +27,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 
 use crate::domain::models::{
-    AgentMailboxError, MailMessage, MessageList, MessagePage, OutgoingMessage, ProviderMessageId,
-    ReplyMessage, SentMessage, WakeArrivals,
+    AgentMailboxError, MailMessage, MessageList, MessagePage, OutgoingMessage, OverseenMailMessage,
+    ProviderMessageId, ReplyMessage, SendCaps, SendOutcome, WakeArrivals,
 };
 use crate::domain::service::AgentMailboxUseCases;
 use crate::wire::{
-    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse, ReplyAgentMessageRequest,
-    SendAgentMessageRequest,
+    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse,
+    ExistingAgentMailboxResponse, ReplyAgentMessageRequest, SendAgentMessageRequest,
 };
 
 /// Router state.
@@ -81,7 +81,6 @@ impl IntoResponse for AgentMailboxHttpError {
                     StatusCode::BAD_REQUEST,
                     AgentMailboxErrorCode::Invalid,
                     format!("invalid {what}"),
-                    None,
                 );
             }
         };
@@ -89,7 +88,8 @@ impl IntoResponse for AgentMailboxHttpError {
         let status = match code {
             AgentMailboxErrorCode::NotFound => StatusCode::NOT_FOUND,
             AgentMailboxErrorCode::NotAnAgent => StatusCode::FORBIDDEN,
-            AgentMailboxErrorCode::SendLimit => StatusCode::TOO_MANY_REQUESTS,
+            AgentMailboxErrorCode::SendQueueFull => StatusCode::TOO_MANY_REQUESTS,
+            AgentMailboxErrorCode::SendInProgress => StatusCode::CONFLICT,
             AgentMailboxErrorCode::Invalid => StatusCode::BAD_REQUEST,
             AgentMailboxErrorCode::ProviderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             AgentMailboxErrorCode::ProviderRejected => StatusCode::BAD_GATEWAY,
@@ -100,38 +100,27 @@ impl IntoResponse for AgentMailboxHttpError {
                 tracing::error!(error = ?report, "agent mailbox request failed");
                 "internal error".to_owned()
             }
+            AgentMailboxError::KeyRefused => {
+                tracing::error!("the mail provider refused Macro's key");
+                "internal error".to_owned()
+            }
             other => other.to_string(),
         };
-        let retry_at = match &error {
-            AgentMailboxError::SendLimit { retry_at } => Some(*retry_at),
-            _ => None,
-        };
-        answer(status, code, message, retry_at)
+        answer(status, code, message)
     }
 }
 
-fn answer(
-    status: StatusCode,
-    code: AgentMailboxErrorCode,
-    message: String,
-    retry_at: Option<DateTime<Utc>>,
-) -> Response {
-    let mut response = (
-        status,
-        Json(AgentMailboxErrorBody {
-            code,
-            message,
-            retry_at,
-        }),
-    )
-        .into_response();
-    if let Some(retry_at) = retry_at {
-        let seconds = (retry_at - Utc::now()).num_seconds().max(1);
-        if let Ok(value) = HeaderValue::from_str(&seconds.to_string()) {
-            response.headers_mut().insert(header::RETRY_AFTER, value);
-        }
-    }
-    response
+fn answer(status: StatusCode, code: AgentMailboxErrorCode, message: String) -> Response {
+    (status, Json(AgentMailboxErrorBody { code, message })).into_response()
+}
+
+/// A send or reply's answer: `200` when it went out, `202` when it is queued.
+fn send_answer(outcome: SendOutcome) -> (StatusCode, Json<SendOutcome>) {
+    let status = match outcome {
+        SendOutcome::Sent(_) => StatusCode::OK,
+        SendOutcome::Queued(_) => StatusCode::ACCEPTED,
+    };
+    (status, Json(outcome))
 }
 
 /// Which page of messages to list.
@@ -159,8 +148,10 @@ fn agent_path(agent_user_id: &str) -> Result<MacroUserIdStr<'static>, AgentMailb
 /// - `GET /` — the caller's mailbox, made on first use.
 /// - `GET /messages` — a page of its messages, newest first.
 /// - `GET /messages/{message_id}` — one message.
-/// - `POST /messages` — send a new message.
-/// - `POST /messages/{message_id}/reply` — reply to one.
+/// - `POST /messages` — send a new message, or queue it past a cap.
+/// - `POST /messages/{message_id}/reply` — reply to one, or queue the reply.
+/// - `DELETE /queued/{queued_id}` — cancel a queued send.
+/// - `GET /caps` — the send caps and the queue as they stand.
 pub fn agent_mailbox_router<Service, Auth, State2>(
     state: AgentMailboxRouterState<Service, Auth>,
 ) -> Router<State2>
@@ -181,12 +172,25 @@ where
             "/messages/{message_id}/reply",
             post(reply_to_message::<Service, Auth>),
         )
+        .route(
+            "/queued/{queued_id}",
+            delete(cancel_queued::<Service, Auth>),
+        )
+        .route("/caps", get(send_caps::<Service, Auth>))
         .with_state(state)
 }
 
-/// The internal route: `DELETE /user/{user_id}` deletes the agent's
-/// mailbox and its mail. Safe to repeat. The parameter is named `user_id` so
-/// request spans redact it: it carries an email.
+/// The internal routes, keyed by the agent's user id. The parameter is named
+/// `user_id` so request spans redact it: it carries an email.
+///
+/// - `PUT /user/{user_id}` — make the agent's mailbox now (its invite); a
+///   failure is recorded and retried in the background.
+/// - `DELETE /user/{user_id}` — delete the agent's mailbox and its mail. Safe
+///   to repeat.
+/// - `GET /user/{user_id}`, `GET /user/{user_id}/messages`,
+///   `GET /user/{user_id}/messages/{message_id}` — read only, for
+///   team_agents alone, which serves them to the agent's team admins after
+///   its own check. They never make a mailbox.
 pub fn internal_agent_mailbox_router<Service, Auth, State2>(
     state: AgentMailboxRouterState<Service, Auth>,
 ) -> Router<State2>
@@ -196,7 +200,20 @@ where
     State2: Send + Sync + 'static,
 {
     Router::new()
-        .route("/user/{user_id}", delete(release::<Service, Auth>))
+        .route(
+            "/user/{user_id}",
+            delete(release::<Service, Auth>)
+                .put(provision::<Service, Auth>)
+                .get(get_existing_mailbox::<Service, Auth>),
+        )
+        .route(
+            "/user/{user_id}/messages",
+            get(list_existing_messages::<Service, Auth>),
+        )
+        .route(
+            "/user/{user_id}/messages/{message_id}",
+            get(read_existing_message::<Service, Auth>),
+        )
         .with_state(state)
 }
 
@@ -313,7 +330,9 @@ pub async fn read_message<Service: AgentMailboxUseCases, Auth: MacroAuthorizatio
     Ok(Json(message))
 }
 
-/// Send a new message from the caller's mailbox.
+/// Send a new message from the caller's mailbox. Past a send cap it is
+/// queued (`202`) and goes out once both caps fit; a retry with the same key
+/// answers the same queued send.
 #[utoipa::path(
     post,
     tag = "Agent mailbox",
@@ -321,10 +340,11 @@ pub async fn read_message<Service: AgentMailboxUseCases, Auth: MacroAuthorizatio
     operation_id = "send_agent_mailbox_message",
     request_body = SendAgentMessageRequest,
     responses(
-        (status = 201, body = SentMessage),
+        (status = 200, body = SendOutcome, description = "Sent (`status: sent`)"),
+        (status = 202, body = SendOutcome, description = "Queued past a send cap (`status: queued`); goes out at `sendAt`"),
         (status = 400, body = AgentMailboxErrorBody),
         (status = 403, body = AgentMailboxErrorBody),
-        (status = 429, body = AgentMailboxErrorBody, description = "A send cap is full; see `retryAt`"),
+        (status = 429, body = AgentMailboxErrorBody, description = "The send queue is full (`send_queue_full`)"),
         (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
         (status = 503, body = AgentMailboxErrorBody, description = "Retry with the same idempotency key"),
     )
@@ -334,7 +354,7 @@ pub async fn send_message<Service: AgentMailboxUseCases, Auth: MacroAuthorizatio
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     State(state): State<AgentMailboxRouterState<Service, Auth>>,
     Json(body): Json<SendAgentMessageRequest>,
-) -> Result<(StatusCode, Json<SentMessage>), AgentMailboxHttpError> {
+) -> Result<(StatusCode, Json<SendOutcome>), AgentMailboxHttpError> {
     let agent = &authorization.authorization.user.macro_user_id;
     let message = OutgoingMessage {
         to: body.to,
@@ -342,14 +362,15 @@ pub async fn send_message<Service: AgentMailboxUseCases, Auth: MacroAuthorizatio
         subject: body.subject,
         text_body: body.text_body,
     };
-    let sent = state
+    let outcome = state
         .service
         .send(agent, body.idempotency_key, message)
         .await?;
-    Ok((StatusCode::CREATED, Json(sent)))
+    Ok(send_answer(outcome))
 }
 
-/// Reply to a message in the caller's mailbox.
+/// Reply to a message in the caller's mailbox, or queue the reply past a
+/// send cap (`202`), as a send is.
 #[utoipa::path(
     post,
     tag = "Agent mailbox",
@@ -358,11 +379,12 @@ pub async fn send_message<Service: AgentMailboxUseCases, Auth: MacroAuthorizatio
     params(("message_id" = String, Path)),
     request_body = ReplyAgentMessageRequest,
     responses(
-        (status = 201, body = SentMessage),
+        (status = 200, body = SendOutcome, description = "Sent (`status: sent`)"),
+        (status = 202, body = SendOutcome, description = "Queued past a send cap (`status: queued`); goes out at `sendAt`"),
         (status = 400, body = AgentMailboxErrorBody),
         (status = 403, body = AgentMailboxErrorBody),
         (status = 404, body = AgentMailboxErrorBody, description = "Not in the caller's mailbox"),
-        (status = 429, body = AgentMailboxErrorBody),
+        (status = 429, body = AgentMailboxErrorBody, description = "The send queue is full (`send_queue_full`)"),
         (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
         (status = 503, body = AgentMailboxErrorBody),
     )
@@ -373,17 +395,70 @@ pub async fn reply_to_message<Service: AgentMailboxUseCases, Auth: MacroAuthoriz
     State(state): State<AgentMailboxRouterState<Service, Auth>>,
     Path(message_id): Path<String>,
     Json(body): Json<ReplyAgentMessageRequest>,
-) -> Result<(StatusCode, Json<SentMessage>), AgentMailboxHttpError> {
+) -> Result<(StatusCode, Json<SendOutcome>), AgentMailboxHttpError> {
     let message = message_path(&message_id)?;
     let agent = &authorization.authorization.user.macro_user_id;
     let reply = ReplyMessage {
         text_body: body.text_body,
     };
-    let sent = state
+    let outcome = state
         .service
         .reply(agent, &message, body.idempotency_key, reply)
         .await?;
-    Ok((StatusCode::CREATED, Json(sent)))
+    Ok(send_answer(outcome))
+}
+
+/// Cancel one of the caller's queued sends, by the `id` its queued answer
+/// gave. `409 send_in_progress` while the relay is sending it (it goes out);
+/// `404` once it is no longer queued (sent, failed, or never there).
+#[utoipa::path(
+    delete,
+    tag = "Agent mailbox",
+    path = "/email/agent-mailbox/queued/{queued_id}",
+    operation_id = "cancel_agent_mailbox_queued_send",
+    params(("queued_id" = String, Path)),
+    responses(
+        (status = 204, description = "Cancelled; it will not go out"),
+        (status = 400, body = AgentMailboxErrorBody),
+        (status = 403, body = AgentMailboxErrorBody),
+        (status = 404, body = AgentMailboxErrorBody, description = "Not queued: already sent, failed, or not the caller's"),
+        (status = 409, body = AgentMailboxErrorBody, description = "Being sent now (`send_in_progress`); it goes out"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn cancel_queued<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path(queued_id): Path<String>,
+) -> Result<StatusCode, AgentMailboxHttpError> {
+    let queued = ProviderMessageId::parse(&queued_id)
+        .map_err(|_| AgentMailboxHttpError::BadPath("queued send id"))?;
+    let agent = &authorization.authorization.user.macro_user_id;
+    state.service.cancel_queued(agent, &queued).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The caller's send caps as they stand (sends in the last hour and 24
+/// hours, and when each window next frees one) and its queue of sends past
+/// them.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox",
+    path = "/email/agent-mailbox/caps",
+    operation_id = "get_agent_mailbox_send_caps",
+    responses(
+        (status = 200, body = SendCaps),
+        (status = 403, body = AgentMailboxErrorBody),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn send_caps<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+) -> Result<Json<SendCaps>, AgentMailboxHttpError> {
+    let agent = &authorization.authorization.user.macro_user_id;
+    Ok(Json(state.service.send_caps(agent).await?))
 }
 
 /// Delete the agent's mailbox and its mail at the provider. Safe to repeat.
@@ -404,4 +479,119 @@ pub async fn release<Service: AgentMailboxUseCases, Auth: MacroAuthorizationServ
     let agent = agent_path(&user_id)?;
     state.service.release(&agent).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Make the agent's mailbox now. A failure is recorded and retried in the
+/// background; the caller only logs it.
+#[utoipa::path(
+    put,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}",
+    operation_id = "provision_agent_mailbox",
+    params(("user_id" = String, Path)),
+    responses(
+        (status = 204),
+        (status = 503, body = AgentMailboxErrorBody, description = "Not made yet; retried in the background")
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn provision<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path(user_id): Path<String>,
+) -> Result<StatusCode, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    state.service.provision(&agent).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The agent's mailbox as it stands, without making one: 404 until the agent
+/// first uses it. For team_agents only.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}",
+    operation_id = "get_existing_agent_mailbox",
+    params(("user_id" = String, Path)),
+    responses(
+        (status = 200, body = ExistingAgentMailboxResponse, description = "`address` is null while the agent has no mailbox"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn get_existing_mailbox<
+    Service: AgentMailboxUseCases,
+    Auth: MacroAuthorizationService,
+>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path(user_id): Path<String>,
+) -> Result<Json<ExistingAgentMailboxResponse>, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    let address = state.service.existing_address(&agent).await?;
+    let setup = state.service.setup(&agent).await?;
+    Ok(Json(ExistingAgentMailboxResponse::new(address, setup)))
+}
+
+/// A page of the agent's messages, newest first; empty while it has no
+/// mailbox. For team_agents only.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}/messages",
+    operation_id = "list_existing_agent_mailbox_messages",
+    params(("user_id" = String, Path), ListMessagesQuery),
+    responses(
+        (status = 200, body = MessageList),
+        (status = 400, body = AgentMailboxErrorBody),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn list_existing_messages<
+    Service: AgentMailboxUseCases,
+    Auth: MacroAuthorizationService,
+>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path(user_id): Path<String>,
+    Query(query): Query<ListMessagesQuery>,
+) -> Result<Json<MessageList>, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    let page = MessagePage {
+        cursor: query.cursor,
+        limit: query.limit,
+    };
+    Ok(Json(state.service.existing_messages(&agent, page).await?))
+}
+
+/// One of the agent's messages, without making its mailbox. For team_agents
+/// only.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}/messages/{message_id}",
+    operation_id = "read_existing_agent_mailbox_message",
+    params(("user_id" = String, Path), ("message_id" = String, Path)),
+    responses(
+        (status = 200, body = OverseenMailMessage),
+        (status = 404, body = AgentMailboxErrorBody, description = "Not in the agent's mailbox, or it has none"),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn read_existing_message<
+    Service: AgentMailboxUseCases,
+    Auth: MacroAuthorizationService,
+>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path((user_id, message_id)): Path<(String, String)>,
+) -> Result<Json<OverseenMailMessage>, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    let message_id = message_path(&message_id)?;
+    Ok(Json(
+        state.service.existing_message(&agent, &message_id).await?,
+    ))
 }

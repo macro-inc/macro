@@ -12,11 +12,13 @@ import {
   matchAnswer,
   maxAttempts,
   needsFallback,
+  paused,
   picks,
   queuePosition,
   reported,
   resumed,
   statusText,
+  unpaused,
 } from '../digest.ts';
 
 const t0 = Temporal.Instant.from('2026-12-01T12:00:00Z');
@@ -477,5 +479,50 @@ describe('waiting is only for a blocker someone can answer', () => {
       root: 'm-blocker',
     });
     expect(found.kind).toBe('resume');
+  });
+});
+
+describe('paused', () => {
+  const running = claim(job('a'), boot, after(1));
+
+  test('a refused run pauses in place, its attempt given back', () => {
+    const held = paused(running, after(2));
+    expect(held.status).toBe('paused');
+    expect(held.attempts).toBe(0);
+    expect(held.queuedAt).toBe(running.queuedAt);
+    expect(held.run?.outcome).toBe('paused');
+    expect(held.pausedAt).toBe(after(2).toString());
+    expect(DigestSchema.parse(held)).toEqual(held);
+  });
+
+  test('a paused job is never picked, and holds no slot', () => {
+    const held = paused(running, after(2));
+    const other = job('b', 3);
+    expect(picks([held, other], after(4), boot, one).start).toEqual([other]);
+    expect(picks([held], after(4), boot, one).start).toEqual([]);
+    expect(queuePosition([held], 'a')).toBeUndefined();
+  });
+
+  test('credits back put it back in its place', () => {
+    const held = paused(running, after(2));
+    const back = unpaused(held, after(6));
+    expect(back?.status).toBe('queued');
+    expect(back?.pausedAt).toBeUndefined();
+    expect(back?.queuedAt).toBe(running.queuedAt);
+    expect(
+      picks(back === undefined ? [] : [back], after(6), boot, one).start
+    ).toHaveLength(1);
+  });
+
+  test('a job that is not paused is left as it is', () => {
+    expect(unpaused(job('b'), after(13))).toBeUndefined();
+    expect(unpaused(running, after(13))).toBeUndefined();
+  });
+
+  test('a paused job says so where a wake reads its jobs', () => {
+    const held = paused(running, after(2));
+    expect(statusText([held], after(12))).toContain(
+      'paused 10 min, out of AI credits'
+    );
   });
 });

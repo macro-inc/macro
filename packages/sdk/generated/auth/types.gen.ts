@@ -29,13 +29,29 @@ export type AgentApiKey = {
 export type AgentApiKeyProvider = 'anthropic' | 'openai';
 
 /**
+ * The look an agent's generated portrait was drawn from. The client draws
+ * the picture; this lets its editor reopen on the same look.
+ */
+export type AgentPortrait = {
+    /**
+     * Its background.
+     */
+    background: PortraitBackground;
+    /**
+     * Its colour.
+     */
+    colour: PortraitColour;
+};
+
+/**
  * What an agent needs to start using the SDK.
  */
 export type AgentSetupResponse = {
     /**
-     * The agent's API key. Shown only here; repeating setup revokes it.
+     * The agent's new API key, shown only here. Absent when setup already
+     * issued one and `rotate` was not asked: that key stays live.
      */
-    api_key: string;
+    api_key?: string | null;
     /**
      * Whether joining the inviting team failed. The invite stays pending:
      * repeating setup tries again, and the invite link works after confirming.
@@ -131,19 +147,20 @@ export type AutoReloadSnapshot = {
 };
 
 /**
- * How often the team subscription bills.
+ * How often a subscription bills.
  */
 export type BillingInterval = 'month' | 'year';
 
 /**
- * Where a computer's billing stands, as its team sees it.
+ * The country an agent's browser should exit in, as a team admin sets it:
+ * a preference the pool meets when it has a free proxy there.
  */
-export type BillingStatus = 'purchasing' | 'active' | 'past_due' | 'ending' | 'ended' | 'comped';
-
-/**
- * A card network.
- */
-export type CardBrand = 'amex' | 'diners' | 'discover' | 'eftpos_au' | 'jcb' | 'mastercard' | 'unionpay' | 'visa' | 'unknown';
+export type BrowserCountry = {
+    /**
+     * Where the exit IP should be.
+     */
+    country: ProxyCountry;
+};
 
 /**
  * Request body for switching plans
@@ -307,7 +324,7 @@ export type CodexLoginStart = {
 export type CodexLoginState = 'pending' | 'connected' | 'expired' | 'failed';
 
 /**
- * The computer on sale: its resources, price and whether it can be bought now.
+ * The computer on sale: its resources and whether it can be bought now.
  */
 export type ComputerOffer = {
     /**
@@ -318,10 +335,6 @@ export type ComputerOffer = {
      * Memory in GiB.
      */
     memoryGb: number;
-    /**
-     * Price for one computer.
-     */
-    quote: Quote;
     /**
      * Whether no host can sell one now.
      */
@@ -351,28 +364,10 @@ export type ComputerStatus = {
      * included: the ones releasing it deletes.
      */
     agentCount: number;
-    billing?: null | BillingStatus;
-    /**
-     * Whether the computer can be restored (`POST .../restore`): billing
-     * ended and the disk is still retained.
-     */
-    canRestore: boolean;
-    /**
-     * Whether a cancel at period end can still be undone (until `cancelsAt`).
-     */
-    canUndoCancel: boolean;
-    /**
-     * When billing stops, for a computer canceled at period end.
-     */
-    cancelsAt?: string | null;
     /**
      * Versioned catalog entry saved at purchase.
      */
     catalogEntry: string;
-    /**
-     * Present for a comped purchase, including after release.
-     */
-    compReason?: string | null;
     /**
      * Time the computer was reserved.
      */
@@ -386,6 +381,7 @@ export type ComputerStatus = {
      * Root disk limit saved at purchase.
      */
     diskGib: number;
+    failure?: null | Failure;
     /**
      * Why the computer failed, as a short sentence safe to show; present
      * when it failed and the cause is known. The full error is only in the logs.
@@ -408,10 +404,6 @@ export type ComputerStatus = {
      */
     name: string;
     /**
-     * Since when the team subscription is past due.
-     */
-    pastDueSince?: string | null;
-    /**
      * Whether validated state requests power on; false for quarantined records.
      */
     poweredOn: boolean;
@@ -420,10 +412,6 @@ export type ComputerStatus = {
      * buyer, finish its setup and manage its Claude account.
      */
     purchasedBy: string;
-    /**
-     * When the disk is destroyed, for a computer whose billing ended.
-     */
-    retainedUntil?: string | null;
     setup?: null | SetupProgress;
     /**
      * When the team finished the guided setup; null while it is unfinished.
@@ -460,6 +448,11 @@ export type ComputerUsage = {
      */
     points: Array<null | UsagePoint>;
 };
+
+/**
+ * The currency of every amount.
+ */
+export type CostCurrency = 'usd';
 
 export type CreateAccountMergeRequest = {
     /**
@@ -567,6 +560,7 @@ export type CreateTeamAgent = {
      * How the agent behaves and talks. Seeds its workspace.
      */
     personality?: string;
+    portrait?: null | AgentPortrait;
     /**
      * One key per Invite dialog, reused when the invite is retried, so a
      * retry never buys a second computer.
@@ -843,9 +837,18 @@ export type EnrichedGithubPullRequest = {
      */
     checks?: Array<GithubPullRequestCheckRun> | null;
     /**
+     * When GitHub closed the pull request, including merges.
+     */
+    closedAt?: string | null;
+    closedBy?: null | GithubPullRequestUser;
+    /**
      * Comments collected from the pull request, when enrichment includes them.
      */
     comments?: Array<GithubPullRequestComment> | null;
+    /**
+     * The base repository's default branch, when known.
+     */
+    defaultBranch?: string | null;
     /**
      * The number of deleted lines reported by GitHub, when enrichment succeeds.
      */
@@ -859,6 +862,14 @@ export type EnrichedGithubPullRequest = {
      */
     displayName: string;
     /**
+     * Whether the pull request is a draft, when known.
+     */
+    draft?: boolean | null;
+    /**
+     * When GitHub opened the pull request, when known.
+     */
+    githubCreatedAt?: string | null;
+    /**
      * The stored GitHub association key, in `owner/repo/pull/number` format.
      */
     githubKey: string;
@@ -866,6 +877,11 @@ export type EnrichedGithubPullRequest = {
      * The pull request's labels, when known.
      */
     labels?: Array<GithubPullRequestLabel> | null;
+    /**
+     * When GitHub merged the pull request.
+     */
+    mergedAt?: string | null;
+    mergedBy?: null | GithubPullRequestUser;
     /**
      * The GitHub pull request title, when enrichment succeeds.
      */
@@ -889,6 +905,14 @@ export type EnrichedGithubPullRequest = {
      */
     repo: string;
     /**
+     * Stable numeric GitHub user ids (as strings) of the users asked to review, when known.
+     */
+    requestedReviewerGithubUserIds?: Array<string> | null;
+    /**
+     * The users asked to review, when known.
+     */
+    requestedReviewers?: Array<GithubPullRequestUser> | null;
+    /**
      * Each reviewer's latest submitted review, when known. Stored metadata merges this per
      * reviewer, so a write that knows one review keeps the others.
      */
@@ -910,6 +934,12 @@ export type ErrorResponse = {
      */
     message: string;
 };
+
+/**
+ * Why a computer gave up, in terms the team may see. The full error
+ * stays in the logs and the operator page.
+ */
+export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started' | 'agent_unsupported';
 
 export type GenerateEmailLinkRequest = {
     /**
@@ -1001,6 +1031,69 @@ export type GetUserInfo = {
     user_id: string;
 };
 
+/**
+ * GitHub's asynchronous merge result. Pending and enqueued never mean merged.
+ */
+export type GithubAsyncMergeResult = {
+    /**
+     * The head bound to the accepted operation.
+     */
+    expectedHeadSha: string;
+    /**
+     * GitHub's actual action, including `default` for existing requests.
+     */
+    mergeAction: string;
+    /**
+     * GitHub's actual method, including `default` for queue requests.
+     */
+    mergeMethod: string;
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    status: 'pending';
+    /**
+     * The opaque operation handle, retained by GitHub for 24 hours after its last update.
+     */
+    uuid: string;
+} | {
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    /**
+     * The resulting commit.
+     */
+    sha: string;
+    status: 'merged';
+} | {
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    status: 'enqueued';
+} | {
+    /**
+     * GitHub's reason.
+     */
+    message: string;
+    status: 'failed';
+};
+
+/**
+ * Active native auto-merge request.
+ */
+export type GithubAutoMerge = {
+    /**
+     * GitHub login of the enabler, when present.
+     */
+    enabledByLogin?: string | null;
+    /**
+     * Selected merge method.
+     */
+    mergeMethod: GithubMergeMethod;
+};
+
 export type GithubLinkStatusResponse = {
     /**
      * Stable ID of the authenticated user's linked GitHub account.
@@ -1020,6 +1113,32 @@ export type GithubLinkStatusResponse = {
  * How GitHub combines a pull request's commits into its base branch.
  */
 export type GithubMergeMethod = 'merge' | 'squash' | 'rebase';
+
+/**
+ * Base branch queue and its PR membership.
+ */
+export type GithubMergeQueue = {
+    entry?: null | GithubMergeQueueEntry;
+    mergeMethod?: null | GithubMergeMethod;
+    /**
+     * The base branch requires the queue.
+     */
+    required: boolean;
+};
+
+/**
+ * A PR's current queue entry.
+ */
+export type GithubMergeQueueEntry = {
+    /**
+     * GitHub login of the enqueuer, when present.
+     */
+    enqueuedByLogin?: string | null;
+    /**
+     * Opaque GitHub entry ID.
+     */
+    id: string;
+};
 
 /**
  * A check run associated with a GitHub pull request.
@@ -1108,6 +1227,7 @@ export type GithubPullRequestComment = {
      * Only ever present on `review_comment` sources.
      */
     pullRequestReviewId?: number | null;
+    reviewState?: null | GithubPullRequestReviewState;
     /**
      * The GitHub source for the comment, such as `issue_comment` or `review_comment`.
      */
@@ -1134,6 +1254,39 @@ export type GithubPullRequestLabel = {
      * The label name, unique within its repository regardless of case.
      */
     name: string;
+};
+
+/**
+ * A viewer-authenticated snapshot of repository merge methods and PR state.
+ */
+export type GithubPullRequestMergeOptions = {
+    /**
+     * Methods currently permitted by the repository.
+     */
+    allowedMergeMethods: Array<GithubMergeMethod>;
+    autoMerge?: null | GithubAutoMerge;
+    /**
+     * Repository permits native auto-merge.
+     */
+    autoMergeAllowed: boolean;
+    defaultMergeMethod?: null | GithubMergeMethod;
+    /**
+     * Queue configuration and current entry.
+     */
+    mergeQueue: GithubMergeQueue;
+    mergeRequest?: null | GithubAsyncMergeResult;
+    /**
+     * GitHub reports native stack membership, so writes require explicit stack scope.
+     */
+    nativeStack?: boolean;
+    /**
+     * GitHub permits this viewer to disable auto-merge.
+     */
+    viewerCanDisableAutoMerge: boolean;
+    /**
+     * GitHub permits this viewer to enable auto-merge.
+     */
+    viewerCanEnableAutoMerge: boolean;
 };
 
 /**
@@ -1520,6 +1673,10 @@ export type MacroApiTokenResponse = {
  * A request to merge one pull request on the user's behalf.
  */
 export type MergeGithubPullRequestRequest = {
+    /**
+     * Explicit consent to merge this PR and all eligible open downstack PRs.
+     */
+    includeStack?: boolean;
     mergeMethod?: null | GithubMergeMethod;
     /**
      * The GitHub pull request number.
@@ -1536,18 +1693,10 @@ export type MergeGithubPullRequestRequest = {
 };
 
 /**
- * Response body for a merged pull request.
+ * A merge's actual state, including accepted work and queue admission.
  */
-export type MergeGithubPullRequestResponse = {
-    /**
-     * GitHub's own summary of the merge.
-     */
-    message: string;
+export type MergeGithubPullRequestResponse = GithubAsyncMergeResult & {
     pullRequest?: null | EnrichedGithubPullRequest;
-    /**
-     * The merge commit's SHA.
-     */
-    sha: string;
 };
 
 export type PasswordRequest = {
@@ -1717,20 +1866,6 @@ export type PatchUserTutorialRequest = {
     tutorialComplete: boolean;
 };
 
-/**
- * A card as its owner recognizes it: "Visa ending 4242".
- */
-export type PaymentCard = {
-    /**
-     * Card network.
-     */
-    brand: CardBrand;
-    /**
-     * Last four digits.
-     */
-    last4: string;
-};
-
 export type Permission = {
     /**
      * The description of the permission
@@ -1811,6 +1946,16 @@ export type PlanCatalogResponse = {
  */
 export type PlanTier = 'free' | 'premium' | 'business' | 'max';
 
+/**
+ * A generated portrait's background.
+ */
+export type PortraitBackground = 'waves' | 'dunes' | 'orbit';
+
+/**
+ * A generated portrait's colour.
+ */
+export type PortraitColour = 'blue' | 'teal' | 'magenta' | 'amber' | 'rose' | 'slate';
+
 export type PostGetNamesRequestBody = {
     user_ids: Array<string>;
 };
@@ -1848,6 +1993,12 @@ export type ProfilePictures = {
 };
 
 /**
+ * A country a residential exit can be in: one of the ISO 3166-1 countries
+ * Macro buys exits in, as its alpha-2 code.
+ */
+export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE' | 'IN' | 'IT' | 'JP' | 'MX' | 'NL' | 'SG' | 'US';
+
+/**
  * What the public welcome page learns about a link.
  */
 export type PublicGtmInviteLink = {
@@ -1875,29 +2026,9 @@ export type PurchaseBody = {
     name?: string | null;
     /**
      * The client's key for this purchase: one per Buy dialog, sent again
-     * when the purchase is retried, so a retry never charges twice.
+     * when the purchase is retried, so a retry never buys twice.
      */
     purchaseKey: string;
-};
-
-/**
- * What the buy dialog shows before a purchase: the computer, what buying
- * it charges today, when the full price bills from, and the card charged.
- */
-export type PurchaseOffer = ComputerOffer & {
-    card?: null | PaymentCard;
-    /**
-     * The prorated rest of the current period, invoiced at purchase, in the
-     * currency's smallest unit, less the team's credit balance; 0 when the
-     * team is comped. The charge itself is prorated to the second it is
-     * bought.
-     */
-    dueToday: number;
-    /**
-     * When the current billing period ends: the computer bills its full
-     * `quote.amount` every `quote.interval` from then.
-     */
-    renewsAt: string;
 };
 
 /**
@@ -1905,7 +2036,7 @@ export type PurchaseOffer = ComputerOffer & {
  * show their own way. One vocabulary for `/team/computers` and
  * `/team_agents`.
  */
-export type PurchaseRefusalCode = 'team_on_trial' | 'payment_declined' | 'no_room' | 'invite_in_progress';
+export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress';
 
 /**
  * Where a purchase stands when its request returns.
@@ -1982,25 +2113,25 @@ export type PutUserNameQueryParams = {
 };
 
 /**
- * What one computer costs the team.
+ * Reads one native asynchronous request using the same linked viewer identity.
  */
-export type Quote = {
+export type ReadGithubPullRequestMergeStatus = {
     /**
-     * In the currency's smallest unit.
+     * Pull request number.
      */
-    amount: number;
+    number: number;
     /**
-     * Billing currency code.
+     * Repository owner.
      */
-    currency: string;
+    owner: string;
     /**
-     * Subscription billing interval.
+     * Repository name.
      */
-    interval: BillingInterval;
+    repo: string;
     /**
-     * Stripe price saved for billing replay.
+     * The accepted operation handle.
      */
-    priceId: string;
+    uuid: string;
 };
 
 /**
@@ -2100,6 +2231,33 @@ export type SendMobileWelcomeEmailResponse = {
 };
 
 /**
+ * Enables or disables GitHub's native automatic merge or merge queue.
+ */
+export type SetGithubPullRequestAutoMergeRequest = {
+    /**
+     * Whether to enable merging when ready.
+     */
+    enabled: boolean;
+    /**
+     * Explicit consent to include eligible downstack PRs, or cancel their covering request.
+     */
+    includeStack?: boolean;
+    mergeMethod?: null | GithubMergeMethod;
+    /**
+     * Pull request number.
+     */
+    number: number;
+    /**
+     * Repository owner.
+     */
+    owner: string;
+    /**
+     * Repository name.
+     */
+    repo: string;
+};
+
+/**
  * A request to mark one pull request as a draft, or as ready for review, on
  * the user's behalf.
  */
@@ -2191,7 +2349,7 @@ export type SetupProgress = {
 /**
  * Steps a new computer goes through, in order.
  */
-export type SetupStep = 'billing' | 'creating' | 'booting' | 'connecting' | 'ready';
+export type SetupStep = 'creating' | 'booting' | 'connecting' | 'ready';
 
 export type SsoRequiredResponse = {
     /**
@@ -2256,21 +2414,13 @@ export type SubscriptionBilling = {
 };
 
 /**
- * An allocated provider item or an explicitly included computer.
+ * An allocated provider item.
  */
 export type SubscriptionBillingLineItem = {
     /**
      * Current recurring amount for this allocated quantity, in minor units.
      */
     amount: number;
-    /**
-     * Identified computer, absent for aggregate or unattributed items.
-     */
-    computerId?: string | null;
-    /**
-     * Included without a subscription charge.
-     */
-    included: boolean;
     /**
      * Actual billing category; unmatched quantities stay `other`.
      */
@@ -2284,7 +2434,6 @@ export type SubscriptionBillingLineItem = {
      * Actual subscription quantity allocated to this row.
      */
     quantity: number;
-    status?: null | ComputerStatusKind;
     /**
      * Provider price per unit in minor units, when fixed.
      */
@@ -2294,21 +2443,7 @@ export type SubscriptionBillingLineItem = {
 /**
  * What an actual subscription item pays for.
  */
-export type SubscriptionBillingLineKind = 'human_seat' | 'computer' | 'other';
-
-/**
- * A Stripe price and how many of it to add to the team subscription.
- */
-export type SubscriptionItem = {
-    /**
-     * Stripe price saved for billing replay.
-     */
-    priceId: string;
-    /**
-     * Added to the item's current quantity.
-     */
-    quantity: number;
-};
+export type SubscriptionBillingLineKind = 'human_seat' | 'other';
 
 /**
  * Provider-confirmed next invoice, including its adjustments and credits.
@@ -2349,6 +2484,11 @@ export type SubscriptionStatus = {
      */
     renewalDate?: string | null;
     scheduledChange?: null | ScheduledSeatPlan;
+    /**
+     * When the free trial ends, while the subscription is still in it. Its
+     * first seat above Pro (Business or Max) ends the trial at once.
+     */
+    trialEnd?: string | null;
 };
 
 /**
@@ -2443,6 +2583,7 @@ export type TeamAgent = {
      * How the agent behaves and talks.
      */
     personality: string;
+    portrait?: null | AgentPortrait;
     /**
      * Where the agent is.
      */
@@ -2481,6 +2622,54 @@ export type TeamAgentActivity = {
 export type TeamAgentActivityKind = 'working' | 'idle';
 
 /**
+ * One UTC day of an agent's costs.
+ */
+export type TeamAgentCostDay = {
+    /**
+     * The UTC day.
+     */
+    date: string;
+    /**
+     * Model usage, in cents at provider cost: what the agent actually spent.
+     */
+    modelCostCents: number;
+};
+
+/**
+ * What an agent cost in one month.
+ */
+export type TeamAgentCosts = {
+    /**
+     * The part of `model_cost_cents` counted against the AI allowance, as
+     * billing counts it (`count_usage`); agent session usage, for one, is
+     * not.
+     */
+    countedCostCents: number;
+    /**
+     * Always `usd`.
+     */
+    currency: CostCurrency;
+    /**
+     * Every day of the month, oldest first; a day without usage is zero.
+     */
+    days: Array<TeamAgentCostDay>;
+    /**
+     * Model usage over the month, in cents at provider cost: the sum of the
+     * days'. Every model call the agent made, counted against an allowance
+     * or not.
+     */
+    modelCostCents: number;
+    /**
+     * `YYYY-MM`, UTC.
+     */
+    month: string;
+    /**
+     * Everything the agent spent, in cents: the sum of the costs below.
+     */
+    totalCostCents: number;
+};
+
+/**
  * [`ErrorResponse`] plus a stable code for refusals the invite dialog shows
  * its own way rather than as a message.
  */
@@ -2490,6 +2679,166 @@ export type TeamAgentErrorBody = {
      * Human-readable message.
      */
     message: string;
+};
+
+/**
+ * One message of the agent's mailbox. Its content is untrusted mail.
+ */
+export type TeamAgentMail = {
+    /**
+     * Copied addresses.
+     */
+    cc: Array<string>;
+    /**
+     * When the provider received or sent it.
+     */
+    createdAt?: string | null;
+    /**
+     * In or out.
+     */
+    direction: TeamAgentMailDirection;
+    /**
+     * Sender address.
+     */
+    from: string;
+    /**
+     * HTML body, sanitized, when the provider has one. Untrusted HTML:
+     * render it only through the email renderer with remote images blocked.
+     */
+    htmlBody?: string | null;
+    /**
+     * The provider's id.
+     */
+    id: string;
+    /**
+     * [`Self::html_body`] without the quoted thread, so the renderer can
+     * fold it. Untrusted HTML, like `html_body`.
+     */
+    replylessHtmlBody?: string | null;
+    /**
+     * Subject line.
+     */
+    subject: string;
+    /**
+     * Plain-text body, when the provider has one.
+     */
+    textBody?: string | null;
+    /**
+     * The conversation it belongs to.
+     */
+    threadId?: string | null;
+    /**
+     * Recipient addresses.
+     */
+    to: Array<string>;
+};
+
+/**
+ * Whether a message came in or went out.
+ */
+export type TeamAgentMailDirection = 'inbound' | 'outbound';
+
+/**
+ * A page of the agent's messages.
+ */
+export type TeamAgentMailPage = {
+    /**
+     * Newest first.
+     */
+    messages: Array<TeamAgentMailSummary>;
+    /**
+     * Pass as `cursor` for the next page; `null` on the last.
+     */
+    nextCursor?: string | null;
+};
+
+/**
+ * A message in a list: [`TeamAgentMail`] with a short preview in place of
+ * the body.
+ */
+export type TeamAgentMailSummary = {
+    /**
+     * Copied addresses.
+     */
+    cc: Array<string>;
+    /**
+     * When the provider received or sent it.
+     */
+    createdAt?: string | null;
+    /**
+     * In or out.
+     */
+    direction: TeamAgentMailDirection;
+    /**
+     * Sender address.
+     */
+    from: string;
+    /**
+     * The provider's id.
+     */
+    id: string;
+    /**
+     * The body's start on one line, at most [`PREVIEW_CHARS`] characters.
+     */
+    preview?: string | null;
+    /**
+     * Subject line.
+     */
+    subject: string;
+    /**
+     * The conversation it belongs to.
+     */
+    threadId?: string | null;
+    /**
+     * Recipient addresses.
+     */
+    to: Array<string>;
+};
+
+/**
+ * The agent's mailbox, made when the agent is.
+ */
+export type TeamAgentMailbox = {
+    /**
+     * Its email address; `null` while it is being made.
+     */
+    address?: string | null;
+    /**
+     * Set when a fake provider serves this deployment: no real mail moves.
+     */
+    notice?: string | null;
+    /**
+     * Where making it stands.
+     */
+    setup: TeamAgentMailboxSetup;
+};
+
+/**
+ * Why making an agent's mailbox failed.
+ */
+export type TeamAgentMailboxFailure = 'mailbox_limit' | 'provider_unavailable' | 'rejected' | 'key_refused' | 'teammates_off' | 'internal';
+
+/**
+ * Where making the agent's mailbox stands.
+ */
+export type TeamAgentMailboxSetup = {
+    state: 'ready';
+} | {
+    state: 'pending';
+} | {
+    /**
+     * Attempts so far.
+     */
+    attempts: number;
+    /**
+     * Why.
+     */
+    reason: TeamAgentMailboxFailure;
+    /**
+     * When it is tried again.
+     */
+    retry_at: string;
+    state: 'failed';
 };
 
 /**
@@ -2743,6 +3092,27 @@ export type UpdateOverageRequest = {
 };
 
 /**
+ * A team admin's edit of an existing agent: any of its name, picture and
+ * job description, at least one.
+ */
+export type UpdateTeamAgent = {
+    /**
+     * New profile picture URL (a static file the caller uploaded); `null`
+     * removes the picture, leaving it out keeps it.
+     */
+    avatarUrl?: string | null;
+    /**
+     * What the agent is now responsible for; may be empty.
+     */
+    jobDescription?: string | null;
+    /**
+     * New display name, checked as at invite.
+     */
+    name?: string | null;
+    portrait?: null | AgentPortrait;
+};
+
+/**
  * What kind of upstream failure a 502 or 503 reports, for clients that
  * branch on it.
  */
@@ -2885,6 +3255,13 @@ export type UserLinkResponse = {
 };
 
 export type UserName = {
+    /**
+     * The address to show and copy for this account. A person's is the
+     * email their id carries; an agent teammate's is its mailbox address,
+     * and it has none until its mailbox is made. Never an address under
+     * `.invalid`, the placeholder an agent teammate's account is made with.
+     */
+    email?: string | null;
     first_name?: string | null;
     id: string;
     /**
@@ -3518,6 +3895,33 @@ export type VerifyEmailLinkResponses = {
 
 export type VerifyEmailLinkResponse = VerifyEmailLinkResponses[keyof VerifyEmailLinkResponses];
 
+export type SetGithubPullRequestAutoMergeData = {
+    body: SetGithubPullRequestAutoMergeRequest;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/auto_merge';
+};
+
+export type SetGithubPullRequestAutoMergeErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    422: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type SetGithubPullRequestAutoMergeError = SetGithubPullRequestAutoMergeErrors[keyof SetGithubPullRequestAutoMergeErrors];
+
+export type SetGithubPullRequestAutoMergeResponses = {
+    200: GithubPullRequestMergeOptions;
+};
+
+export type SetGithubPullRequestAutoMergeResponse = SetGithubPullRequestAutoMergeResponses[keyof SetGithubPullRequestAutoMergeResponses];
+
 export type SetGithubPullRequestDraftData = {
     body: SetGithubPullRequestDraftRequest;
     path?: never;
@@ -3612,6 +4016,60 @@ export type MergeGithubPullRequestResponses = {
 };
 
 export type MergeGithubPullRequestResponse2 = MergeGithubPullRequestResponses[keyof MergeGithubPullRequestResponses];
+
+export type GetGithubPullRequestMergeOptionsData = {
+    body: GithubPullRequestNumber;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/merge_options';
+};
+
+export type GetGithubPullRequestMergeOptionsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    422: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type GetGithubPullRequestMergeOptionsError = GetGithubPullRequestMergeOptionsErrors[keyof GetGithubPullRequestMergeOptionsErrors];
+
+export type GetGithubPullRequestMergeOptionsResponses = {
+    200: GithubPullRequestMergeOptions;
+};
+
+export type GetGithubPullRequestMergeOptionsResponse = GetGithubPullRequestMergeOptionsResponses[keyof GetGithubPullRequestMergeOptionsResponses];
+
+export type GetGithubPullRequestMergeStatusData = {
+    body: ReadGithubPullRequestMergeStatus;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/merge_status';
+};
+
+export type GetGithubPullRequestMergeStatusErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    /**
+     * Request expired or is not visible; this does not prove a failed merge
+     */
+    404: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type GetGithubPullRequestMergeStatusError = GetGithubPullRequestMergeStatusErrors[keyof GetGithubPullRequestMergeStatusErrors];
+
+export type GetGithubPullRequestMergeStatusResponses = {
+    200: MergeGithubPullRequestResponse;
+};
+
+export type GetGithubPullRequestMergeStatusResponse = GetGithubPullRequestMergeStatusResponses[keyof GetGithubPullRequestMergeStatusResponses];
 
 export type GetGithubPullRequestMergeabilityData = {
     body: GithubPullRequestMergeabilityRequest;
@@ -4228,6 +4686,13 @@ export type LogoutData = {
     url: '/logout';
 };
 
+export type LogoutErrors = {
+    /**
+     * A browser request from an origin outside Macro's
+     */
+    403: unknown;
+};
+
 export type LogoutResponses = {
     200: EmptyResponse;
 };
@@ -4703,10 +5168,10 @@ export type PurchaseTeamComputerData = {
 };
 
 export type PurchaseTeamComputerErrors = {
-    402: ErrorResponse;
+    403: ErrorResponse;
     409: ErrorResponse;
     /**
-     * The team's subscription can't bill a computer
+     * The team has no subscription
      */
     422: ErrorResponse;
     503: ErrorResponse;
@@ -4744,29 +5209,6 @@ export type GetTeamComputerOfferResponses = {
 
 export type GetTeamComputerOfferResponse = GetTeamComputerOfferResponses[keyof GetTeamComputerOfferResponses];
 
-export type GetTeamComputerPurchaseOfferData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/team/computers/purchase-offer';
-};
-
-export type GetTeamComputerPurchaseOfferErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    422: ErrorResponse;
-    502: ErrorResponse;
-    503: ErrorResponse;
-};
-
-export type GetTeamComputerPurchaseOfferError = GetTeamComputerPurchaseOfferErrors[keyof GetTeamComputerPurchaseOfferErrors];
-
-export type GetTeamComputerPurchaseOfferResponses = {
-    200: PurchaseOffer;
-};
-
-export type GetTeamComputerPurchaseOfferResponse = GetTeamComputerPurchaseOfferResponses[keyof GetTeamComputerPurchaseOfferResponses];
-
 export type GetTeamComputerRolloutData = {
     body?: never;
     path?: never;
@@ -4799,36 +5241,6 @@ export type ListTeamComputerUsageResponses = {
 };
 
 export type ListTeamComputerUsageResponse = ListTeamComputerUsageResponses[keyof ListTeamComputerUsageResponses];
-
-export type UndoCancelTeamComputerData = {
-    body?: never;
-    path: {
-        computer_id: string;
-    };
-    query?: never;
-    url: '/team/computers/{computer_id}/cancel';
-};
-
-export type UndoCancelTeamComputerResponses = {
-    200: ComputerStatus;
-};
-
-export type UndoCancelTeamComputerResponse = UndoCancelTeamComputerResponses[keyof UndoCancelTeamComputerResponses];
-
-export type CancelTeamComputerData = {
-    body?: never;
-    path: {
-        computer_id: string;
-    };
-    query?: never;
-    url: '/team/computers/{computer_id}/cancel';
-};
-
-export type CancelTeamComputerResponses = {
-    200: ComputerStatus;
-};
-
-export type CancelTeamComputerResponse = CancelTeamComputerResponses[keyof CancelTeamComputerResponses];
 
 export type SetTeamComputerPowerData = {
     body: PowerBody;
@@ -4865,28 +5277,6 @@ export type ReleaseTeamComputerResponses = {
 };
 
 export type ReleaseTeamComputerResponse = ReleaseTeamComputerResponses[keyof ReleaseTeamComputerResponses];
-
-export type RestoreTeamComputerData = {
-    body?: never;
-    path: {
-        computer_id: string;
-    };
-    query?: never;
-    url: '/team/computers/{computer_id}/restore';
-};
-
-export type RestoreTeamComputerErrors = {
-    402: ErrorResponse;
-    409: ErrorResponse;
-};
-
-export type RestoreTeamComputerError = RestoreTeamComputerErrors[keyof RestoreTeamComputerErrors];
-
-export type RestoreTeamComputerResponses = {
-    200: ComputerStatus;
-};
-
-export type RestoreTeamComputerResponse = RestoreTeamComputerResponses[keyof RestoreTeamComputerResponses];
 
 export type RetryTeamComputerData = {
     body?: never;
@@ -5361,10 +5751,6 @@ export type CreateTeamAgentData = {
 export type CreateTeamAgentErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
-    /**
-     * The card was declined (`payment_declined`); nothing was created
-     */
-    402: TeamAgentErrorBody;
     403: ErrorResponse;
     /**
      * No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created
@@ -5433,6 +5819,227 @@ export type DeleteTeamAgentResponses = {
 
 export type DeleteTeamAgentResponse = DeleteTeamAgentResponses[keyof DeleteTeamAgentResponses];
 
+export type UpdateTeamAgentData = {
+    body: UpdateTeamAgent;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}';
+};
+
+export type UpdateTeamAgentErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    /**
+     * Saved for Macro, but the agent's repository did not take it; saving again finishes
+     */
+    502: ErrorResponse;
+};
+
+export type UpdateTeamAgentError = UpdateTeamAgentErrors[keyof UpdateTeamAgentErrors];
+
+export type UpdateTeamAgentResponses = {
+    200: TeamAgent;
+};
+
+export type UpdateTeamAgentResponse = UpdateTeamAgentResponses[keyof UpdateTeamAgentResponses];
+
+export type GetTeamAgentBrowserCountryData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/browser_country';
+};
+
+export type GetTeamAgentBrowserCountryErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAgentBrowserCountryError = GetTeamAgentBrowserCountryErrors[keyof GetTeamAgentBrowserCountryErrors];
+
+export type GetTeamAgentBrowserCountryResponses = {
+    200: BrowserCountry;
+};
+
+export type GetTeamAgentBrowserCountryResponse = GetTeamAgentBrowserCountryResponses[keyof GetTeamAgentBrowserCountryResponses];
+
+export type SetTeamAgentBrowserCountryData = {
+    body: BrowserCountry;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/browser_country';
+};
+
+export type SetTeamAgentBrowserCountryErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetTeamAgentBrowserCountryError = SetTeamAgentBrowserCountryErrors[keyof SetTeamAgentBrowserCountryErrors];
+
+export type SetTeamAgentBrowserCountryResponses = {
+    200: BrowserCountry;
+};
+
+export type SetTeamAgentBrowserCountryResponse = SetTeamAgentBrowserCountryResponses[keyof SetTeamAgentBrowserCountryResponses];
+
+export type GetTeamAgentCostsData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: {
+        /**
+         * `YYYY-MM`, UTC; the current month when absent.
+         */
+        month?: string;
+    };
+    url: '/team_agents/{agent_user_id}/costs';
+};
+
+export type GetTeamAgentCostsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAgentCostsError = GetTeamAgentCostsErrors[keyof GetTeamAgentCostsErrors];
+
+export type GetTeamAgentCostsResponses = {
+    200: TeamAgentCosts;
+};
+
+export type GetTeamAgentCostsResponse = GetTeamAgentCostsResponses[keyof GetTeamAgentCostsResponses];
+
+export type GetTeamAgentMailboxData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/mailbox';
+};
+
+export type GetTeamAgentMailboxErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+};
+
+export type GetTeamAgentMailboxError = GetTeamAgentMailboxErrors[keyof GetTeamAgentMailboxErrors];
+
+export type GetTeamAgentMailboxResponses = {
+    200: TeamAgentMailbox;
+};
+
+export type GetTeamAgentMailboxResponse = GetTeamAgentMailboxResponses[keyof GetTeamAgentMailboxResponses];
+
+export type ListTeamAgentMailData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: {
+        /**
+         * The previous page's `nextCursor`.
+         */
+        cursor?: string;
+        /**
+         * 1 to 50; 20 when absent.
+         */
+        limit?: number;
+    };
+    url: '/team_agents/{agent_user_id}/mailbox/messages';
+};
+
+export type ListTeamAgentMailErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+};
+
+export type ListTeamAgentMailError = ListTeamAgentMailErrors[keyof ListTeamAgentMailErrors];
+
+export type ListTeamAgentMailResponses = {
+    200: TeamAgentMailPage;
+};
+
+export type ListTeamAgentMailResponse = ListTeamAgentMailResponses[keyof ListTeamAgentMailResponses];
+
+export type GetTeamAgentMailMessageData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+        /**
+         * The message's id, from the list.
+         */
+        message_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/mailbox/messages/{message_id}';
+};
+
+export type GetTeamAgentMailMessageErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+};
+
+export type GetTeamAgentMailMessageError = GetTeamAgentMailMessageErrors[keyof GetTeamAgentMailMessageErrors];
+
+export type GetTeamAgentMailMessageResponses = {
+    200: TeamAgentMail;
+};
+
+export type GetTeamAgentMailMessageResponse = GetTeamAgentMailMessageResponses[keyof GetTeamAgentMailMessageResponses];
+
 export type GetTeamAgentVoiceData = {
     body?: never;
     path: {
@@ -5494,7 +6101,13 @@ export type SetTeamAgentVoiceResponse = SetTeamAgentVoiceResponses[keyof SetTeam
 export type AgentSetupData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Replace the agent's setup token with a new one, revoking the old. Without
+         * it, a repeat keeps the token already issued.
+         */
+        rotate?: boolean;
+    };
     url: '/user/agent_setup';
 };
 
@@ -5952,6 +6565,9 @@ export type CreateCheckoutSessionV2Data = {
 export type CreateCheckoutSessionV2Errors = {
     400: ErrorResponse;
     404: ErrorResponse;
+    /**
+     * An open checkout changed, a subscription already exists, or the caller is on a team they do not own
+     */
     409: ErrorResponse;
     500: ErrorResponse;
 };
@@ -6013,7 +6629,7 @@ export type ChangePlanErrors = {
      */
     404: ErrorResponse;
     /**
-     * More than one active subscription
+     * More than one active subscription, or a team member's plan, which the team's owner manages
      */
     409: ErrorResponse;
     500: ErrorResponse;

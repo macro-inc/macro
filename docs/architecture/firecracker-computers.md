@@ -2,7 +2,7 @@
 
 Macro computers can run as Firecracker microVMs instead of Incus VMs, per
 host. The control plane (`crates/hosted_runtimes`, `FirecrackerFleet`) drives
-one agent per Firecracker host, `services/firecracker_host`, over mTLS REST:
+one agent per Firecracker host, `services/firecracker_host_service`, over mTLS REST:
 the contract is `crates/firecracker_host_api`. Incus stays the default; see
 [Macro computers](macro-computers.md) for the lifecycle above the fleet. The
 isolation model and its threat analysis are in
@@ -134,7 +134,7 @@ MMDS.
   settles the rest.
 - One operation per computer at a time; every request is idempotent.
 - Exec: a WebSocket per program, bridged to the guest agent
-  (`services/firecracker_guest_agent`, root, vsock port 1024) with the frames of
+  (`services/firecracker_guest_agent_service`, root, vsock port 1024) with the frames of
   `firecracker_host_api::exec`.
 - Goldens are scanned for secrets before they are published: every customer
   can read a golden's whole memory.

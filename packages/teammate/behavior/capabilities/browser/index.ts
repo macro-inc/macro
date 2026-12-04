@@ -62,6 +62,38 @@ export const runSubgoal = (
     { goal, ...(maxSteps === undefined ? {} : { maxSteps }) }
   );
 
+/** One search result: the page's title, its URL and a snippet that answers the query. */
+export type SearchResult = {
+  readonly title: string;
+  readonly url: string;
+  readonly snippet: string;
+};
+
+/** The most results a search returns. */
+const searchResultsCap = 10;
+
+/**
+ * Searches the web through Macro's search service, not a search engine's
+ * page: search engines show a browser like yours a human check. Returns the
+ * best matches first, each with a snippet that often answers on its own;
+ * open a result with `openPage` when you need the page.
+ */
+export const searchWeb = (
+  needs: Pick<BrowserContext, 'macro' | 'trace'>,
+  {
+    query,
+    maxResults,
+  }: { readonly query: string; readonly maxResults?: number }
+): Promise<readonly SearchResult[]> =>
+  needs.trace('browser.search_web', async (span) => {
+    const client = await needs.macro();
+    const { results } = await client.web.search(query, {
+      maxResults: Math.min(maxResults ?? 5, searchResultsCap),
+    });
+    span.set('browser.search_results', results.length);
+    return results.map(({ title, url, snippet }) => ({ title, url, snippet }));
+  });
+
 /** Opens a page in your current tab (http or https only) and returns its snapshot. */
 export const openPage = (
   needs: Needs,
@@ -103,7 +135,10 @@ export const type = (
 /**
  * Pastes the clipboard into a field: how a password or a one-time code from
  * the vault goes into a login form. Copy it first (copySecret or
- * copySecretCode); the clipboard holds it for one paste.
+ * copySecretCode); the clipboard holds it for one paste or 20 seconds. A
+ * paste that left the field as it was fails with `nothing_pasted:`: copy
+ * it again, then paste at once (a second failure means the page refuses
+ * pastes there).
  */
 export const pasteInto = (needs: Needs, target: Target): Promise<Stepped> =>
   needs.browser.step({ kind: 'paste', target });
@@ -232,6 +267,7 @@ export const withPage = (
         return { elapsed, cancel: () => clearTimeout(timer) };
       },
       trace: needs.trace,
+      hold: needs.browser.busy.hold,
     },
     run
   );
@@ -240,11 +276,12 @@ export const withPage = (
 export const browserModule = module({
   name: 'browser',
   summary:
-    'Your own browser, on your screen, signed in to what you sign in to: hand a page subgoal to the fast loop (runSubgoal), or open pages, see them as snapshots, click, fill, upload, answer dialogs, switch tabs, paste a vault secret into a login form, screenshot, and withPage for anything else. Use it for anything on a web page.',
+    'Your own browser, on your screen, signed in to what you sign in to: search the web (searchWeb), hand a page subgoal to the fast loop (runSubgoal), or open pages, see them as snapshots, click, fill, upload, answer dialogs, switch tabs, paste a vault secret into a login form, screenshot, and withPage for anything else. Use it for anything on a web page.',
   docs: fillPrompt(docs),
   file: import.meta.path,
   functions: {
     runSubgoal,
+    searchWeb,
     openPage,
     snapshot,
     click,

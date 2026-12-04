@@ -16,6 +16,16 @@ export function graphqlOperation(request: Request): string | undefined {
   return /"operationName":"(\w+)"/.exec(request.postData() ?? '')?.[1];
 }
 
+/** Marking a thread read: one of an unread thread also asks for its messages. */
+export const READ_MARKS = [
+  'MarkEmailThreadSeen',
+  'MarkEmailThreadSeenWithMessages',
+] as const;
+
+export function isReadMark(operation: string | undefined): boolean {
+  return READ_MARKS.some((mark) => mark === operation);
+}
+
 /** The draft saves the page sent, oldest first, with the HTML each carried. */
 export function watchDraftSaves(
   page: Page

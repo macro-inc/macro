@@ -15,15 +15,18 @@ import type {
   GetAllUserNotificationsResponse,
   NotificationState,
 } from './generated/schemas';
+import type { AgentSessionNotificationSettingsResponse } from './generated/schemas/agentSessionNotificationSettingsResponse';
 import type { ApiUserNotification } from './generated/schemas/apiUserNotification';
 import type { ChannelNotificationSettingsResponse } from './generated/schemas/channelNotificationSettingsResponse';
 import type { DeviceRequest } from './generated/schemas/deviceRequest';
 import { EntityType } from './generated/schemas/entityType';
 import type { GetNotificationTypePreferencesResponse } from './generated/schemas/getNotificationTypePreferencesResponse';
+import type { ListAgentSessionNotificationSettingsResponse } from './generated/schemas/listAgentSessionNotificationSettingsResponse';
 import type { ListChannelNotificationSettingsResponse } from './generated/schemas/listChannelNotificationSettingsResponse';
 import type { ListSectionNotificationSettingsResponse } from './generated/schemas/listSectionNotificationSettingsResponse';
 import type { NotificationBulkRequest } from './generated/schemas/notificationBulkRequest';
 import type { SectionNotificationSettingsResponse } from './generated/schemas/sectionNotificationSettingsResponse';
+import type { UpdateAgentSessionNotificationSettingsRequest } from './generated/schemas/updateAgentSessionNotificationSettingsRequest';
 import type { UpdateChannelNotificationSettingsRequest } from './generated/schemas/updateChannelNotificationSettingsRequest';
 import type { UpdateSectionNotificationSettingsRequest } from './generated/schemas/updateSectionNotificationSettingsRequest';
 import type { UserUnsubscribe } from './generated/schemas/userUnsubscribe';
@@ -265,6 +268,21 @@ export const notificationServiceClient = {
     return notificationFetch<{}>(
       `/notification_settings/channels/${encodeURIComponent(channelId)}`,
       { method: 'DELETE' }
+    );
+  },
+  async listAgentSessionNotificationSettings() {
+    return notificationFetch<ListAgentSessionNotificationSettingsResponse>(
+      '/notification_settings/agent_sessions',
+      { method: 'GET' }
+    );
+  },
+  async updateAgentSessionNotificationSettings(
+    sessionId: string,
+    change: UpdateAgentSessionNotificationSettingsRequest
+  ) {
+    return notificationFetch<AgentSessionNotificationSettingsResponse>(
+      `/notification_settings/agent_sessions/${encodeURIComponent(sessionId)}`,
+      { method: 'PUT', body: JSON.stringify(change) }
     );
   },
   async listSectionNotificationSettings() {

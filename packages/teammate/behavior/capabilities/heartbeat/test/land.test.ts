@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { disk, shell } from '../../../context/index.ts';
 import { output } from '../../../context/shell.ts';
+import type { TestLine } from '../../jobs/tests.ts';
 import { commit } from '../commit.ts';
 import {
   ciVerdict,
@@ -371,7 +372,11 @@ test("with no remote: no PR, the repository's own check decides, nothing is push
 });
 
 /** The repository's own check as `land` runs it without GitHub, with `bun run check` stood in for by a script that passes only on GOOD. */
-const ownCheck = (box: Sandbox) =>
+const ownCheck = (
+  box: Sandbox,
+  prepare: (checkout: string) => Promise<string | undefined> = async () =>
+    undefined
+) =>
   worktreeCheck({
     repository: box.repository(),
     checkouts: {
@@ -384,9 +389,12 @@ const ownCheck = (box: Sandbox) =>
     },
     run: (argv, { cwd }) => shell.run(argv, { cwd }),
     check: ['sh', '-c', `pwd >> '${box.root}/where'; grep -q GOOD code.ts`],
+    prepare,
     failed: async (sha) => {
       box.logged.push(`check failed on ${sha.slice(0, 12)}`);
     },
+    tested: async () => undefined,
+    now: () => '2026-12-01T10:00:00.000Z',
   });
 
 test('without GitHub: the check runs in a worktree under .worktrees; red refuses with main untouched, green lands, pushes and restarts', async () => {
@@ -436,6 +444,28 @@ test('without GitHub: the check runs in a worktree under .worktrees; red refuses
   ).toHaveLength(2);
 });
 
+test("a branch whose own patches don't all apply is red before its check runs", async () => {
+  const { box, worktree } = await setup();
+  await box.write(`${worktree}/code.ts`, 'one\ntwo\nthree\nfour\nFIVE GOOD\n');
+  await box.git(worktree, 'commit', '-qam', 'feat: good');
+  const laid: string[] = [];
+  const deps = box.landDeps({
+    github: undefined,
+    ci: ownCheck(box, async (checkout) => {
+      laid.push(checkout);
+      return "its patches don't all apply: lib failed (does not apply)";
+    }),
+  });
+  expect(await land(box.repository(), 'feat', '', deps)).toMatchObject({
+    status: 'refused',
+    reason: expect.stringContaining('check failed'),
+  });
+  expect(laid).toHaveLength(1);
+  expect(laid[0]).toStartWith(`${box.live}/.worktrees/`);
+  // The check itself never ran.
+  expect(await box.exists(`${box.root}/where`)).toBe(false);
+});
+
 test('a branch that changes bun.lock or a package.json dependency is refused: the image has no other packages', async () => {
   const { box, worktree } = await setup();
   const deps = box.landDeps({ github: undefined, ci: ownCheck(box) });
@@ -473,4 +503,76 @@ test('a package.json change that leaves its dependencies alone is checked and la
   expect(await land(box.repository(), 'feat', '', deps)).toMatchObject({
     status: 'landed',
   });
+});
+
+test('a new capability with nothing tested beside it is refused before the check runs; a test, or a No-Test reason, lets it run, and each check is told to Activity', async () => {
+  const { box, worktree } = await setup();
+  const lines: TestLine[] = [];
+  const ci = worktreeCheck({
+    repository: box.repository(),
+    checkouts: {
+      make: async () => {
+        const worktrees = `${box.live}/.worktrees`;
+        await output(shell, ['mkdir', '-p', worktrees]);
+        return (await output(shell, ['mktemp', '-d', '-p', worktrees])).trim();
+      },
+      remove: (path) => disk.remove(path),
+    },
+    run: (argv, { cwd }) => shell.run(argv, { cwd }),
+    check: [
+      'sh',
+      '-c',
+      'printf " 3 pass\\n 1 fail\\n(fail) it breaks [0.40ms]\\n"; exit 1',
+    ],
+    prepare: async () => undefined,
+    failed: async () => undefined,
+    tested: async (line) => {
+      lines.push(line);
+    },
+    now: () => '2026-12-01T10:00:00.000Z',
+  });
+  const commit = async (message: string) => {
+    await box.git(worktree, 'add', '-A');
+    await box.git(worktree, 'commit', '-qm', message);
+    return (await box.git(worktree, 'rev-parse', 'HEAD')).trim();
+  };
+
+  await box.write(
+    `${worktree}/behavior/capabilities/habits/index.ts`,
+    'export const x = 1;\n'
+  );
+  expect(await ci(await commit('feat: habits'))).toBe('red');
+  expect(lines).toEqual([
+    expect.objectContaining({
+      outcome: 'untested',
+      reason: expect.stringContaining('add a test beside it'),
+    }),
+  ]);
+
+  // A test under the area lets the check run; its summary reaches Activity.
+  await box.write(
+    `${worktree}/behavior/capabilities/habits/test/habits.test.ts`,
+    'export {};\n'
+  );
+  expect(await ci(await commit('feat: habits test'))).toBe('red');
+  expect(lines.at(-1)).toEqual({
+    sha: expect.any(String),
+    outcome: 'failed',
+    pass: 3,
+    fail: 1,
+    skip: 0,
+    failing: ['it breaks'],
+    at: '2026-12-01T10:00:00.000Z',
+  });
+
+  // A reason waives the rule.
+  await box.write(
+    `${worktree}/behavior/capabilities/other/index.ts`,
+    'export const y = 1;\n'
+  );
+  const waived = await commit(
+    'feat: other\n\nNo-Test: a type re-export, nothing to run'
+  );
+  expect(await ci(waived)).toBe('red');
+  expect(lines.at(-1)?.outcome).toBe('failed');
 });

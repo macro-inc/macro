@@ -9,7 +9,12 @@ import {
   scheduler,
 } from '@macro-inc/muppet/utilities/schedules';
 import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
-import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
+import {
+  budgeted,
+  fileCreditsTold,
+  fileLedger,
+  recordSpend,
+} from '../../../agent/budget.ts';
 import { roles } from '../../../agent/roles.ts';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
@@ -24,7 +29,7 @@ import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
 import type { Receipt } from '../../chat/receipts.ts';
 import { logs, paths } from '../config.ts';
-import type { HeartbeatContext } from '../context.ts';
+import { gitOf, type HeartbeatContext } from '../context.ts';
 import { heartbeatCapabilities } from '../index.ts';
 import { lateRequest } from '../prompt.ts';
 import { tick } from '../schedules.ts';
@@ -105,9 +110,11 @@ const setup = (trace: Trace = passthrough) => {
     effects: unrecorded,
     sandbox: [],
     browserEndpoint: 'http://127.0.0.1:9223',
+    side: { kind: 'script' },
   };
   const lock = { held: false };
   const heartbeat: HeartbeatContext['heartbeat'] = {
+    git: gitOf(base),
     paths: paths({ state, join }),
     stateRoot: join(root, 'state'),
     buckets: {
@@ -353,6 +360,12 @@ test('a wake refused for the budget tells the owner once, and commits nothing', 
     caps: { perDayUsd: 1 },
     clock,
     timeZone: 'UTC',
+    credits: fileCreditsTold({ disk, join, directory: '/budget' }),
+    owner: {
+      tell: async () => ({ outcome: 'sent' }),
+      log: async () => undefined,
+      trace: passthrough,
+    },
   });
   const refusals = await Promise.all(
     [0, 1].map(async () => {

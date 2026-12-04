@@ -69,6 +69,9 @@ struct FakeMessage {
     cc: Vec<String>,
     subject: String,
     text_body: String,
+    /// Only mail from outside (`/fake/deliver`) can carry one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    html_body: Option<String>,
     created_at: DateTime<Utc>,
     injection_risk: InjectionRisk,
     /// Header name → value; empty for mail between fake mailboxes.
@@ -78,6 +81,9 @@ struct FakeMessage {
 #[derive(Clone)]
 struct FakeInbox {
     email: String,
+    /// The creator's labels: an environment tags its own.
+    tags: Vec<String>,
+    created_at: DateTime<Utc>,
     /// The guardrail's cap; none until one is set.
     max_sends_per_hour: Option<u32>,
 }
@@ -129,6 +135,8 @@ struct VendorState {
     /// APIs scope it, so a key reused across operations is caught.
     replays: HashMap<String, (String, Value)>,
     webhooks: Vec<Webhook>,
+    /// The account's mailbox cap; none when unlimited.
+    mailbox_limit: Option<usize>,
     /// Random per process, so ids never repeat across restarts of the fake,
     /// as a real provider's never do.
     run: String,
@@ -170,6 +178,14 @@ impl FakeVendor {
         }
     }
 
+    /// Caps the account at `limit` mailboxes, as a provider plan does: a
+    /// create past it is refused with `403 inbox_limit_reached`.
+    #[must_use]
+    pub fn with_mailbox_limit(self, limit: usize) -> Self {
+        self.lock().mailbox_limit = Some(limit);
+        self
+    }
+
     /// Registers an account-wide `message.received` webhook to `url`, signed
     /// with `secret`, as a local stack's mail service would have registered
     /// with the real provider.
@@ -190,7 +206,7 @@ impl FakeVendor {
     /// The fake's HTTP API.
     pub fn router(self) -> Router {
         Router::new()
-            .route("/v1/inboxes", post(create_inbox))
+            .route("/v1/inboxes", post(create_inbox).get(list_inboxes))
             .route("/v1/inboxes/{inbox_id}", delete(delete_inbox))
             .route("/v1/inboxes/{inbox_id}/guardrails", put(set_guardrails))
             .route(
@@ -278,6 +294,8 @@ fn replayed(state: &VendorState, key: Option<&String>, operation: &str) -> Optio
 #[derive(Deserialize)]
 struct CreateInboxBody {
     local_part: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 async fn create_inbox(
@@ -295,6 +313,12 @@ async fn create_inbox(
         return answer;
     }
 
+    if state
+        .mailbox_limit
+        .is_some_and(|limit| state.inboxes.len() >= limit)
+    {
+        return error(StatusCode::FORBIDDEN, "inbox_limit_reached");
+    }
     let inbox_id = state.id("inbox");
     let local_part = body.local_part.unwrap_or_else(|| inbox_id.clone());
     let email = format!("{local_part}@{FAKE_DOMAIN}");
@@ -305,6 +329,8 @@ async fn create_inbox(
         inbox_id.clone(),
         FakeInbox {
             email: email.clone(),
+            tags: body.tags,
+            created_at: Utc::now(),
             max_sends_per_hour: None,
         },
     );
@@ -361,6 +387,53 @@ fn hourly_cap_full(state: &VendorState, inbox_id: &str) -> bool {
         })
         .count();
     sent >= usize::try_from(cap).unwrap_or(usize::MAX)
+}
+
+#[derive(Deserialize)]
+struct InboxQuery {
+    tag: Option<String>,
+}
+
+/// Every mailbox on the account, or those with `tag`, in one page.
+async fn list_inboxes(
+    State(vendor): State<FakeVendor>,
+    headers: HeaderMap,
+    Query(query): Query<InboxQuery>,
+) -> Response {
+    if !vendor.is_admin(&headers) {
+        return error(StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+    let state = vendor.lock();
+    let mut inboxes: Vec<(&String, &FakeInbox)> = state
+        .inboxes
+        .iter()
+        .filter(|(_, inbox)| {
+            query
+                .tag
+                .as_ref()
+                .is_none_or(|tag| inbox.tags.contains(tag))
+        })
+        .collect();
+    inboxes.sort_by_key(|(id, _)| *id);
+    let inboxes: Vec<Value> = inboxes
+        .into_iter()
+        .map(|(inbox_id, inbox)| {
+            let message_count = state
+                .messages
+                .iter()
+                .filter(|message| &message.inbox_id == inbox_id)
+                .count();
+            json!({
+                "inbox_id": inbox_id,
+                "email": inbox.email,
+                "tags": inbox.tags,
+                "created_at": inbox.created_at,
+                "message_count": message_count,
+                "status": "active",
+            })
+        })
+        .collect();
+    data(StatusCode::OK, json!({"inboxes": inboxes, "cursor": null}))
 }
 
 async fn delete_inbox(
@@ -426,6 +499,7 @@ async fn list_messages(
             let mut summary = json!(message);
             if let Some(fields) = summary.as_object_mut() {
                 fields.remove("text_body");
+                fields.remove("html_body");
             }
             summary
         })
@@ -473,6 +547,7 @@ struct Mail<'a> {
     cc: &'a [String],
     subject: &'a str,
     text_body: &'a str,
+    html_body: Option<&'a str>,
     thread_id: &'a str,
     headers: &'a BTreeMap<String, String>,
     injection_risk: InjectionRisk,
@@ -489,6 +564,7 @@ fn deliver(state: &mut VendorState, http: &reqwest::Client, mail: Mail<'_>) -> S
         cc,
         subject,
         text_body,
+        html_body,
         thread_id,
         headers,
         injection_risk,
@@ -505,6 +581,7 @@ fn deliver(state: &mut VendorState, http: &reqwest::Client, mail: Mail<'_>) -> S
         cc: cc.to_vec(),
         subject: subject.to_owned(),
         text_body: text_body.to_owned(),
+        html_body: html_body.map(str::to_owned),
         created_at: now,
         injection_risk,
         headers: headers.clone(),
@@ -643,6 +720,7 @@ async fn send_message(
             cc: &body.cc,
             subject: &body.subject,
             text_body: &body.text_body,
+            html_body: None,
             thread_id: &thread_id,
             headers: &BTreeMap::new(),
             injection_risk: InjectionRisk::None,
@@ -715,6 +793,7 @@ async fn reply(
             cc: &[],
             subject: &subject,
             text_body: &body.text_body,
+            html_body: None,
             thread_id: &original.thread_id,
             headers: &BTreeMap::new(),
             injection_risk: InjectionRisk::None,
@@ -733,6 +812,9 @@ struct OutsideMail {
     to: String,
     subject: String,
     text_body: String,
+    /// An HTML body beside the text, as most mail from outside has.
+    #[serde(default)]
+    html_body: Option<String>,
     /// Headers the provider saw, such as `Auto-Submitted` or `List-Unsubscribe`.
     #[serde(default)]
     headers: BTreeMap<String, String>,
@@ -761,6 +843,7 @@ async fn deliver_from_outside(
             cc: &[],
             subject: &mail.subject,
             text_body: &mail.text_body,
+            html_body: mail.html_body.as_deref(),
             thread_id: &thread_id,
             headers: &mail.headers,
             injection_risk: mail.injection_risk,

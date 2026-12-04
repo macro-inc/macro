@@ -10,6 +10,7 @@ const VALUES: SearchOperatorValues = {
   people: [{ email: 'ana@example.com', name: 'Ana Lima' }],
   tags: ['Finance', 'Team offsite', 'Travel'],
   inboxes: ['me@example.com', 'team@example.com'],
+  ownInboxes: ['me@example.com'],
   channels: [
     { id: 'c1', name: 'launch' },
     { id: 'c2', name: 'Q3 launch' },
@@ -123,6 +124,25 @@ describe('searchOperatorCompletions', () => {
     ]);
   });
 
+  // `from:me` reads only the inboxes the person owns, as the search service
+  // does: mail in an inbox shared with them is the sharer's.
+  it('offers a person whose inbox is shared with the caller after me', () => {
+    const shared: SearchOperatorValues = {
+      ...VALUES,
+      people: [{ email: 'team@example.com', name: 'Team' }, ...VALUES.people],
+    };
+    const offered = (text: string) =>
+      searchOperatorCompletions(text, shared).map((row) => row.insert);
+    expect(offered('from:me OR from:')).toEqual([
+      'from:team@example.com',
+      'from:ana@example.com',
+    ]);
+    expect(offered('from:team@example.com OR from:')).toEqual([
+      'from:me',
+      'from:ana@example.com',
+    ]);
+  });
+
   it('offers me, then people, for the operators that name someone', () => {
     expect(inserts('assignee:')).toEqual([
       'assignee:me',
@@ -150,6 +170,31 @@ describe('searchOperatorCompletions', () => {
     ).toEqual(['in:#Inbox']);
   });
 
+  it('offers people after a minus person operator, writing the minus back', () => {
+    expect(inserts('-from:')).toEqual(['-from:me', '-from:ana@example.com']);
+    expect(inserts('launch -author:an')).toEqual(['-author:ana@example.com']);
+    expect(inserts('-ASSIGNEE:m')).toEqual([
+      '-assignee:me',
+      '-assignee:ana@example.com',
+    ]);
+    expect(inserts('-from:me')).toEqual([]);
+    expect(
+      inserts('-from:me -from:'),
+      'a person already left out is not offered again'
+    ).toEqual(['-from:ana@example.com']);
+    expect(inserts('-tag:F'), 'a minus before a tag leaves out a word').toEqual(
+      []
+    );
+    expect(inserts('--from:')).toEqual([]);
+    expect(
+      searchOperatorCompletions('-from:', VALUES, {
+        kinds: ['channel'],
+        operators: ['from'],
+      }),
+      'find in a channel leaves out no sender'
+    ).toEqual([]);
+  });
+
   it('offers only the operators a scoped field applies', () => {
     const scoped = (text: string) =>
       searchOperatorCompletions(text, VALUES, {
@@ -167,6 +212,26 @@ describe('searchOperatorCompletions', () => {
     expect(scoped('tasks')).toEqual([]);
     expect(scoped('tag:t')).toEqual([]);
     expect(scoped('assignee:')).toEqual([]);
+  });
+
+  it("offers a member's channels for an address typed after in:#, by their names", () => {
+    const values = {
+      ...VALUES,
+      channels: [
+        { id: 'c1', name: 'Launch', memberAddresses: ['ana@example.com'] },
+        { id: 'c2', name: 'Ana Lima', memberAddresses: ['ana@example.com'] },
+        { id: 'c3', name: 'Roadmap', memberAddresses: ['bo@example.org'] },
+      ],
+    };
+    const offered = (text: string) =>
+      searchOperatorCompletions(text, values).map((row) => row.insert);
+    expect(offered('in:#ana@')).toEqual(['in:#Launch', 'in:#"Ana Lima"']);
+    expect(offered('in:#ANA@example.com')).toEqual([
+      'in:#Launch',
+      'in:#"Ana Lima"',
+    ]);
+    expect(offered('in:#@example.org')).toEqual(['in:#Roadmap']);
+    expect(offered('in:#ana')).toEqual(['in:#"Ana Lima"']);
   });
 
   it('writes a channel as it can be typed, quotes left out', () => {
@@ -334,6 +399,9 @@ describe('searchOperatorCompletions', () => {
     ]);
     expect(rowsFor('launch from:pine mar')).toEqual([
       { insert: 'from:pine@example.com', replaces: 'from:pine mar' },
+    ]);
+    expect(rowsFor('launch -from:pine mar')).toEqual([
+      { insert: '-from:pine@example.com', replaces: '-from:pine mar' },
     ]);
     // A word no one's name goes on with is a word of the search.
     expect(rowsFor('assignee:pine budget')).toEqual([]);

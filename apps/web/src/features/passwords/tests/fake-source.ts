@@ -56,7 +56,7 @@ export function createFakePasswordSource(
   const grants = new Map<string, PasswordGrant[]>();
   return {
     async list() {
-      return [...items];
+      return items.map((item) => ({ ...item }));
     },
     async matchNames(names) {
       script.matchRequests?.push([...names]);

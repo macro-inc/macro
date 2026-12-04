@@ -12,17 +12,14 @@
 
 .homepage-founder-letter-body p {
   margin: 0;
-  color: var(--feature-copy-color, var(--color-ink-muted));
-  font: 370 17.5px/1.8 'Inter Variable', Inter, sans-serif;
-  letter-spacing: normal;
-  text-wrap: wrap;
 }
 
 .homepage-founder-letter-body a {
   color: inherit;
   text-decoration: underline;
   text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.22em;
 }
 
 .homepage-founder-letter-body a:hover {
@@ -68,11 +65,6 @@
 
   .homepage-founder-letter-body {
     gap: 16px;
-  }
-
-  .homepage-founder-letter-body p {
-    font-size: 15px;
-    line-height: 1.65;
   }
 
   .homepage-founder-letter-signature {

@@ -7,7 +7,7 @@ import { useMutation, useQuery } from '@tanstack/solid-query';
 import { queryClient } from '../client';
 import { type MutationCallbacks, withCallbacks } from '../utils';
 import { teamKeys } from './keys';
-import { invalidateUserTeams } from './teams';
+import { invalidateAfterJoiningTeam } from './teams';
 
 function fetchUserInvites() {
   return throwOnErr(() => authServiceClient.getUserInvites());
@@ -45,7 +45,7 @@ export function useJoinTeamMutation(callbacks?: JoinTeamCallbacks) {
     ...withCallbacks<void, Error, JoinTeamArgs, JoinTeamContext>(
       {
         onSuccess: () => {
-          invalidateUserTeams();
+          invalidateAfterJoiningTeam();
           fireAndForget(invalidateUserInvites(), 'team-invitations');
           toast.success('Joined team');
         },

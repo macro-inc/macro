@@ -22,6 +22,11 @@ few small package tests beside their type checks (such as the SDK docs and
 the Lexical Service endpoints) and the CAPTCHA vision lab's `check:gate`.
 Run the tests your change affects before you ask for CI.
 
+`PR CI` builds no desktop installer either. Desktop tags build and launch
+the macOS, Linux and Windows apps; to try a branch's Windows installer first,
+run `gh workflow run desktop_windows.yml --ref <branch>` (unsigned, never
+published).
+
 `PR CI` builds no web bundle and no service binary: Typecheck catches what
 fails a web build, and every push to `main` builds the real bundle and
 binaries for the dev deploy. A limit only the bundle checks, such as the

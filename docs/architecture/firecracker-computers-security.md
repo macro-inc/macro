@@ -1,7 +1,7 @@
 # Firecracker computers: security and isolation
 
 The threat model and isolation design of Macro computers: Firecracker microVMs
-run by the host agent (`services/firecracker_host`,
+run by the host agent (`services/firecracker_host_service`,
 `crates/firecracker_host_api`) from the `nix/macro-box` image. How computers
 work is in [Macro computers](macro-computers.md) and
 [Firecracker computers: the host agent](firecracker-computers.md). The checks
@@ -157,7 +157,7 @@ address leaves the VMM and the guest never reaches the cloud's metadata
 server; the host drops link-local destinations anyway. The guest cannot write
 MMDS.
 
-MMDS holds `macro.identity` (computer id, host time, network, role) and, until
+MMDS holds `macro.identity` (computer id, host time, network, role, image) and, until
 macrod claims it, `macro.enrollment`: the enrollment JSON with the one-time
 device secret. The agent deletes the enrollment once the control plane sees
 macrod connect, and the pairing is single-use, so a secret read after the claim

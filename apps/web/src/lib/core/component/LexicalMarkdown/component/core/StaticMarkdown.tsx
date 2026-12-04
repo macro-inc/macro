@@ -92,6 +92,7 @@ import { isAllowedLinkUrl } from '@macro-inc/lexical-core/utils/link-url';
 import { theme as baseTheme, createTheme } from '../../theme';
 import { forceSingleLine, setEditorStateFromMarkdown } from '../../utils';
 import { splitMarkdownSections } from '../../utils/markdown-sections';
+import { windowToFirstSearchMatch } from '../../utils/search-match-window';
 import { StaticCodeBoxAccessory } from '../accessory/CodeBoxAccessory';
 import {
   PromptBlockLabel,
@@ -1217,11 +1218,13 @@ function Document(
     singleLine?: boolean;
     inert?: boolean;
     promptBlocks?: boolean;
+    /** The whole text a screen reader reads when the rendered tree is a trimmed copy. */
+    accessibleText?: string;
   } & StaticRenderOptions
 ): JSX.Element {
   // Read while the parsed editor state is active, before rendering decorators.
   const accessibleText = props.inert
-    ? props.rootNode.getTextContent()
+    ? (props.accessibleText ?? props.rootNode.getTextContent())
     : undefined;
   return (
     <>
@@ -1295,6 +1298,9 @@ export function StaticMarkdown(props: {
   rootRef?: (ref: HTMLDivElement) => void;
   target?: 'internal' | 'external' | 'both';
   singleLine?: boolean;
+  /** Half the row's width in characters: start the row near the first search
+   * match when the match is further in than the row has room for. */
+  matchWindowChars?: number;
   lazy?: boolean;
   /** Disable preview interactions while exposing a plain-text equivalent to assistive technology. */
   inert?: boolean;
@@ -1396,8 +1402,21 @@ export function StaticMarkdown(props: {
     fireAndForget(renderCitations(), 'static-markdown');
   });
 
+  const shownState = createMemo(() => {
+    const state = editorState();
+    const chars = props.matchWindowChars;
+    if (!state || chars === undefined) return state;
+    return windowToFirstSearchMatch(currentEditor(), state, chars);
+  });
+
   const domTree = createMemo(() => {
-    return editorState()?.read(() => {
+    const shown = shownState();
+    const parsed = editorState();
+    const accessibleText =
+      props.inert && shown !== parsed
+        ? parsed?.read(() => $getRoot().getTextContent())
+        : undefined;
+    return shown?.read(() => {
       return Document({
         rootNode: $getRoot(),
         theme: mergedTheme(),
@@ -1405,6 +1424,7 @@ export function StaticMarkdown(props: {
         rootRef: props.rootRef,
         inert: props.inert,
         promptBlocks: props.promptBlocks,
+        accessibleText,
       });
     });
   });

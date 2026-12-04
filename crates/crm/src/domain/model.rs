@@ -179,6 +179,9 @@ pub struct CrmContact {
     pub email: Option<String>,
     /// Display name observed for the contact, if any
     pub name: Option<String>,
+    /// The person's LinkedIn profile, stored as
+    /// `https://www.linkedin.com/in/<slug>`; `None` when nobody set one
+    pub linkedin_url: Option<String>,
     /// Whether the contact is hidden from CRM listings for the owning
     /// team. Set via [`crate::domain::service::CrmService::set_contact_hidden`]
     /// (individual hide) or cascaded from a company-level hide.

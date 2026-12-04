@@ -98,6 +98,7 @@ mod observability_cluster;
 mod observability_image;
 mod path_validation;
 mod pr_ci;
+mod pr_postmortem_check;
 mod pr_privacy_check;
 mod publish_android_play;
 mod publish_sdk;
@@ -443,6 +444,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "ci_gate_fork",
         file_name: "ci-gate-fork.yml",
         render_yaml: || render_gh_workflow(ci_gate_fork::ci_gate_fork)(),
+    },
+    WorkflowFile {
+        slug: "pr_postmortem_check",
+        file_name: "pr-postmortem-check.yml",
+        render_yaml: || render_gh_workflow(pr_postmortem_check::pr_postmortem_check)(),
     },
     WorkflowFile {
         slug: "pr_privacy_check",

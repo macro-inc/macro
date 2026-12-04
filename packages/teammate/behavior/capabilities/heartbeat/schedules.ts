@@ -25,10 +25,12 @@ export const revertsSchedule = 'self-reverts';
 export const standing: Readonly<Record<string, Schedule>> = {
   [revertsSchedule]: {
     every: '10m',
+    internal: true,
     why: "act on the owner's requests, from the Activity tab, to revert a change the agent made to its own layer",
   },
   [reflection]: {
     rule: 'FREQ=WEEKLY;BYDAY=FR;BYHOUR=16;BYMINUTE=0',
+    internal: true,
     why: 'the weekly reflection: look back on the week with the reflect-week skill, and propose what to change',
     data: { wake: fill(reflectWake) },
   },
@@ -36,24 +38,40 @@ export const standing: Readonly<Record<string, Schedule>> = {
     rule: 'FREQ=HOURLY;BYMINUTE=1,31',
     // A tick missed while the agent was down still runs once when it is back.
     catchUp: true,
+    internal: true,
     why: "the heartbeat: commit and check the agent's repository, prune, and wake the agent when what it watches changed",
   },
 };
 
 /**
- * Adds each standing schedule that isn't there. A schedule is state, not
- * code, so the agent can change its own: one that exists is left exactly as
- * it is, or a restart would undo the change.
+ * Makes sure one of the runtime's own schedules exists and is marked
+ * `internal`, so the status line never offers it as what is next. A missing
+ * one is added as `schedule`. A schedule is state, not code, so the agent can
+ * change its own: one that exists keeps its timing and pause, or a restart
+ * would undo the change; one from before the mark existed is only marked.
  */
-export const ensureSchedules = async (
-  schedules: Pick<Schedules, 'list' | 'set'>
+export const ensureInternal = async (
+  schedules: Pick<Schedules, 'list' | 'set' | 'pause'>,
+  name: string,
+  schedule: Schedule
 ): Promise<void> => {
-  const existing = (await schedules.list()).map(({ name }) => name);
-  for (const [name, schedule] of Object.entries(standing)) {
-    if (existing.includes(name)) continue;
-    const added = await schedules.set(name, schedule);
-    if (added.kind === 'invalid') throw new Error(added.error);
-  }
+  const current = (await schedules.list()).find((each) => each.name === name);
+  if (current?.schedule.internal === true) return;
+  const set = await schedules.set(name, {
+    ...(current?.schedule ?? schedule),
+    internal: true,
+  });
+  if (set.kind === 'invalid') throw new Error(set.error);
+  // Setting resumes it: one the agent paused stays paused.
+  if (current?.paused) await schedules.pause(name);
+};
+
+/** Adds each standing schedule that isn't there, marked `internal` (`ensureInternal`). */
+export const ensureSchedules = async (
+  schedules: Pick<Schedules, 'list' | 'set' | 'pause'>
+): Promise<void> => {
+  for (const [name, schedule] of Object.entries(standing))
+    await ensureInternal(schedules, name, schedule);
 };
 
 /** What a schedule's `data` may say it does when it fires. */

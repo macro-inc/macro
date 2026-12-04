@@ -21,6 +21,7 @@ This package:
 index.ts                       builds the real context, the agent and the behavior
 .migrations/<NN>/              brain migrations this release carries, read from here (docs/design/brain-migrations.md); checked by capabilities/migrations/test
 cli.ts                         run the agent, or call any function from a shell (the repository's bin/agent)
+patches.ts                     the boot's patches: the launcher lays the agent's patches/ over the image's packages before it starts
 behavior/
   index.ts                     the whole behavior, composed from the areas
   context/                     the one place IO happens: disk, clock, shell, credentials, Macro, the relay
@@ -29,6 +30,7 @@ behavior/
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
   redaction/                   secrets masked out of what the agent sees and records
+  capabilities/patches/        the agent's patches to its libraries: writing one (patchLibrary, recordPatch), what each boot made of them
   capabilities/<area>/         what the agent can do, its prompts (`*.md`), and all of the area's logic
 ```
 
@@ -56,12 +58,25 @@ The adapter selects `deep` for a job session after two failed runs. The job
 lane integration supplies that session in production. The wake span records
 the role, model, and thinking level. `decide` is fixed to the platform's Jev
 decision endpoint. Voice calls use their own Pi session on the `call` role.
+`listen` is not a Pi model: a listening session sends its sound windows to
+it directly (`capabilities/listening/DESIGN.md`), so it must be a Google
+model the brain gateway lets hear audio.
+
+Side calls made for a wake send its ID to the model gateway so the spending
+cap can recognize work that already started. This includes capability scripts
+and appraisals after a reply. Standalone call-watcher judgments start new work
+and send no wake ID.
 
 A teammate can replace whole role entries in `config/models.json`.
 Each entry has a provider-qualified `model` and a `thinking` level. The
 runtime reads and validates the file at startup, rejecting unknown roles
 or keys. The legacy `agent.json` keys `model` and `thinking` are ignored
 with one startup warning until existing repositories apply migration 01.
+Any other `agent.json` key the runtime doesn't know is ignored too, never a
+reason not to start, since the harness's template can be newer than the
+image's runtime: it is reported as `teammate.settings.unknown_keys`, as
+`settings.unknown_keys` on `agent.start`, and in the heartbeat's
+"Your settings" section.
 The eval can use the same overrides without changing a teammate's
 repository. `bin/agent eval --role-maps arms.json --arms pi,candidate`
 compares the shipped roles with the `candidate` overrides in the JSON
@@ -73,6 +88,57 @@ that role's model and thinking level. The judge uses a separate model.
 `chat` is the worked example of an area. Read these before writing another:
 `behavior/capabilities/chat/*`, `behavior/events/sources/chat.ts`,
 `behavior/events/handlers/chat.ts`, `behavior/index.ts`, `behavior/context/*`.
+
+## Testing
+
+`testing/` is the kit capability tests are written with (fake context, ports,
+scenarios); `TESTING.md` is the guide. Land refuses a new capability with no
+test beside it and records every check in `state/jobs/tests/<day>.jsonl`.
+
+## Traces
+
+Every process of the agent's exports OTLP to the endpoint the computer names
+(on dev, the analytics proxy, which forwards everything to Datadog us5),
+as service `macro-agent`, with no sampling. Each span carries `computer_id`
+(the harness's name for it), `macro.agent.id` (a hash, never the
+account's email) and, on a Firecracker computer, `computer.image`: the image
+its system disk runs, e.g. `macro-box-agent/2026-12-03f`, which the host
+names in MMDS each boot, `macro-restore` writes to `/run/macro/image` and
+`start-agent` passes as `MACRO_COMPUTER_IMAGE` (an image's files can't know
+the name they're published under). Beside it, `agent.runtime.id` (the
+runtime: `image` for the image's own, else a runtime update's
+`<version>:<digest>`) and `agent.runtime.revision` (the agent repository's
+commit it runs), from `start-agent`'s `MACRO_AGENT_RUNTIME_ID` and
+`MACRO_AGENT_RUNTIME_REVISION`. All are resource attributes, left out when
+unset, so they are on every span (`agent.start` and
+`captcha.solve_captcha` included) and a script's process gets them too. A wake is one trace, joined across processes by
+traceparent: `agent.wake` (`agent.wake_id`) → `execute_tool
+RunCapabilityScript` → `agent.capability_script` (the agent's process:
+`agent.wake_id`, `agent.script_outcome`) → `agent.capability_script.exec`
+(the script's process: `agent.script_interrupted` when its time limit,
+or an error nothing caught, ended it) → `browser.request` → `browser.step`
+(the agent's process again: `browser.step`, `browser.host`,
+`computer.outcome`, `browser.tab_index`/`tab_count`,
+`browser.tabs_opened`/`tabs_closed`/`dialogs`/`downloads`,
+`browser.target_id` on a `page` step), and `browser.with_page` (the
+script's, `browser.target_id`). CAPTCHA spans (`captcha.*`) carry
+`captcha.run_id` and `captcha.outcome`. A command's process flushes its
+spans before it exits, however it ends; a script past its time limit is
+asked to stop (SIGTERM to its process group, through bwrap) and killed
+only `stopGraceMs` later, so it can.
+
+In Datadog an OTLP span's name is its `resource_name`; `operation_name` is
+its kind (`Internal`), so `operation_name:browser.step` finds nothing. To
+read a wake's browser steps: `service:macro-agent @agent.wake_id:<wake id>`,
+open the trace. Or by computer: `service:macro-agent
+resource_name:browser.step @computer_id:<computer uuid>`, and by CAPTCHA
+run: `resource_name:captcha.solve_captcha @captcha.run_id:<run id>`, and
+by image: `resource_name:captcha.solve_captcha
+@computer.image:macro-box-agent/2026-12-03f` (or `@agent.runtime.id:<id>`).
+On dev every teammate span is kept by a retention filter
+(`infra/stacks/monitoring/monitors/teammate-traces.ts`); elsewhere one
+older than Datadog's 15-minute live window is there only if sampling kept
+its trace.
 
 ## An area
 
@@ -131,7 +197,7 @@ internals:
 
 - **Hooks.** `sources.hooks.preWake` adds to a wake's system prompt: an
   area exports a `Section` (who the agent is, the tasks it has handed
-  itself, people cards, secrets decided), and `behavior/index.ts` lists them
+  itself, the tasks running now, people cards, secrets decided), and `behavior/index.ts` lists them
   once in `sectionsInOrder` (`events/handlers/prompt.ts`), so they always
   come in that order; `postReply` and `failed` (one hook, told apart by `kind`) react
   after. A hook handler reads `wake.event.name` and parses

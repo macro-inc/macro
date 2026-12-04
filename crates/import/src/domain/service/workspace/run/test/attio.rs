@@ -373,7 +373,14 @@ async fn an_adopted_run_after_the_flag_went_off_makes_no_attio_request(pool: PgP
             &owner,
             import_notion::domain::model::ImportScope::Everything,
             NotionSharing::Team,
-            &JobControl::new(CancellationToken::new()),
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                },
+            ),
         )
         .await
         .unwrap_err();
@@ -623,7 +630,18 @@ async fn an_attio_write_waits_on_its_rollout(pool: PgPool) {
     );
     let resumed = off
         .scoped(ImportSource::Attio)
-        .write_attio(&owner, review, &JobControl::new(CancellationToken::new()))
+        .write_attio(
+            &owner,
+            review,
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                },
+            ),
+        )
         .await;
     assert!(
         matches!(resumed, Err(ImportError::NotRolledOut(ImportSource::Attio))),

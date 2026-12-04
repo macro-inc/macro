@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { askHarness, failure, type HarnessPorts } from '../context/harness.ts';
+import { refusalOf } from './refusal.ts';
 import { wakeIdAttribute } from './wake.ts';
 
 /** The relay's path to the harness's finish route. */
@@ -21,7 +22,11 @@ export const FinishAnswer = z.object({ finished: z.boolean() });
 export type WakeFinish =
   | { readonly outcome: 'finished' }
   | { readonly outcome: 'unknown' }
-  | { readonly outcome: 'refused'; readonly status: number }
+  | {
+      readonly outcome: 'refused';
+      readonly status: number;
+      readonly reason?: string;
+    }
   | { readonly outcome: 'unreachable'; readonly error: string }
   | { readonly outcome: 'malformed' };
 
@@ -49,3 +54,10 @@ export const finishWake = (
     span.set(finishOutcome, finished.outcome);
     return finished;
   });
+
+/**
+ * Whether a wake ended on the gateway refusing a model call because its
+ * payer is out of AI credits: the refusal's code, never its prose.
+ */
+export const outOfCredits = (error: string): boolean =>
+  refusalOf(error) === 'out_of_ai_credits';

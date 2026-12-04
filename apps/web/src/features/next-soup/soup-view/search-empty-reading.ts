@@ -12,7 +12,7 @@ import { joinedChannelNamesQueryOptions } from '@queries/channel/joined-names';
 import { namedPeopleQueryOptions } from '@queries/contacts/named-people';
 import { useEmailUserLabelsQuery } from '@queries/email/labels';
 import { queryReadyGate } from '@queries/gate';
-import { ApiLabelType } from '@service-email/generated/schemas';
+import { ApiLabelType } from '@service-email/generated/schemas/apiLabelType';
 import { useQueries, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';

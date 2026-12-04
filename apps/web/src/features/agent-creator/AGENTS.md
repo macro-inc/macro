@@ -9,12 +9,20 @@ costs, and hands over to the new agent's DM, where its setup shows
 
 ## Start here
 
-- `core/steps.ts`: the steps, in order. New steps (face, role, personality)
-  go into `CREATOR_STEPS` and a `Match` in `views/shared/creator-form.tsx`.
+- `core/steps.ts`: the steps, in order. A new step goes into
+  `CREATOR_STEPS` and a `Match` in `views/shared/creator-form.tsx`.
+- `components/character-steps.tsx`: Face, Role and Personality, marked work
+  in progress until the native creator replaces them. The Face step's
+  portrait picker (`components/portrait/`, `core/agent-portrait.ts`) comes
+  from the agents view's New agent dialog (#12978).
 - `primitives/create-agent-creator.ts`: state and Add, over injected
   capabilities.
 - `agent-creator-view.tsx`: the entry; wires the queries and the device
-  switch. Opened as split content `AGENT_CREATOR_CONTENT`.
+  host. Opened as a channel under a temporary `agent-draft-` id
+  (`agentCreatorContent`, `primitives/agent-drafts.ts`), in the Agents view
+  at `/app/agents/dm/agent-draft-…` with the draft's row at the top of its
+  Agents section: the channel block renders it as a DM, with the teammate
+  sidebar beside it. A narrow pane or a phone opens the channel itself.
 
 ## Scope
 
@@ -24,8 +32,24 @@ costs, and hands over to the new agent's DM, where its setup shows
 
 ## Gotchas
 
+- Every step stays mounted, stacked in one grid cell, with the others
+  `invisible` and `inert` (`views/shared/creator-form.tsx`): the card keeps
+  its tallest step's height so the footer never moves. Status that comes and
+  goes reserves its space (Face's failed save) or goes on the footer's action
+  (Saving…, Adding…). Kobalte's `autoResize` measures before a hidden step
+  has its width, so the step textareas keep a fixed `rows`.
+
 - Add never waits for the agent: it hands over to the DM once the server
   answers.
+- On phones the creator is a page of its own: an empty `accessory`
+  `FloatRegion` stands the floating New button down while it shows.
+- Face, role and personality go on the agent (`avatarUrl`,
+  `jobDescription`, `personality`). Until Add the draft is UI state in this
+  tab's memory (`agent-drafts`), never stored: closing the creator without
+  Add (`dismissAgentDraft` on cleanup), its row's X, or a reload ends it. Leaving Face stores the portrait
+  as a static file; a failure stays on Face with Retry or going on without a
+  picture, never a silent drop. The server refuses a picture that isn't
+  `https://`.
 - Agents get the one computer on sale (`GET /team/computers/offer`); Add sends no size.
 - Computers are free for now: Confirm prices model usage only and names no
   computer price. Never put a rate constant here.

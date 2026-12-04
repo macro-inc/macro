@@ -21,6 +21,8 @@ import type { OpenSession } from '../agent/pi/index.ts';
 import { type ModelChoice, modelName } from '../agent/pi/models.ts';
 import type { ModelRole, Roles } from '../agent/roles.ts';
 import { passthrough, type Trace } from '../agent/trace.ts';
+import { currentWake } from '../agent/wakes.ts';
+import { wakeHeader } from './wake-header.ts';
 
 export type SideCall = {
   readonly prompt: string;
@@ -31,6 +33,19 @@ export type SideCall = {
   readonly timeoutMs: number;
   /** What it decides, for the ledger and the span, e.g. `people.ask`. */
   readonly purpose: string;
+  /**
+   * What the answer decided, for the span: a label from the caller's own
+   * fixed set (`join`, `stay_out`, `unreadable`) and, when the answer gives
+   * one, a probability. Never the answer's words, which can quote what
+   * people or pages wrote.
+   */
+  readonly outcome?: (answer: string) => SideOutcome;
+};
+
+/** What a side call decided, as its span records it. */
+export type SideOutcome = {
+  readonly label: string;
+  readonly probability?: number;
 };
 
 /** Asks one question; its answer's text, or throws. */
@@ -47,17 +62,20 @@ export const sideCalls = ({
   spend,
   trace = passthrough,
   now,
+  scriptWakeId,
 }: {
   readonly roles: Pick<Roles, ModelRole>;
   readonly runtime: () => Promise<ModelRuntime>;
   /** Records a call's cost on the daily ledger (`budget.ts` `recordSpend`). */
   readonly spend: (entry: object) => Promise<void>;
   readonly trace?: Trace;
+  /** The wake inherited by a capability script running in its own process. */
+  readonly scriptWakeId?: string;
   /** Milliseconds since the epoch, for the message's timestamp. */
   readonly now: () => number;
 }): Side => {
   let made: Promise<ModelRuntime> | undefined;
-  return ({ prompt, system, role, timeoutMs, purpose }) => {
+  return ({ prompt, system, role, timeoutMs, purpose, outcome }) => {
     const { model, thinking } = roles[role];
     return trace(`chat ${modelName(model)}`, async (span) => {
       span.set('gen_ai.operation.name', 'chat');
@@ -72,6 +90,7 @@ export const sideCalls = ({
       if (found === undefined)
         throw new Error(`model_not_found: ${modelName(model)}`);
       const traceparent = span.traceparent();
+      const wakeId = currentWake() ?? scriptWakeId;
       const answer = await models.completeSimple(
         found,
         {
@@ -88,7 +107,10 @@ export const sideCalls = ({
           signal: AbortSignal.timeout(timeoutMs),
           // Pi's simple calls say "off" by asking for no reasoning.
           ...(thinking === 'off' ? {} : { reasoning: thinking }),
-          ...(traceparent === undefined ? {} : { headers: { traceparent } }),
+          headers: {
+            ...(traceparent === undefined ? {} : { traceparent }),
+            ...(wakeId === undefined ? {} : { [wakeHeader]: wakeId }),
+          },
         }
       );
       span.set('gen_ai.usage.input_tokens', answer.usage.input);
@@ -103,7 +125,14 @@ export const sideCalls = ({
           `the model call ended with ${answer.stopReason}: ${answer.errorMessage ?? ''}`
         );
       }
-      return text(answer);
+      const answered = text(answer);
+      if (outcome !== undefined) {
+        const decided = outcome(answered);
+        span.set('agent.side.outcome', decided.label);
+        if (decided.probability !== undefined)
+          span.set('agent.side.outcome_probability', decided.probability);
+      }
+      return answered;
     });
   };
 };

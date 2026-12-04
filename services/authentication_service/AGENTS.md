@@ -25,16 +25,24 @@ key issuance, and account merge/link flows.
   allowlisting, OAuth/OAuth2 account linking, GTM invite links, the platform
   status banner API (`crates/system_status`), shared-mailbox
   relocation signup, Cursor/Codex API key endpoints, introductory trial
-  eligibility and subscription checkout, and Macro computer purchase and
-  billing (the `hosted_runtimes` team and internal routers, mounted with a
+  eligibility and subscription checkout, and Macro computers (free for
+  teams on a paid plan; the `hosted_runtimes` team and internal routers, mounted with a
   `ComputerService` built here), and agent teammates (`crates/team_agents`
   at `/team_agents`, plus its internal enrollment and finish-removal
   routes; computer-facing
-  addresses come from `outbound/agent_addresses.rs`).
+  addresses come from `team_agents::outbound::agent_addresses`).
 - Not here: authorization/permission decisions on other entities →
   `crates/macro_authorization`; metered AI credits → `crates/ai_billing`;
   team lifecycle and seats → `crates/teams`; a person's interface language
   (`/user/language`) → `crates/user_language`.
+
+The authenticated GitHub pull-request router exposes `POST /github_pull_requests/merge_options` and `POST /github_pull_requests/auto_merge`, returning the viewer's live GitHub merge options. Immediate merge still accepts `mergeMethod`, now validated against current repository settings. Native stacks require `includeStack`; merge responses distinguish pending, merged, enqueued, and failed. `POST /github_pull_requests/merge_status` reads one accepted UUID with the same linked viewer grant.
+
+Name reads (`/user/get_names`, `/user/get_names_with_email`, `/user/name`)
+carry `email`, the address to show and copy (`domain/shown_emails.rs`): a
+person's is their id's; an agent teammate's is its ready mailbox address from
+agent_mailbox's `MailboxAddresses`, else none. A `.invalid` placeholder is
+never served; a failed mailbox read hides agents' addresses, not the names.
 
 ## Recipes
 
@@ -46,11 +54,16 @@ key issuance, and account merge/link flows.
   `authentication-service` → verify with
   `authentication_service_doppler_config`.
 
-## Computer billing identifiers
+## Computer workers
 
-- Treat the six `STRIPE_COMPUTER_*_PRICE_ID` values as an optional all-or-none group: none means computer prices are not configured; any partial group fails startup and Doppler validation independently of physical fleet attachment. Validate configured price syntax in both startup and the Doppler binary.
 - Set `COMPUTERS_AGENT_EFFECTS=true` wherever the computers rollout is on: it runs the computers agents worker, the only consumer of `UndoAgentInvite`. Absent means off, and those effects wait in the outbox until it is on.
-- Store computer and seat prices as `stripe::PriceId` and reject malformed configured IDs during configuration loading with `config::configured_price_id` (async-stripe's parse accepts any string), including when no fleet is attached. `Config::computer_prices` returns a validation result.
+
+## Agent browser proxy pool
+
+- The pool's routes and round run in agent_harness_service. Operators use
+  `teammates_admin proxies` (see `tooling/teammates_admin/AGENTS.md`). `AGENT_BROWSER_PROXY_KMS_KEY_ID`
+  stays required here, unread, until a later change removes it after the
+  harness has taken over in each environment.
 
 ## Checks
 
@@ -60,49 +73,33 @@ key issuance, and account merge/link flows.
   test-only queries need a live `DATABASE_URL`) and
   `cargo run -p authentication_service --bin authentication_service_doppler_config`.
 
-## Macro computers billing
+## Macro computers
 
-Team computer purchase and offers use the shared fail-closed
+Computers are free: nothing here charges, bills or reads Stripe for a
+computer. Team computer purchase and offers use the shared fail-closed
 `enable-macro-computers` rollout via `ComputerService::with_rollout`; compose
 it from the existing PostHog provider. Existing management keeps its authorization
 policy. Every computer HTTP use case also requires a fresh
 host heartbeat through `PgComputerRepo` and returns typed 503 before reads or
 effects when detached. The five-minute freshness policy belongs to hosted runtimes;
-authentication has no fleet selector or startup availability latch. Pure catalog
-access, webhook reconciliation and billing workers remain independent of attachment.
+authentication has no fleet selector or startup availability latch.
 
-- `src/outbound/computer_billing.rs`: `TeamComputerBilling`, the
-  `hosted_runtimes` `Billing` port on the team subscription. Each computer
-  bills ONE item at a price of its own, copied from
-  `STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` (chosen by
-  the subscription's interval) and tagged with `computer_id` metadata; the
-  purchase's Stripe idempotency key is `computer-add:{reservation id}`.
-  Prices are `ComputerPrices` (`src/domain/computer_billing.rs`), not seat
-  plans. Replay durable item-change receipts before applying changes;
-  `settle_computer_add` ends an unknown outcome for good (fencing a charge
-  never sent); `charge_status` reads a key's receipt. Removing an item already
-  gone, or from a deleted team, succeeds. `purchase_terms` (buy dialog
-  only) makes one `team_payment_terms` read and one `preview_item_prorations`
-  call for every size asked (the computer service asks only Standard); it refuses a trialing Stripe-billed team and previews
-  nothing for a comped one (`due_today` 0).
-- With no computer prices, purchase returns 503 `computers are not available in this environment` through the shared computer router, before contacting Stripe.
-- The Stripe inbox's `computers` consumer reports each team subscription
-  snapshot, in order, as a `SubscriptionObserved` (status, items with their
-  `computer_id`, period end, `observed_at` = the event's time) to
-  `ComputerBillingObserver` (`ComputerService::observe_subscription`), which
-  decides per computer by computer id, never by price or count. A snapshot
-  with more than ten items is completed by paging the items once.
-- Computer billing work (effects, purchase refunds and purchase confirmation)
-  and taking back the agent teammates of computers released after a failed
-  first start (`run_computer_agent_effects`,
-  with the team_agents service as `AgentInvites`) run on their own
-  `TaskTracker` (`computer_billing`), drained at shutdown.
+- `src/outbound/paid_plan.rs`: `TeamPaidPlan`, the `hosted_runtimes`
+  `PaidPlan` port: a purchase needs a team subscription that is not
+  trialing (`teams`' `TeamSubscriptionTerms`). A trial is 403
+  `team_on_trial`; no subscription is 422.
+- The reservation confirm worker (`run_computer_reservation_confirm`:
+  converts reservations a purchase request didn't) and taking back the agent
+  teammates of computers released after a failed first start
+  (`run_computer_agent_effects`, with the team_agents service as
+  `AgentInvites`) run on their own `TaskTracker` (`computer_workers`),
+  drained at shutdown.
 - Team deletion releases the team's computers first through
   `TeamOwnedEntityCleanupAdapter::release_computers`, backed by
   `hosted_runtimes`' `TeamComputerRelease` (needs only the repository).
-- `COMPUTER_RETENTION_DAYS` and `COMPUTER_PAST_DUE_GRACE_DAYS` default to 14
-  and 7 (`Config::computer_billing_policy`, zero refused); agent_harness_service
-  reads the same keys with the same defaults.
+- Computers billed before they were free keep their Stripe items until an
+  operator removes them: see
+  [docs/runbooks/computer-stripe-items.md](../../docs/runbooks/computer-stripe-items.md).
 
 ## Stripe webhook and inbox
 
@@ -130,13 +127,9 @@ access, webhook reconciliation and billing workers remain independent of attachm
 personal subscribers and team owners/admins. Allocation and access policy live in
 `service/subscription_status/billing_facts.rs`; the Stripe adapter supplies actual
 recurring prices, quantities, upcoming invoice amounts and owning-domain facts.
-Computer billing facts retain canonical `ComputerId` and `ComputerName` until
-the response renderer emits their UUID and string wire values.
-Match provider items to recorded computer IDs or price IDs and label them with
-the stored computer name. Never infer an existing computer's resources from
-the current price table.
-Every member seat is a human seat row. Comped computers appear as
-zero rows, and unmatched or ambiguous provider quantities remain `other` rather
+Every member seat is a human seat row, and unmatched or ambiguous provider
+quantities (a computer item left from before computers were free among them)
+remain `other` rather
 than invented per-account charges. Unsupported interval/price shapes have no
 breakdown. Amounts preserve Stripe wire currency units, including its currency
 exceptions; clients must use provider currency scaling. The recurring subtotal
@@ -167,6 +160,14 @@ due and its date is absent when the provider supplies no payment/due date.
   trialing Pro subscription that moves to either ends the trial and starts its
   billing cycle now. A team's first Business or Max seat does the same; seat
   changes on a subscription already trialing on one keep its trial.
+- Nobody on a team pays for a plan of their own. A team owner's checkout buys
+  one seat per member for the team; anyone else on a team gets 409 from
+  `checkoutv2` and from `/user/stripe/plan` unless their team bills per seat
+  (`refuse_team_member_purchase`). Joining a team ends a personal plan
+  (`crates/teams`), and the Stripe consumer stamps the team seat's roles again
+  after the personal revoke (`restore_member_seat_roles`).
+  `subscription_status` reports `trialEnd` while the subscription is in its
+  free trial; the first seat above Pro ends that trial at once.
 - Checkout takes an `interval` (`month` by default). Pro is sold monthly only
   (400 for annual Pro); Business and Max monthly or annually. Seat prices are
   the optional `STRIPE_BUSINESS_{MONTHLY,YEARLY}_PRICE_ID` and
@@ -216,8 +217,10 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   provisional: a code request or SSO sign-in without `is_agent` reverts it
   (`revert_unconfirmed_agent`) until a key exists, setup is confirmed, or an
   agent invite is pending.
-- `POST /user/agent_setup` joins the inviting team and replaces the
-  `Agent signup` API key. It is repeatable until `tutorialComplete` is true.
+- `POST /user/agent_setup` joins the inviting team and mints the
+  `Agent signup` API key when the account holds none. A repeat keeps that key
+  (the agent may be using it) and answers without `api_key`; only
+  `?rotate=true` replaces it. It is repeatable until `tutorialComplete` is true.
 - `POST /user/profile_picture/file` reserves an SFS upload for API-key callers,
   since `static_file_service` cannot check keys. It caps a picture at 16 MB and a
   user at 20 uploads an hour, and signs the declared size into the upload URL so
@@ -237,7 +240,7 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   tracks the referral before the session starts
   (`src/service/user/email_code_signup.rs`). Never grant anything on the code
   request alone.
-- `POST /user/agent_setup` refuses an agent's program or a bot (`middleware::refuse_program_agent_setup`, 403): it returns the agent account's lasting API key and replaces the old one. The operator finishes setup in the browser, signed in as the agent.
+- `POST /user/agent_setup` refuses an agent's program or a bot (`middleware::refuse_program_agent_setup`, 403): it returns the agent account's lasting API key, and with `rotate` revokes the old one. The operator finishes setup in the browser, signed in as the agent.
 - `POST /link/gmail` and `POST /link/github` refuse an agent's program or a bot (`middleware::refuse_program_link`, 403): the consent URL they return works in any browser, and whoever finishes it gets a sign-in on this account. A person links in Settings. The callback is not bound to the browser that started the link; binding it is the deeper fix.
 - `GET /jwt/macro_api_token` refuses a program (`macro_authorization::is_program_run`, 403): it would turn a run's minute-long credential into an hour-long token the model can read. A person's session or API key still exchanges.
 - Match Google link email display names without ASCII case sensitivity: FusionAuth preserves Google's capitalization, while Macro normalizes email addresses. Keep refresh, token lookup, removal, and grant relocation consistent.
@@ -364,6 +367,36 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   token refresh puts it back for the rest of its 5 minutes, so client retries
   of a 500 work. Never record the code, the redirect URL carrying `token=`, or
   a refresh token in spans, logs, or `Debug`; the span records `outcome`.
+- `POST /logout` (POST only) needs no valid access token: clients usually
+  sign out after theirs expired, and requiring one left the cookies and a
+  working refresh token on the device. It always answers removal cookies
+  (`Max-Age=0`), then tries to end every FusionAuth SSO session
+  (`end_sso_sessions`) of the FusionAuth user (`sub`) that the request's
+  access token (header or cookie) names, when FusionAuth issued that token
+  for this application, expired or not
+  (`fusionauth_user_of_access_token_allow_expired`); a made-up token costs
+  no FusionAuth call. That step is best-effort: a FusionAuth failure, or the
+  whole step taking over 10 seconds, is logged and the response is still
+  200, so a 200 does not confirm the sessions ended. The native apps sign in
+  through a system browser whose `fusionauth.sso` cookie they cannot clear
+  (on iOS once the sign-in sheet shares Safari's cookies,
+  `ephemeralSession: false` in `native-auth.ts`); without this the next
+  sign-in reuses the old account. It revokes no refresh token: a native
+  sign-in gives the app the same refresh token the system browser got in its
+  cookies, so revoking it would sign the other one out too, and other devices
+  stay signed in. FusionAuth's `/oauth2/logout` called from the server ends
+  nothing: it needs the browser's cookie. Anyone holding one of a user's
+  access tokens, however old, can end that user's SSO sessions, which only
+  makes their next browser sign-in ask again. A browser `Origin` gets 403
+  unless `macro_cors::is_allowed_origin` allows it, it is one of the native
+  webviews' (`tauri://localhost`, `http(s)://tauri.localhost`: the native
+  HTTP plugin sends it, and Android and Windows use https), or it names the
+  request's own host (`Host`, or the HTTP/2 authority; any case: a local
+  stack's proxy, a tunnel), so another site can't sign a visitor out. A
+  request with no `Origin` but `Sec-Fetch-Site: cross-site` gets 403 too;
+  one with neither (not a browser) is allowed. The `auth.logout` span records
+  `fusion_user_id` (the opaque FusionAuth user a token named) and
+  `sso_sessions_ended`, never the token.
 - When the FusionAuth JWT populate lambda fails (its `fetch` to
   `/webhooks/user/jwt` times out after 2 s or gets a non-200), FusionAuth still
   issues the access token, just without the Macro claims. `/jwt/refresh`
@@ -379,11 +412,6 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
 
 - The HTTP boundary validates optional signed agent correlation without changing existing authorization.
 
-Computer billing accepts either all six
-`STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` values or none.
-Validate syntax and reject partial groups at startup and in the Doppler check.
-Keep configured and recorded prices when no fleet is attached; cleanup and
-subscription reconciliation still use them. Prices have no fallback. See [required computer config](../../docs/development/running-locally.md#macro-computers).
 ## Team vault cleanup
 
 - Supply the Passwords metadata and team-computer release ports to the existing
@@ -395,7 +423,10 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
   through team deletion; drop it before DSS RPC if data appeared.
 - Account deletion and agent removal (team_agents) delete an agent's email
   mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
-  fails and is retried if that fails; removal goes on and logs it.
+  fails and is retried if that fails; removal goes on and logs it. The same
+  adapter reads the mailbox (never makes it) for team admins' oversight
+  reads; `outbound/agent_model_costs.rs` prices the agent's costs through
+  ai_billing.
 - Agent removal (team_agents) removes and revokes the agent's connections
   through document cognition's internal connectors route
   (`outbound/agent_connections.rs`, `DELETE /internal/connectors/user/{id}`);

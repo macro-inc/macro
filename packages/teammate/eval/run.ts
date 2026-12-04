@@ -12,6 +12,7 @@ import type { Guard } from '../behavior/agent/guard.ts';
 import { guards as realGuards } from '../behavior/agent/guards/index.ts';
 import { profile } from '../behavior/agent/profile.ts';
 import type { Trace } from '../behavior/agent/trace.ts';
+import { aboutSection } from '../behavior/capabilities/about/prompt.ts';
 import { starterPrinciples } from '../behavior/capabilities/identity/principles.ts';
 import {
   givenName,
@@ -199,6 +200,13 @@ const systemPromptOf = (
       charter({ principles, standing: fixture.standing ?? '' })
     ),
     unknown(givenName(evalAgent.name)),
+    aboutSection({
+      name: evalAgent.name,
+      owner: 'Olive',
+      team: 'Eval',
+      computer: true,
+      email: evalAgent.email,
+    }),
     fill(tasksText, {
       tasks:
         fixture.seed.handed.length === 0

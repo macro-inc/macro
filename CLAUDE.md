@@ -29,6 +29,8 @@ patterns in older code.
 | `infra/` | Deployment definitions and local infrastructure. |
 | `packages/muppet/`, `packages/teammate/`, `packages/starter-agent/` | The hosted agent teammate runtime, in the root workspace: the muppet library, the teammate package (capabilities, prompts, charter), and the thin template each agent's repository starts from (`docs/design/agent-teammates.md`). |
 | `tooling/` | Development tools, scripts, and imported `just` recipes. |
+| `checks/` | Repository rules as Python scripts in `checks/checks/python/`, with tests, run by `just check` and CI. |
+| `postmortems/` | One file per bug fix PR: symptom, root cause, fix, prevention, prior art; see [the format](postmortems/README.md). |
 | `docs/` | Development guides, architecture, designs, runbooks, and the browser agent guide; see [the index](docs/README.md). |
 
 ## Where agent guidance lives
@@ -39,7 +41,7 @@ patterns in older code.
 | `AGENTS.md` in a directory | Scope, map, checks, and gotchas for that subtree; a sibling `CLAUDE.md` symlinks to it. |
 | `.agents/skills/` | Task workflows. Cursor loads this directory. `.claude/skills` and `.pi/skills` symlink here. |
 | `.agents/rules/` | Path-scoped conventions, loaded when you touch matching files. `.claude/rules` and `.cursor/rules` symlink here. |
-| `.agents/agents/` | Subagents (`auditor`, `browser-verifier`, `db-reviewer`). `.claude/agents` symlinks here. |
+| `.agents/agents/` | Subagents (`auditor`, `browser-verifier`, `db-reviewer`, `prior-art`). `.claude/agents` symlinks here. |
 | `.agents/templates/` | Templates for new rules and `AGENTS.md` files. |
 | `rules/ast-grep/` | Mechanically enforced code rules, run by `just check`. |
 
@@ -59,6 +61,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 | SQLx queries, migrations, DB tests, or cache errors | [Database development](docs/development/database.md) |
 | Reviewing a diff before a push: query cost, migration locks | `review` skill |
 | Web frontend | [Web agent guide](apps/web/AGENTS.md) |
+| Writing TypeScript unit tests (`.test.ts` / `.test.tsx`) | `writing-typescript-unit-tests` skill, [web testing rule](.agents/rules/web/testing.md) |
 | iOS App Store releases, breaking Tauri changes, native build floors | [iOS releases](apps/web/docs/ios-releases.md) |
 | Android Play releases from pull requests | [Android development](docs/development/android.md) |
 | Running CI on a pull request | [CI on pull requests](docs/development/ci.md), `run-ci` skill |
@@ -93,6 +96,8 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Treat an approved UI proposal followed by a PR request as a request to
   implement it; keep standalone prototypes outside the repository unless asked.
 - Be brief. No justification essays, no time estimates.
+- Before fixing a bug, run the `prior-art` subagent and cite what it found in the postmortem.
+- Every bug fix PR (`fix(...)` title) adds a `postmortems/` file in the same PR (`postmortem` skill).
 
 **Environment**
 
@@ -101,7 +106,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never deploy (`pulumi up`, `wrangler deploy`, workflow dispatch) without
   explicit permission for that deploy.
 - Never reset databases or wipe stack volumes without approval.
-- Use the repository's normal build setup and shared kache/sccache caches; avoid private Cargo target directories or other task-specific large caches under `~/.cache`, and remove large temporary artifacts you create when finished.
+- Do not create private Cargo target directories or other task-specific large caches under `~/.cache`; use normal repository targets with shared kache/sccache, and remove large temporary artifacts you create before handoff.
 - Never paste or commit secrets, or put customer PII (emails, phones,
   addresses) in commits, PR titles, or PR descriptions.
 - PR titles and bodies, commits, review replies, comments, and docs describe
@@ -111,6 +116,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never `git stash`; it's shared across sessions.
 - Memory is context, not authority; verify against code.
 - Treat hosted dev data as real. `.cursor/*.sh` is Cursor Cloud only.
+- Use the repository's normal Cargo target and shared kache/sccache caches; never create private Cargo targets or large caches under `~/.cache`, and remove large temporary artifacts you create.
 - Use `\cd` instead of `cd`.
 
 ## Before handing off
@@ -162,7 +168,7 @@ Put it in exactly one place, the narrowest that fits:
 | How to behave with the user, or a cross-cutting guardrail | This file, **Rules** |
 | A coding rule for every language | `CODING.md` |
 | A convention for certain paths (Rust, web, DB, infra) | `.agents/rules/<area>/`, from the [rule template](.agents/templates/rule.md) |
-| Something checkable by a tool | An ast-grep rule in `rules/ast-grep/` or a lint, instead of prose |
+| Something checkable by a tool | An ast-grep rule in `rules/ast-grep/`, a script in `checks/`, or a lint, instead of prose |
 | Navigation, recipes, or gotchas for one directory | That directory's `AGENTS.md`, from the [template](.agents/templates/AGENTS.md) |
 | A repeatable multi-step task | A skill in `.agents/skills/` |
 | An end-to-end walkthrough of a change | `docs/guides/` |

@@ -76,14 +76,20 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   harness writes the drive into the agent's home (`state/screen-drive.json`,
   `state/screen-driver`). When it can't, Take over is refused with
   `agentNotPausable`. The agent is never frozen: its runtime refuses its own
-  computer use while a person drives, and the guest image's display gate
-  holds the display for the driver. It gets the take-over and hand-back as
-  replayable events (`computer.controlTaken`, `computer.controlReturned`);
+  computer use while a person drives, and whatever else it runs (a Bash
+  `xdotool`) is stopped at its display: a gate of its own user is the only
+  thing on the agent's X socket and turns input requests into no-ops while
+  the harness's driver file (`/run/macro-agent-screen/driver`, out of the
+  agent's view, written before the records and removed on the hand-back)
+  exists. That gate is the enforcement; nothing freezes the agent. It gets
+  the take-over and hand-back as replayable events (`computer.controlTaken`, `computer.controlReturned`);
   replies, calls, mail and jobs keep running, and only the brain routes that
   drive the computer (CAPTCHA solving and its model) are held while a person
   drives (woken by a Postgres notification when the lease ends, bounded,
-  then 503 with Retry-After; at once on a harness shutdown). On hand-back it
-  is woken to look at the screen again only if a step was refused. The
+  then 503 with Retry-After; at once on a harness shutdown). Every hand-back
+  wakes it once to say control is back: whether a step was refused during the
+  drive, and whether it had asked for the take-over (a human check it
+  couldn't clear); it may have nothing to do. The take-over wakes nothing. The
   agent's main loop (requests its runtime marks `x-macro-agent-loop: main`
   that offer tools) also gets a notice on take-over and on hand-back (which
   can carry a note from the wire protocol), each claimed by one request at a
