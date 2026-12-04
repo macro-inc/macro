@@ -13,8 +13,9 @@
 //!
 //! - **domain**: models, ports, events, the activity mapping and the service
 //!   (permission rules, timer semantics, the over-limit refusal).
-//! - **inbound**: the Axum HTTP router (feature `inbound`) and the AI tools
-//!   (feature `toolset`).
+//! - **inbound**: the Axum HTTP router (feature `inbound`), the AI tools
+//!   (feature `toolset`) and the `macro.properties` consumer that releases a
+//!   closed task's planned sessions (feature `consumer`).
 //! - **outbound**: Postgres storage, the event broker publisher, the
 //!   connection gateway hint to the person's open sessions and the rollout
 //!   gate (feature `outbound`).

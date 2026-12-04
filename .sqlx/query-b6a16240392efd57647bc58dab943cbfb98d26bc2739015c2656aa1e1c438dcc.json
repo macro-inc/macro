@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT requested.id AS \"entity_id!\", links.team_id AS \"team_id!\"\n            FROM unnest($1::uuid[]) AS requested(id)\n            CROSS JOIN LATERAL (\n                SELECT owner_team.team_id\n                FROM initiative i\n                JOIN \"SharePermission\" sp ON sp.id = i.share_permission_id\n                JOIN team_user owner_team ON owner_team.user_id = i.owner_user_id\n                WHERE i.id = requested.id AND sp.\"linkShare\" = 'TEAM'\n                OFFSET 0\n            ) links\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entity_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "b6a16240392efd57647bc58dab943cbfb98d26bc2739015c2656aa1e1c438dcc"
+}

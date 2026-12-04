@@ -15,19 +15,17 @@ export TAURI_SIGNING_PRIVATE_KEY_PATH="$credentials_dir/updater.key"
 TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(jq -r '.TAURI_SIGNING_PRIVATE_KEY_PASSWORD // ""' "$credentials_dir/secrets.json")
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
-# Verify against the public key compiled into EVERY package before publishing.
-# The Intel Mac and Windows builds are optional: a failed, skipped or
-# unreleased one must not hold back the others, so each is checked only when it
-# arrived.
+# Verify that EVERY package carries the committed updater public key before
+# publishing.
+# Each platform is optional: the job downloads only the builds that may be
+# published (the Mac apps once QA passed), and it runs only when one did.
 shopt -s nullglob
 release_files=(release-artifacts/*.release.json)
-for required in darwin-aarch64 linux-x86_64; do
-  if [ ! -f "release-artifacts/$required.release.json" ]; then
-    echo "Missing release-artifacts/$required.release.json" >&2
-    exit 1
-  fi
-done
-jq -er '.publicKey | select(length > 0)' release-artifacts/darwin-aarch64.release.json > "$credentials_dir/expected.pub"
+if [ "${#release_files[@]}" -eq 0 ]; then
+  echo "No desktop build to publish in release-artifacts" >&2
+  exit 1
+fi
+jq -er '.publicKey | select(length > 0)' apps/web/tauri/desktop-release.json > "$credentials_dir/expected.pub"
 for release_file in "${release_files[@]}"; do
   jq -er '.publicKey | select(length > 0)' "$release_file" > "$credentials_dir/package.pub"
   if ! cmp -s "$credentials_dir/expected.pub" "$credentials_dir/package.pub"; then

@@ -211,9 +211,9 @@ function registerSnippetsPlugin(
   }
 
   const cleanup = mergeRegister(
-    registerInlineMenuTrigger(editor, ';', () => {
-      editor.dispatchCommand(TYPE_SNIPPET_SYMBOL_COMMAND, undefined);
-    }),
+    registerInlineMenuTrigger(editor, ';', () =>
+      editor.dispatchCommand(TYPE_SNIPPET_SYMBOL_COMMAND, undefined)
+    ),
     // When you type ;
     editor.registerCommand(
       TYPE_SNIPPET_SYMBOL_COMMAND,

@@ -140,6 +140,18 @@ export function ListHeaderSearch(props: {
       { defer: true }
     )
   );
+  // A query the view sets from outside the field opens it, as a view restored
+  // with a search starts with its field open, so a search is never on with
+  // its query out of sight.
+  createEffect(
+    on(
+      () => props.value,
+      (value) => {
+        if (value.trim()) setExpanded(true);
+      },
+      { defer: true }
+    )
+  );
   // A wide field hides the header's other actions, so it closes as soon as
   // the view clears its search from outside (a tab change) and nobody is
   // typing in it.

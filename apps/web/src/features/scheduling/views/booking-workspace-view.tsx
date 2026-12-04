@@ -8,6 +8,7 @@ import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import ChartIcon from '@icon/system/regular/chart-bar.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -173,6 +174,7 @@ export function BookingWorkspaceView(props: {
     event.preventDefault();
     event.returnValue = '';
   };
+  createAutomaticReloadHold(hasPageChanges);
   createEffect(() => {
     if (!hasPageChanges()) return;
     window.addEventListener('beforeunload', beforeUnload);

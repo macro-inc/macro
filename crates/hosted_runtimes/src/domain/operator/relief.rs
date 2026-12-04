@@ -248,24 +248,6 @@ where
             return;
         }
 
-        // Awake: running a process and not hibernated, whether or not the
-        // host could read its memory. Kept for billing; idempotent.
-        let awake: Vec<ComputerId> = guests
-            .iter()
-            .filter(|guest| {
-                !guest.hibernated
-                    && (guest.cpu_usage_microseconds.is_some()
-                        || guest.private_memory_bytes.is_some())
-            })
-            .map(|guest| guest.computer_id)
-            .collect();
-        if !awake.is_empty()
-            && let Err(error) = UsageHistory::record_awake(&self.repo, sampled_at, &awake).await
-        {
-            tracing::warn!(host_id = %host, error = ?error, "could not keep awake minutes; the next pass retries");
-            return;
-        }
-
         let samples: Vec<UsageSample> = guests
             .iter()
             .filter(|guest| !guest.hibernated)
@@ -353,17 +335,28 @@ where
         self.record_usage(host, &memory.guests, memory.report.reported_at)
             .await;
 
-        let limits = capacity.agent_limits(crate::domain::image::sold_home_disk_gib());
-        if let HostLimitsState::Enforced(current) = &memory.limits
-            && current.as_ref() != Some(&limits)
-        {
-            let summary = (
-                limits.guest_memory_max_mib,
-                limits.squeeze_above_mib,
-                limits.squeeze_below_mib,
-            );
-            fleet.set_host_limits(limits).await.map_err(internal)?;
-            tracing::info!(host_id = %host, guest_memory_max_mib = summary.0, squeeze_above_mib = summary.1, squeeze_below_mib = summary.2, "set the host's limits");
+        if let HostLimitsState::Enforced(current) = &memory.limits {
+            // The `/home` sizes come from every computer still holding
+            // capacity; a failed read leaves the limits for the next round
+            // and still relieves memory below.
+            match self.repo.held_disk_gib().await {
+                Ok(held_disk_gib) => {
+                    let limits = capacity
+                        .agent_limits(crate::domain::image::sold_home_disk_gib(held_disk_gib));
+                    if current.as_ref() != Some(&limits) {
+                        let summary = (
+                            limits.guest_memory_max_mib,
+                            limits.squeeze_above_mib,
+                            limits.squeeze_below_mib,
+                        );
+                        fleet.set_host_limits(limits).await.map_err(internal)?;
+                        tracing::info!(host_id = %host, guest_memory_max_mib = summary.0, squeeze_above_mib = summary.1, squeeze_below_mib = summary.2, "set the host's limits");
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(host_id = %host, error = %error, "could not read held disk sizes; host limits not updated this round");
+                }
+            }
         }
         if let Some(ratios) = capacity.memory_ratios(memory.report) {
             let age = (now - memory.report.reported_at).num_milliseconds() as f64 / 1000.0;

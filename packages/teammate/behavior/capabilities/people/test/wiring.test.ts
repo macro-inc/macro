@@ -1,6 +1,7 @@
 // A reply run sees the card, the reply never waits on the appraisal, and neither can cost a reply.
 import { expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
+import { currentWake, wakes } from '../../../agent/wakes.ts';
 import { appraiseAfter, showPeople } from '../../../events/handlers/people.ts';
 import type { Conversation, Entry } from '../../chat/entry.ts';
 import type { History } from '../../chat/history.ts';
@@ -50,7 +51,7 @@ const history = (recent: readonly Entry[]): History => ({
 });
 
 const wake = (name: string, payload: unknown) => ({
-  wake: { event: { name, payload } },
+  wake: { event: { name, payload }, request: '' },
 });
 
 test('a reply wake gets the cards of whoever is in the conversation', async () => {
@@ -141,25 +142,31 @@ test('a broken record costs the card, never the reply', async () => {
 });
 
 test('the appraisal starts after the reply and nothing waits for it', async () => {
-  let answer: (text: string) => void = () => undefined;
+  const answer = Promise.withResolvers<string>();
+  const askedFrom = Promise.withResolvers<string | undefined>();
   let asked = 0;
   const { keeping, log, store } = kept({
     ask: () => {
       asked += 1;
-      return new Promise<string>((resolve) => {
-        answer = resolve;
-      });
+      askedFrom.resolve(currentWake());
+      return answer.promise;
     },
   });
   const people = peoplePort(keeping, { log, stream: 'people' });
+  const registry = wakes();
+  const reply = wake('conversations', conversation(false));
+  registry.started(reply.wake.event, '0190e3b0-0000-7000-8000-0000000000c1');
   // The model hasn't answered, and the hook has already returned.
-  await appraiseAfter(wake('conversations', conversation(false)), { people });
+  await appraiseAfter(reply, { people, wakes: registry });
   expect(await store.load(ada)).toBeUndefined();
-  await appraiseAfter(wake('schedules', conversation(false)), { people });
+  await appraiseAfter(wake('schedules', conversation(false)), {
+    people,
+    wakes: registry,
+  });
   // Let the appraisal reach the model, then let the model answer.
-  while (asked === 0) await Promise.resolve();
+  expect(await askedFrom.promise).toBe('0190e3b0-0000-7000-8000-0000000000c1');
   expect(asked).toBe(1);
-  answer(
+  answer.resolve(
     JSON.stringify({
       events: [
         {

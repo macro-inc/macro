@@ -1,5 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createSignal, onCleanup, onMount } from 'solid-js';
+import { batch, createSignal, onCleanup, onMount } from 'solid-js';
+import { noteQueuedSends, resetDepartedSends } from './departed-sends';
 import {
   type EmailSendIntent,
   readEmailSendIntents,
@@ -22,8 +23,11 @@ async function refresh() {
     const rows = await readEmailSendIntents();
     if (current !== generation) return;
     storageFailureReported = false;
-    setIntents(rows);
-    setReady(true);
+    batch(() => {
+      setIntents(rows);
+      noteQueuedSends(rows.map((row) => row.uuid));
+      setReady(true);
+    });
   } catch (error) {
     if (current !== generation) return;
     if (!storageFailureReported) {
@@ -56,8 +60,11 @@ function observe() {
 export function setQueuedSendSession(accountId: string | undefined) {
   generation++;
   storageFailureReported = false;
-  setIntents([]);
-  setReady(false);
+  batch(() => {
+    setIntents([]);
+    resetDepartedSends();
+    setReady(false);
+  });
   if (accountId) wake();
 }
 

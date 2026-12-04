@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createRoot } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   LiveQuery,
   querySnapshot,
@@ -115,7 +116,10 @@ const listOf = (kind: 'keyed' | 'grouped', snapshot: unknown) =>
   ) as Row[];
 
 type Step = { name: string; maps: number; ms: number };
-const reps = 15;
+// Repeating a step checks its mapper count holds after earlier runs of it;
+// the median of 15 runs is only for the ROW_IDENTITY_BENCH timings, and costs
+// seconds per test at 2,000 rows on a loaded CI runner.
+const reps = process.env.ROW_IDENTITY_BENCH ? 15 : 3;
 
 /**
  * Feeds one server result sequence through a Soup projection: (a) a field
@@ -334,18 +338,29 @@ function differential(kind: 'keyed' | 'grouped', seed: number): string[] {
   });
 }
 
+// One test per seeded sequence: together they take seconds, more than one
+// test's timeout on a loaded CI runner.
 describe('Soup rows by identity, against row versions', () => {
-  it('shows what the row-version build showed for every seeded result', async () => {
-    const shown = Object.fromEntries(
-      (['keyed', 'grouped'] as const).flatMap((kind) =>
-        [1, 2, 3].map((seed) => [`${kind} ${seed}`, differential(kind, seed)])
-      )
-    );
-    const { readFile, writeFile } = await import('node:fs/promises');
-    if (process.env.RECORD_ROW_IDENTITY_FIXTURES) {
-      await writeFile(FIXTURES, `${JSON.stringify(shown, null, 1)}\n`);
-      return;
-    }
-    expect(shown).toEqual(JSON.parse(await readFile(FIXTURES, 'utf8')));
+  const recorded: Record<string, string[]> = {};
+  afterAll(async () => {
+    if (process.env.RECORD_ROW_IDENTITY_FIXTURES)
+      await writeFile(FIXTURES, `${JSON.stringify(recorded, null, 1)}\n`);
   });
+
+  it.each(
+    (['keyed', 'grouped'] as const).flatMap((kind) =>
+      [1, 2, 3].map((seed) => [kind, seed] as const)
+    )
+  )(
+    'shows what the row-version build showed for the %s result of seed %i',
+    async (kind, seed) => {
+      const shown = differential(kind, seed);
+      if (process.env.RECORD_ROW_IDENTITY_FIXTURES) {
+        recorded[`${kind} ${seed}`] = shown;
+        return;
+      }
+      const fixtures = JSON.parse(await readFile(FIXTURES, 'utf8'));
+      expect(shown).toEqual(fixtures[`${kind} ${seed}`]);
+    }
+  );
 });

@@ -14,6 +14,7 @@ import {
 import { CompanyDiscussionSection } from '../company-discussion-section';
 import { CrmAccessFallback } from '../components/access-denied';
 import { CrmListSkeleton } from '../components/list-state';
+import { RecordLayout } from '../components/record-layout';
 import { RecordOverview } from '../components/record-overview';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmContact as CompanyContact } from '../core/contact';
@@ -29,6 +30,7 @@ import { CompanyHeader } from './company-header';
 import { CompanyListsSection } from './company-list-membership';
 import { CompanyPropertiesSection } from './company-properties-section';
 import { CompanySharingSection } from './company-sharing-section';
+import { CompanyRecentEmails } from './recent-emails';
 import {
   RecordCallsSection,
   RecordFilesSection,
@@ -50,6 +52,7 @@ type CompanyProps = {
   headerToggle?: boolean;
   onOpenContact?: (contact: CompanyContact) => void;
   onOpenPipeline?: (pipelineId: string) => void;
+  onShowEmails?: () => void;
   /** Shows the company `companyId` was merged into, under its own id. */
   onMerged?: (survivorId: string) => void;
 };
@@ -124,11 +127,7 @@ function CompanyContent(props: CompanyProps) {
   );
 
   return (
-    <SidePanel.Layout
-      headerToggle={props.headerToggle}
-      floating
-      defaultOpen={false}
-    >
+    <RecordLayout headerToggle={props.headerToggle}>
       <div class="flex size-full min-h-0 min-w-0 flex-col">
         <div class="min-h-0 min-w-0 flex-1">
           <Switch>
@@ -138,6 +137,10 @@ function CompanyContent(props: CompanyProps) {
                 <context.PipelineEntries
                   record={{ type: 'company', id: props.companyId }}
                   onOpenPipeline={props.onOpenPipeline}
+                />
+                <CompanyRecentEmails
+                  company={company()}
+                  onViewAll={props.onShowEmails}
                 />
                 <CompanyDiscussionSection
                   companyId={props.companyId}
@@ -222,6 +225,6 @@ function CompanyContent(props: CompanyProps) {
       >
         <RecordReferencesSection scope={scope()} />
       </SidePanel.Section>
-    </SidePanel.Layout>
+    </RecordLayout>
   );
 }

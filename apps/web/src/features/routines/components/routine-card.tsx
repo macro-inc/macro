@@ -3,53 +3,14 @@ import CircleNotchIcon from '@icon/system/regular/circle-notch.svg';
 import { Button, cn, ToggleSwitch, Tooltip } from '@ui';
 import { Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
-import { appearanceColor } from '../../entity-appearance/core/appearance';
 import { canToggleRoutine } from '../core/routine-menu';
-import type { TriggerKind } from '../core/routine-triggers';
 import type { RoutineRow } from '../core/types';
 import { RoutineSurface } from './routine-editor';
-import { RoutineIcon } from './routine-icon';
+import { RoutineTile } from './routine-icon';
 import {
   type RoutineRowMenuActions,
   RoutineRowMenuButton,
 } from './routine-row-menu';
-
-/** The tint of a routine's tile with no colour chosen: its trigger's part of the app. */
-function triggerTint(kind: TriggerKind | undefined): string {
-  return match(kind)
-    .with('email', () => 'text-blue')
-    .with('task', () => 'text-green')
-    .with('document', () => 'text-cyan')
-    .with('channel', () => 'text-purple')
-    .with('call', () => 'text-red')
-    .with('github', () => 'text-pink')
-    .with('schedule', undefined, () => 'text-orange')
-    .exhaustive();
-}
-
-/** Its icon on a 32px tile tinted with its colour; grey while it is off. */
-function RoutineTile(props: { row: RoutineRow }) {
-  const color = () => appearanceColor(props.row.appearance?.color);
-  return (
-    <span
-      aria-hidden="true"
-      class={cn(
-        'flex size-8 shrink-0 items-center justify-center rounded-lg',
-        props.row.enabled
-          ? 'bg-current/15'
-          : 'bg-button-secondary-bg text-ink-placeholder',
-        props.row.enabled && !color() && triggerTint(props.row.whenKind)
-      )}
-      style={props.row.enabled && color() ? { color: color() } : undefined}
-    >
-      <RoutineIcon
-        appearance={props.row.appearance}
-        trigger={props.row.whenKind}
-        class="size-4"
-      />
-    </span>
-  );
-}
 
 /** Why the switch can't be used now, else what it does. */
 function toggleDescription(row: RoutineRow, pending: boolean): string {
@@ -230,7 +191,13 @@ export function RoutineCard(props: {
   return (
     // Discover's card surface, so the two pages' cards match.
     <RoutineSurface class="group/routine-card flex h-16 items-center gap-3 px-3.5">
-      <RoutineTile row={props.row} />
+      <RoutineTile
+        appearance={props.row.appearance}
+        trigger={props.row.whenKind}
+        off={!props.row.enabled}
+        class="size-8 rounded-lg"
+        iconClass="size-4"
+      />
       <div class="flex min-w-0 flex-1 flex-col gap-1">
         {/* The name's hit area covers the card; the controls sit above it. */}
         <button

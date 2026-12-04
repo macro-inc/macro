@@ -8,10 +8,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
 import { type Dialog, chromium as playwright } from 'playwright-core';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { keyHeader, startRelay } from '../../../context/relay.ts';
 import { bridgeClient, bridgeHandler, routeName } from '../bridge.ts';
-import { type Step, type Stepped, step } from '../browse.ts';
+import { nothingPastedMark, type Step, type Stepped, step } from '../browse.ts';
 import { connectTo } from '../context.ts';
 import { browserSession } from '../session.ts';
 
@@ -39,6 +39,7 @@ const pages: Readonly<Record<string, string>> = {
   '/danger': `<button onclick="if (confirm('Delete it?')) { const n = prompt('Type its name'); fetch('/delete', { method: 'POST', body: n }).then(() => document.body.append('Deleted')) }">Delete</button>
       <a href="/receipt" target="_blank">Receipt</a>`,
   '/receipt': `<a href="/receipt.txt" download>Download receipt</a>`,
+  '/token': `<label>Bot token <input readonly id="token" value="${'xoxb-'}1234567890-abcdefghijklmnopqrstuvwx"></label>`,
   '/upload': `<input type="file" id="f" style="display:none" onchange="out.textContent = this.files[0].name"><button onclick="f.click()">Choose file</button><p id="out"></p>`,
 };
 
@@ -231,6 +232,13 @@ test.skipIf(!available)(
     await tab.evaluate("navigator.clipboard.writeText('s3cret-value')");
     await run({ kind: 'paste', target: { label: 'Password' } });
     expect(await tab.inputValue('#password')).toBe('s3cret-value');
+    // A clipboard that holds nothing (its one paste used, its time up) pastes nothing: said, not passed off as done.
+    await run({ kind: 'open', url: at('/form') });
+    await tab.evaluate("navigator.clipboard.writeText('')");
+    await expect(
+      run({ kind: 'paste', target: { label: 'Password' } })
+    ).rejects.toThrow(nothingPastedMark);
+    expect(await tab.inputValue('#password')).toBe('');
     await browser.close();
   }
 );
@@ -265,6 +273,7 @@ test.skipIf(!available)(
       )
     );
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: 'http://127.0.0.1:1',
       apiKey: 'not-used',
@@ -500,5 +509,55 @@ test.skipIf(!available)(
     await session.close();
     const again = await run({ kind: 'snapshot' });
     expect(again.snapshot).toContain('textbox "User"');
+  }
+);
+
+test.skipIf(!available)(
+  "a token's field is masked in the snapshot, and its ref still reads the real value in the agent's process",
+  async () => {
+    const opened = await run({ kind: 'open', url: at('/token') });
+    expect(opened.snapshot).not.toContain('abcdefghijklmnop');
+    const value = await session?.read({
+      ref: ref(opened, /textbox "Bot token"/),
+    });
+    expect(value).toBe(`${'xoxb-'}1234567890-abcdefghijklmnopqrstuvwx`);
+  }
+);
+
+test.skipIf(!available)(
+  'the tab the agent works in is brought to the screen, never left behind another',
+  async () => {
+    await run({ kind: 'open', url: at('/form') });
+    const browser = await playwright.connectOverCDP(endpoint);
+    const context = browser.contexts()[0];
+    const agentTab = context
+      ?.pages()
+      .find((each) => each.url() === at('/form'));
+    if (context === undefined || agentTab === undefined)
+      throw new Error('no page');
+    // Another tab in front of it, as Chrome's own first tab or a stray
+    // connection leaves one: not a tab the session opened or switched to.
+    const other = context.pages().find((each) => each !== agentTab);
+    const front = other ?? (await context.newPage());
+    if (other === undefined)
+      await run({
+        kind: 'switchTab',
+        index: context.pages().indexOf(agentTab),
+      });
+    await front.bringToFront();
+    // Chromium lists its tabs most recently shown first, headless too (where
+    // every tab reports itself visible).
+    const shown = async () => {
+      const listed = (await (await fetch(`${endpoint}/json/list`)).json()) as {
+        readonly type: string;
+        readonly url: string;
+      }[];
+      return listed.find((target) => target.type === 'page')?.url;
+    };
+    expect(await shown()).not.toBe(at('/form'));
+
+    await run({ kind: 'read' });
+    expect(await shown()).toBe(at('/form'));
+    await browser.close();
   }
 );

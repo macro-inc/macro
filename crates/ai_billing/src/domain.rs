@@ -16,8 +16,8 @@ pub mod service;
 pub mod sweep;
 
 pub use admission::{
-    AdmissionFuture, AiAdmissionError, AiAdmissionService, BillingAdmissionService,
-    DisabledAiAdmissionService,
+    AdmissionFuture, AiAdmissionError, AiAdmissionService, AiStanding, AiStandingReader,
+    BillingAdmissionService, DisabledAiAdmissionService, MeteredStanding, StandingFuture,
 };
 pub use credit_grant::{CreditGrant, CreditGrantRepo, CreditGrantService, GrantTarget};
 pub use invite_reward::{
@@ -29,20 +29,20 @@ pub use ledger::{
 };
 pub use models::{
     AUTO_RELOAD_DEFAULT_MINIMUM_CENTS, AUTO_RELOAD_DEFAULT_TARGET_CENTS,
-    AUTO_RELOAD_TARGET_MAX_CENTS, AiUsageBilling, AllowanceDecision, AllowanceStore,
-    AutoReloadSnapshot, AutoReloadThresholds, BillingError, BillingPeriod, BillingSettings,
-    CREDIT_PACKS_CENTS, CreditPurchase, CreditPurchaseSnapshot, CreditPurchaseStatus,
-    CreditReloadKind, CreditReloadStatus, DenyReason, Entitlement, MIN_STRIPE_CHARGE_CENTS,
-    OVERAGE_CHARGE_THRESHOLD_CENTS, OVERAGE_LIMIT_MAX_CENTS, OVERAGE_LIMIT_MIN_CENTS,
-    OpenPeriodStart, OverageChargeStatus, PayerScope, PeriodAllowance, PeriodLedger, PlanTier,
-    Result, SeatAllowance, SeatGeneration, SeatUsage, SubscriptionScope, UsagePolicy,
-    UsageSnapshot, UserPlan,
+    AUTO_RELOAD_TARGET_MAX_CENTS, AiUsageBilling, AllowanceDecision, AllowancePosition,
+    AllowanceStore, AutoReloadSnapshot, AutoReloadThresholds, BillingError, BillingPeriod,
+    BillingSettings, CREDIT_PACKS_CENTS, CreditPurchase, CreditPurchaseSnapshot,
+    CreditPurchaseStatus, CreditReloadKind, CreditReloadStatus, DailyUsageCost, DenyReason,
+    Entitlement, MIN_STRIPE_CHARGE_CENTS, OVERAGE_CHARGE_THRESHOLD_CENTS, OVERAGE_LIMIT_MAX_CENTS,
+    OVERAGE_LIMIT_MIN_CENTS, OpenPeriodStart, OverageChargeStatus, PayerScope, PeriodAllowance,
+    PeriodLedger, PlanTier, Result, SeatAllowance, SeatGeneration, SeatUsage, SubscriptionScope,
+    UsagePolicy, UsageSnapshot, UserPlan,
 };
 pub use ports::{
-    BillingRepo, BillingService, CreditCheckoutRequest, CreditReloadRequest, EntitlementSource,
-    InvoicePayment, InvoiceVoid, OverageChargeRequest, PaymentGateway, PendingCharge,
-    PendingReload, PurchaseReservation, ResolvedReload, SettlementCandidates, SettlementOutcome,
-    SettlementTrigger, UsageReader,
+    BillingRepo, BillingService, CreditCheckoutRequest, CreditReloadRequest, DailyUsageCostReader,
+    EntitlementSource, InvoicePayment, InvoiceVoid, OverageChargeRequest, PaymentGateway,
+    PendingCharge, PendingReload, PurchaseReservation, ResolvedReload, SettlementCandidates,
+    SettlementOutcome, SettlementTrigger, UsageReader,
 };
 pub use pricing::{
     AiPricing, FALLBACK_TOKEN_PRICES, IncludedAllowanceCents, OverageMarkupPercent, PlanAllowances,

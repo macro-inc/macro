@@ -32,7 +32,7 @@ import {
 import { registerGroupedSoupContinuation } from '../grouped/graphql-operation-registry';
 import { registerGraphqlSoupRevalidations } from './active-queries';
 import { createPredicateQuery } from './create-predicate-query';
-import { crmExternalWriteTypes } from './external-write-scope';
+import { soupExternalWriteTypes } from './external-write-scope';
 import {
   mergeGroupedSoupBins,
   projectLocalGroupedSoup,
@@ -95,7 +95,7 @@ export function createGroupedSoupLiveQuery(
       query: GroupSoupDocument,
       client: getGraphqlSoupClient(),
       context: {
-        externalCacheWriteTypes: crmExternalWriteTypes(
+        externalCacheWriteTypes: soupExternalWriteTypes(
           queryInput?.initial?.filters
         ),
       },
@@ -154,13 +154,17 @@ export function createGroupedSoupLiveQuery(
       const requestScope = continuationScope();
       const evidence = createGroupedPageEvidence(continuationScope);
       const [activated, setActivated] = createSignal(false);
-      const continuationInput = (cursor: string): GroupedSoupInput => ({
-        continuation: {
-          cursor,
-          groupKey: key,
-          groupBy: (initial.initial ?? initial.continuation).groupBy,
-        },
-      });
+      const continuationInput = (cursor: string): GroupedSoupInput => {
+        const { groupBy, timeZone } = initial.initial ?? initial.continuation;
+        return {
+          continuation: {
+            cursor,
+            groupKey: key,
+            groupBy,
+            ...(timeZone && { timeZone }),
+          },
+        };
+      };
       let settle = () => {};
       const settled = new Promise<void>((resolve) => {
         settle = resolve;
@@ -175,7 +179,7 @@ export function createGroupedSoupLiveQuery(
         client: getGraphqlSoupClient(),
         initialPageParam: cursor,
         context: {
-          externalCacheWriteTypes: crmExternalWriteTypes(
+          externalCacheWriteTypes: soupExternalWriteTypes(
             initial.initial?.filters
           ),
         },

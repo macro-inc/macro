@@ -26,7 +26,7 @@ const searchInput = () =>
   document.getElementById('mobile-search-input') as HTMLTextAreaElement | null;
 
 /** Back to the field, the caret after what was written, keyboard up. */
-function focusSearchAtEnd() {
+export function focusSearchAtEnd() {
   queueMicrotask(() => {
     const input = searchInput();
     if (!input) return;

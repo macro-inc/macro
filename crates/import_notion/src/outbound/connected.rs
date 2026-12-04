@@ -24,7 +24,7 @@ const NOTION_API_URL: &str = "https://api.notion.com";
 /// Opens users' Notion workspaces through their Notion connections.
 ///
 /// Every client of one user's connection shares a [`RequestPacer`], so
-/// concurrent imports and syncs from the same workspace grant stay under
+/// concurrent imports from the same workspace grant stay under
 /// Notion's rate limit together. Clones share the pacers: a process builds
 /// one and hands clones to each consumer. A pacer outlives its clients while
 /// Notion's requested hold lasts, so the next client still waits it out.
@@ -122,6 +122,8 @@ fn transport_class(error: &ConnectorsError) -> TransportClass {
             .map_or(TransportClass::Other, http_class),
         ConnectorsError::UnknownApp(_)
         | ConnectorsError::NonPublicServer(_)
+        | ConnectorsError::NotHttps(_)
+        | ConnectorsError::SignedInAccountOnly(_)
         | ConnectorsError::EmptyName => TransportClass::Other,
     }
 }
