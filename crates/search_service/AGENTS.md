@@ -82,3 +82,4 @@ standalone.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/observability.md`
+- Guide: `docs/agent-guide/search.md`
