@@ -5,13 +5,17 @@ import { Accordion } from '@kobalte/core/accordion';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
+import type { DriveViewMode } from '../../core/drive-view-mode';
 import { DRIVE_SORT_OPTIONS } from '../../core/types';
 import { useDriveFilters } from '../../filters/use-drive-filters';
+
+const VIEW_MODES: readonly DriveViewMode[] = ['list', 'grid'];
 
 /**
  * Touch Sort + Filter drawer that works across every Drive view, including
  * inside folders (fixing the legacy gap where filters disappeared in folders).
- * Also exposes Sort direction and Folders first preferences.
+ * Also picks List or Grid, and exposes Sort direction and Folders first
+ * preferences.
  */
 export function DriveRedesignMobileFilterDrawer() {
   const { state } = useDriveView();
@@ -33,8 +37,28 @@ export function DriveRedesignMobileFilterDrawer() {
       activeCount={filters.activeCount()}
       onClear={filters.clear}
     >
+      <MobileDrawer.Label id="drive-mobile-view-mode-label" class="pt-3">
+        {t('drive.viewModeLabel')}
+      </MobileDrawer.Label>
+      <MobileDrawer.Section
+        role="radiogroup"
+        aria-labelledby="drive-mobile-view-mode-label"
+      >
+        <For each={VIEW_MODES}>
+          {(mode) => (
+            <MobileFilterDrawer.Option
+              selectionMode="single"
+              checked={preferences.viewMode() === mode}
+              onChange={() => preferences.setViewMode(mode)}
+            >
+              {mode === 'grid' ? t('drive.viewGrid') : t('drive.viewList')}
+            </MobileFilterDrawer.Option>
+          )}
+        </For>
+      </MobileDrawer.Section>
+
       <Show when={!isRecent()}>
-        <MobileDrawer.Label id="drive-mobile-sort-label" class="pt-3">
+        <MobileDrawer.Label id="drive-mobile-sort-label" class="pt-4">
           {t('drive.sortBy')}
         </MobileDrawer.Label>
         <MobileDrawer.Section

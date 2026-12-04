@@ -24,6 +24,7 @@ import {
   vi,
 } from 'vitest';
 import { EmailHeader } from './components/EmailHeader';
+import { EmailInboxPills } from './components/EmailInboxPills';
 import { EmailNavigation } from './components/EmailSidebar';
 import { EmailMobileLayout } from './email-view';
 import {
@@ -32,7 +33,6 @@ import {
   useEmailView,
 } from './email-view-context';
 import { createEmailSearchSuggestions } from './search/create-email-search-suggestions';
-import { EmailMobileTabs } from './views/mobile/email-tabs';
 
 const mocks = vi.hoisted(() => ({ touch: false }));
 
@@ -52,6 +52,12 @@ vi.mock('@app/components/list', () => ({
 vi.mock('@app/components/view-shell', () => {
   const Pass = (props: ParentProps) => <>{props.children}</>;
   return {
+    ViewShell: {
+      PaneTitle: (props: ParentProps) => (
+        <h1 data-view-shell-pane-title>{props.children}</h1>
+      ),
+      HidePaneButton: () => null,
+    },
     useViewControlHotkeys: () => {},
     useViewTabHotkeys: () => {},
     ViewBreadcrumbs: {},
@@ -488,7 +494,8 @@ describe('desktop header and sidebar', () => {
 describe('phone tab strip', () => {
   const pills = () =>
     screen.queryAllByRole('tab').map((pill) => pill.textContent);
-  const stripTitle = () => screen.getByTestId('pill-strip-title').textContent;
+  const stripTitle = () =>
+    document.querySelector('[data-view-shell-pane-title]')?.textContent;
 
   it.each([
     ...INBOX_SEARCHES,
@@ -498,7 +505,12 @@ describe('phone tab strip', () => {
     'shows the search’s view in place of the pills for $search',
     ({ search, title }) => {
       mocks.touch = true;
-      const view = mount(() => <EmailMobileTabs />);
+      const view = mount(() => (
+        <>
+          <EmailMobileLayout />
+          <EmailInboxPills />
+        </>
+      ));
       fireEvent.click(screen.getByRole('tab', { name: 'Noise' }));
       expect(pills()).toEqual(['Focus', 'Signal', 'Noise']);
 
@@ -508,6 +520,7 @@ describe('phone tab strip', () => {
 
       view.setState('search', '');
       expect(pills()).toEqual(['Focus', 'Signal', 'Noise']);
+      expect(stripTitle()).toBe('Inbox');
       expect(
         screen.getByRole('tab', { name: 'Noise' }).getAttribute('aria-selected')
       ).toBe('true');
@@ -516,7 +529,12 @@ describe('phone tab strip', () => {
 
   it('gives way to the search page as it opens, and comes back on the earlier tab', () => {
     mocks.touch = true;
-    const view = mount(() => <EmailMobileLayout />);
+    const view = mount(() => (
+      <>
+        <EmailMobileLayout />
+        <EmailInboxPills />
+      </>
+    ));
     fireEvent.click(screen.getByRole('tab', { name: 'Noise' }));
 
     openSearch();
@@ -530,6 +548,22 @@ describe('phone tab strip', () => {
     expect(
       screen.getByRole('tab', { name: 'Noise' }).getAttribute('aria-selected')
     ).toBe('true');
+  });
+
+  it('lists Inbox in the sheet, as the desktop sidebar does', () => {
+    mocks.touch = true;
+    mount(() => (
+      <>
+        <EmailNavigation />
+        <EmailInboxPills />
+      </>
+    ));
+    expect(selectedFolders()).toEqual(['Inbox']);
+    expect(screen.queryByRole('button', { name: 'Signal' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Noise' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Noise' }));
+    expect(selectedFolders()).toEqual(['Inbox']);
   });
 
   it('ends the search page for a view picked before a word is typed', () => {

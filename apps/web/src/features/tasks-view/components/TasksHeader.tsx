@@ -35,6 +35,28 @@ export type TasksHeaderProps = {
   focusSearchResults?: () => void;
 };
 
+/** The name of the task view the list shows, as its breadcrumb names it. */
+export function useTaskViewTitle() {
+  const { state, savedViews } = useTasksView();
+  const projectViews = useProjectSavedViews();
+  const timeView = useTasksTimeView();
+  return () => {
+    const view = timeView();
+    if (view === 'week') return t('timeTracking.myWeek');
+    if (view === 'team') return t('timeTracking.team');
+    const projectView = projectViews?.active()
+      ? projectViews.draft.view()
+      : undefined;
+    if (projectView?.kind === 'saved') return projectView.record.name;
+    if (projectView?.kind === 'new') return t('viewMenus.newView');
+    if (state.savedViewActive && savedViews)
+      return taskSavedViewTitle(savedViews.view());
+    return (
+      TASK_TABS.find((tab) => tab.id === state.tab)?.label ?? t('nav.tasks')
+    );
+  };
+}
+
 export function TaskViewBreadcrumbItem() {
   const { state, savedViews } = useTasksView();
   const projectViews = useProjectSavedViews();
@@ -44,19 +66,7 @@ export function TaskViewBreadcrumbItem() {
   const savedViewActive = () =>
     !timeView() &&
     (state.savedViewActive || projectSavedView()?.kind === 'saved');
-  const tabTitle = () => {
-    const view = timeView();
-    if (view === 'week') return t('timeTracking.myWeek');
-    if (view === 'team') return t('timeTracking.team');
-    const projectView = projectSavedView();
-    if (projectView?.kind === 'saved') return projectView.record.name;
-    if (projectView?.kind === 'new') return t('viewMenus.newView');
-    if (state.savedViewActive && savedViews)
-      return taskSavedViewTitle(savedViews.view());
-    return (
-      TASK_TABS.find((tab) => tab.id === state.tab)?.label ?? t('nav.tasks')
-    );
-  };
+  const tabTitle = useTaskViewTitle();
   const appearance = () => {
     const view = projectSavedView() ?? savedViews?.view();
     return view?.kind === 'saved' ? view.record.appearance : undefined;

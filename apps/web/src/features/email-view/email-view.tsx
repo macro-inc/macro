@@ -50,7 +50,7 @@ import { EmailList } from './components/EmailList';
 import { EmailReader, EmailReaderEmpty } from './components/EmailReader';
 import { EmailSearchSuggestionList } from './components/EmailSearchSuggestionList';
 import { EmailSidebar } from './components/EmailSidebar';
-import { canSearchEmailTab } from './constants';
+import { canSearchEmailTab, emailShownViewTitle } from './constants';
 import { focusEmailSearchResults } from './email-search-focus';
 import { EmailViewProvider, useEmailView } from './email-view-context';
 import { EMAIL_SAVED_VIEW_KIND } from './filters/email-saved-view';
@@ -72,12 +72,13 @@ import {
 import {
   EmailSavedViewUnavailable,
   EmailSavedViewWarning,
+  useEmailSavedViewTitle,
 } from './views/email-saved-views';
 import {
   EmailMobileSearchField,
   EmailMobileSearchSuggestions,
 } from './views/mobile/email-search';
-import { EmailMobileTabs } from './views/mobile/email-tabs';
+import { EmailMobileHeading } from './views/mobile/email-tabs';
 
 export type EmailViewProps = {
   /** Explicit navigation state. When present, it wins over entry restoration. */
@@ -272,7 +273,11 @@ function TouchEmailPanes(props: {
       <EmailReader
         focusList={() => {
           if (shell.breakpoints.narrow?.()) closeThread();
-          else props.focusList();
+          else if (shell.leftPane.isCollapsed()) {
+            // A collapsed list can't take focus until it's back.
+            shell.leftPane.expand();
+            queueMicrotask(props.focusList);
+          } else props.focusList();
         }}
         setListPane={props.setListPane}
       />
@@ -304,6 +309,7 @@ function EmailLayout(props: {
     <ViewShell.Root
       contentLayout="collection"
       asidePreferenceKey="email"
+      titledLeftPane
       resizable
       aside={{ preserveDuringResize: false }}
       main={{
@@ -355,8 +361,23 @@ function EmailLayout(props: {
 }
 
 export function EmailMobileLayout(props: ParentProps) {
-  const { state, setState, registerSearchField, source, openedFromList } =
-    useEmailView();
+  const {
+    state,
+    setState,
+    registerSearchField,
+    source,
+    openedFromList,
+    shownTab,
+    showsInboxTabs,
+    filterViewTitle,
+  } = useEmailView();
+  const savedViewTitle = useEmailSavedViewTitle();
+  // The list names the view the navigation shows, as the desktop header
+  // does; the Inbox's pills in the list then pick within it.
+  const paneTitle = () =>
+    savedViewTitle() ??
+    filterViewTitle() ??
+    emailShownViewTitle(showsInboxTabs() ? 'inbox' : shownTab());
   const userId = useUserId();
   const wideSearchFlag = useFeatureFlag(enableEmailWideSearch);
   const suggestions = createEmailSearchSuggestions({
@@ -408,7 +429,7 @@ export function EmailMobileLayout(props: ParentProps) {
           when={searching()}
           fallback={
             <div class="flex min-w-0 items-center gap-2">
-              <EmailMobileTabs />
+              <EmailMobileHeading title={paneTitle()} />
               <Show
                 when={wideSearchFlag().enabled && canSearchEmailTab(state.tab)}
               >
@@ -428,6 +449,7 @@ export function EmailMobileLayout(props: ParentProps) {
                 </Button>
               </Show>
               <EmailFilterDrawer />
+              <ViewShell.HidePaneButton />
             </div>
           }
         >

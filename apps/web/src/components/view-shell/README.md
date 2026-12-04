@@ -142,6 +142,25 @@ The sheet occupies no resize track and does not resize or remount the list or
 preview. Detail headers add no sidebar trigger; floating channel headers keep
 their measured local chrome.
 
+A shell with `titledLeftPane` names and collapses its left pane on wide touch:
+a collection's list (`CollectionPanes`) or an aside docked beside Main. The
+pane's own floating header places the parts, so the list scrolls beneath them:
+`ViewShell.PaneTitle` after Show sidebar, holding the name of what the pane
+shows (the current view, folder, or mailbox, as the desktop header names it),
+and `ViewShell.HidePaneButton` as the row's last island. `useLeftPaneTitled`
+says when the pane is titled. `ViewShell.PaneTitle` also renders on narrow
+touch, beside the Show sidebar of any shell whose navigation can open as a
+sheet, so every touch list with that button names its view; HidePaneButton
+renders nothing there or elsewhere. Collapsing gives the right
+pane the width, and that pane's first top bar leads with **Show side pane**
+(`ViewShell.TopBar` adds it before its navigation, so hosted headers get it
+too; a detail header that isn't a top bar places `ViewShell.ShowPaneButton`
+first, as CRM's record and settings headers do). The choice is saved per view (`asidePreferenceKey`): a list's in its own
+preference, an aside's in the shared navigation preference. A list stays while
+nothing is selected, and an aside while the shell's `mainEmpty` is true, since
+each then holds the only next step; Hide side pane is absent then. Narrow
+layouts keep their Show sidebar sheet and desktop is unchanged.
+
 Use `<ViewShell.TopBar touch>` to display an explicit touch composition without
 caller-owned responsive visibility classes. It retains the same measured islands
 and default navigation behavior.
@@ -160,7 +179,9 @@ inset; check with `useTouchTopBarsFloat`.
 A detail whose standalone view has a split header shows that same header in a
 touch preview. The host wraps the pane in `SplitHeaderScope.Root` and renders
 `SplitHeaderScope.TopBar`; the detail fills that bar as it fills its own
-split's header. A detail with a mobile view renders it, and its `MobileHeader`
+split's header. A hosted bar replaces the shell's navigation, so a detail that
+can cover its narrow list (touch Mail's thread, after folding with it open)
+passes `returnToList` to lead with Back there. A detail with a mobile view renders it, and its `MobileHeader`
 lands in the bar: `HostedMarkdownHeader` (`MobileMarkdownHeader`) for documents
 and tasks, `MobileEmailThread` for Mail threads, `MobileAgentSessionHeader` for
 agent sessions. Those views read the item from its feature context, not from a
@@ -206,8 +227,10 @@ Docked touch sidebars above the layout breakpoint use 1.57421875 times the base 
 and bounds (403px initially), and preserve that width while space permits.
 Desktop and narrow overlays keep base sizing. Normalize manually resized touch
 widths before saving so switching layouts or devices does not compound scaling.
-A docked touch sidebar is the view's list, as on a phone, so it has no title or
-collapse toggle: `ViewSidebar.Header` renders only the top safe area there.
+A docked touch sidebar is the view's list, as on a phone, so its own
+`ViewSidebar.Header` renders only the top safe area there; in a titled shell
+the list's own floating header names it and holds its collapse control
+instead (above).
 Sheets and overlays keep their header.
 
 ## Returning to the list from the app rail

@@ -1,46 +1,17 @@
-import { ViewSidebar } from '@app/components/view-shell';
-import { PillTabs } from '@components/app/mobile/PillTabs';
-import { MobileHeader } from '@components/app/mobile-header/mobile-header';
-import { Show } from 'solid-js';
-import {
-  EMAIL_INBOX_TAB_IDS,
-  EMAIL_TAB_LABELS,
-  emailShownViewTitle,
-} from '../../constants';
-import { useEmailView } from '../../email-view-context';
-import { useVisibleEmailTab } from '../../use-visible-email-tab';
+import { ViewShell, ViewSidebar } from '@app/components/view-shell';
 
-/** The Inbox's pills on touch; any other view, or a search, shows its name. */
-export function EmailMobileTabs() {
-  const isVisible = useVisibleEmailTab();
-  const { state, setTab, shownTab, showsInboxTabs, filterViewTitle } =
-    useEmailView();
-  const tabs = () =>
-    showsInboxTabs()
-      ? EMAIL_INBOX_TAB_IDS.filter(isVisible).map((id) => ({
-          value: id,
-          label: EMAIL_TAB_LABELS[id],
-        }))
-      : [];
-
+/**
+ * The touch list's leading controls: Show sidebar and the name of the view
+ * it shows. The Inbox's pills sit in the list below (`EmailInboxPills`).
+ */
+export function EmailMobileHeading(props: {
+  /** The view, label, saved view, or search the list shows. */
+  title: string;
+}) {
   return (
-    <PillTabs
-      scrollable
-      class="-ml-(--mobile-chrome-gutter) min-w-0 flex-1"
-      contentClass="px-(--mobile-chrome-gutter)"
-      leading={<ViewSidebar.Toggle action="expand" presentation="pill" />}
-      items={tabs()}
-      trailing={
-        <Show when={!showsInboxTabs()}>
-          <MobileHeader.Island>
-            <span class="truncate text-sm font-medium">
-              {filterViewTitle() ?? emailShownViewTitle(shownTab())}
-            </span>
-          </MobileHeader.Island>
-        </Show>
-      }
-      value={state.tab}
-      onChange={setTab}
-    />
+    <div class="flex min-w-0 flex-1 items-center gap-2">
+      <ViewSidebar.Toggle action="expand" presentation="pill" />
+      <ViewShell.PaneTitle>{props.title}</ViewShell.PaneTitle>
+    </div>
   );
 }

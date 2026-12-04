@@ -8,6 +8,7 @@ export {
   createCollapsedSidebarSectionsStorage,
   setSidebarSectionCollapsed,
 } from './collapsed-sections';
+export { useLeftPaneTitled } from './LeftPaneControls';
 export {
   type ListControlOption,
   ListFilterDropdown,

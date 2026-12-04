@@ -48,7 +48,6 @@ import {
 import { CrmAccessFallback } from '../components/access-denied';
 import { CrmListDialog } from '../components/company-list-dialog';
 import { CrmCreateMenu } from '../components/crm-create-menu';
-import { CrmMobileTabs } from '../components/crm-mobile-tabs';
 import { CrmSidebar } from '../components/crm-sidebar';
 import { CrmListError, CrmListSkeleton } from '../components/list-state';
 import { PeopleDisplayMenu } from '../components/people-display-menu';
@@ -113,13 +112,19 @@ const adoptLegacyCollapsedPreference = Result.fromThrowable(() => {
 
 /**
  * Split close and Show navigation for CRM headers outside a top bar. Touch
- * opens navigation as a sheet from the same pill the list's filter row has.
+ * opens navigation as a sheet from the same pill the list's filter row has;
+ * a detail beside the collapsed list leads with Show side pane instead.
  */
 function CrmNavigationControls() {
   return (
     <Show
       when={!isTouchDevice()}
-      fallback={<ViewSidebar.Toggle action="expand" presentation="pill" />}
+      fallback={
+        <>
+          <ViewShell.ShowPaneButton />
+          <ViewSidebar.Toggle action="expand" presentation="pill" />
+        </>
+      }
     >
       <ViewNavigationControls />
     </Show>
@@ -456,24 +461,20 @@ export function CrmWorkspaceView(props: {
   );
   const mobileHeader = () => (
     <div class="flex min-w-0 flex-col gap-2">
-      <div class="flex min-w-0 items-center gap-2">
-        <CrmMobileTabs
-          canAccess={accessState() !== 'denied'}
-          active={activeRecord()}
-          pipelines={pipelines.pipelines()}
-          lists={listsEnabled() ? lists.lists() : []}
-          onNavigate={(id) => {
-            const pipeline = pipelineIdOfTab(id);
-            if (pipeline) selectPipeline(pipeline);
-            else navigate(id);
-          }}
-          leading={<ViewSidebar.Toggle action="expand" presentation="pill" />}
-        />
-        <Show when={canAccess() && !pipelineId() && !activityTab()}>
-          <Suspense>
-            <MobileFilterDrawer />
-          </Suspense>
-        </Show>
+      {/* The sidebar sheet switches views; the row names the one shown. */}
+      <div class="flex h-10 min-w-0 items-center gap-2">
+        <ViewSidebar.Toggle action="expand" presentation="pill" />
+        <ViewShell.PaneTitle>
+          {activePipeline()?.name ?? title()}
+        </ViewShell.PaneTitle>
+        <div class="ml-auto flex shrink-0 items-center gap-2">
+          <Show when={canAccess() && !pipelineId() && !activityTab()}>
+            <Suspense>
+              <MobileFilterDrawer />
+            </Suspense>
+          </Show>
+          <ViewShell.HidePaneButton />
+        </div>
       </div>
 
       <Show
@@ -510,6 +511,7 @@ export function CrmWorkspaceView(props: {
     <ViewShell.Root
       contentLayout="collection"
       asidePreferenceKey={CRM_ASIDE_PREFERENCE}
+      titledLeftPane
       aside={{ preserveDuringResize: false }}
       main={{ min: 320 }}
       resizable

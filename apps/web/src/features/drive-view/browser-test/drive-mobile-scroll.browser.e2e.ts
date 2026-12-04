@@ -271,7 +271,11 @@ test('My Drive Grid scrolls to its last card', async ({
   page,
   browserName,
 }) => {
-  await page.getByRole('button', { name: 'Grid' }).click();
+  await page.getByRole('button', { name: 'Open file filters' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Sort & Filter' });
+  await drawer.getByRole('radio', { name: 'Grid' }).click();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
   await expectScrollsToEnd(
     page,
     browserName,

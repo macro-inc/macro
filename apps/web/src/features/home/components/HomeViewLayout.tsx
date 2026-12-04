@@ -4,12 +4,16 @@ import { type JSX, Show } from 'solid-js';
 /** Notifications docks its feed beside details at the shared workspace breakpoint. */
 export function HomeViewLayout(props: {
   inlinePreview: boolean;
+  /** No notification or event is open beside the feed. */
+  empty?: boolean;
   list: JSX.Element;
   children: JSX.Element;
 }) {
   return (
     <ViewShell.Root
       asidePreferenceKey="home"
+      titledLeftPane
+      mainEmpty={props.empty}
       aside={props.inlinePreview ? { preserveDuringResize: false } : false}
       main={{ preferredWidth: 640, min: 224 }}
       resizable

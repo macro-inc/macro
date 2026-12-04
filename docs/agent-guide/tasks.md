@@ -1,6 +1,6 @@
 # Tasks
 
-On touch, **Show sidebar** stays on the left while **Search** and **Filters** float on the right over the full-height list with a list-local top fade. The initial chrome inset, tutorial, warning rows, and touch column headings scroll with the tasks. Above 720px on touch, the task or project list remains left of an empty or selected detail preview. At every touch width, Show sidebar opens navigation (task views, projects, saved views) in a sheet; there are no view pills.
+On touch, **Show sidebar** stays on the left while **Search** and **Filters** float on the right over the full-height list with a list-local top fade. The initial chrome inset, tutorial, warning rows, and touch column headings scroll with the tasks. Above 720px on touch, the task or project list remains left of an empty or selected detail preview. At every touch width, Show sidebar opens navigation (task views, projects, saved views) in a sheet; there are no view pills. With a task or project open, **Hide side pane**, the last island of the list's header row, collapses the list beside it (see [navigation](navigation.md)).
 Search uses the same 40px glass island as Filters. Tasks and Projects lists reserve the greater of the bottom safe area and floating controls, plus 16px, so the final row can scroll fully clear of them.
 
 ## Surface
@@ -1094,7 +1094,7 @@ without exposing the previous viewer's data or repeatedly retrying a failed read
 With `enable-tasks-reviews` enabled (on by default in development),
 `Reviews` is available in desktop navigation and the mobile bottom dock's
 `More views` drawer (or directly in the dock after Customize dock), not the mobile Tasks tabs.
-It opens a separate `/app/reviews` shell. On wide touch its list stays beside the preview and Show sidebar opens navigation in a sheet; its desktop sidebar lists `Pull requests`,
+It opens a separate `/app/reviews` shell. On wide touch its list stays beside the preview, collapsing with **Hide side pane** when a pull request is open. On touch the list's row names the selected scope after Show sidebar, which opens navigation in a sheet to switch scopes; its desktop sidebar lists `Pull requests`,
 `Authored by me`, `Assigned to me`, `Involves me`, and `Review requests`;
 `Involves me` is selected by default. The selected tab is stored in the URL and
 survives opening a PR and returning through the breadcrumb.

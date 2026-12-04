@@ -60,6 +60,7 @@ export function DriveWorkspace(props: { tour?: JSX.Element }) {
           <ViewShell.Root
             contentLayout="collection"
             asidePreferenceKey="documents"
+            titledLeftPane
             resizable
             aside={{ preserveDuringResize: false }}
             main={{ preferredWidth: 640 }}

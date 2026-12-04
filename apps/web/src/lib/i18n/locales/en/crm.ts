@@ -265,7 +265,6 @@ export default {
   navigation: 'CRM navigation',
   records: 'Records',
   recordsNavigation: 'CRM records',
-  viewsNavigation: 'CRM views',
   companies: 'Companies',
   people: 'People',
   salesTasks: 'Sales Tasks',

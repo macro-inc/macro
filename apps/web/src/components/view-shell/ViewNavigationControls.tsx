@@ -54,6 +54,8 @@ export function ViewSidebarToggle(props: {
     ws?.aside.isSheet() || (isTouchDevice() && ws?.aside.isOverlay());
   const visible = () =>
     !(ws?.collectionLayout() && pane === 'detail') &&
+    // A wide-touch aside comes back from the island ViewShell.TopBar leads with.
+    !(props.action === 'expand' && ws?.leftPane.kind() === 'aside') &&
     ws?.aside.canCollapse() &&
     (props.action === 'expand'
       ? ws.aside.isCollapsed() || ws.aside.isOverlay()
@@ -147,9 +149,23 @@ export function ViewNavigationControls(
   return (
     <Show
       when={back()}
-      keyed
       fallback={<SidebarNavigationControls size={props.size} />}
     >
+      <ViewReturnToListButton size={props.size} />
+    </Show>
+  );
+}
+
+/**
+ * Back from a narrow collection detail that covers its list. A bar whose host
+ * owns its leading content (`SplitHeaderScope.TopBar`) still leads with it.
+ */
+export function ViewReturnToListButton(
+  props: { size?: 'icon-xs' | 'icon-md' } = {}
+) {
+  const returnToList = useContext(ViewShellReturnToListContext);
+  return (
+    <Show when={returnToList?.()} keyed>
       {(onBack) => (
         <ViewListBackButton
           size={props.size}

@@ -476,6 +476,18 @@ its mounted editor; existing narrow-touch standalone route transitions still
 apply. Ordinary wide-touch selections stay inline; modifier actions retain
 new-split behavior.
 
+On wide touch, Email, Files, Tasks, Reviews, CRM, and Notifications name what their
+left pane shows (the current view, folder, or mailbox, such as My tasks) in the
+pane's floating header row, after Show sidebar where the row has it; the row
+ends with **Hide side pane** (Tasks' My week and Team views have it beside the
+week stepper, under their own title; Chat's row holds only that button). Hiding it gives the open item the width; **Show side pane**, the
+first island of that item's top bar, brings it back. The choice is saved per
+view, and the pane stays while nothing is open beside it. Desktop has neither
+control. At 720px or narrower on touch, a view whose list opens its navigation
+from **Show sidebar** (Email, Files, Tasks, Reviews, CRM) names what it shows after
+that button the same way, with no Hide side pane; views that lead with tabs or
+their own heading (Settings, Scheduling, Calendar, Routines, My week) keep them, and Agents shows its list headings alone.
+
 At 720px or narrower, touch navigation keeps its existing single-pane behavior.
 Chat shows its full-frame conversation feed without a sidebar or expand button;
 Notifications fills its pane and opens items as standalone pages. Home's composer

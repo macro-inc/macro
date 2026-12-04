@@ -264,6 +264,7 @@ type ChannelsAsideList = ViewShellRootProps['asideList'];
 
 function ChannelsViewRoot(props: {
   registerAsideList: (list: (() => ChannelsAsideList) | undefined) => void;
+  registerEmpty: (empty: (() => boolean) | undefined) => void;
 }) {
   const panel = useSplitPanelOrThrow();
   const {
@@ -293,6 +294,8 @@ function ChannelsViewRoot(props: {
         }
   );
   onCleanup(() => props.registerAsideList(undefined));
+  props.registerEmpty(() => selectedChannel() === undefined);
+  onCleanup(() => props.registerEmpty(undefined));
   const [railSearchOpen, setRailSearchOpen] = createSignal(false);
   const localChannels = useChannelListSearchPool();
 
@@ -620,12 +623,15 @@ export function ChannelsView(props: ChannelsViewProps) {
   const inlinePreviewLayout = useInlinePreviewLayout();
   // The selection lives in the provider, which needs the shell around it.
   const [asideList, setAsideList] = createSignal<() => ChannelsAsideList>();
+  const [empty, setEmpty] = createSignal<() => boolean>();
   return (
     <DebugSuspense name="ChannelsView.root">
       <SplitPanel.Root>
         <SplitPanel.Body>
           <ViewShell.Root
             asidePreferenceKey="channels"
+            titledLeftPane
+            mainEmpty={empty()?.()}
             aside={
               inlinePreviewLayout() ? { preserveDuringResize: false } : false
             }
@@ -636,6 +642,7 @@ export function ChannelsView(props: ChannelsViewProps) {
             <ChannelsViewProvider initialState={props.initialState}>
               <ChannelsViewRoot
                 registerAsideList={(list) => setAsideList(() => list)}
+                registerEmpty={(next) => setEmpty(() => next)}
               />
             </ChannelsViewProvider>
           </ViewShell.Root>

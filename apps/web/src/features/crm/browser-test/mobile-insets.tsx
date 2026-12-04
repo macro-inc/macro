@@ -8,7 +8,6 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Button } from '@ui';
 import { createSignal, For, Match, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
-import { CrmMobileTabs } from '../components/crm-mobile-tabs';
 import { RecordOverview } from '../components/record-overview';
 import { RecordSection } from '../components/record-section';
 
@@ -22,7 +21,6 @@ const headerHeight = ['company', 'contact', 'reviews'].includes(surface)
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
 function Fixture() {
-  const [tab, setTab] = createSignal('active');
   const [search, setSearch] = createSignal('');
   const [section, setSection] = createSignal('overview');
   return (
@@ -37,16 +35,13 @@ function Fixture() {
       <Switch>
         <Match when={surface === 'crm' || surface === 'reviews'}>
           <ViewShell.Header>
-            <CrmMobileTabs
-              canAccess
-              active={tab()}
-              pipelines={[{ id: 'sales', name: 'Sales' }]}
-              lists={[]}
-              onNavigate={setTab}
-            />
+            {/* Stands in for the list row: Show sidebar and the view's name. */}
+            <div data-list-row class="flex h-10 min-w-0 items-center gap-2">
+              <h1 class="px-1 text-base font-semibold">Companies</h1>
+            </div>
           </ViewShell.Header>
           <div class="min-h-0 flex-1 overflow-auto touch:[--mobile-content-inset-top:0px]">
-            <p>Selected: {tab()}</p>
+            <p>List</p>
           </div>
         </Match>
         <Match when={surface === 'project'}>
