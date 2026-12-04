@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13747
 title: "fix(calendar): keep an event's title on one line"
 date: 2026-12-04
 area: "calendar"
@@ -16,13 +16,14 @@ paths:
   - "apps/web/src/features/calendar/components/composer/title-input.ts"
   - "apps/web/src/features/universal-input/actions.ts"
   - "docs/agent-guide/calendar.md"
+  - "postmortems/2026/2026-12-04-pr13747-keep-an-event-s-title-on-one-line.md"
 severity: user-facing
 source: written
 ---
 
 # fix(calendar): keep an event's title on one line
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13747](https://github.com/macro-inc/macro/pull/13747), merged YYYY-MM-DD.
 
 ## Symptom
 
