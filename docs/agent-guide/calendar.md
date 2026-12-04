@@ -361,15 +361,27 @@ a covered range with such occurrences refetches once instead of rendering
 without them (span `calendar.refetch_unreadable_occurrences`). A
 `refresh_calendar` poke, reconnecting, coming online, or returning to the tab
 runs one `CalendarChanges` delta that
-applies edits made elsewhere. The delta tracks the user's own inboxes and the
+applies edits made elsewhere. While a view reads occurrences in a visible tab
+(a calendar view, an invitation's day, or the rail's next-meeting badge, so
+nearly every desktop tab), a delta also runs 30–35 s after the last one in any
+tab of the browser, whatever started that one, so an edit whose poke was lost
+shows within that. Tabs share the cache, so each announces a pass that read
+the server (`graphql-calendar-delta-pass` on the cross-tab bus) and the others
+put their fallback off, unless one holds a direct answer or notice of its own
+that no pass of its own covered, or its last pass failed: one fallback pass per
+browser, from whichever visible tab's randomly offset timer fires first. The delta tracks the user's own inboxes and the
 ones delegated to them, not teammates' shared calendars. When an inbox becomes
 visible after weeks were cached, the cache drops what it holds and refetches
 the visible weeks: it never adopts the new inbox from a page, so the delta
 leaves it out and the server resets. That includes the first inbox of a user
 whose weeks were cached with none; with no inbox the delta asks for the
 server's watermark only. Span `calendar.delta_sync` records
-`calendar.delta.reset` (`first_link`, `new_link`, `retention`) and
-`calendar.delta.pages`. RSVPs, edits, deletions, and creates show at once
+`calendar.delta.trigger` (what started the pass: `notice` for a poke or a
+write settling, `fallback`, `read`, `retry`, or a scheduled reason such as
+`start` or `reconnect`), `calendar.delta.reset` (`first_link`, `new_link`,
+`retention`), `calendar.delta.pages`, and `calendar.delta.unchanged` (the pass
+found nothing new while the cache was caught up, so it committed nothing and no
+view read again). RSVPs, edits, deletions, and creates show at once
 through the durable mutation queue: a rejected write rolls back with the usual
 error, and a write made offline stays visible and replays on reconnect. Native
 apps whose engine lacks the calendar cache commands read without the cache. Until the
@@ -443,7 +455,7 @@ read waits for its range, on a ready host or a starting one: the read waits
 for one (`calendar.read.catch_up` `held`, or `retried` when it retries a failed
 one whose backoff has passed; `waiting` when the direct read answered at the deadline
 first). A failed delta also retries on its own, after 2, 4 and 8 seconds, then
-waits for the next poke; one can fail while another tab hands over the
+waits for the next pass, a poke's or the 30 s fallback's; one can fail while another tab hands over the
 database. A cache that cannot be brought forward (`behind`) reads the server
 (fallback `behind`, also logged) without fetching the week's gaps, and answers
 from its older copy of a covered week only if the server read fails too
