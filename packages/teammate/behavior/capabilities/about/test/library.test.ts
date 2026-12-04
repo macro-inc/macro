@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { module } from '@macro-inc/muppet/core/capability';
-import { fakeContext } from '../../../../testing/index.ts';
 import { invoke } from '../../../../test/invoke.ts';
+import { fakeContext } from '../../../../testing/index.ts';
 import type { Trace } from '../../../agent/trace.ts';
 import { libraryPorts } from '../context.ts';
 import { aboutModule } from '../index.ts';

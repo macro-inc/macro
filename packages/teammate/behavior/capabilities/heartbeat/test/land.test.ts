@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
-import { disk, shell } from '../../../context/index.ts';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
+import { disk, shell } from '../../../context/index.ts';
 import { output } from '../../../context/shell.ts';
 import type { TestLine } from '../../jobs/tests.ts';
 import { commit } from '../commit.ts';

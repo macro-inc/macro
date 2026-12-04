@@ -13,13 +13,13 @@ import packageRoles from '../../behavior/agent/roles.json' with {
 import { Roles } from '../../behavior/agent/roles.ts';
 import type * as real from '../../behavior/capabilities/about/index.ts';
 import {
-  type AboutMe,
-  picture,
-} from '../../behavior/capabilities/about/picture.ts';
-import {
   library,
   type MyCapabilities,
 } from '../../behavior/capabilities/about/library.ts';
+import {
+  type AboutMe,
+  picture,
+} from '../../behavior/capabilities/about/picture.ts';
 import {
   type MyUsage,
   periodStarts,
