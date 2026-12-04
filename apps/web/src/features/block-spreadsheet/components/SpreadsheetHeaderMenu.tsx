@@ -2,7 +2,7 @@ import { ContextMenuContent, MenuItem } from '@core/component/ContextMenu';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import type { JSX } from 'solid-js';
 import { Show } from 'solid-js';
-import { headerMenuOffers } from '../core/menu-actions';
+import { menuOffers } from '../core/menu-actions';
 
 export type HeaderAction =
   | 'cut'
@@ -35,7 +35,7 @@ export function SpreadsheetHeaderMenu(props: {
   const label = () =>
     `${props.count} ${props.axis}${props.count === 1 ? '' : 's'}`;
   const item = (text: string, action: HeaderAction, writable = true) => (
-    <Show when={headerMenuOffers(action, props.hiddenActions)}>
+    <Show when={menuOffers(action, props.hiddenActions)}>
       <MenuItem
         text={text}
         disabled={
@@ -109,7 +109,7 @@ export function SpreadsheetHeaderMenu(props: {
           <Show
             when={
               props.axis === 'column' &&
-              headerMenuOffers('sort-asc', props.hiddenActions)
+              menuOffers('sort-asc', props.hiddenActions)
             }
           >
             <ContextMenu.Separator class="my-1 border-t border-edge-muted" />

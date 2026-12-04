@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { CellAction } from '../components/SpreadsheetCellMenu';
-import type { HeaderAction } from '../components/SpreadsheetHeaderMenu';
-import { cellMenuOffers, headerMenuOffers } from './menu-actions';
+import { menuOffers } from './menu-actions';
 
-const ACTIONS: CellAction[] = [
+// The cell menu's actions, as SpreadsheetCellMenu lists them.
+const CELL_ACTIONS = [
   'cut',
   'copy',
   'paste',
@@ -17,29 +16,19 @@ const ACTIONS: CellAction[] = [
   'remove-checkbox',
   'table',
   'comment',
-];
+] as const;
 
-describe('cell menu actions', () => {
+describe('grid menu actions', () => {
   it('offers every action by default, as the spreadsheet shows them', () => {
-    expect(ACTIONS.filter((action) => cellMenuOffers(action))).toEqual(ACTIONS);
+    expect(CELL_ACTIONS.filter((action) => menuOffers(action))).toEqual(
+      CELL_ACTIONS
+    );
   });
 
   it('leaves out the actions a host hides', () => {
-    const hidden: CellAction[] = ['dropdown', 'table'];
-    expect(ACTIONS.filter((action) => !cellMenuOffers(action, hidden))).toEqual(
-      hidden
-    );
-  });
-});
-
-describe('row and column menu actions', () => {
-  it('offers every action by default and leaves out hidden ones', () => {
-    const actions: HeaderAction[] = ['insert-before', 'resize', 'sort-asc'];
-    expect(actions.filter((action) => headerMenuOffers(action))).toEqual(
-      actions
-    );
+    const hidden: (typeof CELL_ACTIONS)[number][] = ['dropdown', 'table'];
     expect(
-      actions.filter((action) => headerMenuOffers(action, ['resize']))
-    ).toEqual(['insert-before', 'sort-asc']);
+      CELL_ACTIONS.filter((action) => !menuOffers(action, hidden))
+    ).toEqual(hidden);
   });
 });
