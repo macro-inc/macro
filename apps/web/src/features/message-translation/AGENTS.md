@@ -8,7 +8,7 @@ The `enable-message-translation` flag defaults off, including development.
 ## Start here
 
 - `message-translation.tsx` composes the production client, identity, locale, and controls.
-- `primitives/create-translation.ts` owns cancellation, batching, restoration, and stale-result fencing.
+- `primitives/create-translation.ts` runs batching and reversible text replacement.
 - `core/translation-machine.ts` defines the pure lifecycle; the loading state owns cancellation and stale-result fencing.
 - `core/markdown-segments.ts` reads the exact StaticMarkdown AST; `primitives/html-target.ts` walks the email renderer's shadow tree.
 - `core/segments.ts` groups paragraph text across inline runs and uses numbered placeholders for protected text and formatting boundaries.

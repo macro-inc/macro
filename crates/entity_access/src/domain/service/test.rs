@@ -6,6 +6,7 @@ use super::*;
 mod call_session;
 mod entity_audiences;
 mod one_query;
+mod outside_team_people;
 mod telemetry;
 use crate::domain::models::{
     AdminParticipantRole, AdminTeamRole, AnyEntityPermission, BotAccessScope, BotId,
@@ -90,6 +91,9 @@ struct MockRepo {
     call_users: Arc<Mutex<Vec<MacroUserIdStr<'static>>>>,
     user_team: Arc<Mutex<Option<UserTeamInfo>>>,
     grant_audience_lookups: Arc<AtomicUsize>,
+    outside_team_people: Arc<Mutex<Vec<MacroUserIdStr<'static>>>>,
+    /// Each outside-team lookup's entity id, type and limit.
+    outside_team_people_calls: Arc<Mutex<Vec<(Uuid, EntityType, u8)>>>,
 }
 
 impl MockRepo {
@@ -159,6 +163,8 @@ impl MockRepo {
             call_users: Arc::default(),
             user_team: Arc::new(Mutex::new(None)),
             grant_audience_lookups: Arc::new(AtomicUsize::new(0)),
+            outside_team_people: Arc::default(),
+            outside_team_people_calls: Arc::default(),
         }
     }
 
@@ -405,6 +411,20 @@ impl AccessRepository for MockRepo {
         _entities: &[(Uuid, EntityType)],
     ) -> Result<Vec<crate::domain::models::EntityShareProvenance>, AccessError> {
         Ok(Vec::new())
+    }
+
+    async fn get_outside_team_people(
+        &self,
+        _viewer: &MacroUserId<Lowercase<'_>>,
+        entity_id: Uuid,
+        entity_type: EntityType,
+        limit: u8,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        self.outside_team_people_calls
+            .lock()
+            .await
+            .push((entity_id, entity_type, limit));
+        Ok(self.outside_team_people.lock().await.clone())
     }
 
     async fn get_chat_access(
