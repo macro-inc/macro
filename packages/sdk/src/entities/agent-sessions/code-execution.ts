@@ -35,13 +35,28 @@ export class CodeExecution extends MacroEntity<ExecutionRecord> {
 
   /** Persistent UI blocks, independent of the execution lifetime. */
   readonly reviews = {
+    /**
+     * Save a review block on this execution.
+     *
+     * @write
+     */
     create: (input: CreateReviewOptions) =>
       SessionReview.create(this.client, this, input),
+    /**
+     * This execution's saved review blocks.
+     *
+     * @readonly
+     */
     list: () => SessionReview.list(this.client, this),
   };
 
   /** Views: shown to the user at once, with nothing saved. */
   readonly views = {
+    /**
+     * Show a view to the user now, saving nothing.
+     *
+     * @write
+     */
     present: (view: SessionView) =>
       presentView(this.client, this.parent, view, this),
   };

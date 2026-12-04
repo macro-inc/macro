@@ -15911,6 +15911,11 @@
       "crates/user_quota",
       "crates/workspace-hack"
     ],
+    "sdk_catalog": [
+      "crates/code_mode_assets",
+      "crates/sdk_catalog",
+      "crates/workspace-hack"
+    ],
     "search_freshness_probe": [
       "crates/activity",
       "crates/agent",
