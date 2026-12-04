@@ -236,7 +236,9 @@ export function PrTimelineComment(props: {
   const preview = createMemo(() =>
     threadOpen()
       ? ''
-      : plainMessageLine(normalizeGithubMarkdown(props.comment.body))
+      : plainMessageLine(
+          normalizeGithubMarkdown(props.comment.body, { unwrapHtml: true })
+        )
   );
   const setThreadOpen = (open: boolean) => {
     const root = props.threadRoot;
