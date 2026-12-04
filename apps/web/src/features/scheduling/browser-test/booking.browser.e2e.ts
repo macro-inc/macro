@@ -929,7 +929,8 @@ async function expectTapSize(controls: Locator[], touch: boolean) {
 for (const viewport of [
   { name: 'desktop', width: 1280, height: 820, touch: false },
   // The fixture's frame does not scroll, so the phone gets a tall window.
-  { name: 'phone', width: 390, height: 1600, touch: true },
+  // The narrowest common phone: the days have the least room there.
+  { name: 'phone', width: 360, height: 1600, touch: true },
 ]) {
   test.describe(viewport.name, () => {
     test.use({ hasTouch: viewport.touch, isMobile: viewport.touch });

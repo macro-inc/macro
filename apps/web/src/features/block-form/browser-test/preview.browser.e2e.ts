@@ -81,7 +81,8 @@ test.describe('on a phone', () => {
   test("a booking step's times, fields and buttons fit a finger", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 1600 });
+    // The narrowest common phone: the days have the least room there.
+    await page.setViewportSize({ width: 360, height: 1600 });
     await page.goto(fixture);
     await answerName(page);
     await page.getByRole('button', { name: 'Continue to booking' }).click();
@@ -128,6 +129,16 @@ test.describe('on a phone', () => {
       ).toBeGreaterThanOrEqual(44);
     }
     await capture(page, 'booking-step-details-phone');
+  });
+
+  test("Preview complete's Start over fits a finger", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 844 });
+    await page.goto(`${fixture}?form=plain`);
+    await answerName(page);
+    await page.getByRole('button', { name: 'Submit' }).click();
+    const startOver = page.getByRole('button', { name: 'Start over' });
+    await expect(startOver).toBeVisible();
+    expect((await startOver.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   });
 });
 

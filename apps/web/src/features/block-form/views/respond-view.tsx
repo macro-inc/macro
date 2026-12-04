@@ -215,7 +215,7 @@ export function RespondView(props: {
     );
 
   return (
-    <div class={props.compact ? undefined : 'px-6'}>
+    <div class={props.compact ? undefined : 'px-6 touch:max-sm:px-4'}>
       <div
         ref={root}
         class={cn(

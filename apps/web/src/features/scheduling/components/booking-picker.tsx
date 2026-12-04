@@ -469,7 +469,7 @@ export function BookingPicker(props: {
                           </CorvuCalendar.Nav>
                         </div>
                       </div>
-                      <CorvuCalendar.Table class="mt-3 w-full table-fixed border-collapse">
+                      <CorvuCalendar.Table class="mt-3 w-full table-fixed border-collapse touch:@max-md:-mx-1 touch:@max-md:w-[calc(100%+0.5rem)]">
                         <thead>
                           <tr>
                             <Index each={guestWeekdays()}>
@@ -490,7 +490,7 @@ export function BookingPicker(props: {
                               <tr>
                                 <Index each={week()}>
                                   {(day) => (
-                                    <CorvuCalendar.Cell class="p-0.5 touch:p-0">
+                                    <CorvuCalendar.Cell class="p-0.5 touch:@max-md:p-0">
                                       <Show
                                         when={
                                           day().getMonth() ===
