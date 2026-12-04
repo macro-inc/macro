@@ -1,5 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { answerCalendar, organizedEvent } from './calendar-routes';
+import {
+  answerCalendar,
+  organizedEvent,
+  type WireItem,
+} from './calendar-routes';
 import { openFixture } from './serve-from-node';
 
 // Friday 10:00 to Sunday 20:00, New York time: three days, across the end of
@@ -22,23 +26,42 @@ const standup = () =>
     calendarIds: ['calendar-1', 'calendar-2'],
   });
 
+// Tuesday 10:00 to Wednesday 20:00, New York time: one of three trips that
+// fill the same two days.
+const trip = (name: string) =>
+  organizedEvent({
+    id: `event-trip-${name}`,
+    title: `Trip ${name}`,
+    startsAt: '2030-01-01T15:00:00Z',
+    endsAt: '2030-01-03T01:00:00Z',
+  });
+
 async function openGrid(
   page: Page,
   view: 'week' | 'month',
-  options: { surface?: 'page'; now?: string } = {}
+  options: {
+    surface?: 'page';
+    now?: string;
+    tasks?: boolean;
+    events?: WireItem[];
+  } = {}
 ) {
   // The calendar only reads ranges near today.
   await page.clock.setFixedTime(
     new Date(options.now ?? '2030-01-02T15:00:00Z')
   );
-  await answerCalendar(page, { events: [offsite(), standup()] });
-  await openFixture(
-    page,
-    options.surface
-      ? `/grid.html?view=${view}&surface=${options.surface}`
-      : `/grid.html?view=${view}`
-  );
+  await answerCalendar(page, {
+    events: options.events ?? [offsite(), standup()],
+  });
+  const search = new URLSearchParams({ view });
+  if (options.surface) search.set('surface', options.surface);
+  if (options.tasks) search.set('tasks', '1');
+  await openFixture(page, `/grid.html?${search}`);
 }
+
+/** The all-day row's cell for a day of the week, `yyyy-MM-dd`. */
+const allDayCell = (page: Page, date: string) =>
+  page.locator(`.fc-timegrid .fc-daygrid-day[data-date="${date}"]`);
 
 async function edges(locator: Locator) {
   const box = await locator.boundingBox();
@@ -130,5 +153,55 @@ test.describe('events on the calendar grid', () => {
       (await time.boundingBox())!.width
     );
     expect(shown.x).toBeGreaterThanOrEqual(grid.x);
+  });
+});
+
+test.describe('task due flags on the calendar grid', () => {
+  const hiddenDue = { name: 'Includes tasks due' };
+
+  // Class web-cal-grid-rendering: when this fails, a day whose due flags all
+  // fold into "+N more" behind its events shows no sign that a task is due
+  // that day, or a day that folds away only events claims one is.
+  test('"+N more" carries the due flag only while it hides a due task', async ({
+    page,
+  }) => {
+    await openGrid(page, 'week', {
+      surface: 'page',
+      tasks: true,
+      events: [offsite(), standup(), trip('A'), trip('B'), trip('C')],
+    });
+
+    const friday = allDayCell(page, '2030-01-04');
+    await expect(friday.locator('.fc-daygrid-more-link')).toHaveText('+2 more');
+    await expect(friday.getByRole('img', hiddenDue)).toBeVisible();
+
+    const tuesday = allDayCell(page, '2030-01-01');
+    await expect(tuesday.locator('.fc-daygrid-more-link')).toHaveText(
+      '+2 more'
+    );
+    await expect(tuesday.getByRole('img', hiddenDue)).toBeHidden();
+  });
+
+  // Class web-cal-grid-rendering: when this fails, "+N more" hides an
+  // overdue task behind a flag that does not read as overdue, or turns red
+  // for tasks that are only due.
+  test('the flag on "+N more" is red while it hides an overdue task', async ({
+    page,
+  }) => {
+    await openGrid(page, 'week', { surface: 'page', tasks: true });
+
+    const due = allDayCell(page, '2030-01-04').getByRole('img', hiddenDue);
+    const overdue = allDayCell(page, '2030-01-05').getByRole('img', hiddenDue);
+    await expect(overdue).toBeVisible();
+    const failure = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--color-failure)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    await expect(overdue).toHaveCSS('color', failure);
+    await expect(due).not.toHaveCSS('color', failure);
   });
 });
