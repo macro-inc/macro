@@ -168,7 +168,7 @@ describe('createCalendarEventSelection', () => {
     });
   });
 
-  it('keeps one key for a choice through whatever replaces its event, and a new one for each choice', () => {
+  it('keeps one key for a choice through whatever replaces its event and choosing it again, and a new one for another event', () => {
     withSelection((selection) => {
       const moved = { ...EVENT, id: 'ooo-moved' } as CalendarEvent;
       selection.select(EVENT, document.createElement('a'));
@@ -181,6 +181,9 @@ describe('createCalendarEventSelection', () => {
       expect(selection.key()).toBe(chosen);
 
       selection.select(moved, document.createElement('a'));
+      expect(selection.key()).toBe(chosen);
+
+      selection.select(EVENT, document.createElement('a'));
       expect(selection.key()).toBeDefined();
       expect(selection.key()).not.toBe(chosen);
 

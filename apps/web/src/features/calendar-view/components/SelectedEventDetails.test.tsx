@@ -210,11 +210,11 @@ function showDetailsOnChip(selected: CalendarEvent) {
       <ImperativeDialogHost />
     </>
   ));
-  const redraw = () => {
+  const redraw = (replacement: CalendarEvent = { ...selected }) => {
     const next = eventChip(520);
     chip()?.replaceWith(next);
     batch(() => {
-      setSelection({ ...selected });
+      setSelection(replacement);
       setChip(next);
     });
     return next;
@@ -349,6 +349,31 @@ describe.each([
     ).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     expect(mocks.deleteEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes what the details followed to while the confirmation was open', async () => {
+    const user = userEvent.setup();
+    const created = event({
+      id: '["local-1","2026-10-23T19:00:00Z"]',
+      eventId: 'local-1',
+      viewerCan: { ...NO_CAPABILITIES, organize: true },
+    });
+    const { redraw } = showDetailsOnChip(created);
+    await user.click(
+      await screen.findByRole('button', { name: 'Delete event' })
+    );
+    await screen.findByText('Delete “Projects discussion”?');
+
+    redraw({
+      ...created,
+      id: '["server-1","2026-10-23T19:00:00Z"]',
+      eventId: 'server-1',
+    });
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(mocks.deleteEvent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ eventId: 'server-1', scope: 'all' })
+    );
   });
 
   it('promises no notifications when deleting an event nobody else is on', async () => {

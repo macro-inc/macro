@@ -60,7 +60,7 @@ interface SelectedEventDetailsProps {
   boundary: HTMLElement;
   anchor: Accessor<HTMLElement | undefined>;
   event: Accessor<CalendarEvent | undefined>;
-  /** Changes only when someone chooses an event, not when it is replaced. */
+  /** Changes only when someone chooses another event, not when it is replaced. */
   selection: Accessor<number | undefined>;
   timeFormat: Accessor<CalendarTimeFormat>;
   onClose: () => void;
@@ -354,14 +354,16 @@ function useDeleteEventDialog(props: {
 }) {
   const dialog = useImperativeDialog(DeleteEventDialog);
 
+  // Reads the event live: the details follow what replaces it, such as a
+  // move made elsewhere or a created event's server copy, with this open.
   const open = () =>
-    dialog.open({
+    dialog.open(() => ({
       event: props.event(),
       onDeleted: () => {
         dialog.close();
         props.onDeleted();
       },
-    });
+    }));
 
   return { open, isOpen: dialog.isOpen };
 }

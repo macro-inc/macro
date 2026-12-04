@@ -26,14 +26,17 @@ test('keeps the details and their delete confirmation open when the event moves 
     confirm.evaluate((element) => element.contains(document.activeElement));
   await expect.poll(keyboardInConfirm).toBe(true);
 
-  await page.evaluate(() => window.detailsFixture.moveElsewhere());
-
   // The confirmation hides the details from the accessibility tree.
   const opened = page.locator('[data-opened-before-move]');
-  await expect(opened).toContainText('Oct 30');
-  await expect(opened).toHaveCount(1);
-  await expect(confirm).toBeVisible();
-  expect(await keyboardInConfirm()).toBe(true);
+  // The details land on the moved occurrence before its chip is drawn, then
+  // move onto the chip.
+  for (const step of ['moveElsewhere', 'drawMovedChip'] as const) {
+    await page.evaluate((name) => window.detailsFixture[name](), step);
+    await expect(opened).toContainText('Oct 30');
+    await expect(opened).toHaveCount(1);
+    await expect(confirm).toBeVisible();
+    expect(await keyboardInConfirm()).toBe(true);
+  }
 
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(

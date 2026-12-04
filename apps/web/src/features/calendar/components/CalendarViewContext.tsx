@@ -82,8 +82,9 @@ export function createCalendarEventSelection(
   // The occurrence these details followed to after a move made elsewhere.
   // Its chip can mount after the landing, which is still nobody's choice.
   const [followedElsewhere, setFollowedElsewhere] = createSignal<string>();
-  // Names each choice of an event. Following what replaced it keeps the
-  // choice, so its details stay mounted with whatever they have open.
+  // Names each choice of an event. Following what replaced it, or choosing
+  // the open occurrence again, keeps it, so the details stay mounted with
+  // whatever they have open.
   const [key, setKey] = createSignal<number>();
   let choices = 0;
 
@@ -128,7 +129,8 @@ export function createCalendarEventSelection(
     batch(() => {
       setFollowing(undefined);
       setFollowedElsewhere(undefined);
-      setKey(++choices);
+      if (key() === undefined || event()?.id !== nextEvent.id)
+        setKey(++choices);
       place(nextEvent, nextAnchor, nextOrigin);
     });
     announce(nextEvent);

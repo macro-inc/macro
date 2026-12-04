@@ -186,9 +186,10 @@ const shownEvent = asViewer(params.has('series') ? seriesEvent() : sampleEvent);
 const showGrid = params.has('grid');
 
 // `?follow` lets the test move the event elsewhere, as another tab or device
-// does (`window.detailsFixture.moveElsewhere()`): the details follow it as
-// the calendar's selection does, onto the occurrence and chip that replaced
-// it, without anyone choosing the event again.
+// does, in the two steps the calendar's selection can take without anyone
+// choosing the event again: `window.detailsFixture.moveElsewhere()` lands the
+// details on the occurrence that replaced it while its old chip is gone and
+// the new one not drawn yet, and `drawMovedChip()` moves them onto the new chip.
 const follow = params.has('follow');
 const movedEvent: CalendarEvent = {
   ...shownEvent,
@@ -200,7 +201,7 @@ const movedEvent: CalendarEvent = {
 
 declare global {
   interface Window {
-    detailsFixture: { moveElsewhere: () => void };
+    detailsFixture: { moveElsewhere: () => void; drawMovedChip: () => void };
   }
 }
 
@@ -209,7 +210,11 @@ function Fixture() {
   const [selection, setSelection] = createSignal<number>();
   let choices = 0;
   const [moved, setMoved] = createSignal(false);
-  window.detailsFixture = { moveElsewhere: () => setMoved(true) };
+  const [movedChipDrawn, setMovedChipDrawn] = createSignal(false);
+  window.detailsFixture = {
+    moveElsewhere: () => setMoved(true),
+    drawMovedChip: () => setMovedChipDrawn(true),
+  };
   const [boundary, setBoundary] = createSignal<HTMLDivElement>();
   const [anchor, setAnchor] = createSignal<HTMLButtonElement>();
   const [movedAnchor, setMovedAnchor] = createSignal<HTMLButtonElement>();
@@ -265,25 +270,26 @@ function Fixture() {
           {message()}
         </p>
       </Show>
-      <div
-        class="absolute left-[30%] z-10 w-40"
-        classList={{ invisible: moved() }}
-        style={{ top: `${Number(params.get('top') ?? 40)}px` }}
-      >
-        <Button
-          ref={setAnchor}
-          variant="secondary"
-          size="md"
-          fullWidth
-          onClick={() => setSelection(++choices)}
+      <Show when={!moved()}>
+        <div
+          class="absolute left-[30%] z-10 w-40"
+          style={{ top: `${Number(params.get('top') ?? 40)}px` }}
         >
-          Planning review
-        </Button>
-      </div>
+          <Button
+            ref={setAnchor}
+            variant="secondary"
+            size="md"
+            fullWidth
+            onClick={() => setSelection(++choices)}
+          >
+            Planning review
+          </Button>
+        </div>
+      </Show>
       <Show when={follow}>
         <div
           class="absolute top-40 left-[45%] z-10 w-40"
-          classList={{ invisible: !moved() }}
+          classList={{ invisible: !movedChipDrawn() }}
         >
           <Button
             ref={setMovedAnchor}
@@ -300,7 +306,7 @@ function Fixture() {
         {(element) => (
           <SelectedCalendarEvent
             boundary={element()}
-            anchor={() => (moved() ? movedAnchor() : anchor())}
+            anchor={() => (movedChipDrawn() ? movedAnchor() : anchor())}
             event={() => {
               if (selection() === undefined) return undefined;
               return moved() ? movedEvent : shownEvent;
