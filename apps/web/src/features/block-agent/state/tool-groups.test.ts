@@ -501,6 +501,46 @@ it('folds code executions into the run around them, so one turn segment is one g
   ]);
 });
 
+it('keeps agent-permissions cards out of the run: a blocked program and the permission tools', () => {
+  const internal = (name: string, result: unknown) =>
+    tool({
+      name: { kind: 'mcp', server: 'macro_internal', tool: name },
+      detail: {
+        kind: 'other',
+        input: null,
+        output: null,
+        result,
+        error: null,
+        acpKind: 'other',
+      },
+    });
+  const blocked = internal('ExecuteCode', {
+    executionId: '0b8f3c0e-8a0b-4c6e-9d2f-1a2b3c4d5e6f',
+    status: 'failed',
+    permission: { status: 'blocked', methods: [] },
+  });
+  const declined = internal('ExecuteCode', {
+    executionId: '0b8f3c0e-8a0b-4c6e-9d2f-1a2b3c4d5e6f',
+    status: 'failed',
+    permission: { status: 'declined', reason: 'denied', methods: [] },
+  });
+  const show = internal('ShowPermissions', null);
+  expect(segmentParts([tool(), blocked, tool()])).toEqual([
+    { kind: 'tools', start: 0, end: 1 },
+    { kind: 'part', start: 1, end: 2 },
+    { kind: 'tools', start: 2, end: 3 },
+  ]);
+  expect(segmentParts([tool(), show, tool()])).toEqual([
+    { kind: 'tools', start: 0, end: 1 },
+    { kind: 'part', start: 1, end: 2 },
+    { kind: 'tools', start: 2, end: 3 },
+  ]);
+  // A declined program is one quiet row, so it folds like any other.
+  expect(segmentParts([tool(), declined, tool()])).toEqual([
+    { kind: 'tools', start: 0, end: 3 },
+  ]);
+});
+
 it('hides how the agent looks up its tools', () => {
   for (const name of [
     'SearchTools',
