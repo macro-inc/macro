@@ -42,7 +42,9 @@ no I/O.
   (`sub_<id>_<n>.ts`, `CheckFile::sub_routine`), typed exactly as the
   spawned routine's own file, so the parent's check stands for every spawn.
   One level: a definition has no definitions.
-- `src/plan.rs`: `StepRecord`, what each step of a run did.
+- `src/plan.rs`: `StepRecord`, what each step of a run did and how long it
+  took. A code step can hold a failed call's diagnostic and the full call
+  tally even when its detail list is truncated.
 - `src/catalog.rs` + `src/catalog/*.ts`: the routine catalog, Macro's checked
   routines: surface, title, trigger (cron without a zone), a code step and/or
   Ask AI instructions, and authored `affects_others`, `safe_default`,
@@ -88,6 +90,8 @@ no I/O.
 - If the task types changed: regenerate the scheduler spec, the web client
   and the SDK (the `schema` feature derives `ToSchema` on every task, step and
   knob type; `scheduled_action`'s `swagger/test.rs` checks `task` is typed).
+  History's `StepRecord` is exposed as opaque JSON, so changes in `plan.rs`
+  do not change the generated clients.
 
 ## Gotchas
 

@@ -31,7 +31,7 @@ pub use knob::{
     SentenceRun, SentenceSlot, SentenceSyntax, sentence_runs, sentence_slots,
 };
 pub use model::*;
-pub use plan::{CallRecord, CallStatus, StepPath, StepRecord, StepResult};
+pub use plan::{CallError, CallRecord, CallStatus, CallTally, StepPath, StepRecord, StepResult};
 pub use sub_routine::{
     InputKind, InvalidSubRoutineId, RoutineInput, SpawnError, SubRoutineDefinition, SubRoutineId,
     SubRoutineTrigger,

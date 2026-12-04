@@ -36,6 +36,9 @@ impl fmt::Display for StepPath {
 pub struct StepRecord {
     /// The step's place in the program when it ran.
     pub path: StepPath,
+    /// Elapsed time for the step, including setup and any queue wait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u32>,
     /// Its result.
     #[serde(flatten)]
     pub result: StepResult,
@@ -59,6 +62,9 @@ pub enum StepResult {
         /// More calls ran than are recorded.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         calls_truncated: bool,
+        /// Totals for the whole step, including calls omitted from history.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tally: Option<CallTally>,
         /// How long it waited for a free slot before it ran, when that was
         /// a second or more.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -89,6 +95,34 @@ pub struct CallRecord {
     /// How long it took, once it finished.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<u32>,
+    /// The failed call's diagnostic for the routine owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<CallError>,
+}
+
+/// A failed generated SDK operation's diagnostic.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallError {
+    /// HTTP status, when a response was available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
+    /// The error code provided by the API or SDK.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// The error explanation, at most 200 Unicode characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// Counts of generated SDK operations, whether or not a call was recorded.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallTally {
+    /// Read operations that started or were gated.
+    pub reads: u32,
+    /// Write operations that started or were gated.
+    pub writes: u32,
+    /// Operations that reported a failure, also counted as reads or writes.
+    pub failed: u32,
 }
 
 /// How one SDK call ended.
