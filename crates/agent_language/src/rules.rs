@@ -3,8 +3,7 @@
 //! brackets), G5 (`main`'s shape), G6 (early errors that need scopes), S1
 //! (names resolve statically, with block scoping and hoisted function
 //! declarations), S2 (built-in names only in their forms), S3 (no rebinding),
-//! S4 (only `let` is assigned), S5 (`await` only directly inside `async`),
-//! and the shape of a callee (E-CALLEE).
+//! S4 (only `let` is assigned) and S5 (`await` only directly inside `async`).
 
 mod angles;
 mod builtins;
