@@ -19,6 +19,7 @@ import {
   recurrenceConfigsEqual,
   recurrencePresetsFor,
   rezoneRecurrenceUntil,
+  zoneReadsReaderClock,
 } from './recurrence';
 
 describe('rezoneRecurrenceUntil', () => {
@@ -682,5 +683,48 @@ describe('defaultCustomConfig', () => {
       byDay: ['FR'],
       ends: { kind: 'never' },
     });
+  });
+});
+
+describe('zoneReadsReaderClock', () => {
+  const systemTimeZone = process.env.TZ;
+  afterEach(() => {
+    restoreTimeZone(systemTimeZone);
+  });
+
+  it('holds for another zone only while its clock reads the same', () => {
+    process.env.TZ = 'Europe/London';
+    expect(
+      zoneReadsReaderClock('Europe/Lisbon', new Date('2026-12-11T04:00:00Z'))
+    ).toBe(true);
+    expect(
+      zoneReadsReaderClock('America/New_York', new Date('2026-12-11T04:00:00Z'))
+    ).toBe(false);
+    expect(
+      zoneReadsReaderClock('Etc/UTC', new Date('2026-07-01T12:00:00Z'))
+    ).toBe(false);
+    expect(
+      zoneReadsReaderClock('Etc/UTC', new Date('2026-12-01T12:00:00Z'))
+    ).toBe(true);
+  });
+
+  it('compares half-hour zones by the minute', () => {
+    process.env.TZ = 'Asia/Kolkata';
+    expect(
+      zoneReadsReaderClock('Asia/Kolkata', new Date('2026-12-11T04:00:00Z'))
+    ).toBe(true);
+    expect(
+      zoneReadsReaderClock('Asia/Kathmandu', new Date('2026-12-11T04:00:00Z'))
+    ).toBe(false);
+  });
+
+  it('holds for nothing it cannot read', () => {
+    process.env.TZ = 'America/New_York';
+    expect(
+      zoneReadsReaderClock('Not/AZone', new Date('2026-12-11T04:00:00Z'))
+    ).toBe(false);
+    expect(zoneReadsReaderClock('America/New_York', new Date(Number.NaN))).toBe(
+      false
+    );
   });
 });

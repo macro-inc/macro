@@ -459,11 +459,36 @@ function CalendarOrganizerItem(props: { organizer: CalendarPerson }) {
   );
 }
 
+/**
+ * Names of UTC itself. Outlook gives a meeting it imported from another
+ * calendar's invitation UTC as its zone, which says nothing of where the
+ * meeting is held, so details name no original time for it.
+ */
+const UTC_ZONES = new Set([
+  'UTC',
+  'Etc/UTC',
+  'Etc/UCT',
+  'UCT',
+  'Etc/Universal',
+  'Universal',
+  'Etc/Zulu',
+  'Zulu',
+  'GMT',
+  'Etc/GMT',
+  'Etc/GMT0',
+  'Etc/GMT+0',
+  'Etc/GMT-0',
+  'GMT0',
+  'Etc/Greenwich',
+  'Greenwich',
+]);
+
 function formatOriginalTimeZone(
   event: CalendarEvent,
   timeFormat: CalendarTimeFormat
 ) {
-  if (event.allDay || !event.timeZone) return undefined;
+  if (event.allDay || !event.timeZone || UTC_ZONES.has(event.timeZone))
+    return undefined;
   const start = parseCalendarDate(event.start);
   if (zoneReadsReaderClock(event.timeZone, start)) return undefined;
 

@@ -379,9 +379,9 @@ test('long guest addresses wrap inside the popover and the phone drawer', async 
   await expectAddressWraps(details, ADDRESS_ONLY_GUEST);
 });
 
-async function openSeries(page: Page, isMobile: boolean) {
-  if (!isMobile) return (await openDetails(page, 'series')).details;
-  await page.goto('/?series');
+async function openSeries(page: Page, isMobile: boolean, query = 'series') {
+  if (!isMobile) return (await openDetails(page, query)).details;
+  await page.goto(`/?${query}`);
   await page
     .getByRole('button', { name: 'Planning review', exact: true })
     .click();
@@ -418,6 +418,24 @@ test.describe('a New York series read in New York', () => {
     isMobile,
   }) => {
     const details = await openSeries(page, isMobile);
+
+    await expect(
+      details.getByText('Weekly on Thursday', { exact: true })
+    ).toBeVisible();
+    await expect(details.getByText(/^Original time:/)).toHaveCount(0);
+  });
+});
+
+// `?series=utc` keeps the series in UTC with its rule on Fridays, as Outlook
+// keeps a meeting it imported from another calendar's invitation.
+test.describe('a series Outlook keeps in UTC, read in New York', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test("repeats on the reader's Thursdays and names no original time", async ({
+    page,
+    isMobile,
+  }) => {
+    const details = await openSeries(page, isMobile, 'series=utc');
 
     await expect(
       details.getByText('Weekly on Thursday', { exact: true })

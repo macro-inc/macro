@@ -129,8 +129,14 @@ const sampleEvent: CalendarEvent = {
 
 // `?series` shows a weekly series held on Thursdays at 9 pm in New York,
 // mapped as the grid maps it: the server sends an occurrence's time without a
-// zone, which only the series' own time names.
+// zone, which only the series' own time names. `?series=utc` is the same
+// series as Outlook keeps one it imported from another calendar's invitation:
+// in UTC, repeating on Fridays.
 function seriesEvent(): CalendarEvent {
+  const seriesZone =
+    params.get('series') === 'utc'
+      ? { timeZone: 'Etc/UTC', byDay: 'FR' }
+      : { timeZone: 'America/New_York', byDay: 'TH' };
   const series = {
     kind: 'timed' as const,
     startsAt: '2026-10-30T01:00:00Z',
@@ -149,8 +155,8 @@ function seriesEvent(): CalendarEvent {
         visibility: 'default',
         transparency: 'opaque',
         eventType: 'default',
-        time: { ...series, timeZone: 'America/New_York' },
-        recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=TH'],
+        time: { ...series, timeZone: seriesZone.timeZone },
+        recurrenceLines: [`RRULE:FREQ=WEEKLY;BYDAY=${seriesZone.byDay}`],
         sequence: 0,
         isReadOnly: false,
         guestPolicy: sampleEvent.guestPolicy,
