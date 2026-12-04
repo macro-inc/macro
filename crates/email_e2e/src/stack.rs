@@ -208,11 +208,13 @@ impl Stack {
     }
 
     async fn start_parts(mut options: StackOptions) -> Result<Self, Report> {
+        // Both services run the IMAP engine in process; a scenario's own
+        // settings, later in the list, override the lab's.
         let imap_launch = if options.imap {
-            let launch = crate::imap::ImapLaunch::prepare().await?;
-            options
-                .env
-                .push(("OVERRIDE_IMAP_SERVICE_URL".into(), launch.url()));
+            let launch = crate::imap::ImapLaunch::prepare()?;
+            let scenario = std::mem::take(&mut options.env);
+            options.env = launch.env(None)?;
+            options.env.extend(scenario);
             Some(launch)
         } else {
             None
@@ -348,13 +350,7 @@ impl Stack {
         };
         // The stack exists now, so a failure from here on is cleaned up by
         // its drop.
-        if let Some(launch) = imap_launch {
-            stack.imap = Some(
-                launch
-                    .start(&stack.worker_env, &stack.api_url, &stack.log_dir)
-                    .await?,
-            );
-        }
+        stack.imap = imap_launch.map(crate::imap::ImapLaunch::into_part);
         if options.search {
             stack.opensearch_url = Some(environment::opensearch_url()?);
         }
@@ -617,7 +613,12 @@ impl Stack {
         log_dir: &std::path::Path,
         recorder: &Recorder,
     ) -> Result<Booted, Report> {
-        let aws = Aws::start(&servers.sqs, recorder.clone()).await?;
+        let aws = Aws::start(
+            &servers.sqs,
+            options.imap.then_some(crate::imap::LAB_KMS_URL),
+            recorder.clone(),
+        )
+        .await?;
         let macro_services = MacroServices::start(
             &gmail.base_url(),
             &outlook.base_url(),
@@ -1119,8 +1120,10 @@ impl Stack {
             .map(|calendar| (calendar.url.clone(), calendar.reads.url()))
     }
 
-    /// Stops `pubsub_workers`: nothing syncs, sends or retries until
-    /// [`Stack::start_workers`]. The API keeps answering.
+    /// Kills `pubsub_workers` at once, as a crash or a hard stop in a deploy
+    /// does: nothing syncs, sends or retries until [`Stack::start_workers`],
+    /// and the leases it held, the IMAP engine's included, stay until they
+    /// expire. The API keeps answering.
     pub async fn stop_workers(&mut self) {
         if let Some(mut workers) = self.workers.take() {
             workers.stop().await;
@@ -1333,26 +1336,18 @@ impl Stack {
             .ok_or_else(|| report!("this scenario needs StackOptions.imap"))
     }
 
-    /// Kills `imap_service` at once, as a crash or a hard stop in a deploy
-    /// does: it drains nothing, and the leases it held stay until they
-    /// expire. [`Stack::restart_imap_engine`] starts it again.
-    pub async fn kill_imap_engine(&mut self) -> Result<(), Report> {
-        self.imap
-            .as_mut()
-            .ok_or_else(|| report!("this scenario needs StackOptions.imap"))?
-            .kill()
-            .await;
+    /// Sends the next `pubsub_workers`' SMTP submission to `address` instead
+    /// of the lab, or back to the lab with `None`. Takes effect at
+    /// [`Stack::start_workers`].
+    pub fn route_worker_submission(&mut self, address: Option<&str>) -> Result<(), Report> {
+        if self.imap.is_none() {
+            bail!("this scenario needs StackOptions.imap");
+        }
+        self.worker_env.insert(
+            "IMAP_TEST_ENDPOINT_MAP".into(),
+            crate::imap::endpoint_map(address),
+        );
         Ok(())
-    }
-
-    /// Starts `imap_service` again after [`Stack::kill_imap_engine`], with the
-    /// same settings, and waits until it answers.
-    pub async fn restart_imap_engine(&mut self) -> Result<(), Report> {
-        self.imap
-            .as_mut()
-            .ok_or_else(|| report!("this scenario needs StackOptions.imap"))?
-            .restart()
-            .await
     }
 
     /// Fails when a service is no longer running, with the end of its log.
@@ -1361,9 +1356,6 @@ impl Stack {
             redis.ensure_held()?;
         }
         self.api.ensure_running()?;
-        if let Some(service) = self.imap.as_mut().and_then(|part| part.service.as_mut()) {
-            service.ensure_running()?;
-        }
         if let Some(workers) = &mut self.workers {
             workers.ensure_running()?;
         }
@@ -1394,14 +1386,7 @@ impl Stack {
             .as_ref()
             .map(ServiceProcess::log)
             .unwrap_or_default();
-        let imap = self
-            .imap
-            .as_ref()
-            .and_then(|part| part.service.as_ref())
-            .map(ServiceProcess::log)
-            .unwrap_or_default();
         for (name, log) in [
-            ("imap_service", imap),
             (API, self.api_log()),
             (WORKERS, self.workers_log()),
             (DOCUMENT_STORAGE, document_storage),
@@ -1457,9 +1442,7 @@ impl Stack {
         if let Some(mut workers) = self.workers.take() {
             workers.stop().await;
         }
-        if let Some(mut service) = self.imap.take().and_then(|part| part.service) {
-            service.stop_gracefully().await;
-        }
+        self.imap = None;
         if let Some(mut calendar) = self.calendar.take() {
             calendar.service.stop().await;
             calendar.reads.stop().await;
@@ -1504,7 +1487,6 @@ impl Stack {
             .chain(&self.document_storage)
             .chain(&self.search_indexer)
             .chain(&self.focus_worker)
-            .chain(self.imap.as_ref().and_then(|part| part.service.as_ref()))
             .chain(self.calendar.as_ref().map(|calendar| &calendar.service));
         for process in std::iter::once(&self.api).chain(others) {
             report.push_str(&format!(

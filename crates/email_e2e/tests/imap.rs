@@ -531,13 +531,14 @@ async fn a_pre_rollout_schedule_routes_and_submits_once() -> Result<(), Report> 
     stack.finish().await
 }
 
-/// A deploy stops the engine after the email worker has claimed a due send
-/// and before the engine receives it. The worker keeps the claimed send and
-/// submits it again once the engine is back, so it is delivered exactly once.
-/// Fails when the claimed send is only read back: no engine ever got it, so it
-/// would end unconfirmed with nothing delivered.
+/// A deploy kills the worker, and the IMAP engine in it, while a claimed send
+/// is connecting to SMTP: before any terminator. The replacement worker
+/// submits the same send again once the leases expire, so it is delivered
+/// exactly once. Fails when the claimed send is left unconfirmed with nothing
+/// delivered, or when it is delivered twice.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_send_the_engine_never_received_is_submitted_once_it_returns() -> Result<(), Report> {
+async fn a_send_killed_before_its_terminator_is_submitted_once_after_restart() -> Result<(), Report>
+{
     let mut stack = Stack::start_with(StackOptions {
         imap: true,
         ..Default::default()
@@ -554,7 +555,7 @@ async fn a_send_the_engine_never_received_is_submitted_once_it_returns() -> Resu
             Some(&json!({ "draft": {
                 "subject": subject,
                 "to": [{ "email": "recipient@example.net" }],
-                "body_text": "Sent once, after the engine comes back."
+                "body_text": "Sent once, after the worker comes back."
             }})),
         )
         .await?
@@ -565,33 +566,59 @@ async fn a_send_the_engine_never_received_is_submitted_once_it_returns() -> Resu
         .as_i64()
         .ok_or_else(|| report!("draft response has no generation"))?;
 
-    stack.kill_imap_engine().await?;
+    // Submission reaches a listener that accepts and never greets, so the
+    // engine is held before its first SMTP reply.
+    let held = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .context("bind the silent submission listener")?;
+    let held_address = held.local_addr()?.to_string();
+    let (connected, mut connection) = tokio::sync::mpsc::unbounded_channel();
+    let silent = tokio::spawn(async move {
+        let mut sockets = Vec::new();
+        while let Ok((socket, _)) = held.accept().await {
+            sockets.push(socket);
+            let _ = connected.send(());
+        }
+    });
+    stack.stop_workers().await;
+    stack.route_worker_submission(Some(&held_address))?;
+    stack.start_workers()?;
     user.request(
         Method::PUT,
         &format!("/email/drafts/scheduled/{id}?draft_generation={generation}"),
         Some(link),
-        Some(&json!({ "send_time": chrono::Utc::now().to_rfc3339() })),
+        Some(&json!({ "send_time": "2099-01-01T09:00:00Z" })),
     )
     .await?
     .ok()?;
-    // The worker claims the delivery, finds no engine, and releases it still
-    // Submitting.
-    eventually(
-        "the worker to release the claimed send",
-        DEFAULT_TIMEOUT,
-        || async {
-            let stage: Option<(Option<String>, bool)> = sqlx::query_as(
-                "SELECT checkpoint->>'stage', lease_id IS NULL
-                 FROM email_mailbox_drafts WHERE message_id = $1",
-            )
-            .bind(id)
-            .fetch_optional(stack.db())
-            .await
-            .context("read the draft checkpoint")?;
-            Ok(matches!(stage, Some((Some(stage), true)) if stage == "submitting").then_some(()))
-        },
+    // Only a future time is accepted; bring it due and wake the send.
+    let due = sqlx::query(
+        "UPDATE email_scheduled_messages SET send_time = now() - interval '1 second'
+         WHERE message_id = $1 AND link_id = $2",
     )
-    .await?;
+    .bind(id)
+    .bind(link)
+    .execute(stack.db())
+    .await
+    .context("bring the send due")?
+    .rows_affected();
+    assert_eq!(due, 1);
+    stack
+        .send_to_queue("scheduled", &json!({ "link_id": link, "message_id": id }))
+        .await?;
+    tokio::time::timeout(DEFAULT_TIMEOUT, connection.recv())
+        .await
+        .context("the worker never connected to submission")?;
+    stack.stop_workers().await;
+    silent.abort();
+    let stage: Option<String> = sqlx::query_scalar(
+        "SELECT checkpoint->>'stage' FROM email_mailbox_drafts WHERE message_id = $1",
+    )
+    .bind(id)
+    .fetch_one(stack.db())
+    .await
+    .context("read the draft checkpoint")?;
+    assert_eq!(stage.as_deref(), Some("submitting"));
     let lab = stack.imap_lab()?;
     let delivered = |captured: &Value| {
         captured["messages"]
@@ -603,7 +630,19 @@ async fn a_send_the_engine_never_received_is_submitted_once_it_returns() -> Resu
     };
     assert_eq!(delivered(&lab.received().await?), 0);
 
-    stack.restart_imap_engine().await?;
+    // The killed worker's leases expire, as they would after their budgets.
+    sqlx::query("UPDATE email_mailbox_drafts SET lease_until = now() WHERE message_id = $1")
+        .bind(id)
+        .execute(stack.db())
+        .await
+        .context("expire the draft lease")?;
+    sqlx::query("UPDATE imap_accounts SET lease_until = now() WHERE link_id = $1")
+        .bind(link)
+        .execute(stack.db())
+        .await
+        .context("expire the engine's command lease")?;
+    stack.route_worker_submission(None)?;
+    stack.start_workers()?;
     preview(&user, link, "sent", &subject).await?;
     eventually("the one delivery", DEFAULT_TIMEOUT, || async {
         Ok((delivered(&lab.received().await?) == 1).then_some(()))

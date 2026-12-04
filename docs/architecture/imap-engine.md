@@ -894,6 +894,22 @@ persist in task-owned volumes; rerunning setup preserves them.
   actions. See the [email walkthrough](../agent-guide/email.md) for browser
   checks.
 
+## End-to-end tests
+
+Real IMAP scenarios in `crates/email_e2e` set `StackOptions { imap: true, .. }`.
+Prepare and start `docker/imap-lab` first; `email_service` and `pubsub_workers`
+run the engine in process with the lab's endpoints, trust root and KMS.
+`Stack::stop_workers` kills the engine with the workers, and
+`Stack::route_worker_submission` points the next workers' SMTP at a listener
+the scenario owns. `user.link_imap()` signs a synthetic personal session for
+the connection API and returns the link UUID; `user.submit_imap_connection()`
+exercises a specific settings payload or a typed refusal with the same
+session. `stack.imap_lab()` controls Dovecot through an independent Python IMAP
+client and reads Mailpit; it never uses the engine's index as its provider
+oracle. Each unique user has a separate real mailbox, and the existing
+`Provider` helpers stay specific to the Gmail and Outlook emulators. Run
+`cargo test -p email_e2e --test imap` with the lab running.
+
 ## Engine invariants
 
 The rules below were the engine's agent guide; `crates/imap_engine/AGENTS.md`

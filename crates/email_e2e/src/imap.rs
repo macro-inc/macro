@@ -1,17 +1,10 @@
-//! Real IMAP engine and an independent IMAP client as its protocol oracle.
+//! The real-server IMAP lab, and an independent IMAP client as the engine's
+//! protocol oracle.
 
-use crate::{
-    Mail, Report,
-    host::{ReservedPort, free_port},
-    process::ServiceProcess,
-};
+use crate::{Mail, Report};
 use rootcause::prelude::*;
 use serde_json::{Value, json};
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-    process::Stdio,
-};
+use std::{path::PathBuf, process::Stdio};
 use tokio::io::AsyncWriteExt;
 
 /// Independent control of local Dovecot and Mailpit, outside Macro's engine.
@@ -165,111 +158,61 @@ impl ImapLab {
     }
 }
 
+/// The lab's LocalStack, which holds the local IMAP credential key.
+pub(crate) const LAB_KMS_URL: &str = "http://127.0.0.1:35456";
+/// The lab's submission listeners, as the engine reaches them.
+const LAB_SUBMISSION: [(&str, &str); 2] = [
+    ("maillab.example.net:465", "127.0.0.1:35465"),
+    ("maillab.example.net:587", "127.0.0.1:35587"),
+];
+
+/// The settings that let `email_service` and `pubsub_workers`, which run the
+/// IMAP engine in process, reach the lab.
 pub(crate) struct ImapLaunch {
-    port: ReservedPort,
     lab: ImapLab,
 }
 impl ImapLaunch {
-    pub(crate) async fn prepare() -> Result<Self, Report> {
-        crate::process::ensure_built(&["imap_service"])?;
+    pub(crate) fn prepare() -> Result<Self, Report> {
         Ok(Self {
-            port: free_port().await?,
             lab: ImapLab::local()?,
         })
     }
 
-    pub(crate) fn url(&self) -> String {
-        format!("http://127.0.0.1:{}", self.port.port())
+    /// The services' IMAP settings, with submission sent to `submission`
+    /// instead of the lab when one is given.
+    pub(crate) fn env(&self, submission: Option<&str>) -> Result<Vec<(String, String)>, Report> {
+        Ok(vec![
+            ("IMAP_TEST_ENDPOINT_MAP".into(), endpoint_map(submission)),
+            (
+                "IMAP_TEST_TRUST_ROOT_PEM".into(),
+                std::fs::read_to_string(self.lab.root.join("generated/ca.pem"))?,
+            ),
+        ])
     }
 
-    pub(crate) async fn start(
-        self,
-        base: &BTreeMap<String, String>,
-        email_api_url: &str,
-        log_dir: &Path,
-    ) -> Result<ImapPart, Report> {
-        let url = self.url();
-        let mut env = base.clone();
-        env.insert("OVERRIDE_EMAIL_SERVICE_URL".into(), email_api_url.into());
-        env.insert(
-            "DATABASE_URL".into(),
-            base.get("MACRO_DB_URL")
-                .cloned()
-                .ok_or_else(|| report!("IMAP stack has no scenario database"))?,
-        );
-        env.insert("PORT".into(), self.port.port().to_string());
-        env.insert("LOCAL_AWS_URL".into(), "http://127.0.0.1:35456".into());
-        env.insert(
-            "INTERNAL_AUTH_KEY".into(),
-            base.get("INTERNAL_API_KEY")
-                .cloned()
-                .ok_or_else(|| report!("IMAP stack has no internal API key"))?,
-        );
-        env.insert(
-            "IMAP_CREDENTIAL_KMS_KEY_ID".into(),
-            "alias/macro-local-imap-credentials".into(),
-        );
-        env.insert(
-            "IMAP_TEST_ENDPOINT_MAP".into(),
-            json!(
-            {
-                "maillab.example.net:993": "127.0.0.1:35993",
-                "maillab.example.net:143": "127.0.0.1:35143",
-                "maillab.example.net:465": "127.0.0.1:35465",
-                "maillab.example.net:587": "127.0.0.1:35587"
-            }
-            )
-            .to_string(),
-        );
-        env.insert(
-            "IMAP_TEST_TRUST_ROOT_PEM".into(),
-            std::fs::read_to_string(self.lab.root.join("generated/ca.pem"))?,
-        );
-        self.port.release();
-        let mut service = ServiceProcess::spawn("imap_service", &env, log_dir)?;
-        let http = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()?;
-        crate::stack::wait_for_health(&http, &url, &mut service).await?;
-        Ok(ImapPart {
-            service: Some(service),
-            lab: self.lab,
-            env,
-            url,
-            log_dir: log_dir.to_path_buf(),
-        })
+    pub(crate) fn into_part(self) -> ImapPart {
+        ImapPart { lab: self.lab }
     }
+}
+
+/// Where the engine reaches each lab host and port.
+pub(crate) fn endpoint_map(submission: Option<&str>) -> String {
+    let mut map = serde_json::Map::from_iter([
+        (
+            "maillab.example.net:993".to_owned(),
+            json!("127.0.0.1:35993"),
+        ),
+        (
+            "maillab.example.net:143".to_owned(),
+            json!("127.0.0.1:35143"),
+        ),
+    ]);
+    for (host, lab) in LAB_SUBMISSION {
+        map.insert(host.to_owned(), json!(submission.unwrap_or(lab)));
+    }
+    Value::Object(map).to_string()
 }
 
 pub(crate) struct ImapPart {
-    /// None while a scenario has the engine stopped.
-    pub(crate) service: Option<ServiceProcess>,
     pub(crate) lab: ImapLab,
-    env: BTreeMap<String, String>,
-    url: String,
-    log_dir: PathBuf,
-}
-
-impl ImapPart {
-    /// Kills the engine at once, as a crash or a hard stop during a deploy
-    /// does: no drain, and its leases stay until they expire.
-    pub(crate) async fn kill(&mut self) {
-        if let Some(mut service) = self.service.take() {
-            service.stop().await;
-        }
-    }
-
-    /// Starts the engine again, on the same port and settings.
-    pub(crate) async fn restart(&mut self) -> Result<(), Report> {
-        if self.service.is_some() {
-            return Ok(());
-        }
-        let mut service = ServiceProcess::spawn("imap_service", &self.env, &self.log_dir)?;
-        let http = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()?;
-        crate::stack::wait_for_health(&http, &self.url, &mut service).await?;
-        self.service = Some(service);
-        Ok(())
-    }
 }

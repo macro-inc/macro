@@ -144,6 +144,12 @@ pub(crate) fn service_env(addresses: &Addresses<'_>) -> BTreeMap<String, String>
             INTERNAL_API_KEY.to_owned(),
         ),
         ("INTERNAL_API_KEY", INTERNAL_API_KEY.to_owned()),
+        // Both services run the IMAP engine in process and need its key at
+        // boot; only IMAP scenarios give them a KMS that holds it.
+        (
+            "IMAP_CREDENTIAL_KMS_KEY_ID",
+            "alias/macro-local-imap-credentials".to_owned(),
+        ),
         // Agent mailboxes need a vendor and its key to start. No scenario
         // calls the vendor, so it is an address nothing answers, never the
         // real one.
