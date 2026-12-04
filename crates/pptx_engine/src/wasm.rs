@@ -238,6 +238,29 @@ impl PptxDocument {
         Ok(raster.to_straight_rgba())
     }
 
+    /// Renders the shape alone (as `renderLayer` `"only"`) as it would look
+    /// after the JSON edit operations `ops`, without applying them: a resize
+    /// preview with its text reflowed.
+    #[wasm_bindgen(js_name = renderLayerAfter)]
+    pub fn render_layer_after(
+        &mut self,
+        index: usize,
+        width: u32,
+        shape: u32,
+        ops: &str,
+    ) -> Result<Vec<u8>, JsError> {
+        let ops: Vec<EditOp> = serde_json::from_str(ops).map_err(js_err)?;
+        self.tick();
+        let width = width.clamp(16, 8192);
+        let raster = FONTS
+            .with(|f| {
+                self.pres()
+                    .render_layer_after(&ops, index, Layer::Only(shape), width, &f.borrow())
+            })
+            .map_err(js_err)?;
+        Ok(raster.to_straight_rgba())
+    }
+
     /// Renders the top-level slide shapes at z-order positions `start..end`
     /// (see `Layer::Span`), over the background and inherited shapes when
     /// `backdrop`.

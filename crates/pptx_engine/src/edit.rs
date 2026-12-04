@@ -257,6 +257,31 @@ impl Presentation {
         }
     }
 
+    /// Renders one layer of slide `index` as it would look after `ops`,
+    /// leaving the presentation unchanged. The editor previews a resize this
+    /// way, with text reflowed and lines at their width, before the drag is
+    /// committed as an edit.
+    pub fn render_layer_after(
+        &mut self,
+        ops: &[EditOp],
+        index: usize,
+        layer: crate::render::Layer,
+        width_px: u32,
+        fonts: &FontDb,
+    ) -> Result<crate::render::scene::Raster> {
+        let mut preview = self.clone();
+        preview.run_batch(ops, fonts)?;
+        let raster = preview.render_layer(index, layer, width_px, fonts);
+        // Keep the pictures the preview decoded; its edited parts are dropped.
+        for (name, image) in preview.images {
+            self.images.entry(name).or_insert(image);
+        }
+        for (name, metafile) in preview.metafiles {
+            self.metafiles.entry(name).or_insert(metafile);
+        }
+        raster
+    }
+
     fn run_batch(&mut self, ops: &[EditOp], fonts: &FontDb) -> Result<BatchOutput> {
         let gc = if ops.iter().any(EditOp::may_orphan) {
             Some(parts::baseline(self)?)
