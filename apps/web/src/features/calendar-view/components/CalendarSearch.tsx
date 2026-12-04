@@ -197,10 +197,21 @@ function CalendarSearchControl(props: {
   const [filters, setFilters] = createSignal(DEFAULT_CALENDAR_SEARCH_FILTERS);
   let inputRef: HTMLInputElement | undefined;
   let searchButton: HTMLButtonElement | undefined;
+  let popupRef: HTMLDivElement | undefined;
+  let refocusingField = false;
   const dismissSearch = () => {
+    // Closing the results unmounts whatever inside them held focus, which
+    // would drop it to the page body and send the next Tab to the top of the
+    // page: give it back to the field the results opened from.
+    const focusInPopup = !!popupRef?.contains(document.activeElement);
     inputRef?.blur();
     setOpen(false);
     if (props.onDismiss) queueMicrotask(() => searchButton?.focus());
+    else if (focusInPopup) {
+      refocusingField = true;
+      inputRef?.focus({ preventScroll: true });
+      refocusingField = false;
+    }
   };
   let listRef: HTMLDivElement | undefined;
   const [activeRow, setActiveRow] = createSignal(0);
@@ -803,7 +814,9 @@ function CalendarSearchControl(props: {
               onValueChange={changeQuery}
               actions={filterActions()}
               onClick={() => setOpen(true)}
-              onFocus={() => setOpen(true)}
+              onFocus={() => {
+                if (!refocusingField) setOpen(true);
+              }}
               onKeyDown={handleSearchKeyDown}
               onEscape={dismissSearch}
               hotkey="cmd+f"
@@ -825,6 +838,7 @@ function CalendarSearchControl(props: {
             }}
           >
             <Popover.Content
+              ref={popupRef}
               class="portal-scope z-modal outline-none transition-opacity duration-200 ease-out motion-reduce:transition-none"
               classList={{
                 'pointer-events-none! opacity-0': !popupVisible(),
