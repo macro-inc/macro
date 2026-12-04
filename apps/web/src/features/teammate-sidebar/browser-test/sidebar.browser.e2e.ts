@@ -1,6 +1,8 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const fixture = '/src/features/teammate-sidebar/browser-test/sidebar.html';
+// The fixture's teammate (`stubs/data.ts`, which reads the page's URL).
+const AGENT = 'macro|atlas-agent@example.test';
 // Set to keep a PNG of each pane for review.
 const shots = process.env.TEAMMATE_SIDEBAR_SCREENSHOT_DIR;
 
@@ -571,25 +573,37 @@ test('phone: the picture sheet keeps every colour tappable', async ({
   );
 });
 
-test('Tasks reads its list again as the teammate works', async ({ page }) => {
+test('Tasks reads its list again when the gateway says its tasks changed', async ({
+  page,
+}) => {
   const { sidebar } = await open(page, 'pane=tasks');
   await expect(sidebar.locator('[data-teammate-tasks]')).toBeVisible();
-  const before = await page.evaluate(() =>
-    (window as unknown as { taskRefreshes: () => number }).taskRefreshes()
-  );
-  // The teammate starts on something, as its status push says.
-  await page.evaluate(() =>
-    (
-      window as unknown as { setTeammateActivity: (line: string) => void }
-    ).setTeammateActivity('Writing the QA bug list')
-  );
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        (window as unknown as { taskRefreshes: () => number }).taskRefreshes()
-      )
-    )
-    .toBeGreaterThan(before);
+  const refreshes = () =>
+    page.evaluate(() =>
+      (window as unknown as { taskRefreshes: () => number }).taskRefreshes()
+    );
+  const push = (teamAgentId: string) =>
+    page.evaluate(
+      (id) =>
+        (
+          window as unknown as {
+            pushGatewayMessage: (message: {
+              type: string;
+              data: unknown;
+            }) => void;
+          }
+        ).pushGatewayMessage({
+          type: 'team_agent_tasks_changed',
+          data: JSON.stringify({ team_agent_id: id, channel_id: 'dm' }),
+        }),
+      teamAgentId
+    );
+  const before = await refreshes();
+  // Another teammate's tasks: nothing to read.
+  await push('macro|someone-else@example.test');
+  // The pane's teammate's: it reads its list again.
+  await push(AGENT);
+  await expect.poll(refreshes).toBe(before + 1);
 });
 
 test('editing the role keeps it where it is, one line', async ({ page }) => {
