@@ -120,7 +120,7 @@ fn an_empty_secret_verifies_nothing() {
 }
 
 #[test]
-fn a_notice_is_read_from_either_documented_shape_and_only_for_received_mail() {
+fn a_notice_is_read_from_either_documented_shape_and_received_mail_without_one_is_malformed() {
     let with_message: serde_json::Value = serde_json::from_str(BODY).unwrap();
     let with_data = serde_json::json!({
         "id": "evt_2",
@@ -138,19 +138,25 @@ fn a_notice_is_read_from_either_documented_shape_and_only_for_received_mail() {
         "message": {"message_id": "../inboxes/other"},
     });
 
+    let missing = serde_json::json!({
+        "event": "message.received",
+        "message": {"message_id": "msg-4"},
+    });
+
     assert_eq!(
         notice(&with_message),
-        Some(MailNotice {
+        Ok(Some(MailNotice {
             mailbox: ProviderMailboxId("inbox-ada".to_owned()),
             message: ProviderMessageId("msg-1".to_owned()),
-        })
+        }))
     );
     assert_eq!(
-        notice(&with_data).map(|notice| notice.message),
-        Some(ProviderMessageId("msg-2".to_owned()))
+        notice(&with_data).map(|notice| notice.map(|notice| notice.message)),
+        Ok(Some(ProviderMessageId("msg-2".to_owned())))
     );
-    assert_eq!(notice(&sent), None);
-    assert_eq!(notice(&path_like), None);
+    assert_eq!(notice(&sent), Ok(None));
+    assert_eq!(notice(&path_like), Err(MalformedNotice));
+    assert_eq!(notice(&missing), Err(MalformedNotice));
 }
 
 /// Records each notice it is handed and answers with `answer`.
