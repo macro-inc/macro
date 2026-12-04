@@ -153,6 +153,12 @@ export function createSplitRouter(options: SplitRouterOptions) {
     updateSearch: paneNavigation.updateSearch,
     goBackTo: paneNavigation.goBackTo,
     removeEntries: paneNavigation.removeEntries,
+    /**
+     * An Undo brought back what `removeEntries` with this predicate removed:
+     * the browser's Back and Forward reach it again. The panes' histories
+     * stay without the entries.
+     */
+    releaseRemoval: url.release,
     rewriteCurrent: paneNavigation.rewriteCurrent,
     canGo: paneNavigation.canGo,
     open: paneList.open,

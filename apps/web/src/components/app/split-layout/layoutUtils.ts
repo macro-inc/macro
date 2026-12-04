@@ -158,15 +158,19 @@ export function useCanAutofocusSplitContent() {
  * @param manager
  * @param predicate A function that returns true to remove a SplitContent entry
  *     from all splits' histories.
+ * @returns For an Undo that brings the items back: the browser's Back and
+ *     Forward reach them again.
  */
 export function globalRemoveFromSplitHistory(
   manager: SplitManager,
   predicate: (item: SplitContent) => boolean
-) {
+): () => void {
   for (const split of manager.splits()) {
     const handle = manager.getSplit(split.id);
     handle?.removeFromHistory(predicate);
   }
+
+  return () => manager.releaseHistoryRemoval(predicate);
 }
 
 /**

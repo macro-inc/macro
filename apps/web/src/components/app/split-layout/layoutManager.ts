@@ -391,6 +391,14 @@ export type SplitManager = {
   /** Remove a split by its split id */
   removeSplit: (id: SplitId) => void;
 
+  /**
+   * An Undo brought back what splits' `removeFromHistory(predicate)` removed:
+   * the browser's Back and Forward reach it again.
+   */
+  releaseHistoryRemoval: (
+    predicate: (content: SplitContent) => boolean
+  ) => void;
+
   /** Swap a split with its immediate neighbor in the requested direction. */
   swapSplit: (id: SplitId, direction: 'left' | 'right') => void;
 
@@ -1083,6 +1091,13 @@ export function createSplitLayout(
     }
 
     fireAndForget(router.removeEntries(paneOf(id), matches), 'split-layout');
+  }
+
+  function releaseHistoryRemoval(
+    predicate: (content: SplitContent) => boolean
+  ) {
+    const matches = entryPredicates.get(predicate);
+    if (matches) router.releaseRemoval(matches);
   }
 
   /**
@@ -2104,6 +2119,7 @@ export function createSplitLayout(
       }
     },
     removeSplit,
+    releaseHistoryRemoval,
     swapSplit,
     canSwapSplit,
     adjacentSplit,
