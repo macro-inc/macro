@@ -393,3 +393,32 @@ test('Escape from Search keeps the keyboard at Search in every collapse state', 
   }
   expect([...layouts].sort()).toEqual(['field', 'icon, one row', 'icon, rows']);
 });
+
+// The first letter typed into an open Search adds its exact-match button, and
+// the header measures again from nothing collapsed, which takes Search from
+// open to inline and back: only a closed Search opening may select the field's
+// text, or the next letter replaces what was typed.
+test('keeps every letter typed into an open Search in a narrow pane', async () => {
+  const pane = page.locator('[data-fixture-pane="header"]');
+  const field = pane.getByRole('searchbox', { name: 'Search events' });
+  for (const view of ['timeGridWeek', 'dayGridMonth'] as const) {
+    const [shown] = await measure([
+      { width: 436, view, sidebar: 'closed', search: true, month: '2026-09' },
+    ]);
+    expect(shown?.header.collapsed).toContain('search');
+    await pane.getByRole('button', { name: 'Search events' }).click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('');
+    for (const letter of 'lunch') {
+      await page.keyboard.type(letter);
+      await page.evaluate(async () => {
+        for (let frame = 0; frame < 4; frame++)
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+    }
+    await expect(field, view).toHaveValue('lunch');
+    await expect(field, view).toBeFocused();
+    await field.fill('');
+    await page.keyboard.press('Escape');
+  }
+});

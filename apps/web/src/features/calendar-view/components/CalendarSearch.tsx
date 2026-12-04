@@ -415,12 +415,16 @@ function CalendarSearchControl(props: {
   createEffect(
     on(
       () => props.expanded,
-      (expanded) => {
+      (expanded, previous) => {
         if (expanded === undefined) return;
         if (!expanded) {
           setOpen(false);
           return;
         }
+        // The header's collapse measure passes undefined for a moment while
+        // Search is open; selecting the text again then would let the next
+        // keystroke replace what was typed.
+        if (previous !== false) return;
         focusInput();
         setOpen(true);
       }
