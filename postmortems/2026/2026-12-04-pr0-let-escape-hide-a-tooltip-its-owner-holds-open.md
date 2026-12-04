@@ -42,8 +42,9 @@ own Escape handler, which only acts for the top layer, never ran.
 owner lets go of it (its `open` turns false) or Kobalte opens it again, as on
 hover. The first Escape hides the value, the way it hides any other tooltip,
 and the next reaches the dialog. It covers every tooltip held open with
-`open`, which includes a database cell's error, a reminder indicator and a
-call control besides the three sliders.
+`open` whose owner ignores Kobalte's close request: besides the three sliders,
+a menu row's unavailable reason (`disabledReason`), a database cell's error, a
+reminder indicator and a call's share-audio reason.
 
 ## How it was found
 
