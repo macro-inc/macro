@@ -1,5 +1,8 @@
 //! Capture a visible project's current fields as a reusable configuration.
 
+#[cfg(test)]
+mod test;
+
 use crate::domain::{Error, ProjectTemplateConfiguration, StarterAssignee, StarterTask};
 use chrono::{NaiveDate, Utc};
 use chrono_tz::Tz;
@@ -163,7 +166,7 @@ fn day(properties: &[CapturedProperty], id: Uuid, zone: Tz) -> Option<NaiveDate>
         .iter()
         .find(|property| property.id == id)
         .and_then(|property| match &property.value {
-            Some(PropertyValue::Date(value)) => Some(value.at().with_timezone(&zone).date_naive()),
+            Some(PropertyValue::Date(value)) => Some(value.day_in(zone)),
             _ => None,
         })
 }

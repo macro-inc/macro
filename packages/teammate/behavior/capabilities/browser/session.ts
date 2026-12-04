@@ -8,6 +8,7 @@
  * and takes its snapshot. Only `context.ts` uses it.
  */
 import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import {
   type Browser,
   type BrowserContext,
@@ -42,6 +43,13 @@ import {
   observe,
 } from './fast/observe.ts';
 import { readWithin, writeWithin } from './files.ts';
+import {
+  maskColor,
+  maskStyle,
+  pngSize,
+  secretMark,
+  secretSelector,
+} from './shot.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
 export const actionTimeoutMs = 5_000;
@@ -78,6 +86,8 @@ export type SessionPorts = {
   readonly join: (...parts: readonly string[]) => string;
   /** Where a screenshot and an upload may really be, for a sandboxed script; anywhere when absent. */
   readonly places?: Places;
+  /** A PNG of the whole screen, as the display shows it now. */
+  readonly captureScreen: () => Promise<Uint8Array>;
 };
 
 /** An error for a browser that never answered: the step didn't reach it. */
@@ -162,6 +172,20 @@ const ViewportSchema = z.object({ width: z.number(), height: z.number() });
 /** A role the snapshot named, as Playwright's getByRole takes it. */
 const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
 
+/**
+ * Marks a field the agent pasted a vault value into, or read one from, so
+ * every screenshot blacks it out (`shot.ts`), whatever kind of field it is.
+ */
+const markSecret = (field: Locator): Promise<void> =>
+  field.evaluate(
+    (
+      element: { readonly setAttribute: (name: string, value: string) => void },
+      name: string
+    ) => element.setAttribute(name, ''),
+    secretMark,
+    { timeout: actionTimeoutMs }
+  );
+
 /** Elements whose value is their `value`, not their text. */
 const formFields: readonly string[] = ['input', 'textarea', 'select'];
 
@@ -172,6 +196,7 @@ export const browserSession = ({
   snapshots,
   join,
   places,
+  captureScreen,
 }: SessionPorts) => {
   let live: Promise<Live> | undefined;
 
@@ -552,6 +577,8 @@ export const browserSession = ({
       )
       .catch(() => undefined);
     if (after !== undefined && after <= before) throw new Error(nothingPasted);
+    // A field that left the page after the paste can't be in a screenshot.
+    if (after !== undefined) await markSecret(locator);
   };
 
   const upload = async (
@@ -755,6 +782,60 @@ export const browserSession = ({
     return seen(live, { observed: await observed(live) }, { snapshot: false });
   };
 
+  /**
+   * A PNG of what a screenshot step asks for, with every secret field on the
+   * current tab blacked out (`shot.ts`), and how many there were. The screen
+   * is read from the display, so for it the page itself is masked by a style
+   * while the frame is taken, then the style is taken away.
+   */
+  const shoot = async (
+    live: Live,
+    action: Extract<Step, { readonly kind: 'screenshot' }>
+  ): Promise<{ readonly bytes: Uint8Array; readonly masked: number }> => {
+    const page = live.page;
+    const secrets = page.locator(secretSelector);
+    const masked = await secrets.count();
+    const options = {
+      mask: [secrets],
+      maskColor,
+      timeout: actionTimeoutMs,
+    };
+    if (action.element !== undefined)
+      return {
+        bytes: await locate(page, action.element).screenshot(options),
+        masked,
+      };
+    const area = action.area ?? { kind: 'page' };
+    if (area.kind === 'page')
+      return {
+        bytes: await page.screenshot({
+          ...options,
+          fullPage: area.fullPage ?? false,
+        }),
+        masked,
+      };
+    if (area.kind === 'region') {
+      const { x, y, width, height } = area;
+      return {
+        bytes: await page.screenshot({
+          ...options,
+          clip: { x, y, width, height },
+        }),
+        masked,
+      };
+    }
+    const style = await page.addStyleTag({ content: maskStyle });
+    try {
+      return { bytes: await captureScreen(), masked };
+    } finally {
+      await style
+        .evaluate((element: { readonly remove: () => void }) =>
+          element.remove()
+        )
+        .catch(() => undefined);
+    }
+  };
+
   const run = async (live: Live, action: Step): Promise<Seen> => {
     switch (action.kind) {
       case 'open':
@@ -864,18 +945,17 @@ export const browserSession = ({
       case 'screenshot': {
         await refuseWhileDialog(live);
         const page = live.page;
-        const fullPage = action.fullPage ?? false;
-        if (places === undefined)
-          await page.screenshot({ path: action.path, fullPage });
-        else
-          await writeWithin(
-            action.path,
-            places.writes,
-            await page.screenshot({ fullPage })
-          );
+        const { bytes, masked } = await shoot(live, action);
+        if (places === undefined) {
+          await mkdir(dirname(action.path), { recursive: true });
+          await writeFile(action.path, bytes);
+        } else await writeWithin(action.path, places.writes, bytes);
         return seen(
           live,
-          { path: action.path },
+          {
+            path: action.path,
+            shot: { ...pngSize(bytes), bytes: bytes.length, masked },
+          },
           { snapshot: false, from: page }
         );
       }
@@ -950,6 +1030,7 @@ export const browserSession = ({
       undefined,
       { timeout: actionTimeoutMs }
     );
+    await markSecret(locator);
     return formFields.includes(element)
       ? locator.inputValue({ timeout: actionTimeoutMs })
       : locator.innerText({ timeout: actionTimeoutMs });

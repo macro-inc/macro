@@ -80,6 +80,13 @@ impl<'secret> Masker<'secret> {
         }
     }
 
+    /// `text` with only the known secrets masked (`…[redacted NAME]`), and
+    /// nothing else: for text whose structure must survive (JSON parsed and
+    /// masked again after).
+    pub fn mask_known<'text>(&self, text: &'text str) -> Masked<'text> {
+        known::mask(text, &self.known)
+    }
+
     /// `text` with its secrets masked: the known ones first, then known
     /// shapes, then random-looking strings.
     pub fn mask<'text>(&self, text: &'text str) -> Masked<'text> {

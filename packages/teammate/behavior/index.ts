@@ -85,6 +85,11 @@ import {
   developCharacter,
   selfCapabilities,
 } from './capabilities/self/index.ts';
+import {
+  type SettingsContext,
+  settingsContext,
+} from './capabilities/settings/context.ts';
+import { settingsCapabilities } from './capabilities/settings/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
 import {
   type SkillsContext,
@@ -184,6 +189,8 @@ export const assistant = (
   let functionNames: readonly string[] = [];
   // Notes for running jobs, and which wakes run, on the agent's disk.
   const steer = steerContext(steerOn);
+  // How the agent behaves where its code decides: read by chat, calls and mail.
+  const settings = settingsContext(base);
   const chat = chatContext(base, () => functionNames);
   const chatEvents = chatSources(chat.decorations);
   const scheduled = scheduling({
@@ -435,6 +442,8 @@ export const assistant = (
     .use(scheduled)
     .use(status)
     .use(statusHandlers(booted))
+    .use(settings)
+    .use(settingsCapabilities)
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
@@ -517,7 +526,8 @@ export const assistant = (
           SecretsNeeds &
           SkillsContext &
           SteerNeeds &
-          AboutNeeds
+          AboutNeeds &
+          SettingsContext
       >([
         showIdentity,
         showAbout,
