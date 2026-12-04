@@ -5,7 +5,9 @@
  */
 
 import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 
@@ -67,11 +69,13 @@ export async function startSyncServer() {
   });
   const url = (await server.ready).toString();
   const db = await server.getD1Database('USER_PEER_MAPPING');
-  for (const file of ['0001_add_users.sql', '0002_add_blame.sql']) {
-    const sql = readFileSync(
-      `${syncPath}/database/user-peer-mapping/migrations/${file}`,
-      'utf8'
-    );
+  // Every migration, in order, as `wrangler d1 migrations apply` runs them: a
+  // Worker that writes a column a newer migration added fails every request.
+  const migrations = `${syncPath}/database/user-peer-mapping/migrations`;
+  for (const file of readdirSync(migrations)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()) {
+    const sql = readFileSync(`${migrations}/${file}`, 'utf8');
     for (const statement of sql
       .split(';')
       .map((part) => part.trim())
@@ -81,13 +85,82 @@ export async function startSyncServer() {
   return { server, url };
 }
 
+async function body(request: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
+
+/**
+ * The stored file's versions, as the storage service keeps them: every
+ * document starts as `deck` at version 1, and a save is stored only on top of
+ * the version it names (`409` with the latest otherwise).
+ *
+ * - `GET /{document}/latest` → `{version, bytes}` (base64)
+ * - `GET /{document}/{version}` → that version's bytes
+ * - `PUT /{document}?expectedVersion=n` (body: the file) → `{version}` or `409 {latestVersion}`
+ */
+export async function startFileStore(deck: string) {
+  const deckBytes = readFileSync(
+    `${root}crates/pptx_engine/tests/corpus/${deck}`
+  );
+  const documents = new Map<string, Buffer[]>();
+  const versions = (id: string) => {
+    let list = documents.get(id);
+    if (!list) {
+      list = [deckBytes];
+      documents.set(id, list);
+    }
+    return list;
+  };
+  const server = createServer(async (request, response) => {
+    response.setHeader('Access-Control-Allow-Origin', '*');
+    response.setHeader('Access-Control-Allow-Methods', 'GET, PUT');
+    response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    const url = new URL(request.url ?? '/', 'http://files');
+    const [id, which] = url.pathname.slice(1).split('/');
+    const json = (status: number, value: unknown) => {
+      response.writeHead(status, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(value));
+    };
+    if (request.method === 'OPTIONS') return response.end();
+    const list = versions(id);
+    if (request.method === 'PUT') {
+      const file = await body(request);
+      const expected = Number(url.searchParams.get('expectedVersion'));
+      if (expected !== list.length)
+        return json(409, { latestVersion: list.length });
+      list.push(file);
+      return json(200, { version: list.length });
+    }
+    if (which === 'latest')
+      return json(200, {
+        version: list.length,
+        bytes: list[list.length - 1].toString('base64'),
+      });
+    const file = list[Number(which) - 1];
+    if (!file) return json(404, {});
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+    response.end(file);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}/`,
+    /** Every stored version of `id`, oldest first. */
+    versions: (id: string) => versions(id).map((file) => new Uint8Array(file)),
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
 /** The fixture URL for one collaborator on `documentId`. */
 export function collaboratorUrl(
   base: string,
   serverUrl: string,
   documentId: string,
   user: string,
-  deck: string
+  deck: string,
+  files?: string
 ) {
   const token = syncToken(documentId, user);
   return `${base}/?${new URLSearchParams({
@@ -97,5 +170,6 @@ export function collaboratorUrl(
     socket: `${serverUrl.replace('http:', 'ws:')}document/${documentId}/connect?token=${token}`,
     token,
     user,
+    ...(files ? { files } : {}),
   })}`;
 }
