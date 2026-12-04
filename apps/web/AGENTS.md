@@ -3083,10 +3083,9 @@ only conceal revealed values, never drafts. The vault is keyed by account,
 sign-in session and team: a scope change remounts it and aborts its requests,
 so drafts and late responses never cross viewers. Load and copy usernames
 through their field-scoped endpoints, and derive sharing counts from metadata.
-Toggle private favorites with their PUT/DELETE endpoint for every viewer, using
-an optimistic update in the account/session/team cache and rollback on failure;
-never route a star through the credential metadata PATCH. Keep the form Favorite
-checkbox creation-only; existing items use the detail star.
+Toggle private favorites with `setPasswordItemFavorite` for every viewer; never
+route a star through a credential save. Keep the form Favorite checkbox
+creation-only; existing items use the detail star.
 Compose the view from `ViewShell`, `ViewSidebar` and Drive's `FolderTree`
 rather than feature-local chrome. Adapt Passwords metadata to the app's existing
 item drag provider and tree drop slots; never coerce vault items into Drive entities
@@ -3104,6 +3103,18 @@ Vault metadata GraphQL documents live in `features/passwords/graphql/`
 (codegen reads them beside the service-storage documents; regenerate with
 `bun run gen-graphql`). `PasswordVault`, `PasswordItem` and `PasswordFolder`
 are normalized by their `id`; reads go under `user { id … passwordVault(id) }`
-so each result carries its viewer. Pass a small explicit `limit` to `items`,
+so each result carries its viewer. Pass an explicit `limit` to `items`,
 select `canGrantToAgent` only on lists not already filtered by
 `grantableToAgent`, and never select `grants` or `agentAccess` across a list.
+The vault's metadata (items and folders) is the `PasswordVaultMetadata`
+capability, read and written over the normalized cache by
+`queries/vault-metadata.ts`: a `cache-and-network` list (one page of 500 items),
+metadata-only mutations with optimistic answers and list link patches (never a
+`refetch` after them), and `passwordVaultUpdates`, which re-reads the list after
+each stream's first payload and for items or folders the list does not hold.
+Anything that carries a value (saves, TOTP seeds, imports, reveal, copy,
+usernames, codes, history, activity) stays on `PasswordSource` (REST), never in
+a GraphQL variable: the mutation queue keeps variables on the device. After such
+a write, read the item again (`refreshItem`), and the list for a new item.
+`tests/vault-metadata.test.ts` checks that no value reaches a GraphQL operation
+or the metadata, and that the documents select only metadata fields.
