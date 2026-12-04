@@ -108,7 +108,10 @@ pub(crate) fn reveal(app: &AppHandle<AppRuntime>) {
 /// one included; clicking the Dock icon, switching to Macro or launching it
 /// again shows it. Quitting (Cmd+Q, the Dock's Quit, an update's restart)
 /// closes windows without asking them, so it still quits. Other windows, such as
-/// sign-in popups, close as usual.
+/// sign-in popups, close as usual, and so does a window whose webview is gone
+/// (the Chromium runtime asks to close a window its last browser left): kept,
+/// it could never show Macro again, and `reveal` could not rebuild it under its
+/// still-taken label.
 #[cfg(target_os = "macos")]
 pub(crate) fn hide_instead_of_closing(
     window: &tauri::Window<AppRuntime>,
@@ -118,6 +121,9 @@ pub(crate) fn hide_instead_of_closing(
     let Some(windows) = app.try_state::<StartupWindows>() else {
         return;
     };
+    if app.get_webview(window.label()).is_none() {
+        return;
+    }
     if !windows
         .configs
         .iter()
