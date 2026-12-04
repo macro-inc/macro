@@ -1,0 +1,37 @@
+packages/teammate/behavior/capabilities/heartbeat/idle-restart.ts
+  s_b0c18ea66cf622::t_f0e488644ba27a 4-8,122-123,142,145-152,160-163,206-209,214-220
+packages/teammate/behavior/capabilities/heartbeat/live.ts
+  s_3784f2633001a7::t_96727250905f37 30,45-49,233-237,253-256,259-263,266,276-281
+packages/teammate/behavior/capabilities/heartbeat/schedules.ts
+  s_b0c18ea66cf622::t_37d869c27eeebb 20-23,25-29
+packages/teammate/behavior/capabilities/heartbeat/test/idle-restart.test.ts
+  s_3784f2633001a7::t_c77a88ccf7ce64 6,153-155,172-178,190-200,328-365
+packages/teammate/behavior/capabilities/heartbeat/test/schedules.test.ts
+  s_3784f2633001a7::t_c2950b840ea2c2 42-45
+packages/teammate/commands.ts
+  s_3784f2633001a7::t_e94809cbad4924 50,270-274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "39cd309f2c4377e49e2bfe279bee852f566118fe",
+  "prompts": {},
+  "sessions": {
+    "s_3784f2633001a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d55ec949-6a3e-4d31-8ffe-d0f1dfe95e2f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b0c18ea66cf622": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "783f870a-4392-440b-98ca-a2c54e38dfed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
