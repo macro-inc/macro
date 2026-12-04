@@ -737,7 +737,7 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     /// the client's marks at once, as the timer would, without waiting for
     /// the broker. On a partition the group has no committed offset for, a
     /// member killed before the timer's first commit would leave none, and a
-    /// `Latest` group would resume at the newest record, skipping what this
+    /// `Latest` group would resume at the partition's end, skipping what this
     /// member hadn't reached; now only a kill before this commit lands does,
     /// as when each record was committed. It commits what the client holds,
     /// never an offset given here: a revocation forgets a lost partition's

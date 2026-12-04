@@ -5,8 +5,9 @@
 //!
 //! Records are handled one at a time and marked handled after the release;
 //! the client commits the marks every second. A release that keeps failing
-//! stops the consumer, which the host restarts from the last mark; releasing
-//! a task twice removes nothing more.
+//! stops the consumer, which the host restarts from the last committed mark
+//! (from the partition's end on one with none yet: the group starts at
+//! `Latest`); releasing a task twice removes nothing more.
 
 use std::future::Future;
 use std::time::Duration;
@@ -110,7 +111,8 @@ async fn release_with_retry<S: PlannedSessionService>(
 /// Consume property events, releasing each closed task's sessions through
 /// `sessions`, until `shutdown`. Returns an error when receiving or
 /// releasing keeps failing; the caller starts a fresh consumer, which resumes
-/// from the last mark.
+/// from the last committed mark (from the partition's end on one with none
+/// yet).
 pub async fn run_task_close_consumer<S: PlannedSessionService>(
     brokers: &str,
     sessions: &S,

@@ -148,8 +148,8 @@ handled. No SQL in it ([CS-53](../../.agents/rules/rust/architecture.md)).
   offset in memory; the client commits the marks every second, on revocation and
   when the consumer is dropped, and at once at a partition's first mark since
   it was assigned. Never commit per record (see
-  `crates/platform/events/kafka_util/AGENTS.md`); only a consumer whose replay
-  starts work it can't deduplicate, such as an agent trigger, commits each record
+  `crates/platform/events/kafka_util/README.md`, Marks); only a consumer whose
+  replay starts work it can't deduplicate, such as an agent trigger, commits each record
   synchronously with `commit_handled`. Retry transient failures in process with
   bounded exponential backoff (`tokio_retry`), keeping the worst case well under
   librdkafka's 300 s `max.poll.interval.ms`. Then either mark the record (success

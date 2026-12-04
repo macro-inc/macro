@@ -13,10 +13,15 @@ Ungrouped consumers assign every current partition at an explicit earliest or la
 
 A grouped consumer marks each record it handled (`mark_handled`), which stores
 an in-memory offset; the client commits the marks every second, on revocation,
-and when the consumer is dropped. Never commit each record: an asynchronous
+and when the consumer is dropped, and at once, asynchronously, at a partition's
+first mark since it was assigned (`commit_first_mark`, which commits the
+client's marks, never a given offset). Never commit each record: an asynchronous
 commit per record queues one request each while the consumer reads faster than
 the broker acknowledges, as it does behind a backlog. Draining a million records
-that way held 1.27 GiB in a local test, against 15 MiB marking.
+that way held 1.27 GiB in a local test, against 15 MiB marking. The one
+exception is a consumer whose replay starts work it can't deduplicate, such as
+the agent harness's commands and the agent trigger consumers: it commits each
+record synchronously (`commit_handled`).
 
 - A dropped grouped consumer closes: it commits its marks and leaves the group,
   blocking the thread until done. Drop it before the process exits. A member
@@ -24,8 +29,9 @@ that way held 1.27 GiB in a local test, against 15 MiB marking.
   the group rebalances or its coordinator isn't answering commits. On a
   partition with no committed offset yet, a `Latest` group resumes at the
   partition's end instead: a member killed, losing the partition or stopping
-  before its first mark there is committed skips what it received.
-- No caller sees a timer, revocation or close commit. `StatisticsContext` logs
+  before its first mark there is committed skips what it received. Committing
+  that mark at once keeps the window as short as committing each record did.
+- No caller sees a timer, first-mark, revocation or close commit. `StatisticsContext` logs
   one the broker refuses ("Kafka refused a commit of marked records"), naming
   up to ten refused partitions. A close commit's result can go unlogged:
   rust-rdkafka stops serving callbacks once the client says it closed.

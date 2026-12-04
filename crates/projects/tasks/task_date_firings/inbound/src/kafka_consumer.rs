@@ -5,7 +5,8 @@
 //! Records are handled one at a time and marked handled after the schedule
 //! took them; the client commits the marks every second. A change the
 //! schedule keeps failing on stops the consumer, which the host restarts from
-//! the last mark; applying a change twice is harmless.
+//! the last committed mark (from the partition's end on one with none yet:
+//! the group starts at `Latest`); applying a change twice is harmless.
 
 use std::future::Future;
 use std::time::Duration;
@@ -135,7 +136,8 @@ async fn apply_with_retry<R: FiringRepo>(
 
 /// Consume property events into `schedule` until `shutdown`. Returns an error
 /// when receiving or scheduling keeps failing; the caller starts a fresh
-/// consumer, which resumes from the last mark.
+/// consumer, which resumes from the last committed mark (from the
+/// partition's end on one with none yet).
 pub async fn run_task_date_consumer<R: FiringRepo>(
     brokers: &str,
     schedule: &DateSchedule<R>,
