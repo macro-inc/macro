@@ -304,7 +304,8 @@ it was:
 
 The list controller's `element` option across Tasks, Home, Chat and Reviews
 (each list's DOM shape over the real hotkey engine, list controller, column
-header and tutorial row, pill and sidebar item), and tutorial entries beside
+header and tutorial row, pill and sidebar item) and the real Projects list
+(`?list=projects`, over projects held in memory), and tutorial entries beside
 the Soup list keys, have a backend-free regression: Enter on a tutorial plays
 or dismisses it, Enter on a pane control or column header does what a click
 does (beside the Soup list keys too: Filter, Sort, the selection toolbar's
@@ -317,7 +318,7 @@ keyboard into the list, and one at either end of Home's list leaves it in the
 preview beside the list, on its text or its button, whose own key still answers;
 on Home's start screen, Enter on Filter Home, Search Home, the tutorial or its
 Dismiss presses it, while Enter elsewhere on the screen still moves into the
-chat box; and the app's selection toolbar over Tasks and a Soup list hands
+chat box; and the app's selection toolbar over Tasks, Projects and a Soup list hands
 focus back to the list when a click on Clear or its close button (also one
 that leaves Clear unfocused, as Safari's does), or Enter or Escape on Clear,
 takes it away, while a selection cleared from a button beside the list leaves
