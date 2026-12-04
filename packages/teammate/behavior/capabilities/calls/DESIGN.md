@@ -180,7 +180,10 @@ someone's call. Held: on a call that protects it (the owner's, or an order).
 | any other live call     | 9     | skip | skip | skip |
 
 `join` seats the agent. `move` leaves what it's in, saying why, and seats it
-once it's out. `tell` is the busy line, once per call, and it waits. `wait`
+once it's out. `tell` is the busy line, once per call, and it waits; the
+caller is then owed a follow-up (`state/run/calls/follow-up/<id>.json`,
+`followUps`): once the agent is free, a call still on is joined, and one that
+ended first gets `followUpLine` where the busy line went, once. `wait`
 waits and nobody's told. `skip` isn't its. "owner calling" is one it hasn't
 answered: after a clean exit that call is a "person calling", or a ghost of
 it would pull the agent out forever.
