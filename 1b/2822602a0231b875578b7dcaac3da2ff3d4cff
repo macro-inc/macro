@@ -20,6 +20,7 @@ services/agent_harness_service/src/scheduling/routine_template_notifications.rs
   s_544dc3384d6509::t_64d09de46be4a9 105-123
 crates/model_notifications/src/lib.rs
   s_544dc3384d6509::t_d8b7b1f68c1ddf 31-32,319-321,395,472
+  s_4785ec5f37b4d1::t_9a26ba51caf3de 33
 services/agent_harness_service/AGENTS.md
   s_544dc3384d6509::t_9f7b2bbde510be 673-677
 services/notification_service/src/api/user_notification/test.rs
@@ -33,6 +34,14 @@ static_assets/schema.graphql
   "base_commit_sha": "1b2822602a0231b875578b7dcaac3da2ff3d4cff",
   "prompts": {},
   "sessions": {
+    "s_4785ec5f37b4d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e9fd5d1-c789-42ae-a1b2-c3364534e35e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
     "s_544dc3384d6509": {
       "agent_id": {
         "tool": "claude",
