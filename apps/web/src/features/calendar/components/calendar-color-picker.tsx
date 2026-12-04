@@ -55,6 +55,7 @@ export function CalendarColorPicker(props: {
   compact?: boolean;
   english?: boolean;
 }) {
+  // `inEnglish` reads untracked: read reactive values before calling it.
   const say = (read: () => string) =>
     props.english ? inEnglish(read) : read();
   const [open, setOpen] = createSignal(false);
@@ -63,6 +64,17 @@ export function CalendarColorPicker(props: {
     saturation: 0.6,
     brightness: 0.9,
   });
+  const fieldValue = () => {
+    const saturation = Math.round(color().saturation * 100);
+    const brightness = Math.round(color().brightness * 100);
+    return say(() =>
+      t('calendar.colorPickerFieldValue', { saturation, brightness })
+    );
+  };
+  const resetLabel = () => {
+    const label = props.label;
+    return say(() => t('calendar.colorPickerResetLabel', { label }));
+  };
   const [draft, setDraft] = createSignal<string>();
   const [invalid, setInvalid] = createSignal(false);
   let swatch!: HTMLSpanElement;
@@ -199,12 +211,7 @@ export function CalendarColorPicker(props: {
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(color().saturation * 100)}
-            aria-valuetext={say(() =>
-              t('calendar.colorPickerFieldValue', {
-                saturation: Math.round(color().saturation * 100),
-                brightness: Math.round(color().brightness * 100),
-              })
-            )}
+            aria-valuetext={fieldValue()}
             class="relative h-44 w-full touch-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 ring-offset-menu"
             style={{
               background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), ${hueColor()}`,
@@ -362,9 +369,7 @@ export function CalendarColorPicker(props: {
           <button
             type="button"
             disabled={!props.overridden}
-            aria-label={say(() =>
-              t('calendar.colorPickerResetLabel', { label: props.label })
-            )}
+            aria-label={resetLabel()}
             onClick={() => {
               props.onChange(undefined);
               setOpen(false);
