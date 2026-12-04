@@ -154,6 +154,16 @@ read it before changing behaviour.
   `resumed_at`). See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
+- `src/domain/runtime_admin.rs` (`RuntimeAdmin`, `RuntimeCommand`): the
+  teammates control plane's `runtime` area (`crates/teammates_control`,
+  `POST /internal/admin`). The desired runtime is the default channel's
+  target: `SetDesired` (a version, or `Newest` of the channel's major) sets
+  it only while it is still the `expected` one the operator read
+  (`ReleaseChannels::set_target` guards on it), creates the `default`
+  channel on first use, and keeps that channel all at once (batches
+  `[100]`, no pause on rollback). `Update` and `Status` are one computer's
+  update, its `confirm` the typed computer id.
+
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
   `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
   `services/agent_harness_service/src/computers.rs`): the release rollout.

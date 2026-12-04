@@ -5,8 +5,8 @@
 The one operator CLI for agent teammates (`teammates_admin`). It has
 `mail` for agent mailboxes, `proxies` for residential browser proxies,
 `computers` for Firecracker computer operations, `channels` for teammate
-runtime release channels and `runtime` for one dev teammate's runtime
-update. Add provisioning and removal operations under `agents`.
+runtime release channels and `runtime` for the runtime every teammate runs
+and one computer's update. Add provisioning and removal operations under `agents`.
 
 ## Layout
 
@@ -18,6 +18,9 @@ update. Add provisioning and removal operations under `agents`.
   grant, calls its internal routes, as `proxies` does), and prints.
 - `src/harness.rs`: `Harness`, agent_harness_service's internal routes
   with `INTERNAL_API_KEY`, for every area whose service holds the grant.
+  `Harness::admin` sends one `teammates_control::domain::AdminCommand` to
+  `POST /internal/admin`; areas move onto it one by one (`runtime` so far),
+  each clap command mapping straight onto its area's command.
 - `src/environment.rs`: the environment a command acts on (`ENVIRONMENT`).
 - Feature `mail` (default) holds the `mail` area, whose direct provider and
   MacroDB adapters link Kafka's C library; without it the binary builds
@@ -113,30 +116,35 @@ update. Add provisioning and removal operations under `agents`.
   and whether the environment was handed over, and fails when it was not.
   See [Re-hand a teammate its environment](../../docs/runbooks/firecracker-computers.md#re-hand-a-teammate-its-environment).
 
-- `channels` and `runtime` call agent_harness_service's internal
-  `/internal/release-channels*` and `/internal/runtime-updates*` routes
-  (`hosted_runtimes::inbound::operator_router`) the same way as `proxies`:
-  the harness holds the database, the release catalog and the bucket.
+- `channels` calls agent_harness_service's internal
+  `/internal/release-channels*` routes
+  (`hosted_runtimes::inbound::operator_router`) the same way as `proxies`.
+  It has `list`, `show`, `create`, `edit`, `set-candidate`, `set-target`,
+  `promote`, `pause`, `resume` and `pin`; it is to be removed once
+  `runtime set-desired` is in use.
+
+- `runtime` sends the control plane's `runtime` commands
+  (`POST /internal/admin`) the same way:
 
   ```bash
   doppler run --project agent-harness-service --config dev -- \
-    env ENVIRONMENT=dev cargo run -p teammates_admin -- channels list
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- runtime desired
   doppler run --project agent-harness-service --config dev -- \
     env ENVIRONMENT=dev cargo run -p teammates_admin -- \
-    channels set-candidate stable 1.4.0
+    runtime set-desired 3.0.148
   doppler run --project agent-harness-service --config dev -- \
     env ENVIRONMENT=dev cargo run -p teammates_admin -- \
     runtime update --computer <id> --request ./request.json --wait
   ```
 
-  `channels` has `list`, `show`, `create`, `edit`, `set-candidate`,
-  `set-target`, `promote`, `pause`, `resume` and `pin`; the ones that change
-  what computers run ask for the typed channel name or computer id. The
-  harness checks versions against the release catalog and refuses an
-  `edit` made from settings that changed since. `runtime update` is dev
-  only (releases go through `channels`); its request file is
-  `{version, digest, url}` with a presigned URL, read and never printed.
-  The Agent runtime rollout workflow runs it. See the
+  `set-desired <version|newest>` makes a release (or the newest of its
+  major, followed as new ones land) what every computer runs; the harness
+  rolls it to all of them at once. It sends the desired version it read
+  (`--expected <version|unset>` to name it) and is refused if that changed.
+  `update` tries one build on one computer; its request file is
+  `{version, digest, url}` with a presigned URL, read and never printed. Both
+  ask for the typed version or computer id unless `--yes`. The Agent runtime
+  rollout workflow runs `update --yes`. See the
   [rollout runbook](../../docs/runbooks/firecracker-computers-rollout.md).
 
 ## Checks
