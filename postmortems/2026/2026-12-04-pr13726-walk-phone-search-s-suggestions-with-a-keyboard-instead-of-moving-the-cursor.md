@@ -7,6 +7,7 @@ crates:
   - "web"
   - "docs"
 paths:
+  - "apps/docs/product/search.mdx"
   - "apps/web/src/features/command/mobile/MobileSearchResults.tsx"
   - "apps/web/src/features/command/mobile/MobileSearchStarters.test.tsx"
   - "apps/web/src/features/command/mobile/MobileSearchStarters.tsx"
