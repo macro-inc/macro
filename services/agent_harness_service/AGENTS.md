@@ -581,6 +581,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   supported protocol revisions are capped at `NEWEST_PROTOCOL_VERSION`;
   raising it requires teaching `every_handshake_describes_the_listed_tools`
   the new revision's handshake.
+  Public `ExecuteCode` keeps each run's module for a day in the shared
+  Redis (`src/code_mode/user_programs.rs`, keyed by execution, the user
+  checked on read), so a later call can `revise` it.
   `src/code_mode/ui_commands.rs` carries `macro.ui.open`: turn facts from
   the session repo, Redis budgets and
   the gateway `ui_command` send.

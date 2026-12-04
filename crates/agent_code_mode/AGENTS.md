@@ -41,6 +41,12 @@ stacks. Process isolation belongs to
   `agent_harness_service/src/code_mode/images.rs`.
 - `src/domain/user.rs`: `UserCodeMode`, runs as an authenticated user with no
   session, journal or reviews; shares outcome validation with the session path.
+  It takes `source` or `revise` like a session call: each run mints an
+  `executionId` and keeps only its module, under the user, through the
+  `UserPrograms` port (harness adapter
+  `agent_harness_service/src/code_mode/user_programs.rs`, Redis, one day).
+  Keeping it is best effort: the run goes ahead without it, and a revision
+  of a module not kept (expired, or another user's) is refused.
 - `src/domain/reviews.rs`: review revisions, claims and outcomes. Normalize
   pending import dependency defaults before saves and refreshed reads; only
   successfully saved exclusions establish per-dependency review scope. Never
