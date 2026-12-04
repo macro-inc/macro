@@ -81,7 +81,10 @@ import { MessageNotificationIndexContext } from '@notifications/components/MarkM
 import { replacedBySignIn } from '@queries/auth/account-scope';
 import { recordChannelViewWhenIdle } from '@queries/channel/activity';
 import { queryClient } from '@queries/client';
-import { useChannelTimelineSource } from '@queries/messages/channel-timeline-source';
+import {
+  useChannelReadPath,
+  useChannelTimelineSource,
+} from '@queries/messages/channel-timeline-source';
 import { channelCacheHost } from '@queries/messages/local/channel-flag';
 import {
   newMessageId,
@@ -98,6 +101,7 @@ import { createMessageIndex } from '@queries/messages/timeline';
 import { timelineEntryKey } from '@queries/messages/timeline-entries';
 import { usePostTypingUpdateMutation } from '@queries/messages/typing';
 import { ChannelTypeEnum } from '@service-storage/client';
+import type { MessageParent } from '@service-storage/messages';
 import { tourTarget } from '@ui/components/Tour';
 import { cn } from '@ui/utils/classname';
 import {
@@ -287,7 +291,13 @@ export function Channel(props: ChannelProps) {
   // Without a target, a restored position (Back to where the reader left)
   // opens on the row it was taken at: the cached window if it still holds
   // that row, else a window loaded around it. Anything else opens at latest,
-  // after clearing data left from an earlier load-around session.
+  // after clearing data left from an earlier load-around session. The cached
+  // window is REST's: a channel the device reads loads around the row.
+  const timelineParent = (): MessageParent => ({
+    type: 'channel',
+    id: props.channelId,
+  });
+  const readPath = useChannelReadPath(timelineParent);
   const restoredScroll = props.initialMessagesStateSnapshot?.scroll;
   const restoreAnchorId =
     restoredScroll?.isNearBottom === false
@@ -295,7 +305,11 @@ export function Channel(props: ChannelProps) {
       : undefined;
   const restoreAroundMessageId = props.targetMessageId
     ? undefined
-    : prepareUntargetedChannelWindow(props.channelId, restoreAnchorId);
+    : prepareUntargetedChannelWindow(
+        props.channelId,
+        restoreAnchorId,
+        readPath.mode() === 'rest'
+      );
   const openPosition = () => {
     if (props.targetMessageId) return 'target';
     if (restoreAroundMessageId) return 'restore_around';
@@ -323,8 +337,9 @@ export function Channel(props: ChannelProps) {
     createSignal<InputHandle>();
 
   const timeline = useChannelTimelineSource(
-    () => ({ type: 'channel', id: (() => props.channelId)() }),
-    targetMessageController.loadAroundMessageId
+    timelineParent,
+    targetMessageController.loadAroundMessageId,
+    readPath
   );
   usePending('channel.messages', timeline.isLoading);
   const messagesLoadResult = {

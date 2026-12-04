@@ -356,6 +356,14 @@ describe('history restore window', () => {
     expect(queryClient.getQueryData(DEFAULT_KEY)).toBeUndefined();
   });
 
+  it('loads around a restored row on the device path, whatever REST cached', () => {
+    const window = promotedWindow(['m1', 'm2']);
+    queryClient.setQueryData(DEFAULT_KEY, window);
+    // The device opens on its own latest window, which REST's cache says
+    // nothing about, so the restore loads around its row.
+    expect(prepareUntargetedChannelWindow(CHANNEL, 'm2', false)).toBe('m2');
+  });
+
   it('opens at latest without a restored row', () => {
     queryClient.setQueryData(DEFAULT_KEY, promotedWindow(['m1']));
     expect(prepareUntargetedChannelWindow(CHANNEL, undefined)).toBeUndefined();

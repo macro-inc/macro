@@ -182,6 +182,9 @@ export function useChannelReadPath(parent: Accessor<MessageParent>) {
   return { host, mode, setUnsupported: () => setUnsupported(true) };
 }
 
+/** The path `useChannelReadPath` chose for one mount. */
+export type ChannelReadPath = ReturnType<typeof useChannelReadPath>;
+
 /**
  * Picks the path once per mount: channels read from the device when the flag
  * is on and the cache host serves channel timelines; everything else, and a
@@ -189,9 +192,10 @@ export function useChannelReadPath(parent: Accessor<MessageParent>) {
  */
 export function useChannelTimelineSource(
   parent: Accessor<MessageParent>,
-  aroundMessageId: Accessor<string | null | undefined>
+  aroundMessageId: Accessor<string | null | undefined>,
+  path: ChannelReadPath = useChannelReadPath(parent)
 ): ChannelTimelineSource {
-  const { host, mode, setUnsupported } = useChannelReadPath(parent);
+  const { host, mode, setUnsupported } = path;
 
   const rest = restSource(parent, aroundMessageId, () => mode() === 'rest');
   const local = createMemo(() => {

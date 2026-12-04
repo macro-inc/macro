@@ -233,12 +233,15 @@ export function clearStaleRestoredChannelData(channelId: string) {
  * even one promoted from an earlier load-around. Otherwise stale load-around
  * data is cleared so the query fetches from the bottom, and a restore is
  * loaded around its row instead. Returns the message to load around, if any.
+ * Only a channel read over REST opens on that cached window: one the device
+ * reads always loads around the restored row.
  */
 export function prepareUntargetedChannelWindow(
   channelId: string,
-  restoreAnchorId: string | undefined
+  restoreAnchorId: string | undefined,
+  readsRest = true
 ): string | undefined {
-  if (restoreAnchorId) {
+  if (restoreAnchorId && readsRest) {
     const cached = queryClient.getQueryData<MessageTimelineData>(
       getMessageTimelineQueryKey({ type: 'channel', id: channelId }, null)
     );
