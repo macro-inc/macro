@@ -235,12 +235,8 @@ async fn sweep_deletes_only_archived_call_rooms_past_the_grace_period() {
         .times(2)
         .returning(|_| Box::pin(async { Ok(None) }));
 
+    // With no member to check, reconciliation doesn't read the active room.
     let mut rtc_client = MockCallRtcClient::new();
-    rtc_client
-        .expect_list_participant_identities()
-        .withf(|room_name| room_name == SWEPT_ACTIVE_CALL_ID.to_string())
-        .times(1)
-        .returning(|_| Box::pin(async { Ok(Some(vec!["agent-transcriber".to_string()])) }));
     rtc_client
         .expect_list_rooms()
         .times(1)
