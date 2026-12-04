@@ -58,8 +58,8 @@ use super::ports::{
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
 use helpers::{
-    extract_option_ids_from_property_value, is_property_applicable_to, reject_derived_property,
-    retain_caller_visible_tags,
+    extract_option_ids_from_property_value, is_property_applicable_to, reject_company_deal_field,
+    reject_derived_property, retain_caller_visible_tags,
 };
 
 // Database cells must commit with their table version and change journal.
@@ -370,6 +370,32 @@ where
                 })
             })
             .collect()
+    }
+
+    /// [`reject_company_deal_field`] on a path that has not loaded the
+    /// definition, for company values only: the cleanup compares only those
+    /// with what the copy read, so removing another item's "Deal Stage"
+    /// value stays allowed without a definition read on every removal.
+    async fn reject_company_deal_value(
+        &self,
+        property_definition_id: Uuid,
+        entity_type: EntityType,
+    ) -> Result<(), PropertiesErr>
+    where
+        anyhow::Error: From<R::Err>,
+    {
+        if entity_type != EntityType::Company {
+            return Ok(());
+        }
+        match self
+            .repository
+            .get_property_definition(property_definition_id)
+            .await
+            .map_err(anyhow::Error::from)?
+        {
+            Some(definition) => reject_company_deal_field(&definition),
+            None => Ok(()),
+        }
     }
 
     /// Resolve one canonical access receipt to its internal storage key.
@@ -934,6 +960,7 @@ where
                     property_definition_id
                 ))
             })?;
+        reject_company_deal_field(&property_definition)?;
 
         // Determine the value to set (if any) and validate
         let property_value = match &value {
@@ -1225,6 +1252,7 @@ where
                 ))
             })?;
 
+        reject_company_deal_field(&property_definition)?;
         if !property_definition.is_multi_select {
             return Err(PropertiesErr::Validation(
                 "Option add/remove is only supported for multi-select properties".to_string(),
@@ -1282,6 +1310,8 @@ where
         reject_derived_property(property_definition_id)?;
         require_generic_property_target(access.entity_type())?;
         let subject = self.resolve_subject(access).await?;
+        self.reject_company_deal_value(property_definition_id, subject.storage_entity_type)
+            .await?;
         let mutation = self
             .repository
             .remove_entity_property_option(
@@ -1344,6 +1374,7 @@ where
                     ))
                 })?;
 
+            reject_company_deal_field(&property_definition)?;
             if !property_definition.is_multi_select {
                 return Err(PropertiesErr::Validation(
                     "Option add/remove is only supported for multi-select properties".to_string(),
@@ -1411,6 +1442,7 @@ where
                 ))
             })?;
 
+        reject_company_deal_field(&property_definition)?;
         if !property_definition.is_multi_select {
             return Err(PropertiesErr::Validation(
                 "Option add/remove is only supported for multi-select properties".to_string(),
@@ -2409,6 +2441,11 @@ where
             .map_err(anyhow::Error::from)?
             .ok_or(PropertiesErr::EntityPropertyNotFound)?;
         reject_derived_property(property_info.property_definition_id)?;
+        self.reject_company_deal_value(
+            property_info.property_definition_id,
+            property_info.entity_type,
+        )
+        .await?;
 
         let subject = self.resolve_subject(access).await?;
 

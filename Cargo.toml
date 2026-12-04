@@ -121,6 +121,7 @@ members = [
   "crates/graphql_scheduled_action",
   "crates/graphql_soup",
   "crates/graphql_soup_filter_input",
+  "crates/graphql_team_agent_mail",
   "crates/graphql_time_tracking",
   "crates/graphql_registered_work",
   "crates/graphql_work_feed",

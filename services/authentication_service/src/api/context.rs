@@ -245,8 +245,10 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
 pub(crate) type TeamAgentOversightType = team_agents::domain::oversight::AgentOversight<
     team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
     feature_flags::outbound::posthog::PostHogFeatureFlags,
-    crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
-    crate::outbound::agent_model_costs::BillingAgentModelCosts<ai_billing::outbound::PgUsageReader>,
+    team_agents::outbound::email_service_mail::EmailServiceMailReader,
+    team_agents::outbound::billing_model_costs::BillingAgentModelCosts<
+        ai_billing::outbound::PgUsageReader,
+    >,
 >;
 
 pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<

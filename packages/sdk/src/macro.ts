@@ -6,6 +6,7 @@ import { AgentSessionNamespace } from './entities/agent-sessions/namespace';
 import { AgentNamespace } from './entities/agents/namespace';
 import { AiNamespace } from './entities/ai/namespace';
 import { ApiKeyNamespace } from './entities/api-keys/namespace';
+import { AudioNamespace } from './entities/audio/namespace';
 import { BotsNamespace } from './entities/bots/namespace';
 import { CalendarNamespace } from './entities/calendar/namespace';
 import { CallRecordNamespace } from './entities/calls/namespace';
@@ -329,6 +330,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   /** Generate images with AI and attach them to messages. */
   readonly images: ImagesNamespace;
+
+  /** Upload audio to attach to messages, where it plays inline. */
+  readonly audio: AudioNamespace;
   /** The import ledger: external items proposed for, or copied into, Macro. */
   readonly imports: ImportNamespace;
   /** Search the public web and read web pages. */
@@ -428,6 +432,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.foreignEntities = new ForeignEntityNamespace(client);
     this.forms = new FormNamespace(client);
     this.images = new ImagesNamespace(client);
+    this.audio = new AudioNamespace(client);
     this.imports = new ImportNamespace(client);
     this.web = new WebNamespace(client);
     this.memory = new MemoryNamespace(client);
@@ -535,6 +540,11 @@ export {
 } from './entities/agents/agent';
 export type { CodingAgent } from './entities/agents/namespace';
 export { UserApiKey } from './entities/api-keys/api-key';
+export { StaticAudio } from './entities/audio/audio';
+export {
+  AudioNamespace,
+  type UploadAudioOptions,
+} from './entities/audio/namespace';
 export {
   Bot,
   type BotOwner,

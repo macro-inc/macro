@@ -20,7 +20,8 @@ type PropertyChangedAction = Extract<
  * colors); scalars render as text. Falls back word by word: unknown
  * definition → "a property", unlabelable values → plain "changed"/"cleared"
  * wording. `from` is rendered only when the source event carried it (most
- * producers don't yet). Stays on one line: values truncate, never wrap.
+ * producers don't yet). Stays on one line and never wraps: when it runs out
+ * of room the property name truncates first (down to 3ch), then the values.
  */
 export function PropertyChangeText(props: {
   action: PropertyChangedAction;
@@ -51,7 +52,9 @@ export function PropertyChangeText(props: {
             ? 'Changed'
             : 'changed'}
       </span>
-      <span class="shrink-0 font-medium text-ink">{name()}</span>
+      <span class="min-w-[3ch] shrink-[1000] truncate font-medium text-ink">
+        {name()}
+      </span>
       <Show when={hasFrom()}>
         <span class="shrink-0">from</span>
         <PropertyValueDisplay

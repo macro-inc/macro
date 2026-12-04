@@ -43,6 +43,10 @@ const STUBS: Record<string, string> = {
   [source('features/calendar-view/calendar-focus-target.ts')]: stub(
     'calendar-contexts.ts'
   ),
+  // The Task tab's search, over a fixed list of the viewer's tasks.
+  [source('features/calendar/hooks/use-composer-task-search.ts')]: stub(
+    'composer-task-search.ts'
+  ),
 };
 
 // Sidebar sections these pages never mount: each listed export renders
@@ -114,6 +118,7 @@ export default defineConfig({
       'colors.html',
       'menus.html',
       'booking-links.html',
+      'tasks-list.html',
       'sessions.html',
       'draft.html',
     ],

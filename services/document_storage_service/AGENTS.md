@@ -276,6 +276,10 @@ Agent routes admit agent teammates through `src/outbound/agent_directory.rs`, th
 vault's `AgentDirectory` over `team_agents` admission (agent account, membership,
 human creator or, once it is deleted, the team owner; live computer), read from
 the primary pool on every call.
+`src/outbound/passwords_vault_changes.rs` is the vault's `VaultChangeSink`: it
+publishes committed metadata changes to `macro.password_vault` (key = vault id,
+ids only, at most 500 per event) without awaiting delivery; a failed publish is
+logged and dropped, never failing the change.
 
 `src/passwords_cleanup.rs` retries explicit item deletion and TOTP generation erasure
 every minute. Empty passes require no provider configuration; retained work checks

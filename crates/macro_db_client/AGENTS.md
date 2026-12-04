@@ -296,6 +296,17 @@ The import ledger accepts Jira Cloud sources with `jira_issue`, `jira_project`
 and `jira_epic` kinds. Jira has its own concurrent partial team-claim index; source
 and kind constraints expand without rewriting existing rows and validate separately.
 
+`team_crm_settings.default_stages` (migration `20261203164425`) holds the
+stages a team's new pipelines start with, NULL for Macro's defaults; it was
+backfilled once from each team's "Deal Stage" options. `crm_company_deal_copies`
+is the ledger of the copy of companies' own Stage, Owner and Revenue into
+Company deals pipelines (`20261203164427`, filled by `20261203180632`,
+crates/crm/SALES_BACKFILL.md). The column and the ledger are separate
+migrations so that neither holds a lock on one table while it waits for
+another. The ledger cascades with the company and has no foreign key to the
+pipeline or row, which must not gain `ON DELETE` actions. Drop it with the
+stored values in the cleanup release, never before.
+
 `crm_pipeline_stage_requirements` stores pipeline-owned rules keyed by stage
 column, option and required column IDs. Foreign-key cascades remove rules when
 any referenced stage, field or pipeline is explicitly deleted; renames preserve them.

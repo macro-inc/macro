@@ -920,6 +920,28 @@ where
         .await
     }
 
+    /// The mailbox of the agent teammate `agentId` as the authenticated user
+    /// sees it beside the agent's DM: its address, setup and messages. Null
+    /// unless they are an admin or the owner of the agent's team.
+    async fn team_agent_mailbox(
+        &self,
+        ctx: &Context<'_>,
+        agent_id: ID,
+    ) -> async_graphql::Result<Option<graphql_team_agent_mail::GraphqlTeamAgentMailbox>> {
+        graphql_team_agent_mail::resolve_team_agent_mailbox(ctx, &self.user_id, agent_id).await
+    }
+
+    /// One message of an agent teammate's mailbox by its `id`, as the
+    /// authenticated user sees it; null when it is gone or they are not an
+    /// admin or the owner of the agent's team.
+    async fn team_agent_mail_message(
+        &self,
+        ctx: &Context<'_>,
+        id: ID,
+    ) -> async_graphql::Result<Option<graphql_team_agent_mail::GraphqlTeamAgentMailMessage>> {
+        graphql_team_agent_mail::resolve_team_agent_mail_message(ctx, &self.user_id, id).await
+    }
+
     /// The authenticated user's running timer and the server's clock.
     async fn time_tracking(
         &self,

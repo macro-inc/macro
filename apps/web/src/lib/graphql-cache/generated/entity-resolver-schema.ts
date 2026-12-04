@@ -119,6 +119,14 @@ export const entityResolverSchema = {
       ],
       argumentPaths: [['input', 'entityId']],
     },
+    teamAgentMailMessage: {
+      targets: ['TeamAgentMailMessage'],
+      argumentPaths: [['id']],
+    },
+    teamAgentMailbox: {
+      targets: ['TeamAgentMailbox'],
+      argumentPaths: [['agentId']],
+    },
     visibleInitiative: {
       targets: ['GraphqlSoupInitiative'],
       argumentPaths: [['initiativeId']],
@@ -151,8 +159,11 @@ export type GeneratedEntityResolverTarget =
   | 'GraphqlSoupInitiative'
   | 'GraphqlSoupProject'
   | 'GraphqlSoupReminder'
-  | 'GraphqlSoupTeam';
+  | 'GraphqlSoupTeam'
+  | 'TeamAgentMailMessage'
+  | 'TeamAgentMailbox';
 export type GeneratedEntityResolverArgumentPath =
+  | readonly ['agentId']
   | readonly ['id']
   | readonly ['initiativeId']
   | readonly ['input', 'calendarId']

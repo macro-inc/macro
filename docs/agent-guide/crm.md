@@ -243,7 +243,9 @@ The entry and its dropped values wrap in the side panel instead of cutting
 that detail off. The review names each record the same way, the one kept
 included (the preview's `survivor` and `sources` carry it as `label` only when
 a namesake needs one), in its summary ("… goes away. Links to them open …"),
-its sections, the people a company merge lists and the toast.
+its sections, the people a company merge lists and the toast. Under
+**Different values** the name beside a dropped value wraps in its column on a
+phone instead of running past it.
 Notifications about a merged company, such as a mention in its Discussion,
 stay in Notifications as notifications about the company that stays and open
 it at their message. The same
@@ -467,11 +469,17 @@ Escape dismisses it. Restore is a separate focus target. Verify 320px and 390px 
 widths, aligned 24px visible controls and metadata, and separate 44px touch targets.
 Tap above and below the painted Archived, Restore and company controls to verify
 their expanded targets, then check focus after confirmation or cancellation.
+An archived record's email lists don't read its mail, which the server refuses:
+Overview's **Recent emails** says "Hidden while this person is archived." (or
+company), and **Emails** says the emails are hidden. Restoring a person loads them
+in place, without a reload, unless their company's email sync is off. A person whose company has email sync off, as a company
+restore leaves it, gets no **Recent emails**, and **Emails** says sync is disabled
+for their company.
 
 Company archive archives all its people and turns off team email sync. Restoring the
 company requires an explicit confirmation: every person is restored, including those
-archived individually, while email syncing stays off. Re-enable **Sync Emails** under
-**Email sharing** separately. A person whose company is archived offers **Open company**
+archived individually, while email syncing stays off. The app has no control to turn
+it back on; the SDK's `company.setEmailSync` does. A person whose company is archived offers **Open company**
 so that restoration happens there first. Unfiled people restore directly. Company row
 **Archive / Restore** actions also confirm the cascade. Both information panels, on
 desktop and in the phone **Show details** sheet, list **Record details**, then
@@ -956,11 +964,11 @@ Settings > CRM, with the same member and admin permissions; check both roles.
 Proven denial closes these in-workspace settings and hides their sidebar entry;
 individually shared pipelines remain reachable. Members without CRM access keep
 their email contribution controls in **Settings > CRM**. Revoke access while that
-separate settings page is open: **Stages** and **Email sync** disappear while
+separate settings page is open: **Default stages for new pipelines** and **Email sync** disappear while
 contribution settings remain usable, including the owner’s excluded-thread list
 and email mentions. Open an excluded thread and remove its exclusion while CRM
 access is denied; no CRM record data is required. Restoring access returns
-Stages and Email sync.
+the default stages and Email sync.
 
 CRM access does not require contributing email. The banner **Your emails aren’t
 contributing to CRM** opens **Review and opt in**. The dialog's **Your email
@@ -1202,7 +1210,7 @@ Only a proven denial shows the access-denied screen or closes CRM dialogs; a
 transient proof failure retains the last proven state. Access restored while a
 window still shows a recorded denial reopens it without a reload, whichever
 window verified the change; a denial the cache could not record clears at that
-window's next successful check. **Settings → CRM** keeps Stages and Email sync
+window's next successful check. **Settings → CRM** keeps the default stages and Email sync
 while the check is pending or has failed, with **Try again** after a failure;
 only a proven denial removes them. Network failures back off
 once before a second attempt with a shorter timeout; stale generations retry
