@@ -241,14 +241,12 @@ function WorkspaceContent(props: {
         [
           composerHost?.previewOwner(),
           composerHost?.preview()?.start,
-          composerHost?.preview()?.end,
           rangeReady(),
         ] as const,
-      ([owner, start, end, ready]) => {
+      ([owner, start, ready]) => {
         if (!owner || !start || !ready) return;
         const range = navigation.displayRange();
-        if (!range || !props.claimPreviewNavigation(owner, `${start}/${end}`))
-          return;
+        if (!range || !props.claimPreviewNavigation(owner, start)) return;
         const date = new Date(start.length === 10 ? `${start}T00:00` : start);
         if (date < range.start || date >= range.end) navigation.gotoDate(date);
       }
