@@ -157,6 +157,58 @@ test.describe('Escape on a slider', () => {
   });
 });
 
+||||||| parent of 1e0181e1ee3 (fix(scheduling): step the booking link duration boxes with the arrow keys)
+
+test.describe('keyboard', () => {
+  test.use({ viewport: { width: 1280, height: 820 } });
+
+  test('the arrow, Page and Home/End keys step the duration boxes', async ({
+    page,
+  }) => {
+    await openEditor(page, 'existing');
+    const hours = page.getByLabel('Duration hours');
+    const minutes = page.getByLabel('Duration minutes');
+    await expect(hours).toHaveValue('0');
+    await expect(minutes).toHaveValue('30');
+
+    await hours.focus();
+    for (const [key, value] of [
+      ['ArrowUp', '1'],
+      ['End', '8'],
+      ['Home', '0'],
+      ['ArrowUp', '1'],
+    ]) {
+      await page.keyboard.press(key);
+      await expect(hours, key).toHaveValue(value);
+    }
+
+    await minutes.focus();
+    for (const [key, value] of [
+      ['ArrowUp', '31'],
+      ['ArrowDown', '30'],
+      ['ArrowDown', '29'],
+      ['PageUp', '39'],
+      ['PageDown', '29'],
+      ['End', '59'],
+      ['Home', '0'],
+      ['PageUp', '10'],
+    ]) {
+      await page.keyboard.press(key);
+      await expect(minutes, key).toHaveValue(value);
+    }
+
+    // Enter keeps the editor on Details, so the box still has the keyboard.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowUp');
+    await expect(minutes).toHaveValue('11');
+    await expect(minutes).toBeFocused();
+    await expect(page.getByRole('slider')).toHaveAttribute(
+      'aria-valuenow',
+      '71'
+    );
+  });
+});
+
 test.describe('phone', () => {
   test.use({
     viewport: { width: 390, height: 844 },

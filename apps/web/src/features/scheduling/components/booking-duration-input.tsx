@@ -6,6 +6,8 @@ type DurationPart = 'hours' | 'minutes';
 /** Numeric hours and minutes share a frame; their unit labels are never editable. */
 export function BookingDurationInput(props: {
   value: number;
+  /** The longest duration, in minutes: where End takes the hours box. */
+  max: number;
   disabled: boolean;
   error?: string;
   errorId: string;
@@ -49,6 +51,13 @@ export function BookingDurationInput(props: {
       variant="secondary"
       size="lg"
       class="h-9 w-auto rounded-lg data-[orientation=horizontal]:rounded-lg has-[[data-slot=input-group-control]]:rounded-lg has-[[data-slot=input-group-control][aria-invalid=true]]:border-failure"
+      // Here, not on the inputs: an input's own onKeyDown replaces Kobalte's,
+      // which steps the value with the arrow, Page and Home/End keys.
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
     >
       <For each={['hours', 'minutes'] as const}>
         {(part) => (
@@ -56,6 +65,7 @@ export function BookingDurationInput(props: {
             format={false}
             value={value(part)}
             minValue={0}
+            maxValue={part === 'hours' ? Math.floor(props.max / 60) : 59}
             step={1}
             required
             disabled={props.disabled}
@@ -79,11 +89,6 @@ export function BookingDurationInput(props: {
                     other: part === 'hours' ? minutes() : hours(),
                   })
                 }
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                }}
                 onBlur={() => setEditing(undefined)}
               />
               <NumberUnitInput.Unit>

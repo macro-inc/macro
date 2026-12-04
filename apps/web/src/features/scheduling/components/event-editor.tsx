@@ -423,6 +423,7 @@ export function EventEditor(props: EventEditorProps) {
                 {(errorId) => (
                   <BookingDurationInput
                     value={props.draft.durationMinutes}
+                    max={480}
                     disabled={props.saving}
                     error={error('durationMinutes')}
                     errorId={errorId}
