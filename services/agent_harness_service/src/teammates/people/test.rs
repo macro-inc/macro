@@ -451,3 +451,23 @@ async fn the_owners_read_is_one_trace_with_no_one_in_it() {
         }
     }
 }
+
+/// What `packages/teammate/people-view.ts` printed for invented records:
+/// the guest's real answers parse into the wire types.
+#[tokio::test]
+async fn the_guests_own_answers_parse() {
+    let people = GuestPeople::new(FakeExec::new(prints(include_str!("fixtures/list.json"), 0)));
+    let list = people.list(COMPUTER, now()).await.unwrap();
+    assert_eq!(list.people.len(), 2);
+    assert_eq!(list.unreadable, 1);
+
+    let people = GuestPeople::new(FakeExec::new(prints(include_str!("fixtures/card.json"), 0)));
+    let card = people.card(COMPUTER, &key(), now()).await.unwrap();
+    let person = card.person.unwrap();
+    assert_eq!(person.row.name, "Invented Person One");
+    assert_eq!(person.interaction_count, Some(7));
+    assert_eq!(person.interactions.len(), 2);
+    assert_eq!(person.interactions[0].summary, "");
+    assert!(person.interactions[0].private);
+    assert_eq!(person.series.len(), 91);
+}
