@@ -132,10 +132,42 @@ for (const device of DEVICES) {
       const moreShown = await more.evaluate(shownOf);
       expect(moreShown.clipped, 'the count is not cut').toBe(false);
       expect(moreShown.inside, 'the count is inside the row').toBe(true);
-      await expect(row.getByText('Latin America direct sales')).toHaveCount(0);
+      const rest = await row
+        .getByText(
+          'Europe and Middle East mid-market, Asia Pacific channel partners, Latin America direct sales'
+        )
+        .boundingBox();
+      expect(
+        rest!.width,
+        'the other options are named for screen readers only'
+      ).toBeLessThanOrEqual(1);
       await page.screenshot({
         path: test.info().outputPath('several-options.png'),
       });
+    });
+
+    test('adding one option to several in Activity names the one added', async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const row = page
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Tags' });
+      const added = row.getByText('Urgent', { exact: true });
+      await expect(added).toBeVisible({ timeout: 30_000 });
+      const shown = await added.evaluate(shownOf);
+      expect(shown.visible, 'the added option shows').toBeGreaterThanOrEqual(
+        20
+      );
+      await expect(row.getByText('+1', { exact: true })).toBeVisible();
+      const before = await row.getByText('Bug', { exact: true }).all();
+      expect(
+        before,
+        'the option already there shows once, before'
+      ).toHaveLength(1);
     });
   });
 }

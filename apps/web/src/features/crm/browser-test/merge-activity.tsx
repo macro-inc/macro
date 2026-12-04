@@ -12,8 +12,9 @@ import { applyTheme } from '../../theme/utils/themeUtils';
 
 // A person's Activity as their details panel shows it, at the panel's width:
 // a merge of a namesake, whose line and dropped value name the address that
-// tells them apart, two changes to a property with a long name, and four
-// picks that leave a multi-select with four long options.
+// tells them apart, two changes to a property with a long name, four picks
+// that leave a multi-select with four long options, and one option added to
+// another.
 applyTheme('Macro Light');
 document.documentElement.dataset.touchDevice = String(
   matchMedia('(pointer: coarse)').matches
@@ -86,10 +87,35 @@ const regionsPick = (picked: number) =>
     },
   }) satisfies ActivityEvent;
 
+const TAGS = ['Bug', 'Urgent'].map((label) => ({
+  id: `tag-${label.toLowerCase()}`,
+  value: { type: 'string' as const, value: label },
+}));
+
+const tagAdded = {
+  id: 'event-tags',
+  actorId: 'user-a',
+  entityId: 'contact-kept',
+  entityType: 'user',
+  occurredAt: new Date(Date.now() - 20_000).toISOString(),
+  action: {
+    kind: 'property-changed',
+    property: 'tags',
+    from: { type: 'SelectOption', value: ['tag-bug'] },
+    to: { type: 'SelectOption', value: ['tag-bug', 'tag-urgent'] },
+  },
+} satisfies ActivityEvent;
+
+const OPTIONS: Record<string, typeof REGIONS> = {
+  regions: REGIONS,
+  tags: TAGS,
+};
+
 const NAMES: Record<string, string> = {
   stage: 'Stage',
   'expected-points': 'Expected Story Points',
   regions: 'Regions covered',
+  tags: 'Tags',
 };
 
 const context: ActivityContext = {
@@ -108,7 +134,7 @@ const context: ActivityContext = {
   propertyDefinition: (property) => () =>
     ({
       displayName: NAMES[property() ?? ''],
-      options: property() === 'regions' ? REGIONS : undefined,
+      options: OPTIONS[property() ?? ''],
     }) as PropertyDefinitionDomain,
 };
 
@@ -122,6 +148,7 @@ render(
         <ActivityContextProvider value={context}>
           <ReadyActivityList
             events={[
+              tagAdded,
               regionsPick(4),
               regionsPick(3),
               regionsPick(2),

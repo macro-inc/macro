@@ -37,6 +37,14 @@ export function PropertyChangeText(props: {
     props.valueLabel?.(raw) ?? propertyValueLabel(raw, definition());
   const hasFrom = () => label(props.action.from) !== undefined;
   const hasTo = () => !cleared() && label(props.action.to) !== undefined;
+  const optionIds = (raw: unknown) =>
+    selectOptionEntries(raw, definition())?.map((entry) => entry.id) ?? [];
+  // Each side leads with an option the other side lacks, so adding or
+  // removing one option names that option rather than the oldest pick.
+  const leadOf = (raw: unknown, other: unknown) => {
+    const others = new Set(optionIds(other));
+    return optionIds(raw).find((id) => !others.has(id));
+  };
 
   return (
     <span class="inline-flex min-w-0 max-w-full items-center gap-1">
@@ -56,6 +64,7 @@ export function PropertyChangeText(props: {
         <span class="shrink-0">from</span>
         <PropertyValueDisplay
           raw={props.action.from}
+          lead={leadOf(props.action.from, props.action.to)}
           definition={definition()}
           valueLabel={props.valueLabel}
         />
@@ -64,6 +73,7 @@ export function PropertyChangeText(props: {
         <span class="shrink-0">to</span>
         <PropertyValueDisplay
           raw={props.action.to}
+          lead={leadOf(props.action.to, props.action.from)}
           definition={definition()}
           valueLabel={props.valueLabel}
         />
@@ -75,15 +85,23 @@ export function PropertyChangeText(props: {
 /**
  * One stored property value: select options as the house option pills
  * (system option icon or tag color dot + label), everything else as text.
- * Several options show the first pill and a "+N" for the rest, so a long
- * multi-select still reads on one line.
+ * Several options show the `lead` option (else the first) as a pill and a
+ * "+N" for the rest, named for screen readers, so a long multi-select still
+ * reads on one line.
  */
 function PropertyValueDisplay(props: {
   raw: unknown;
+  lead?: string;
   definition: PropertyDefinitionDomain | undefined;
   valueLabel?: (raw: unknown) => string | undefined;
 }) {
-  const options = () => selectOptionEntries(props.raw, props.definition);
+  const options = () => {
+    const entries = selectOptionEntries(props.raw, props.definition);
+    const lead = entries?.find((entry) => entry.id === props.lead);
+    return lead && entries
+      ? [lead, ...entries.filter((entry) => entry !== lead)]
+      : entries;
+  };
 
   return (
     <Show
@@ -97,19 +115,32 @@ function PropertyValueDisplay(props: {
     >
       {(entries) => (
         <span class="inline-flex min-w-0 items-center gap-1">
-          <span class="inline-flex min-w-0 max-w-[20ch] items-center gap-1 rounded-full px-1.5 py-0.5 text-ink text-xs leading-tight ring ring-edge-muted/50 ring-inset">
-            <PropertyValueIcon
-              optionId={entries()[0].id}
-              class="size-3 shrink-0"
-            />
-            <Show when={entries()[0].color}>
-              {(color) => <TagDot color={color()} class="size-2" />}
-            </Show>
-            <span class="truncate">{entries()[0].label}</span>
-          </span>
+          <Show when={entries()[0]} keyed>
+            {(first) => (
+              <span class="inline-flex min-w-0 max-w-[20ch] items-center gap-1 rounded-full px-1.5 py-0.5 text-ink text-xs leading-tight ring ring-edge-muted/50 ring-inset">
+                <PropertyValueIcon
+                  optionId={first.id}
+                  class="size-3 shrink-0"
+                />
+                <Show when={first.color}>
+                  {(color) => <TagDot color={color()} class="size-2" />}
+                </Show>
+                <span class="truncate">{first.label}</span>
+              </span>
+            )}
+          </Show>
           <Show when={entries().length > 1}>
-            <span class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-active px-1 text-xxs">
+            <span
+              aria-hidden
+              class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-active px-1 text-xxs"
+            >
               +{entries().length - 1}
+            </span>
+            <span class="sr-only">
+              {`, ${entries()
+                .slice(1)
+                .map((entry) => entry.label)
+                .join(', ')}`}
             </span>
           </Show>
         </span>
