@@ -4,7 +4,7 @@ import {
   type PasswordAgentPickerItemsQuery,
   PasswordVaultItemDocument,
 } from '@service-storage/graphql/generated/graphql';
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
+import type { Client } from '@urql/core';
 import type { Accessor } from 'solid-js';
 import {
   graphqlPasswordKind,
@@ -64,6 +64,7 @@ function readOf<Data, Value>(
  * read while `query` is defined.
  */
 export function createPickerItemsQuery(
+  client: Client,
   vaultId: string,
   query: Accessor<VaultPickerQuery | undefined>
 ): Accessor<Read<VaultPickerPage>> {
@@ -83,7 +84,7 @@ export function createPickerItemsQuery(
       };
     },
     () => ({
-      client: getGraphqlSoupClient(),
+      client,
       requestPolicy: 'cache-and-network',
     })
   );
@@ -96,6 +97,7 @@ export function createPickerItemsQuery(
 
 /** An item's name, read while `itemId` is set; undefined until known. */
 export function createItemNameQuery(
+  client: Client,
   vaultId: string,
   itemId: Accessor<string | null>
 ): Accessor<string | undefined> {
@@ -106,7 +108,7 @@ export function createItemNameQuery(
       return id ? { vaultId, itemId: id } : undefined;
     },
     () => ({
-      client: getGraphqlSoupClient(),
+      client,
       requestPolicy: 'cache-and-network',
     })
   );

@@ -8,6 +8,7 @@ import { isCurrentQueryAccount } from '@queries/auth/account-scope';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import { getBotDisplayName } from '@queries/messages/message-sender';
 import { useCurrentTeamQuery } from '@queries/team/teams';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
 import { createMemo, onCleanup, Show } from 'solid-js';
@@ -113,8 +114,10 @@ function createAppAgentRequestsContext(
       return () => read(query);
     },
     // A team's vault id is its team's id.
-    createPickerItems: (query) => createPickerItemsQuery(scope.teamId, query),
-    createItemName: (itemId) => createItemNameQuery(scope.teamId, itemId),
+    createPickerItems: (query) =>
+      createPickerItemsQuery(getGraphqlSoupClient(), scope.teamId, query),
+    createItemName: (itemId) =>
+      createItemNameQuery(getGraphqlSoupClient(), scope.teamId, itemId),
     async answer(requestId, itemId) {
       const result = await requests.answer(requestId, itemId);
       settle(requestId, result);
