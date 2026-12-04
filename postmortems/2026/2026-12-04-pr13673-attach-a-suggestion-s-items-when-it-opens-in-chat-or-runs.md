@@ -46,7 +46,7 @@ The composer handoff passed only `suggestion.prompt` to `openChatWithInput`, and
 
 ## Fix
 
-Both paths now put a `<m-document-mention>` chip for each `about` item before the prompt, the chip chat attaches for a mentioned item. Channel and email thread chips open at their message. On the web, chips are named and typed from previews read while the server accepts. A read is bounded at 1.5 s, falls back to the id, and nothing opens after an account switch. The server builds the same chips with empty names in `item_mentions.rs`.
+Both paths now put a `<m-document-mention>` chip for each `about` item whose kind has one (every kind generation writes about does) before the prompt, the chip chat attaches for a mentioned item. Channel and email thread chips open at their message. On the web, chips are named and typed from previews, read while the server accepts on Open chat. A read is bounded at 1.5 s, falls back to the id, and nothing opens after an account switch. The server builds the same chips with empty names in `item_mentions.rs`.
 
 ## How it was found
 
