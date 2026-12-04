@@ -1,0 +1,840 @@
+crates/import_attio/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-31
+crates/rate_limit/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,6-12,16-17,19,21-27
+packages/sdk/generated/auth/index.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 4
+services/whatsapp_session_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-19,21-43
+crates/graphql_common/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-19
+crates/ai_usage/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-13,21-28,30-41
+crates/suggestion_generation/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-11,15-19,23-26,28-42
+tooling/agent-session-view/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-16,20-23,27-40
+crates/forms/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-17,25-40
+crates/agent/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-34
+crates/sync_router/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,10,12-22
+crates/cursor_cloud_agents/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-18,24-30,32,34-35
+services/authentication_service/src/api/swagger.rs
+  s_3649fbceffd908::t_ac50b0f7080aef 418-419
+services/calendar_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-12,16-37
+checks/checks/python/agents_md_guardrails.py
+  s_3649fbceffd908::t_ac50b0f7080aef 1-404
+crates/email/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-12,16-46
+crates/calendar_events/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-10,14-50
+services/email_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-13,17-49
+.agents/rules/web/data.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-8,14-16,18-25,27-57
+services/mcp_auth_proxy_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-17,21,25-49
+services/transcription_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-18,22-25
+tooling/xtask/crates/xtask_email_coverage/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-15,21-43
+crates/notification_state/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10,12,14-16
+crates/agent_correlation/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,10,12-38,42,44
+crates/skills/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,13,15-20
+packages/sdk-docs/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,17-26
+apps/web/docs/ios-webkit-gotchas.md
+  s_3649fbceffd908::t_ac50b0f7080aef 20-22
+crates/docx_engine/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-13
+crates/github/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-12,16-46
+crates/project_templates/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-26,30-31
+crates/saved_views/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,8,10-13,15,17-37
+apps/web/src/lib/queries/team-agents/agent-owner.test.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 6-7,10,21,52-53,56,92-115
+  s_3649fbceffd908::t_433e7d16e94457 116
+crates/client/cache-core/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-17,21,25-49
+apps/web/docs/design-system-reference.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-265
+crates/collab_surface/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,13,19-20,23-24
+crates/computer_screen/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,10,12-14,18-44
+crates/email_api_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-14,18-44,46,48-50
+crates/routines/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-28
+crates/macro_db_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-10,14-18,23-48
+crates/agent_egress/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,10,12-38
+crates/onboarding/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-10
+crates/client/cache-turso/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-14,18-47
+crates/task_templates/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,8,10-21,25-27
+crates/agent_mail_events/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7
+crates/projects/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-28,32
+crates/import_notion/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-35
+crates/graphql_properties/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-32,37-38
+crates/secret_masking/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-21,23-31,33,35-36
+apps/web/src/lib/queries/team-agents/activity.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 2-7,20,25-32,41,85-86,91
+checks/tests/test_agents_md_guardrails.py
+  s_3649fbceffd908::t_ac50b0f7080aef 1-193
+crates/code_execution/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1,4-6,8,10-12,16-47
+crates/scheduled_action/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,12,16-41,45-47
+infra/stacks/email-service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-22,26-45,49
+services/slack_import_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-18
+tooling/xtask/crates/gh_workflow/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3,8,21-27
+crates/team_agents/src/domain/activity.rs
+  s_3649fbceffd908::t_ac50b0f7080aef 207-208,211
+crates/task_dedup/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,10-13
+crates/ses_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7-9
+infra/k8s/observability/cluster/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1,3-7,11-39,41-43,45,47-48
+crates/connectors_e2e/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-13,15-21,25-28,32-34,37,41-43
+packages/sdk/generated/auth/types.gen.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 2630-2648,2920-2933
+  s_3649fbceffd908::t_6584e857a810b0 2934
+apps/web/src/lib/queries/team-agents/activity.test.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 92,115
+crates/agent_session/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-47
+crates/graphql_soup/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,8,10,12,14-23,25-39
+crates/jev/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,15-24
+crates/macro_cache_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-12,14,16-17
+crates/macro_authorization/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-37
+crates/routine_program/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-16,20-40
+crates/soup_realtime/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-13,17-38
+crates/client/cache-diff-fuzz/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-19,24,28-44
+crates/web_search/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-12,14-15
+crates/work_feed/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11,13,15
+crates/channel_labels/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,13-31
+apps/web/src/lib/queries/team-agents/agent-owner.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 5-11,14-16,18,20,22,27-39,42-47
+  s_3649fbceffd908::t_0d26e772a547ef 48
+crates/email_service_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,11-12
+crates/database_sql/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10,12-14,20,24-25,27-41
+crates/fusionauth/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,13-25,33-37
+crates/stripe_inbox/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,13-16,20,24-41
+docs/development/service-urls.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-65
+infra/stacks/monitoring/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,10-14,18-20,24-50
+packages/entity-icons/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,11,15-18,22,26-27,31-36
+services/docx_unzip_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-13,17-35
+services/firecracker_guest_agent_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5
+rules/ast-grep/ts-lexical-core-headless-dom.yml
+  s_3649fbceffd908::t_ac50b0f7080aef 1-26
+services/mcp_chatgpt_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 6-7,11-18,21-29,33,35-38
+tooling/ai_billing_cli/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,8,10-18
+crates/agent_runtime_protocol/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-33
+crates/kafka_util/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,15-24,26-38
+apps/web/docs/mobile-ui-patterns.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-250
+crates/crm/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-11,15-45,49
+crates/lexical_client/src/parse_markdown/test.rs
+  s_3649fbceffd908::t_ac50b0f7080aef 85-103
+packages/teammate/.migrations/05/test/edited/after/capabilities/README.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-3
+.agents/templates/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 7,12,16,28-40
+infra/packages/resources/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,15-17
+packages/sdk/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-19,23-27,31-48
+crates/external_chat/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-13,19-33
+services/bots_service/goalert-bot/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11
+crates/ai_tools/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,11-33,37
+crates/entity_access_db_utils/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,15,19-29,31-40
+crates/passwords/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-13,17-49
+crates/macro_middleware/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-12
+crates/computer_wake_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,9-10
+crates/soup_filter_cache_adapter/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-12,16-17,19-40
+packages/starter-agent/capabilities/README.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-8,12,14-20,30-50
+packages/teammate/.migrations/05/test/edited/before/capabilities/README.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-3
+crates/user_language/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,8,10-12
+services/image_proxy_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-21
+services/notification_retention_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,10-15,18-20,22
+crates/email_e2e/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-40,42,44-49
+.agents/rules/web/ui-primitives.md
+  s_3649fbceffd908::t_ac50b0f7080aef 11-13,15-30,34-51,55-60
+crates/firecracker_host_api/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,9,11-14,18-21,23-25
+crates/initiative/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,14-29
+crates/notification_inbox/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,16-35
+crates/dynamic_ui/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-14,18-25,27-40
+rules/ast-grep-tests/tsx-no-eager-web-worker-test.yml
+  s_3649fbceffd908::t_ac50b0f7080aef 1-13
+services/deleted_item_poller_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,13-17,21,23,25-40
+docs/guides/add-graphql-field.md
+  s_3649fbceffd908::t_ac50b0f7080aef 189-190
+crates/s3_key/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-13
+crates/ai_billing/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,15-25,27-29,31,33-36
+crates/messages/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,16-39
+packages/teammate/.migrations/05/test/seeded/after/capabilities/README.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-50
+services/email_scheduled_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,11
+services/call_recording_preview_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-13
+crates/agent_api_keys/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,8-16,24-33,35-40,43
+crates/trigger_context/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7-10,12-13,18-19,23-24
+tooling/icons/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-13,17-21
+services/search_freshness_probe_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,13-16,20-38
+packages/lexical-core/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1,3-6,10-14,18-46
+tooling/xtask/crates/xtask_workflows/src/workflows/code_check_conventions.rs
+  s_3649fbceffd908::t_ac50b0f7080aef 29-34
+docs/development/style-guide.md
+  s_3649fbceffd908::t_ac50b0f7080aef 36,39-40,42-43,45-46
+packages/graphics/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-7,9,11-13,17-25
+crates/model_emulator/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,13-28,30,34-38
+.agents/rules/web/i18n.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-9,15-16,18-21,23-29,31-50,52-54
+crates/cal/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7-8
+packages/teammate/.migrations/05/main.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 1-48
+crates/complete_graph/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-48
+crates/mention_utils/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,14-18
+packages/teammate/.migrations/05/test/seeded/before/capabilities/README.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-24
+crates/suggestions_db_utils/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-15
+services/lexical_service/src/lib/error-handler.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 56-58
+crates/import_asana/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-39
+services/contacts_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7,9-10,13-22
+crates/agent_code_mode/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1,3-7,11-50
+crates/import_linear/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-12
+crates/import_tracker/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-28
+.agents/rules/web/design-system.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-8,14-16,18-57,59-60
+apps/web/src/features/teammate-sidebar/browser-test/people-fixture.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 500-502,509-510,517-519,533-534,542,553
+crates/macro_sha_count_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10,15-22
+crates/harnessd_protocol/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8
+apps/docs/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-46
+crates/openbao_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,9,11-28,32-33
+crates/activity/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-42
+crates/system_properties/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,12,14-22
+packages/sdk/specs/auth.json
+  s_3649fbceffd908::t_ac50b0f7080aef 12236-12255,12619-12634
+packages/teammate/index.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 56,383-395
+crates/code_mode_assets/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-7,13-17,28
+packages/teammate/.migrations/05/MIGRATION.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-31
+rules/ast-grep-tests/ts-lexical-core-headless-dom-test.yml
+  s_3649fbceffd908::t_ac50b0f7080aef 1-49
+crates/databases/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-13,17-43
+crates/microsoft_oauth_grant_db_utils/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,13-16,18-19,21
+crates/macro_db_migrator/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10,14-20
+crates/call/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-44,46,48-49
+crates/whatsapp_fake_server/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-28,31-38
+infra/stacks/github-runners/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 6-7,10-13,25-26
+crates/outlook_emulator/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-12,16-40
+crates/gmail_emulator/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-22,30-47
+crates/graphql_notification_inbox/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3,5-7,11-13,16-19,21,23-25
+crates/lexical_client/src/parse_markdown.rs
+  s_3649fbceffd908::t_ac50b0f7080aef 497-499,504,519,523-524,531-535,547,549-555
+crates/teams/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-12,14,16-44
+crates/whatsapp_store_pg/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-14,18-20,24-27,30-33,36-37
+crates/graphql_email/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,23-24,27-38,40-41
+crates/favorites/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,8-10,13-17
+crates/mcp_toolset/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,14-15,19-23
+crates/name_search/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-15
+crates/time_tracking/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-36
+apps/web/src/lib/service-clients/service-auth/team-agents.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 25,30
+docs/agent-guide/channels.md
+  s_3649fbceffd908::t_ac50b0f7080aef 230-233
+packages/teammate/behavior/capabilities/identity/prompt.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 83-108
+services/sync_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-14,18-43
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.test.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 54,56-58,166-170,176-183
+crates/client/cache-bench/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-33,37-40,44-50
+packages/teammate/behavior/capabilities/identity/test/identity.test.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 21,296-326
+  s_3649fbceffd908::t_79fdcf6b5abafa 327
+infra/stacks/observability/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-16,20-47
+crates/whatsapp_e2e/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3,5-11,15-18,25-30,36-37
+.agents/rules/sdk.md
+  s_3649fbceffd908::t_ac50b0f7080aef 29-30
+packages/captcha-vision-lab/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,11-12,18-22,26-33,36-44
+.agents/rules/web/libraries.md
+  s_3649fbceffd908::t_ac50b0f7080aef 12-14,16-56
+crates/graphql_registered_work/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3,5-9,11,13-15
+crates/source_items/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-10,14-17,22-38
+crates/macro_entrypoint/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,14-29,32-35
+crates/attachment/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-19
+crates/frecency/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,15-16
+tooling/computer-bench/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-13,25-34
+.agents/rules/rust/db.md
+  s_3649fbceffd908::t_ac50b0f7080aef 44-46
+crates/channels/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-12,16-25,27-37,41
+crates/whatsmeow_proto/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-13
+crates/local_e2e_test_support/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,15-17
+crates/whatsapp_linked/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-10,14-17,21-41
+services/notification_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,13-14,18-19,23-43
+tooling/xtask/crates/xtask_local_telemetry/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-10,15-19,22,24-28,30-42
+crates/soup/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-14,18-46
+crates/fig_engine/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-13,17,19-22
+crates/whatsmeow_signal/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 5-18,23-25,29-38
+crates/system_skills/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-12,14-17,21-23,27-28,33-42
+crates/notification/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-12,16-35,37-42
+checks/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 5
+crates/agent_preview/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-11,13-19
+crates/agent_git/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,10-13,17-35,37-42,44,46-47
+crates/password_events/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-11,14-16
+crates/agent_inmem/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-13,17-45
+infra/stacks/notification-service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-13,15-16,18-21,23-32
+crates/password_import_wasm/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,6,8,10-17
+crates/bots/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,16-38
+crates/models_email/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,13-27
+crates/properties_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7,9-10
+crates/soup_sync_stream/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-15,19-43
+infra/stacks/openbao-ci/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3,5-7,11-12,14-26,28-34,36-38,40-44
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 78-89,97,159-164
+crates/import_jira/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,14-17
+apps/web/src/lib/i18n/locales/en/teammate-people.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 18-20,24
+services/email_sfs_delete_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,8-9
+apps/web/src/features/teammate-sidebar/views/panes/people-pane.tsx
+  s_3649fbceffd908::t_ac50b0f7080aef 11,49-50,66
+crates/graphql_contacts/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-11,15-28
+crates/sync_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7,9-11
+docs/guides/add-http-endpoint.md
+  s_3649fbceffd908::t_ac50b0f7080aef 175-176
+infra/local/openbao/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-17,21-28,30-38
+crates/soup_filter_projection/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-15,17-22,24,26-27
+postmortems/2026/2026-12-04-pr13955-send-a-new-agent-s-hello-without-a-cold-type-check.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-51
+.agents/rules/rust/libraries.md
+  s_3649fbceffd908::t_ac50b0f7080aef 14-15,17-23,25-29,31-40,42-60
+.agents/templates/rule.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4,10-15
+apps/web/src/lib/core/util/telemetryUrl.test.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 173-196
+crates/github_pull_requests/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-13,19-46
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.browser.e2e.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 711,878-891
+  s_3649fbceffd908::t_468c59dde76f72 892
+tooling/xtask/crates/xtask_ports/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-13,28-35
+infra/stacks/search-freshness-probe/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,8-9,13-14,20-21,24-25,29
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.tsx
+  s_3649fbceffd908::t_ac50b0f7080aef 71
+crates/client/turso-opfs/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-14,18-20,24-41
+crates/subsequence_match/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-7,9,11-18,22-23
+services/authentication_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-13,17-44
+services/email_suppression_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,16-17,19-22
+crates/agent_trigger/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-14,18,22-41
+packages/sdk-mcp/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,13-18,23-24,28-37
+crates/ai_toolset/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-27
+infra/openbao/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-9,11,13-36,40-41,43
+crates/model_owner/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-11
+infra/stacks/whatsapp-session-service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-24,26-35,37,39
+crates/connect_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-12
+services/document_storage_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-44,46,48-49
+.agents/rules/web/startup-bundle.md
+  s_3649fbceffd908::t_ac50b0f7080aef 5-16,22-51
+packages/muppet/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-13,17-38
+crates/password_import/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-12,14-15,19-41
+crates/agent_mailbox/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10,14-42
+crates/graphql_passwords/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,11,16-18,21-27
+crates/sqs_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-15,19-20,24-30
+crates/channel_bots/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10,13-14,22-30
+crates/static_file_service_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,16-17,19-20
+infra/stacks/firecracker-host/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,17-18,26-28,30-41,45
+crates/pg_conflict_retry/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-13,15-17
+crates/agent_mailbox_fake_vendor/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-25,33-34
+crates/client/cache-wasm/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-29,31,33-37
+crates/teammate_billing/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-35,44-50
+crates/connectors/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,15-32,35-42
+crates/harnesses/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-40
+crates/invite_email/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-34
+crates/team_agents/src/domain/tasks_changed.rs
+  s_3649fbceffd908::t_ac50b0f7080aef 53-54,57
+apps/web/docs/reactivity-and-data-reference.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-234
+crates/email_utils/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-10,15-16,20-47
+crates/import/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-12,16,20-50
+crates/upstream_error/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-10,14-16,21-25,27
+.agents/rules/infra/pulumi.md
+  s_3649fbceffd908::t_ac50b0f7080aef 2,8
+crates/anthropic/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11,15-19
+crates/entity_access/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-15,19,23-50
+crates/pinned_tls/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5
+crates/password_realtime/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-20
+crates/account_manager/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,8-10,18-26,28-36
+crates/import_hubspot/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-9
+crates/calendar_scheduling/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,17-38
+crates/cognition/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,13,17-18
+crates/import_drive/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11,15-16,19-27,29-39
+packages/lexical-core/nodes/TaskListNode.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 7,98-99,102
+services/connection_gateway_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-14,18-32
+services/lexical_service/src/lib/html.test.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 1-2,4-6,8-11,13-14,16-17,19-20,22-24,26-29,31-36,38-39,41-44,46-82
+crates/graphql_team_agent_mail/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11,15-30
+rules/ast-grep/tsx-no-eager-web-worker.yml
+  s_3649fbceffd908::t_ac50b0f7080aef 1-37
+crates/models_databases/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7-8,10-13
+crates/suggestions/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,9,11-40,44-45,47
+services/organization_retention_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11,15-16
+.agents/rules/config-and-service-urls.md
+  s_3649fbceffd908::t_ac50b0f7080aef 2,8-10,14-19,21-26,31,33-44,48-53
+crates/gmail_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-25
+CLAUDE.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,8-12,18-24,28-31,37-62,66-81,85-99
+crates/harnessd/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-14,25-26,29-43
+crates/single_flight/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-27
+packages/agent-portrait/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-19
+tooling/xtask/crates/xtask_graphql_schema_compat/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-10,14,18-21
+crates/coding_agent_worker/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-16,20-47
+.agents/rules/web/mobile.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4,6-10,16-17,21-48,52-58,60
+crates/lexical_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,10-21
+packages/teammate/PROMPTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 78
+crates/macro_event_broker/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,14-19,22-25
+crates/document_storage_service_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,10-16
+apps/web/src/features/teammate-sidebar/browser-test/stubs/harness-people-source.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 1,14-15
+crates/webhook/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,12-33
+apps/web/src/features/teammate-sidebar/views/panes/people-not-ready.tsx
+  s_3649fbceffd908::t_ac50b0f7080aef 8-10,35-38
+  s_3649fbceffd908::t_6ccefbb2e268de 39-42
+crates/entity_registry/entity_registry_db_utils/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-17,19,21-22
+services/firecracker_host_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-10,12,14-18,22-39,41-46
+crates/model-entity/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-22
+.agents/rules/web/solid.md
+  s_3649fbceffd908::t_ac50b0f7080aef 12-13,15-49,53-60
+crates/macro_service_urls/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-13,16-24
+crates/pptx_engine/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-11,13,15-18
+.agents/rules/web/ui.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-8,14-19,21-51,53,55-60
+crates/ai_engine/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,6-9
+crates/worker-rs-otel/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10,12-15
+services/coding_agent_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,8,10-18,22
+.agents/rules/infra/github-workflows.md
+  s_3649fbceffd908::t_ac50b0f7080aef 10,19-20,22-23,26,28-32,34-40,42-55,57-60
+crates/chat/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,15-16,21
+services/sha_cleanup_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,17-20
+services/static_file_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-13,15-18
+services/document_text_extractor_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,15-19
+crates/graphql_notification/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-26
+.agents/rules/web/architecture.md
+  s_3649fbceffd908::t_ac50b0f7080aef 12-13,15-52,56-60
+apps/web/src/lib/core/util/telemetryUrl.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 31-33,38-42
+.agents/rules/observability.md
+  s_3649fbceffd908::t_ac50b0f7080aef 2,8-12,16-31,33-57
+crates/item_filters/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-29
+crates/model_notifications/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-16,19-22
+crates/prompt/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-36
+crates/macro_auth/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-20
+crates/cursor_api_key/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9,15-16
+crates/macro_user_id/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-13
+crates/natural_time/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,11-12,17-20,24-29
+crates/properties/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-14,18-40
+crates/attention_feed/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,13-22,25-29,31-32,34
+crates/teammate_work_log/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,18-22,28-30,34
+crates/user_events/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7-8
+crates/agent_session_realtime/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,12-14
+infra/k8s/observability/aws/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,11,13-17,23-24,27-29,32-37,39,41-42
+infra/stacks/openbao/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-14,18-47
+rules/ast-grep/ts-no-eager-web-worker.yml
+  s_3649fbceffd908::t_ac50b0f7080aef 1-38
+crates/codex_cloud_agents/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,14,16-17
+crates/git_patch/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-14
+crates/sync_service_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,8,10-12
+services/agent_harness_service/load-test/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7-8
+services/ai_editing_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-13,17-23,27,29,33-50
+services/delete_chat_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,15-16
+crates/item_filter_index/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-15,19-30,32-33,37,39
+crates/folds/agent_fold/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-30,32,34-37
+services/email_refresh_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,15-16,19-20
+tooling/xtask/crates/xtask_workflows/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,15-16,21-22,27-28,33-50
+crates/feature_flags/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-16
+apps/web/src/features/teammate-sidebar/context/people-source.tsx
+  s_3649fbceffd908::t_ac50b0f7080aef 53-55,61,67-71
+crates/last_online_tracker/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-11
+crates/universal_input/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,9,11-17,21-48
+packages/lexical-core/tests/list-transformers.test.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 1,17,178-197
+  s_3649fbceffd908::t_9a97d2608c7c65 198-199
+services/image_optimizer_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-12
+crates/unfurl/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,8,12-15
+services/lexical_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,13-15,18-20,22-32,34,36-39
+crates/graphql_activity/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-20
+tooling/teammates_admin/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-17,26-33,37-48
+crates/share_permission_db_utils/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7-9,11-12
+crates/entity_templates/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-13,17-18,22-25,29-30
+crates/reminders/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-11
+crates/codex_connection/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7-8
+crates/client/cache-schema/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8
+crates/databases_sql/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,16-20,23-24
+crates/whatsmeow/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-38,40,42-43,45
+crates/granola_sync/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12,16-17,19-32
+crates/media_shape/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-14
+crates/system_status/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-10,14,18-20
+crates/task_date_firings/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-17,21,25-40
+.agents/rules/rust/code.md
+  s_3649fbceffd908::t_ac50b0f7080aef 13-29,31-40,42-60
+postmortems/2026/2026-12-04-pr13811-send-agent-emails-that-contain-a-list.md
+  s_3649fbceffd908::t_ac50b0f7080aef 1-77
+crates/agent_wake/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 5,7,9-13
+crates/genai_telemetry/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-34
+crates/graphql_time_tracking/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,15-37
+crates/memory/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-15,19-41
+crates/brain_gateway/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,6,10-14,18-22,26,30-47
+crates/email_db_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,15-44
+crates/import_clickup/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,14-24
+.github/workflows/pr-ci.yml
+  s_3649fbceffd908::t_ac50b0f7080aef 511-515
+crates/contacts/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-36,40-44
+crates/opensearch_client/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,9-40,42,44-49
+crates/search_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-7,11-13,17-19,23-48
+crates/slack_integration/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,14-18
+crates/access_requests/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,8-10,12-13,21-22,27-39
+crates/models_permissions/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-5,7,9,11-13
+crates/user_api_key/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-4,6-7,9-10
+packages/teammate/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-14,18-49
+rules/ast-grep-tests/ts-no-eager-web-worker-test.yml
+  s_3649fbceffd908::t_ac50b0f7080aef 1-19
+services/document_upload_finalizer_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-9,13-14,16,18-23
+services/search_processing_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-12,16-45
+crates/integration_tests/local_e2e/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-14
+packages/code-mode-sdk/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-6,10-11,13-14,19-20,22-43
+services/convert_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-34,36-39,41,43
+services/lexical_service/src/lib/schemas.ts
+  s_3649fbceffd908::t_ac50b0f7080aef 6
+crates/agent_mail_realtime/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,15-16
+crates/documents/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-12,16-44
+services/unfurl_service/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10,15-18
+crates/capsolver_emulator/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-8,12-36
+crates/models_search/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6
+crates/agent_credentials/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 4-9,13-19,23
+crates/entity_access_management/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,8,10-11,13,20
+crates/agent_harness/AGENTS.md
+  s_3649fbceffd908::t_ac50b0f7080aef 3-6,10-11,16,20-43,47-48
+apps/web/src/lib/service-clients/service-auth/generated/schemas/index.ts
+  s_3649fbceffd908::t_6ca82829801af0 340,376
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentActivityPush.ts
+  s_3649fbceffd908::t_ed665016ebdcc7 1-20
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentTasksChangedPush.ts
+  s_3649fbceffd908::t_553c50f444f5de 1-17
+apps/web/src/lib/service-clients/service-auth/openapi.json
+  s_3649fbceffd908::t_bc27ed29b47e95 12236-12255,12619-12634
+rules/ast-grep-tests/__snapshots__/ts-lexical-core-headless-dom-snapshot.yml
+  s_3649fbceffd908::t_9efcc2528f9796 1-59
+rules/ast-grep-tests/__snapshots__/ts-no-eager-web-worker-snapshot.yml
+  s_3649fbceffd908::t_b473ff5c3fc8e2 1-16
+rules/ast-grep-tests/__snapshots__/tsx-no-eager-web-worker-snapshot.yml
+  s_3649fbceffd908::t_4b5b4e89cdc0b6 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d8a55ddcadac8e7faeeb15be6d97821fd366d5c3",
+  "prompts": {},
+  "sessions": {
+    "s_3649fbceffd908": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a165e1f-2ced-410c-b9c6-4a02d086e62c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
