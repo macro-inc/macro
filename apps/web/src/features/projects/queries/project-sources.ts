@@ -40,6 +40,8 @@ const accessLost = (error: unknown) =>
 export type ProjectSoupTransport = {
   client(): Client;
   cacheHost?(): CacheHost | undefined;
+  /** The zone lists compare whole days in; none while whole days are off. */
+  wholeDayZone?(): string | undefined;
 };
 
 /** Transport and cache mechanics stay outside the feature's reactive consumers. */
@@ -79,7 +81,8 @@ export function createProjectSources(
       return createProjectSoupSource(
         soup.client,
         filters,
-        () => Boolean(userId()) && readEnabled() && enabled()
+        () => Boolean(userId()) && readEnabled() && enabled(),
+        () => soup.wholeDayZone?.()
       );
     },
     createProjectSource(id) {

@@ -53,6 +53,18 @@ pub trait UserApiKeysRepo: Send + Sync + 'static {
         hash: &[u8; 32],
     ) -> impl Future<Output = Result<UserApiKeyInfo, Self::Err>> + Send;
 
+    /// Persist a newly minted key for the user unless they already hold a key
+    /// with this name; `None` then, and the existing key stays live. Runs one
+    /// at a time per user with [Self::replace_keys_named], so racing calls
+    /// never leave two keys with the name.
+    fn insert_key_unless_named(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        id: UserApiKeyId,
+        name: &str,
+        hash: &[u8; 32],
+    ) -> impl Future<Output = Result<Option<UserApiKeyInfo>, Self::Err>> + Send;
+
     /// Owner of a key. Authenticate-by-key is implemented by
     /// `macro_authorization`'s `PgUserApiKeyAuthorizationRepo`.
     ///
@@ -81,6 +93,14 @@ pub trait UserApiKeyService: Send + Sync + 'static {
         user_id: &MacroUserIdStr<'_>,
         name: &str,
     ) -> impl Future<Output = Result<CreatedUserApiKey, UserApiKeyError>> + Send;
+
+    /// Mint a key with this name unless the user already holds one. `None`
+    /// then: the existing key stays live, since its secret can't be shown again.
+    fn create_key_once(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        name: &str,
+    ) -> impl Future<Output = Result<Option<CreatedUserApiKey>, UserApiKeyError>> + Send;
 
     /// List the user's keys as id, name, and created_at.
     fn list_keys(

@@ -997,27 +997,20 @@ async fn reimporting_a_list_is_idempotent_and_revives_a_bad_proxy_rotated_or_not
 }
 
 #[tokio::test]
-async fn a_proxy_goes_bad_after_three_failed_checks_in_a_row_and_a_pass_resets_the_count() {
+async fn a_proxy_goes_bad_after_two_failed_checks_in_a_row_and_a_pass_resets_the_count() {
     let (pool, world, prober) = pool();
     pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
 
     let mut marked_bad = Vec::new();
-    for (minute, passes) in [
-        (10, false),
-        (21, false),
-        (32, true),
-        (43, false),
-        (54, false),
-        (65, false),
-    ] {
+    for (minute, passes) in [(10, false), (21, true), (32, false), (43, false)] {
         world.set_clock(at(minute));
         prober.0.store(passes, Ordering::SeqCst);
         marked_bad.push(pool.round().await.marked_bad);
     }
 
-    assert_eq!(marked_bad, vec![0, 0, 0, 0, 0, 1]);
+    assert_eq!(marked_bad, vec![0, 0, 0, 1]);
 }
 
 #[tokio::test]
@@ -1038,7 +1031,8 @@ async fn a_proxy_is_checked_once_per_interval_however_many_rounds_run() {
     };
 
     assert_eq!(checked, vec![1, 0, 0, 0, 1]);
-    assert_eq!(pool.counts().await.unwrap().bad, 0);
+    // Two checks, both failed: the second made it bad.
+    assert_eq!(pool.counts().await.unwrap().bad, 1);
 }
 
 #[tokio::test]

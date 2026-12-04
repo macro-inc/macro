@@ -3388,7 +3388,8 @@
     "/logout": {
       "post": {
         "tags": ["logout"],
-        "summary": "Signs this device out and tries to end the user's single sign-on sessions",
+        "summary": "Signs this device out and tries to end the user's single sign-on sessions.",
+        "description": "It needs no valid access token. A client usually signs out after its access\ntoken expired, and requiring one left both cookies, with a refresh token\nthat still worked, on the device. The cookies are always cleared. The SSO\nsessions end only for the FusionAuth user an access token FusionAuth issued\nfor this application names, expired or not: anyone can send a cookie, but\nonly FusionAuth can sign one. A browser request from a page outside\nMacro's origins is refused.",
         "operationId": "logout",
         "responses": {
           "200": {
@@ -3400,6 +3401,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A browser request from an origin outside Macro's"
           }
         }
       }
@@ -7040,8 +7044,19 @@
       "post": {
         "tags": ["user::agent_setup"],
         "summary": "Finishes an agent's signup: joins the team that invited it and mints its\nSDK token.",
-        "description": "Safe to repeat until the agent confirms it saved the token: a reload replaces\nthe key, and a failed join stays pending for the next attempt.",
+        "description": "Safe to repeat until the agent confirms it saved the token: a repeat keeps\nthe token already issued (the agent may be using it) unless `rotate` asks\nfor a new one, and a failed join stays pending for the next attempt.",
         "operationId": "agent_setup",
+        "parameters": [
+          {
+            "name": "rotate",
+            "in": "query",
+            "description": "Replace the agent's setup token with a new one, revoking the old. Without\nit, a repeat keeps the token already issued.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -8480,11 +8495,11 @@
       "AgentSetupResponse": {
         "type": "object",
         "description": "What an agent needs to start using the SDK.",
-        "required": ["api_key", "team_join_failed"],
+        "required": ["team_join_failed"],
         "properties": {
           "api_key": {
-            "type": "string",
-            "description": "The agent's API key. Shown only here; repeating setup revokes it."
+            "type": ["string", "null"],
+            "description": "The agent's new API key, shown only here. Absent when setup already\nissued one and `rotate` was not asked: that key stays live."
           },
           "team_join_failed": {
             "type": "boolean",
@@ -12901,6 +12916,10 @@
         "type": "object",
         "required": ["id"],
         "properties": {
+          "email": {
+            "type": ["string", "null"],
+            "description": "The address to show and copy for this account. A person's is the\nemail their id carries; an agent teammate's is its mailbox address,\nand it has none until its mailbox is made. Never an address under\n`.invalid`, the placeholder an agent teammate's account is made with."
+          },
           "first_name": {
             "type": ["string", "null"]
           },

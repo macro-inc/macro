@@ -278,7 +278,11 @@ impl CallRtcClient for MockRtcClient {
         unreachable!("stop_transcription not exercised by these tests")
     }
 
-    async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
+    async fn announce_recording_stopped(
+        &self,
+        _room_name: &str,
+        _resume_failed: bool,
+    ) -> anyhow::Result<()> {
         unreachable!("announce_recording_stopped not exercised by these tests")
     }
 
@@ -535,8 +539,13 @@ fn started_event_call(created_by: &str) -> Call {
     }
 }
 
-/// Answer a started call's check that its recording wasn't stopped meanwhile.
+/// Let a started call hold its recording while its first agent is
+/// dispatched, and answer that the owner never stopped it.
 pub(super) fn allow_live_recording(repo: &mut MockCallRepository) {
+    repo.expect_claim_recording_change()
+        .returning(|_| Box::pin(async { Ok(Some(started_event_timestamp())) }));
+    repo.expect_release_recording_change()
+        .returning(|_, _| Box::pin(async { Ok(()) }));
     repo.expect_get_call_recording()
         .returning(|_| Box::pin(async { Ok(Some(CallRecordingSettings::default().into())) }));
 }

@@ -2321,3 +2321,38 @@ fn whole_day_zones_reach_every_date_literal_soup_reads_and_replace_old_ones() {
     );
     assert_eq!(zones(&stamped.with_whole_days_in(None)), vec![None; 3]);
 }
+
+#[test]
+fn initiative_due_bounds_take_the_viewer_zone_and_serialize_as_the_bare_instant() {
+    use initiative::{DueBound, InitiativeLiteral};
+    use properties::WholeDayZone;
+    let at: chrono::DateTime<chrono::Utc> = "2026-02-10T07:59:59.999Z".parse().unwrap();
+    let filter = EntityFilterAst {
+        initiative_filter: Some(Arc::new(Expr::and(
+            Expr::val(InitiativeLiteral::DueBefore(at.into())),
+            Expr::val(InitiativeLiteral::NameContains("launch".into())),
+        ))),
+        ..EntityFilterAst::default()
+    };
+    let los_angeles = WholeDayZone::new("America/Los_Angeles").unwrap();
+    let stamped = filter.with_whole_days_in(Some(&los_angeles));
+    assert_matches!(
+        stamped.initiative_filter.as_deref(),
+        Some(Expr::And(due, name)) if matches!(
+            due.as_ref(),
+            Expr::Literal(InitiativeLiteral::DueBefore(DueBound { at: bound, whole_days_in: Some(zone) }))
+                if *bound == at && zone.as_str() == "America/Los_Angeles"
+        ) && matches!(name.as_ref(), Expr::Literal(InitiativeLiteral::NameContains(_)))
+    );
+
+    let literal = InitiativeLiteral::DueBefore(DueBound {
+        at,
+        whole_days_in: Some(los_angeles),
+    });
+    let serialized = serde_json::to_value(&literal).unwrap();
+    assert_eq!(serialized, json!({"DueBefore": "2026-02-10T07:59:59.999Z"}));
+    assert_matches!(
+        serde_json::from_value::<InitiativeLiteral>(serialized).unwrap(),
+        InitiativeLiteral::DueBefore(DueBound { at: read, whole_days_in: None }) if read == at
+    );
+}

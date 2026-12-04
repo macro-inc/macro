@@ -4,6 +4,7 @@ import { AgentSignup } from '@app/features/auth/auth';
 import { CalendarViewSkeleton } from '@app/features/calendar-view/calendar-view-skeleton';
 import { ChannelInviteAcceptance } from '@app/features/channel-invitations/ChannelInviteAcceptance';
 import { ChannelsViewSkeleton } from '@app/features/channels-view/channels-view-skeleton';
+import { findAddressedCrmRecord } from '@app/features/crm/record-adapter';
 import { DriveViewSkeleton } from '@app/features/drive-view/drive-view-skeleton';
 import { EmailViewSkeleton } from '@app/features/email-view/email-view-skeleton';
 import { ExternalViewSkeleton } from '@app/features/external-view/external-view-skeleton';
@@ -562,7 +563,11 @@ export function AppRouterView() {
         }),
         stacked: isNativeMobilePlatform,
       })}
-      middleware={createAppSplitRouterMiddleware({ isTouchDevice, isMobile })}
+      middleware={createAppSplitRouterMiddleware({
+        isTouchDevice,
+        isMobile,
+        findCrmRecordByAddress: findAddressedCrmRecord,
+      })}
       globalSearch={['referral_code']}
       defaultRoute={() => ({ matches: [{ id: baseRoute.id, params: {} }] })}
     >

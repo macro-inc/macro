@@ -54,7 +54,8 @@ pub fn cors_layer() -> CorsLayer {
     cors_layer_with_headers(vec![])
 }
 
-fn is_allowed_origin(origin: &str) -> bool {
+/// Whether a browser `Origin` may call these services with credentials.
+pub fn is_allowed_origin(origin: &str) -> bool {
     let allowed_origins = get_allowed_origins();
     // Check static origins first
     if allowed_origins.contains(&Cow::Borrowed(origin)) {

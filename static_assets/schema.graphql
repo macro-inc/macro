@@ -641,6 +641,27 @@ type CompleteMutationRoot {
 	"""
 	discardTimer(timerId: ID!): DiscardTimerPayload!
 	"""
+	Plan work on a task the viewer can edit, from `startsAt` to `endsAt`.
+	It is the viewer's alone and never counts as logged time. Replaying an
+	`id` returns the session the first request stored.
+	"""
+	planTime(input: PlanTimeInput!): PlanTimePayload!
+	"""
+	Move or resize one of the viewer's planned sessions.
+	"""
+	updatePlannedSession(input: UpdatePlannedSessionInput!): UpdatePlannedSessionPayload!
+	"""
+	Remove one of the viewer's planned sessions. A session that is already
+	gone counts as removed, so a retried delete settles instead of failing.
+	"""
+	deletePlannedSession(input: DeletePlannedSessionInput!): DeletePlannedSessionPayload!
+	"""
+	Log one of the viewer's started planned sessions as an entry of the
+	same span on a task they can edit: the session goes and the entry,
+	which keeps its id, takes its place. Logging it again returns the entry.
+	"""
+	logPlannedSession(input: LogPlannedSessionInput!): LogPlannedSessionPayload!
+	"""
 	Create an event on one of the viewer's writable calendars.
 	"""
 	createCalendarEvent(input: CreateCalendarEventInput!): GraphqlCalendarMutationPayload!
@@ -841,15 +862,11 @@ type CompleteSubscriptionRoot {
 	"""
 	notificationInboxUnreadUpdates: [NotificationInboxUnreadCount!]!
 	"""
-	Changes to the registered work of `accountIds` that the authenticated
-	user can see: entries to show, entries to stop showing, and an
-	invalidation when changes may have been missed or sharing changed.
-	Each payload is one batch to apply together. Start it before fetching
-	`registeredWork` and refetch after an invalidation; the stream ends
-	with an error when its source ends, after which the client resubscribes
-	and refetches.
+	Changes to the removed registered work of `accountIds`. Never sends and
+	never ends, so clients built before the removal neither show work nor
+	resubscribe in a loop.
 	"""
-	registeredWorkUpdates(accountIds: [ID!]!): [GraphqlRegisteredWorkPatch!]!
+	registeredWorkUpdates(accountIds: [ID!]!): [GraphqlRegisteredWorkPatch!]! @deprecated(reason: "Registered work was removed; this never sends. Remove after 2027-01-05.")
 }
 
 """
@@ -1949,6 +1966,34 @@ type DeleteEmailDraftPayload {
 	Canonical surviving thread, when this delete found a draft.
 	"""
 	thread: GraphqlSoupEmailThread
+}
+
+"""
+One's own session to remove, and the task it was planned on.
+"""
+input DeletePlannedSessionInput {
+	"""
+	The session to remove.
+	"""
+	id: ID!
+	"""
+	Its task, returned by the reply even when the session is already gone.
+	"""
+	taskId: ID!
+}
+
+"""
+The reply to `deletePlannedSession`.
+"""
+type DeletePlannedSessionPayload {
+	"""
+	The session that no longer exists.
+	"""
+	deletedSessionId: ID!
+	"""
+	The task it was planned on; null when the viewer can no longer see it.
+	"""
+	task: GraphqlSoupDocument
 }
 
 """
@@ -7915,6 +7960,25 @@ enum GraphqlLinkShare {
 }
 
 """
+The viewer's own time entries over a run of days, and their tasks.
+"""
+type GraphqlLoggedTime {
+	"""
+	The entries, on tasks the viewer can see and out of the Trash.
+	"""
+	entries: [GraphqlTimeEntry!]!
+	"""
+	The entries' tasks, each once, read in one batch; match an entry to
+	its task by `taskId`.
+	"""
+	tasks: [GraphqlSoupDocument!]!
+	"""
+	False when more than 1,000 entries fell in the days.
+	"""
+	complete: Boolean!
+}
+
+"""
 Body-free aggregate used to recompute view membership and previews.
 """
 type GraphqlMailDraftAggregate {
@@ -8365,6 +8429,74 @@ type GraphqlPingMetadata {
 	reply.
 	"""
 	threadId: ID
+}
+
+"""
+A person's plan to work on a task over a span.
+"""
+type GraphqlPlannedSession {
+	"""
+	The session's id; the entry it becomes when logged keeps it.
+	"""
+	id: ID!
+	"""
+	The task document the work is planned on.
+	"""
+	taskId: ID!
+	"""
+	When the work is to start, RFC 3339, to the minute.
+	"""
+	startsAt: String!
+	"""
+	When it is to end, RFC 3339, after `startsAt` and at most 24 hours later.
+	"""
+	endsAt: String!
+	"""
+	Length in whole minutes.
+	"""
+	minutes: Int!
+	"""
+	When it was planned, RFC 3339.
+	"""
+	createdAt: String!
+	"""
+	When it last moved, RFC 3339.
+	"""
+	updatedAt: String!
+	"""
+	The task, with its title, status, dates and every other field, read
+	in one batch for all sessions of a reply; null when the viewer can no
+	longer see it.
+	"""
+	task: GraphqlSoupDocument
+}
+
+"""
+The viewer's sessions overlapping a span, earliest start first.
+"""
+type GraphqlPlannedSessionList {
+	"""
+	The sessions, on tasks the viewer can see and out of the Trash.
+	"""
+	sessions: [GraphqlPlannedSession!]!
+	"""
+	False when more than 500 overlapped the span; ask for a shorter one.
+	"""
+	complete: Boolean!
+}
+
+"""
+A page of the viewer's sessions on one task, earliest start first.
+"""
+type GraphqlPlannedSessionPage {
+	"""
+	Sessions of this page.
+	"""
+	sessions: [GraphqlPlannedSession!]!
+	"""
+	Pass as `after` for the next page; null on the last page.
+	"""
+	nextCursor: String
 }
 
 """
@@ -8891,7 +9023,8 @@ A property value represented by a type-safe GraphQL union.
 union GraphqlPropertyValue = GraphqlBooleanPropertyValue | GraphqlNumberPropertyValue | GraphqlStringPropertyValue | GraphqlDatePropertyValue | GraphqlDateRangePropertyValue | GraphqlSelectOptionPropertyValue | GraphqlEntityReferencePropertyValue | GraphqlLinkPropertyValue
 
 """
-An agent session an account registered as its work.
+A removed registration of an agent session as an account's work. Never
+returned. Remove after 2027-01-05.
 """
 type GraphqlRegisteredWork {
 	"""
@@ -8913,7 +9046,8 @@ type GraphqlRegisteredWork {
 }
 
 """
-Changes may have been missed or sharing changed: refetch the list.
+A removed request to refetch registered work. Never returned. Remove after
+2027-01-05.
 """
 type GraphqlRegisteredWorkInvalidate {
 	"""
@@ -8923,12 +9057,14 @@ type GraphqlRegisteredWorkInvalidate {
 }
 
 """
-One change to the registered work of the subscribed accounts.
+One change to the registered work of the subscribed accounts. Never
+returned. Remove after 2027-01-05.
 """
 union GraphqlRegisteredWorkPatch = GraphqlRegisteredWorkUpsert | GraphqlRegisteredWorkRemove | GraphqlRegisteredWorkInvalidate
 
 """
-A registration that ended or whose session was archived.
+A removed registration to stop showing. Never returned. Remove after
+2027-01-05.
 """
 type GraphqlRegisteredWorkRemove {
 	"""
@@ -8938,7 +9074,7 @@ type GraphqlRegisteredWorkRemove {
 }
 
 """
-A registration to show, new or with its session's list fields changed.
+A removed registration to show. Never returned. Remove after 2027-01-05.
 """
 type GraphqlRegisteredWorkUpsert {
 	"""
@@ -13149,6 +13285,24 @@ type GraphqlUser {
 	"""
 	timeSummary(input: TimeSummaryInput!): GraphqlTimeSummary!
 	"""
+	The authenticated user's planned sessions overlapping a span of at
+	most 62 days, earliest start first, on tasks they can see and out of
+	the Trash. Only they see their sessions.
+	"""
+	plannedSessions(input: PlannedSessionsInput!): GraphqlPlannedSessionList!
+	"""
+	A page of the authenticated user's planned sessions on a task they can
+	see, earliest start first, `limit` at a time (50 by default, at most
+	200), continuing `after` a cursor a previous page returned.
+	"""
+	taskPlannedSessions(taskId: ID!, limit: Int, after: String): GraphqlPlannedSessionPage!
+	"""
+	The authenticated user's own time entries over at most 62 days of
+	their calendar, oldest day first, with the entries' tasks, on tasks
+	they can see and out of the Trash.
+	"""
+	loggedTime(input: LoggedTimeInput!): GraphqlLoggedTime!
+	"""
 	AI routines the authenticated user can access.
 	"""
 	scheduledActions: [GraphqlScheduledAction!]!
@@ -13298,11 +13452,10 @@ type GraphqlUser {
 	"""
 	workFeed(input: WorkFeedInput): WorkFeedPage!
 	"""
-	The agent sessions `accountIds` registered as their work that the
-	authenticated user can view, newest first, at most 50 accounts.
-	Registrations of sessions the user cannot view are completely hidden.
+	The removed registered work of `accountIds`: always empty. Kept so
+	documents from older clients validate.
 	"""
-	registeredWork(accountIds: [ID!]!): [GraphqlRegisteredWork!]!
+	registeredWork(accountIds: [ID!]!): [GraphqlRegisteredWork!]! @deprecated(reason: "Registered work was removed; this is always empty. Remove after 2027-01-05.")
 	"""
 	A page of the authenticated user's notifications inbox, newest group
 	first: their pending notifications grouped by the entity they are
@@ -13695,6 +13848,43 @@ A scalar that can represent any JSON value.
 scalar JSON
 
 """
+One's own started session to log.
+"""
+input LogPlannedSessionInput {
+	"""
+	The session to log; the entry keeps its id.
+	"""
+	id: ID!
+	"""
+	The IANA zone whose calendar day the entry takes, from the session's
+	start; UTC when omitted.
+	"""
+	timeZone: String
+	"""
+	What the time was spent on, up to 2000 characters.
+	"""
+	note: String
+}
+
+"""
+The reply to `logPlannedSession`.
+"""
+type LogPlannedSessionPayload {
+	"""
+	The entry, which keeps the session's id; logging again returns it.
+	"""
+	entry: GraphqlTimeEntry!
+	"""
+	The session the entry replaced, which no longer exists.
+	"""
+	replacedSessionId: ID!
+	"""
+	The task with its new Time logged; null when the viewer can no longer see it.
+	"""
+	task: GraphqlSoupDocument
+}
+
+"""
 Typed time to log on a task.
 """
 input LogTimeInput {
@@ -13740,6 +13930,20 @@ type LogTimePayload {
 	The task with its new Time logged; null when the viewer can no longer see it.
 	"""
 	task: GraphqlSoupDocument
+}
+
+"""
+Days in the viewer's own calendar whose logged time to list.
+"""
+input LoggedTimeInput {
+	"""
+	The first day, `YYYY-MM-DD`.
+	"""
+	from: String!
+	"""
+	The last day, `YYYY-MM-DD`, included; at most 62 days in all.
+	"""
+	to: String!
 }
 
 """
@@ -14436,6 +14640,56 @@ type PendingEmailSends {
 	Opaque cursor for the next page.
 	"""
 	nextCursor: String
+}
+
+"""
+Work to plan on a task.
+"""
+input PlanTimeInput {
+	"""
+	A UUIDv7 the client chose, so a replayed request plans once.
+	"""
+	id: ID!
+	"""
+	The task document the work is planned on.
+	"""
+	taskId: ID!
+	"""
+	When the work is to start, RFC 3339; kept to the minute.
+	"""
+	startsAt: String!
+	"""
+	When it is to end, RFC 3339, 1 minute to 24 hours after the start.
+	"""
+	endsAt: String!
+}
+
+"""
+The reply to `planTime`.
+"""
+type PlanTimePayload {
+	"""
+	The session as stored; a replay returns the session the first request stored.
+	"""
+	session: GraphqlPlannedSession!
+	"""
+	The session's task; null when the viewer can no longer see it.
+	"""
+	task: GraphqlSoupDocument
+}
+
+"""
+A span of instants, `[from, to)`, whose overlapping sessions to list.
+"""
+input PlannedSessionsInput {
+	"""
+	The span's first instant, RFC 3339.
+	"""
+	from: String!
+	"""
+	The instant after its last, RFC 3339; at most 62 days after `from`.
+	"""
+	to: String!
 }
 
 """
@@ -15608,6 +15862,38 @@ input UpdateNotificationsInput {
 	Status operation applied to every requested notification.
 	"""
 	operation: NotificationUpdateOperation!
+}
+
+"""
+A planned session's new span, as the block now stands.
+"""
+input UpdatePlannedSessionInput {
+	"""
+	The session to move or resize.
+	"""
+	id: ID!
+	"""
+	The new start, RFC 3339.
+	"""
+	startsAt: String!
+	"""
+	The new end, RFC 3339.
+	"""
+	endsAt: String!
+}
+
+"""
+The reply to `updatePlannedSession`.
+"""
+type UpdatePlannedSessionPayload {
+	"""
+	The session as stored.
+	"""
+	session: GraphqlPlannedSession!
+	"""
+	The session's task; null when the viewer can no longer see it.
+	"""
+	task: GraphqlSoupDocument
 }
 
 """

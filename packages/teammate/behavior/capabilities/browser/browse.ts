@@ -17,6 +17,7 @@ import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
 import { type BrowserEvent, eventLine } from './events.ts';
+import type { BrowserExit } from './exit.ts';
 import type { Executed } from './fast/candidates.ts';
 import type { Observed } from './fast/observe.ts';
 
@@ -229,10 +230,35 @@ export const within = (path: string, roots: readonly string[]): boolean =>
     return path === base || path.startsWith(`${base}/`);
   });
 
+/**
+ * A search engine's own search page: Google's (`google.<tld>`, `/`,
+ * `/search` or `/webhp`), Bing's and DuckDuckGo's. They show a browser on a
+ * shared or datacenter address a human check, so searches go through
+ * `searchWeb` instead. Google's other hosts (mail, accounts, docs) open.
+ */
+export const searchEnginePage = (url: string): boolean => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  const path = parsed.pathname;
+  if (/^google(\.com?)?\.[a-z]{2,3}$/.test(host))
+    return ['/', '/search', '/webhp'].includes(path);
+  if (host === 'bing.com') return path === '/' || path === '/search';
+  if (host === 'duckduckgo.com' || host === 'html.duckduckgo.com')
+    return path === '/' || path === '/html' || path === '/html/';
+  return false;
+};
+
 /** Why a step is malformed before it reaches the browser, or undefined. */
 export const invalid = (action: Step, places?: Places): string | undefined => {
   if (action.kind === 'open' && !web.test(action.url))
     return `only http and https pages open, not ${action.url}`;
+  if (action.kind === 'open' && searchEnginePage(action.url))
+    return "search with searchWeb, not a search engine's page: it shows your browser a human check";
   if (
     places !== undefined &&
     action.kind === 'screenshot' &&
@@ -260,6 +286,8 @@ export type StepPorts = {
   readonly trace: Trace;
   /** Where a step's own files may be; anywhere when absent (the agent's own process). */
   readonly places?: Places;
+  /** Which network the browser runs on (`exit.ts`), for the span; none when unknown. */
+  readonly exit?: () => Promise<BrowserExit | undefined>;
 };
 
 /** The session didn't do the step, and whether it ever reached the browser. */
@@ -419,7 +447,7 @@ export const eventCounts = (
  * process.
  */
 export const step = async (
-  { driver, session, trace, places }: StepPorts,
+  { driver, session, trace, places, exit }: StepPorts,
   action: Step,
   parent?: string
 ): Promise<Stepped> => {
@@ -434,6 +462,8 @@ export const step = async (
         span.set(computerAttributes.outcome, value);
       const driving = await driver();
       span.set(computerAttributes.driver, driving.kind);
+      const network = await exit?.();
+      if (network !== undefined) span.set('browser.exit', network);
       const refused = refusal(driving);
       if (refused !== undefined) {
         outcome(blocked(driving));

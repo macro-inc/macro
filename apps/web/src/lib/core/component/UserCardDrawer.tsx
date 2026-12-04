@@ -1,7 +1,7 @@
 import { AgentRuntime } from '@app/features/runtime-sharing/views/AgentRuntime';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
-import { isAgentAccount, tryMacroId } from '@core/user';
+import { getShownEmailFor, isAgentAccount, tryMacroId } from '@core/user';
 import { copyFromMenu } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -73,13 +73,14 @@ function UserCardBody(props: {
   onAction: (action: UserCardAction) => void;
 }) {
   const actions = useUserCardActions(() => props.user);
+  const email = () => getShownEmailFor(props.user.id, props.user.email);
 
   const avatarProps = () => {
     if (props.user.id) {
       return { id: props.user.id, photoUrl: props.user.photoUrl } as const;
     }
     return {
-      email: props.user.email || '?',
+      email: email() || '?',
       photoUrl: props.user.photoUrl,
     } as const;
   };
@@ -104,14 +105,10 @@ function UserCardBody(props: {
               <AgentTag userId={props.user.id ?? undefined} />
             </Show>
           </div>
-          <Show
-            when={
-              props.user.email && props.user.email !== props.user.displayName
-            }
-          >
-            <div class="truncate text-sm text-ink-muted">
-              {props.user.email}
-            </div>
+          <Show when={email() !== props.user.displayName && email()}>
+            {(shown) => (
+              <div class="truncate text-sm text-ink-muted">{shown()}</div>
+            )}
           </Show>
         </div>
       </div>
