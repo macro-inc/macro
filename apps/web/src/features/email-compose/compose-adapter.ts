@@ -445,7 +445,7 @@ export function createEmailComposeContext(): EmailComposeContext {
     delivery: {
       queueActive: () => true,
       outgoing: () =>
-        sends.intents().flatMap((intent) => {
+        [...sends.intents(), ...sends.departing()].flatMap((intent) => {
           const attempt = settledSendAttempt(intent);
           const { draft, input } = intent.metadata.payload;
           if (

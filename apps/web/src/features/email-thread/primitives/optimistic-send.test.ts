@@ -140,6 +140,35 @@ it('keeps a delivered send after it leaves the outbox and reads the thread once'
   }
 });
 
+it('keeps one sent reply when the outbox names it delivered only after it left the queue, and the next read misses it', () => {
+  const state = setup();
+  try {
+    state.setSends([outgoing]);
+    // The queue dropped the send before this page read it delivered; the
+    // outbox lists it until the server says it was, under the server's id.
+    state.setSends([
+      { ...outgoing, delivered: true, messageIds: ['draft', 'server-copy'] },
+    ]);
+    state.setSends([]);
+    expect(state.refresh).toHaveBeenCalledOnce();
+    expect(state.source.thread()?.messages[1]).toMatchObject({
+      db_id: 'draft',
+      is_draft: false,
+    });
+    state.setSnapshot(
+      thread([
+        message('received'),
+        message('server-copy', { body_text: 'Server body' }),
+      ])
+    );
+    expect(
+      state.source.thread()?.messages.map((message) => message.db_id)
+    ).toEqual(['received', 'server-copy']);
+  } finally {
+    state.dispose();
+  }
+});
+
 it('reads the thread again when a send the read already shows is undone', () => {
   const state = setup();
   try {
