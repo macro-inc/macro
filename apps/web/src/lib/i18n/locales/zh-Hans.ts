@@ -889,6 +889,7 @@ export default {
     backToMacro: '返回 Macro',
     brandLabel: 'Macro 预约',
     brandProduct: '预约',
+    language: '语言',
     schedulingByMacro: '由 Macro 提供预约服务',
     pageLoading: '正在加载预约页面…',
     pageUnavailable: '此预约页面不可用。',

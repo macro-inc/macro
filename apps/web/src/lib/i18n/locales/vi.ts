@@ -912,6 +912,7 @@ export default {
     backToMacro: 'Quay lại Macro',
     brandLabel: 'Macro Lên lịch',
     brandProduct: 'Lên lịch',
+    language: 'Ngôn ngữ',
     schedulingByMacro: 'Lên lịch bởi Macro',
     pageLoading: 'Đang tải trang đặt lịch…',
     pageUnavailable: 'Trang đặt lịch này không khả dụng.',

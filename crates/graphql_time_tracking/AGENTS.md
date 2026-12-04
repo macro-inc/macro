@@ -59,9 +59,13 @@ routes in `crates/time_tracking` instead.
   same for `NotFound("planned session")`.
 - `startTimer(input.plannedSessionId)` starts from one of the viewer's
   sessions, and `runningTimer.plannedSessionId` names it while it exists.
-  `stopTimer.replacedSessionId` and `startTimer.stoppedReplacedSessionId`
-  name the session a saved timer entry replaced, which is gone: drop it
-  from the cache.
+  `stopTimer.replacedSessionId` names the session a saved timer entry
+  replaced, which is gone: drop it from the cache. `startTimer.stoppedReplacedSession`
+  gives that session as it stood (`ReplacedPlannedSession`, with
+  `sessionId` and no `id`, so the normalized cache never takes it for a live
+  session), and Undo on the switch sends it back as `input.restoreSession`.
+  `startTimer.stoppedReplacedSessionId`, its id alone, is deprecated and goes
+  after 2027-01-04.
 - Sessions are private, so they hang off the viewer, never off a task
   document: `SoupDocumentEdges` is not generic over the edges a session's
   `task` needs, and an edge there would read as anyone's sessions.

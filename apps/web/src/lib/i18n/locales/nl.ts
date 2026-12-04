@@ -942,6 +942,7 @@ export default {
     backToMacro: 'Terug naar Macro',
     brandLabel: 'Macro Planning',
     brandProduct: 'Planning',
+    language: 'Taal',
     schedulingByMacro: 'Planning door Macro',
     pageLoading: 'Boekingspagina laden…',
     pageUnavailable: 'Deze boekingspagina is niet beschikbaar.',

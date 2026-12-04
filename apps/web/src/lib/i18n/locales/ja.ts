@@ -910,6 +910,7 @@ export default {
     backToMacro: 'Macroに戻る',
     brandLabel: 'Macro 日程調整',
     brandProduct: '日程調整',
+    language: '言語',
     schedulingByMacro: 'Macroによる日程調整',
     pageLoading: '予約ページを読み込み中…',
     pageUnavailable: 'この予約ページは利用できません。',

@@ -8,6 +8,7 @@ export {
   refetchSoupEntity,
   removeSearchEntities,
   type SoupEntityWrite,
+  searchEntityRestorePoint,
 } from './operations';
 export type {
   SoupEntityTag,

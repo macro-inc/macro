@@ -87,8 +87,27 @@ const [language, setLanguage] = makePersistedState(
 
 const [translation, setTranslation] = createSignal<PartialDictionary>({});
 
+const [shownInEnglish, setShownInEnglish] = createSignal(false);
+
+/**
+ * The person's own interface language (their choice, their team's, their
+ * browser's), even while a page shows itself in English instead.
+ */
+export const ownInterfaceLanguage = language;
+
 /** The language the interface is currently shown in. */
-export const interfaceLanguage = language;
+export const interfaceLanguage = (): Language =>
+  shownInEnglish() ? DEFAULT_LANGUAGE : language();
+
+/**
+ * Shows the interface in English while `on`, without changing or remembering
+ * the person's own language: for a page that lets its reader switch to
+ * English (public booking pages), which turns it off again when it closes.
+ */
+export function showInEnglish(on: boolean): void {
+  setShownInEnglish(on);
+  document.documentElement.lang = interfaceLanguage();
+}
 
 /** Settles when the current language's messages are in place. */
 let loading: Promise<void> = Promise.resolve();
@@ -99,7 +118,7 @@ let loading: Promise<void> = Promise.resolve();
  */
 export function setInterfaceLanguage(next: Language): void {
   setLanguage(() => next);
-  document.documentElement.lang = next;
+  document.documentElement.lang = interfaceLanguage();
   if (next === 'en') {
     setTranslation({});
     loading = Promise.resolve();
@@ -152,7 +171,7 @@ function retryInterfaceLanguage() {
  * instead of leaving the locale out, which would follow the browser.
  */
 export function formatLocale(): string {
-  const current = language();
+  const current = interfaceLanguage();
   return sameLanguage(browserLocale, current) ? browserLocale : current;
 }
 
@@ -211,9 +230,10 @@ export function t<K extends TranslationKey>(
   key: K,
   ...[params]: MessageParams<K>
 ): string {
-  const translated = englishOnly
-    ? undefined
-    : lookupMessage(translation(), key);
+  const translated =
+    englishOnly || shownInEnglish()
+      ? undefined
+      : lookupMessage(translation(), key);
   const message = translated ?? lookupMessage(en, key) ?? key;
   const template =
     typeof message === 'string'
