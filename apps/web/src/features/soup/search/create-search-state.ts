@@ -205,7 +205,8 @@ export function createSearchState(options: CreateSearchStateOptions) {
         data.type === 'channel' ? [[data.id, data.participantIds] as const] : []
       )
     );
-    return entities.map((entity) => {
+    let annotatedAny = false;
+    const annotatedRows = entities.map((entity) => {
       if (entity.type !== 'channel') return entity;
       const address = shownMemberAddress(
         entity,
@@ -214,6 +215,7 @@ export function createSearchState(options: CreateSearchStateOptions) {
         query
       );
       if (!address) return entity;
+      annotatedAny = true;
       const shown = shownAddresses.get(entity);
       if (shown?.address === address) return shown.entity as T;
       const search = isSearchEntity(entity)
@@ -226,6 +228,7 @@ export function createSearchState(options: CreateSearchStateOptions) {
       shownAddresses.set(entity, { address, entity: annotated });
       return annotated;
     });
+    return annotatedAny ? annotatedRows : entities;
   };
 
   const localFuzzyResults = createMemo(() => {

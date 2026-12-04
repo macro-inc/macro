@@ -350,12 +350,23 @@ it("names a member's address on the name and service rows Search lists, not only
     participantIds: [viewer, ana],
   };
   const roadmap: ChannelEntity = { ...launch, id: 'roadmap', name: 'Roadmap' };
+  // The service sends a channel without its members.
+  const { participantIds: _, ...roadmapFound } = roadmap;
+  const roadmapFromService = {
+    ...roadmapFound,
+    search: {
+      nameHighlight: null,
+      senderHighlightTerms: null,
+      contentHitData: null,
+      source: 'service' as const,
+    },
+  };
   const [text, setText] = createSignal('');
   const { state, dispose } = createRoot((dispose) => ({
     state: createSearchState({
       surface: () => 'search',
       text,
-      localPool: () => [{ data: launch }],
+      localPool: () => [{ data: launch }, { data: roadmap }],
       viewerId: () => viewer,
       buildRequest: ({ query, matchType }) => ({
         params: {},
@@ -365,18 +376,25 @@ it("names a member's address on the name and service rows Search lists, not only
     dispose,
   }));
   const addresses = (entities: EntityData[]) =>
-    entities.map((entity) => [
-      entity.id,
-      isSearchEntity(entity) ? entity.search.memberAddress : 'none',
-    ]);
+    new Map(
+      entities.map((entity) => [
+        entity.id,
+        isSearchEntity(entity) ? entity.search.memberAddress : 'none',
+      ])
+    );
 
   setText('ana@example');
   vi.advanceTimersByTime(300);
-  setQuery({ isSuccess: true, isFetching: false, data: [roadmap] });
+  setQuery({ isSuccess: true, isFetching: false, data: [roadmapFromService] });
   const local = addresses(state.localFuzzyResults());
   const service = addresses(state.serviceSearchResults());
   dispose();
 
-  expect(local).toEqual([['launch', 'ana@example.com']]);
-  expect(service).toEqual([['roadmap', 'ana@example.com']]);
+  expect(local).toEqual(
+    new Map([
+      ['launch', 'ana@example.com'],
+      ['roadmap', 'ana@example.com'],
+    ])
+  );
+  expect(service).toEqual(new Map([['roadmap', 'ana@example.com']]));
 });

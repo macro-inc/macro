@@ -689,8 +689,23 @@ describe("Search for a member's address", () => {
       createdAt: 1,
       updatedAt: 1,
     });
-    mocks.localPool = [{ data: channel('launch', 'Launch') }];
-    mocks.serviceRows = [channel('roadmap', 'Roadmap')];
+    mocks.localPool = [
+      { data: channel('launch', 'Launch') },
+      { data: channel('roadmap', 'Roadmap') },
+    ];
+    // The service sends a channel without its members.
+    const { participantIds: _, ...roadmap } = channel('roadmap', 'Roadmap');
+    mocks.serviceRows = [
+      {
+        ...roadmap,
+        search: {
+          nameHighlight: null,
+          senderHighlightTerms: null,
+          contentHitData: null,
+          source: 'service',
+        },
+      },
+    ];
     const view = mountSearchView();
     view.initialize();
     view.provideOperatorLookup(() => NO_SEARCH_OPERATOR_NAMES);
