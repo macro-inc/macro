@@ -126,12 +126,18 @@ function Fixture() {
                       fallback={
                         <>
                           <ContactHeader contact={contact.data} />
-                          <ContactRecentEmails contact={contact.data} />
+                          <ContactRecentEmails
+                            contact={contact.data}
+                            onViewAll={() => setSection('emails')}
+                          />
                         </>
                       }
                     >
                       <CompanyHeader company={source.company()} />
-                      <CompanyRecentEmails company={source.company()} />
+                      <CompanyRecentEmails
+                        company={source.company()}
+                        onViewAll={() => setSection('emails')}
+                      />
                     </Show>
                   </RecordOverview>
                 }

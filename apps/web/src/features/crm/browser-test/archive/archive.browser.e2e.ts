@@ -580,3 +580,41 @@ test('a person read without its company summary follows the company read', async
   ).toContainText('Hidden while this person is archived.');
   expect(await page.evaluate(() => window.archiveFixture.emailReads())).toBe(0);
 });
+
+test('archiving a person in place stops showing the emails Recent emails held', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const recent = page.getByRole('region', { name: 'Recent emails' });
+  await expect(
+    recent.getByRole('button', { name: /Thread with person1@example\.com/ })
+  ).toBeVisible();
+  await expect(recent.getByRole('button', { name: 'View all' })).toBeVisible();
+  const dialog = await archive(page);
+  await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(recent).toContainText('Hidden while this person is archived.');
+  await expect(recent.getByRole('button', { name: /Thread with/ })).toHaveCount(
+    0
+  );
+  await expect(recent.getByRole('button', { name: 'View all' })).toHaveCount(0);
+});
+
+test('archiving a person with Emails open says the emails are hidden', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await showSection(page, 'Emails');
+  await expect(
+    page.getByRole('button', { name: /Thread with person1@example\.com/ })
+  ).toBeVisible();
+  const dialog = await archive(page);
+  await dialog.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByText('Emails are hidden while this person is archived.')
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /Thread with/ })).toHaveCount(
+    0
+  );
+});

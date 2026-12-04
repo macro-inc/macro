@@ -13,7 +13,7 @@ import type {
 } from '../context/crm-sources';
 import type { CrmContact as CrmContactResponse } from '../core/contact';
 import { RecordItemList } from './record-item-list';
-import { useContactMail } from './record-mail';
+import { readableMail, useContactMail } from './record-mail';
 import { useContactEmailsQuery } from './use-crm';
 
 export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
@@ -24,7 +24,10 @@ export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
   const crm = useCrmContext();
   const [view, setView] = createSignal<EmailView>('team');
   const [signalView, setSignalView] = createSignal<EmailSignalView>('all');
-  const emailsQuery = useContactEmailsQuery(mail.addresses, view, signalView);
+  const emailsQuery = readableMail(
+    useContactEmailsQuery(mail.addresses, view, signalView),
+    mail.block
+  );
 
   return (
     <RecordSection

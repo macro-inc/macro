@@ -3,7 +3,12 @@ import type { EntityData } from '@entity';
 import type { storageServiceClient as Storage } from '@service-storage/client';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
-import { QueryClient, queryOptions, useQuery } from '@tanstack/solid-query';
+import {
+  keepPreviousData,
+  QueryClient,
+  queryOptions,
+  useQuery,
+} from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { type Accessor, createSignal } from 'solid-js';
 import type { TaskCreateOptions } from '../../../tasks-view/types';
@@ -458,6 +463,9 @@ function recordEmailsOptions(kind: 'contact' | 'company', values: string[]) {
       return values.map(thread);
     },
     enabled: values.length > 0,
+    // As the GraphQL Soup list does, the last input's rows stay until the
+    // next input's page arrives, which a disabled read never does.
+    placeholderData: keepPreviousData,
   });
 }
 const thread = (value: string, index: number): EntityData => ({

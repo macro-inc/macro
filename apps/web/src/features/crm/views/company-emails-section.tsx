@@ -13,7 +13,7 @@ import type {
   CrmEmailScope as EmailView,
 } from '../context/crm-sources';
 import { RecordItemList } from './record-item-list';
-import { useCompanyMail } from './record-mail';
+import { readableMail, useCompanyMail } from './record-mail';
 import { useCompanyEmailsQuery } from './use-crm';
 
 export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
@@ -22,7 +22,10 @@ export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
   const crm = useCrmContext();
   const [view, setView] = createSignal<EmailView>('team');
   const [signalView, setSignalView] = createSignal<EmailSignalView>('all');
-  const emailsQuery = useCompanyEmailsQuery(mail.domains, view, signalView);
+  const emailsQuery = readableMail(
+    useCompanyEmailsQuery(mail.domains, view, signalView),
+    mail.block
+  );
 
   const emptyMessage = () => {
     if (mail.block() === 'archived')

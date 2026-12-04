@@ -6,7 +6,7 @@ import { createSignal, Show } from 'solid-js';
 import type { ItemListSource } from '../context/crm-sources';
 import type { CrmContact } from '../core/contact';
 import { RecordItemList } from './record-item-list';
-import { useCompanyMail, useContactMail } from './record-mail';
+import { readableMail, useCompanyMail, useContactMail } from './record-mail';
 import { useCompanyEmailsQuery, useContactEmailsQuery } from './use-crm';
 
 const PREVIEW_COUNT = 5;
@@ -75,11 +75,14 @@ export function ContactRecentEmails(props: {
   onViewAll?: () => void;
 }) {
   const mail = useContactMail(() => props.contact);
-  const source = useContactEmailsQuery(
-    mail.addresses,
-    () => 'team',
-    () => 'all',
-    PREVIEW_COUNT
+  const source = readableMail(
+    useContactEmailsQuery(
+      mail.addresses,
+      () => 'team',
+      () => 'all',
+      PREVIEW_COUNT
+    ),
+    mail.block
   );
   return (
     <RecentEmails
@@ -100,11 +103,14 @@ export function CompanyRecentEmails(props: {
   onViewAll?: () => void;
 }) {
   const mail = useCompanyMail(() => props.company);
-  const source = useCompanyEmailsQuery(
-    mail.domains,
-    () => 'team',
-    () => 'all',
-    PREVIEW_COUNT
+  const source = readableMail(
+    useCompanyEmailsQuery(
+      mail.domains,
+      () => 'team',
+      () => 'all',
+      PREVIEW_COUNT
+    ),
+    mail.block
   );
   return (
     <RecentEmails

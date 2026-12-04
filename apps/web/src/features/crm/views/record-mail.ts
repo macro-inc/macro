@@ -1,5 +1,6 @@
 import type { CrmCompanyEntity } from '@entity';
 import { type Accessor, createMemo } from 'solid-js';
+import type { ItemListSource } from '../context/crm-sources';
 import {
   type CrmContact,
   contactArchived,
@@ -69,4 +70,42 @@ export function useCompanyMail(
     { equals: sameList }
   );
   return { block, domains };
+}
+
+/**
+ * `source` while the record's mail is read, else an empty, disabled list: a
+ * list whose read turns off in place keeps showing its last input's rows.
+ */
+export function readableMail(
+  source: ItemListSource,
+  block: () => RecordMailBlock | undefined
+): ItemListSource {
+  return {
+    get isPending() {
+      return block() ? true : source.isPending;
+    },
+    get isEnabled() {
+      return !block() && source.isEnabled;
+    },
+    get isLoading() {
+      return !block() && source.isLoading;
+    },
+    get data() {
+      return block() ? undefined : source.data;
+    },
+    get hasNextPage() {
+      return !block() && source.hasNextPage;
+    },
+    get isFetchingNextPage() {
+      return !block() && source.isFetchingNextPage;
+    },
+    get isError() {
+      return !block() && source.isError;
+    },
+    get isFetchNextPageError() {
+      return !block() && source.isFetchNextPageError;
+    },
+    fetchNextPage: () => source.fetchNextPage(),
+    refetch: () => source.refetch(),
+  };
 }
