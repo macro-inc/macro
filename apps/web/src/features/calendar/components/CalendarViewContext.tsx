@@ -12,6 +12,10 @@ import {
   onCalendarOccurrenceMoved,
 } from '@queries/calendar/graphql/mutations';
 import {
+  subscribeToTeamCalendarReset,
+  subscribeToTeamOutOfOfficeAnswers,
+} from '@queries/calendar/team-cache';
+import {
   batch,
   createEffect,
   createMemo,
@@ -291,9 +295,12 @@ export const [CalendarViewContextProvider, useCalendarView] =
       const calendarFocus = useCalendarFocus();
       const teamCards = createTeamCardReopen({
         selected: selection.event,
-        anchor: selection.anchor,
         close: selection.close,
         focus: calendarFocus,
+        sources: {
+          subscribeToReset: subscribeToTeamCalendarReset,
+          subscribeToAnswers: subscribeToTeamOutOfOfficeAnswers,
+        },
       });
       // A selection made while a row waits for its chip wins over that row.
       const selectEvent: typeof selection.select = (...args) => {

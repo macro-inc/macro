@@ -143,7 +143,11 @@ export function PhoneMonthBars(props: {
     const target = props.focusTarget;
     if (!target || target.requestId === handledFocus) return;
     const bounds = range();
-    if (target.date < bounds.start || target.date >= bounds.end) {
+    // An absence drawn on this month that began before it opens on its first day here.
+    const date =
+      target.inPlace && target.date < bounds.start ? bounds.start : target.date;
+    if (date < bounds.start || date >= bounds.end) {
+      if (target.inPlace) return;
       const key = `${target.requestId}:${bounds.start.getTime()}`;
       if (navigatedFocus !== key) {
         navigatedFocus = key;
@@ -152,7 +156,7 @@ export function PhoneMonthBars(props: {
       }
       return;
     }
-    openDaySheet(target.date);
+    openDaySheet(date);
     const root = sheet();
     const event = month
       .events()

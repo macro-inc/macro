@@ -1,5 +1,5 @@
 import type { TeamOutOfOfficeItem } from '@service-storage/generated/schemas/teamOutOfOfficeItem';
-import type { Query, QueryKey } from '@tanstack/solid-query';
+import { focusManager, type Query, type QueryKey } from '@tanstack/solid-query';
 import { queryClient } from '../client';
 import {
   AVAILABILITY_CALENDAR_MUTATION_KEY,
@@ -151,6 +151,8 @@ export function subscribeToTeamCalendarReset(
 export interface TeamOutOfOfficeAnswer {
   range: CalendarOccurrenceQueryRange;
   items: readonly TeamOutOfOfficeItem[];
+  /** It landed while the page was hidden, as after a sync in the background. */
+  whileHidden: boolean;
 }
 
 const isQueryRange = (value: unknown): value is CalendarOccurrenceQueryRange =>
@@ -176,6 +178,7 @@ export function subscribeToTeamOutOfOfficeAnswers(
     // [scope, name, userId, range, teamId], from calendarKeys.teamOutOfOffice.
     const range = key[3];
     const items: unknown = event.action.data;
-    if (isQueryRange(range) && Array.isArray(items)) listener({ range, items });
+    if (isQueryRange(range) && Array.isArray(items))
+      listener({ range, items, whileHidden: !focusManager.isFocused() });
   });
 }

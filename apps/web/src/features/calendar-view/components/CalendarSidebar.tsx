@@ -320,7 +320,7 @@ export function TeamOooUpcomingList(
   // the overlay hides, so a request to reopen one opens it on its row.
   createEffect(() => {
     const target = calendarFocus.pendingTarget();
-    if (!target) return;
+    if (!target?.inPlace) return;
     const window = windows().find(
       (window) =>
         window.eventId === target.eventId &&

@@ -18,6 +18,11 @@ export interface CalendarFocusTarget {
   requestId: number;
   /** Time the navigation was requested, used to reject delayed focus. */
   requestedAt: number;
+  /**
+   * Opens the occurrence only where the page on screen already draws it,
+   * without moving the calendar to `date`.
+   */
+  inPlace?: boolean;
 }
 
 /** A known destination can be shown before its occurrence is available. */
@@ -28,7 +33,7 @@ export type CalendarDateTarget = Pick<
 /** An occurrence to focus from inside the calendar, such as a sidebar row. */
 export type CalendarFocusOccurrence = Pick<
   CalendarFocusTarget,
-  'eventId' | 'occurrenceKey' | 'date'
+  'eventId' | 'occurrenceKey' | 'date' | 'inPlace'
 >;
 
 /** The grid's composite view-model id for a focus target. */
@@ -89,7 +94,7 @@ export const [CalendarFocusContextProvider, useCalendarFocus] =
         pendingNavigationTarget: (): CalendarDateTarget | undefined => {
           const occurrence = occurrenceTarget();
           if (occurrence && !supersededByNavigation(occurrence))
-            return occurrence;
+            return occurrence.inPlace ? undefined : occurrence;
           const target = props.navigationTarget?.() ?? props.target?.();
           if (
             !target ||
