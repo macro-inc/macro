@@ -65,7 +65,11 @@ const channels = [
 function FixtureList(props: { name: string; width: string }) {
   const [ref, setRef] = createSignal<HTMLElement>();
   return (
-    <section data-testid={`list-${props.name}`} ref={setRef} class={props.width}>
+    <section
+      data-testid={`list-${props.name}`}
+      ref={setRef}
+      class={props.width}
+    >
       <ListLayoutProvider ref={ref} narrowLayout="inbox">
         <For each={channels}>
           {(channel) => <ListEntity entity={channel} onClick={() => {}} />}

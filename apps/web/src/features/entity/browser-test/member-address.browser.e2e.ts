@@ -21,9 +21,9 @@ test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**/*', (socket) => socket.close());
   await page.goto('/src/features/entity/browser-test/member-address.html');
   // The first load pre-bundles the app's dependencies.
-  await expect(page.getByTestId('list-wide').getByText('Roadmap')).toBeVisible(
-    { timeout: 60_000 }
-  );
+  await expect(page.getByTestId('list-wide').getByText('Roadmap')).toBeVisible({
+    timeout: 60_000,
+  });
 });
 
 /** The address on each of a list's rows, in row order. */
