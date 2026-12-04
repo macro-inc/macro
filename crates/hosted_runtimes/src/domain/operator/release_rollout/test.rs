@@ -1057,3 +1057,117 @@ async fn the_fake_like_postgres_starts_nothing_on_a_held_computer() {
             .is_some()
     );
 }
+
+#[tokio::test]
+async fn a_channel_that_follows_the_newest_release_rolls_each_one_as_it_is_released() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+
+    // No target yet: the newest release of major 1 becomes the candidate.
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_eq!(updates(&rollout)[0].bundle.version, NEW_SHA);
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+    assert_eq!(channel(&rollout).candidate, None);
+
+    // A newer release, and one of another major and a prerelease, which it
+    // never follows.
+    publish(&rollout.catalog, "1.2.0", OLD_SHA);
+    publish(&rollout.catalog, "1.3.0-rc.1", OLD_SHA);
+    publish(&rollout.catalog, "2.0.0", OLD_SHA);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
+    assert_eq!(running(&rollout), vec![computer(1)]);
+}
+
+#[tokio::test]
+async fn a_channel_that_does_not_follow_keeps_its_target() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    rollout
+        .channels
+        .set_target(&stable(), &version("1.0.0"), now())
+        .await
+        .unwrap();
+
+    rollout.pass(DRIVEN).await.unwrap();
+
+    assert_eq!(channel(&rollout).target, Some(version("1.0.0")));
+    assert_eq!(channel(&rollout).candidate, None);
+}
+
+#[tokio::test]
+async fn a_paused_channel_that_follows_does_not_take_a_newer_release() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+    rollout
+        .channels
+        .pause(&stable(), &PauseReason::try_new("held").unwrap(), now())
+        .await
+        .unwrap();
+
+    rollout.pass(DRIVEN).await.unwrap();
+
+    assert_eq!(channel(&rollout).candidate, None);
+    assert!(updates(&rollout).is_empty());
+}
+
+#[tokio::test]
+async fn the_channel_span_names_the_release_it_followed() {
+    use opentelemetry::trace::TracerProvider;
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    {
+        let _default = tracing::subscriber::set_default(subscriber);
+        rollout.pass(DRIVEN).await.unwrap();
+    }
+
+    provider.force_flush().unwrap();
+    let spans = exporter.get_finished_spans().unwrap();
+    let channel_span = spans
+        .iter()
+        .find(|span| span.name == "computer.release_rollout.channel")
+        .unwrap();
+    let field = |key: &str| {
+        channel_span
+            .attributes
+            .iter()
+            .find(|attribute| attribute.key.as_str() == key)
+            .map(|attribute| attribute.value.to_string())
+    };
+    assert_eq!(field("followed").as_deref(), Some("1.1.0"));
+    assert_eq!(field("candidate").as_deref(), Some("1.1.0"));
+}

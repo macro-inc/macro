@@ -478,13 +478,15 @@ const replyRuns = receipts({
 });
 
 // The tool host's commands and the desktop's MCP servers get the baseline, a
-// way back into this agent with no key, and its git identity: nothing else
-// of this process.
+// way back into this agent with no key, its git identity and where spans go:
+// nothing else of this process.
 const toolEnvironment = async () =>
   childEnvironment(process.env, {
     ...(await wiring.relayed()),
     ...launcher,
     ...(await base.environment()),
+    // Where spans go, so a `bin/agent` the shell runs exports its own.
+    ...telemetryEnvironment(process.env),
   });
 
 const sessionStore = sessionFiles({
