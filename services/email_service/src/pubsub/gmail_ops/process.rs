@@ -12,7 +12,10 @@ pub(crate) async fn process_message(
 ) -> Result<()> {
     let disposition = ctx
         .service
-        .process(extract_gmail_ops_message(message))
+        .process(
+            extract_gmail_ops_message(message),
+            sqs_worker::receive_count(message).unwrap_or(1),
+        )
         .await;
     match disposition {
         GmailOpsDisposition::DoneDelete => {
@@ -28,7 +31,19 @@ pub(crate) async fn process_message(
         GmailOpsDisposition::FailureDelete { data, error, log } => {
             error_handlers::handle_non_retryable_error(&ctx, message, &data, &error, log).await
         }
-        GmailOpsDisposition::LeaveForRedelivery { data, error } => {
+        GmailOpsDisposition::LeaveForRedelivery {
+            data,
+            error,
+            retry_in,
+        } => {
+            if let Some(delay) = retry_in {
+                // Best effort: if it fails, the queue's visibility timeout
+                // brings the write back instead.
+                let _ = ctx
+                    .sqs_worker
+                    .extend_visibility(message, crate::pubsub::util::whole_seconds(delay))
+                    .await;
+            }
             error_handlers::handle_retryable_error(&data, &error).await
         }
     }

@@ -126,9 +126,10 @@ pub trait GmailMailboxOperations: Send + Sync + 'static {
 pub trait GmailOpsRetryQueue: Send + Sync + 'static {
     /// Retains the original queue error and its legacy context.
     type Err: ConnectionSourceError;
-    /// Enqueue the unchanged message, using the queue's existing delay.
+    /// Enqueue the unchanged message, delivered no sooner than `delay` from now.
     fn enqueue(
         &self,
         message: GmailOpsPubsubMessage,
+        delay: std::time::Duration,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }

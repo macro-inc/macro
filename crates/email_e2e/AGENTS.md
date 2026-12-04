@@ -418,9 +418,12 @@ shared with the web app's suite) and backend entry points second.
 - The default nextest profile leaves this package out; a bare `cargo test -p
   email_e2e` runs it but needs the servers and the built binaries.
 - The services' provider retries follow production timings: a queue message
-  that fails is redelivered after its 60 s visibility timeout, and Outlook
-  backs a mailbox off for `Retry-After` (30 s without one). Give faults a
-  short `Retry-After` and expect Gmail fault scenarios to take about a minute.
+  that fails is redelivered after its 60 s visibility timeout, except a Gmail
+  label write Gmail refuses or can't serve, which comes back after its
+  backoff (from about a second, doubling to a minute), and Outlook backs a
+  mailbox off for `Retry-After` (30 s without one). Give faults a short
+  `Retry-After` and expect other Gmail fault scenarios to take about a
+  minute.
 - Add to the harness's public surface; do not change or remove what
   scenarios already use.
 - Linking goes through `in_progress_user_link` and `POST /email/init`, not

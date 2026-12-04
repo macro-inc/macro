@@ -11,10 +11,7 @@ fn rate_limits_use_queue_routing_policy() {
 
     assert_eq!(error_policy(&provider_rate_limit), ErrorPolicy::RateLimited);
     assert_eq!(rate_limit_route(false), RateLimitRoute::EnqueueRetry);
-    assert_eq!(
-        rate_limit_route(true),
-        RateLimitRoute::RetryAfterVisibilityTimeout
-    );
+    assert_eq!(rate_limit_route(true), RateLimitRoute::RedeliverAfterDelay);
     assert!(matches!(
         processing_error(provider_rate_limit.clone(), false),
         ProcessingError::NonRetryable(DetailedError {
@@ -86,4 +83,25 @@ fn modify_message_labels_rate_limited_and_transient_failures_do_not_revert() {
     assert!(!is_permanent_mutation_error(&EmailApiError::Transient {
         message: "timeout".to_string(),
     }));
+}
+
+#[test]
+fn a_retry_waits_what_the_refusal_asked_and_a_jittered_backoff_capped_at_a_minute() {
+    let secs = Duration::from_secs;
+    let ms = Duration::from_millis;
+    // The first retry waits half a second to a second.
+    assert_eq!(retry_delay(None, 1, 0.0), ms(500));
+    assert_eq!(retry_delay(None, 1, 1.0), secs(1));
+    // Each later one doubles.
+    assert_eq!(retry_delay(None, 3, 0.0), secs(2));
+    assert_eq!(retry_delay(None, 3, 1.0), secs(4));
+    // Never sooner than the refusal asked, still spread.
+    assert_eq!(retry_delay(Some(secs(8)), 1, 0.0), secs(8));
+    assert_eq!(retry_delay(Some(secs(8)), 1, 1.0), ms(8_500));
+    // Capped near a minute, however many attempts or whatever was asked.
+    assert_eq!(retry_delay(None, 7, 0.0), secs(30));
+    assert_eq!(retry_delay(None, 7, 1.0), secs(60));
+    assert_eq!(retry_delay(None, u32::MAX, 1.0), secs(60));
+    assert_eq!(retry_delay(Some(secs(90)), 1, 0.5), secs(60));
+    assert_eq!(retry_delay(None, 0, 2.0), secs(1));
 }
