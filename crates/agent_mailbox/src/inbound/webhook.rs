@@ -60,7 +60,8 @@ pub const DELIVERIES: &str = "agent_mailbox.webhook.deliveries";
 enum Delivery {
     /// Refused: unsigned, badly signed or stale (`401`).
     Refused,
-    /// Signed, but not JSON (`400`).
+    /// Signed, but not JSON, or a `message.received` that names no
+    /// mailbox or no valid message (`400`).
     Malformed,
     /// Another event than `message.received`, acknowledged (`204`).
     OtherEvent,
@@ -183,12 +184,26 @@ pub fn verify(
         .map_err(|_| Refusal::BadSignature)
 }
 
-/// The mailbox and message a `message.received` delivery names, or `None`
-/// for any other event. The provider's documented shapes differ (`message` or
-/// `data`), so both are read; nothing else in the body is used.
-pub fn notice(body: &serde_json::Value) -> Option<MailNotice> {
+/// Why a `message.received` delivery names no mail Macro can read back.
+#[derive(Debug, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum MalformedNotice {
+    /// No `inbox_id`.
+    MissingMailbox,
+    /// No `message_id`.
+    MissingMessage,
+    /// A `message_id` that is not a provider message id.
+    InvalidMessage,
+}
+
+/// The mailbox and message a `message.received` delivery names, `None` for
+/// any other event, or why a `message.received` names none: that is refused,
+/// never acknowledged, so the mail is not lost without a trace. The
+/// provider's documented shapes differ (`message` or `data`), so both are
+/// read; nothing else in the body is used.
+pub fn notice(body: &serde_json::Value) -> Result<Option<MailNotice>, MalformedNotice> {
     if body.get("event").and_then(serde_json::Value::as_str) != Some(MESSAGE_RECEIVED) {
-        return None;
+        return Ok(None);
     }
     let inner = body.get("message").or_else(|| body.get("data"));
     let field = |name: &str| {
@@ -196,13 +211,14 @@ pub fn notice(body: &serde_json::Value) -> Option<MailNotice> {
             .or_else(|| inner.and_then(|inner| inner.get(name)))
             .and_then(serde_json::Value::as_str)
     };
-    let mailbox = field("inbox_id")?;
-    let message = field("message_id")?;
-    let message = ProviderMessageId::parse(message).ok()?;
-    Some(MailNotice {
+    let mailbox = field("inbox_id").ok_or(MalformedNotice::MissingMailbox)?;
+    let message = field("message_id").ok_or(MalformedNotice::MissingMessage)?;
+    let message =
+        ProviderMessageId::parse(message).map_err(|_| MalformedNotice::InvalidMessage)?;
+    Ok(Some(MailNotice {
         mailbox: ProviderMailboxId(mailbox.to_owned()),
         message,
-    })
+    }))
 }
 
 /// The webhook route: `POST /` (nest it at [`WEBHOOK_PATH`]).
@@ -217,7 +233,8 @@ where
 }
 
 /// One delivery. `204` once handled (recorded, a duplicate, an unknown
-/// mailbox, another event), `401` when refused, `503` when the provider
+/// mailbox, another event), `401` when refused, `400` when it is not JSON
+/// or a `message.received` names no readable mail, `503` when the provider
 /// can't be read so it redelivers later, `500` when Macro failed.
 ///
 /// The provider account and its account-wide webhook are shared by every
@@ -257,8 +274,17 @@ async fn deliver<Arrivals: MailArrivalUseCases>(
     let Ok(body) = serde_json::from_slice::<serde_json::Value>(body) else {
         return Delivery::Malformed;
     };
-    let Some(notice) = notice(&body) else {
-        return Delivery::OtherEvent;
+    let notice = match notice(&body) {
+        Ok(Some(notice)) => notice,
+        Ok(None) => return Delivery::OtherEvent,
+        Err(malformed) => {
+            let reason: &'static str = malformed.into();
+            tracing::warn!(
+                reason,
+                "refused a received-mail delivery that names no readable mail"
+            );
+            return Delivery::Malformed;
+        }
     };
     let mailbox = notice.mailbox.clone();
 
