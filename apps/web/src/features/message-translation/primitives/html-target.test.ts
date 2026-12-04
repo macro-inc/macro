@@ -28,6 +28,22 @@ describe('email text targets', () => {
     expect(quote?.textContent).toBe('Merci');
   });
 
+  it('excludes hidden preheaders from detection and translation', () => {
+    const root = document.createElement('div');
+    root.innerHTML =
+      '<div style="display: none"><span>Hidden preheader in another language</span></div><p>Bonjour le monde</p><div style="visibility: hidden">Invisible preview</div>';
+    document.body.append(root);
+    const target = htmlTranslationTarget(root);
+    expect(target.segments).toEqual(['Bonjour le monde']);
+    target.apply(['Hello world']);
+    expect(root.querySelector('span')?.textContent).toBe(
+      'Hidden preheader in another language'
+    );
+    expect(root.querySelector('p')?.textContent).toBe('Hello world');
+    target.restore();
+    expect(root.querySelector('p')?.textContent).toBe('Bonjour le monde');
+    root.remove();
+  });
   it('writes markup-shaped model output as literal text', () => {
     const root = document.createElement('div');
     root.innerHTML = '<p>Bonjour</p>';

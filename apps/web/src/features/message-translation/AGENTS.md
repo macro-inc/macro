@@ -17,7 +17,7 @@ The `enable-message-translation` flag defaults off, including development.
 
 - Never save translated text to a message, editor, query cache, or email body.
 - `views/translation.tsx` takes explicit capabilities; the browser fixture uses the same views with synthetic responses.
-- Keep mentions, code, links, attachments, DOM elements, and attributes intact.
+- Keep mentions, code, links, attachments, DOM elements, and attributes intact; exclude CSS-hidden email subtrees from language detection and translation.
 - Replace HTML text nodes directly; never parse model output as HTML or Markdown.
 - Cancel and restore on content, viewer session, locale changes, and unmount.
 - Keep Translate hidden while detection is pending, uncertain, or same-language; show it only for a confident language mismatch.

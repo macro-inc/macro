@@ -10,14 +10,32 @@ export function htmlTranslationTarget(
 ): TranslationTarget {
   const walker = root.ownerDocument.createTreeWalker(
     root,
-    NodeFilter.SHOW_TEXT
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    {
+      acceptNode(node) {
+        if (!(node instanceof Element)) return NodeFilter.FILTER_ACCEPT;
+        if (node.matches(UNTRANSLATED_ELEMENTS))
+          return NodeFilter.FILTER_REJECT;
+
+        // Email preheaders can contain long text hidden by CSS. Prune hidden
+        // subtrees so they cannot determine the detected language or be sent.
+        const style = root.ownerDocument.defaultView?.getComputedStyle(node);
+        if (
+          style?.display === 'none' ||
+          style?.visibility === 'hidden' ||
+          style?.visibility === 'collapse'
+        ) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_SKIP;
+      },
+    }
   );
   const runs: TextRun[] = [];
   let node = walker.nextNode();
   while (node) {
     const textNode = node;
-    const parent = textNode.parentElement;
-    if (parent && !parent.closest(UNTRANSLATED_ELEMENTS)) {
+    if (textNode.parentElement) {
       const original = textNode.textContent ?? '';
       runs.push({
         text: original,
