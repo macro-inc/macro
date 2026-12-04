@@ -54,9 +54,9 @@ export class Label extends MacroEntity<ApiLabel> {
   async delete(): Promise<void> {
     // A handle from a listing or a create already knows its inbox; one made
     // by id reads it from the listing. The listing leaves out a label whose
-    // delete is still pending, while a repeated delete of it still succeeds,
-    // so a label missing from it goes without an inbox, which the service
-    // reads as the primary, as every delete did before labels had inboxes.
+    // delete is still pending, so a label missing from it goes without an
+    // inbox, which the service reads as the primary: a repeated delete of a
+    // primary-inbox label still succeeds, as it did before.
     let inbox: string | undefined;
     try {
       inbox = await this.linkId();
