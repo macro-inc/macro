@@ -295,7 +295,16 @@ export function MessageList(props: MessageListProps) {
                     >
                       <div class="shrink-0 w-full flex justify-center">
                         <div class="macro-message-width macro-message-padding w-full">
-                          <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                          {/* Reached by the keyboard, the row takes a
+                            selected card's wash, so the selection stays
+                            visible. */}
+                          <div
+                            class={cn(
+                              'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-[28px]',
+                              props.hiddenChipFocused &&
+                                'overlay-[color-mix(in_oklab,var(--color-ink)_2%,transparent)]'
+                            )}
+                          >
                             <span
                               aria-hidden="true"
                               class="border-t border-edge-muted"
@@ -310,6 +319,9 @@ export function MessageList(props: MessageListProps) {
                                 props.hiddenChipFocused && 'text-ink-muted'
                               )}
                               data-hidden-messages
+                              data-selected={
+                                props.hiddenChipFocused ? '' : undefined
+                              }
                               onPointerEnter={() =>
                                 context.messages.setHovered({
                                   kind: 'hidden-chip',
