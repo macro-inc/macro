@@ -8,7 +8,7 @@ import {
 } from '@core/hotkey/hotkeys';
 import { setActiveScope } from '@core/hotkey/state';
 import { cleanup, render } from '@solidjs/testing-library';
-import { type JSX, onMount } from 'solid-js';
+import { createSignal, type JSX, onMount, type Signal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EmailDetailView } from './EmailDetailView';
 
@@ -33,7 +33,10 @@ const state = vi.hoisted(() => ({
   splitScope: '',
   closeThread: vi.fn(),
   previous: null as SplitContent | null,
-  openedFromList: undefined as { id: string } | undefined,
+  openedFromList: undefined as unknown as Signal<{ id: string } | undefined>,
+  selected: undefined as { id: string } | undefined,
+  entryState: undefined as Record<string, unknown> | undefined,
+  captors: {} as Record<string, () => unknown>,
   goBack: vi.fn(),
   canGoBack: true,
   close: vi.fn(),
@@ -55,10 +58,10 @@ const state = vi.hoisted(() => ({
 vi.mock('../email-view-context', () => ({
   useEmailView: () => ({
     closeThread: state.closeThread,
-    selectedThread: () => undefined,
+    selectedThread: () => state.selected,
     threadFocusRequest: () => undefined,
     requestThreadFocus: () => {},
-    openedFromList: () => state.openedFromList,
+    openedFromList: () => state.openedFromList[0](),
   }),
 }));
 vi.mock('../reader-pane', () => ({ useEmailReaderPane: () => undefined }));
@@ -72,6 +75,11 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
       canGoBack: () => state.canGoBack,
       goBack: state.goBack,
       close: state.close,
+      currentEntryState: () => state.entryState,
+      registerEntryStateCaptor: (key: string, read: () => unknown) => {
+        state.captors[key] = read;
+        return () => {};
+      },
     },
   }),
   useCanAutofocusSplitContent: () => false,
@@ -166,7 +174,10 @@ vi.mock('../views/email-detail', () => ({
 beforeEach(() => {
   state.closeThread.mockReset();
   state.previous = null;
-  state.openedFromList = undefined;
+  state.openedFromList = createSignal<{ id: string } | undefined>();
+  state.selected = { id: 'thread-1' };
+  state.entryState = undefined;
+  state.captors = {};
   state.goBack.mockReset();
   state.canGoBack = true;
   state.close.mockReset();
@@ -277,6 +288,7 @@ it("walks Mail's list from a thread reached from Mail", async () => {
   const detail = state.detail!;
   expect(detail.listNavigation).toBeDefined();
   expect(detail.host.listNavigation).toBe(detail.listNavigation);
+  expect(state.stepKeysEnabled?.()).toBe(true);
   detail.onTrashed();
   expect(state.closeThread).toHaveBeenCalledOnce();
   await detail.onEmailReminderSaved();
@@ -287,14 +299,39 @@ it("walks Mail's list from a thread reached from Mail", async () => {
 
 it("keeps a thread Mail's list opened in its list after the pane's cursor replaced Mail's entry", () => {
   state.previous = { type: 'component', id: 'home' };
-  state.openedFromList = { id: 'thread-1' };
+  state.openedFromList[1]({ id: 'thread-1' });
   renderThread(false);
   const detail = state.detail!;
   expect(detail.listNavigation).toBeDefined();
   expect(detail.host.listNavigation).toBe(detail.listNavigation);
+  expect(state.captors['email.listOpenedThread']?.()).toBe('thread-1');
   detail.onTrashed();
   detail.onClose();
   expect(state.closeThread).toHaveBeenCalledTimes(2);
+  expect(state.goBack).not.toHaveBeenCalled();
+});
+
+it("keeps a thread Mail's list opened in its list when the list opens another beside it", () => {
+  state.previous = { type: 'component', id: 'home' };
+  state.openedFromList[1]({ id: 'thread-1' });
+  renderThread(false);
+  state.openedFromList[1]({ id: 'thread-2' });
+  const detail = state.detail!;
+  expect(detail.listNavigation).toBeDefined();
+  expect(state.stepKeysEnabled?.()).toBe(true);
+  detail.onTrashed();
+  expect(state.closeThread).toHaveBeenCalledOnce();
+  expect(state.goBack).not.toHaveBeenCalled();
+});
+
+it("keeps a thread Mail's list opened in its list when Back brings it back", () => {
+  state.previous = { type: 'component', id: 'home' };
+  state.entryState = { 'email.listOpenedThread': 'thread-1' };
+  renderThread(false);
+  const detail = state.detail!;
+  expect(detail.listNavigation).toBeDefined();
+  detail.onTrashed();
+  expect(state.closeThread).toHaveBeenCalledOnce();
   expect(state.goBack).not.toHaveBeenCalled();
 });
 

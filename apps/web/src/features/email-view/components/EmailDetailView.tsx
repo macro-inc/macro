@@ -11,6 +11,7 @@ import { registerEmailHotkeys } from '@block-email/util/emailHotkeys';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SidePanel } from '@components/app/side-panel';
 import { SplitLayoutContext } from '@components/app/split-layout/context';
+import { useEntryState } from '@components/app/split-layout/entry-state';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import {
   useCanAutofocusSplitContent,
@@ -33,6 +34,7 @@ import {
   type JSX,
   onCleanup,
   Show,
+  untrack,
   useContext,
 } from 'solid-js';
 import { threadBackStepsThroughHistory } from '../core/thread-back';
@@ -133,15 +135,24 @@ export function EmailDetailView(props: {
     }
     closeThread();
   };
+  // The reading pane's cursor replaces Mail's history entry, so whether Mail's
+  // list opened the thread is kept on its own entry: read once as it mounts,
+  // since the list also records threads it opens beside, and back on Back and
+  // Forward.
+  const [listOpened, setListOpened] = useEntryState<string | undefined>(
+    'email.listOpenedThread',
+    { default: undefined }
+  );
+  if (untrack(() => openedFromList()?.id === threadId())) {
+    setListOpened(threadId());
+  }
   // Only a thread reached from Mail is part of Mail's list: its step keys and
   // controls, the step after Done or a reminder, and the row an undone Trash
   // returns to. One opened from anywhere else stays out of that list, as a
-  // task opened from Search does, and every way out of it steps back. The
-  // reading pane's cursor replaces Mail's history entry, so the list's record
-  // of the thread it opened counts too.
+  // task opened from Search does, and every way out of it steps back.
   const reachedFromMail = createMemo(
     () =>
-      openedFromList()?.id === threadId() ||
+      listOpened() === threadId() ||
       !threadBackStepsThroughHistory(previousContent())
   );
   const leave = () => {
