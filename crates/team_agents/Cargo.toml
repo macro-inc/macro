@@ -83,6 +83,7 @@ zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+agent_credentials = { path = "../agent_credentials", features = ["postgres"] }
 wiremock = { workspace = true }
 model_user = { path = "../model_user" }
 bot_id = { path = "../bot_id" }

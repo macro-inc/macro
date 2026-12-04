@@ -1,49 +1,10 @@
 # ai_billing
 
-## What it is
-
-Part of billing: meters and charges for AI usage across the product — plan
-allowances, prepaid credits, and post-paid overage for AI usage, priced at
-provider cost (plus markup for overage).
-
-## Start here
-
-- `src/lib.rs` doc comment: the pricing model (free/premium/max allowances,
-  overage markup) and the cost-cents vs. customer-cents unit split — read
-  before touching any number.
-- `src/domain/pricing.rs` + `src/config.rs`: `AiPricing`, built once at
-  startup from mandatory Doppler values.
-- `src/domain/admission.rs`: `AiAdmissionService` — the pre-call gate
-  (`ai_trigger`, etc. depend on this).
-- `src/domain/ledger.rs` + `src/domain/sweep.rs`: the credit/overage ledger
-  and the settlement sweep.
-- `src/outbound/stripe_gateway.rs`: the only place Stripe is called.
-- `src/domain/invite_reward.rs`: the invite/referral reward — $10 prepaid
-  credit for a paid user's payer, or +$10 monthly free allowance (capped at
-  +$50, table `ai_free_allowance_bonus`) for a free user.
-
-## Scope
-
-- Owns: pricing, admission (can this call happen), and settling charges.
-- Not here: per-call token/cost tracking → `ai_usage` (this crate reads it
-  via `pg_usage_reader.rs`, never recomputes it).
-
-## Boundaries
-
-- Depends on: `ai_usage` (usage reader port).
-- Used by: `agent_harness_service`, `document_cognition_service`,
-  `agent_trigger_service`, `document_storage_service`,
-  `authentication_service`, `mcp_service`, `scheduled_action`, `ai_tools`,
-  `agent_session`, `agent_trigger`, `agent_inmem`, `channel_bots`, `memory`,
-  `documents`, `anthropic`, `import`.
-
-## Recipes
-
-- Change a pricing number: Doppler (never hardcode) → `src/config.rs` →
-  `src/domain/pricing.rs`.
-- Add an admission check: `src/domain/admission.rs` → `src/inbound/admission.rs`.
-- Grant a user credit (operator refund): `tooling/ai_billing_cli` →
-  `src/domain/credit_grant.rs` → `src/outbound/pg_credit_grant_repo.rs`.
+Meters and charges AI usage: plan allowances, prepaid credits and post-paid
+overage, priced at provider cost (plus markup for overage). Read the `src/lib.rs`
+doc comment (pricing model, unit split) before touching any number. Admission
+(`src/domain/admission.rs`) is the pre-call gate; `src/outbound/stripe_gateway.rs`
+is the only place Stripe is called.
 
 ## Checks
 
@@ -51,24 +12,25 @@ provider cost (plus markup for overage).
 
 ## Gotchas
 
-- `pg_usage_reader/daily_cost.sql` (`DailyUsageCostReader`, one agent
-  teammate's cost per UTC day, for its Costs pane) repeats `usage.sql`'s
-  cost expression and fallback prices: change the two together. It reads
-  the agent's calls billed to its creator (`agent_user_id`) plus its older
-  calls recorded as its own (`user_id`, `agent_user_id` NULL), sums every
-  row and, separately, the `count_usage = TRUE` rows; it charges no one.
-
-- Usage is cost cents; credits/charges/caps/packs are customer cents — only
-  `AiPricing`'s conversions cross that boundary; never multiply/compare the
-  two directly.
+- Usage is cost cents; credits, charges, caps and packs are customer cents.
+  Only `AiPricing`'s conversions cross that boundary; never multiply or compare
+  the two directly.
+- Pricing numbers come from mandatory Doppler values (`src/config.rs`), built
+  once at startup; never hardcode one.
+- Per-call token and cost tracking belongs to `ai_usage`; this crate reads it
+  through `pg_usage_reader.rs` and never recomputes it.
+- `pg_usage_reader/daily_cost.sql` (an agent teammate's cost per UTC day)
+  repeats `usage.sql`'s cost expression and fallback prices: change the two
+  together. It reads calls billed to the creator (`agent_user_id`) plus older
+  calls recorded as the agent's own (`agent_user_id` NULL), and charges no one.
 - `ai_credit_reload` holds both card-on-file charges: `kind = 'automatic'`
-  reloads and `kind = 'purchase'` one-time buys (with `purchased_by`). Both
-  count against the payer's monthly limit; automatic retries, orphan sweeps,
-  and auto-reload suspension must stay scoped to `automatic`.
+  reloads and `kind = 'purchase'` one-time buys. Both count against the payer's
+  monthly limit; retries, orphan sweeps and auto-reload suspension stay scoped
+  to `automatic`.
 - A voided purchase is `failed` with `stripe_invoice_id` cleared, so limit,
-  retry, and sweep queries (which count failed rows only with an invoice)
+  retry and sweep queries (which count failed rows only with an invoice)
   ignore it without a separate status.
-
-## Related
-
-- Rules: `.agents/rules/config-and-service-urls.md`
+- The invite reward (`src/domain/invite_reward.rs`) is $10 prepaid credit for a
+  paid user's payer, or +$10 monthly free allowance (capped at +$50,
+  `ai_free_allowance_bonus`) for a free user.
+- Operator credit grants go through `tooling/ai_billing_cli`.

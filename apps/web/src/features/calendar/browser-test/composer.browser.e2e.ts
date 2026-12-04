@@ -17,7 +17,7 @@ import {
   calendarOccurrencesAnswer,
   isCalendarOccurrencesRead,
 } from './graphql-occurrences';
-import { expectNoEnglish, LANGUAGES, wordsIn } from './language';
+import { durationIn, expectNoEnglish, LANGUAGES, wordsIn } from './language';
 import { openFixture } from './serve-from-node';
 import { VIEWER_ID } from './stubs/user-context';
 
@@ -890,6 +890,31 @@ for (const { locale, messages } of LANGUAGES) {
         .getByRole('button', { name: common.cancel, exact: true })
         .click();
       await capture(page, `language-${locale}`);
+    });
+
+    // Class web-cal-interface-language: when this fails, the end times read
+    // how long each makes the event in English (15min, 1h, 1h 15min).
+    test('lists the end times with their lengths in the interface language', async ({
+      page,
+    }) => {
+      const composer = await editInLanguage(page);
+      await composer
+        .getByRole('button', {
+          name: new RegExp(
+            `^${literal(day({ weekday: 'short', month: 'short', day: 'numeric' }))}`
+          ),
+        })
+        .click();
+      await composer
+        .getByRole('combobox', { name: words.endTime, exact: true })
+        .click();
+      const ends = page.getByRole('listbox', { name: words.endTime });
+      for (const minutes of [15, 60, 75]) {
+        await expect(
+          ends.getByText(durationIn(words, minutes), { exact: true })
+        ).toHaveCount(1);
+      }
+      await expectNoEnglish(ends, messages);
     });
 
     // Class web-cal-interface-language: when this fails, an out-of-office
