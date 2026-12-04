@@ -1,0 +1,145 @@
+import { checkReference } from "./reference.ts";
+import { parseTypescript, printTree } from "./tree.ts";
+import { programs, rustBatch } from "./io.ts";
+import { runCheckerSmoke } from "./oracle-checker-smoke.ts";
+
+function equal(actual: unknown, expected: unknown, context: string) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(
+      `${context}\nexpected ${JSON.stringify(expected)}\nactual ${
+        JSON.stringify(actual)
+      }`,
+    );
+  }
+}
+Deno.test("independent handwritten grammar expectations", async () => {
+  let count = 0;
+  for await (
+    const input of programs([new URL("cases", import.meta.url).pathname])
+  ) {
+    const result = checkReference(input.src);
+    equal(result.accepted, input.expected?.accepted, input.id);
+    if (input.expected?.code) {
+      equal(result.codes, [input.expected.code], input.id);
+    }
+    count++;
+  }
+  if (count < 100) throw new Error(`Hand corpus unexpectedly small: ${count}`);
+});
+Deno.test("tree preserves association, cooked literals and IEEE-754 payloads", () => {
+  const { file } = parseTypescript("const x: number = (1 + 2) * 3;");
+  equal(
+    printTree(file),
+    "(SourceFile (VariableStatement (VariableDeclarationList const (VariableDeclaration (Identifier x) (BinaryExpression (ParenthesizedExpression (BinaryExpression (NumericLiteral 3ff0000000000000) (PlusToken) (NumericLiteral 4000000000000000))) (AsteriskToken) (NumericLiteral 4008000000000000))))))",
+    "tree",
+  );
+  const literals = printTree(
+    parseTypescript('const x = "a\\n\\ud800"; const y = /a+/gi;').file,
+  );
+  if (
+    !literals.includes('(StringLiteral "a\\n\\ud800")') ||
+    !literals.includes('(RegularExpressionLiteral "/a+/gi")')
+  ) throw new Error(literals);
+});
+Deno.test("batch protocol streams thousands through one child", async () => {
+  async function* inputs() {
+    for (let i = 0; i < 2000; i++) {
+      yield {
+        id: String(i),
+        src:
+          "export async function main({}: CodeContext) { return { data: 1 }; }",
+      };
+    }
+  }
+  let count = 0;
+  for await (
+    const { result } of rustBatch(inputs(), undefined, [
+      Deno.execPath(),
+      "run",
+      "-A",
+      "--config",
+      new URL("deno.json", import.meta.url).pathname,
+      new URL("scripts/stub.ts", import.meta.url).pathname,
+    ])
+  ) {
+    equal(result.id, String(count++), "stream ordering");
+    equal(result.accepted, true, "stub acceptance");
+  }
+  equal(count, 2000, "stream count");
+});
+Deno.test("checker resolves real SDK declarations and catches changed reports", () => {
+  equal(
+    runCheckerSmoke(),
+    { programs: 9, sites: 15, mutations: 15 },
+    "SDK checker",
+  );
+});
+
+Deno.test("deep malformed input remains a diagnostic instead of killing the batch", () => {
+  const src = `export async function main({}: CodeContext) { return ${
+    "(".repeat(4096)
+  }1${")".repeat(4096)}; }`;
+  equal(checkReference(src).codes, ["E-DEPTH"], "nesting limit");
+});
+
+Deno.test("runtime fake validates kinds and preserves requests on timeout", async () => {
+  const { readTable, createFakeSdk } = await import("./fake-sdk.ts");
+  const { runProgram } = await import("./oracle-runtime.ts");
+  const table = readTable(
+    JSON.parse(
+      await Deno.readTextFile(
+        new URL("fixtures/runtime-table.json", import.meta.url),
+      ),
+    ),
+  );
+  for (let seed = 1; seed <= 8; seed++) {
+    const sdk = createFakeSdk(table, seed);
+    if (await sdk.checkMembers() === 0 || sdk.checks.values === 0) {
+      throw new Error("fake did not check members and values");
+    }
+  }
+  const source =
+    'export async function main({macro}: CodeContext) { const task = await macro.tasks.create({}); await task.rename("x"); return {data:1}; }';
+  const result = await runProgram(source, table, 1);
+  equal(result.failures, [], "runtime selfcheck");
+  equal(result.timedOut, false, "finite program");
+  equal(
+    result.requests.sort(),
+    ["Task.rename", "tasks.create"],
+    "observed requests",
+  );
+  const loop = await runProgram(
+    source.replace("return {data:1};", "while (true) {}"),
+    table,
+    1,
+    1000,
+  );
+  equal(loop.timedOut, true, "infinite loop was killed");
+  equal(
+    loop.requests.sort(),
+    ["Task.rename", "tasks.create"],
+    "requests before timeout retained",
+  );
+});
+
+Deno.test("pinned Deno preserves trailing binding elisions through type stripping", async () => {
+  const src =
+    "export function main() { const it = [1,2,3].values(); const [,] = it; return [...it]; }";
+  const typed = await import(
+    `data:application/typescript,${encodeURIComponent(src)}`
+  );
+  const javascript = await import(
+    `data:text/javascript,${encodeURIComponent(src)}`
+  );
+  equal(typed.main(), [2, 3], "Deno TypeScript iterator advancement");
+  equal(javascript.main(), [2, 3], "Deno JavaScript iterator advancement");
+});
+
+Deno.test("explained SWC rewrites preserve binding identity and property spellings", async () => {
+  const { runExplainedTreeSmoke } = await import("./explain-tree-smoke.ts");
+  equal(
+    runExplainedTreeSmoke(),
+    { checked: 16, passed: 16 },
+    "rewrite classification",
+  );
+});
