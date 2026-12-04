@@ -421,4 +421,45 @@ describe('Done right after an Undo', () => {
       restore.release();
     }
   });
+
+  it('gives a refused Done its thread back while the restore is unanswered', async () => {
+    const error = new CombinedError({ graphQLErrors: ['not authorized'] });
+    let refuse = () => {};
+    mocks.mutation.mockReturnValue({
+      toPromise: () =>
+        new Promise((resolve) => {
+          refuse = () => resolve({ error });
+        }),
+    });
+    const unanswered = holdEmailRestore(
+      emailFolderWrite(),
+      ['single', 'bulk'],
+      ['single', 'bulk']
+    );
+    const answered = holdEmailRestore(
+      emailFolderWrite(),
+      ['answered'],
+      ['answered']
+    );
+    try {
+      const single = archiveEmailThread({ id: 'single', value: true });
+      refuse();
+      await expect(single).rejects.toThrow();
+      const bulk = archiveEmailThreads(['bulk'], true);
+      refuse();
+      expect((await bulk).map((result) => result.status)).toEqual(['rejected']);
+      expect(emailRestoresKeptInInbox()).toEqual(
+        new Set(['single', 'bulk', 'answered'])
+      );
+
+      const late = archiveEmailThread({ id: 'answered', value: true });
+      answered.settle(['answered']);
+      refuse();
+      await expect(late).rejects.toThrow();
+      expect(emailRestoresKeptInInbox()).toEqual(new Set(['single', 'bulk']));
+    } finally {
+      unanswered.release();
+      answered.release();
+    }
+  });
 });

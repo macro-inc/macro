@@ -32,13 +32,16 @@ export async function archiveEmailThread({
   id: string;
   value: boolean;
 }): Promise<EmailArchiveDisposition> {
-  if (value) noteEmailThreadsDone([id]);
+  const giveBack = value ? noteEmailThreadsDone([id]) : undefined;
   const disposition = await setGraphqlEmailThreadArchived(
     getGraphqlSoupClient(),
     id,
     value,
     getUnmaintainedGraphqlSoupRevalidations()
-  );
+  ).catch((error: unknown) => {
+    giveBack?.([id]);
+    throw error;
+  });
   if (disposition === 'committed')
     fireAndForget(invalidateEmailReminderCollection(), 'email-reminders');
   return disposition;
@@ -54,7 +57,7 @@ export async function archiveEmailThreads(
   ids: string[],
   value: boolean
 ): Promise<PromiseSettledResult<EmailArchiveDisposition>[]> {
-  if (value) noteEmailThreadsDone(ids);
+  const giveBack = value ? noteEmailThreadsDone(ids) : undefined;
   const requests: Promise<PromiseSettledResult<EmailArchiveDisposition>[]>[] =
     [];
   for (let start = 0; start < ids.length; start += ARCHIVE_THREADS_PER_REQUEST)
@@ -65,6 +68,7 @@ export async function archiveEmailThreads(
       )
     );
   const results = (await Promise.all(requests)).flat();
+  giveBack?.(ids.filter((_, index) => results[index]?.status === 'rejected'));
   if (
     results.some(
       (result) => result.status === 'fulfilled' && result.value === 'committed'

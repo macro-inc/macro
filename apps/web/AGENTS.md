@@ -1559,12 +1559,13 @@ stays cut off.
   after it is answered; a failed or refused restore, a queue reset before the
   answer and a newer Trash end it at once, and so do 30 seconds without an
   answer (one can be lost when the cache host retires). It shows no row by
-  itself. Until it is answered, the Mail and Focus sources show the threads it
-  brings back to the inbox (those its restore point read from the inbox) as
-  not done, whatever their records say (`createEmailRestoreInboxProjection`):
-  an Undo made before the cache queued its Trash still has that Trash's
-  prediction to land. A Done takes its threads out of that
-  (`noteEmailThreadsDone`) and leaves the rest of the hold. While it
+  itself. Until it is answered or ends, the Mail and Focus sources show the
+  threads it brings back to the inbox (those its restore point read from the
+  inbox) as not done, whatever their records say
+  (`createEmailRestoreInboxProjection`): an Undo made before the cache queued
+  its Trash still has that Trash's prediction to land. A Done takes its threads out of that
+  (`noteEmailThreadsDone`) and leaves the rest of the hold; a refused Done
+  gives them back while nothing else has changed the hold. While it
   holds a thread, a server page that omits it never takes a cached Mail list
   away from a local evaluation that shows it (`displayLocalProjection` and
   `networkIsAuthoritative` in `create-soup-live-query.ts`), even when the page

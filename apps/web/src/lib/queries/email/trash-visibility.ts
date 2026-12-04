@@ -16,7 +16,8 @@ type Hold = {
   release: () => void;
   write: EmailFolderWrite;
   /** A restore's threads that count as in the inbox whatever their records
-   * say, until it is answered or a Done takes them out. */
+   * say, until it is answered, the hold ends unanswered, or a Done takes
+   * them out. */
   inbox?: readonly string[];
 };
 type QueueEvent = { mutationUuid?: string; transactionId?: string };
@@ -123,16 +124,36 @@ export function createEmailRestoreInboxProjection() {
 
 /** A Done takes these threads out of the inbox again. The restores bringing
  * them back hold them as before otherwise: their Trash's deletion still waits
- * for the restore's answer. */
-export function noteEmailThreadsDone(threadIds: readonly ThreadId[]): void {
+ * for the restore's answer. Returns a function that gives the threads whose
+ * Done was refused back to the holds this call took them from, as long as
+ * nothing has changed those holds since (an answer, a narrowing or a newer
+ * Done). */
+export function noteEmailThreadsDone(
+  threadIds: readonly ThreadId[]
+): (refused: readonly ThreadId[]) => void {
   const done = new Set(threadIds.map(String));
+  const taken: { uuid: string; hold: Hold; ids: readonly string[] }[] = [];
   for (const [uuid, hold] of [...restoreHolds]) {
-    if (!hold.inbox?.some((id) => done.has(id))) continue;
-    restoreHolds.set(uuid, {
+    const ids = hold.inbox?.filter((id) => done.has(id)) ?? [];
+    if (ids.length === 0) continue;
+    const narrowed = {
       ...hold,
-      inbox: hold.inbox.filter((id) => !done.has(id)),
-    });
+      inbox: hold.inbox?.filter((id) => !done.has(id)),
+    };
+    restoreHolds.set(uuid, narrowed);
+    taken.push({ uuid, hold: narrowed, ids });
   }
+  return (refused) => {
+    const back = new Set(refused.map(String));
+    for (const { uuid, hold, ids } of taken) {
+      const returned = ids.filter((id) => back.has(id));
+      if (returned.length === 0 || restoreHolds.get(uuid) !== hold) continue;
+      restoreHolds.set(uuid, {
+        ...hold,
+        inbox: [...(hold.inbox ?? []), ...returned],
+      });
+    }
+  };
 }
 
 /** Threads an Undo is bringing back whose restore is not in the cache's

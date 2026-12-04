@@ -38,9 +38,9 @@ After Trash and then Undo in Mail, the thread came back, vanished for a fraction
 
 ## Fix
 
-- Until a restore is answered, its hold counts the threads it brings back to the inbox as there. These are the threads its restore point read from the inbox.
+- Until a restore is answered, its hold counts the threads it brings back to the inbox as there. These are the threads its restore point read from the inbox. A hold left unanswered ends after 30 seconds, and the count ends with it.
 - The Mail and Focus sources show those threads as not done (`createEmailRestoreInboxProjection`).
-- A Done takes its threads out of that count and leaves the rest of the hold in place.
+- A Done takes its threads out of that count and leaves the rest of the hold in place. A refused Done gives them back, unless the hold has changed since.
 
 ## How it was found
 
@@ -56,7 +56,7 @@ An independent review of the first version found two problems:
 
 These tests fail without the fix:
 - The Mail source tests hold a restore, then mark the thread done as a late Trash prediction would. They expect the row to stay and to read as not done, also under the Not done filter and in an inbox search. Once the restore is answered, they expect the row to go.
-- The archive integration test checks that a Done ends the inbox count but not the hold.
+- The archive integration tests check that a Done ends the inbox count but not the hold, and that a refused Done gives its thread back unless the restore was answered meanwhile.
 
 The mailbox state tests check that only threads read from the inbox are counted, through the real Undo order.
 
