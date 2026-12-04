@@ -34,11 +34,14 @@ fn compound_file_of_bytes(streams: &[(&str, &[u8])]) -> Vec<u8> {
     file.into_inner().into_inner()
 }
 
-/// A legacy Word file whose File Information Block starts with `flags` at
-/// bytes 10 and 11.
+/// A Word 97 file whose File Information Block has `flags` at bytes 10 and 11.
 fn legacy_word_file(flags: u16) -> Vec<u8> {
+    legacy_word_file_with_ident(WORD_FIB_IDENTS[0], flags)
+}
+
+fn legacy_word_file_with_ident(ident: u16, flags: u16) -> Vec<u8> {
     let mut fib = vec![0; 32];
-    fib[..2].copy_from_slice(&WORD_FIB_IDENT.to_le_bytes());
+    fib[..2].copy_from_slice(&ident.to_le_bytes());
     fib[10..12].copy_from_slice(&flags.to_le_bytes());
     compound_file_of_bytes(&[("/WordDocument", &fib), ("/1Table", b"table")])
 }
@@ -162,10 +165,15 @@ fn a_legacy_word_file_the_upgrade_has_to_read_is_upgraded() {
 
 #[test]
 fn a_password_protected_legacy_word_file_is_unreadable() {
-    assert_eq!(
-        failure(read_upload(&legacy_word_file(WORD_FIB_ENCRYPTED))),
-        Some(DocumentContentFailure::PasswordProtected)
-    );
+    for ident in WORD_FIB_IDENTS {
+        assert_eq!(
+            failure(read_upload(&legacy_word_file_with_ident(
+                ident,
+                WORD_FIB_ENCRYPTED
+            ))),
+            Some(DocumentContentFailure::PasswordProtected)
+        );
+    }
 }
 
 #[test]
@@ -289,6 +297,17 @@ fn the_upgrade_output_that_is_a_word_document_is_unzipped() {
         route(&upgraded(), read_upload(&word_fixture())),
         Route::Unzip(_)
     ));
+}
+
+/// Only what was uploaded is kept as the original: the upgrade's output,
+/// good or bad, never replaces it.
+#[test]
+fn only_an_upload_is_kept_as_the_original() {
+    assert!(Route::Upgrade.keeps_original());
+    assert!(Route::KeepOriginal.keeps_original());
+    assert!(Route::Fail(DocumentContentFailure::Damaged).keeps_original());
+    assert!(!Route::UpgradeFailed.keeps_original());
+    assert!(!Route::Unzip(Vec::new()).keeps_original());
 }
 
 /// An upgrade that wrote anything but a Word document, even another legacy

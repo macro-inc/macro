@@ -500,8 +500,8 @@ written beside the upload at `{bom}.upgraded[.{trace_id}].docx`: its
 object-created event brings it back to the unzip step, which continues as for
 any `.docx` upload when it is a Word document, so it opens in the Word editor
 and downloads as a `.docx`, and marks it `damaged` otherwise (never another
-upgrade). It stays `pending` meanwhile; if the conversion itself fails it
-stays `pending` until the convert service marks failed conversions. Any other upload without Word parts (a legacy `.xls` or `.ppt`,
+upgrade). It stays `pending` meanwhile, and stays so if the conversion itself
+fails: nothing marks a failed conversion yet. Any other upload without Word parts (a legacy `.xls` or `.ppt`,
 a zip without a Word main part, or a PDF, RTF, HTML or text file renamed
 `.docx`) converts as before, since the conversion opens files by their
 content, and stays `pending` until its PDF lands. Every upload without parts,

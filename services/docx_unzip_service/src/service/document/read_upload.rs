@@ -20,8 +20,9 @@ const ENCRYPTION_STREAMS: [&str; 2] = ["/EncryptionInfo", "/EncryptedPackage"];
 /// Information Block (MS-DOC).
 const WORD_DOCUMENT_STREAM: &str = "/WordDocument";
 
-/// `wIdent`, the first two bytes of a Word File Information Block.
-const WORD_FIB_IDENT: u16 = 0xA5EC;
+/// `wIdent`, the first two bytes of a Word File Information Block: Word 97
+/// and later, and Word 6 and 95, whose flags sit in the same place.
+const WORD_FIB_IDENTS: [u16; 2] = [0xA5EC, 0xA5DC];
 
 /// `fEncrypted` in the flags at bytes 10 and 11 of the File Information
 /// Block: the file is protected with a password.
@@ -83,6 +84,15 @@ pub enum Route {
 }
 
 impl Route {
+    /// Whether the route keeps the staged object as the document's original.
+    /// The upgrade's output never does: the original is what was uploaded.
+    pub fn keeps_original(&self) -> bool {
+        match self {
+            Self::Upgrade | Self::KeepOriginal | Self::Fail(_) => true,
+            Self::Unzip(_) | Self::UpgradeFailed => false,
+        }
+    }
+
     /// The route's name, for its span.
     pub fn name(&self) -> &'static str {
         match self {
@@ -144,7 +154,7 @@ fn read_legacy_word<F: Read + Seek>(file: &mut cfb::CompoundFile<F>) -> Upload {
         .open_stream(WORD_DOCUMENT_STREAM)
         .and_then(|mut stream| stream.read_exact(&mut fib_base))
         .is_ok_and(|()| {
-            u16::from_le_bytes([fib_base[0], fib_base[1]]) == WORD_FIB_IDENT
+            WORD_FIB_IDENTS.contains(&u16::from_le_bytes([fib_base[0], fib_base[1]]))
                 && u16::from_le_bytes([fib_base[10], fib_base[11]]) & WORD_FIB_ENCRYPTED != 0
         });
     if encrypted {

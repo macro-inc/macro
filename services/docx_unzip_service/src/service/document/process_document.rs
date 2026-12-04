@@ -78,25 +78,17 @@ pub async fn process(
     process_span.record("upload", upload.kind());
     let route = service::document::route(&document_key_parts.object, upload);
     process_span.record("route", route.name());
+    if route.keeps_original() {
+        keep_original(&ctx, &document_key_parts, &document_data).await?;
+    }
     let bom_parts = match route {
         Route::Unzip(parts) => Some(parts),
         Route::Upgrade => {
-            return upgrade_legacy_word(
-                &ctx,
-                &process_span,
-                bucket,
-                &document_key_parts,
-                &document_data,
-            )
-            .await;
+            return upgrade_legacy_word(&ctx, &process_span, bucket, &document_key_parts).await;
         }
-        Route::KeepOriginal => {
-            keep_original(&ctx, &document_key_parts, &document_data).await?;
-            None
-        }
+        Route::KeepOriginal => None,
         Route::Fail(failure) => {
             process_span.record("failure", tracing::field::debug(failure));
-            keep_original(&ctx, &document_key_parts, &document_data).await?;
             return fail_document(&ctx, &document_key_parts, failure).await;
         }
         Route::UpgradeFailed => {
@@ -219,18 +211,16 @@ async fn keep_original(
         .context("unable to keep the original upload")
 }
 
-/// Keeps a legacy Word upload, then asks for the `.doc` upgrade's conversion
-/// written beside the upload, whose object-created event brings it back here
-/// as a Word document. The document stays pending until then.
+/// Asks for the `.doc` upgrade's conversion of a legacy Word upload, written
+/// beside the upload, whose object-created event brings it back here as a
+/// Word document. The document stays pending until then.
 async fn upgrade_legacy_word(
     ctx: &context::Context,
     process_span: &tracing::Span,
     bucket: &str,
     document_key_parts: &DocumentKeyParts,
-    document_data: &[u8],
 ) -> Result<(), anyhow::Error> {
-    keep_original(ctx, document_key_parts, document_data).await?;
-    let message = upgrade_message(bucket, document_key_parts, current_trace_id());
+    let message = upgrade_message(bucket, document_key_parts, trace_id_of(process_span));
     process_span.record("upgrade_job_id", message.job_id.as_str());
     ctx.sqs_client
         .enqueue_convert_queue_message(message)
@@ -260,9 +250,9 @@ pub(super) fn upgrade_message(
     }
 }
 
-/// The current span's trace id, when it is in a trace.
-fn current_trace_id() -> Option<String> {
-    let context = tracing::Span::current().context();
+/// The trace id of `span`, when it is in a trace.
+fn trace_id_of(span: &tracing::Span) -> Option<String> {
+    let context = span.context();
     let span = context.span();
     let span_context = span.span_context();
     span_context
