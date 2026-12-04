@@ -1118,3 +1118,37 @@ async fn the_goldens_pass_leaves_a_failed_build_and_counts_an_image_the_host_lac
         0
     );
 }
+
+#[tokio::test]
+async fn the_goldens_pass_remembers_a_failed_golden_until_it_is_no_longer_failed() {
+    let image = GuestImage::try_new("macro-box/2026-12-01a").unwrap();
+    let operator = upgrade_operator(vec![])
+        .await
+        .with_golden_images(vec![image.clone()]);
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    *operator.fleet.microvm.goldens.lock().unwrap() = vec![
+        GoldenState::Failed("the guest never settled".to_owned()),
+        GoldenState::Failed("the guest never settled".to_owned()),
+        GoldenState::Ready,
+    ];
+    let failed_golden = (
+        MICROVM,
+        image,
+        crate::domain::spec::COMPUTER_SPEC.resources(),
+    );
+
+    // Two passes find it failed: the error is logged on the first only.
+    assert_eq!(operator.ensure_goldens().await.unwrap().failed, 1);
+    assert_eq!(
+        *operator.failed_goldens.lock().unwrap(),
+        std::collections::HashSet::from([failed_golden.clone()])
+    );
+    assert_eq!(operator.ensure_goldens().await.unwrap().failed, 1);
+    assert_eq!(
+        *operator.failed_goldens.lock().unwrap(),
+        std::collections::HashSet::from([failed_golden])
+    );
+
+    assert_eq!(operator.ensure_goldens().await.unwrap().ready, 1);
+    assert!(operator.failed_goldens.lock().unwrap().is_empty());
+}

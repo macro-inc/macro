@@ -646,6 +646,18 @@ refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
 with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
 With the flag off nothing about plans shows and no planned-session query runs.
 
+On desktop, dragging a task from the calendar's Tasks section onto a time opens
+the slot popover with **Plan time** selected each time. Enter plans an hour;
+left/right arrows choose **Due date** instead, which saves that date and time
+and previews its flag in the all-day row. Any old due date is struck through.
+An already planned task gets another session. A passed span opens on Due date
+with Plan time disabled. Escape, Cancel, Close or a press outside before saving
+changes nothing. Dropping on the all-day row or a day in Month immediately sets
+a whole-day due date. These drops share `useCalendarSessionsFlag`; the existing
+task date picker owns date adjustments and property saves, and `usePlanSpan`
+owns planning refusals and writes. See the calendar walkthrough for the paths
+and browser coverage.
+
 ### Time on a project
 
 With `enable-time-tracking` on, desktop and tablet projects get a **Time** tab
