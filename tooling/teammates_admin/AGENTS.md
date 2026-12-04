@@ -21,12 +21,9 @@ and one computer's update. Add provisioning and removal operations under `agents
 - `src/control_plane.rs`: `ControlPlane`, the teammates control plane's one
   endpoint (`POST /internal/admin`) with `TEAMMATES_OPERATOR_KEY` and, in a
   GitHub Actions run, `GITHUB_RUN_ID` as the audited actor. Areas move onto
-  it one by one (`runtime` so far), each clap command mapping straight onto
-  its area's command.
-- `src/environment.rs`: the environment a command acts on (`ENVIRONMENT`).
-- Feature `mail` (default) holds the `mail` area, whose direct provider and
-  MacroDB adapters link Kafka's C library; without it the binary builds
-  musl-static, as the Agent runtime rollout workflow builds it.
+  it one by one (`runtime` and `mail` so far), each clap command mapping
+  straight onto its area's command. The binary has no features and builds
+  musl-static.
 - `src/confirm.rs`: `confirm::typed`, the typed-id confirmation every
   destructive command asks for.
 
@@ -54,27 +51,32 @@ and one computer's update. Add provisioning and removal operations under `agents
 
 ## Recipes
 
-- `mail` reads `ENVIRONMENT`, `DATABASE_URL` and `DEADSIMPLE_API_KEY`, all in
-  the `email-service` Doppler config of the environment:
+- `mail` sends the control plane's `mail` commands (`POST /internal/admin`)
+  with `TEAMMATES_OPERATOR_KEY`, as `runtime` does; the harness forwards them
+  to email_service, which holds the provider key, so the operator holds only
+  the operator key:
 
   ```bash
-  doppler run --project email-service --config dev -- \
-    cargo run -p teammates_admin -- mail list
-  doppler run --project email-service --config dev -- \
-    cargo run -p teammates_admin -- mail release 'macro|<agent email>'
-  doppler run --project email-service --config dev -- \
-    cargo run -p teammates_admin -- mail delete-orphan <provider mailbox id>
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- mail list
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    mail release 'macro|<agent email>'
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    mail delete-orphan <provider mailbox id>
   ```
 
-  `list` places every mailbox of the shared provider account: `this-env`
-  (with its agent), `other-env`, `orphan` (tagged as this environment's, in
-  no row of its database), `recording` (this environment's, under ten
-  minutes old: a create may still be recording it) or `untagged` (made
-  before mailboxes were tagged; it may be another environment's).
-  `delete-orphan` deletes only an `orphan`. `release` deletes the mailbox of
-  one of this environment's agents no longer seated, through the same release
-  as removing the agent; it refuses a seated agent, whose mailbox the
-  reconciler would make again.
+  `list` places every mailbox of the shared provider account:
+  `this-env` (with its agent), `other-env`, `orphan` (tagged
+  as this environment's, in no row of its database), `recording` (this
+  environment's, under ten minutes old: a create may still be recording it)
+  or `untagged` (made before mailboxes were tagged; it may be another
+  environment's). `delete-orphan` deletes only an `orphan`. `release` deletes
+  the mailbox of one of this environment's agents no longer seated, through
+  the same release as removing the agent; it refuses a seated agent, whose
+  mailbox the reconciler would make again. Both ask for the typed id unless
+  `--yes`; email_service checks it.
 
 - `proxies` calls agent_harness_service's internal
   `/internal/browser-proxies/{import,status,drain}` routes at
