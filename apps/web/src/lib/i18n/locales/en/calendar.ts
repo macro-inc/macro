@@ -402,6 +402,8 @@ export default {
   },
   startTime: 'event start time',
   endTime: 'event end time',
+  // Between an event's start and end, read out by screen readers.
+  timeRangeTo: 'to',
   wheelHour: 'Hour',
   wheelMinute: 'Minute',
   wheelPeriod: 'AM or PM',
@@ -477,6 +479,8 @@ export default {
   recurrenceOccurrences: { one: 'occurrence', other: 'occurrences' },
   addGuests: 'Add people',
   guests: 'Guests',
+  guestCount: { one: '{{count}} guest', other: '{{count}} guests' },
+  noGuests: 'No guests',
   guestListHidden: 'Guest list hidden',
   newGuests: 'New guests',
   invitedGuests: 'Invited guests',
@@ -564,6 +568,16 @@ export default {
   draftWait: 'The requested calendar is unavailable. Wait for it to sync.',
   draftReconnectCalendar: 'Reconnect calendar',
   draftConnectCalendar: 'Connect calendar',
+  // Command K's event draft: the start it read from a vague time ("at 7").
+  draftAssumedStart:
+    'Assumed {{time}} for “{{phrase}}”. Adjust the start time if you meant otherwise.',
+  draftAddTitle: 'Add a title',
+  draftInvalidRepeat: 'Choose valid recurrence settings',
+  draftChooseCalendar: 'Connect or choose a writable calendar',
+  draftGuestAddress: 'Choose an email address for each guest',
+  eventCreated: 'Event created',
+  /** The event draft's button while the event is being created. */
+  draftCreating: 'Creating…',
   previewRegion: 'Calendar event preview',
   previewGoToEvent: 'Go to event',
   previewPreviousWeek: 'Previous week',

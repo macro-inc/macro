@@ -860,6 +860,25 @@ service_url! {
 }
 
 service_url! {
+    /// The bucket a Macro computer downloads teammate runtime bundles from,
+    /// as the presigned URLs the control plane hands it name it: below this
+    /// origin, `agent-runtime-bundles/<version>/runtime.tar.zst`. Dev and
+    /// prod read `TEAMMATE_RUNTIME_BUCKET` (`macro-nix-cache`, us-east-1),
+    /// which the S3 client presigns virtual-hosted style.
+    ///
+    /// The only service URL a computer is allowed to fetch over plain
+    /// `http`, and only locally: LocalStack, path-style, so the bucket is
+    /// the path. `local` is LocalStack's host port; in-network callers and
+    /// Docker computers get `OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL` from
+    /// `xtask_local`. Not in the hand-copied tables: only Rust reads it.
+    pub struct TeammateRuntimeBucketUrl {
+        local: "http://localhost:4566/local-teammate-runtime",
+        dev: "https://macro-nix-cache.s3.us-east-1.amazonaws.com",
+        prod: "https://macro-nix-cache.s3.us-east-1.amazonaws.com",
+    }
+}
+
+service_url! {
     /// Control and internal MCP surface of the live preview service.
     pub struct PreviewGatewayUrl {
         local: "http://localhost:8101/preview",

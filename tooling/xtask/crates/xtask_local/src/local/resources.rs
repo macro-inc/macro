@@ -21,6 +21,10 @@ const ACCOUNT_ID: &str = "000000000000";
 pub const DOC_STORAGE_BUCKET: &str = "doc-storage";
 /// The bucket of email attachments: drafts' uploads and received files.
 pub const EMAIL_ATTACHMENTS_BUCKET: &str = "macro-email-attachments";
+/// The bucket of teammate runtime releases the harness's rollout reads and
+/// presigns bundles from; its LocalStack origin is the stack's
+/// `TeammateRuntimeBucketUrl`.
+pub const TEAMMATE_RUNTIME_BUCKET: &str = "local-teammate-runtime";
 
 /// The queue doc-storage ObjectCreated events publish to — referenced by the
 /// upload-finalizer wiring, so it is named.
@@ -355,6 +359,14 @@ pub const BUCKETS: &[Bucket] = &[
         // agent sessions that work on that pull request.
         name: "github-pull-request-patches",
         env_key: "GITHUB_PULL_REQUEST_PATCH_BUCKET",
+    },
+    Bucket {
+        // Teammate runtime releases and bundles: the harness reads releases
+        // and presigns bundles from it, and Docker computers download them
+        // from its origin (`OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL`, the same
+        // name). Nothing is read until a release channel row exists.
+        name: TEAMMATE_RUNTIME_BUCKET,
+        env_key: "TEAMMATE_RUNTIME_BUCKET",
     },
 ];
 

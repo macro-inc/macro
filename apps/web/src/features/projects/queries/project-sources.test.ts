@@ -205,6 +205,167 @@ it('drops deleted projects from cached Search pages after the refetch', async ()
   dispose();
 });
 
+type PageCacheHost = {
+  deleteRecords(keys: string[]): Promise<unknown>;
+  isReady?(): boolean;
+  disabled?: boolean;
+};
+
+function pageDelete(host: PageCacheHost = { deleteRecords: async () => ({}) }) {
+  const cache = new QueryClient();
+  return createRoot((dispose) => ({
+    remove: createProjectSources(
+      {
+        delete: async (id: string) =>
+          id === 'refused' ? err([{ code: 'denied' }]) : ok(undefined),
+      } as never,
+      {
+        client: () => ({}) as never,
+        cacheHost: () => host as never,
+      },
+      cache,
+      () => 'viewer'
+    ).createCommands().delete,
+    dispose,
+  }));
+}
+
+it('drops a project its page deleted from the cache before answering', async () => {
+  let drop = () => {};
+  const deleteRecords = vi.fn(
+    () =>
+      new Promise<unknown>((resolve) => {
+        drop = () => resolve({});
+      })
+  );
+  const { remove, dispose } = pageDelete({ deleteRecords });
+
+  let answered = false;
+  const removal = (async () => {
+    await remove('launch');
+    answered = true;
+  })();
+  await vi.waitFor(() =>
+    expect(deleteRecords).toHaveBeenCalledWith(['GraphqlSoupInitiative:launch'])
+  );
+  expect(answered).toBe(false);
+
+  drop();
+  await removal;
+  expect(answered).toBe(true);
+  dispose();
+});
+
+it("answers a project page's delete when the cache cannot drop it", async () => {
+  const { remove, dispose } = pageDelete({
+    deleteRecords: async () => {
+      throw new Error('cache unavailable');
+    },
+  });
+
+  await expect(remove('launch')).resolves.toBeUndefined();
+  dispose();
+});
+
+it("answers a project page's delete without waiting for a cache still opening", async () => {
+  const deleteRecords = vi.fn(() => new Promise<unknown>(() => {}));
+  const { remove, dispose } = pageDelete({
+    deleteRecords,
+    isReady: () => false,
+  });
+
+  await expect(remove('launch')).resolves.toBeUndefined();
+  expect(deleteRecords).toHaveBeenCalledWith(['GraphqlSoupInitiative:launch']);
+  dispose();
+});
+
+it("answers a project page's delete when an open cache is slow to drop it", async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    let asked = () => {};
+    const dropAsked = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    const deleteRecords = vi.fn(() => {
+      asked();
+      return new Promise<unknown>(() => {});
+    });
+    const { remove, dispose } = pageDelete({
+      deleteRecords,
+      isReady: () => true,
+    });
+
+    let answered = false;
+    const removal = (async () => {
+      await remove('launch');
+      answered = true;
+    })();
+    await dropAsked;
+    await vi.advanceTimersByTimeAsync(999);
+    expect(answered).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await removal;
+    expect(answered).toBe(true);
+    dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("answers a project page's delete without asking a paused cache to drop it", async () => {
+  const deleteRecords = vi.fn(async () => ({}));
+  const { remove, dispose } = pageDelete({ deleteRecords, disabled: true });
+
+  await expect(remove('launch')).resolves.toBeUndefined();
+  expect(deleteRecords).not.toHaveBeenCalled();
+  dispose();
+});
+
+it("answers a project page's own delete before its refresh lands", async () => {
+  let land = () => {};
+  vi.mocked(revalidateActivityQueries).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        land = resolve;
+      })
+  );
+  const { remove, dispose } = pageDelete();
+
+  let answered = false;
+  const removal = (async () => {
+    await remove('launch');
+    answered = true;
+  })();
+  await vi.waitFor(() => expect(answered).toBe(true));
+  await removal;
+  expect(removeSearchEntities).toHaveBeenCalledOnce();
+  expect(removeSearchEntities).toHaveBeenLastCalledWith(
+    new Set(['launch']),
+    expect.any(Function)
+  );
+
+  // Search's refetch can still return it, so it drops again once read.
+  land();
+  await vi.waitFor(() => expect(removeSearchEntities).toHaveBeenCalledTimes(2));
+  expect(removeSearchEntities).toHaveBeenLastCalledWith(
+    new Set(['launch']),
+    expect.any(Function)
+  );
+  dispose();
+});
+
+it("rejects a project page's refused delete without reading again", async () => {
+  const deleteRecords = vi.fn(async () => ({}));
+  const { remove, dispose } = pageDelete({ deleteRecords });
+
+  await expect(remove('refused')).rejects.toThrow();
+  expect(revalidateActivityQueries).not.toHaveBeenCalled();
+  expect(removeSearchEntities).not.toHaveBeenCalled();
+  expect(deleteRecords).not.toHaveBeenCalled();
+  dispose();
+});
+
 it('reads again only the projects a write names, and only unmaintained lists', async () => {
   mock.saveProperty.mockResolvedValue({});
   const client = {};

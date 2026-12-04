@@ -912,19 +912,13 @@ export interface RecurrencePreset {
 
 /**
  * Google Calendar's preset list, phrased from the event's start date as event
- * details phrase a rule; `english` keeps it in English for a surface not
- * translated yet.
+ * details phrase a rule.
  */
-export function recurrencePresetsFor(
-  start: Date,
-  english = false
-): RecurrencePreset[] {
+export function recurrencePresetsFor(start: Date): RecurrencePreset[] {
   const weekday = WEEKDAY_CODES[start.getDay()] as WeekdayCode;
   const preset = (id: string, config: RecurrenceConfig): RecurrencePreset => {
     const lines = buildRecurrenceLines(config, false);
-    const label = english
-      ? formatRecurrenceDescriptionInEnglish(lines, { start })
-      : formatRecurrenceDescription(lines, { start });
+    const label = formatRecurrenceDescription(lines, { start });
     return { id, label: label ?? '', config };
   };
   return [

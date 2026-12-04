@@ -209,6 +209,7 @@ const systemPromptOf = (
       email: evalAgent.email,
       voice: 'aura-2-thalia-en',
       settings: defaultSettings,
+      spend: { todayUsd: 0, last30DaysUsd: undefined },
     }),
     fill(tasksText, {
       tasks:

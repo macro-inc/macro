@@ -61,7 +61,11 @@ export function createQueue(activity: () => void) {
    */
   const state = { readStallMs: 0, refusedEnqueues: 0, stalled: false };
   /** Query answers the network gave the cache to keep, in order. */
-  const writes: { operationName?: string | null; data: unknown }[] = [];
+  const writes: {
+    operationName?: string | null;
+    variables?: unknown;
+    data: unknown;
+  }[] = [];
   /** Operations whose answers wait to be kept until their hold is released. */
   const heldWrites = new Map<string, Promise<void>>();
   /** Keep `operationName`'s answers waiting; the returned call lets them land. */
@@ -399,12 +403,15 @@ export function createQueue(activity: () => void) {
         return result;
       };
     const affected = { revision: INITIAL_CACHE_REVISION, affectedOps: [] };
-    const keep = answer(
-      (args: { operationName?: string | null; data: unknown }) => {
-        writes.push({ operationName: args.operationName, data: args.data });
-        return WRITTEN;
-      }
-    );
+    type Write = (typeof writes)[number];
+    const keep = answer((args: Write) => {
+      writes.push({
+        operationName: args.operationName,
+        variables: args.variables,
+        data: args.data,
+      });
+      return WRITTEN;
+    });
     const host = {
       clientId: 'page',
       currentRevision: answer(() => INITIAL_CACHE_REVISION),
@@ -432,10 +439,7 @@ export function createQueue(activity: () => void) {
       entityFilter: answer(() => ({ kind: 'unsupported' as const })),
       calendarRange: answer(() => ({ kind: 'unsupported' as const })),
       calendarCommit: answer(() => ({ kind: 'unsupported' as const })),
-      writeQuery: async (args: {
-        operationName?: string | null;
-        data: unknown;
-      }) => {
+      writeQuery: async (args: Write) => {
         const held = args.operationName
           ? heldWrites.get(args.operationName)
           : undefined;
