@@ -527,7 +527,6 @@ export default {
     toastRestoredFromTrash: 'Palautettu roskakorista',
     toastRestoreFromTrashFailed: 'Palautus roskakorista epäonnistui',
     toastMoveToTrashFailed: 'Siirto roskakoriin epäonnistui',
-    toastDeleted: 'Poistettu',
     toastDeleteFailed: 'Poisto epäonnistui',
     toastAddedToFavorites: 'Lisätty suosikkeihin',
     toastAddedCountToFavorites: {

@@ -536,7 +536,6 @@ export default {
     toastRestoredFromTrash: 'Restauré depuis la corbeille',
     toastRestoreFromTrashFailed: 'Impossible de restaurer depuis la corbeille',
     toastMoveToTrashFailed: 'Impossible de placer dans la corbeille',
-    toastDeleted: 'Supprimé',
     toastDeleteFailed: 'Impossible de supprimer',
     toastAddedToFavorites: 'Ajouté aux favoris',
     toastAddedCountToFavorites: {

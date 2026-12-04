@@ -534,7 +534,6 @@ export default {
     toastRestoredFromTrash: 'Przywrócono z kosza',
     toastRestoreFromTrashFailed: 'Nie udało się przywrócić z kosza',
     toastMoveToTrashFailed: 'Nie udało się przenieść do kosza',
-    toastDeleted: 'Usunięto',
     toastDeleteFailed: 'Nie udało się usunąć',
     toastAddedToFavorites: 'Dodano do ulubionych',
     toastAddedCountToFavorites: {

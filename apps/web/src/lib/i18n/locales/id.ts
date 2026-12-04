@@ -526,7 +526,6 @@ export default {
     toastRestoredFromTrash: 'Dipulihkan dari Sampah',
     toastRestoreFromTrashFailed: 'Gagal memulihkan dari Sampah',
     toastMoveToTrashFailed: 'Gagal memindahkan ke Sampah',
-    toastDeleted: 'Dihapus',
     toastDeleteFailed: 'Gagal menghapus',
     toastAddedToFavorites: 'Ditambahkan ke favorit',
     toastAddedCountToFavorites: {

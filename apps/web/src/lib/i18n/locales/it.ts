@@ -533,7 +533,6 @@ export default {
     toastRestoredFromTrash: 'Ripristinato dal cestino',
     toastRestoreFromTrashFailed: 'Impossibile ripristinare dal cestino',
     toastMoveToTrashFailed: 'Impossibile spostare nel cestino',
-    toastDeleted: 'Eliminato',
     toastDeleteFailed: 'Impossibile eliminare',
     toastAddedToFavorites: 'Aggiunto ai preferiti',
     toastAddedCountToFavorites: {

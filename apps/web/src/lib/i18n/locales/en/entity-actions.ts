@@ -146,7 +146,6 @@ export default {
   toastRestoredFromTrash: 'Restored from Trash',
   toastRestoreFromTrashFailed: 'Failed to restore from Trash',
   toastMoveToTrashFailed: 'Failed to move to Trash',
-  toastDeleted: 'Deleted',
   toastDeleteFailed: 'Failed to delete',
   toastDiscardDraftFailed: 'Failed to discard draft',
   toastAddedToFavorites: 'Added to favorites',
