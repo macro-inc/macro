@@ -2140,7 +2140,10 @@ fn property_literal_predicate(
     } = literal;
     let value_predicate = match value {
         PropertyMatchValue::SelectOption(option_id) => {
-            format!("ep_prop.values->'value' ? '{option_id}'")
+            format!(
+                "ep_prop.values->'value' ? '{option_id}'{}",
+                property_filter::task_status_selection_clause(*property_definition_id),
+            )
         }
         PropertyMatchValue::EntityRef(entity_id) => {
             format!(

@@ -1,6 +1,9 @@
 import type { EntityData } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import { createMemo, createRoot } from 'solid-js';
 import { describe, expect, it } from 'vitest';
+import { queryStateFrom } from './filter-store';
+import { createQueryStore } from './filter-store/query-store';
 import type { Query } from './filter-store/types';
 import {
   entityMatchesProjectMembership,
@@ -200,6 +203,35 @@ describe('entityMatchesQuery', () => {
         new Map()
       )
     ).toBe(false);
+  });
+  it('rechecks status admission when only category intent changes', () => {
+    createRoot((dispose) => {
+      const store = createQueryStore({
+        initial: {
+          include: { subType: ['task'] },
+          taskStatusCategories: { include: ['completed'] },
+        },
+      });
+      const task = documentItem('task', {
+        fileType: 'md',
+        subType: { type: 'task' },
+        properties: [
+          {
+            definition: { id: SYSTEM_PROPERTY_IDS.STATUS },
+            value: { type: 'SelectOption', value: ['custom-status'] },
+          },
+        ],
+      });
+      const categories = new Map([['custom-status', 'started' as const]]);
+      const admitted = createMemo(() =>
+        entityMatchesQuery(task, queryStateFrom(store.state), categories)
+      );
+
+      expect(admitted()).toBe(false);
+      store.set({ taskStatusCategories: { include: ['started'] } });
+      expect(admitted()).toBe(true);
+      dispose();
+    });
   });
 });
 

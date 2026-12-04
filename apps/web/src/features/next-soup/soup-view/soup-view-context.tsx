@@ -995,20 +995,21 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // predicates or sort, so they release held row positions too.
   soup.positions.scopeTo(soupFilters);
 
+  const searchRequestFilters = () => {
+    const bound = boundFilters();
+    return applyViewFilters(
+      bound
+        ? withSearchOperatorQuery(
+            queryFilters.state,
+            searchOperatorQuery(bound)
+          )
+        : queryFilters.state
+    );
+  };
   const search = createSearchState({
     surface: () => activeListView() ?? 'soup',
     soup,
-    filters: () => {
-      const bound = boundFilters();
-      return applyViewFilters(
-        bound
-          ? withSearchOperatorQuery(
-              queryFilters.state,
-              searchOperatorQuery(bound)
-            )
-          : queryFilters.state
-      );
-    },
+    filters: searchRequestFilters,
     assignees: assigneeFilter,
     statusCategories,
     disableLocalSearch: () => config().disableLocalSearch ?? false,
@@ -1124,13 +1125,16 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   const showSupportedForeignEntitiesFF = useFeatureFlag(
     enableSupportedSoupForeignEntities
   );
-  // Create filter context for context-aware filter predicates
+  // Match the active request: feed operators filter the list, while full-text
+  // searches send only bound operators. Copy the query to observe category-only edits.
   const getFilterContext = (): FilterContext => ({
     userId: userId(),
     notificationSource,
     assignees: assigneeFilter(),
     taskStatusCategories: statusCategories(),
-    taskStatusQuery: queryStateFrom(unwrap(store.state)),
+    taskStatusQuery: queryStateFrom(
+      search.isSearching() ? searchRequestFilters() : soupFilters().state
+    ),
     ...props.extensions?.filterContext?.(),
   });
 

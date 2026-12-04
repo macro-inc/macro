@@ -13,6 +13,19 @@ use crate::outbound::pg_soup_repo::candidate_gates::PER_CANDIDATE;
 #[cfg(test)]
 mod test;
 
+/// Task Status is single-select; malformed stored values have no status category.
+/// Keep the membership test indexable and check shape only on matching rows.
+pub(super) fn task_status_selection_clause(definition: Uuid) -> &'static str {
+    if definition != system_properties::SystemPropertyKey::STATUS_UUID {
+        return "";
+    }
+    " AND (ep_prop.entity_type <> 'TASK' OR CASE
+        WHEN ep_prop.values->>'type' = 'SelectOption'
+          AND jsonb_typeof(ep_prop.values->'value') = 'array'
+        THEN jsonb_array_length(ep_prop.values->'value') = 1
+          AND jsonb_typeof(ep_prop.values->'value'->0) = 'string'
+        ELSE false END)"
+}
 pub(super) fn predicate(
     expr: &Expr<PropertiesLiteral>,
     entity_id_sql: &str,
@@ -218,7 +231,8 @@ fn option_membership_predicate(group: &MembershipGroup<Uuid>, entity_id_sql: &st
             WHERE ep_prop.entity_id = {entity_id_sql}
             {entity_type_clause}
             AND ep_prop.property_definition_id = '{definition}'
-            AND ep_prop.values->'value' ?| ARRAY[{options}]::text[] {PER_CANDIDATE}
-        )"#
+            AND ep_prop.values->'value' ?| ARRAY[{options}]::text[]{selection} {PER_CANDIDATE}
+        )"#,
+        selection = task_status_selection_clause(definition),
     )
 }
