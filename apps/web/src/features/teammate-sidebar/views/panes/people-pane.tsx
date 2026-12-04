@@ -8,8 +8,7 @@ import { useUserId } from '@core/context/user';
 import ArrowsDownUpIcon from '@icon/system/regular/arrows-down-up.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { queryReadyGate } from '@queries/gate';
-import { useCurrentTeamQuery } from '@queries/team/teams';
-import { useAgentOwnerId } from '@queries/team-agents/agent-owner';
+import { useAgentOwner } from '@queries/team-agents/agent-owner';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { useQuery } from '@tanstack/solid-query';
 import { Dropdown } from '@ui';
@@ -47,8 +46,8 @@ function sortLabel(sort: PeopleSort): string {
  */
 export function PeoplePane(props: { agent: TeamAgent }) {
   const viewer = useUserId();
-  const team = useCurrentTeamQuery();
-  const ownerId = useAgentOwnerId(() => props.agent.userId);
+  const owner = useAgentOwner(() => props.agent.userId);
+  const ownerId = owner.ownerId;
 
   return (
     <div data-teammate-people class="flex min-h-0 flex-1 flex-col">
@@ -64,7 +63,7 @@ export function PeoplePane(props: { agent: TeamAgent }) {
           />
         }
       >
-        <Match when={!ownerId() && team.isPending}>
+        <Match when={!ownerId() && owner.loading()}>
           <PaneLoading rows={5} />
         </Match>
         <Match when={ownerId() !== undefined && ownerId() === viewer()}>
