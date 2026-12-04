@@ -873,7 +873,12 @@ menu like Booking links:
 The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
 the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
-title, dates and times alone.
+title, dates and times alone. It also walks the composer by keyboard: Tab,
+Shift+Tab and Escape leave the real description editor for the fields beside
+it (an Escape the mention search takes stays), a folded summary opened by
+Enter or a click focuses the first field it reveals, and `?popover` opens a
+new event in the real popover split, with the composer's chunk held until the
+test calls `loadComposer`, which must start on the title.
 
 An agent's event draft (the real `CalendarDraftComposer` over the calendar and
 inbox queries, with its preview) has a backend-free desktop/phone regression:
