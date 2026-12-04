@@ -166,7 +166,7 @@ function Fixture() {
             : 'Fail loading times'}
         </button>
       </div>
-      <div class="mx-auto w-full max-w-3xl p-4">
+      <div class="mx-auto w-full max-w-3xl">
         <FormProvider value={withSource}>
           <RespondView
             detail={detail()}
