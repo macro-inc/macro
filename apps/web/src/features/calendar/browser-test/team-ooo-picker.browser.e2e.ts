@@ -195,7 +195,9 @@ test.describe('the Team out of office teammate picker', () => {
       await expect(row).toContainText(String(FIRST_FIVE.length));
 
       await row.tap();
-      await page.getByRole('button', { name: 'Select all' }).tap();
+      const selectAll = page.getByRole('button', { name: 'Select all' });
+      await expect(selectAll).toBeVisible();
+      await selectAll.tap();
       await page.getByRole('button', { name: 'Done' }).tap();
       await expect(shown(page)).toHaveText(TEAMMATES.join(' '));
       await expect(row).toContainText(String(TEAMMATES.length));

@@ -1,4 +1,16 @@
-import { type ComponentProps, type JSX, Show } from 'solid-js';
+import {
+  type ComponentProps,
+  createSignal,
+  type JSX,
+  Show,
+  splitProps,
+} from 'solid-js';
+
+// Like the shell's phone sheet, the sidebar closes after a row click that
+// doesn't call preventDefault; a fixture mounts it only while this is true.
+const [sidebarOpen, setSidebarOpen] = createSignal(true);
+
+export { sidebarOpen };
 
 // The sidebar's list reads the shell only to close a phone overlay.
 export function useViewShell() {
@@ -20,9 +32,21 @@ export const ViewSidebar = {
   Control: (props: ComponentProps<'button'>) => (
     <button type="button" {...props} />
   ),
-  Item: (props: ComponentProps<'button'>) => (
-    <button type="button" {...props} />
-  ),
+  Item: (props: ComponentProps<'button'>) => {
+    const [local, rest] = splitProps(props, ['onClick']);
+    return (
+      <button
+        type="button"
+        {...rest}
+        onClick={(event) => {
+          const handler = local.onClick;
+          if (typeof handler === 'function') handler(event);
+          else handler?.[0](handler[1], event);
+          if (!event.defaultPrevented) setSidebarOpen(false);
+        }}
+      />
+    );
+  },
   Icon: (props: ComponentProps<'span'>) => (
     <span aria-hidden="true" {...props} />
   ),

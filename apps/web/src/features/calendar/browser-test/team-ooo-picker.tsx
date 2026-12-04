@@ -15,6 +15,7 @@ import { TeamOooMemberPopoverContent } from '../../calendar-view/components/Team
 import { MobileCalendarSidebar } from '../../calendar-view/views/mobile/calendar-sidebar';
 import { useTeamOooMemberSelection } from '../hooks/use-team-ooo';
 import { provideCalendarView } from './stubs/calendar-contexts';
+import { sidebarOpen } from './stubs/view-shell';
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 const theme = new URLSearchParams(location.search).get('theme');
@@ -66,7 +67,9 @@ function Picker() {
           </Popover>
         }
       >
-        <MobileCalendarSidebar />
+        <Show when={sidebarOpen()}>
+          <MobileCalendarSidebar />
+        </Show>
       </Show>
     </main>
   );

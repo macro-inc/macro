@@ -72,7 +72,10 @@ function MobileTeamOooConfigure() {
     <>
       <ViewSidebar.Item
         aria-label={t('calendar.configureTeamCalendars')}
-        onClick={() => changeOpen(true)}
+        onClick={(event) => {
+          event.preventDefault();
+          changeOpen(true);
+        }}
       >
         <ViewSidebar.Icon>
           <GearIcon class="size-5" />
