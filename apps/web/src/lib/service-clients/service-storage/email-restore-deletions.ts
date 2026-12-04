@@ -200,6 +200,14 @@ export function withoutDeferredEmailDeletions(
 
 const OUTCOME = 'email.deletion_recheck.outcome';
 
+const confirmedPatches = new WeakSet<object>();
+
+/** A patch passed on once its restore was answered and the primary showed
+ * the thread gone or out of Mail, while the restore may still hold it. */
+export function emailDeletionConfirmedAfterRestore(patch: object): boolean {
+  return confirmedPatches.has(patch);
+}
+
 /**
  * Place after the normalized-cache exchange (toward the transport). A Trash's
  * realtime deletion, or an update that has the thread out of the Inbox, that
@@ -281,6 +289,8 @@ export function createEmailRestoreDeletionExchange(): Exchange {
             return;
           }
           span.setAttr(OUTCOME, 'deleted');
+          if (typeof deletion === 'object' && deletion !== null)
+            confirmedPatches.add(deletion);
           if (isCurrent())
             confirmed.next(
               makeResult(frame.operation, {
