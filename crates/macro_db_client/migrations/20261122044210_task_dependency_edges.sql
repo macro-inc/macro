@@ -155,8 +155,11 @@ CREATE TEMP TABLE IF NOT EXISTS task_dependency_projection (task_id uuid PRIMARY
         EXIT WHEN next_id IS NULL;
 
         INSERT INTO task_dependency_references
-        SELECT DISTINCT s.entity_id::uuid, target.entity_id::uuid, s.id
+        SELECT DISTINCT source.task_id, target.entity_id::uuid, s.id
         FROM task_dependency_batch s
+        CROSS JOIN LATERAL (SELECT CASE WHEN s.entity_id ~*
+            '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN s.entity_id::uuid END AS task_id) source
         CROSS JOIN LATERAL jsonb_array_elements(CASE
             WHEN jsonb_typeof(s.values->'value') = 'array' THEN s.values->'value'
             ELSE '[]'::jsonb END) reference
@@ -166,17 +169,18 @@ CREATE TEMP TABLE IF NOT EXISTS task_dependency_projection (task_id uuid PRIMARY
              THEN (reference->>'entity_id')::uuid::text END
          AND target.entity_type = 'TASK'
           LIMIT 1) target ON TRUE
-        WHERE s.entity_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        WHERE source.task_id IS NOT NULL
           AND reference->>'entity_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           AND reference->>'entity_type' = 'TASK'
-          AND s.entity_id::uuid <> target.entity_id::uuid
+          AND source.task_id <> target.entity_id::uuid
         ON CONFLICT DO NOTHING;
 
         -- Discover first, then lock endpoints before any property rows or writes.
         -- Include every source, even assignments with no valid references.
         PERFORM lock_task_dependency_endpoints(ARRAY(
-            SELECT entity_id::uuid FROM task_dependency_batch
-            WHERE entity_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            SELECT CASE WHEN entity_id ~*
+                '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                THEN entity_id::uuid END FROM task_dependency_batch
             UNION SELECT dependent_task_id FROM task_dependency_references
             UNION SELECT blocker_task_id FROM task_dependency_references));
 

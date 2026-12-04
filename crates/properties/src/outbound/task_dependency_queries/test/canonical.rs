@@ -174,6 +174,13 @@ async fn legacy_backfill_retries_batches_and_recovers_dense_projections_on_a_fre
         SELECT assignment, task, 'TASK', $3 FROM unnest($1::uuid[], $2::text[]) input(assignment, task)",
         &assignments, &target_names, SystemPropertyKey::DEPENDS_ON_UUID)
         .execute(&pool).await?;
+    let invalid_source = Uuid::now_v7();
+    sqlx::query!("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+        VALUES ($1, 'invalid-source', 'TASK', $2, $3)", invalid_source,
+        SystemPropertyKey::DEPENDS_ON_UUID,
+        serde_json::json!({"type":"EntityReference", "value":[{
+            "entity_type":"TASK", "entity_id":targets[0].to_string()
+        }]})).execute(&pool).await?;
     let with_graph = sqlx::migrate::Migrator {
         migrations: std::borrow::Cow::Owned(MACRO_DB_MIGRATIONS.iter()
             .filter(|migration| migration.version <= 20261122044257).cloned().collect()),
@@ -214,6 +221,8 @@ async fn legacy_backfill_retries_batches_and_recovers_dense_projections_on_a_fre
         SystemPropertyKey::BLOCKING_UUID,
         serde_json::json!([{"entity_type":"TASK", "entity_id":root.to_string()}]))
         .fetch_one(&pool).await?, Some(10_001));
+    assert_eq!(sqlx::query_scalar!("SELECT values FROM entity_properties WHERE id = $1", invalid_source)
+        .fetch_one(&pool).await?, None);
     let mut tx = pool.begin().await?;
     lock_endpoints(&mut tx, &targets).await?;
     let locks = sqlx::query_scalar!("SELECT count(*) FROM pg_locks
