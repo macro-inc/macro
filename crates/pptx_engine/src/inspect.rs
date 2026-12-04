@@ -1147,7 +1147,7 @@ fn merge_anchors(t: &Table) -> Vec<Vec<(usize, usize)>> {
     map
 }
 
-fn anchor_name(a: Anchor) -> &'static str {
+pub(crate) fn anchor_name(a: Anchor) -> &'static str {
     match a {
         Anchor::Top => "top",
         Anchor::Middle => "middle",

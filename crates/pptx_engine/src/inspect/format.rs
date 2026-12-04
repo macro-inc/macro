@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::model::fill::{Fill, LineEndKind, LineProps, preset_dash};
 use crate::model::presentation::SlideContext;
 use crate::model::shape::background_fill;
-use crate::model::text::{Anchor, Autofit, BodyProps};
+use crate::model::text::{Autofit, BodyProps};
 use crate::xml::Ns;
 
 /// Dash presets as `setLine` names them.
@@ -55,7 +55,8 @@ pub struct LineOutline {
     pub none: bool,
     /// Paint kind, as for fills.
     pub kind: &'static str,
-    /// `#RRGGBB`, for a solid (or the first stop of a gradient) outline.
+    /// `#RRGGBB` of a solid outline (a gradient's first stop, a pattern's
+    /// foreground).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     /// Width in points.
@@ -97,8 +98,8 @@ pub fn line_outline(line: &LineProps) -> LineOutline {
         none: fill.is_none(),
         kind: fill_kind(&fill),
         color: fill_color(&fill),
-        // PowerPoint's default outline is 0.75 pt.
-        width: line.width.unwrap_or(0.75),
+        // As the renderer draws it: unset or 0 is PowerPoint's 0.75 pt.
+        width: line.width.filter(|w| *w > 0.0).unwrap_or(0.75),
         dash: dash_name(line.dash.as_ref().unwrap_or(&None)),
         head: end_name(line.head.as_ref().map(|e| e.kind)),
         tail: end_name(line.tail.as_ref().map(|e| e.kind)),
@@ -125,11 +126,7 @@ pub struct BodyOutline {
 /// The outline of resolved body properties.
 pub fn body_outline(body: &BodyProps) -> BodyOutline {
     BodyOutline {
-        anchor: match body.anchor {
-            Anchor::Top => "top",
-            Anchor::Middle => "middle",
-            Anchor::Bottom => "bottom",
-        },
+        anchor: super::anchor_name(body.anchor),
         insets: body.insets,
         wrap: body.wrap,
         columns: body.num_col.max(1),
@@ -147,7 +144,8 @@ pub fn body_outline(body: &BodyProps) -> BodyOutline {
 pub struct BackgroundOutline {
     /// Paint kind, as for fills.
     pub kind: &'static str,
-    /// `#RRGGBB`, for a solid background (or a gradient's first stop).
+    /// `#RRGGBB` of a solid background (a gradient's first stop, a pattern's
+    /// foreground).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     /// The slide sets its own background (else it follows its layout).
