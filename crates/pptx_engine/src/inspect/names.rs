@@ -27,6 +27,12 @@ fn named<Name: FromStr>(name: &str, unrecognized: fn(String) -> Name) -> Name {
 
 macro_rules! from_name {
     ($name:ident) => {
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.name())
+            }
+        }
+
         impl $name {
             /// The value with this name, or `Unrecognized` with it.
             pub fn from_name(name: &str) -> Self {
