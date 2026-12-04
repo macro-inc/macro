@@ -78,10 +78,9 @@ impl PartLoader for RenderLoader<'_> {
         shape: u32,
         data_part: &str,
     ) -> Option<PartRef> {
-        let doc = crate::edit::smartart::drawing_for_render(
-            self.pres, ctx, shape, data_part, self.fonts,
-        )
-        .ok()??;
+        let doc =
+            crate::edit::smartart::drawing_for_render(self.pres, ctx, shape, data_part, self.fonts)
+                .ok()??;
         let name = format!("{}#laid-out-diagram-{shape}", ctx.slide.name);
         Some(PartRef {
             rels: Arc::new(crate::opc::Relationships::empty(&name)),
