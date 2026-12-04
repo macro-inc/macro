@@ -92,6 +92,10 @@ export type RefusalCode =
   | 'allowance_exhausted'
   /** An app the routine uses is no longer connected for its owner. */
   | 'apps_not_connected'
+  /** The page's version does not name that connected app. */
+  | 'app_not_declared'
+  /** The viewer has not connected the app, and did not connect it when asked. */
+  | 'app_not_connected'
   /** The viewer declined, or Macro could not complete it. */
   | 'cancelled'
   /** Macro's frame did not answer. */
@@ -144,6 +148,16 @@ export type Refresh = {
   lastRunAt: string | null;
   /** Whether that run ended before Macro stopped waiting for it. */
   finished: boolean;
+};
+
+/** One of the connected apps the page names, for the viewer looking. */
+export type AppStatus = {
+  /** The app's slug, as the version names it. */
+  key: string;
+  /** Its name, once the viewer has connected it; the slug until then. */
+  name: string;
+  /** Whether the viewer has connected it. */
+  connected: boolean;
 };
 
 type Pending = {
@@ -257,6 +271,7 @@ export function installArtifactRuntime(win: RuntimeWindow) {
     consented: false,
   };
   let props: Record<string, unknown> = Object.freeze({});
+  let declaredApps: readonly string[] = Object.freeze([]);
   let markReady: () => void = () => {};
   const ready = new Promise<void>((resolve) => {
     markReady = resolve;
@@ -342,6 +357,11 @@ export function installArtifactRuntime(win: RuntimeWindow) {
         if (isRecord(data.props)) {
           props = Object.freeze({ ...data.props });
           for (const listener of propsListeners) listener(props);
+        }
+        if (Array.isArray(data.apps)) {
+          declaredApps = Object.freeze(
+            data.apps.filter((app): app is string => typeof app === 'string')
+          );
         }
         markReady();
         return;
@@ -434,6 +454,34 @@ export function installArtifactRuntime(win: RuntimeWindow) {
       };
       return answer.refresh;
     },
+    /**
+     * The viewer's own connected apps that the version names (`apps` in
+     * its declaration). Calls run as the viewer, in their own account:
+     * reads at once; a write only after the person confirms it in Macro, so
+     * `call` resolves once they do. An app they have not connected is put to
+     * them to connect first.
+     */
+    apps: Object.freeze({
+      /** The app named `key`, to read its tools and call one. */
+      get: (key: string) => client.connectedApps.own(String(key)),
+      /** Each app the version names, and whether the viewer connected it. */
+      async status(): Promise<AppStatus[]> {
+        await ready;
+        const connected = await client.connectedApps.mine();
+        return declaredApps.map((key) => {
+          const app = connected.find((candidate) => candidate.key === key);
+          return { key, name: app?.name ?? key, connected: app !== undefined };
+        });
+      },
+      /**
+       * Ask the viewer, in Macro's dialog, to connect `key`; call it from a
+       * click. Resolves once it is connected.
+       */
+      async connect(key: string): Promise<void> {
+        await ready;
+        await ask('macro:connectApp', { app: String(key) });
+      },
+    }),
     /** Open a link, after Macro shows the person where it goes. */
     async openUrl(url: string): Promise<void> {
       await ask('macro:openUrl', { url: String(url) });

@@ -1396,7 +1396,7 @@
       },
       "post": {
         "tags": ["artifacts"],
-        "summary": "Let the page act as the caller in Macro. Asked once per artifact, and\nagain after someone other than the caller or the publisher they agreed to\npublishes a version. Granting again keeps a consent that still applies.",
+        "summary": "Let the page act as the caller in Macro, and use the connected apps the\nrequest names. Asked once per artifact, again for an app a new version\nadds, and again after someone other than the caller or the publisher they\nagreed to publishes a version. Granting again keeps a consent that still\napplies and adds its apps.",
         "operationId": "grant_artifact_consent",
         "parameters": [
           {
@@ -1409,6 +1409,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantArtifactConsentRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "",
@@ -1416,6 +1426,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ArtifactConsentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -37869,8 +37889,15 @@
       "ArtifactConsentResponse": {
         "type": "object",
         "description": "A viewer's consent to a page acting as them.",
-        "required": ["grantedAt"],
+        "required": ["grantedAt", "apps"],
         "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The connected apps they let the page use as them, by slug."
+          },
           "grantedAt": {
             "type": "string",
             "format": "date-time",
@@ -37953,6 +37980,14 @@
         "type": "object",
         "description": "What a version declares to Macro before its page runs. It never lists the\ncalls the page makes: those run as the viewer and are limited by the\nviewer's level, not by a declaration.",
         "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The connected apps the page calls as its viewer, by catalog slug.\nMacro's frame refuses any other app, names these in the viewer's\nconsent, and asks a viewer to connect the ones they have not.",
+            "uniqueItems": true
+          },
           "database": {
             "oneOf": [
               {
@@ -57232,6 +57267,22 @@
             "description": "The user's most recently synced GitHub login, when known."
           }
         }
+      },
+      "GrantArtifactConsentRequest": {
+        "type": "object",
+        "description": "`POST /artifacts/{document_id}/consent`.",
+        "required": ["apps"],
+        "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The connected apps the person lets the page use as them, by slug:\nthose the page's version names, as Macro's dialog showed them. Added\nto any they allowed before.",
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
       },
       "GroupedInitialParams": {
         "type": "object",

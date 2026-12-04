@@ -15,6 +15,10 @@ calls the page makes: those run as the viewer and are limited by the
 viewer's level, not by a declaration.
  */
 export interface ArtifactDeclares {
+  /** The connected apps the page calls as its viewer, by catalog slug.
+Macro's frame refuses any other app, names these in the viewer's
+consent, and asks a viewer to connect the ones they have not. */
+  apps?: string[];
   database?: ArtifactDeclaresDatabase;
   /** Whether the page asks for model calls billed to the owner. */
   modelCalls?: boolean;

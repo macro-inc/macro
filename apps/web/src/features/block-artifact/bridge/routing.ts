@@ -23,6 +23,8 @@ export type RouteContext = {
   level: ViewerLevel | undefined;
   /** The artifact's own database, when its version declares one. */
   ownDatabaseId: string | undefined;
+  /** The connected apps the version calls as its viewer, by slug. */
+  apps: ReadonlySet<string>;
   /** The base URL of each service a page may reach. */
   hosts: ServiceHosts;
 };
@@ -34,9 +36,19 @@ export type RequestKind =
   /** The artifact's own database: no consent. */
   | 'own'
   /** Other Macro data as the viewer: needs their consent. */
-  | 'workspace';
+  | 'workspace'
+  /**
+   * The viewer's own connected apps: needs their consent to the app. The
+   * server runs only tools the app marks read-only and refuses a write,
+   * which the person then confirms in Macro.
+   */
+  | 'app';
 
-export type RefusalCode = 'not_allowed' | 'sign_in_required' | 'read_only';
+export type RefusalCode =
+  | 'not_allowed'
+  | 'sign_in_required'
+  | 'read_only'
+  | 'app_not_declared';
 
 export type Route =
   | {
@@ -48,6 +60,8 @@ export type Route =
       url: string;
       /** The SDK path, without the host. */
       path: string;
+      /** The connected app a request of kind `app` names, if it names one. */
+      app?: string;
     }
   | { ok: false; code: RefusalCode };
 
@@ -156,6 +170,40 @@ function serviceTarget(
   return { url, service, host };
 }
 
+/**
+ * The viewer's own connected apps: `/connected-apps`, and one app's tools
+ * and calls. `app` is the slug the path names, if any.
+ */
+const OWN_APP_PATH = /^\/connected-apps(?:\/([^/]+)\/(tools|calls))?$/;
+
+/**
+ * A request for the viewer's own connected apps, or `undefined` when `path`
+ * is not one. The server tells a read from a write by the app's own marks,
+ * so the frame sends every call as a read; a refused write comes back to be
+ * confirmed by the person.
+ */
+function routeOwnApp(
+  host: string,
+  path: string,
+  context: RouteContext
+): Route | undefined {
+  const ownApp = OWN_APP_PATH.exec(path);
+  if (!ownApp) return undefined;
+  const app =
+    ownApp[1] === undefined ? undefined : decodeURIComponent(ownApp[1]);
+  if (app !== undefined && !context.apps.has(app)) {
+    return { ok: false, code: 'app_not_declared' };
+  }
+  return {
+    ok: true,
+    kind: 'app',
+    write: false,
+    url: `${host}${path}`,
+    path,
+    app,
+  };
+}
+
 /** Decide where `method` `rawUrl` from the page may go. */
 export function routeRequest(
   method: string,
@@ -183,6 +231,11 @@ export function routeRequest(
   if (context.level === undefined) {
     return { ok: false, code: 'sign_in_required' };
   }
+
+  const ownApp =
+    service === 'agent-harness' ? routeOwnApp(host, path, context) : undefined;
+  if (ownApp) return ownApp;
+
   if (write && context.level === 'view') {
     return { ok: false, code: 'read_only' };
   }

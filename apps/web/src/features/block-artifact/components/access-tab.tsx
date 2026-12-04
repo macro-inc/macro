@@ -20,6 +20,7 @@ import {
 } from '../queries/shared-reads';
 import { openApproveRefresh } from './approve-refresh-dialog';
 import { openApproveSharedRead } from './approve-shared-read-dialog';
+import { AppsAccessSection } from './apps-access-section';
 
 function refreshedLabel(read: SharedReadResponse): string | undefined {
   if (read.frozen) return t('artifactAccess.frozen');
@@ -419,6 +420,11 @@ export function ArtifactAccessTab(props: { documentId: string }) {
           </Button>
         </Show>
       </section>
+      <AppsAccessSection
+        apps={
+          artifact.isSuccess ? (artifact.data.current.declares.apps ?? []) : []
+        }
+      />
       <section class="flex flex-col gap-1">
         <h3 class="text-xs text-ink-muted">{t('artifactAccess.ownData')}</h3>
         <Show

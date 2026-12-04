@@ -68,9 +68,12 @@ pub trait AccountMcpExchange: Send + Sync {
     /// apps or custom servers. Returns the MCP `result` payload; a call that
     /// could not run is an `isError` result saying why, except a rate limit,
     /// which is [`EgressError::RateLimited`] for the caller to pace.
+    /// `caller` keeps an artifact page's upstream MCP sessions and spans
+    /// apart from the account's own.
     fn exchange_own(
         &self,
         user: &macro_user_id::user_id::MacroUserIdStr<'static>,
+        caller: crate::domain::model::OwnCaller,
         destination: &McpDestination,
         request: serde_json::Value,
     ) -> impl Future<Output = Result<serde_json::Value, EgressError>> + Send;

@@ -3,6 +3,11 @@
 export default {
   tab: 'Access',
   usesYourAccess: 'Uses your access',
+  appsTitle: 'Apps it uses as you',
+  appsBody:
+    'The page calls these apps in your own account. Macro asks you before each change it makes in them.',
+  appConnected: 'Connected',
+  connectApp: 'Connect',
   usesYourAccessBody:
     'This page reads Macro data as you, and if you can use it, changes it as you. It never sends anything for you.',
   withdrawConsent: 'Stop letting it act as me',

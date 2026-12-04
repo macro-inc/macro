@@ -344,6 +344,8 @@ export * from './noteSuggestions';
 export * from './noteSuggestionsBody';
 export * from './noteSuggestionsTitle';
 export * from './openInApp';
+export * from './ownAppError';
+export * from './ownAppErrorCode';
 export * from './permissionAnswer';
 export * from './permissionAnswerOneOf';
 export * from './permissionAnswerOneOfKind';

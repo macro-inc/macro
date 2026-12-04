@@ -1,6 +1,7 @@
 //! The runtime's use cases: a page's credential, the viewer's consent and
 //! the viewer's rail pins.
 
+use std::collections::BTreeSet;
 use std::future::Future;
 
 use chrono::{DateTime, Utc};
@@ -28,10 +29,12 @@ pub trait ArtifactRuntimeApi: Send + Sync + 'static {
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<Option<ViewerConsent>, ArtifactError>> + Send;
 
-    /// Record that the receipt's person lets the page act as them.
+    /// Record that the receipt's person lets the page act as them, and use
+    /// `apps` of theirs.
     fn grant_consent(
         &self,
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        apps: BTreeSet<String>,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<ViewerConsent, ArtifactError>> + Send;
 

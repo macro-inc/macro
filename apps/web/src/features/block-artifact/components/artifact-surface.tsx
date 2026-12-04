@@ -71,6 +71,7 @@ export type ArtifactSurfaceProps = {
 };
 
 const NO_PROPS: Record<string, unknown> = {};
+const NO_APPS: readonly string[] = [];
 
 /** How long the app's theme must stay put before its tokens are read again. */
 const THEME_READ_DELAY_MS = 100;
@@ -132,6 +133,10 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
     props: () => props.props ?? NO_PROPS,
     ownDatabaseId: () =>
       artifact.isSuccess ? (artifact.data.databaseId ?? undefined) : undefined,
+    apps: () =>
+      artifact.isSuccess
+        ? (artifact.data.current.declares.apps ?? NO_APPS)
+        : NO_APPS,
     runtime: frame.runtime,
     token: frame.token,
     relay: frame.relay,
@@ -187,7 +192,11 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
             >
               <ConsentNotice
                 host={props.host}
-                state={session().consent()}
+                // An app a new version adds waits for the person like
+                // consent itself does.
+                state={
+                  session().appsWaiting() ? 'pending' : session().consent()
+                }
                 onReview={() => session().review()}
               />
             </Show>

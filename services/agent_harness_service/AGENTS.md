@@ -613,7 +613,10 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `src/routine_code/connected_apps.rs` (`StoredRoutineRuns` over the
   scheduler's repo, exposed as `SchedulingRuntime::routine_runs`, and
   `EgressRoutineApps` over the egress), mounted beside the routine session
-  routes; see `crates/agent_code_mode`.
+  routes; see `crates/agent_code_mode`. A person's own connected apps (for
+  them, and for an artifact's page as its viewer) go through
+  `src/own_apps.rs` (`EgressOwnApps`, over the egress's account exchange),
+  mounted there too.
   Entity knobs' items are checked as the owner on save, and in a run when
   the first code step that uses each starts (`KnobEntityAccess`, people through notifications' user check, and
   trash and a task's subtype through `RoutineLiveItems` in

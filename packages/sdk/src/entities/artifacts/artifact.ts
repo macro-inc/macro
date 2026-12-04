@@ -166,6 +166,13 @@ export interface ArtifactPageOptions {
    * owner approves it in Macro. Names may not repeat a shared read's.
    */
   refresh?: Record<string, ArtifactRefreshOption>;
+  /**
+   * Connected apps the page calls as the person viewing it, by catalog slug
+   * (`stripe`, `linear`), through `macro.apps.get(slug)`. Macro asks each
+   * viewer to allow them and to connect the ones they have not, refuses any
+   * other app, and shows the person every write before it is made.
+   */
+  apps?: string[];
   /** What changed, shown in the version history. */
   message?: string;
 }
@@ -228,6 +235,7 @@ function pageBody(method: string, opts: ArtifactPageOptions) {
           },
         ]),
       ),
+      apps: opts.apps ?? [],
     },
     message: opts.message ?? null,
   };
@@ -252,6 +260,7 @@ const PAGE_OPTIONS = {
   database: true,
   shared: true,
   refresh: true,
+  apps: true,
   message: true,
 } as const;
 

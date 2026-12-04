@@ -167,6 +167,13 @@ to an artifact the person can no longer open is not shown.
   unlisting takes that share back unless the owner changed it. An owner on no
   team sees **Team gallery** with no switch, saying a gallery is shared within
   a team and to share the artifact with people directly.
+- Connected apps: a version that declares `apps` shows "Apps it uses as you"
+  in the Access card, each marked Connected or with Connect. The consent
+  dialog names them. A page's first call to an app the viewer hasn't
+  connected opens "Connect <app>?" (Connect runs the app's normal flow, then
+  the call goes through); a write opens "Make this change in <app>?" with the
+  tool and every argument, and only Confirm makes it, as the viewer. A
+  version that adds an app asks "Let this page use <app> as you?" once.
 - Refreshes: a version that declares `refresh` shows "Routines the page can
   run" in the Access card, each with its routine, gap and last run. The owner
   gets Approve (Review once the page or the routine changed) and Revoke;

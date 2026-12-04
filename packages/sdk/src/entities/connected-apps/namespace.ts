@@ -55,6 +55,31 @@ export class ConnectedAppNamespace {
   }
 
   /**
+   * The apps the person has connected, outside any agent session: for a
+   * person's own script in Macro and for an artifact's page, which calls
+   * them as the person viewing it. A program in an agent session or a
+   * routine is refused; use {@link list} there.
+   *
+   * @readonly
+   * @openworld
+   * @mcp-exclude Only a person or an artifact's page reaches their own apps.
+   */
+  mine(): Promise<ConnectedApp[]> {
+    return ConnectedApp.mine(this.client);
+  }
+
+  /**
+   * One of the person's own connected apps by its slug (`stripe`), without
+   * listing them first; for the same callers as {@link mine}. A call to an
+   * app they have not connected throws.
+   *
+   * @mcp-exclude Only a person or an artifact's page reaches their own apps.
+   */
+  own(key: string): ConnectedApp {
+    return ConnectedApp.own(this.client, key);
+  }
+
+  /**
    * Find tools across every connected app the execution's agent was given,
    * by keywords matched against tool names and descriptions (e.g. `linear
    * issue`), best first, at most 20. Apps whose tools could not be read, or

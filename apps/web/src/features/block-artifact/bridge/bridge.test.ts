@@ -20,7 +20,11 @@ function setup(overrides: Partial<BridgeDeps> = {}) {
     documentId: ARTIFACT,
     level: () => 'use',
     ownDatabaseId: () => undefined,
-    hosts: { storage: 'https://gateway.test/dss' },
+    apps: () => new Set(['stripe']),
+    hosts: {
+      storage: 'https://gateway.test/dss',
+      'agent-harness': 'https://gateway.test/harness',
+    },
     credential: async () => 'credential-1',
     visitorToken: () => 'visitor-token',
     renewCredential: async () => 'credential-2',
@@ -30,6 +34,9 @@ function setup(overrides: Partial<BridgeDeps> = {}) {
     confirmOpenUrl: async () => true,
     openUrl: vi.fn(),
     requestAccess: async () => true,
+    connectApp: vi.fn(async () => true),
+    confirmAppWrite: vi.fn(async () => true),
+    writeAsPerson: vi.fn(async () => ({ isError: false, content: [] })),
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
       sent.push({ url: String(input), init: init ?? {} });
       return await respond(String(input));
@@ -321,5 +328,199 @@ describe('createBridge', () => {
       await bridge.handle({ type: 'macro:size', height: 4 }, false)
     ).toBeUndefined();
     expect(await bridge.handle('hello', false)).toBeUndefined();
+  });
+});
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+
+const appCall = (app: string, tool: string, args: object = {}) => ({
+  type: 'macro:request',
+  id: 9,
+  method: 'POST',
+  url: `https://agent-harness.sdk.invalid/connected-apps/${app}/calls`,
+  headers: [['content-type', 'application/json']],
+  body: bodyBuffer({ tool, arguments: args }),
+});
+
+/** A request body as the frame relays it: an ArrayBuffer of this realm. */
+function bodyBuffer(value: unknown): ArrayBuffer {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
+function answerJson(answer: Answer | undefined) {
+  if (!answer || !('body' in answer) || !answer.body) return undefined;
+  return JSON.parse(new TextDecoder().decode(answer.body));
+}
+
+describe('createBridge, the viewer’s connected apps', () => {
+  it('sends a read with the page’s credential, after consent to that app, without a click', async () => {
+    const { bridge, sent, consent } = setup();
+    const answer = await bridge.handle(
+      appCall('stripe', 'list_customers'),
+      false
+    );
+
+    expect(consent).toHaveBeenCalledWith('stripe');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.url).toBe(
+      'https://gateway.test/harness/connected-apps/stripe/calls'
+    );
+    expect(new Headers(sent[0]?.init.headers).get('authorization')).toBe(
+      'Bearer credential-1'
+    );
+    expect(answer).toMatchObject({ status: 200 });
+  });
+
+  it('refuses an app the version does not name, before anything is sent', async () => {
+    const { bridge, sent, consent } = setup();
+    const answer = await bridge.handle(appCall('linear', 'list_issues'), true);
+
+    expect(refusal(answer)).toMatchObject({ code: 'app_not_declared' });
+    expect(consent).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(0);
+  });
+
+  it('asks the person to connect an app they have not, then sends the call once more', async () => {
+    const { bridge, respond, sent, deps } = setup();
+    respond.mockResolvedValueOnce(
+      json(409, { code: 'app_not_connected', message: 'connect it' })
+    );
+
+    const answer = await bridge.handle(
+      appCall('stripe', 'list_customers'),
+      false
+    );
+
+    expect(deps.connectApp).toHaveBeenCalledWith('stripe');
+    expect(sent).toHaveLength(2);
+    expect(answer).toMatchObject({ status: 200 });
+  });
+
+  it('answers app_not_connected when the person does not connect it', async () => {
+    const connectApp = vi.fn(async () => false);
+    const { bridge, respond, sent } = setup({ connectApp });
+    respond.mockResolvedValueOnce(
+      json(409, { code: 'app_not_connected', message: 'connect it' })
+    );
+
+    const answer = await bridge.handle(
+      appCall('stripe', 'list_customers'),
+      false
+    );
+
+    expect(refusal(answer)).toMatchObject({ code: 'app_not_connected' });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('makes a write only as the person, after a click and their confirmation of exactly what the page sent', async () => {
+    const { bridge, respond, deps } = setup();
+    respond.mockResolvedValueOnce(
+      json(403, { code: 'confirmation_required', message: 'confirm it' })
+    );
+    respond.mockResolvedValueOnce(
+      json(200, [
+        { name: 'create_subscription', description: 'Start a subscription' },
+      ])
+    );
+
+    const answer = await bridge.handle(
+      appCall('stripe', 'create_subscription', { customer: 'cus_1' }),
+      true
+    );
+
+    expect(deps.confirmAppWrite).toHaveBeenCalledWith({
+      app: 'stripe',
+      tool: 'create_subscription',
+      arguments: { customer: 'cus_1' },
+      description: 'Start a subscription',
+    });
+    expect(deps.writeAsPerson).toHaveBeenCalledWith({
+      app: 'stripe',
+      tool: 'create_subscription',
+      arguments: { customer: 'cus_1' },
+      description: 'Start a subscription',
+    });
+    expect(answer).toMatchObject({ status: 200 });
+    expect(answerJson(answer)).toEqual({ isError: false, content: [] });
+  });
+
+  it('never shows or makes a write the person did not start with a click', async () => {
+    const { bridge, respond, deps } = setup();
+    respond.mockResolvedValueOnce(
+      json(403, { code: 'confirmation_required', message: 'confirm it' })
+    );
+
+    const answer = await bridge.handle(
+      appCall('stripe', 'create_subscription'),
+      false
+    );
+
+    expect(refusal(answer)).toMatchObject({ code: 'gesture_required' });
+    expect(deps.confirmAppWrite).not.toHaveBeenCalled();
+    expect(deps.writeAsPerson).not.toHaveBeenCalled();
+  });
+
+  it('answers cancelled and writes nothing when the person cancels', async () => {
+    const confirmAppWrite = vi.fn(async () => false);
+    const { bridge, respond, deps } = setup({ confirmAppWrite });
+    respond.mockResolvedValueOnce(
+      json(403, { code: 'confirmation_required', message: 'confirm it' })
+    );
+
+    const answer = await bridge.handle(
+      appCall('stripe', 'create_subscription'),
+      true
+    );
+
+    expect(refusal(answer)).toMatchObject({ code: 'cancelled' });
+    expect(deps.writeAsPerson).not.toHaveBeenCalled();
+  });
+
+  it('lists only the apps the version names from everything the person connected', async () => {
+    const { bridge, respond } = setup();
+    respond.mockResolvedValueOnce(
+      json(200, [
+        { kind: 'app', key: 'stripe', name: 'Stripe' },
+        { kind: 'app', key: 'gmail', name: 'Gmail' },
+      ])
+    );
+
+    const answer = await bridge.handle(
+      {
+        type: 'macro:request',
+        id: 9,
+        method: 'GET',
+        url: 'https://agent-harness.sdk.invalid/connected-apps',
+        headers: [],
+        body: null,
+      },
+      false
+    );
+
+    expect(answerJson(answer)).toEqual([
+      { kind: 'app', key: 'stripe', name: 'Stripe' },
+    ]);
+  });
+
+  it('asks to connect a named app only from a click', async () => {
+    const { bridge, deps } = setup();
+    const ask = (app: string, gesture: boolean) =>
+      bridge.handle({ type: 'macro:connectApp', id: 3, app }, gesture);
+
+    expect(await ask('stripe', false)).toMatchObject({
+      refusal: { code: 'gesture_required' },
+    });
+    expect(await ask('linear', true)).toMatchObject({
+      refusal: { code: 'app_not_declared' },
+    });
+    expect(await ask('stripe', true)).toMatchObject({ done: true });
+    expect(deps.connectApp).toHaveBeenCalledOnce();
   });
 });

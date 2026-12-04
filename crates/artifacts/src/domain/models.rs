@@ -1,6 +1,6 @@
 //! Artifact versions and the requests that make them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bot_id::BotId;
 use chrono::{DateTime, Utc};
@@ -163,6 +163,11 @@ pub struct Declares {
     /// owner approves it.
     #[serde(default)]
     pub refresh: BTreeMap<String, RefreshDeclaration>,
+    /// The connected apps the page calls as its viewer, by catalog slug.
+    /// Macro's frame refuses any other app, names these in the viewer's
+    /// consent, and asks a viewer to connect the ones they have not.
+    #[serde(default)]
+    pub apps: BTreeSet<String>,
     /// Whether the page asks for model calls billed to the owner.
     #[serde(default)]
     pub model_calls: bool,

@@ -41,6 +41,7 @@ mod harness_bindings;
 mod internal_mcp;
 mod model_providers;
 mod operational_telemetry;
+mod own_apps;
 mod permission_policy;
 mod preview;
 mod public_mcp;
@@ -2406,6 +2407,21 @@ pub async fn run() -> anyhow::Result<()> {
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
+    // A person's own connected apps, for them and for an artifact's page
+    // acting as them, through the egress's account exchange.
+    let own_apps = agent_code_mode::inbound::own_apps::own_app_router(
+        agent_code_mode::inbound::own_apps::OwnAppRouterState::new(
+            agent_code_mode::domain::connected_apps::own::OwnAppService::new(Arc::new(
+                own_apps::EgressOwnApps {
+                    egress: Arc::clone(&egress),
+                    connections: routine_sessions::RoutineConnectedApps::new(Arc::clone(
+                        &connectors_service,
+                    )),
+                },
+            )),
+            MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        ),
+    );
     let code_executions = agent_code_mode::inbound::axum_router::code_execution_router(
         agent_code_mode::inbound::axum_router::CodeExecutionRouterState::new(
             code_mode,
@@ -2531,7 +2547,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_agent_correlation(correlation)
             .with_activity(agent_activity)
             .with_sharing(sharing)
-            .with_routine_sessions(routine_sessions.merge(routine_apps))
+            .with_routine_sessions(routine_sessions.merge(routine_apps).merge(own_apps))
             .with_conversations(conversations)
             .with_coding_agents(coding_agents)
             .with_claude_access(match (&computer_operator, &agent_waker) {

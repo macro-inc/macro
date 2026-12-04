@@ -3898,6 +3898,171 @@
         }
       }
     },
+    "/connected-apps": {
+      "get": {
+        "tags": ["connected-apps"],
+        "summary": "List the apps the person has connected. For the person in Macro, and for\nan artifact's page acting as them.",
+        "operationId": "list_own_connected_apps",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedApp"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connected-apps/{key}/calls": {
+      "post": {
+        "tags": ["connected-apps"],
+        "summary": "Call one tool of one of the person's connected apps, in their account.\nA page's call runs only when the app marks the tool read-only; a write is\nrefused with `confirmation_required`, and Macro sends it with the\nperson's own session once they confirm it.",
+        "operationId": "call_own_app_tool",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The app's slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallConnectedTool"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedToolResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAppError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAppError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAppError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/connected-apps/{key}/tools": {
+      "get": {
+        "tags": ["connected-apps"],
+        "summary": "List the tools one of the person's connected apps serves, each marked\nwhen the app says it only reads.",
+        "operationId": "list_own_app_tools",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The app's slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedTool"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAppError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAppError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/harnesses/{harness_id}/claude-mode": {
       "get": {
         "tags": ["computers"],
@@ -6431,6 +6596,10 @@
           "name": {
             "type": "string",
             "description": "The tool's name on its server."
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "Whether the app marks the tool as one that only reads\n(`annotations.readOnlyHint`). It is the app's own claim."
           }
         }
       },
@@ -7859,6 +8028,35 @@
           }
         },
         "additionalProperties": false
+      },
+      "OwnAppError": {
+        "type": "object",
+        "description": "A refusal's body.",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/OwnAppErrorCode",
+            "description": "Why it was refused."
+          },
+          "message": {
+            "type": "string",
+            "description": "A sentence saying so."
+          }
+        }
+      },
+      "OwnAppErrorCode": {
+        "type": "string",
+        "description": "Why a request for one's own apps was refused.",
+        "enum": [
+          "forbidden",
+          "app_not_connected",
+          "confirmation_required",
+          "read_only",
+          "invalid",
+          "unreachable",
+          "rate_limited",
+          "unavailable"
+        ]
       },
       "PermissionAnswer": {
         "oneOf": [

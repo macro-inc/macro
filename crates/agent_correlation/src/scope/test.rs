@@ -422,7 +422,7 @@ fn a_page_that_can_view_reads_as_a_dry_run_does() {
 /// artifact; every background scope is refused it, under any service prefix
 /// and API version.
 #[test]
-fn only_a_page_asks_for_a_refresh() {
+fn only_a_page_makes_its_page_routes() {
     for (method, template) in SessionScope::artifact_page_routes() {
         let path = concrete(template);
         for prefix in std::iter::once("").chain(SERVICE_PREFIXES.iter().copied()) {

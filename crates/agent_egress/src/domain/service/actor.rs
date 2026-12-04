@@ -456,6 +456,7 @@ pub(super) async fn traced_exchange(
         otel.status_code = tracing::field::Empty,
         agent_session_id = tracing::field::Empty,
         routine.run_id = tracing::field::Empty,
+        artifact.id = tracing::field::Empty,
         mcp.caller = tracing::field::Empty,
         server.address = upstream.url().host_str().unwrap_or_default(),
         app.kind = app_kind,
@@ -476,6 +477,10 @@ pub(super) async fn traced_exchange(
         McpCaller::RoutineRun { run } => {
             span.record("routine.run_id", tracing::field::display(run));
             span.record("mcp.caller", "routine_run");
+        }
+        McpCaller::Artifact { artifact } => {
+            span.record("artifact.id", tracing::field::display(artifact));
+            span.record("mcp.caller", "artifact");
         }
     }
     // Sizing serializes the JSON again; skip it when nobody records the span.

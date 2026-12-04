@@ -6,7 +6,10 @@ import {
   type AI_USAGE_LIMIT_ERROR,
   readAiUsageLimitError,
 } from '../ai-usage-limit';
-import { getCreateComputerScreenTicketUrl } from './generated/client';
+import {
+  getCallOwnAppToolUrl,
+  getCreateComputerScreenTicketUrl,
+} from './generated/client';
 import type {
   AgentModeChoiceResponse,
   AgentRepositoriesResponse,
@@ -20,7 +23,9 @@ import type {
   ArchiveCause,
   AutoArchiveOverridesBody,
   AutoArchivePreferencesBody,
+  CallConnectedTool,
   CodingPreferencesBody,
+  ConnectedToolResult,
   ControlRequest,
   ControlResponse,
   CreateAgentSessionRequest,
@@ -194,6 +199,22 @@ export const agentHarnessServiceClient = {
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.searchParams.set('ticket', ticket.ticket);
     return url.toString();
+  },
+
+  /**
+   * Call a tool of one of the person's own connected apps, in their account.
+   * Only the person's own session may write this way: Macro sends a write an
+   * artifact's page proposed here once the person confirms it.
+   */
+  callOwnAppTool(app: string, call: CallConnectedTool) {
+    return fetchWithToken<ConnectedToolResult>(
+      `${agentHarnessHost}${getCallOwnAppToolUrl(encodeURIComponent(app))}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(call),
+      }
+    );
   },
 
   /** Voices an agent teammate can speak with on calls. Team admins only. */

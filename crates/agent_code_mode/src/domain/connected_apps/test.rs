@@ -93,11 +93,13 @@ impl ConnectedAppTools for Apps {
                 name: "list_channels".into(),
                 description: Some("List Slack channels".into()),
                 input_schema: serde_json::json!({"type": "object"}),
+                read_only: false,
             },
             ConnectedTool {
                 name: "send_message".into(),
                 description: Some("Send a message to a Slack channel".into()),
                 input_schema: serde_json::json!({"type": "object"}),
+                read_only: false,
             },
         ])
     }
