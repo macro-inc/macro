@@ -14,6 +14,11 @@ export interface EditorLayoutProps {
   /** The ribbon's tabs, for a layout that shows them elsewhere. */
   tabs: RibbonTab[];
   readonly: boolean;
+  /** Whether the person may edit the deck at all. */
+  canEdit: boolean;
+  /** Viewing only, until Edit (the phone opens decks this way). */
+  viewing: boolean;
+  onViewing: (viewing: boolean) => void;
   /** The slide sorter replaces the stage. */
   sorterActive: boolean;
   canUndo: boolean;

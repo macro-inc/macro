@@ -12,11 +12,13 @@ import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ChatText from '@icon/system/regular/chat-text.svg';
+import Check from '@icon/system/regular/check.svg';
 import DotsThree from '@icon/system/regular/dots-three.svg';
 import DotsThreeVertical from '@icon/system/regular/dots-three-vertical.svg';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import FloppyDisk from '@icon/system/regular/floppy-disk.svg';
 import ImageSquare from '@icon/system/regular/image-square.svg';
+import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import Play from '@icon/system/regular/play.svg';
 import Plus from '@icon/system/regular/plus.svg';
 import Presentation from '@icon/system/regular/presentation.svg';
@@ -24,7 +26,14 @@ import Printer from '@icon/system/regular/printer.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
 import WarningIcon from '@icon/system/regular/warning.svg';
 import { Button, Tabs } from '@ui';
-import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
+import {
+  type Component,
+  createSignal,
+  For,
+  type JSX,
+  onMount,
+  Show,
+} from 'solid-js';
 import type { EditorLayoutProps } from '../../components/editor-layout';
 import { RibbonProvider } from '../../components/ribbon/ribbon';
 
@@ -196,6 +205,11 @@ function FileSheet(props: { layout: EditorLayoutProps; onClose: () => void }) {
 
 export function PhoneEditorLayout(props: EditorLayoutProps) {
   const env = props.env;
+  // A phone opens a deck to view it, as PowerPoint and Google Slides do;
+  // Edit turns editing on.
+  onMount(() => {
+    if (props.canEdit) props.onViewing(true);
+  });
   const [sheet, setSheet] = createSignal<'ribbon' | 'file' | null>(null);
   const hold = holdFocus(props);
   const openRibbon = (tab: string) => {
@@ -216,7 +230,27 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
         onPointerDown={hold}
         onMouseDown={hold}
       >
+        <Show when={props.viewing && props.canEdit}>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="pptx-phone-edit"
+            onClick={() => props.onViewing(false)}
+          >
+            <PencilSimple class="size-4 shrink-0" />
+            Edit
+          </Button>
+        </Show>
         <Show when={!props.readonly}>
+          <Button
+            aria-label="Done editing"
+            size="icon-md"
+            variant="ghost"
+            data-testid="pptx-phone-done"
+            onClick={() => props.onViewing(true)}
+          >
+            <Check class="size-5 shrink-0" />
+          </Button>
           <Button
             aria-label="Undo"
             size="icon-md"
