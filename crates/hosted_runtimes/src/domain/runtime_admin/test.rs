@@ -1,8 +1,6 @@
 //! The desired runtime and one computer's update, over in-memory channels,
 //! catalog and computer operator.
 
-use std::sync::Arc;
-
 use semver::Version;
 
 use super::*;

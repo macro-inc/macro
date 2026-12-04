@@ -186,7 +186,7 @@ pub enum RuntimeOutcome {
         /// The update.
         id: Uuid,
         /// Its outcome.
-        outcome: Option<RuntimeUpdateOutcome>,
+        result: Option<RuntimeUpdateOutcome>,
     },
 }
 
@@ -348,7 +348,7 @@ where
                 let updates = self.updates.as_ref().ok_or(RuntimeAdminError::NoFleet)?;
                 Ok(RuntimeOutcome::Status {
                     id,
-                    outcome: updates.outcome(id).await?,
+                    result: updates.outcome(id).await?,
                 })
             }
         }

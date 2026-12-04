@@ -206,6 +206,9 @@ async fn runtime(
 ) -> Result<RuntimeOutcome, rootcause::Report> {
     match harness.admin(&AdminCommand::Runtime(command)).await? {
         AdminOutcome::Runtime(outcome) => Ok(outcome),
+        other => Err(rootcause::report!(
+            "the harness answered another area's outcome: {other:?}"
+        )),
     }
 }
 
@@ -224,7 +227,7 @@ async fn status(
     id: Uuid,
 ) -> Result<Option<RuntimeUpdateOutcome>, rootcause::Report> {
     match runtime(harness, RuntimeCommand::Status { id }).await? {
-        RuntimeOutcome::Status { outcome, .. } => Ok(outcome),
+        RuntimeOutcome::Status { result, .. } => Ok(result),
         other => Err(unexpected(&other)),
     }
 }
