@@ -64,10 +64,12 @@ cells. Every other cell (formulas, totals, rich text, styles) and every other
 workbook part keep their bytes; the workbook is marked to recalculate on
 open when it has formulas, since the engine doesn't evaluate them. Charts
 whose series name no cells rewrite the caches and lay the data sheet out
-afresh (`edit/chart_data.rs`, `edit/chart_workbook.rs`). Data and type edits apply to single-plot
-bar, column, line, pie, doughnut, and area charts with cached data (the
-outline's `chart.editable`); new charts are built through the same code and
-come with a generated workbook.
+afresh (`edit/chart_data.rs`, `edit/chart_workbook.rs`). Chart outlines
+give each series' number format and the formats single points override it
+with. Data and type edits apply to single-plot bar, column, line, pie,
+doughnut, and area charts with cached data (the outline's
+`chart.editable`); new charts are built through the same code and come with
+a generated workbook.
 
 After text edits, shapes with `normAutofit` are re-fitted (PowerPoint's font
 scale ladder) and `spAutoFit` shapes grow to their text, so saved files open
