@@ -557,9 +557,17 @@ test('desktop filter buttons open their own menus: Type, People, Modified, Sourc
   await people.getByRole('button').click();
   await expect(page.getByPlaceholder('Search people or agents…')).toBeFocused();
   await page.getByRole('option', { name: /My agents/ }).click();
+  // The first pick turns the button into the active pill while the menu
+  // stays open: the menu stays under it and Escape returns to it.
+  await expect(people).toContainText('My agents');
+  const peopleBox = await people.boundingBox();
+  const peopleMenuBox = await page.getByRole('menu').boundingBox();
+  expect(Math.abs((peopleMenuBox?.x ?? 0) - (peopleBox?.x ?? 0))).toBeLessThan(
+    12
+  );
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(people).toContainText('My agents');
+  await expect(people.getByRole('button').first()).toBeFocused();
   await expect(
     page.getByRole('row', { name: /Daily Research Digest\.md/ })
   ).toBeVisible();
@@ -628,6 +636,13 @@ test('desktop filter buttons work from the keyboard and the f hotkey', async ({
   await expect(page.getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(tags).toBeFocused();
+  // Reopening starts from an empty search.
+  await page.keyboard.press('Enter');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('option')).not.toHaveCount(1);
+  await page.keyboard.press('Escape');
   await expect(tags).toBeFocused();
 
   // The filter hotkey opens the first filter's menu.

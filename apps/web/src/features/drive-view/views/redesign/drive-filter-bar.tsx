@@ -1,12 +1,17 @@
-import type { ListFilterGroup } from '@app/components/view-shell';
+import {
+  type ListControlOption,
+  type ListFilterGroup,
+  nextGroupSelection,
+} from '@app/components/view-shell';
 import { FilterOptionList } from '@app/features/next-soup/soup-view/filters-bar/filter-menu';
+import type { SearchableOptionSource } from '@app/features/next-soup/soup-view/filters-bar/option-source';
 import { SearchableMultiSelectInline } from '@app/features/next-soup/soup-view/filters-bar/searchable-multi-select';
 import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { Button, Dropdown, Layer, Tabs } from '@ui';
-import { createMemo, createSignal, type JSX, Show } from 'solid-js';
+import { createMemo, createSignal, type JSX, onCleanup, Show } from 'solid-js';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
 import type { DriveShareScope } from '../../core/drive-share-provenance';
@@ -107,21 +112,19 @@ function FilterPillTrigger(props: FilterPillProps) {
  */
 function SearchableGroupMenu(props: {
   group: DriveFilterGroup;
-  filters: DriveFilters;
-  open: () => boolean;
+  source?: SearchableOptionSource<string>;
+  activeIds: () => string[];
+  onChange: (ids: string[], options: ListControlOption<string>[]) => void;
   close: () => void;
   inputRef: (element: HTMLInputElement) => void;
 }) {
-  const id = props.group.id;
-  const activeIds = () => [...props.filters.selectedIds(id)];
-  // The menu mounts on open, so each opening starts a fresh, empty search.
-  const source = props.group.createSource?.(activeIds, props.open);
+  const options = () => props.source?.options() ?? props.group.options;
   return (
     <SearchableMultiSelectInline
-      source={source}
-      options={() => source?.options() ?? props.group.options}
-      activeIds={activeIds}
-      onChange={(ids) => props.filters.setGroupSelection(id, ids)}
+      source={props.source}
+      options={options}
+      activeIds={props.activeIds}
+      onChange={(ids) => props.onChange(ids, options())}
       onSelectionComplete={props.close}
       placeholder={props.group.searchPlaceholder}
       createOption={props.group.createOption}
@@ -140,18 +143,33 @@ function SearchableGroupMenu(props: {
 function DriveFilterButton(props: {
   group: DriveFilterGroup;
   filters: DriveFilters;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  /** Hands the bar a way to open this menu (the filter hotkey). */
+  registerOpen: (open: () => void) => () => void;
 }) {
   const filters = props.filters;
   const id = props.group.id;
-  const [internalOpen, setInternalOpen] = createSignal(false);
-  const isOpen = () => props.open ?? internalOpen();
+  const [isOpen, setIsOpen] = createSignal(false);
+  const activeIds = () => [...filters.selectedIds(id)];
+  // Built once per button, as the shared menu builds one per submenu: it
+  // reads only while the menu is open.
+  const source = props.group.createSource?.(activeIds, isOpen);
   const setOpen = (open: boolean) => {
-    setInternalOpen(open);
-    props.onOpenChange?.(open);
+    setIsOpen(open);
+    // Each opening starts from an empty search.
+    if (!open) source?.setSearch('');
   };
+  // The open state lives in the button, so a button that goes away (Type
+  // leaving on Recent) takes its open menu with it.
+  onCleanup(props.registerOpen(() => setOpen(true)));
   let searchInput: HTMLInputElement | undefined;
+
+  const setGroupIds = (
+    ids: readonly string[],
+    options: readonly ListControlOption<string>[] = props.group.options
+  ) => {
+    const next = nextGroupSelection(filters.selectedIds(id), ids, options);
+    if (next) filters.setGroupSelection(id, next);
+  };
 
   const selected = () =>
     filters
@@ -171,9 +189,8 @@ function DriveFilterButton(props: {
 
   const onSelect = (value: string) => {
     if (props.group.selectionMode === 'single') {
-      // Picking the value already shown changes nothing; a new source starts
-      // with no other filters.
-      if (!filters.isSelected(id, value)) filters.setSelected(id, value, true);
+      // The radio list reports only a new value; the pill's × clears one.
+      filters.setSelected(id, value, true);
       return;
     }
     filters.setSelected(id, value, !filters.isSelected(id, value));
@@ -199,7 +216,7 @@ function DriveFilterButton(props: {
               selectionMode={props.group.selectionMode}
               isSelected={(value) => filters.isSelected(id, value)}
               onSelect={onSelect}
-              onOnly={(value) => filters.setGroupSelection(id, [value])}
+              onOnly={(value) => setGroupIds([value])}
               closeOnSelect
             />
           </Dropdown.Content>
@@ -211,17 +228,19 @@ function DriveFilterButton(props: {
             event.preventDefault();
             // Kobalte focuses the menu itself on a deferred tick; land after it.
             setTimeout(() =>
-              requestAnimationFrame(() =>
-                searchInput?.focus({ preventScroll: true })
-              )
+              requestAnimationFrame(() => {
+                if (searchInput?.isConnected)
+                  searchInput.focus({ preventScroll: true });
+              })
             );
           }}
         >
           <Dropdown.Group class="p-0 gap-0">
             <SearchableGroupMenu
               group={props.group}
-              filters={filters}
-              open={isOpen}
+              source={source}
+              activeIds={activeIds}
+              onChange={setGroupIds}
               close={() => setOpen(false)}
               inputRef={(element) => {
                 searchInput = element;
@@ -241,9 +260,8 @@ function DriveFilterButton(props: {
  * app's shared filter menu.
  */
 export function DriveDesktopFilterBar(props: {
-  /** The first filter's menu: Type, or Source where Type isn't offered. */
-  filterOpen?: boolean;
-  onFilterOpenChange?: (open: boolean) => void;
+  /** Receives the filter hotkey's action, which reports whether it opened a menu. */
+  registerOpenFilter?: (open: () => boolean) => void;
 }) {
   const { state, sidebar } = useDriveView();
   const { host, selectedEntities } = useDriveRedesign();
@@ -268,8 +286,20 @@ export function DriveDesktopFilterBar(props: {
 
   const group = (id: DriveFilterGroupId) =>
     filters.groups().find((candidate) => candidate.id === id);
-  const firstGroup = (): DriveFilterGroupId =>
-    group('type') ? 'type' : 'scope';
+  const openers: Partial<Record<DriveFilterGroupId, () => void>> = {};
+  const registerOpen = (id: DriveFilterGroupId) => (open: () => void) => {
+    openers[id] = open;
+    return () => {
+      if (openers[id] === open) delete openers[id];
+    };
+  };
+  // The filter hotkey opens the first filter: Type, or Source where Type
+  // isn't offered.
+  props.registerOpenFilter?.(() => {
+    const open = openers.type ?? openers.scope;
+    open?.();
+    return Boolean(open);
+  });
 
   // A button stays mounted while its group is offered, so its open menu
   // survives the group's options updating.
@@ -279,10 +309,7 @@ export function DriveDesktopFilterBar(props: {
         <DriveFilterButton
           group={current()}
           filters={filters}
-          open={firstGroup() === id ? props.filterOpen : undefined}
-          onOpenChange={
-            firstGroup() === id ? props.onFilterOpenChange : undefined
-          }
+          registerOpen={registerOpen(id)}
         />
       )}
     </Show>
