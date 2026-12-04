@@ -1,6 +1,7 @@
 import { teamInviteLinkUrl } from '@app/features/settings/TeamInviteLinkSection';
 import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
+import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { toast } from '@core/component/Toast/Toast';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { deriveIsAuthenticated } from '@core/context/user';
@@ -413,6 +414,7 @@ export function createAppOnboardingContext(): OnboardingContext {
       await completeTutorial.mutateAsync();
       return { t: 'completed' };
     },
+    defaultPage: () => defaultPage().href,
     routineSuggestionsEnabled,
     suggestionGenerationEnabled,
     startSuggestionGeneration: () =>

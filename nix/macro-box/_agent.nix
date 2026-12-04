@@ -377,6 +377,9 @@ let
     path = runtimePath ++ [
       "/run/wrappers"
       "/run/current-system/sw"
+      # Last: what the teammate installs with Home Manager (`_home.nix`)
+      # adds tools, never replaces the image's.
+      "${home}/.nix-profile"
     ];
     inherit environment;
     unitConfig = {
@@ -651,7 +654,11 @@ in
     systemd.services.macro-agent = agentUnit // {
       description = "Macro agent teammate";
       requires = (agentUnit.requires or [ ]) ++ [ "macro-agent-runtime-boot.service" ];
-      after = agentUnit.after ++ [ "macro-agent-runtime-boot.service" ];
+      wants = agentUnit.wants ++ [ "macro-home-activate.service" ];
+      after = agentUnit.after ++ [
+        "macro-agent-runtime-boot.service"
+        "macro-home-activate.service"
+      ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = hardening // {
         WorkingDirectory = home;
@@ -674,6 +681,57 @@ in
         Type = "oneshot";
         RemainAfterExit = true;
         ExecStart = "${lib.getExe runtimeUpdate} boot";
+      };
+    };
+    # The teammate's Home Manager generation, activated again once per boot
+    # when its store paths survived (`files/home-activate`); never fails the
+    # agent's start.
+    systemd.services.macro-home-activate = {
+      description = "Activate the agent teammate's Home Manager generation";
+      wantedBy = [ "macro-agent.target" ];
+      unitConfig.RequiresMountsFor = "/home";
+      path = [
+        config.nix.package
+        pkgs.coreutils
+      ];
+      environment.HOME = home;
+      serviceConfig = sandbox // {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        Restart = "no";
+        TimeoutStartSec = 120;
+        ExecStart = pkgs.writeShellScript "home-activate" (builtins.readFile ./files/home-activate);
+      };
+    };
+    # After an image update, the teammate's Home Manager configuration
+    # switched to again on this image (`files/home-rebuild`), beside the
+    # agent's start rather than before it: it downloads.
+    systemd.services.macro-home-rebuild = {
+      description = "Rebuild the agent teammate's Home Manager generation after an image update";
+      wantedBy = [ "macro-agent.target" ];
+      wants = [ "network-online.target" ];
+      after = [
+        "network-online.target"
+        "macro-home-activate.service"
+      ];
+      unitConfig.RequiresMountsFor = "/home";
+      path = [
+        config.macro.box.home.cli
+        config.nix.package
+        pkgs.git
+        pkgs.coreutils
+        pkgs.util-linux
+      ];
+      environment = {
+        HOME = home;
+        AGENT_WORKSPACE = workspace;
+      };
+      serviceConfig = sandbox // {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        Restart = "no";
+        TimeoutStartSec = 1800;
+        ExecStart = pkgs.writeShellScript "home-rebuild" (builtins.readFile ./files/home-rebuild);
       };
     };
     systemd.services.macro-agent-runtime-recover = {
