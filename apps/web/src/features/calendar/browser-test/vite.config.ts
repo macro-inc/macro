@@ -112,6 +112,7 @@ export default defineConfig({
       'menus.html',
       'booking-links.html',
       'sessions.html',
+      'draft.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

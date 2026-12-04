@@ -13,6 +13,10 @@ import { MonthYearPickerPopover } from '@app/features/calendar/components/month-
 import { SourceControls } from '@app/features/calendar/components/SourceControls';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
+import {
+  type TeamOooRow,
+  teamOooRows,
+} from '@app/features/calendar/core/team-ooo-rows';
 import { useSetCalendarColor } from '@app/features/calendar/hooks/use-calendar-color';
 import { useCalendarTeamOooFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import {
@@ -27,6 +31,7 @@ import {
 } from '@app/features/calendar/types';
 import { calendarMonthLabel } from '@app/features/calendar/utils/calendar-label';
 import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
+import { eventRecurrenceDescription } from '@app/features/calendar/utils/recurrence';
 import { SidebarRoutineSuggestions } from '@app/features/routine-suggestions/routine-suggestions';
 import { TutorialSidebarItem } from '@app/features/video-tutorials';
 import { t } from '@app/lib/i18n';
@@ -258,10 +263,20 @@ export function TeamOooUpcomingList(
           props.memberIds === undefined || props.memberIds.has(window.ownerId)
       )
   );
+  const rows = createMemo(() => teamOooRows(windows()));
   const calendarView = useCalendarView();
   const calendarFocus = useCalendarFocus();
-  const isActive = (window: TeamOooWindow) =>
-    calendarView.selectedEvent()?.id === window.event.id;
+  // A series row stands for every occurrence, so any of them open marks it.
+  const isActive = (row: TeamOooRow<TeamOooWindow>) => {
+    const selected = calendarView.selectedEvent();
+    if (!row.repeats) return selected?.id === row.next.event.id;
+    return (
+      selected?.teamProjection?.ownerId === row.next.ownerId &&
+      selected.eventId === row.next.eventId
+    );
+  };
+  const repeatLabel = (row: TeamOooRow<TeamOooWindow>) =>
+    row.repeats ? eventRecurrenceDescription(row.next.event) : undefined;
   const openWindow = (window: TeamOooWindow, row: HTMLElement) => {
     const openOnRow = () =>
       calendarView.selectEvent(window.event, row, 'agenda');
@@ -286,9 +301,9 @@ export function TeamOooUpcomingList(
   // The choice outlives count changes: a list that shrinks to the cap and grows
   // again comes back the way the person left it.
   const [expanded, setExpanded] = createSignal(false);
-  const hiddenCount = () => windows().length - UPCOMING_SHOWN_MAX;
-  const shownWindows = () =>
-    expanded() ? windows() : windows().slice(0, UPCOMING_SHOWN_MAX);
+  const hiddenCount = () => rows().length - UPCOMING_SHOWN_MAX;
+  const shownRows = () =>
+    expanded() ? rows() : rows().slice(0, UPCOMING_SHOWN_MAX);
   let rowList: HTMLDivElement | undefined;
   const toggleExpanded = (toggle: HTMLElement) => {
     const anchor = calendarView.selectedEventAnchor();
@@ -322,19 +337,21 @@ export function TeamOooUpcomingList(
               expanded() && hiddenCount() > 0 && 'max-h-120 overflow-y-auto'
             )}
           >
-            <Key each={shownWindows()} by={(window) => window.event.id}>
-              {(window) => (
+            <Key each={shownRows()} by={(row) => row.key}>
+              {(row) => (
                 <button
                   type="button"
                   class={cn(
                     'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs',
-                    isActive(window()) ? 'bg-active' : 'hover:bg-hover'
+                    isActive(row()) ? 'bg-active' : 'hover:bg-hover'
                   )}
-                  aria-current={isActive(window()) ? 'true' : undefined}
-                  onClick={(event) => openWindow(window(), event.currentTarget)}
+                  aria-current={isActive(row()) ? 'true' : undefined}
+                  onClick={(event) =>
+                    openWindow(row().next, event.currentTarget)
+                  }
                 >
                   <UserIcon
-                    id={window().ownerId}
+                    id={row().next.ownerId}
                     size="md"
                     suppressClick
                     showTooltip={false}
@@ -342,16 +359,23 @@ export function TeamOooUpcomingList(
                   <span class="flex min-w-0 flex-1 flex-col">
                     <span class="flex w-full items-baseline gap-2">
                       <span class="min-w-0 flex-1 truncate text-ink">
-                        {window().name}
+                        {row().next.name}
                       </span>
                       <span class="shrink-0 text-ink-muted">
-                        {windowDateLabel(window())}
+                        {windowDateLabel(row().next)}
                       </span>
                     </span>
-                    <Show when={window().title}>
+                    <Show when={row().next.title}>
                       <span class="w-full truncate text-ink-muted">
-                        {window().title}
+                        {row().next.title}
                       </span>
+                    </Show>
+                    <Show when={repeatLabel(row())}>
+                      {(label) => (
+                        <span class="w-full truncate text-ink-muted">
+                          {label()}
+                        </span>
+                      )}
                     </Show>
                   </span>
                 </button>

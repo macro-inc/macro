@@ -82,7 +82,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
   /** Name the task only when the person pressed Start on another one. */
   const showLogged = (entry: TimeEntryFieldsFragment, otherTask?: string) => {
     const length = formatLength(entry.minutes);
-    toast.success(
+    const toastId = toast.success(
       otherTask
         ? t('timeTracking.loggedOn', { length, task: otherTask })
         : t('timeTracking.logged', { length }),
@@ -91,7 +91,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
         actions: [
           {
             label: t('timeTracking.edit'),
-            onClick: () =>
+            onClick: () => {
+              if (toastId !== undefined) toast.dismiss(toastId);
               openDialog(EditEntryDialog, {
                 entry,
                 onSave: (values) =>
@@ -99,7 +100,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
                     writes.update(entry, values),
                     t('timeTracking.saveFailed')
                   ),
-              }),
+              });
+            },
           },
         ],
       }
@@ -205,7 +207,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
       if (!stoppedEntry || !newTimer) return;
       // A saved timer entry keeps its timer's id: name the task only when it
       // is the timer this device saw running.
-      toast.success(
+      const toastId = toast.success(
         t('timeTracking.switched', {
           previous: nameOf(stoppedEntry.id, previous),
           length: formatLength(stoppedEntry.minutes),
@@ -216,11 +218,13 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
           actions: [
             {
               label: t('timeTracking.undo'),
-              onClick: () =>
+              onClick: () => {
+                if (toastId !== undefined) toast.dismiss(toastId);
                 fireAndForget(
                   undoSwitch(stoppedEntry, newTimer.id),
                   'time-tracking-undo'
-                ),
+                );
+              },
             },
           ],
         }
