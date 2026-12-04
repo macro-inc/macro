@@ -412,7 +412,9 @@ where
     }
 }
 
-/// The artifact's shared reads: what each shows and where it stands.
+/// The artifact's shared reads: what each shows and where it stands. Not
+/// for someone here only by the public link: it names the owner and their
+/// databases.
 #[utoipa::path(
     tag = "artifacts",
     get,
@@ -422,6 +424,7 @@ where
     responses(
         (status = 200, body = SharedReadsResponse),
         (status = 401, body = ErrorResponse),
+        (status = 403, description = "Only the artifact's link lets the caller in", body = ErrorResponse),
         (status = 404, body = ErrorResponse),
     )
 )]
@@ -435,6 +438,9 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
+    if state.audience.audience(&access.entity_access_receipt).await? == Audience::Visitor {
+        return Err(ArtifactError::LinkOnly);
+    }
     let overview = state
         .service
         .overview(&access.entity_access_receipt)

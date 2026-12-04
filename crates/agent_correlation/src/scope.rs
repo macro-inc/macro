@@ -92,6 +92,10 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/scheduling/public/bookings/{id}/reschedule"),
     ("POST", "/scheduling/links"),
     ("PUT", "/team-sharing"),
+    // A team's artifact settings (public links for every member) and an
+    // admin's decision on a reported page.
+    ("PUT", "/artifacts/team-settings"),
+    ("POST", "/artifacts/reports/{id}/review"),
     ("POST", "/messages/{type}/{id}"),
     ("PATCH", "/messages/{type}/{id}/items/{id}"),
     ("POST", "/messages/{type}/{id}/items/{id}/reactions"),
