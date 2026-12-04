@@ -1987,12 +1987,9 @@ const SoupList = (props: SoupListProps) => {
             overscan() * (props.itemSize ?? DEFAULT_ITEM_SIZE_ESTIMATE)
           }
           onScroll={handleScroll}
+          findKey={soupRowFindKey}
         >
-          {(row, i) => (
-            <div class="contents" data-list-find-key={soupRowFindKey(row)}>
-              {props.children(row, i)}
-            </div>
-          )}
+          {(row, i) => props.children(row, i)}
         </StickyVirtualizer>
         <Show when={isTouchDevice()}>
           <div aria-hidden class="h-(--mobile-content-inset-bottom)" />
