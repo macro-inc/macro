@@ -29,6 +29,7 @@ crates/scheduled_action/src/domain/templates/test.rs
   s_544dc3384d6509::t_438d2f43f7b659 12-15,17-18,22,24-40,49,51,55-56,59-64,69-72,79-139,141-146,149-161,180,182,184,191-192
   s_544dc3384d6509::t_9e9370319ea1a7 140,162,164-166,169-173
   s_544dc3384d6509::t_a13ee087c82bf6 174-176,179,194-199,202-203,218-221,1214-1228
+  s_375f0ee26f032e::t_a30c79c2936f2c 716
 crates/macro_db_client/migrations/20261203220852_routine_template_versions.sql
   s_544dc3384d6509::t_1968adcac94350 1-14
   s_544dc3384d6509::t_1d1a5ff0a300bb 18-19
@@ -60,6 +61,14 @@ crates/macro_db_client/migrations/20261203220852_routine_template_versions.sql
   "base_commit_sha": "59bf7fcd24f2dcd7c9a6e0d28b6aa2229e11c376",
   "prompts": {},
   "sessions": {
+    "s_375f0ee26f032e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d0d537c-cb3f-4afe-b8bc-eb30c999a195",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
     "s_544dc3384d6509": {
       "agent_id": {
         "tool": "claude",
