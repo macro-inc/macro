@@ -338,6 +338,14 @@ discarding queues the same attempt, and the two coalesce. Only the server's
 refusal withdraws a request: a cache read that gives up, or an enqueue the
 cache does not take, leaves it for the next start. Until then it keeps saves of
 that revision out.
+
+A discard from the composer or the Drafts list, through the queue or REST,
+publishes a `deleted` draft lifecycle change (`draft-lifecycle-events.ts`,
+every tab): an open composer on that draft rereads it, and closes once the
+server no longer has it, and For you drops the draft from the card that links
+it. A delete the queue holds behind an earlier write is also marked `queued`,
+so For you doesn't read the server for it. Scheduling and unscheduling publish
+a plain change, which only composers act on.
 The list's Discard draft queues the deletes of working copies on this device
 while it reads the thread for the server's other drafts. A discard on its way to the server is never
 shown as a failure. **Retry discard** follows a server rejection or a delete the
@@ -645,7 +653,18 @@ recognizable draft reservations for recovery.
 GraphQL client in `service-storage/email-send.ts`. It keeps polling whatever
 `navigator.onLine` says, which native webviews can report as offline while the
 API is reachable; offline attempts back off. Per-attempt database leases
-coordinate tabs, with bounded concurrency across unrelated messages. A lost
+coordinate tabs, with bounded concurrency across unrelated messages. A reload,
+close or quit cancels the request in flight, and the server may drop it before
+recording the send. So each dispatcher claims under the page owner of
+`mutation-queue-owner.ts`, as the GraphQL mutation queue does: a live owner
+whose Web Lock the page holds while shown and lets go on `pagehide`. Another
+page asks for that lock, and once it is granted (the page was hidden or is
+gone) treats the claim as expired and retries at once instead of waiting out
+the 60 s lease. A hidden page hands its claims back unsent and claims nothing
+until it is shown again.
+Claims made without a live owner (before the lock is granted, without Web
+Locks, or by older builds) wait out their lease. Admission is serialized per
+attempt id, so a retry racing the first request cannot send twice. A lost
 response triggers a status read before resubmitting the identical attempt.
 A thread shows an approved send as sent before the provider confirms it, while
 the server still holds that message as a draft and refuses a reply to a draft.
@@ -656,6 +675,9 @@ mutation queue until then. Both then name the target by the draft handle it was
 written under; the server resolves a reply target through the caller-scoped
 draft handle mapping, as it does the draft's own handle, and a sent message
 keeps its binding.
+When a status check finds a send delivered, `outbox-session.ts` publishes a
+`sent` draft lifecycle change for its draft, once, from the tab that saw it, so
+For you reads again; composers ignore it and follow their own send.
 Cancellation requested before any submission claim stays local; after a claim it
 requires authoritative server cancellation. The exception is a definitive inbox-access
 rejection of the first exclusive submission: the journal records local cancellation

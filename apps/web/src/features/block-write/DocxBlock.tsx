@@ -117,7 +117,8 @@ export default function DocxBlock(props: { share?: string }) {
 
   return (
     <DocumentBlockContainer>
-      <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
+      {/* On touch the header floats over the pane, so every state starts below it. */}
+      <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden touch:pt-(--mobile-content-inset-top)">
         <Show
           when={isTouchDevice()}
           fallback={
@@ -171,7 +172,8 @@ export default function DocxBlock(props: { share?: string }) {
             return (
               <Switch>
                 <Match when={state().t === 'not-word'}>
-                  <div class="relative min-h-0 flex-1 touch:pt-(--mobile-content-inset-top)">
+                  {/* The pane already clears the header; the PDF viewer would pad for it again. */}
+                  <div class="relative min-h-0 flex-1 touch:[--mobile-content-inset-top:0px]">
                     <Suspense>
                       <PdfDetail documentId={documentId} recordsOpen={false} />
                     </Suspense>

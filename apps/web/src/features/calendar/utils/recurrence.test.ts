@@ -19,6 +19,7 @@ import {
   recurrenceConfigsEqual,
   recurrencePresetsFor,
   rezoneRecurrenceUntil,
+  zoneReadsReaderClock,
 } from './recurrence';
 
 describe('rezoneRecurrenceUntil', () => {
@@ -61,6 +62,7 @@ describe('parseRecurrenceLines', () => {
         byMonth: [],
         count: 6,
         until: '20261231T235959Z',
+        picksDaysOtherwise: false,
       },
       additionalDates: ['20260801T090000Z', '20260808T090000Z'],
       excludedDates: ['20260815T090000Z'],
@@ -80,6 +82,7 @@ describe('parseRecurrenceLines', () => {
       byMonth: [12],
       count: undefined,
       until: undefined,
+      picksDaysOtherwise: false,
     });
   });
 });
@@ -222,6 +225,24 @@ describe('formatRecurrenceDescription', () => {
         start: saturday,
       })
     ).toBe('Weekly on Monday');
+  });
+
+  it('names no start date for a rule that picks its days another way', () => {
+    // Saturday, October 24 2026 (local).
+    const saturday = new Date(2026, 9, 24, 14, 0, 0);
+    expect(
+      formatRecurrenceDescription(['RRULE:FREQ=YEARLY'], { start: saturday })
+    ).toBe('Yearly on October 24');
+    expect(
+      formatRecurrenceDescription(['RRULE:FREQ=YEARLY;BYYEARDAY=1,100'], {
+        start: saturday,
+      })
+    ).toBe('Yearly');
+    expect(
+      formatRecurrenceDescription(['RRULE:FREQ=WEEKLY;BYWEEKNO=20'], {
+        start: saturday,
+      })
+    ).toBe('Weekly');
   });
 
   it('returns undefined when the lines do not declare recurrence', () => {
@@ -644,8 +665,8 @@ describe('recurrencePresetsFor', () => {
       'Daily',
       'Weekly on Friday',
       'Monthly on the first Friday',
-      'Annually on August 7',
-      'Every weekday (Monday to Friday)',
+      'Yearly on August 7',
+      'Every weekday',
     ]);
   });
 
@@ -682,5 +703,48 @@ describe('defaultCustomConfig', () => {
       byDay: ['FR'],
       ends: { kind: 'never' },
     });
+  });
+});
+
+describe('zoneReadsReaderClock', () => {
+  const systemTimeZone = process.env.TZ;
+  afterEach(() => {
+    restoreTimeZone(systemTimeZone);
+  });
+
+  it('holds for another zone only while its clock reads the same', () => {
+    process.env.TZ = 'Europe/London';
+    expect(
+      zoneReadsReaderClock('Europe/Lisbon', new Date('2026-12-11T04:00:00Z'))
+    ).toBe(true);
+    expect(
+      zoneReadsReaderClock('America/New_York', new Date('2026-12-11T04:00:00Z'))
+    ).toBe(false);
+    expect(
+      zoneReadsReaderClock('Etc/UTC', new Date('2026-07-01T12:00:00Z'))
+    ).toBe(false);
+    expect(
+      zoneReadsReaderClock('Etc/UTC', new Date('2026-12-01T12:00:00Z'))
+    ).toBe(true);
+  });
+
+  it('compares half-hour zones by the minute', () => {
+    process.env.TZ = 'Asia/Kolkata';
+    expect(
+      zoneReadsReaderClock('Asia/Kolkata', new Date('2026-12-11T04:00:00Z'))
+    ).toBe(true);
+    expect(
+      zoneReadsReaderClock('Asia/Kathmandu', new Date('2026-12-11T04:00:00Z'))
+    ).toBe(false);
+  });
+
+  it('holds for nothing it cannot read', () => {
+    process.env.TZ = 'America/New_York';
+    expect(
+      zoneReadsReaderClock('Not/AZone', new Date('2026-12-11T04:00:00Z'))
+    ).toBe(false);
+    expect(zoneReadsReaderClock('America/New_York', new Date(Number.NaN))).toBe(
+      false
+    );
   });
 });

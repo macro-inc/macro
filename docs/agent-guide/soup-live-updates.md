@@ -187,10 +187,15 @@ that entity's last operation in the batch. Emitted `SoupUpdated` items are non-n
 If viewer-scoped hydration finds no item, the backend logs and omits that update;
 it does not imply deletion. Only explicit `GraphqlCacheDeletion` events remove records.
 A deletion also removes the item from cached server search results, which are
-kept per query outside the normalized cache (`dropDeletedSearchResults`), without
-cancelling a search in flight as the app's own delete does. A restore pushes
-nothing those results keep, so an email Trash's Undo puts its threads back
-where they were in them (`searchEntityRestorePoint`). Each search page records
+kept per query outside the normalized cache (`dropDeletedSearchResults`), and
+again from a search still loading once it lands. Unlike Delete on documents,
+chats and channels (`removeSearchEntities`), it cancels no search
+(`dropSearchEntitiesNowAndWhenLoaded`). The deletion reaches them only once the
+local cache has processed it, so an email Trash takes its threads out of them
+the same way at once (`hideSearchEntities`). A restore pushes nothing those
+results keep, so an email Trash's Undo, or a Trash that fails, puts its threads
+back where they were in every search it took them from and stops taking them
+from searches still loading (`searchEntityRestorePoint`). Each search page records
 the cache's read state of its threads as it arrives (`readStatesAtFetch`); a
 thread whose cached state changes after that, as opening it or marking it
 unread changes it, shows the cache's state in every search, read again when the

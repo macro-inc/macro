@@ -32,8 +32,12 @@ when the bar opened, or to what the person clicked while it was open before
 coming back to its field. A page takes it back without the PDF moving from
 where the search left it, so `Cmd+F` and Page Down reach the PDF again; when
 that element is gone, the viewer takes it. This is the channel find
-bar's rule (`createFindBarFocus`), checked by
-`bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`.
+bar's rule (`createFindBarFocus`). On a phone the bar sits as the channel's
+does: below the floating top bar (`--mobile-content-inset-top`) and no wider
+than the pane, so its close button takes a tap wherever the PDF opened
+(Drive, Home, Search). Both are checked by
+`bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`
+(its `phone` project runs on an iPhone viewport, which finds with `Cmd+F`).
 
 Supported file/folder/chat moves, trash,
 restore, permanent deletion, duplication, and share-policy changes use GraphQL
@@ -472,9 +476,10 @@ not as a card in a document) puts the same name and
 menu in the split's title, read from the document's metadata and access
 queries, since the block's own header is not rendered. In Drive's and Home's desktop
 file views the header names the file beside either panel, and beside a file
-that failed to load. A touch view that shows the file beside its list (Drive
-on a tablet) puts the file's icon and name in its header there, without the
-menu its access decides.
+of any type that failed to load, with the same menu (Rename, Move to folder,
+Delete; `UnavailableFileMenu`) read the same way. A touch view that shows the
+file beside its list (Drive on a tablet) puts the file's icon, name and that
+menu, with Share, in its header there.
 
 A PDF whose bytes pdf.js can't read (a damaged file, or another format named
 `.pdf`) shows **This PDF couldn’t be displayed.** with **Try again** and
