@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# At boot, as the teammate (macro-home-activate.service): makes the profile
+# directory Home Manager needs and activates the teammate's newest Home
+# Manager generation again when its store paths are still on this root disk
+# (a reboot), without building anything. After an image update they aren't
+# (the store is on the root disk the update replaced): nothing is built
+# here; the teammate's next `home-manager switch` builds against the new
+# image's nixpkgs. Writes one word to ~/.local/state/macro-home/status:
+# `none` (no generation yet), `active`, or `needs-switch`.
+set -euo pipefail
+
+state="$HOME/.local/state"
+mkdir -p "$state/nix/profiles" "$state/macro-home"
+status="$state/macro-home/status"
+generation="$state/nix/profiles/home-manager"
+
+if [ ! -L "$generation" ]; then
+  echo none >"$status"
+  exit 0
+fi
+
+# The newest generation's store path, whether or not it still exists.
+path=$(readlink -m "$generation")
+if nix-store --check-validity "$path" 2>/dev/null; then
+  "$path/activate"
+  echo active >"$status"
+  echo "macro-home: activated $(basename "$(readlink "$generation")")"
+else
+  echo needs-switch >"$status"
+  echo "macro-home: $(basename "$(readlink "$generation")") is not on this image's disk; the next home-manager switch rebuilds it"
+fi
