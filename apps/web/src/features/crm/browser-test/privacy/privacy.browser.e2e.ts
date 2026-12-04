@@ -538,8 +538,9 @@ test('cursor page survives deletion of an earlier exclusion', async ({
   await page
     .locator('button', { hasText: 'Toggle exclusion in another view' })
     .evaluate((button: HTMLButtonElement) => button.click());
-  await expect(page.getByTestId('toast')).toHaveText(
-    'Thread removed from excluded threads.'
+  // Including a thread again shows in its menu; no toast says so.
+  await expect(page.getByTestId('last-change')).toContainText(
+    '"excluded":false'
   );
   await expect(
     dialog.getByText('Another private conversation', { exact: true })
@@ -640,9 +641,6 @@ test('existing exclusions remain removable after contribution is withdrawn', asy
       thread_id: '00000000-0000-4000-8000-000000000046',
       excluded: false,
     })
-  );
-  await expect(page.getByTestId('toast')).toHaveText(
-    'Thread removed from excluded threads.'
   );
   await page
     .getByRole('button', { name: 'Thread actions', exact: true })
@@ -757,8 +755,9 @@ test('thread menu exclusion and settings removal stay synchronized', async ({
   });
   await expect(restore).toBeEnabled();
   await restore.click();
-  await expect(page.getByTestId('toast')).toHaveText(
-    'Thread removed from excluded threads.'
+  // Including a thread again shows in its menu; no toast says so.
+  await expect(page.getByTestId('last-change')).toContainText(
+    '"excluded":false'
   );
 });
 
