@@ -1,0 +1,53 @@
+---
+pr: 13658
+title: "fix(macrod): find a harness that runs under another name in the panel"
+date: 2026-12-04
+area: "macrod"
+crates:
+  - "coding_agent_worker"
+paths:
+  - "crates/coding_agent_worker/src/tui/process.rs"
+  - "crates/coding_agent_worker/src/tui/process/test.rs"
+severity: user-facing
+source: written
+---
+
+# fix(macrod): find a harness that runs under another name in the panel
+
+[#13658](https://github.com/macro-inc/macro/pull/13658), merged YYYY-MM-DD.
+
+## Symptom
+
+macrod's panel said "Harness proc: not running - check connection and Logs"
+for agents installed as scripts (a Python or Node program), while the agent
+was running, which read as the cause of unrelated session failures.
+
+## Root cause
+
+`harness_child` names macrod's child whose name matches the configured
+command, or else the only child. A script runs under its interpreter's name,
+so it depends on the fallback, but the `ps` that `harness_child` runs to list
+the children is itself a child of macrod, so there were always at least two.
+The test fixture listed `ps` as a child of init, which hid it.
+
+## Fix
+
+`own_children` keeps the pid of the `ps` it spawns and leaves it out of the
+list.
+
+## How it was found
+
+Investigating reports of agents on customers' computers that never answered:
+the panel's label was among the symptoms, and macrod was found to count its
+own `ps`.
+
+## Prevention
+
+The fixture now lists `ps` as macrod's child, a case covers an agent running
+under its interpreter's name, and a test lists a real child process and
+checks that `ps` is left out.
+
+## Prior art
+
+- [#6031](https://github.com/macro-inc/macro/pull/6031): added the panel and
+  this lookup, with the `ps` fixture under init.
