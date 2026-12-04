@@ -8,6 +8,8 @@ import { createPptxFontSource } from './create-pptx-font-source';
 
 const catalog = async () =>
   parseCatalog([
+    // Carlito is on Google too, but Calibri is already drawn with it.
+    ['Carlito', 's', '47', '47', ''],
     ['Lobster', 'd', '4', '', ''],
     ['Gelasio', 'r', '47', '47', 'wght:400-700'],
     ['Roboto', 's', '123456789', '123456789', 'wght:100-900'],
@@ -30,7 +32,11 @@ function fakeEngine(deck: string[]) {
         return { family, kind: 'fallback', drawnWith: 'Liberation Sans' };
       }),
     substitutes: async (family) =>
-      family === 'Georgia' ? ['Gelasio', 'Liberation Serif'] : [],
+      family === 'Georgia'
+        ? ['Gelasio', 'Liberation Serif']
+        : family === 'Calibri'
+          ? ['Carlito']
+          : [],
     register: async (bytes) => {
       registered.push(new TextDecoder().decode(bytes));
       return 1;
@@ -112,7 +118,7 @@ describe('the presentation font source', () => {
     await source.loadDeckFonts();
     const all = source.search('').map((e) => e.family);
     expect(all.slice(0, 2)).toEqual(['Arial', 'Arial Black']);
-    expect(all.slice(-3)).toEqual(['Lobster', 'Gelasio', 'Roboto']);
+    expect(all.slice(-4)).toEqual(['Carlito', 'Lobster', 'Gelasio', 'Roboto']);
     expect(source.search('lob').map((e) => e.family)).toEqual(['Lobster']);
   });
 });

@@ -103,8 +103,17 @@ export function createPptxFontSource(
     await google.loadCatalog();
     let target = google.has(family) ? family : undefined;
     if (!target) {
+      // Only substitutes better than the one already drawn (Calibri is
+      // already drawn with Carlito; Georgia with Liberation Serif is not
+      // yet with Gelasio).
       const substitutes = await fonts.substitutes(family);
-      target = substitutes.find((s) => google.has(s));
+      const resolution = resolutions()[key(family)];
+      const drawn =
+        resolution?.kind === 'substitute'
+          ? substitutes.findIndex((s) => key(s) === key(resolution.drawnWith))
+          : -1;
+      const better = drawn >= 0 ? substitutes.slice(0, drawn) : substitutes;
+      target = better.find((s) => google.has(s));
     }
     if (!target) return false;
     const before = google.fileCount();

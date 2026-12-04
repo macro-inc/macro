@@ -8,6 +8,7 @@
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { createGoogleFontSource } from '@core/fonts/google-source';
 import type {
   CollabEntries,
   EditOp,
@@ -156,6 +157,10 @@ function Fixture() {
     fetchLatest: async () => stored.slice().buffer as ArrayBuffer,
     autosaveDelay: autosave === null ? undefined : Number(autosave),
     currentUser: () => ({ name: params.get('author') ?? 'Alex Morgan' }),
+    // Downloads from Google Fonts only when asked, so regressions stay offline.
+    googleFonts: params.has('googleFonts')
+      ? createGoogleFontSource()
+      : undefined,
   });
 
   return (
