@@ -928,8 +928,8 @@ above the event whenever a late section changes its height. Keep the guest
 editors' `overlap`: without it their height follows the room below the button,
 so they never overflow, never flip, and squeeze the chosen people to nothing.
 Signed in (`sidebar.html?viewer`), `sidebar-collapse.browser.e2e.ts` folds
-every desktop sidebar section and an account group, and checks they stay folded
-after a reload, and open once reopened.
+Booking links, Upcoming events, Calendars and an account group, and checks they
+stay folded after a reload, and open once reopened.
 
 A calendar's color, picked from the Calendar sidebar's dot over the real
 calendar list, occurrence and color queries, has a backend-free regression: it

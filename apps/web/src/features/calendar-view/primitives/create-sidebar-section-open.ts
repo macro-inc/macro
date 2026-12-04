@@ -7,7 +7,6 @@ import { useUserId } from '@core/context/user';
 import { createEffect, on } from 'solid-js';
 import { createStore } from 'solid-js/store';
 
-/** Whether a calendar sidebar section is open, remembered per account across reloads. */
 export function createSidebarSectionOpen(options: {
   key: string;
   sectionId: string;

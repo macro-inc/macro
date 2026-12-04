@@ -44,8 +44,7 @@ test('every folded calendar sidebar section stays folded after a reload, and ope
   page,
 }) => {
   await page.goto(`${ORIGIN}/sidebar.html?viewer`);
-  await page.evaluate(() => localStorage.clear());
-  await reload(page);
+  await expect(heading(page, words.upcomingEvents)).toBeVisible();
 
   await expect(account(page)).toHaveAttribute('aria-expanded', 'true');
   await account(page).click();
@@ -63,9 +62,13 @@ test('every folded calendar sidebar section stays folded after a reload, and ope
       'false'
     );
 
-  for (const name of SECTIONS) await heading(page, name).click();
+  for (const name of SECTIONS) {
+    await heading(page, name).click();
+    await expect(heading(page, name)).toHaveAttribute('aria-expanded', 'true');
+  }
   await expect(account(page)).toHaveAttribute('aria-expanded', 'false');
   await account(page).click();
+  await expect(account(page)).toHaveAttribute('aria-expanded', 'true');
 
   await reload(page);
   for (const name of SECTIONS)
