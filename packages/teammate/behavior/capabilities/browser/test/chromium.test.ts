@@ -319,24 +319,33 @@ test.skipIf(!available)(
       downloads: join(profile, 'downloads'),
       snapshots: join(profile, 'snapshots'),
       join,
-      captureScreen: () => tab.screenshot({ clip: box }),
+      // The display shows the window in front: bring the tab there first,
+      // since a tab behind another window may draw no frame to capture.
+      captureScreen: async () => {
+        await tab.bringToFront();
+        return tab.screenshot({ clip: box });
+      },
       keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
     });
-    const path = join(profile, 'screen.png');
-    const stepped = await step(
-      {
-        driver: async () => ({ kind: 'agent' }),
-        session: screened.step,
-        trace: passthrough,
-      },
-      { kind: 'screenshot', path, area: { kind: 'screen' } }
-    );
-    // Every open tab's secret fields count, not only this one's.
-    expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
-    expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
-    expect(await allBlack(await tab.screenshot({ clip: box }))).toBe(false);
-    await screened.close();
-    await browser.close();
+    try {
+      const path = join(profile, 'screen.png');
+      const stepped = await step(
+        {
+          driver: async () => ({ kind: 'agent' }),
+          session: screened.step,
+          trace: passthrough,
+        },
+        { kind: 'screenshot', path, area: { kind: 'screen' } }
+      );
+      // Every open tab's secret fields count, not only this one's.
+      expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
+      expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
+      expect(await allBlack(await tab.screenshot({ clip: box }))).toBe(false);
+    } finally {
+      // A connection left open auto-dismisses every later test's dialogs.
+      await screened.close();
+      await browser.close();
+    }
   }
 );
 
@@ -355,8 +364,9 @@ test.skipIf(!available)(
       snapshots: join(profile, 'snapshots'),
       join,
       // The display shows the other tab, not the session's current one.
-      captureScreen: () => {
+      captureScreen: async () => {
         if (box === null) throw new Error('no card field');
+        await other.bringToFront();
         return other.screenshot({ clip: box });
       },
       keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
@@ -370,22 +380,27 @@ test.skipIf(!available)(
         },
         action
       );
-    await stepWith({ kind: 'open', url: at('/form') });
-    await other.goto(at('/pay'));
-    box = await other.locator('#card').boundingBox();
-    const path = join(profile, 'screen-other-tab.png');
-    const stepped = await stepWith({
-      kind: 'screenshot',
-      path,
-      area: { kind: 'screen' },
-    });
-    expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
-    expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
-    if (box === null) throw new Error('no card field');
-    expect(await allBlack(await other.screenshot({ clip: box }))).toBe(false);
-    await other.close();
-    await screened.close();
-    await screenedBrowser.close();
+    try {
+      await stepWith({ kind: 'open', url: at('/form') });
+      await other.goto(at('/pay'));
+      box = await other.locator('#card').boundingBox();
+      const path = join(profile, 'screen-other-tab.png');
+      const stepped = await stepWith({
+        kind: 'screenshot',
+        path,
+        area: { kind: 'screen' },
+      });
+      expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
+      expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
+      if (box === null) throw new Error('no card field');
+      expect(await allBlack(await other.screenshot({ clip: box }))).toBe(
+        false
+      );
+    } finally {
+      await other.close();
+      await screened.close();
+      await screenedBrowser.close();
+    }
   }
 );
 
@@ -542,13 +557,15 @@ test.skipIf(!available)(
 test.skipIf(!available)(
   'a dialog answered elsewhere is no longer reported',
   async () => {
-    await run({ kind: 'open', url: at('/danger') });
+    // A URL no other tab has: an earlier test's tab may still show /danger.
+    const url = at('/danger?answered-elsewhere');
+    await run({ kind: 'open', url });
     // Another connection, as the owner's browser window is: it sees the dialog too.
     const other = await playwright.connectOverCDP(endpoint);
     const theirs = other
       .contexts()[0]
       ?.pages()
-      .find((each) => each.url() === at('/danger'));
+      .find((each) => each.url() === url);
     if (theirs === undefined) throw new Error('no tab for the page');
     const shown = new Promise<Dialog>((resolve) =>
       theirs.on('dialog', resolve)
@@ -639,7 +656,10 @@ test.skipIf(!available)(
     } finally {
       await sandboxed.close();
     }
-  }
+  },
+  // Eight refused steps, each answered with the page as it is now: past the
+  // suite's 30 s on a busy machine, and a timeout kills the shared Chromium.
+  120_000
 );
 
 test.skipIf(!available)(
