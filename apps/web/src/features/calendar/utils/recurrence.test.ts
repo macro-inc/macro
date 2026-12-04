@@ -1,10 +1,17 @@
+import {
+  interfaceLanguageReady,
+  type Language,
+  setInterfaceLanguage,
+} from '@app/lib/i18n';
 import { format } from 'date-fns';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildRecurrenceLines,
   defaultCustomConfig,
   eventRecurrenceDescription,
+  eventRecurrenceDescriptionInEnglish,
   formatRecurrenceDescription,
+  formatRecurrenceDescriptionInEnglish,
   monthlyOrdinalFor,
   parseRecurrenceConfig,
   parseRecurrenceLines,
@@ -184,6 +191,11 @@ describe('formatRecurrenceDescription', () => {
       expected: 'Recurring event',
     },
     {
+      name: 'a day the month never has',
+      lines: ['RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30'],
+      expected: 'Yearly on day 30 in February',
+    },
+    {
       name: 'unsupported frequency',
       lines: ['RRULE:FREQ=FORTNIGHTLY'],
       expected: 'Recurring event',
@@ -194,24 +206,19 @@ describe('formatRecurrenceDescription', () => {
       expected: 'Monthly',
     },
   ])('formats $name', ({ lines, expected }) => {
-    expect(formatRecurrenceDescription(lines, { locale: 'en-US' })).toBe(
-      expected
-    );
+    expect(formatRecurrenceDescription(lines)).toBe(expected);
   });
 
   it('names the start weekday of a weekly rule without weekdays', () => {
     const lines = ['RRULE:FREQ=WEEKLY;COUNT=3'];
     // Saturday, October 24 2026 (local).
     const saturday = new Date(2026, 9, 24, 14, 0, 0);
-    expect(
-      formatRecurrenceDescription(lines, { locale: 'en-US', start: saturday })
-    ).toBe('Weekly on Saturday · 3 occurrences');
-    expect(formatRecurrenceDescription(lines, { locale: 'en-US' })).toBe(
-      'Weekly · 3 occurrences'
+    expect(formatRecurrenceDescription(lines, { start: saturday })).toBe(
+      'Weekly on Saturday · 3 occurrences'
     );
+    expect(formatRecurrenceDescription(lines)).toBe('Weekly · 3 occurrences');
     expect(
       formatRecurrenceDescription(['RRULE:FREQ=WEEKLY;BYDAY=MO'], {
-        locale: 'en-US',
         start: saturday,
       })
     ).toBe('Weekly on Monday');
@@ -221,6 +228,131 @@ describe('formatRecurrenceDescription', () => {
     expect(formatRecurrenceDescription([])).toBeUndefined();
     expect(formatRecurrenceDescription(['EXDATE:20260815'])).toBeUndefined();
     expect(formatRecurrenceDescription(['UNKNOWN:value'])).toBeUndefined();
+  });
+});
+
+function restoreTimeZone(zone: string | undefined) {
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+}
+
+const RULES = {
+  weekday: ['RRULE:FREQ=WEEKLY;BYDAY=WE'],
+  weekdays: ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH'],
+  position: ['RRULE:FREQ=MONTHLY;BYDAY=1MO'],
+  monthDays: ['RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15'],
+  positionInMonth: ['RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=-1TH'],
+  date: ['RRULE:FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1'],
+  count: ['RRULE:FREQ=DAILY;COUNT=3'],
+  until: ['RRULE:FREQ=WEEKLY;UNTIL=20260831'],
+  extraDates: [
+    'RRULE:FREQ=WEEKLY',
+    'RDATE:20260810,20260812',
+    'EXDATE:20260815',
+  ],
+};
+
+type Descriptions = Record<keyof typeof RULES, string>;
+
+const ENGLISH: Descriptions = {
+  weekday: 'Weekly on Wednesday',
+  weekdays: 'Every 2 weeks on Tuesday and Thursday',
+  position: 'Monthly on the first Monday',
+  monthDays: 'Monthly on the 1st and 15th',
+  positionInMonth: 'Yearly on the last Thursday in November',
+  date: 'Yearly on January 1',
+  count: 'Daily · 3 occurrences',
+  until: 'Weekly · until August 31, 2026',
+  extraDates: 'Weekly · 2 additional dates · 1 exception',
+};
+
+const TRANSLATED: Record<'de' | 'ja', Descriptions> = {
+  de: {
+    weekday: 'Wöchentlich am Mittwoch',
+    weekdays: 'Alle 2 Wochen am Dienstag und Donnerstag',
+    position: 'Monatlich am ersten Montag',
+    monthDays: 'Monatlich am 1. und 15.',
+    positionInMonth: 'Jährlich am letzten Donnerstag im November',
+    date: 'Jährlich am 1. Januar',
+    count: 'Täglich · 3-mal',
+    until: 'Wöchentlich · bis zum 31. August 2026',
+    extraDates: 'Wöchentlich · 2 weitere Tage · 1 Ausnahme',
+  },
+  ja: {
+    weekday: '毎週 水曜日',
+    weekdays: '2週間ごと 火曜日、木曜日',
+    position: '毎月 第1月曜日',
+    monthDays: '毎月 1日、15日',
+    positionInMonth: '毎年 11月の最終木曜日',
+    date: '毎年 1月1日',
+    count: '毎日 · 3回',
+    until: '毎週 · 2026年8月31日まで',
+    extraDates: '毎週 · 追加日2件 · 例外1件',
+  },
+};
+
+function descriptions(describe: typeof formatRecurrenceDescription) {
+  return Object.fromEntries(
+    Object.entries(RULES).map(([name, lines]) => [name, describe(lines)])
+  );
+}
+
+async function speak(language: Language) {
+  setInterfaceLanguage(language);
+  await interfaceLanguageReady(10_000);
+}
+
+describe('repeat descriptions in the interface language', () => {
+  const systemTimeZone = process.env.TZ;
+  afterEach(() => {
+    setInterfaceLanguage('en');
+    restoreTimeZone(systemTimeZone);
+  });
+
+  it('read as before in English', async () => {
+    await speak('en');
+    expect(descriptions(formatRecurrenceDescription)).toEqual(ENGLISH);
+  });
+
+  it.each(['de', 'ja'] as const)('read in %s', async (language) => {
+    await speak(language);
+    expect(descriptions(formatRecurrenceDescription)).toEqual(
+      TRANSLATED[language]
+    );
+  });
+
+  it.each(['de', 'ja'] as const)(
+    'stay English for emails and untranslated surfaces in %s',
+    async (language) => {
+      await speak(language);
+      expect(descriptions(formatRecurrenceDescriptionInEnglish)).toEqual(
+        ENGLISH
+      );
+    }
+  );
+
+  it('word an event’s rule in the reader’s zone in both', async () => {
+    await speak('de');
+    process.env.TZ = 'Europe/London';
+    // 23:00 on Thursday, December 10 in New York.
+    const event = (rule: string) => ({
+      recurrenceLines: [`RRULE:${rule}`],
+      occurrenceKey: '2026-12-11T04:00:00+00:00',
+      allDay: false,
+      timeZone: 'America/New_York',
+    });
+    expect(eventRecurrenceDescription(event('FREQ=WEEKLY;BYDAY=TH'))).toBe(
+      'Wöchentlich am Freitag'
+    );
+    expect(
+      eventRecurrenceDescriptionInEnglish(event('FREQ=WEEKLY;BYDAY=TH'))
+    ).toBe('Weekly on Friday');
+    expect(eventRecurrenceDescription(event('FREQ=MONTHLY;BYDAY=2TH'))).toBe(
+      'Monatlich am zweiten Donnerstag (Nordamerikanische Ostküstenzeit)'
+    );
+    expect(
+      eventRecurrenceDescriptionInEnglish(event('FREQ=MONTHLY;BYDAY=2TH'))
+    ).toBe('Monthly on the second Thursday (Eastern Time)');
   });
 });
 
@@ -236,16 +368,132 @@ const timedUntil = (date: string) =>
     .replaceAll(/[-:]/g, '')}Z`;
 
 describe('eventRecurrenceDescription', () => {
-  it('reads the weekday of the occurrence slot in the event’s own zone', () => {
-    // 22:00 on Saturday, October 24 in New York is already Sunday in UTC.
+  const systemTimeZone = process.env.TZ;
+  afterEach(() => {
+    restoreTimeZone(systemTimeZone);
+  });
+
+  // 23:00 on Thursday, December 10 in New York: Friday, December 11 in London.
+  const thursdayNight = (rule: string) => ({
+    recurrenceLines: [`RRULE:${rule}`],
+    occurrenceKey: '2026-12-11T04:00:00+00:00',
+    allDay: false,
+    timeZone: 'America/New_York',
+  });
+
+  it('words the rule in the reader’s time zone, beside dates in that zone', () => {
+    process.env.TZ = 'America/New_York';
+    expect(
+      eventRecurrenceDescription(thursdayNight('FREQ=WEEKLY;BYDAY=TH'))
+    ).toBe('Weekly on Thursday');
+    process.env.TZ = 'Europe/London';
+    expect(
+      eventRecurrenceDescription(thursdayNight('FREQ=WEEKLY;BYDAY=TH'))
+    ).toBe('Weekly on Friday');
+    expect(
+      eventRecurrenceDescription(
+        thursdayNight('FREQ=WEEKLY;BYDAY=TU,TH;COUNT=4')
+      )
+    ).toBe('Weekly on Wednesday and Friday · 4 occurrences');
+    expect(eventRecurrenceDescription(thursdayNight('FREQ=WEEKLY'))).toBe(
+      'Weekly on Friday'
+    );
+    expect(
+      eventRecurrenceDescription(thursdayNight('FREQ=MONTHLY;BYMONTHDAY=10'))
+    ).toBe('Monthly on the 11th');
+    process.env.TZ = 'Asia/Tokyo';
+    expect(
+      eventRecurrenceDescription(thursdayNight('FREQ=WEEKLY;BYDAY=SU'))
+    ).toBe('Weekly on Monday');
+    // A zone this browser doesn't know keeps the rule as written.
     expect(
       eventRecurrenceDescription({
-        recurrenceLines: ['RRULE:FREQ=WEEKLY'],
-        occurrenceKey: '2026-10-25T02:00:00+00:00',
+        ...thursdayNight('FREQ=WEEKLY;BYDAY=TH'),
+        timeZone: 'Eastern Standard Time',
+      })
+    ).toBe('Weekly on Thursday');
+  });
+
+  it('keeps the event’s zone, and names it, for a rule no wording says there', () => {
+    process.env.TZ = 'Europe/London';
+    expect(
+      eventRecurrenceDescription(thursdayNight('FREQ=MONTHLY;BYDAY=2TH'))
+    ).toBe('Monthly on the second Thursday (Eastern Time)');
+    expect(
+      eventRecurrenceDescription(thursdayNight('FREQ=MONTHLY;BYMONTHDAY=-1'))
+    ).toBe('Monthly on the last day (Eastern Time)');
+    expect(
+      eventRecurrenceDescription(thursdayNight('FREQ=MONTHLY;BYMONTHDAY=28'))
+    ).toBe('Monthly on the 28th (Eastern Time)');
+  });
+
+  it('keeps the event’s days where the reader’s day changes over the year', () => {
+    process.env.TZ = 'America/New_York';
+    // 13:30 on Thursdays in Tokyo is 23:30 on Wednesday in New York's winter
+    // and 00:30 on Thursday in its summer.
+    const tokyo = (rule: string, slot: string) => ({
+      recurrenceLines: [`RRULE:${rule}`],
+      occurrenceKey: slot,
+      allDay: false,
+      timeZone: 'Asia/Tokyo',
+    });
+    expect(
+      eventRecurrenceDescription(
+        tokyo('FREQ=WEEKLY;BYDAY=TH', '2027-03-11T04:30:00+00:00')
+      )
+    ).toBe('Weekly on Thursday (Japan Standard Time)');
+    expect(
+      eventRecurrenceDescription(
+        tokyo('FREQ=WEEKLY', '2027-03-11T04:30:00+00:00')
+      )
+    ).toBe('Weekly on Thursday (Japan Standard Time)');
+    // 08:00 in Tokyo is the evening before in New York all year.
+    expect(
+      eventRecurrenceDescription(
+        tokyo('FREQ=WEEKLY;BYDAY=TH', '2027-03-10T23:00:00+00:00')
+      )
+    ).toBe('Weekly on Wednesday');
+  });
+
+  it('keeps the event’s days where the zones change clocks on other dates', () => {
+    process.env.TZ = 'Europe/London';
+    // 19:30 on Thursdays in New York is 00:30 on Friday in London, except
+    // between the two zones' clock changes (2027-03-14 to 03-28 and
+    // 10-31 to 11-07), when it is 23:30 on Thursday.
+    expect(
+      eventRecurrenceDescription({
+        recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=TH'],
+        occurrenceKey: '2027-01-08T00:30:00+00:00',
         allDay: false,
         timeZone: 'America/New_York',
       })
-    ).toBe('Weekly on Saturday');
+    ).toBe('Weekly on Thursday (Eastern Time)');
+  });
+
+  it('keeps the event’s days where a shifted day is not in every month', () => {
+    process.env.TZ = 'America/Los_Angeles';
+    // 01:00 on the 29th in New York is 22:00 on the 28th in Los Angeles,
+    // which every month has, while not every month has a 29th.
+    expect(
+      eventRecurrenceDescription({
+        recurrenceLines: ['RRULE:FREQ=MONTHLY;BYMONTHDAY=29'],
+        occurrenceKey: '2026-12-29T06:00:00+00:00',
+        allDay: false,
+        timeZone: 'America/New_York',
+      })
+    ).toBe('Monthly on the 29th (Eastern Time)');
+    process.env.TZ = 'Europe/London';
+    // A Thursday in November in New York can be a Friday in December in
+    // London.
+    expect(
+      eventRecurrenceDescription(
+        thursdayNight('FREQ=YEARLY;BYMONTH=11;BYDAY=TH')
+      )
+    ).toBe('Yearly on Thursday in November (Eastern Time)');
+  });
+
+  it('reads an all-day series by its dates in any zone', () => {
+    process.env.TZ = 'Asia/Tokyo';
     expect(
       eventRecurrenceDescription({
         recurrenceLines: ['RRULE:FREQ=WEEKLY;COUNT=3'],

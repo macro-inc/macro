@@ -32,7 +32,7 @@ import {
 import {
   buildRecurrenceLines,
   defaultCustomConfig,
-  formatRecurrenceDescription,
+  formatRecurrenceDescriptionInEnglish,
   isValidRecurrenceConfig,
   parseRecurrenceConfig,
   type RecurrenceConfig,
@@ -540,8 +540,9 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
       values.push({
         value: 'existing',
         label: `Custom: ${
-          formatRecurrenceDescription(initialValues().recurrenceLines) ??
-          'existing rule'
+          formatRecurrenceDescriptionInEnglish(
+            initialValues().recurrenceLines
+          ) ?? 'existing rule'
         } (unchanged)`,
       });
     }

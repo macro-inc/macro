@@ -187,7 +187,11 @@ do not discard pin intent; explicit unpin or confirmed disappearance clears it.
 
 Desktop creation shows Event/Out of office choices and session-local summary groups
 for dates/repeat, guests, and calendar/reminders/visibility. Opening a group replaces
-its summary in place; several groups can remain open. Dates and times join with a
+its summary in place and moves focus to its first field; several groups can remain
+open. Tab and Shift+Tab leave Description like any field, and an Escape there that
+no menu takes moves to the next field (on touch it only leaves the field). A new
+event opened as a popover split (`b` on an email thread, a Mail draft's Create
+event) starts on its title. Dates and times join with a
 comma. The date group contains the shared All day switch, Time zone, and Repeat,
 without Duration or More/Fewer. Desktop and agent date/time controls use the same
 control surface, height, and radius. Guest/reminder multiselects preserve protected

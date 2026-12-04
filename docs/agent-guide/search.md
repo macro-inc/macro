@@ -48,7 +48,9 @@ and a repeated `type:`, `status:` or `priority:` joins as alternatives
 (`type:task type:doc`). Anywhere else `OR` is no search word (the service
 drops it unless no other word is left, as in `OR -draft`), so `tea OR coffee`
 matches both words and no result marks "or"; find in a channel and chat names
-keep it inside the phrase they match (`more or less`). `type:` also takes plurals, the Search view's names
+keep it inside the phrase they match (`more or less`). Typed in quotes
+(`"OR"`, `“or”`) it is a word to find, joins nothing, and channel names keep
+it (`split_operator_terms`, `splitOperatorTerms`). `type:` also takes plurals, the Search view's names
 (`tasks`, `documents`, `mail`), `event(s)` and `meeting(s)` for calendar
 events (offered by the name being typed: `type:mee` offers `type:meeting`)
 and Drive's file types (`type:pdf`, `type:md`, `type:video`,
@@ -129,10 +131,13 @@ the inboxes the person owns; someone who shared their inbox with the person
 is still offered, as `from:me` leaves that inbox out), on desktop and phone
 alike. Inside a box that scrolls
 (Command K's card) the rows take the room left below the field and scroll
-within it, keeping the highlighted row in view while the field stays put. The
-Search view lists them above the results, as Mail lists its own
-(`suggestionsHost`, a slot `SoupView` keeps between its header and the list),
-so they move the results down rather than cover them. A press or tap in the
+within it, keeping the highlighted row in view while the field stays put; when
+less than about three rows' room is left, the card scrolls to the highlighted
+row instead. The Search view lists them above the results, as Mail lists its
+own (`suggestionsHost`, a slot `SoupView` keeps between its header and the
+list), so they move the results down rather than cover them; in a split too
+short for all of them they take the room left below the header and scroll,
+keeping the highlighted row in view. A press or tap in the
 results takes focus from the field before its click; the rows stay until that
 click is over, so it lands on the result that was pressed. With
 no row highlighted, Enter and
@@ -453,7 +458,8 @@ search (`match_channel_names.sql`, one member probe per channel and address
 word, under a 5 s statement timeout only then), which Search, the SDK's
 `channels.search` and the agent's NameSearch use, with the query's phrase
 quotes left out (`simple_channel::search_names`), so a quoted phrase matches
-as its words; `in:#` names match whole
+as its words; Search and the agent's NameSearch (`/search/channel/name`) drop
+an `OR` between words, as no channel name needs it; `in:#` names match whole
 channel names only (`member_address: None`). The client
 applies the same rule to its local rows with `memberAddressMatch`
 (`core/util/member-address-match.ts`), through `createFreshSearch`'s
@@ -465,8 +471,9 @@ beside it (`search.memberAddress`, from `onlyMemberAddressMatch`, drawn by
 `EntityTitle`); a DM or a group named after its people doesn't.
 `createSearchState` sets it on both lists it returns, `localFuzzyResults` and
 `serviceSearchResults`, because the Search view builds its rows from those and
-not from the merged `data`. A wide channel row with a latest message draws it
-in its own slot after the 10rem name column (`ChannelWideContent`). Phone
+not from the merged `data`. Every wide channel row draws it in its own slot
+after the 10rem name column, with or without a latest message, so the
+addresses line up (`ChannelWideContent`); narrow rows keep it after the name. Phone
 Search lists Cmd+K's items, which leave it out as Cmd+K does. Local rows
 match a quoted address in part, as they match names loosely, and leave out a
 channel by a minus address (`leavesOutRow`) on the Search view and in Cmd+K's
