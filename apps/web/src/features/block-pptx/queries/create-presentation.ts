@@ -11,17 +11,7 @@ import { invalidateUserQuota } from '@queries/auth';
 import { postNewHistoryItem } from '@queries/history/history';
 import { setPreviewOnCreate } from '@queries/preview/preview';
 import { refetchSoupEntity } from '@queries/soup/cache';
-import { dssFetch } from '@service-storage/client';
-
-/** `POST /documents/create_presentation`. */
-export interface CreatePresentationRequest {
-  documentName: string;
-  projectId?: string;
-}
-
-export interface CreatePresentationResponse {
-  documentId: string;
-}
+import { storageServiceClient } from '@service-storage/client';
 
 export async function createPresentationDocument(args: {
   title: string;
@@ -30,14 +20,10 @@ export async function createPresentationDocument(args: {
   source?: string;
 }): Promise<string | undefined> {
   const generation = cacheSessionGeneration.capture();
-  const request: CreatePresentationRequest = {
+  const created = await storageServiceClient.createPresentation({
     documentName: args.title,
     projectId: args.projectId,
-  };
-  const created = await dssFetch<CreatePresentationResponse>(
-    '/documents/create_presentation',
-    { method: 'POST', body: JSON.stringify(request) }
-  );
+  });
   fireAndForget(invalidateUserQuota(), 'create-presentation-document');
   if (created.isErr()) return undefined;
   const { documentId } = created.value;
