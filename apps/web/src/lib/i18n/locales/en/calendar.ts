@@ -438,6 +438,7 @@ export default {
   customRepeat: 'Custom repeat',
   done: 'Done',
   addDescription: 'Add description',
+  descriptionPlaceholder: 'Add description, @mention anything',
   createEvent: 'Create event',
   syncingCalendar: 'Syncing your calendar…',
   saveEvent: 'Save',
