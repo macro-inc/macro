@@ -112,6 +112,7 @@ export default defineConfig({
       'colors.html',
       'menus.html',
       'booking-links.html',
+      'draft.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

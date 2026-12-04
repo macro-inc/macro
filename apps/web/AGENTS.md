@@ -857,6 +857,13 @@ the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone.
 
+An agent's event draft (the real `CalendarDraftComposer` over the calendar and
+inbox queries) has a backend-free desktop/phone regression: with no calendar to
+write to it shows no calendar row, only a notice saying what to do (connect,
+reconnect or wait), and the row and its menu come back once a calendar arrives.
+`DRAFT_SCREENSHOT_DIR` saves its screenshots:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts draft.browser.e2e.ts`.
+
 The phone calendar sidebar's Booking links follow the desktop section's
 states, over the real booking page, calendar list and inbox queries: a saved
 link stays listed (and copies) while no calendar can take bookings, Connect
