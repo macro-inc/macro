@@ -37,24 +37,27 @@ after it exited, since the panel never waits for it.
 
 `own_children` keeps the pid of the `ps` it spawns and leaves it out of the
 list, and leaves out exited children not yet reaped (`ps` state `Z`). The
-fallback to the only child sets aside children named like macrod itself, its
-own helpers; a harness that is macrod (a native herdr agent) is still found by
-name.
+panel records the pid of each browser helper it starts and leaves those out
+too, so a harness that is macrod (a native herdr agent) is not confused with
+one; a thread reaps the helper once it exits, taking its pid out of the list
+before the pid is freed.
 
 ## How it was found
 
 Investigating reports of agents on customers' computers that never answered:
 the panel's label was among the symptoms, and macrod was found to count its
 own `ps`. Review of the fix found the exited browser helper, confirmed on a
-running panel, and then the helper while it is still running.
+running panel, then the helper while it is still running, and then the
+helper matching by name when the harness is macrod too.
 
 ## Prevention
 
 The fixture now lists `ps` as macrod's child and carries process states; cases
 cover an agent running under its interpreter's name beside `ps`, beside an
-exited child and beside a running helper, a helper alone, and a harness that is
-macrod; tests list real child processes, one running and one exited and
-unreaped, and check that only the running one is listed.
+exited child and beside a running helper, and a harness that is macrod beside
+a running helper; tests list real child processes (one running, one exited and
+unreaped, and a tracked helper that is left out while it runs and reaped once
+it exits).
 
 ## Prior art
 
