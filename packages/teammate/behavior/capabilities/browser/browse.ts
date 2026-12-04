@@ -15,6 +15,7 @@ import {
 } from '../../agent/computer.ts';
 import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
+import { DangerousAction } from './danger.ts';
 import { type Driver, refusal } from './driver.ts';
 import { type BrowserEvent, eventLine } from './events.ts';
 import type { BrowserExit } from './exit.ts';
@@ -413,6 +414,9 @@ export const shotKind = (
   return action.area?.kind ?? 'page';
 };
 
+/** The danger a refused step would have been (`danger.ts`), never what its control said. */
+export const dangerAttribute = 'browser.danger';
+
 /** How many secrets were masked out of what a step or `withPage` returned; never which. */
 export const maskedAttribute = 'browser.secrets_masked';
 
@@ -563,6 +567,11 @@ export const step = async (
           span.set(computerAttributes.driver, taken.by.kind);
           outcome(blocked(taken.by));
           return { refused: taken.refused };
+        }
+        if (error instanceof DangerousAction) {
+          span.set(dangerAttribute, error.danger);
+          outcome('refused');
+          return { refused: error.message };
         }
         const reached =
           !(error instanceof Error) ||

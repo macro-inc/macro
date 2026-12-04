@@ -36,6 +36,13 @@ import {
   type Target,
   wrapped,
 } from './browse.ts';
+import {
+  type Activation,
+  type Control,
+  ControlSchema,
+  DangerousAction,
+  dangerOf,
+} from './danger.ts';
 import type { BrowserEvent } from './events.ts';
 import {
   type FieldKind,
@@ -45,6 +52,7 @@ import {
 } from './fast/observe.ts';
 import { readWithin, writeWithin } from './files.ts';
 import {
+  cardFields,
   maskColor,
   maskStyle,
   pngSize,
@@ -191,6 +199,83 @@ const markSecret = (field: Locator): Promise<void> =>
     secretMark,
     { timeout: actionTimeoutMs }
   );
+
+/** As much of an element as `controlOf` reads in the page. */
+type PageControl = {
+  readonly tagName: string;
+  readonly getAttribute: (name: string) => string | null;
+  readonly innerText?: string;
+  readonly value?: unknown;
+  readonly form?: PageForm | null;
+  readonly labels?: ArrayLike<{ readonly innerText: string }> | null;
+  readonly closest: (selector: string) => PageForm | null;
+  readonly ownerDocument: PageForm;
+};
+
+/** A form, or the document outside one. */
+type PageForm = {
+  readonly querySelector: (selector: string) => PageControl | null;
+};
+
+/** What a step would activate, read from the page (`danger.ts`). */
+const controlOf = async (
+  field: Locator,
+  activation: Activation
+): Promise<Control> =>
+  ControlSchema.parse(
+    await field.evaluate(
+      (element: PageControl, { card, enter }) => {
+        const clean = (text: string) =>
+          text.replace(/\s+/g, ' ').trim().slice(0, 200);
+        const said = (node: PageControl) =>
+          clean(
+            node.getAttribute('aria-label') ??
+              (node.tagName === 'INPUT' && typeof node.value === 'string'
+                ? node.value
+                : (node.innerText ?? ''))
+          ) || clean(node.getAttribute('title') ?? '');
+        const tag = element.tagName.toLowerCase();
+        const type = (element.getAttribute('type') ?? '').toLowerCase();
+        const form = element.form ?? element.closest('form');
+        const submitButton =
+          (tag === 'button' && (type === '' || type === 'submit')) ||
+          (tag === 'input' && (type === 'submit' || type === 'image'));
+        // Enter in a form's field submits it, as its submit button would.
+        const submitter =
+          enter && !submitButton && form !== null
+            ? form.querySelector(
+                'button:not([type]), button[type="submit" i], input[type="submit" i], input[type="image" i]'
+              )
+            : null;
+        const label = element.labels?.[0]?.innerText;
+        const name =
+          submitter !== null
+            ? said(submitter)
+            : (label === undefined ? '' : clean(label)) || said(element);
+        return {
+          tag,
+          type,
+          name,
+          submits:
+            form !== null &&
+            (submitButton ||
+              (enter && (submitter !== null || tag === 'input'))),
+          cardForm:
+            (form ?? element.ownerDocument).querySelector(card) !== null,
+        };
+      },
+      { card: cardFields.join(', '), enter: activation === 'enter' },
+      { timeout: actionTimeoutMs }
+    )
+  );
+
+/** Keys that activate the focused control. */
+const activatingKeys: Readonly<Record<string, Activation>> = {
+  Enter: 'enter',
+  NumpadEnter: 'enter',
+  ' ': 'click',
+  Space: 'click',
+};
 
 /** Elements whose value is their `value`, not their text. */
 const formFields: readonly string[] = ['input', 'textarea', 'select'];
@@ -507,6 +592,21 @@ export const browserSession = ({
     );
   };
 
+  /** Refuses a step that would activate a dangerous control, before it does. */
+  const guard = async (
+    live: Live,
+    field: Locator,
+    activation: Activation
+  ): Promise<void> => {
+    const control = await controlOf(field, activation).catch(
+      async (error: unknown) => {
+        throw await failed(live, error);
+      }
+    );
+    const danger = dangerOf(control, activation);
+    if (danger !== undefined) throw new DangerousAction(danger);
+  };
+
   const refuseWhileDialog = async (live: Live) => {
     if (await stillOpen(live))
       throw new Error(
@@ -729,6 +829,8 @@ export const browserSession = ({
       if (same === 0)
         throw new Error(`${staleMark} the element changed since the decision`);
     }
+    if (act.operation === 'CLICK' && node !== undefined)
+      await guard(live, node, 'click');
     const opens = dialogOpens(live);
     const run = async (): Promise<void> => {
       const target = () => {
@@ -899,6 +1001,8 @@ export const browserSession = ({
       case 'snapshot':
         return seen(live, {}, { hidden: action.hidden ?? [] });
       case 'click':
+        await refuseWhileDialog(live);
+        await guard(live, locate(live.page, action.target), 'click');
         return act(live, (page) =>
           action.double === true
             ? locate(page, action.target).dblclick({ timeout: actionTimeoutMs })
@@ -934,6 +1038,9 @@ export const browserSession = ({
           })
         );
       case 'check':
+        await refuseWhileDialog(live);
+        if (action.checked)
+          await guard(live, locate(live.page, action.target), 'check');
         return act(live, (page) =>
           locate(page, action.target).setChecked(action.checked, {
             timeout: actionTimeoutMs,
@@ -945,6 +1052,17 @@ export const browserSession = ({
         );
       case 'press': {
         const { key, target } = action;
+        const activation = activatingKeys[key];
+        if (activation !== undefined) {
+          await refuseWhileDialog(live);
+          const focused =
+            target === undefined
+              ? live.page.locator('*:focus').first()
+              : locate(live.page, target);
+          // Nothing focused: the key goes to the page itself.
+          if (target !== undefined || (await focused.count()) > 0)
+            await guard(live, focused, activation);
+        }
         return act(live, (page) =>
           target === undefined
             ? page.keyboard.press(key)
@@ -1041,6 +1159,9 @@ export const browserSession = ({
         return fastAct(live, action.act);
       case 'page': {
         const page = live.page;
+        // A script's raw page passes no guard: none on a page that takes payment.
+        if ((await page.locator(cardFields.join(', ')).count()) > 0)
+          throw new DangerousAction('payment');
         return seen(
           live,
           { attach: { endpoint, targetId: await targetOf(page) } },

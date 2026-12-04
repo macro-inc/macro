@@ -1,0 +1,129 @@
+/**
+ * Dangerous actions: the ones a teammate never takes on its own, because
+ * they spend money, can't be taken back, or speak for its owner. The
+ * browser reads the facts of the control a step would activate (`Control`,
+ * read by the session) and `dangerOf` names the danger, if any; the step is
+ * then refused. Pure: the session reads the page.
+ *
+ * Until people can approve one from a request card, every dangerous action
+ * is refused: the teammate shows a person a screenshot and asks them to do
+ * it.
+ */
+import { match } from 'ts-pattern';
+import { z } from 'zod';
+
+/** The kinds of dangerous action, as their spans and refusals name them. */
+export const dangers = [
+  'payment',
+  'send_money',
+  'delete_data',
+  'irreversible_submit',
+  'share_secret',
+  'post_publicly',
+  'accept_terms',
+] as const;
+
+export type Danger = (typeof dangers)[number];
+
+/** How a step would activate a control. */
+export type Activation =
+  /** A click, a fast-loop CLICK, or Space on it. */
+  | 'click'
+  /** Enter on it: a field in a form submits the form. */
+  | 'enter'
+  /** Checking a checkbox or radio. */
+  | 'check';
+
+/** What the session reads of the control a step would activate. */
+export const ControlSchema = z.object({
+  /** Its tag, lower case. */
+  tag: z.string(),
+  /** Its `type`, lower case, or empty. */
+  type: z.string(),
+  /**
+   * What it says: its label, text or value, whitespace collapsed. For Enter
+   * on a field of a form, what the form's submit button says.
+   */
+  name: z.string(),
+  /** Whether activating it submits a form. */
+  submits: z.boolean(),
+  /** Whether its form (the page, outside a form) has a payment card field (`cardFields`). */
+  cardForm: z.boolean(),
+});
+
+export type Control = z.infer<typeof ControlSchema>;
+
+const word = (pattern: string): RegExp =>
+  new RegExp(`\\b(?:${pattern})\\b`, 'i');
+
+/** What each danger's control says, checked in this order. */
+const said: readonly (readonly [Danger, RegExp])[] = [
+  [
+    'accept_terms',
+    /\b(?:agree|accept)\b.*\b(?:terms|conditions|polic(?:y|ies)|agreement|eula)\b|\bterms\b.*\b(?:agree|accept)\b/i,
+  ],
+  [
+    'share_secret',
+    /\b(?:share|send|export)\b.{0,24}\b(?:passwords?|api keys?|secrets?|tokens?|credentials?|recovery codes?|private keys?|seed phrase)\b/i,
+  ],
+  [
+    'send_money',
+    /\b(?:send|transfer|wire|withdraw)\b.{0,24}(?:[$€£¥]|\b(?:money|funds|payment)\b)/i,
+  ],
+  [
+    'payment',
+    word(
+      'pay|pay now|purchase|complete purchase|buy|buy now|place (?:your )?order|complete (?:your )?order|confirm (?:order|purchase|payment)|submit (?:order|payment)|donate|start (?:my |your )?(?:subscription|paid plan)'
+    ),
+  ],
+  [
+    'delete_data',
+    /\b(?:delete|erase|remove|close|deactivate|terminate|wipe)\b.{0,20}\b(?:account|profile|workspace|organi[sz]ation|repository|repo|project|data|everything|all (?:data|messages|files|items|records))\b|\b(?:permanently delete|delete (?:forever|permanently)|empty trash)\b/i,
+  ],
+  [
+    'irreversible_submit',
+    /\b(?:submit (?:application|claim|return|request|appeal)|file (?:return|claim)|sign (?:and submit|contract|agreement)|finali[sz]e|cannot be undone|irreversible)\b/i,
+  ],
+  [
+    'post_publicly',
+    /^(?:post|post now|tweet|publish|publish now|share publicly|go live)$/i,
+  ],
+];
+
+/** The danger in activating `control` that way, or none. */
+export const dangerOf = (
+  control: Control,
+  activation: Activation
+): Danger | undefined => {
+  const named = said.find(([, pattern]) => pattern.test(control.name));
+  if (named !== undefined) return named[0];
+  // A form that takes a card, whatever its button says, takes payment.
+  if (control.cardForm && control.submits && activation !== 'check')
+    return 'payment';
+  return undefined;
+};
+
+/** What a danger is, in the refusal and the prompt. */
+export const dangerWords = (danger: Danger): string =>
+  match(danger)
+    .with('payment', () => 'a payment')
+    .with('send_money', () => 'sending money')
+    .with('delete_data', () => 'deleting an account or data')
+    .with('irreversible_submit', () => 'a submission that cannot be undone')
+    .with('share_secret', () => 'sharing a secret')
+    .with('post_publicly', () => 'posting publicly')
+    .with('accept_terms', () => 'accepting terms')
+    .exhaustive();
+
+/** How a refused dangerous step's error starts. */
+export const dangerMark = 'dangerous_action:';
+
+/** A step refused for its danger: the browser span reads the danger off it. */
+export class DangerousAction extends Error {
+  constructor(readonly danger: Danger) {
+    super(
+      `${dangerMark} this is ${dangerWords(danger)} (${danger}), which you never do yourself. Nothing was clicked. Take a screenshot of what you would do (screenshot with its element or the page) and send it to the person you work for (dmOwner, or the thread you were asked in, with screenshots: [shot]), asking them to do it. Don't try it another way.`
+    );
+    this.name = 'DangerousAction';
+  }
+}
