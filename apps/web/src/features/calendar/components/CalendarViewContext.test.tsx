@@ -24,7 +24,9 @@ import {
   useCalendarView,
 } from './CalendarViewContext';
 
-const teamReset = vi.hoisted(() => ({ fire: () => {} }));
+const teamReset = vi.hoisted(() => ({
+  fire: (_reset: { expired: boolean }) => {},
+}));
 const creates = vi.hoisted(() => ({
   creating: new Set<string>(),
   landed: new Map<string, string>(),
@@ -52,10 +54,13 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   }),
 }));
 vi.mock('@queries/calendar/team-cache', () => ({
-  subscribeToTeamCalendarReset: (onReset: () => void) => {
+  subscribeToTeamCalendarReset: (
+    onReset: (reset: { expired: boolean }) => void
+  ) => {
     teamReset.fire = onReset;
     return () => {};
   },
+  subscribeToTeamOutOfOfficeAnswers: () => () => {},
 }));
 vi.mock('@queries/calendar/graphql/mutations', () => ({
   isCalendarEventCreating: (id: string) => creates.creating.has(id),
@@ -248,7 +253,7 @@ describe('CalendarViewContext with a row waiting for its chip', () => {
     const onTimeout = vi.fn();
 
     focus().focusOccurrence(OCCURRENCE, onTimeout);
-    teamReset.fire();
+    teamReset.fire({ expired: false });
 
     expect(focus().pendingTarget()).toBeUndefined();
     vi.advanceTimersByTime(OCCURRENCE_FOCUS_TIMEOUT_MS);

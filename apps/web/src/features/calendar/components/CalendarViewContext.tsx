@@ -11,7 +11,10 @@ import {
   isCalendarOccurrenceMoving,
   onCalendarOccurrenceMoved,
 } from '@queries/calendar/graphql/mutations';
-import { subscribeToTeamCalendarReset } from '@queries/calendar/team-cache';
+import {
+  subscribeToTeamCalendarReset,
+  subscribeToTeamOutOfOfficeAnswers,
+} from '@queries/calendar/team-cache';
 import {
   batch,
   createEffect,
@@ -27,6 +30,7 @@ import {
   teamOooSourceOwnerId,
   useTeamOooMemberSelection,
 } from '../hooks/use-team-ooo';
+import { createTeamCardReopen } from '../primitives/create-team-card-reopen';
 import {
   type CalendarEvent,
   type CalendarPeriodView,
@@ -289,6 +293,15 @@ export const [CalendarViewContextProvider, useCalendarView] =
         CalendarOccurrenceRef | undefined
       >();
       const calendarFocus = useCalendarFocus();
+      const teamCards = createTeamCardReopen({
+        selected: selection.event,
+        close: selection.close,
+        focus: calendarFocus,
+        sources: {
+          subscribeToReset: subscribeToTeamCalendarReset,
+          subscribeToAnswers: subscribeToTeamOutOfOfficeAnswers,
+        },
+      });
       // A selection made while a row waits for its chip wins over that row.
       const selectEvent: typeof selection.select = (...args) => {
         // Ends one paint after the details open; a flow they mount joins it.
@@ -297,23 +310,12 @@ export const [CalendarViewContextProvider, useCalendarView] =
         });
         try {
           calendarFocus.cancelOccurrence();
+          teamCards.forget();
           selection.select(...args);
         } finally {
           interaction.end();
         }
       };
-      // A revoked OOO agenda entry can lie outside every mounted viewport.
-      // Close detached selections synchronously when authorization resets data.
-      const unsubscribeTeamReset = subscribeToTeamCalendarReset(() => {
-        calendarFocus.cancelOccurrence();
-        const selected = selection.event();
-        if (
-          selected?.teamProjection ||
-          selected?.calendar.id.startsWith('team-ooo:')
-        )
-          selection.close();
-      });
-      onCleanup(unsubscribeTeamReset);
       onCleanup(
         onCalendarOccurrenceMoved((move) => {
           if (move) selection.follow(move);
@@ -362,7 +364,10 @@ export const [CalendarViewContextProvider, useCalendarView] =
         },
       };
 
-      const closeEventDetails = () => selection.close();
+      const closeEventDetails = () => {
+        teamCards.forget();
+        selection.close();
+      };
       const answeredEvent = (localId: string) => {
         const item = createdCalendarOccurrence(localId);
         return (

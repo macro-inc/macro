@@ -24,7 +24,9 @@ shared app GraphQL provider, never a feature-local one).
 ## Scope & boundaries
 
 - Keep embedded Project/CRM task consumers free of saved-view management and
-  single-project hosts free of the Project filter facet.
+  single-project hosts free of the Project filter facet; hosts drop repeated
+  columns via `hideTaskProject` / `hideTaskAssignees` (`TaskList` derives rows
+  and headers from them).
 - Keep `views` (tasks + saved task views), `projects` (projects + saved project
   views), and `time` (`enable-time-tracking`, `useTasksTimeView`) as separate
   sidebar sections with independent Tasks/Projects route restoration keys.
