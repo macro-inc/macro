@@ -1,28 +1,22 @@
 # resources
 
-## What it is
-
-Shared Pulumi AWS building blocks used by service stacks: gateway target groups,
-queues, storage, ECS defaults, alarms, and telemetry sidecars.
-
-## Start here
-
-- `src/index.ts`: exported components and helpers.
-- `src/resources/datadog.ts`: ECS telemetry sidecars and the existing Datadog
-  secret ARN, looked up lazily as metadata in `shared/src/datadog.ts`. Sidecars use
-  container `secrets`; FireLens consumers use `logConfiguration.secretOptions`.
-  `DopplerEcsEnvironment` grants the execution role access to that ARN; Lambda
-  extensions use the same ARN with their own role grant.
+Shared Pulumi AWS building blocks for service stacks (gateway target groups, queues,
+storage, ECS defaults, alarms, telemetry sidecars), exported from `src/index.ts`. Some older
+helpers remain for legacy stacks; new services follow the gateway and Doppler patterns in
+`docs/development/infrastructure.md`.
 
 ## Checks
 
 - From `infra/`: `bun run check` and Biome on changed files.
-- Changes to Datadog key wiring: run `bun run test:telemetry` (also in `check`)
-  for dev/prod ECS resource tests and Lambda extension tests in separate processes.
+- After changing Datadog key wiring: `bun run test:telemetry` (also in `check`)
+  runs dev/prod ECS resource tests and Lambda extension tests in separate processes.
 
 ## Gotchas
 
-- Do not create a parallel Datadog secret. Grant only the specific secret ARN
-  to consumers that fetch the key themselves.
-- Reuse the gateway/Doppler patterns in `docs/development/infrastructure.md`;
-  some older exported helpers remain for legacy stacks, not new services.
+- `src/resources/datadog.ts` wires the one existing Datadog key; never create a
+  parallel secret. `shared/src/datadog.ts` looks up its metadata only when a
+  consumer requests the ARN, so importing shared helpers needs no Datadog access.
+- Pass `DD_API_KEY` through ECS container `secrets` and FireLens `apikey` through
+  `logConfiguration.secretOptions`. `DopplerEcsEnvironment` grants the execution
+  role access to that specific ARN. Lambda extensions use the same
+  `DATADOG_API_KEY_SECRET_ARN` export with their own scoped role grant.

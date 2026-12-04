@@ -433,6 +433,7 @@ export const assistant = (
     screen: screen.decorations.screen,
     skills: skills.decorations.skills,
     credits: creditsTold,
+    own,
   });
   const built = behavior()
     .decorate(base)
