@@ -294,6 +294,8 @@ export function ImportPlanRow(props: {
             .with('company', () => 'crm_company' as const)
             .with('contact', () => 'contact' as const)
             .with('deal', () => 'pipeline' as const)
+            .with('folder', () => 'project' as const)
+            .with('file', () => 'default' as const)
             .exhaustive()}
           size="xs"
         />

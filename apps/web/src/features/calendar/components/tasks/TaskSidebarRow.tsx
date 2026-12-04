@@ -1,18 +1,21 @@
 import { ViewSidebar } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
+import CalendarCheckIcon from '@icon/system/regular/calendar-check.svg';
 import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
 import type { CalendarTask } from '../../core/calendar-task';
 import { TaskCheck } from './TaskCheck';
 
 /**
- * One task in the calendar's side panel: its checkbox, its title and its bare
- * due day. The row's root carries the task, so it can become a drag source.
+ * One task in the calendar's side panel: its checkbox, its title, a mark
+ * while it has time planned, and its bare due day. The row's root carries the
+ * task, so it can become a drag source.
  */
 export function TaskSidebarRow(props: {
   task: CalendarTask;
   dueLabel?: string;
   urgency?: 'danger' | 'warning';
+  planned?: boolean;
   canComplete: boolean;
   onComplete: () => void;
   onOpen: (event: MouseEvent) => void;
@@ -38,6 +41,16 @@ export function TaskSidebarRow(props: {
       <ViewSidebar.Item onClick={(event) => props.onOpen(event)}>
         <ViewSidebar.Icon />
         <span class="min-w-0 flex-1 truncate">{title()}</span>
+        <Show when={props.planned}>
+          <span
+            role="img"
+            aria-label={t('calendar.taskPlanned')}
+            class="flex size-3.5 shrink-0 text-ink-muted"
+            data-calendar-task-planned=""
+          >
+            <CalendarCheckIcon class="size-full" />
+          </span>
+        </Show>
         <Show when={props.dueLabel}>
           {(label) => (
             <span

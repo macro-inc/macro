@@ -14,6 +14,7 @@ agent_mailbox = { path = "../../crates/agent_mailbox", features = ["outbound"] }
 chrono = { workspace = true }
 clap = { workspace = true }
 feature_flags = { path = "../../crates/feature_flags" }
+hosted_runtimes = { path = "../../crates/hosted_runtimes", default-features = false }
 macro_authorization = { path = "../../crates/macro_authorization", default-features = false, features = ["axum"] }
 macro_env_var = { path = "../../crates/macro_env_var" }
 macro_service_urls = { path = "../../crates/macro_service_urls" }
@@ -26,6 +27,7 @@ sqlx = { workspace = true }
 team_agents = { path = "../../crates/team_agents", features = ["inbound"] }
 tokio = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 zeroize = { workspace = true }
 

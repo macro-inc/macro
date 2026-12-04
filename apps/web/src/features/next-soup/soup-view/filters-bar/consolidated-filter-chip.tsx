@@ -400,6 +400,9 @@ export const ConsolidatedFilterChip = (props: ConsolidatedFilterChipProps) => {
             props.mobile && 'bg-active border-none'
           )}
           size="icon-sm"
+          aria-label={t('viewMenus.removeFilter', {
+            category: props.filter.categoryLabel,
+          })}
           onClick={(e) => {
             e.stopPropagation();
             props.filter.onRemoveAll();

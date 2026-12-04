@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT entity.user_id, written.import_id, written.kind, written.object,\n               written.macro_id, written.created_at\n        FROM import_entity AS entity\n        JOIN import_entity_written AS written ON written.import_id = entity.id\n        WHERE entity.source = 'google_drive'\n          AND entity.user_id IN (\n              SELECT run.user_id FROM import_run AS run\n              WHERE run.source = 'google_drive'\n                AND (($1::text IS NOT NULL AND run.user_id = $1)\n                     OR ($1::text IS NULL AND run.stale_sweep\n                         AND run.status NOT IN ('running', 'importing')))\n          )\n          AND entity.status = 'imported'\n          AND entity.entity_id IS DISTINCT FROM written.macro_id::text\n          AND written.fingerprint IS NOT NULL\n          AND written.kind IN ('document', 'stale_copy')\n          AND (written.created_at < NOW() - interval '1 hour') = $3\n          AND NOT EXISTS (\n              SELECT 1 FROM import_entity AS other\n              WHERE other.user_id = entity.user_id AND other.entity_id = written.macro_id::text\n          )\n          AND ($4::timestamptz IS NULL\n               OR (written.created_at, written.import_id, written.kind, written.object)\n                  > ($4, $5, $6, $7))\n        ORDER BY written.created_at, written.import_id, written.kind, written.object\n        LIMIT $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "import_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "object",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "macro_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Bool",
+        "Timestamptz",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "fc654369100bcae4663b353b2dd9da22adab235e622628c046d544493de2821c"
+}

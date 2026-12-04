@@ -57,6 +57,10 @@ import {
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
+import {
+  DriveSectionLoadMore,
+  DriveSectionsLoadMore,
+} from '../../components/redesign/drive-section-load-more';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import {
   driveKindExtensionBadge,
@@ -160,6 +164,18 @@ function MobileTrashView() {
   const { trash } = useDriveRedesign();
   const [busy, setBusy] = createSignal(false);
 
+  // One Trash write at a time. A write claims the view only once it is
+  // confirmed, and releases it however it ends.
+  const runTrashWrite = async (write: () => Promise<void>) => {
+    if (busy()) return;
+    setBusy(true);
+    try {
+      await write();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const foldersById = createMemo(() => {
     const map = new Map<string, string>();
     for (const folder of sidebar.folders()) map.set(folder.id, folder.name);
@@ -175,8 +191,7 @@ function MobileTrashView() {
   const restoreItem = async (item: DriveTrashItem) => {
     if (busy()) return;
     const captured = currentQueryAccount();
-    setBusy(true);
-    try {
+    await runTrashWrite(async () => {
       const { restored, failed } = await trash.restoreItems(
         [{ id: item.id, itemType: item.itemType }],
         captured
@@ -184,9 +199,7 @@ function MobileTrashView() {
       if (captured && !isCurrentQueryAccount(captured)) return;
       if (restored > 0) toast.success(t('drive.toastRestored', { count: 1 }));
       if (failed > 0) toast.failure(t('drive.toastRestoreFailed'));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const deleteForever = async (item: DriveTrashItem) => {
@@ -199,8 +212,7 @@ function MobileTrashView() {
       tone: 'danger',
     });
     if (!confirmed || (captured && !isCurrentQueryAccount(captured))) return;
-    setBusy(true);
-    try {
+    await runTrashWrite(async () => {
       const { deleted, failed } = await trash.permanentlyDeleteItems(
         [{ id: item.id, itemType: item.itemType }],
         captured
@@ -210,9 +222,7 @@ function MobileTrashView() {
         toast.success(t('drive.toastDeletedForever', { count: deleted }));
       }
       if (failed > 0) toast.failure(t('drive.toastDeleteForeverFailed'));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const unfilteredHierarchy = createMemo(() =>
@@ -243,8 +253,7 @@ function MobileTrashView() {
       tone: 'danger',
     });
     if (!confirmed || (captured && !isCurrentQueryAccount(captured))) return;
-    setBusy(true);
-    try {
+    await runTrashWrite(async () => {
       const { deleted, failed } = await trash.permanentlyDeleteItems(
         all.map((item) => ({ id: item.id, itemType: item.itemType })),
         captured
@@ -254,9 +263,7 @@ function MobileTrashView() {
         toast.success(t('drive.toastDeletedForever', { count: deleted }));
       }
       if (failed > 0) toast.failure(t('drive.toastDeleteForeverFailed'));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -670,6 +677,14 @@ function MobileLoading() {
   );
 }
 
+/** The one bottom sheet open over the touch workspace, if any. */
+type MobileSheet =
+  | { kind: 'none' }
+  | { kind: 'item'; entity: EntityData }
+  | { kind: 'create' };
+
+const NO_SHEET: MobileSheet = { kind: 'none' };
+
 /**
  * Dedicated touch/mobile redesigned Drive workspace (FE-70).
  * Pairs a floating header with location title, expandable folder-scoped
@@ -685,8 +700,15 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
   const navigation = useOptionalDriveDetailNavigation();
 
   const [searchOpen, setSearchOpen] = createSignal(false);
-  const [sheetEntity, setSheetEntity] = createSignal<EntityData | undefined>();
-  const [createSheetOpen, setCreateSheetOpen] = createSignal(false);
+  const [sheet, setSheet] = createSignal<MobileSheet>(NO_SHEET);
+  const sheetEntity = () => {
+    const current = sheet();
+    return current.kind === 'item' ? current.entity : undefined;
+  };
+  const openItemSheet = (entity: EntityData) =>
+    setSheet({ kind: 'item', entity });
+  const setCreateSheetOpen = (open: boolean) =>
+    setSheet(open ? { kind: 'create' } : NO_SHEET);
   const [collapsedGroups, setCollapsedGroups] = createSignal<string[]>([]);
   const isGroupExpanded = (key: string) => !collapsedGroups().includes(key);
   const toggleGroup = (key: string) =>
@@ -1139,6 +1161,17 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                               {t('drive.loadMore')}
                             </Button>
                           </Show>
+                          <Show
+                            when={
+                              !source.error()
+                                ? source.sharedSections?.()
+                                : undefined
+                            }
+                          >
+                            {(sections) => (
+                              <DriveSectionsLoadMore sections={sections()} />
+                            )}
+                          </Show>
                         </div>
                       </Match>
                       <Match when={isGridMode()}>
@@ -1184,7 +1217,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                       onActivate={(entity, event) =>
                                         actions.openEntity(entity, event)
                                       }
-                                      onOpenSheet={setSheetEntity}
+                                      onOpenSheet={openItemSheet}
                                     />
                                   )}
                                 </Key>
@@ -1207,7 +1240,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                       onActivate={(entity, event) =>
                                         actions.openEntity(entity, event)
                                       }
-                                      onOpenSheet={setSheetEntity}
+                                      onOpenSheet={openItemSheet}
                                     />
                                   )}
                                 </Key>
@@ -1244,6 +1277,19 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                 {t('drive.loadMore')}
                               </Button>
                             </div>
+                          </Show>
+                          {/* Touch Grid draws no section headers, so each
+                              section's paging sits below the cards. */}
+                          <Show
+                            when={
+                              display.pagesBySection()
+                                ? source.sharedSections?.()
+                                : undefined
+                            }
+                          >
+                            {(sections) => (
+                              <DriveSectionsLoadMore sections={sections()} />
+                            )}
                           </Show>
                         </div>
                       </Match>
@@ -1286,7 +1332,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                     onActivate={(entity, event) =>
                                       actions.openEntity(entity, event)
                                     }
-                                    onOpenSheet={setSheetEntity}
+                                    onOpenSheet={openItemSheet}
                                   />
                                 )}
                               </Key>
@@ -1327,7 +1373,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                             onActivate={(entity, event) =>
                                               actions.openEntity(entity, event)
                                             }
-                                            onOpenSheet={setSheetEntity}
+                                            onOpenSheet={openItemSheet}
                                           />
                                         )}
                                       </Key>
@@ -1340,62 +1386,82 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                               when={
                                 display.isSharedTab() &&
                                 display.shareScope() === 'all' &&
-                                display.sharedGroups().hasResolvedProvenance
+                                display.sharedGroups().sectioned
                               }
                             >
-                              <For each={display.sharedGroups().groups}>
-                                {(group) => (
-                                  <section
-                                    data-drive-mobile-shared-section={
-                                      group.bucket
-                                    }
-                                    class="pt-1"
-                                  >
-                                    <DriveGroupHeader
-                                      title={
-                                        group.bucket === 'direct'
-                                          ? t('drive.sharedSectionDirectTitle')
-                                          : group.bucket === 'team_or_channel'
-                                            ? t(
-                                                'drive.sharedSectionTeamOrChannelTitle'
-                                              )
-                                            : t(
-                                                'drive.sharedSectionPendingTitle'
-                                              )
-                                      }
-                                      count={group.items.length}
-                                      expanded={isGroupExpanded(
-                                        `shared:${group.bucket}`
-                                      )}
-                                      onToggle={() =>
-                                        toggleGroup(`shared:${group.bucket}`)
-                                      }
-                                      sticky
-                                    />
-                                    <Show
-                                      when={isGroupExpanded(
-                                        `shared:${group.bucket}`
-                                      )}
+                              <For each={display.sharedBuckets()}>
+                                {(bucket) => {
+                                  const groupKey = `shared:${bucket}`;
+                                  const rows = () =>
+                                    display.sharedGroup(bucket)?.items ?? [];
+                                  const section = () =>
+                                    display.sharedGroup(bucket)?.section;
+                                  const title = () =>
+                                    bucket === 'direct'
+                                      ? t('drive.sharedSectionDirectTitle')
+                                      : bucket === 'team_or_channel'
+                                        ? t(
+                                            'drive.sharedSectionTeamOrChannelTitle'
+                                          )
+                                        : t('drive.sharedSectionPendingTitle');
+                                  return (
+                                    <section
+                                      data-drive-mobile-shared-section={bucket}
+                                      class="pt-1"
                                     >
-                                      <Key each={group.items} by="id">
-                                        {(row) => (
-                                          <MobileDriveListRow
-                                            row={row()}
-                                            onActivate={(entity, event) =>
-                                              actions.openEntity(entity, event)
-                                            }
-                                            onOpenSheet={setSheetEntity}
-                                          />
-                                        )}
-                                      </Key>
-                                    </Show>
-                                  </section>
-                                )}
+                                      <DriveGroupHeader
+                                        title={title()}
+                                        count={rows().length}
+                                        expanded={isGroupExpanded(groupKey)}
+                                        onToggle={() => toggleGroup(groupKey)}
+                                        sticky
+                                      />
+                                      <Show when={isGroupExpanded(groupKey)}>
+                                        <Key each={rows()} by="id">
+                                          {(row) => (
+                                            <MobileDriveListRow
+                                              row={row()}
+                                              onActivate={(entity, event) =>
+                                                actions.openEntity(
+                                                  entity,
+                                                  event
+                                                )
+                                              }
+                                              onOpenSheet={openItemSheet}
+                                            />
+                                          )}
+                                        </Key>
+                                        <Show when={section()}>
+                                          {(paged) => (
+                                            <DriveSectionLoadMore
+                                              section={title()}
+                                              hasMore={paged().hasMore()}
+                                              failed={paged().failed()}
+                                              loading={
+                                                paged().isLoadingMore() ||
+                                                (rows().length === 0 &&
+                                                  paged().isLoading())
+                                              }
+                                              onLoadMore={() =>
+                                                fireAndForget(
+                                                  paged().loadMore(),
+                                                  'drive-mobile-section-load-more'
+                                                )
+                                              }
+                                            />
+                                          )}
+                                        </Show>
+                                      </Show>
+                                    </section>
+                                  );
+                                }}
                               </For>
                             </Match>
                           </Switch>
 
-                          <Show when={source.hasMore()}>
+                          <Show
+                            when={!display.pagesBySection() && source.hasMore()}
+                          >
                             <div class="flex justify-center py-4">
                               <Button
                                 variant="secondary"
@@ -1419,13 +1485,13 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
 
                 <DriveRedesignMobileItemSheet
                   entity={sheetEntity()}
-                  onClose={() => setSheetEntity(undefined)}
+                  onClose={() => setSheet(NO_SHEET)}
                 />
 
                 {/* Quick Create bottom sheet */}
                 <MobileDrawer
                   side="bottom"
-                  open={createSheetOpen()}
+                  open={sheet().kind === 'create'}
                   onOpenChange={setCreateSheetOpen}
                 >
                   <MobileDrawer.Portal>

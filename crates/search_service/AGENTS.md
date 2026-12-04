@@ -234,13 +234,18 @@ per-entity-type search plus a unified search across them — mounted into
   `todo`, `open`, or `missed`, `attended`, `unattended` for calls; a status
   the app shows in two words reads across them, `status:in progress`), `priority:`, `assignee:` and `author:` narrow to
   tasks (`author:` beside `type:doc` to documents, beside a calendar type to
-  events by organizer); `tag:` to the tagged
+  events by organizer, and with no type beside an operator that applies to
+  no task, such as `from:`, to the kinds it applies to,
+  `narrows_by_default`); `tag:` to the tagged
   kinds; `inbox:<address>` to email; `in:#<channel>` (the whole name the
   caller sees, DMs left out, reading up to `MAX_CANDIDATE_PAGES` pages of
   candidates since an unnamed group matches by one member's name) to
   channels and calls. Where the request reaches channels, calls or calendar
   events and the other operators leave them, `from:` reads; `in:` reads only
-  where they leave channels or calls. There, `in:<name>` without a `#` (not one of Mail's
+  where they leave channels or calls. With no `type:` and no email left for
+  Mail's operators, both read even where the others leave none of their
+  kinds (`reads_beside_other_kinds`), and the search matches nothing
+  (`from:me assignee:me`). There, `in:<name>` without a `#` (not one of Mail's
   views or `focus`, `names_mail_view`) names the same channels and Mail's
   label of that name (`EmailLabelMatch`), and `from:` with `me`, an address
   or a name names who sent it: channel senders, call speakers, and mail
@@ -271,8 +276,7 @@ per-entity-type search plus a unified search across them — mounted into
   the caller's own inboxes stand in for `me`, every group holding. Beside
   `type:email` it is read here too, unless the request reaches only email
   (Mail's own field), and so is a `-from:` joined by `OR`
-  (`Group::leaves_out_senders`), which Mail's operators would keep as two
-  senders and the word `OR`. Elsewhere (Mail's own field, a single `from:` or
+  (`Group::leaves_out_senders`). Elsewhere (Mail's own field, a single `from:` or
   `in:` beside `type:email`, `-in:`) both stay Mail's, which
   the email operators read. A sender makes channel and call names stop
   matching (a name says nothing of who posted or spoke). Alone, with no
@@ -293,11 +297,16 @@ per-entity-type search plus a unified search across them — mounted into
   per-viewer reads as `contactsNamedBy` (`ContactsPeopleNames`), and the web
   asks the same rule. A people group holding a name applies in
   `apply_names`, assignees as a property filter it returns. `OR` (in any case) between two of the same
-  operator joins their values, and an `OR` beside an operator that joins
-  nothing is dropped; repeated without it, each must hold, and kinds that
+  operator joins their values, and every other `OR` is dropped from the
+  terms unless no other word is left to find (`OR -draft`): `tea OR coffee`
+  searches both words, so no row marks "or". Chat and company names match
+  their words as one phrase, so `name_search_term` puts back an `OR` between
+  two words; channel names match word by word and drop it
+  (`channel_name_search_term`). Repeated without it, each must hold, and kinds that
   cannot meet them all are left out, except `type:`, `status:` and
   `priority:` (`takes_one_value`), which an item has one of: their repeated
-  values join the group of their name as alternatives. A value with a
+  values join the group of their name as alternatives. Mail's operators never
+  join: repeated with or without `OR`, each must hold. A value with a
   space is quoted; the Search field quotes a known multi-word tag or
   channel name for the caller. Status and priority need no lookup, nor
   people by `me` or address; tag, inbox, channel and people's names

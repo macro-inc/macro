@@ -175,6 +175,23 @@ pub trait AgentApiKeys: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<AgentApiKey, TeamAgentError>> + Send;
+
+    /// Mint a new key beside the agent's current ones, which keep working
+    /// until the agent presents the new one ([`Self::retire_superseded`]),
+    /// so an environment that never reaches the agent locks nothing out.
+    fn mint_alongside(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<AgentApiKey, TeamAgentError>> + Send;
+
+    /// The agent presented `key`: revoke its keys minted before it, which
+    /// `key` replaced. A key the agent doesn't hold revokes nothing. How
+    /// many were revoked.
+    fn retire_superseded(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        key: &AgentApiKey,
+    ) -> impl Future<Output = Result<u64, TeamAgentError>> + Send;
 }
 
 /// The agent's own email mailbox, hosted by email_service.
@@ -409,11 +426,13 @@ pub trait TeamAgentService: Send + Sync + 'static {
 
     /// The calling agent reports that it is online. The first report makes
     /// it `running` and tells its inviter it is ready; later ones change
-    /// nothing. Refused for an account that isn't an agent of the receipt's
-    /// team.
+    /// nothing. The API key it reported with, if any, retires the agent's
+    /// keys minted before it (a redelivered environment's predecessors).
+    /// Refused for an account that isn't an agent of the receipt's team.
     fn agent_online(
         &self,
         receipt: EntityAccessReceipt<MemberTeamRole>,
+        presented_key: Option<AgentApiKey>,
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
 
     /// The country the browser of an agent on the receipt's team exits in.
@@ -436,6 +455,17 @@ pub trait TeamAgentService: Send + Sync + 'static {
     /// The agent part of a computer's enrollment: fresh credentials and its
     /// environment, or `None` when the computer runs no agent.
     fn issue_enrollment(
+        &self,
+        computer_id: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> impl Future<Output = Result<Option<AgentEnrollment>, AgentEnrollmentError>> + Send;
+
+    /// [`Self::issue_enrollment`] again for the computer's running guest
+    /// (the same `generation`), to hand the agent a changed environment: the
+    /// agent's current API key keeps working until the agent reports online
+    /// with the new one. Its repository token and the computer's browser
+    /// network key are single and replaced at once, as at a new guest.
+    fn redeliver_enrollment(
         &self,
         computer_id: ComputerId,
         generation: EnrollmentGeneration,

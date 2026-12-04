@@ -228,6 +228,47 @@ describe('a drafted routine in the editor', () => {
     expect(draftToCreateBody(plain)).not.toHaveProperty('appearance');
   });
 
+  it('keeps the sub-routines AI defined, with their problems on their own steps', () => {
+    const checkReplies = {
+      id: 'check_replies',
+      name: 'Check for replies',
+      trigger: { type: 'once' as const },
+      steps: [labelStep],
+    };
+    const draft = draftFromRoutine(
+      routine({
+        subRoutines: [checkReplies],
+        problems: [
+          {
+            index: 0,
+            sub_routine: 'check_replies',
+            problems: ['TS2339'],
+          },
+        ],
+      }),
+      'claude'
+    );
+    if (typeof draft === 'string') throw new Error(draft);
+    expect(draft.subRoutines).toEqual([checkReplies]);
+    // The routine's own step at the same place checks clean.
+    expect(draft.steps?.[0]).not.toHaveProperty('problems');
+    expect(draftToCreateBody(draft).task).toMatchObject({
+      sub_routines: [checkReplies],
+    });
+
+    // A single Ask AI step that spawns sub-routines stays a program.
+    const agent = draftFromRoutine(
+      routine({
+        steps: [{ type: 'agent', model: 'claude', instructions: 'Watch' }],
+        subRoutines: [checkReplies],
+      }),
+      'claude'
+    );
+    if (typeof agent === 'string') throw new Error(agent);
+    expect(agent.steps).toHaveLength(1);
+    expect(agent.subRoutines).toEqual([checkReplies]);
+  });
+
   it('keeps a trigger limited to the items it names', () => {
     const channel = '0195f5d1-4c4b-7a3e-9b3f-2d6a1c8e9f01';
     const draft = draftFromRoutine(
