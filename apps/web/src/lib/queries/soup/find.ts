@@ -235,6 +235,13 @@ const LIVE_PORTS: SoupFindPorts = {
   },
 };
 
+/** A Soup list's own query, as Cmd+F reads it. */
+export type SoupFindQuery = {
+  input: SoupItemsInput;
+  /** Whether the list shows a row (its client filters beyond the input). */
+  shows: (entity: EntityData) => boolean;
+};
+
 export type ReadSoupFindOptions = {
   /** The list's own Soup input. */
   input: SoupItemsInput;

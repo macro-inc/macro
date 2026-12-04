@@ -1,6 +1,7 @@
 import {
   createListFindController,
   type ListFindController,
+  type ListFindReader,
 } from '@app/components/list/find/create-list-find-controller';
 import { textMatchesTerm } from '@app/components/list/find/list-find-matches';
 import { useListFindHotkeys } from '@app/components/list/find/use-list-find-hotkeys';
@@ -9,14 +10,39 @@ import type {
   SoupState,
 } from '@app/features/next-soup/create-soup-state';
 import { entityFindText } from '@entity/extractors/entity-title';
-import { readSoupFindMatches } from '@queries/soup/find';
+import { readSoupFindMatches, type SoupFindQuery } from '@queries/soup/find';
 import type { Accessor } from 'solid-js';
 import type { VirtualizerHandle } from 'virtua/solid';
-import type { SoupViewFindQuery } from './soup-view-context';
 
 /** A Soup row's find key: an item's id; headers and load-more rows have none. */
 export const soupRowFindKey = (row: SoupRow): string | undefined =>
   row.getIsGrouped() || row.getIsLoadMore() ? undefined : row.id;
+
+/**
+ * The background read of a Soup list's own query, for a list find whose rows
+ * show entities by `entityFindText`.
+ */
+export function soupFindReader(
+  findQuery: Accessor<SoupFindQuery | undefined>
+): ListFindReader {
+  return {
+    listKey: () => {
+      const query = findQuery();
+      return query ? JSON.stringify(query.input) : undefined;
+    },
+    read: async (term, signal) => {
+      const query = findQuery();
+      if (!query) return undefined;
+      return await readSoupFindMatches({
+        input: query.input,
+        term,
+        signal,
+        matches: (entity) =>
+          query.shows(entity) && textMatchesTerm(entityFindText(entity), term),
+      });
+    },
+  };
+}
 
 /**
  * Cmd+F over a Soup list (`SoupView` and `SoupViewList`): finds in the rows
@@ -28,7 +54,7 @@ export function createSoupViewFind(options: {
   scopeId: string;
   soup: SoupState;
   rows: Accessor<readonly SoupRow[]>;
-  findQuery: Accessor<SoupViewFindQuery | undefined>;
+  findQuery: Accessor<SoupFindQuery | undefined>;
   root: Accessor<HTMLElement | undefined>;
   virtualizer: Accessor<VirtualizerHandle | undefined>;
   hasNextPage: () => boolean;
@@ -65,24 +91,7 @@ export function createSoupViewFind(options: {
           ? options.fetchNextPage()
           : options.fetchNextGroupPage(hit.group),
     },
-    reader: {
-      listKey: () => {
-        const query = options.findQuery();
-        return query ? JSON.stringify(query.input) : undefined;
-      },
-      read: async (term, signal) => {
-        const query = options.findQuery();
-        if (!query) return undefined;
-        return await readSoupFindMatches({
-          input: query.input,
-          term,
-          signal,
-          matches: (entity) =>
-            query.shows(entity) &&
-            textMatchesTerm(entityFindText(entity), term),
-        });
-      },
-    },
+    reader: soupFindReader(options.findQuery),
     searchInList: options.searchInList,
     fallbackFocus: options.fallbackFocus,
   });

@@ -2,6 +2,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { createSignal, type JSX, Suspense } from 'solid-js';
 import type { VirtualizerHandle } from 'virtua/solid';
+import { LIST_FIND_KEY_ATTRIBUTE } from './find/list-find-highlight';
 import { StickyVirtualizer } from './StickyVirtualizer';
 
 /** Shared virtual row engine for unified lists. Controllers own focus and paging. */
@@ -20,6 +21,8 @@ export function ListViewport<T>(props: {
   start?: JSX.Element;
   /** Reserve floating touch chrome inside this list's own scroller. */
   touchInset?: boolean;
+  /** A row's Cmd+F key (`data-list-find-key`), where its find highlights. */
+  findKey?: (item: T) => string | undefined;
   children: (item: T) => JSX.Element;
 }) {
   const [viewport, setViewport] = createSignal<HTMLDivElement>();
@@ -66,7 +69,11 @@ export function ListViewport<T>(props: {
           }
           onScroll={props.onScroll}
         >
-          {(row) => <div>{props.children(row)}</div>}
+          {(row) => (
+            <div {...{ [LIST_FIND_KEY_ATTRIBUTE]: props.findKey?.(row) }}>
+              {props.children(row)}
+            </div>
+          )}
         </StickyVirtualizer>
       </Suspense>
       {props.touchInset && !props.scrollContainer && (

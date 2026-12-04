@@ -24,6 +24,7 @@ import {
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
+import type { SoupFindQuery } from '@queries/soup/find';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
@@ -104,6 +105,11 @@ export type TasksDataSource = ListDataSource<TasksDataSourceItem> & {
   boardSearching?: Accessor<boolean>;
   boardLoading?: Accessor<boolean>;
   groupError?: (groupId: string) => unknown;
+  /**
+   * What Cmd+F reads beyond the loaded rows: the list's own query and its
+   * client rules. Undefined while a text search replaces the list.
+   */
+  findQuery?: Accessor<SoupFindQuery | undefined>;
 };
 
 type TaskGroupContinuationReader = {
@@ -532,8 +538,25 @@ export function useTasksDataSource(
     return query.isPending || !facetOptionsReady();
   };
 
+  const findQuery = (): SoupFindQuery | undefined => {
+    if (search.isSearching() || !facetOptionsReady()) return undefined;
+    const context = viewContext();
+    const reference = options.reference?.();
+    const shows = (entity: EntityData) =>
+      isTaskEntity(entity) &&
+      (!reference || referencesEntity(entity, reference)) &&
+      taskMatchesView(entity, context);
+    try {
+      return { input: queryInput(), shows };
+    } catch {
+      // The list reports a filter it can't read, and has no query to find in.
+      return undefined;
+    }
+  };
+
   return {
     items,
+    findQuery,
     boardRows,
     boardLoading,
     groupError: (id) => groupQueryFor(id)?.error(),
