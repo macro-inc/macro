@@ -88,7 +88,7 @@ impl GeminiReplay {
                         id,
                         ..
                     } => {
-                        let name = format!("mcp__{service}__{name}");
+                        let name = crate::types::mcp_tool_name(service, name);
                         visible.push(json!({ "functionCall": { "name": name, "args": json } }));
                         open.insert(id.as_str());
                         seen += 1;
