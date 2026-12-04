@@ -1445,6 +1445,7 @@
       "crates/bot_token",
       "crates/computer_wake_client",
       "crates/cowlike",
+      "crates/email_utils",
       "crates/email_validator",
       "crates/feature_flags",
       "crates/harness_id",
