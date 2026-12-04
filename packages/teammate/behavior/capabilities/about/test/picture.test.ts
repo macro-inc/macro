@@ -61,6 +61,7 @@ test('a teammate with everything set up is told all of it, from its live state',
       deep: 'openai/gpt-6.2-sol',
       decide: 'macro/jev',
       call: 'openai/gpt-6.2-sol',
+      listen: 'google/gemini-4-hydrogen',
     },
     budget: {
       perRunUsd: 5,
