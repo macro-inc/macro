@@ -481,7 +481,7 @@ the monthly rate noted (Pro is monthly only), includes an `Active routines` row
 (`10` / `1,000` / `3,000` / `10,000`), and clicking `Continue with Business` or
 `Continue with Max` opens a compact billing-cycle dialog to choose Annual
 (default) or Monthly before Stripe Checkout.
-Both completion paths preserve an original `next` destination and otherwise land on Home (`/app/home`). Old saved email,
+Both completion paths preserve an original `next` destination and otherwise land on the default page, the sidebar's top app (Home, `/app/home`, unless the person moved another app above it). Old saved email,
 connector, building, and summary step names are migrated on resume. A lifecycle
 email can open a specific step with `/app/onboarding?step=<step>` (see
 [onboarding](onboarding.md#resume-link)). The step is kept in
