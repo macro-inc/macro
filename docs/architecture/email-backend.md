@@ -46,7 +46,7 @@ each delivery. Those are transport lifecycles, distinct from domain retry policy
 
 ## IMAP integration
 
-The [private engine architecture](imap-engine.md) covers protocol, credential,
+The [engine architecture](imap-engine.md) covers protocol, credential,
 connection ownership and deployment boundaries.
 
 IMAP uses the existing durable folder-stream, reconciliation, command, draft
@@ -252,6 +252,44 @@ IMAP keywords have no independent server catalog, so Macro keeps their display
 names locally and writes assignments with the message command flow. Blocking a
 sender is a local intent: reconciliation chooses an existing Junk or Trash folder
 and atomically queues a recoverable move with ingestion, never permanent deletion.
+
+### Shared mailbox framework rules
+
+These rules came from the email crate's agent guide; the guide now links here.
+
+- `domain/mailbox/imap_connection.rs` holds the verified-address IMAP
+  connection policy, durable promotion recovery and enrollment; its ports keep
+  credentials and SQL outside the email domain. Provider-bound repositories
+  isolate IMAP and Outlook work without a shared rollout snapshot.
+- Durable send admission supports Gmail, Outlook and IMAP; Outlook and IMAP
+  delivery use the mailbox draft coordinator. A durable send failure keeps the
+  compatible `send_rejected` code plus an optional typed checkpoint or status
+  reason, persisted before settlement so recovery fails without another
+  submit; legacy checkpoints have no inferred reason. A typed pre-DATA
+  rejection is terminal, and uncertain-send reconciliation stays bounded even
+  when provider reads fail.
+- Projection claims stay provider-neutral and order unfinished predecessors
+  within each entity or link-level event kind; keep real retry deadlines and
+  the jittered two- to three-minute successor deferral as the missed-wake
+  backstop. Work a claim cannot decode is deferred unchanged, never quarantined
+  or deleted.
+- IMAP discovery skips `needs_reauth` links and waits for a reconnect rather
+  than retrying a rejected login; the claim window keeps Outlook catalog
+  streams unparked for their probe. Keep an IMAP private-catalog 404 as
+  `NotFound` and a successful empty catalog as `Folders([])`; neither is
+  Graph's missing-mailbox diagnosis.
+- Reconcile command targets with `MailboxCommandGateway::live_organization`
+  before Apply and keep `organization` for cached catalog reads; IMAP refreshes
+  one UID through the bounded provider pool so a retry never reuses a stale
+  sync version.
+- Keep paused folders in the full role catalog with `sync_enabled = false`, so
+  Trash descendants keep their treatment. Persist `ImportCompleted` with the
+  generation's completion marker, empty imports included; a failed message list
+  refresh is best-effort and the other projection effects continue.
+- Preserve typed content limits, local contention, provider pacing and
+  credential health through the draft, attachment and notification ports.
+  Decode settings-work kinds before dispatch, and report partial recent-mail
+  results with typed omissions so healthy mailboxes stay visible.
 
 ## Queue workflows
 

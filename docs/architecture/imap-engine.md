@@ -823,6 +823,59 @@ and `stalwart-bob@example.net` use `lab-mail-pass`; these are synthetic local
 fixtures. No ACME or public DNS changes are requested. Configuration and mail
 persist in task-owned volumes; rerunning setup preserves them.
 
+## Host integration
+
+- **email_service.** `api/imap.rs` serves connection suggestion, discovery and
+  IMAP linking under `/email/links`; `outbound/imap_connection.rs` stores
+  retry-safe promotion attempts and commits each nonce claim before the engine
+  call. `outbound/email_api/imap.rs` implements the mailbox, command,
+  attachment and draft ports over the engine's typed ports, passing its
+  `OperationClass` on every call. `composition/imap.rs` builds one engine per
+  process on its own small pool and injects `ImapProviderHints`;
+  `pubsub_workers` runs it (`ImapRuntime::run`) on the workers' tracker and
+  shutdown, the API only calls it. `outbound/imap_notifier.rs` hands durable
+  hints to `ImapNotificationService` and acknowledges only what committed.
+  `shutdown.rs` derives every pubsub drain from the 120 s ECS stop timeout
+  (SMTP < draft unit < worker drain, then the broker drain). Startup needs
+  `IMAP_CREDENTIAL_KMS_KEY_ID`. Only a typed engine `SendUnavailable` proves no
+  message was submitted; Submit is idempotent, so a delivery left Submitting,
+  or answered `ShuttingDown` or `Conflict`, is submitted again and the engine
+  returns any outcome it committed. Never infer non-delivery from a missing
+  Sent copy or a remote draft.
+- **models_email.** `UserProvider` includes IMAP; `uses_mailbox_framework`
+  separates durable organization and draft work from Gmail's queue operations.
+  `SendRejectionReason` is the shared closed non-submission fact, independent
+  of provider adapters. `SubmissionRefusal` carries a closed command phase,
+  reply class and optional recipient position in the frozen To/Cc/Bcc order.
+  `MailboxIssue` is sync health independent of authentication, with a generic
+  unknown fallback at deployed boundaries; API links expose it without widening
+  the database row. Recent-mail responses keep healthy messages and a typed
+  `unreadable_mailboxes` list that older responses default to empty.
+- **email_db_client.** All three provider variants decode explicitly. Inbox
+  details carry the nullable `mailbox_issue` and the `unreadable_messages`
+  count, left-joined from `email_imap_link_state` (no row reads as no issue and
+  zero). Recipient reads order by message, `recipient_type` and `contact_id`,
+  matching the frozen draft aggregates that SMTP refusal positions rely on.
+- **contacts and GraphQL.** Contact lists include `imap`; apply the additive
+  IMAP inbox-list constraint migration and update every contacts reader
+  (including document storage) before IMAP list-aware producers run.
+  `GraphqlEmailProvider` includes IMAP, and `send_refusal` exposes phase, class
+  and recipient position; regenerate SDL when extending it and keep older
+  operation queries valid.
+- **email_api_client.** `SendRejected` means definite non-submission, including
+  a typed connection failure before any message-body byte; never derive it from
+  a generic outage, timeout, malformed success or a negative reply after DATA.
+  `SendRequest::build_mime` accepts bracketed or bare reply and reference IDs
+  and keeps the outgoing Message-ID bare. `ContentTooLarge` stays distinct from
+  transient faults and is a coded 413 at public download boundaries.
+- **agent_correlation.** Agent programs may not enroll IMAP or run explicit
+  discovery, which send credentials or the address to remote servers; owner
+  folder preferences and internal sync wakeups remain nonsending operations.
+- **Schema.** The IMAP migrations add the `IMAP` provider value in its own file
+  (so later files can use it), then the engine's tables and the shared queue
+  columns, then concurrent indexes, each in its own file. Contact-list paging
+  uses `contact_inbox_members_imap_idx` for IMAP member pages.
+
 ## Engine invariants
 
 The rules below were the engine's agent guide; `crates/imap_engine/AGENTS.md`
