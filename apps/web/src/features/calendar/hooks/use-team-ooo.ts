@@ -1,6 +1,7 @@
 import { usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { deepEqual } from '@core/util/compareUtils';
 import {
   type CalendarOccurrenceQueryRange,
   createCalendarOccurrenceQueryRange,
@@ -34,6 +35,9 @@ import {
 } from '../utils/calendar-supported-range';
 import { useCalendarPreferences } from '../utils/preferences';
 import { useCalendarTeamOooFlag } from './use-calendar-ui-flag';
+
+/** Teammates shown before the viewer chooses: the first by name. */
+const DEFAULT_SHOWN_TEAMMATES = 5;
 
 /** Prefix of every per-teammate visibility-source id. */
 const TEAM_OOO_SOURCE_PREFIX = 'team-ooo:';
@@ -80,6 +84,14 @@ export function useTeamOooMemberSelection() {
     const id = team()?.team.id;
     return user && id ? JSON.stringify([user, id]) : undefined;
   };
+  const defaultMemberIds = createMemo<ReadonlySet<string>>(
+    () =>
+      new Set(
+        members()
+          .slice(0, DEFAULT_SHOWN_TEAMMATES)
+          .map((member) => member.user_id)
+      )
+  );
   const selectedMemberIds = createMemo<ReadonlySet<string>>(() => {
     const key = scope();
     if (!key) return new Set<string>();
@@ -91,11 +103,7 @@ export function useTeamOooMemberSelection() {
           .map((member) => member.user_id)
       );
     }
-    return new Set(
-      members()
-        .slice(0, 5)
-        .map((member) => member.user_id)
-    );
+    return defaultMemberIds();
   });
   const setMembersVisible = (ownerIds: readonly string[], visible: boolean) => {
     const key = scope();
@@ -116,11 +124,33 @@ export function useTeamOooMemberSelection() {
     setPreferences('teamOooMemberSelections', key, [...next]);
     return true;
   };
+  /** Shows exactly these teammates. */
+  const setMembers = (ownerIds: readonly string[]) => {
+    const key = scope();
+    if (!key) return;
+    const known = new Set(ownerIds);
+    setPreferences(
+      'teamOooMemberSelections',
+      key,
+      members()
+        .map((member) => member.user_id)
+        .filter((id) => known.has(id))
+    );
+  };
+  /** Forgets the viewer's choice, so the default teammates show again. */
+  const resetMembers = () => {
+    const key = scope();
+    if (!key) return;
+    setPreferences('teamOooMemberSelections', key, undefined);
+  };
   return {
     members,
     selectedMemberIds,
+    defaultMemberIds,
     isMemberVisible: (id: string) => selectedMemberIds().has(id),
     setMembersVisible,
+    setMembers,
+    resetMembers,
   };
 }
 
@@ -340,16 +370,23 @@ export function useTeamOooEvents(
     enabled: isRangeSupported() && isOverlayVisible(),
     refetchOnWindowFocus: options.refetchOnWindowFocus?.(),
   }));
-  const events = createMemo(() => {
-    if (!isOverlayVisible() || !isRangeSupported()) return [];
-    return teamOoo
-      .items()
-      .filter(
-        (item) =>
-          options.isSourceVisible?.(teamOooSourceId(item.ownerId)) !== false
-      )
-      .map(mapTeamOooItem);
-  });
+  // Polls, source visibility and name lookups run this again with the same
+  // absences and map every one anew; an equal overlay keeps the one the page
+  // merges, so the grid does not redraw every event chip.
+  const events = createMemo<CalendarEvent[]>(
+    () => {
+      if (!isOverlayVisible() || !isRangeSupported()) return [];
+      return teamOoo
+        .items()
+        .filter(
+          (item) =>
+            options.isSourceVisible?.(teamOooSourceId(item.ownerId)) !== false
+        )
+        .map(mapTeamOooItem);
+    },
+    [],
+    { equals: deepEqual }
+  );
   const eventsById = createMemo(
     () => new Map(events().map((event) => [event.id, event]))
   );

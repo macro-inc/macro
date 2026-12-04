@@ -1029,4 +1029,14 @@ export default {
     confirmNewTime: 'नए समय की पुष्टि करें',
     keepCurrentTime: 'मौजूदा समय रखें',
   },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} और',
+      other: '+{{count}} और',
+    },
+    showMoreEvents: {
+      one: '{{count}} और इवेंट दिखाएं',
+      other: '{{count}} और इवेंट दिखाएं',
+    },
+  },
 } satisfies PartialDictionary;

@@ -146,6 +146,8 @@ export type Base = {
   readonly browserEndpoint: string;
   /** Where a use of the browser marks it busy (`Startup.browserBusy`). */
   readonly browserBusy?: string;
+  /** The image's snapshot of the browser's network (`Startup.browserNetwork`). */
+  readonly browserNetwork?: string;
   /**
    * Which process this is: the agent's own, which owns the relay and holds
    * the Macro key, or a script's (or a call's), which reaches both through
@@ -751,6 +753,9 @@ export const base = (
       ...(startup.browserBusy === undefined
         ? {}
         : { browserBusy: startup.browserBusy }),
+      ...(startup.browserNetwork === undefined
+        ? {}
+        : { browserNetwork: startup.browserNetwork }),
       side:
         given === undefined
           ? {

@@ -6,6 +6,8 @@
  */
 import type { TeamAgentMailCreatedAt } from './teamAgentMailCreatedAt';
 import type { TeamAgentMailDirection } from './teamAgentMailDirection';
+import type { TeamAgentMailHtmlBody } from './teamAgentMailHtmlBody';
+import type { TeamAgentMailReplylessHtmlBody } from './teamAgentMailReplylessHtmlBody';
 import type { TeamAgentMailTextBody } from './teamAgentMailTextBody';
 import type { TeamAgentMailThreadId } from './teamAgentMailThreadId';
 
@@ -21,8 +23,14 @@ export interface TeamAgentMail {
   direction: TeamAgentMailDirection;
   /** Sender address. */
   from: string;
+  /** HTML body, sanitized, when the provider has one. Untrusted HTML:
+render it only through the email renderer with remote images blocked. */
+  htmlBody?: TeamAgentMailHtmlBody;
   /** The provider's id. */
   id: string;
+  /** [`Self::html_body`] without the quoted thread, so the renderer can
+fold it. Untrusted HTML, like `html_body`. */
+  replylessHtmlBody?: TeamAgentMailReplylessHtmlBody;
   /** Subject line. */
   subject: string;
   /** Plain-text body, when the provider has one. */

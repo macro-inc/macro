@@ -25,6 +25,7 @@ import {
   maskSeen,
   mostSnapshot,
   mostText,
+  nothingPasted,
   type Places,
   type Seen,
   type Step,
@@ -106,6 +107,8 @@ const control = 2;
 
 /** How long a fast-loop action waits for its element: the loop decides again rather than wait. */
 const fastActionMs = 2_500;
+/** How long after a paste the field is read again: a page's own paste handler may set the value a moment late. */
+const pasteSettleMs = 300;
 /** How long after typing into a combobox the loop waits for its suggestions, at most. */
 const suggestionsWithinMs = 400;
 /** How long a fast-loop WAIT waits. */
@@ -489,8 +492,29 @@ export const browserSession = ({
       }))
     );
 
+  /**
+   * Pastes the clipboard into the field, then checks the field grew: a
+   * clipboard that held nothing (its one paste used, or its 20 seconds up)
+   * pastes nothing, and Chromium doesn't say so. Only the field's length is
+   * read, never its value. A page may set the value a moment later (its own
+   * paste handler), so the field is read again after `pasteSettleMs`; one
+   * that is gone by then (a code field that submitted itself, a page that
+   * moved on) took the paste. Only a field still there and no longer than
+   * before fails.
+   */
   const paste = async (page: Page, locator: Locator) => {
     await locator.focus({ timeout: actionTimeoutMs });
+    const before = await locator.evaluate(
+      (field: {
+        readonly value?: unknown;
+        readonly textContent: string | null;
+      }) =>
+        typeof field.value === 'string'
+          ? field.value.length
+          : (field.textContent ?? '').length,
+      undefined,
+      { timeout: actionTimeoutMs }
+    );
     const cdp = await page.context().newCDPSession(page);
     const key = { key: 'v', code: 'KeyV', modifiers: control };
     try {
@@ -503,6 +527,31 @@ export const browserSession = ({
     } finally {
       await cdp.detach().catch(() => undefined);
     }
+    const after = await locator
+      .evaluate(
+        (
+          field: {
+            readonly value?: unknown;
+            readonly textContent: string | null;
+            readonly isConnected: boolean;
+          },
+          settleMs: number
+        ) =>
+          new Promise<number | undefined>((resolve) =>
+            setTimeout(() => {
+              if (!field.isConnected) return resolve(undefined);
+              resolve(
+                typeof field.value === 'string'
+                  ? field.value.length
+                  : (field.textContent ?? '').length
+              );
+            }, settleMs)
+          ),
+        pasteSettleMs,
+        { timeout: fastActionMs }
+      )
+      .catch(() => undefined);
+    if (after !== undefined && after <= before) throw new Error(nothingPasted);
   };
 
   const upload = async (
