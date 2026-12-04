@@ -159,7 +159,7 @@ describe('routing', () => {
     await showSkills(hook, { skills: skills([logIn]) });
     expect(added).toEqual([suggestion([logIn])]);
     expect(suggestion([logIn])).toContain(
-      '- macro/log-in: { site, plan? } → { account }'
+      '- macro/log-in: Use when you must log in. { site, plan? } → { account }'
     );
   });
 });

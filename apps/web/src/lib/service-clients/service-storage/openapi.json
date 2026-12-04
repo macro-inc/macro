@@ -4008,7 +4008,7 @@
           {
             "name": "part",
             "in": "query",
-            "description": "The part of a recording its owner stopped and resumed\n(`recordingParts[].index`); the first part when left out, which is a\ncall's only recording when it was never stopped.",
+            "description": "The part of a recording its owner stopped and resumed, or of a\nscheduled meeting rejoined before its end (`recordingParts[].index`);\nthe first part when left out, which is a call's only recording when\nit was never stopped or resumed.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -39026,7 +39026,7 @@
             "items": {
               "$ref": "#/components/schemas/CallRecordingPart"
             },
-            "description": "The recorded stretches of a call whose owner stopped and resumed its\nrecording, in order, each with its own file; what was said between\nthem was not recorded. Empty for a call never stopped: its one\nrecording is `recording_url`, which is also part 0's file."
+            "description": "The recorded stretches of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting that emptied and was rejoined\nbefore its end (one or more per session), in order, each with its own\nfile; what was said between them was not recorded. Empty for a call\nnever stopped or resumed: its one recording is `recording_url`, which\nis also part 0's file."
           },
           "recordingPreviewUrl": {
             "type": ["string", "null"],
@@ -39310,7 +39310,7 @@
       },
       "CallRecordingPart": {
         "type": "object",
-        "description": "One recorded stretch of a call whose owner stopped and resumed its\nrecording: from the call's start or a resume, until a stop or the call's\nend. Each part has its own file.",
+        "description": "One recorded stretch of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting rejoined before its end: from the\ncall's start, a resume or a later session's start, until a stop or the\nsession's end. Each part has its own file.",
         "required": ["index", "startedAt"],
         "properties": {
           "index": {
@@ -58816,6 +58816,10 @@
             "format": "uuid",
             "description": "Record id."
           },
+          "label": {
+            "type": ["string", "null"],
+            "description": "What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough."
+          },
           "name": {
             "type": "string",
             "description": "Display name, as listings show it."
@@ -67071,6 +67075,11 @@
             "format": "uuid",
             "description": "The timer's id, kept by the entry it becomes."
           },
+          "plannedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+          },
           "startedAt": {
             "type": "string",
             "format": "date-time",
@@ -72558,6 +72567,11 @@
             "format": "uuid",
             "description": "A UUIDv7 chosen by the client, so a retry starts once; generated when omitted."
           },
+          "plannedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
+          },
           "startedAt": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -72589,6 +72603,11 @@
                 "description": "The previous timer's saved entry, when starting stopped one that ran half a minute or more."
               }
             ]
+          },
+          "stoppedReplacedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The planned session that saved entry replaced, when the previous timer\nwas started from one."
           },
           "timer": {
             "$ref": "#/components/schemas/RunningTimer",
@@ -72733,6 +72752,11 @@
                 "description": "The saved entry and its task's Time logged."
               }
             ]
+          },
+          "replacedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The planned session the entry replaced, when the timer was started\nfrom one. A stop sent again after the first saved the entry leaves it\nout."
           }
         }
       },
@@ -74060,6 +74084,13 @@
           "ownerId": {
             "type": "string",
             "description": "Macro user id of the teammate who is out."
+          },
+          "recurrenceLines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the\nseries this occurrence belongs to, empty for a one-off absence."
           },
           "time": {
             "$ref": "#/components/schemas/EventTime",

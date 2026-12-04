@@ -425,6 +425,8 @@ export const chatHandlers = (
       readonly steer: SteerPorts;
       readonly schedules: Pick<Schedules, 'set' | 'remove'>;
       readonly paused: Paused;
+      /** Summaries of a conversation's calls in the last day. */
+      readonly callNotes: (channelId: string) => Promise<readonly string[]>;
     }
   >()
     .use(sources)
@@ -457,7 +459,8 @@ export const chatHandlers = (
         await startTyping(conversation.channelId, threadOf(last), context);
         const request = replyPrompt(
           conversation,
-          await context.history.recent(conversation.channelId, promptHistory)
+          await context.history.recent(conversation.channelId, promptHistory),
+          await context.callNotes(conversation.channelId).catch(() => [])
         );
         void trackMaintenanceTask(() =>
           replyTurn(conversation, request, context)
