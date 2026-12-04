@@ -32,6 +32,9 @@ const NOTIFICATION_LABELS = [
   'blocked',
 ] as const;
 
+/** Every message the checks below read from the "Enable calendar" prompt. */
+const CALENDAR_LABELS = ['enableTitle', 'enableAction', 'notNow'] as const;
+
 /** Every message the checks below read from the turn-off confirmation. */
 const TURN_OFF_LABELS = [
   'turnOffTitle',
@@ -59,7 +62,7 @@ for (const { locale, messages } of LANGUAGES) {
     // Class web-cal-interface-language: when this fails, a prompt reads in
     // English, which the checks below then expect.
     test('have a message of their own for every label the checks read', () => {
-      for (const key of TIME_ZONE_LABELS)
+      for (const key of [...TIME_ZONE_LABELS, ...CALENDAR_LABELS])
         expect(messages.calendarPrompt, key).toHaveProperty(key);
       for (const key of NOTIFICATION_LABELS)
         expect(messages.notificationsInbox, key).toHaveProperty(key);
@@ -203,7 +206,16 @@ const PLACES = { device: 'Tokyo', current: 'New York' };
 /** Each prompt's title and buttons, as a language's messages word them. */
 const PROMPT_WORDS = [
   {
-    prompt: 'notifications',
+    name: 'Enable calendar',
+    query: 'prompt=calendar&viewer',
+    words: (messages: PartialDictionary) => {
+      const zone = { ...en.calendarPrompt, ...messages.calendarPrompt };
+      return [zone.enableTitle, zone.notNow, zone.enableAction];
+    },
+  },
+  {
+    name: 'notifications',
+    query: 'prompt=notifications',
     words: (messages: PartialDictionary) => {
       const inbox = {
         ...en.notificationsInbox,
@@ -213,7 +225,8 @@ const PROMPT_WORDS = [
     },
   },
   {
-    prompt: 'time-zone',
+    name: 'time-zone',
+    query: 'prompt=time-zone',
     words: (messages: PartialDictionary) => {
       const zone = { ...en.calendarPrompt, ...messages.calendarPrompt };
       return [
@@ -240,8 +253,8 @@ async function expectWords(
     await expect(page.getByText(other, { exact: true })).toHaveCount(0);
 }
 
-for (const { prompt, words } of PROMPT_WORDS) {
-  test.describe(`the calendar's ${prompt} prompt while the language changes`, () => {
+for (const { name, query, words } of PROMPT_WORDS) {
+  test.describe(`the calendar's ${name} prompt while the language changes`, () => {
     test.use({
       locale: 'de-DE',
       timezoneId: 'Asia/Tokyo',
@@ -260,7 +273,7 @@ for (const { prompt, words } of PROMPT_WORDS) {
         await released;
         await route.fallback();
       });
-      await page.goto(`${ORIGIN}/prompts.html?prompt=${prompt}&late`);
+      await page.goto(`${ORIGIN}/prompts.html?${query}&late`);
       await expectWords(page, words(en), []);
       release();
       await expectWords(page, words(de), words(en));
@@ -270,7 +283,7 @@ for (const { prompt, words } of PROMPT_WORDS) {
     // language it opened in after the interface switches, as when the
     // account's language loads after the device's.
     test('follows a switch to Japanese while it is open', async ({ page }) => {
-      await page.goto(`${ORIGIN}/prompts.html?prompt=${prompt}`);
+      await page.goto(`${ORIGIN}/prompts.html?${query}`);
       await expectWords(page, words(de), words(en));
       await page.evaluate(() =>
         (

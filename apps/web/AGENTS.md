@@ -874,8 +874,9 @@ time-zone and notifications prompts and the turn-off confirmation, which
 Settings shows in English (`prompts.html`, which waits for the interface
 language as the app's first render does; `prompts-language.browser.e2e.ts`).
 A prompt opened before the messages arrive (`prompts.html?late`) or left open
-while the language changes reads its title and buttons again, so a toast's
-title, `dismissLabel` and action labels are getters that call `t`.
+while the language changes reads its title and buttons again: the time-zone,
+notifications and Enable calendar prompts (`?prompt=calendar&viewer` signs
+in a viewer whose inbox needs calendar access).
 Each first checks the language has every message it reads: a missing one
 reads in English, which the check would then expect.
 It mounts the real Search, its queries stubbed (`header/stubs`), signed out

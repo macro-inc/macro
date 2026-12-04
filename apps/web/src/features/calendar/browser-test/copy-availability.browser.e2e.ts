@@ -49,8 +49,8 @@ for (const { locale, messages } of LANGUAGES) {
 
     // Class web-cal-interface-language: when this fails, the dialog the
     // calendar's Copy availability opens reads English in a translated
-    // calendar.
-    test('speaks the interface language, and copies in it', async ({
+    // calendar, or the text it copies, which is pasted elsewhere, changed.
+    test('speaks the interface language, and copies the same text', async ({
       page,
     }) => {
       await page.clock.setFixedTime(new Date('2026-12-01T14:00:00Z'));
@@ -100,6 +100,9 @@ for (const { locale, messages } of LANGUAGES) {
         calendar.copyAvailabilityCopiedStatus
       );
       await expectNoEnglish(dialog, messages);
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
+        /^My availability \(.+\):\n.+: .+ – .+/
+      );
     });
   });
 

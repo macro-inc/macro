@@ -1151,7 +1151,7 @@ export default {
       'Copier les disponibilités : {{range}} ({{reason}})',
     copyAvailabilityCopyingRange: 'Copie des disponibilités : {{range}}',
     copyAvailabilityRangeCopied: 'Disponibilités copiées : {{range}}',
-    copyAvailabilityCopying: 'Copie…',
+    copyAvailabilityCopying: 'Copie en cours…',
     copyAvailabilityCopied: 'Copié',
     copyAvailabilityCopyingStatus: 'Copie des disponibilités',
     copyAvailabilityCopiedStatus: 'Disponibilités copiées',
