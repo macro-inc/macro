@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS (\n            SELECT 1\n            FROM agent_permission_agent_policy\n            WHERE policy_id = $1 AND agent_id IS DISTINCT FROM $2\n        ) AS \"shared!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shared!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f92d3d63a588fbb5a729fee25277f796dbe7b6b4ec2e77601ad65d58a1dd36fb"
+}

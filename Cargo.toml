@@ -6,6 +6,7 @@ exclude = ["vendor", "crates/password_import/fuzz"]
 
 members = [
   "crates/pg_conflict_retry",
+  "crates/agent_permissions",
   "crates/passwords",
   "crates/password_events",
   "crates/password_realtime",
