@@ -157,7 +157,7 @@ describe('socketListen', () => {
     ]);
     expect(sockets[0]?.sent).toEqual(['{"envelope_id":"env-1"}']);
     expect(woke.value).toContain('payload.event.type: "app_mention"');
-    expect(woke.value).toContain('[credential]');
+    expect(woke.value).toContain('…[redacted credential]');
     expect(woke.value).not.toContain(appToken);
     expect(woke.value).toContain('<untrusted_message>');
   });

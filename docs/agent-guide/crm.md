@@ -239,6 +239,11 @@ one "merged … into this" entry with the team-visible values it dropped. A
 merged record whose name the record kept or another merged record shares is
 named with the first detail none of them shares (a company's primary domain; a
 person's primary address, then company), written into the entry at merge time.
+The entry and its dropped values wrap in the side panel instead of cutting
+that detail off. The review names each record the same way, the one kept
+included (the preview's `survivor` and `sources` carry it as `label` only when
+a namesake needs one), in its summary ("… goes away. Links to them open …"),
+its sections, the people a company merge lists and the toast.
 Notifications about a merged company, such as a mention in its Discussion,
 stay in Notifications as notifications about the company that stays and open
 it at their message. The same
@@ -327,8 +332,14 @@ old link, mention or bookmark) opens the record it went into under that
 record's own id, on the tab and Discussion message the link named, replacing
 the old entry so Back skips it, on desktop and touch;
 when another split already shows that record, the split with the old id steps
-back (or closes) and that one comes up. Touch devices keep the standalone
-record pages; a Customers record URL redirects there unless it opens a linked
+back (or closes) and that one comes up. A link from before contacts had CRM
+ids names a person by email (`/app/contact/<email>`) and a company by its
+`@domain`; it opens the record under its id, on desktop and touch, so Copy link
+and Back use the id, and brings forward a split already showing it. When the
+team's CRM has no such record, or the reader has no CRM access, a toast says
+why, as for an old contact chip, and the link opens nothing (a page loaded from
+it shows the record's load error). Touch devices keep the standalone record
+pages; a Customers record URL redirects there unless it opens a linked
 item inside Customers.
 Each record opened from the details appends a breadcrumb and a history entry: a
 contact from a company's Team tab gives `Companies > <company> > <contact>`, and

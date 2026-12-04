@@ -3035,8 +3035,8 @@ bottom clearance above the drawer's curve, including while the keyboard is open,
 and accounts for the home-indicator safe area when the keyboard is closed.
 
 An inline-comment notification or `/app/md/<id>?comment_id=<comment-id>` link
-should scroll to the anchor and open its thread on the first click, including
-when the document has not loaded yet. Verify both comments arriving before the
+should jump to the anchor, without an animated scroll, and open its thread on
+the first click, including when the document has not loaded yet. Verify both comments arriving before the
 editor and comments arriving after it. Once loaded, click elsewhere in the
 document, then click the same notification again: it should revisit the comment,
 while background comment refreshes should leave the user's position alone.
@@ -3045,9 +3045,14 @@ Verify bottom Discussion links from Home too:
 `/app/home/md/<id>?s0.drive.commentId=<comment-id>`. Open a long document from
 another Home item with its caches cold. The first click should reach the comment
 even when its messages arrive before the editor or loading content interrupts
-the initial scroll. Repeat the click after scrolling away. Wheel, touch,
+the initial scroll. A link jumps to its comment without animating, leaves a
+comment that is already in view where it is, and holds it in place for about a
+second while the content above it settles (an image loading in the body), since
+WebKit has no CSS scroll anchoring. Repeat the click after scrolling away. Wheel, touch,
 keyboard input, or dragging the scrollbar during navigation should take control
-immediately; later background refreshes must not pull the reader back. A
+immediately, from the moment the link opens, even before the page has found the
+comment (a document's Discussion, a project's, and an anchored comment alike);
+later background refreshes must not pull the reader back. A
 comment jump waits for the editor and its messages however long they take: if
 the reader has not scrolled, typed or pressed meanwhile, the page still lands on
 the comment when it renders.

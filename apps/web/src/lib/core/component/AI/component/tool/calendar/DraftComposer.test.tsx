@@ -3,7 +3,7 @@ import type { VisibleCalendar } from '@queries/calendar/calendars';
 import type { CreateCalendarEvent } from '@service-cognition/generated/tools/types';
 import type { Link } from '@service-email/generated/schemas';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { For, type JSX } from 'solid-js';
+import { For, type JSX, Show } from 'solid-js';
 import {
   afterEach,
   beforeEach,
@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   links: [] as Link[],
   calendarError: false,
   linksError: false,
+  firstSync: false,
   refetchCalendars: vi.fn(),
   refetchLinks: vi.fn(),
   startAddInbox: vi.fn(),
@@ -61,7 +62,7 @@ vi.mock('@queries/calendar/calendars', () => ({
   }),
 }));
 vi.mock('@queries/calendar/first-sync', () => ({
-  useCalendarFirstSync: () => () => false,
+  useCalendarFirstSync: () => () => mocks.firstSync,
 }));
 vi.mock('@queries/email/link', () => ({
   useEmailLinksQuery: () => ({
@@ -117,18 +118,20 @@ vi.mock('@app/features/calendar/views/composer/AgentComposer', async () => {
       const controller = model.controller;
       return (
         <>
-          <select
-            aria-label="Calendar"
-            value={controller.effectiveCalendarId() ?? ''}
-            onChange={(event) =>
-              controller.setField('calendarId', event.currentTarget.value)
-            }
-          >
-            <option value="">Choose calendar</option>
-            <For each={controller.calendarOptions()}>
-              {(option) => <option value={option.id}>{option.label}</option>}
-            </For>
-          </select>
+          <Show when={model.showsCalendarChoice()}>
+            <select
+              aria-label="Calendar"
+              value={controller.effectiveCalendarId() ?? ''}
+              onChange={(event) =>
+                controller.setField('calendarId', event.currentTarget.value)
+              }
+            >
+              <option value="">Choose calendar</option>
+              <For each={controller.calendarOptions()}>
+                {(option) => <option value={option.id}>{option.label}</option>}
+              </For>
+            </select>
+          </Show>
           <output aria-label="Time format">{model.range.timeFormat}</output>
           <output aria-label="Conference">
             {controller.state().conference}
@@ -227,6 +230,7 @@ beforeEach(() => {
   mocks.touch = false;
   mocks.calendarError = false;
   mocks.linksError = false;
+  mocks.firstSync = false;
   mocks.links = [link('personal'), link('work')];
   mocks.calendars = [calendar('personal'), calendar('work')];
 });
@@ -432,6 +436,11 @@ describe('AI calendar draft account selection', () => {
       true
     );
     expect(screen.queryByRole('option', { name: 'work' })).toBeNull();
+    expect(
+      screen.getByText(
+        'The requested calendar is unavailable. Reconnect it or choose another calendar.'
+      )
+    ).not.toBeNull();
     await fireEvent.click(
       screen.getByRole('button', { name: 'Reconnect calendar' })
     );
@@ -457,6 +466,62 @@ describe('AI calendar draft account selection', () => {
     expect(
       screen.getByRole('button', { name: 'Connect calendar' })
     ).not.toBeNull();
+  });
+
+  it.each([
+    { case: 'no inbox', links: [] as Link[] },
+    {
+      case: 'an inbox without calendar access',
+      links: [link('work', { needs_calendar_permission: true })],
+    },
+  ])(
+    'asks to connect a calendar rather than wait for one with $case',
+    (fixture) => {
+      mocks.links = fixture.links;
+      mocks.calendars = [];
+      showDraft('deleted-calendar', {}, undefined, true);
+      expect(
+        screen.getByText('Connect a calendar to create this event.')
+      ).not.toBeNull();
+      expect(screen.queryByText(/Wait for it to sync/)).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Connect calendar' })
+      ).not.toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Calendar' })).toBeNull();
+      expect(screen.getByLabelText('Preview validation').textContent).toBe('');
+    }
+  );
+
+  it('asks to wait while a connected inbox discovers its first calendars', () => {
+    mocks.links = [link('work')];
+    mocks.calendars = [];
+    mocks.firstSync = true;
+    showDraft('work-calendar');
+    expect(
+      screen.getByText(
+        'The requested calendar is unavailable. Wait for it to sync.'
+      )
+    ).not.toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Calendar' })).toBeNull();
+    expect(
+      screen.queryByText('Connect a calendar to create this event.')
+    ).toBeNull();
+  });
+
+  it('asks to reconnect the requested inbox even with no calendar to write to', () => {
+    mocks.links = [link('work', { needs_calendar_permission: true })];
+    mocks.calendars = [];
+    showDraft();
+    expect(
+      screen.getByText('The requested calendar is unavailable. Reconnect it.')
+    ).not.toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Calendar' })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Reconnect calendar' })
+    ).not.toBeNull();
+    expect(
+      screen.queryByText('Connect a calendar to create this event.')
+    ).toBeNull();
   });
 
   // Connect calendar asks as Booking links does: an own inbox without

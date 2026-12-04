@@ -70,6 +70,11 @@ export type FailureKind =
 export type Outcome =
 /**  The feed offers nothing newer. */
 { kind: "up_to_date" } |
+/**
+ *  The feed has no build for this platform, so it offers nothing and the
+ *  app stays on its version.
+ */
+{ kind: "platform_missing" } |
 /**  The feed offers a newer version; its download starts now. */
 { kind: "update_found"; target_version: string } |
 /**

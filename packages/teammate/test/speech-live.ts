@@ -15,7 +15,7 @@ import {
   hearing,
   openSpeech,
   speaking,
-} from '../behavior/capabilities/calls/context/speech.ts';
+} from '../behavior/capabilities/calls/context/speech-socket.ts';
 import { startRelay } from '../behavior/context/relay.ts';
 
 type ServerEvent = {

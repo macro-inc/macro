@@ -304,7 +304,8 @@ it was:
 
 The list controller's `element` option across Tasks, Home, Chat and Reviews
 (each list's DOM shape over the real hotkey engine, list controller, column
-header and tutorial row, pill and sidebar item), and tutorial entries beside
+header and tutorial row, pill and sidebar item) and the real Projects list
+(`?list=projects`, over projects held in memory), and tutorial entries beside
 the Soup list keys, have a backend-free regression: Enter on a tutorial plays
 or dismisses it, Enter on a pane control or column header does what a click
 does (beside the Soup list keys too: Filter, Sort, the selection toolbar's
@@ -317,7 +318,7 @@ keyboard into the list, and one at either end of Home's list leaves it in the
 preview beside the list, on its text or its button, whose own key still answers;
 on Home's start screen, Enter on Filter Home, Search Home, the tutorial or its
 Dismiss presses it, while Enter elsewhere on the screen still moves into the
-chat box; and the app's selection toolbar over Tasks and a Soup list hands
+chat box; and the app's selection toolbar over Tasks, Projects and a Soup list hands
 focus back to the list when a click on Clear or its close button (also one
 that leaves Clear unfocused, as Safari's does), or Enter or Escape on Clear,
 takes it away, while a selection cleared from a button beside the list leaves
@@ -509,8 +510,11 @@ written and checks that it lands below without moving or folding a card, and
 the reply keeps its text and focus. Its `reply-keys.browser.e2e.ts` checks,
 at desktop and 390px widths, that Escape in a reply hands the keyboard back to
 the message it answers (keeping a draft with text, closing an empty one, after
-an open emoji search takes the first Escape), and that `n` and `p` pass over an
-open reply. Every page mounts `thread-fixture.tsx`.
+an open emoji search takes the first Escape), that `n` and `p` pass over an
+open reply, and that Up in an empty reply selects the last message. Every
+page mounts `thread-fixture.tsx`, which attaches the global hotkey scope to
+the body as `Layout` does: without it, focus moving into the reply never
+makes the reply's own keys active.
 
 The email reminder menu reads typed times through the real natural-time wasm
 package; its backend-free desktop/phone regression, at a fixed New York clock,
@@ -567,18 +571,24 @@ On a machine with many network interfaces, run it under `bwrap --dev-bind / / --
 Chromium otherwise aborts module requests with `ERR_NETWORK_CHANGED`.
 Settings › Calls (recording on/off and asking for consent, the consent switch
 disabled while recording is off) and a participant joining over the real
-consent primitive, notice and Recording pill (Agree publishes, Stay muted asks
-again on unmute, no notice when the owner did not ask, no pill when the call
-isn't recorded) have a backend-free desktop/phone regression over a scripted
+consent primitive, notice and Recording pill (Join publishes, Disconnect
+leaves, no notice when the owner did not ask, no pill when the call isn't
+recorded) have a backend-free desktop/phone regression over a scripted
 call service, light and dark:
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`.
 The owner stopping a call's recording (clicking or tapping the Recording pill,
 which is a button only for the owner, or the More menu's item on desktop; the
-confirm, a failed stop, and the pill saying Recording stopped, leaving for
-everyone else) and resuming it (the stopped pill or the More menu, then the confirm;
-everyone's pill saying Recording resumed, and the consent notice again for
-whoever never agreed; a resume that fails after the room heard of it leaving
-the owner on Resume) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
+confirm, a failed stop, and everyone's pill saying Recording stopped for as
+long as it is stopped, in the same box and frame as Recording) and resuming it
+(the stopped pill or the More menu, then the confirm; everyone's pill saying
+Recording resumed, back in its box from before the stop and on top of the
+stage, and the Join or Disconnect notice again for whoever never agreed; a
+resume that fails after the room heard of it leaving the owner on Resume) runs
+in the full call host. The confirm closes at once and the owner's pill flips
+with a spinner until the server answers (`createCallRecording`'s `pending`),
+going back with a toast when it refuses or when the room later says a resume
+failed (`resumeFailed`); `recordingLatency=<ms>` sets the fixture server's
+answer time: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
@@ -803,7 +813,14 @@ runs the desktop header's case (`calendar-view/browser-test/header`, its own Vit
 server): the whole month and year on one row in 1100–1920px windows, a header
 that never moves while paging months, a loading skeleton that collapses and wraps
 where the header does in every view, labels that, once dropped, stay dropped
-in every narrower pane, and an open Search that hides the controls it covers. The details fixture
+in every narrower pane, an open Search that hides the controls it covers, and
+Escape from Search leaving the keyboard on the Search icon through the measure
+that follows, with Tab and Shift+Tab going on from it (from the field where
+Search is one), and every letter typed into an open Search staying.
+It mounts the real Search, its queries stubbed (`header/stubs`). The measure
+starts again from nothing collapsed, so Search passes through its inline face:
+keep both faces mounted (a remounted icon drops the focus), and select the
+field's text only when Search opens from closed. The details fixture
 aliases the `src/lib/queries/calendar` modules to `preview-adapters.tsx`, so a module export or
 callback argument the adapters lack leaves every page blank; mirror it there.
 Keep the popover's `flip` limited to `left-start`: an end fallback re-places it
@@ -831,6 +848,12 @@ change, and a remounted row closes its open picker. Keep the picker's `overlap`:
 without it a picker with no room for all of it above or below its square runs
 off the window.
 
+The grid's weekday headers name the days under them in Month, Week, Day and
+3-day, west and east of UTC (New York, Tokyo), with weeks starting on Sunday
+or Monday: a backend-free regression over the real grid, since Month's header
+dates are FullCalendar's UTC weekday markers rather than local dates:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts weekday-headers.browser.e2e.ts`.
+
 A click on empty grid time that closes an open calendar menu only closes it,
 and the next click creates: a backend-free regression over a selectable week,
 with the real New menu (its trigger stubbed) and color picker, which are
@@ -842,12 +865,28 @@ the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone.
 
+An agent's event draft (the real `CalendarDraftComposer` over the calendar and
+inbox queries, with its preview) has a backend-free desktop/phone regression:
+with no calendar to write to it shows no calendar row and asks for none in the
+preview, only a notice saying what to do (connect, reconnect or wait); with
+another calendar it keeps the row and offers it; and the row and its menu come
+back once a calendar arrives.
+`DRAFT_SCREENSHOT_DIR` saves its screenshots:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts draft.browser.e2e.ts`.
+
 The phone calendar sidebar's Booking links follow the desktop section's
 states, over the real booking page, calendar list and inbox queries: a saved
 link stays listed (and copies) while no calendar can take bookings, Connect
 calendar shows only before a booking page is saved, and never while the page
-loads, and the first link is made once a calendar can take bookings:
+loads; a saved page with no active link says No booking links and opens link
+creation; and the first link is made once a calendar can take bookings:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts booking-links.browser.e2e.ts`.
+
+A busy day of the month says how many more meetings it holds in the interface
+language (English, German, Japanese, Polish), with its tooltip and the list's
+close button, opened by mouse and keyboard, and a month drawn before the
+language's messages arrive switches once they load:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts more-link.browser.e2e.ts`.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -861,6 +900,15 @@ phone, and a link that names no page says it is unavailable without Try again.
 A day whose times can't be read offers Try again where the times go, which the
 keyboard reaches after Refresh, on desktop and phone; it reads that day again
 and leaves the keyboard on Refresh.
+In a browser west of UTC at a fixed clock, the month is one Tab stop that the
+arrows, Home/End and Page Up/Down move through on desktop and phone; the
+keyboard never moves before today, a month too short for the focused date keeps
+its last day, a time zone already in tomorrow moves the Tab stop to its today,
+and the keyboard follows a chosen time to the details heading and back.
+In a touch phone context (`hasTouch`, `isMobile`; the fixture sets
+`data-touch-device` as the app's boot does, so `touch:` styles apply) the
+times, fields and buttons are at least 44 px tall, and on desktop they stay
+compact.
 Its receipt cases: one that can't be
 read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
@@ -870,6 +918,15 @@ included, and reads a day whose times failed in German, and a browser in a langu
 `SCHEDULING_SCREENSHOT_DIR` saves
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
+
+A form's Preview has a backend-free browser regression
+(`/src/features/block-form/browser-test/index.html`: the real respond view over
+the mock form context; `?form=plain` has no booking step): when a day's times
+fail, the picker's Try again is the only one and reloads the day, and the
+preview's Start over, there and on Preview complete, returns to an empty first
+page. On a touch phone the booking step's times, fields and buttons are at
+least 44 px tall. `FORM_SCREENSHOT_DIR` saves its screenshots:
+`bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long
 descriptions wrapping inside the card, collapsed and expanded, the guest row
@@ -1172,6 +1229,16 @@ same suite's `swipe-done.browser.e2e.ts` swipes a row in the real
 feed takes it, the row below slides up without a jump, Undo restores it, and
 reduced motion skips the fold.
 
+A channel message's preview is its own words (`channelMessagePreview` in
+`features/notifications/notification-metadata.ts`): `withoutReplyQuotes` leaves
+out the `<m-reply-target>` quotes a reply opens with, which `StaticMarkdown` otherwise
+draws as a raw chip once a sender name or "Reacted to:" precedes it, and a
+message of only attachments (`hasAttachments`) says "Sent an attachment", as
+pushes and the digest do. An invite's message (Notifications rows) and a
+message that names a document (Home cards) leave the quotes out too. The same suite's `message-previews.browser.e2e.ts`
+(`?previews`) checks a quoting reply in a direct message, a group chat and a
+reaction, and an image-only message, on desktop and phone.
+
 Its `keyboard-done.browser.e2e.ts` presses `e` again and again on rows and on
 an unfolded notification, with and without a preview, and checks each press
 completes the next one and the arrows go on from it, not from the top.
@@ -1225,7 +1292,9 @@ card), is `inert`, and so is a result's highlighted name (`EntityTitle`, and
 with a name highlight), so pressing a link in either opens the result; a
 highlight splits a URL, so a live link opened only its first part. Run
 `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts search-snippet.browser.e2e.ts`,
-which presses a snippet's or title's link on desktop and taps it on phone.
+which presses a snippet's or title's link on desktop and taps it on phone,
+and checks that a calendar event's row, in every layout and on phone, shows
+the day the event happens in the viewer's zone, not the day it last synced.
 
 A swipe row folds only what is inside it: draw a row's divider inside its
 `SwipableRow` (as `InboxListEntity` does), or the folded row leaves its line
@@ -1379,7 +1448,11 @@ stays cut off.
   `name`, `snippet` and `sortTs`;
   restore through the provider-neutral thread-state mutation. The cache cannot
   keep their membership current, so read-state writes pass them as unmaintained
-  revalidations, and provider sync events, settled Outlook operations, inbox
+  revalidations (Mail's folder and read-state writes read again only the
+  unmaintained lists that can hold an email thread, `getEmailListRevalidations`
+  in `queries/email/list-revalidations.ts`: a list whose filters rule threads
+  out, such as project recents, never changes with them, and each rewrite of
+  it holds the cache's queue in front of the next Trash or Undo), and provider sync events, settled Outlook operations, inbox
   backfill and inbox removal call `revalidateMailFolderLists`. Preserve newer selections when a
   pending folder restore finishes. A Trash hides its threads from the other
   Mail lists (`holdEmailTrash`, `queries/email/trash-visibility.ts`) while the
@@ -1390,7 +1463,29 @@ stays cut off.
   thread it can predict back, show them once the restore's prediction is in
   the cache's queue (the last batch's `onEnqueued`): a list evaluation made
   before it still has the Trash's own prediction and would drop the row
-  again. Undo also
+  again. A thread whose Trash the cache has not queued yet at Undo is still
+  in the cache's lists, so it shows at once (`showEmailUndo`), and a Mail
+  list keeps an earlier evaluation that has it (`heldOver` in
+  `create-soup-live-query.ts`) while a later one, made before the restore's
+  prediction is in, leaves it out (`unqueuedRestoreKeys`). Never build a
+  row in Mail code for a thread the cache's lists leave out: membership and
+  order come from the cache's evaluation. An Undo sends each restore batch
+  under the uuid of the Trash batch it undoes when that Trash went through
+  the queue (`replaceTrash`), so the queue replaces a Trash it has not sent
+  and the Trash never reaches the server; one already sent keeps the restore
+  queued behind it. Since a Trash and its restore can then share a uuid,
+  holds, the restore's refusal and answer observers and the re-read handoff
+  match their own write by uuid and queue transaction (`emailFolderWrite`;
+  the queue's `onEnqueued` and `onEmailTrashAcknowledged` carry the
+  transaction). Undo keeps its intent on the device until its restore is
+  sent (`rememberEmailUndo`, `queries/email/undo-intents.ts`: Trash uuids,
+  thread ids, whether each was queued and whether all were sent, never
+  content), and the outbox's start for the account replays one a closed
+  tab left (`replayEmailUndos`), keeping it until its threads are restored.
+  A restore never goes out past a Trash the cache's queue may still send:
+  an Undo whose Trash went into a queue that has paused since, and a replay
+  that cannot read the queue, wait until it is back.
+  Undo also
   predicts each thread back as it was: the Trash keeps the fields its answer
   replaces (`EmailTrashRestoreFields`) before it is sent, and predicts them
   less what the Mail projection reads as a sort cleared (an empty inbox time,
@@ -1431,18 +1526,22 @@ stays cut off.
   itself. While it
   holds a thread, a server page that omits it never takes a cached Mail list
   away from a local evaluation that shows it (`displayLocalProjection` and
-  `networkIsAuthoritative` in `create-soup-live-query.ts`); a server page that
+  `networkIsAuthoritative` in `create-soup-live-query.ts`), even when the page
+  also leaves out another thread the evaluation was built against: the
+  evaluation stands until the cache evaluates the list against that page; a server page that
   lists it never wins over an evaluation that does not, since that page can
   predate the Trash. With no restore hold both behave as before. The Trash's
-  realtime `GraphqlCacheDeletion` of a held thread, which can reach the cache
-  after the restore's commit, is taken off the socket
+  realtime `GraphqlCacheDeletion` of a held thread, and a realtime update of it
+  with `inboxVisible: false` (read from the primary before the restore
+  committed), which can reach the cache after the restore's commit, are taken
+  off the socket
   (`createEmailRestoreDeletionExchange`,
   `service-storage/email-restore-deletions.ts`, after the normalized cache
   exchange); once the restore is answered the thread is read again from the
   primary, and the deletion goes on to the cache and the subscription's
   readers only if that answer shows the thread gone or out of Mail (no inbox
   flag, no Mail preview) and no later restore of it still holds it (that one
-  rechecks once it is answered). The answer decides, not a cache read after
+  rechecks once it is answered); a held update goes on in the same case. The answer decides, not a cache read after
   it is written: in a busy cache the Trash's own late writes can land in
   between. A failed read drops the deletion. Holds live in the
   tab that sent the write, like Trash holds: another open tab's socket still
@@ -1785,7 +1884,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   pending edits against the persisted server snapshot instead of replaying an older one.
 - Mobile dock customization shares the navigation island’s measured capacity; persist ordering per user with `mobile-dock-order.ts`, preserve gated destinations, and keep Search and More fixed. Reorder handles drag without a hold delay; the rest of each row scrolls.
 - Native iOS navigation follows UIKit's preferred vertical-bar edge through `tauri/layout_plugin`; place it in UIKit's bar layout region within the system column, not beyond the content safe area. Keep the same dock mounted while its axis changes, size overflow along that axis, and leave independent safe-area clearance for content and composers. Keep JS compact-width behavior and the `mobile:` CSS variant aligned with the native size class.
-- Share sidebar and mobile dock unread state through `components/app/use-navigation-unread.ts`. Gate numbers separately so unified dots can keep following the unread subscription. Keep badges reactive to read/done changes, guard query data with `queryReadyGate` so pending preferences or paused queries cannot suspend the shell, and avoid fetching extra pages for counts.
+- Share sidebar and mobile dock unread state through `components/app/use-navigation-unread.ts`. Gate numbers separately so unified dots can keep following the unread subscription. Keep badges reactive to read/done changes, guard query data with `queryReadyGate` so pending, paused or failed queries cannot suspend the shell, and avoid fetching extra pages for counts.
 - Show notification unread dots on favorite rows in Chat, Tasks, Drive, and Reviews; reuse Chat's channel activity and the existing Soup entity hydration plus `getEntityNotifications` elsewhere, without a separate notification query or refresh registry. Never paginate favorites or the global notification feed just for dots.
 - Name Home thread rows from their latest scoped notification, including document mentions and reactions; use the thread author only when no notification exists. Document rows whose newest outstanding notification is a comment, and calendar event rows whose newest is a join request, say who did it (`row-notification.ts`).
 - Use `ChannelTitleIcon` for conversation breadcrumbs so DMs retain participant or agent avatars and named channels retain their pictures; suppress avatar actions inside breadcrumb buttons.
@@ -1954,7 +2053,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   channel and Calendar. Leaving from a channel's Call tab stays in the channel. Preserve the session ID and send the server leave before media
   teardown; once the last participant drops, the server ends the call first.
 - Bind channel Join, recovery, and retry to one call ID; only explicit Start or Call again may use get-or-create. Preserve that intent and ID through channel navigation.
-- In a call whose join response has `consentRequired` (the owner's **Ask people to agree before they’re recorded**), publish no call media (microphone, camera, screen) before this participant's consent: every publish path in `CallContext` checks `blockedByRecordingConsent` (state in `Call/primitives/create-recording-consent.ts`), which shows the notice instead; other calls publish as before. Show the Recording pill from `isRecorded` (the join response's `recordingEnabled`), whatever the consent setting. A new path that enables media goes through the gate; `Call/tests/create-recording-consent.test.ts` covers the gate's decisions, and the full call host fixture's `?consent=ask` (`recording-consent.browser.e2e.ts`; `?recording=off` for an unrecorded call) covers the notice, Stay muted, hold-to-talk, the notice's focus and the pill in a real browser. See [recording consent](../../docs/agent-guide/calls.md#recording-consent).
+- In a call whose join response has `consentRequired` (the owner's **Ask people to agree before they’re recorded**), publish no call media (microphone, camera, screen) before this participant's consent: every publish path in `CallContext` checks `blockedByRecordingConsent` (state in `Call/primitives/create-recording-consent.ts`), which keeps the notice up instead; other calls publish as before. The notice is answered only by Join (consent) or Disconnect (leave, through `useLeaveActiveCall`); never give it a dismissal that leaves someone in the call listen-only. Show the Recording pill from `isRecorded` (the join response's `recordingEnabled`), whatever the consent setting. A new path that enables media goes through the gate; `Call/tests/create-recording-consent.test.ts` covers the gate's decisions, and the full call host fixture's `?consent=ask` (`recording-consent.browser.e2e.ts`; `?recording=off` for an unrecorded call) covers Join, Disconnect, that nothing dismisses the notice, its focus and the pill in a real browser. See [recording consent](../../docs/agent-guide/calls.md#recording-consent).
 - Keep active phone calls viewport-filling with visible header islands and idle
   controls below the video; Back dismisses without leaving, while setup and
   tablet/desktop chrome stay unchanged.
@@ -2167,9 +2266,15 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 
 - Pass persistent touch row controls through `ListEntity.touchActions`; hover actions are hidden on touch, and the narrow inbox layout must retain the touch controls.
 
+- Show or copy a user's email with `getShownEmail`/`getShownEmailFor`
+  (`@core/user`), never `macroIdToEmail`/`idToEmail`: an agent teammate's id
+  carries a `.invalid` placeholder, and its address is the mailbox address the
+  name read serves, or none. Hide the email row and Copy email when it is none.
+
 Conventions for this app live in `.agents/rules/web/` and load when you touch
 matching files: data fetching, Solid reactivity, architecture, UI, UI primitives,
-the startup bundle, Lexical nodes, and translated menu labels.
+the startup bundle, Lexical nodes, and translated menu labels. State machines
+use `@macro-inc/machine` (FE-79 and FE-80).
 
 ### Good Reference
 - https://github.com/solidjs-community/solid-primitives

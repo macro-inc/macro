@@ -11,7 +11,7 @@ vi.mock('@core/component/UserIcon', () => ({
 
 vi.mock('@core/user', () => ({
   getDisplayName: () => 'Alex Smith',
-  idToEmail: () => 'alex@example.com',
+  getShownEmailFor: () => 'alex@example.com',
   tryMacroId: (id: string) => id,
 }));
 

@@ -31,8 +31,12 @@ notification delivery. Verify that a second participant still receives the ring
 and can join, and that leaving immediately does not leave a recording running.
 Join actions target the selected live call ID. If that session ends, Join and
 recovery show an ended-call error instead of starting another session. Leaving
-while others remain and then joining keeps the same call history entry; after
-the last participant leaves, use Start call or Call again to start a new entry.
+while others remain and then joining keeps the same call history entry. After
+the last participant leaves, a scheduled call rejoined through its link before
+its scheduled end (when its last session ended inside the slot, from 15 minutes
+before the scheduled start) resumes as the same entry in a new room; otherwise,
+and for channel and instant calls, use Start call or Call again to start a new
+entry.
 Check a stale incoming notification and a disconnect during permission setup:
 neither may create or join a replacement call. These joins work for signed-in
 human sessions with `enable-programmatic-calls` off as well as on.
@@ -857,31 +861,36 @@ egress id is set. Join as a second person to see the consent notice.
 ### Recording consent
 
 `CallContext` reads both flags from the join response before any media is set
-up (`Call/primitives/create-recording-consent.ts`). A **Recording** pill with a
+up (`Call/primitives/create-recording-consent.ts`). A **Recording** chip with a
 red dot stays at the top left of the call stage on every width whenever the
-call is recorded (`recordingEnabled`), and never on a call that isn't. With
-`consentRequired` off, media publishes as it always did and no notice shows.
+call is recorded (`recordingEnabled`), and reads **Recording stopped** with a
+grey dot for as long as its owner has stopped it; a call that isn't recorded
+shows none. With `consentRequired` off, media publishes as it always did and no
+notice shows.
 
 With `consentRequired` on, in browser call sessions (web, the desktop app,
 phone browsers, and meeting links for members and guests on every platform), a
 person joins with the microphone, camera and screen share off and sees **This
 call is recorded and transcribed** (a centered dialog; a bottom sheet on
-phones) with **Agree** and **Stay muted**. The notice opens with focus on
-itself, not on a button, so a stray Space picks neither. Agreeing publishes
-their own defaults: the microphone unless setup left it off, and the camera if
-setup turned it on. Stay muted, Escape, the backdrop or the sheet's close keep
-them listening; Leave is one step away (dismiss the notice first). Until they
-agree, turning on the microphone, camera or screen share (buttons, ⌘D, ⇧⌘E,
-permission recovery) shows the notice again and publishes nothing; holding
-Space opens it when the key is released. Agreeing then turns on the
-microphone or camera they tried (Stay muted forgets those attempts and the
-join defaults), and screen share waits for the next click. A browser full
-screen exits so the notice is visible. Consent lasts for that call in this app
-session: rejoining or recovering the same call publishes as before, another
-call that asks asks again, and a reload asks again. Stay muted also lasts for
-the call: a reconnect or restored visit keeps the person listening without
-reopening the notice, while a new join or turning something on asks again.
-`call_action` records `recording_consented` and `recording_declined`.
+phones): "Join to be included in the recording and transcript, or disconnect
+to leave the call.", with **Join** and **Disconnect**. Nothing else answers it:
+Escape, the backdrop, a drag on the sheet and navigation leave it open, and it
+has no close button, so nobody stays in the call without agreeing. The notice
+opens with focus on itself, not on a button, so a stray Space or Enter picks
+neither. Join agrees and publishes their own defaults: the microphone unless
+setup left it off, and the camera if setup turned it on. Disconnect leaves the
+call the way the call's Leave does (`useLeaveActiveCall`: a meeting page's
+session, members and guests alike, which then offers Rejoin; otherwise the
+channel call's lifecycle). Until they join, nothing is published: the
+microphone, camera and screen share controls, ⌘D, ⇧⌘E, holding Space and
+permission recovery publish nothing, and Join also turns on a microphone or
+camera tried meanwhile. A browser full screen exits so the notice is visible.
+Consent lasts for that call in this app session: rejoining or recovering the
+same call publishes as before, another call that asks asks again, and a reload
+or a reconnect before joining asks again. The notice renders in `Root`, outside
+the router and inside the meeting sessions it leaves through
+(`Call/views/RecordingConsentHost.tsx`). `call_action` records
+`recording_consented` and `recording_disconnected`.
 
 Native CallKit/Telecom sessions (the iOS app, and Android 8+ apps with native
 calling) capture media natively and are not gated yet: they show the pill but
@@ -927,11 +936,14 @@ participant, and they turn on what they want without being asked. Later joiners
 get `recordingEnabled: false`, `consentRequired: false` and
 `recordingStopped: true`.
 
-Stopped, the owner's pill stays as **Recording stopped**, a button
-("Recording stopped, resume recording"; desktop shows a Resume recording
-tooltip), and the desktop More menu offers **Resume recording** instead of
-Stop recording; the owner joining a stopped call gets `canResumeRecording`.
-Everyone else's pill reads Recording stopped briefly and goes away. Resuming
+Stopped, everyone's chip reads **Recording stopped** with a grey dot, for as
+long as the recording is stopped (people who join while it is stopped too). It
+is the same chip as while recording, in the same place, size and frame: only
+its dot and text change. The owner's is a button ("Recording stopped, resume
+recording"; desktop shows a Resume recording tooltip), and the desktop More
+menu offers **Resume recording** (the play icon beside Stop recording's stop
+icon) instead of Stop recording; the owner joining a stopped call gets
+`canResumeRecording`. Everyone else's is a plain status. Resuming
 asks the owner to confirm ("Resume recording?": everyone's audio and video are
 recorded and transcribed again). `POST /call/record/{call_id}/recording/resume` (owner only;
 programs 403; 404 once the call ended; 409 for an unrecorded call or one never
@@ -950,17 +962,27 @@ and the record lists `recordingParts` (each with times and its own
 `recordingUrl`). Stop and resume can repeat; each holds the call's recording
 while it runs, and one sent meanwhile gets 409; so does the call's start-up
 agent dispatch, which dispatches nothing once the owner has stopped the
-recording. Every pill reads **Recording resumed** briefly, then
-**Recording**.
+recording. Every chip reads **Recording resumed** briefly, in the same chip,
+then **Recording**.
 
 When the owner asks people to agree, a resume asks again everyone who never
 agreed in this call (including people who joined while it was stopped): their
 microphone, camera and screen share go off as the announcement arrives, and the
-consent notice opens; Agree turns back on what they had on, and someone who
-agreed earlier in the call isn't asked. The recorder and agent start only after
+same Join or Disconnect notice opens; Join turns back on what they had on, and
+someone who agreed earlier in the call isn't asked. The recorder and agent start only after
 the announcement and take seconds to join, so the remaining window is a client
 that hasn't processed the room update by then (a backgrounded or throttled tab,
 a dropped connection). `call_action` records `recording_consent_asked_again`.
+
+A resumed scheduled call records each later session as the next part, the way a
+resume does: the earlier sessions' recording is part 0 (or the parts it already
+had), the rejoin opens a part from the new session's start, and the gap between
+sessions shows as a gap. It keeps the call's recording choices: an unrecorded
+call stays unrecorded, and a call whose owner stopped the recording and never
+resumed it rejoins stopped, with Resume recording offered to the owner. Check
+that leaving and rejoining a scheduled call before its end keeps one entry with
+two parts (one per session, each downloadable), and that an instant call
+rejoined is a second entry.
 
 The record page plays a recording that was stopped and resumed one part at a
 time in the same player: **Part 1**, **Part 2** … tabs under the video (their

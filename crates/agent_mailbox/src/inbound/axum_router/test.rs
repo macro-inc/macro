@@ -49,6 +49,31 @@ fn address() -> MailboxAddress {
     }
 }
 
+/// The id of the one message the fake reads: mail with an HTML body.
+const HTML_MESSAGE: &str = "m-html";
+
+fn html_message() -> MailMessage {
+    MailMessage {
+        id: ProviderMessageId(HTML_MESSAGE.to_owned()),
+        mailbox: crate::domain::models::ProviderMailboxId("inbox-1".to_owned()),
+        thread_id: None,
+        direction: crate::domain::models::MessageDirection::Inbound,
+        from: "digest@example.com".to_owned(),
+        to: vec!["ada@example.net".to_owned()],
+        cc: vec![],
+        subject: "Re: Weekly digest".to_owned(),
+        text_body: Some("Spend is up.".to_owned()),
+        html_body: Some(
+            "<p onclick=\"steal()\">Spend is up.</p><script>steal()</script>\
+             <div class=\"gmail_quote\">On Monday, Ada wrote:<blockquote>Add NAT?</blockquote></div>"
+                .to_owned(),
+        ),
+        created_at: None,
+        injection_risk: crate::domain::models::InjectionRisk::None,
+        headers: std::collections::BTreeMap::new(),
+    }
+}
+
 fn sent() -> SendOutcome {
     SendOutcome::Sent(crate::domain::models::SentMessage {
         id: ProviderMessageId("sent-1".to_owned()),
@@ -130,6 +155,9 @@ impl AgentMailboxUseCases for Recording {
         message: &ProviderMessageId,
     ) -> Result<MailMessage, AgentMailboxError> {
         self.record(format!("read {agent} {}", message.0));
+        if message.0 == HTML_MESSAGE {
+            return Ok(html_message());
+        }
         Err(AgentMailboxError::NotFound)
     }
     async fn existing_address(
@@ -154,8 +182,11 @@ impl AgentMailboxUseCases for Recording {
         &self,
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
-    ) -> Result<MailMessage, AgentMailboxError> {
+    ) -> Result<OverseenMailMessage, AgentMailboxError> {
         self.record(format!("existing read {agent} {}", message.0));
+        if message.0 == HTML_MESSAGE {
+            return Ok(OverseenMailMessage::from(html_message()));
+        }
         Err(AgentMailboxError::NotFound)
     }
     async fn send(
@@ -600,4 +631,50 @@ async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() 
             format!("existing read {AGENT} m-1"),
         ]
     );
+}
+
+/// The agent reads its mail as text, so its context never grows by a
+/// message's markup; only its team admins' read carries the HTML, sanitized,
+/// with the quoted thread cut from a copy.
+#[tokio::test]
+async fn only_the_team_admins_read_carries_html() {
+    let service = Arc::new(Recording::default());
+    let agent = urlencoding::encode(AGENT).into_owned();
+
+    let as_agent = agent_router_for(service.clone())
+        .oneshot(
+            Request::get(format!("/messages/{HTML_MESSAGE}"))
+                .header(header::AUTHORIZATION, "Bearer agent-key")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let as_admins = internal_router_for(service.clone())
+        .oneshot(
+            Request::get(format!("/user/{agent}/messages/{HTML_MESSAGE}"))
+                .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(as_agent.status(), StatusCode::OK);
+    let as_agent = json_body(as_agent).await;
+    assert_eq!(as_agent["textBody"], "Spend is up.");
+    assert_eq!(as_agent.get("htmlBody"), None);
+    assert_eq!(as_agent.get("replylessHtmlBody"), None);
+
+    assert_eq!(as_admins.status(), StatusCode::OK);
+    let as_admins = json_body(as_admins).await;
+    assert_eq!(as_admins["textBody"], "Spend is up.");
+    let html = as_admins["htmlBody"].as_str().unwrap();
+    assert!(html.contains("Spend is up."), "{html}");
+    assert!(html.contains("Add NAT?"), "{html}");
+    assert!(!html.contains("script"), "{html}");
+    assert!(!html.contains("onclick"), "{html}");
+    let replyless = as_admins["replylessHtmlBody"].as_str().unwrap();
+    assert!(replyless.contains("Spend is up."), "{replyless}");
+    assert!(!replyless.contains("Add NAT?"), "{replyless}");
 }

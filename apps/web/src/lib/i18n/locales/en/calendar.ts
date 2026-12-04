@@ -158,6 +158,10 @@ export default {
   retry: 'Retry',
   allDay: 'All day',
   moreEvents: { one: '+{{count}} more', other: '+{{count}} more' },
+  showMoreEvents: {
+    one: 'Show {{count}} more event',
+    other: 'Show {{count}} more events',
+  },
   startTime: 'event start time',
   endTime: 'event end time',
   wheelHour: 'Hour',
@@ -264,4 +268,20 @@ export default {
   discardBody: 'Closing this event will discard your changes.',
   discard: 'Discard',
   keepEditing: 'Keep editing',
+  tasks: 'Tasks',
+  tasksAssignedToMe: 'Assigned to me',
+  loadingTasks: 'Loading tasks',
+  noOpenTasks: 'No open tasks',
+  retryTasks: 'Couldn’t load tasks. Try again',
+  moreTasks: 'More tasks',
+  untitledTask: 'Untitled task',
+  completeTask: 'Complete {{title}}',
+  taskCompleted: '{{title}}, completed',
+  // The flag on a task's chip on its due day.
+  taskDue: 'Due',
+  taskOverdue: 'Overdue',
+  // The flag on a day's "+N more" link while it hides a task's due flag.
+  moreIncludesTasksDue: 'Includes tasks due',
+  // The same flag, red, while one of the hidden tasks is overdue.
+  moreIncludesOverdueTasks: 'Includes overdue tasks',
 };

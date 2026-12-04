@@ -166,3 +166,47 @@ async fn reads_a_page_of_mail_through_the_internal_route() {
     assert_eq!(page.messages[0].direction, TeamAgentMailDirection::Outbound);
     assert_eq!(page.messages[0].text_body.as_deref(), Some("Attached."));
 }
+
+#[tokio::test]
+async fn reads_one_message_with_its_html_body() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid/messages/msg-1",
+        ))
+        .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": "msg-1",
+            "threadId": null,
+            "direction": "inbound",
+            "from": "vendor@example.com",
+            "to": ["ada@example.net"],
+            "cc": [],
+            "subject": "Invoice",
+            "textBody": "Attached.",
+            "htmlBody": "<p>Attached.</p><blockquote>Send it?</blockquote>",
+            "replylessHtmlBody": "<p>Attached.</p>",
+            "createdAt": "2026-11-30T09:00:00Z",
+            "injectionRisk": "none",
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let message = mailboxes(&server)
+        .await
+        .message(&ada(), "msg-1")
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(message.text_body.as_deref(), Some("Attached."));
+    assert_eq!(
+        message.html_body.as_deref(),
+        Some("<p>Attached.</p><blockquote>Send it?</blockquote>")
+    );
+    assert_eq!(
+        message.replyless_html_body.as_deref(),
+        Some("<p>Attached.</p>")
+    );
+}

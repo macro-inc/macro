@@ -14,6 +14,7 @@ import {
   For,
   type JSX,
   Match,
+  onCleanup,
   onMount,
   Show,
   Switch,
@@ -496,6 +497,10 @@ function SelectiveEmailPrivacy(
   props: PrivacySettingsProps & {
     source: PrivacySource;
     policySource: EmailPolicySource;
+    /** What only the stopped mailbox added is being counted. */
+    checking: boolean;
+    /** The stopped page closed: its question is no longer asked. */
+    onLeftStopped: () => void;
   }
 ) {
   const exclusions = useFeatureFlag(enableCrmThreadExclusions);
@@ -515,8 +520,13 @@ function SelectiveEmailPrivacy(
   const mailbox = () => policy()?.mailbox_email;
   // Opt-in keys on the linked mailbox, so Connect email does too.
   const needsMailbox = () => !policy()?.enabled && !policy()?.link_id;
+  const leaveStopped = () => {
+    if (page() === 'stopped') props.onLeftStopped();
+  };
+  onCleanup(leaveStopped);
   const go = (next: EmailPolicyPage) => {
     if (settings.state.busy) return;
+    if (next !== 'stopped') leaveStopped();
     if (next === 'editor' || next === 'preview' || next === 'all')
       settings.beginEdit();
     setPage(next);
@@ -528,10 +538,13 @@ function SelectiveEmailPrivacy(
   onMount(() => fireAndForget(settings.loadHistory(), 'crm'));
   const stop = () => {
     const linkId = policy()?.link_id;
+    if (!settings.beginStop()) return;
     props.source.update.mutate(
       { action: 'set_consent', enabled: false },
       {
+        onError: () => settings.endStop(false),
         onSuccess: () => {
+          settings.endStop(true);
           setPage('stopped');
           props.onStopped?.(linkId, () => stoppedBack);
         },
@@ -728,6 +741,7 @@ function SelectiveEmailPrivacy(
           stoppedBack={(element) => {
             stoppedBack = element;
           }}
+          checking={props.checking}
         />
       }
     >
@@ -828,6 +842,10 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
                 <SelectiveEmailPrivacy
                   {...props}
                   onStopped={offerRemoval}
+                  checking={prompt.state.phase === 'checking'}
+                  onLeftStopped={() => {
+                    if (prompt.state.phase === 'checking') prompt.dismiss();
+                  }}
                   source={source}
                   policySource={policySource}
                 />

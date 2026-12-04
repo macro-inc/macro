@@ -211,6 +211,7 @@ pkgs.testers.runNixOSTest {
     };
     systemd.services.macro-agent-browser-switch.environment = {
       BUSY_POLL_SECONDS = pkgs.lib.mkForce "1";
+      BUSY_DIRECT_LIMIT_SECONDS = pkgs.lib.mkForce "5";
       SWITCH_WAIT_SECONDS = pkgs.lib.mkForce "20";
     };
     systemd.services.macro-agent-browser-network-restart.serviceConfig.RestartSec = pkgs.lib.mkForce 5;
@@ -762,7 +763,7 @@ pkgs.testers.runNixOSTest {
           agent.fail("pgrep -x gost")
           agent.fail("test -e /run/macro-browser-net/forwarder.json")
 
-      with subtest("while direct, a residential IP Macro leases waits for the browser to be quiet"):
+      with subtest("while direct, a residential IP Macro leases waits for the browser to be quiet, or past its limit, for a moment between steps"):
           agent.succeed("runuser -u macro -- sh -c 'mkdir -p /run/macro-agent/browser-busy && touch /run/macro-agent/browser-busy/test-job'")
           direct = agent.succeed(invocation).strip()
           agent.succeed("install -m 0644 ${residentialNetwork proxyA 3128 3} /run/test-browser-network.json")
@@ -772,10 +773,15 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds(f"[ $({renewals}) -ge {waiting + 2} ]")
           agent.succeed(f"[ $({invocation}) = {direct} ]")
           agent.succeed(f"{told} | grep -F 'renew ${proxyA} 3 fallback=None: kept'")
-          # The job ends: the browser switches.
-          agent.succeed("rm /run/macro-agent/browser-busy/test-job")
+          # Past the (shortened) direct limit, a step in flight still holds it.
+          agent.succeed(f"[ $({invocation}) = {direct} ]")
+          # The step ends and lingers: the browser switches between steps,
+          # though the linger is still fresh.
+          agent.succeed("runuser -u macro -- sh -c 'touch /run/macro-agent/browser-busy/test-job.linger && rm /run/macro-agent/browser-busy/test-job'")
+          agent.wait_until_succeeds(f"{switcher} | grep -E '^browser network: the browser stayed busy for [0-9]+ s; switching between steps$'")
           agent.wait_until_succeeds(f"{switcher} | grep -Fx 'browser network: switching to residential'")
           browsing_residential(3128)
+          agent.succeed("rm /run/macro-agent/browser-busy/test-job.linger")
 
       with subtest("a pool that stops mid-session falls back to direct at once, busy or not; its report is kept until Macro takes it; it is tried again"):
           agent.succeed("runuser -u macro -- sh -c 'touch /run/macro-agent/browser-busy/test-job'")

@@ -4,6 +4,7 @@ import {
   ThreadList,
   type ThreadListInitialPosition,
   type ThreadListScrollSnapshot,
+  type ThreadListScrollState,
 } from '../ThreadList';
 
 const WORDS =
@@ -31,6 +32,8 @@ declare global {
      * loaded around another message than the one the snapshot was taken in).
      */
     reopenChannel: (window?: { first: number; last: number }) => void;
+    /** How many scroll states the list has published. */
+    publishes: number;
   }
 }
 
@@ -42,6 +45,13 @@ function Fixture() {
   const [keys, setKeys] = createSignal(allKeys);
   let snapshot: ThreadListScrollSnapshot | undefined;
   let initialPosition: ThreadListInitialPosition = { type: 'latest' };
+  // `?insetsFromScroll`: like a channel whose insets read what the list last
+  // published, the insets are a new, equal object after every publish.
+  const insetsFromScroll = new URLSearchParams(location.search).has(
+    'insetsFromScroll'
+  );
+  const [published, setPublished] = createSignal<ThreadListScrollState>();
+  window.publishes = 0;
   window.reopenChannel = (window) => {
     setOpen(false);
     if (snapshot) initialPosition = { type: 'restore', snapshot };
@@ -59,7 +69,14 @@ function Fixture() {
           <ThreadList
             keys={keys}
             initialPosition={initialPosition}
-            onScroll={(_state, next) => {
+            insets={
+              insetsFromScroll
+                ? { start: 0, end: published() ? 0 : 0 }
+                : undefined
+            }
+            onScroll={(state, next) => {
+              window.publishes += 1;
+              setPublished(state);
               snapshot = next ?? snapshot;
             }}
           >
