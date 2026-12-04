@@ -44,12 +44,25 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `@macro-inc/sdk` (built against those packages) beside them. Evaluation
   fails when the teammate's `muppetApi` exceeds muppet's `apiLevel`; that
   is the teammate's compatibility check, since both ship in one runtime.
+  That is `.#macro-agent-runtime`, which `main` releases; the image does not
+  carry it. `macro.box.agent.runtime` defaults to `_image-runtime.nix`: the
+  published release `image-runtime.json` pins, as its own commit's
+  `.#macro-agent-runtime` (see the image runtime pin below), so a change to
+  the teammate packages never changes an image. Newer runtimes reach a
+  teammate only through the release rollout.
   `start-agent`'s and the updater's `muppetApi` checks read the agent
   repository's own `package.json`, which the thin starter leaves without
   one (level 0); checking the repository's `teammate` version against the
   runtime's is the semver rollout's job. The runtime also supplies the starter
   dependency manifest for service-only compatibility checks. The
-  `macro-agent-runtime-update` root helper stages immutable bundles and
+  `macro-agent-runtime-update` root helper downloads bundles only from the
+  runtime bucket the enrollment named (`/var/lib/macrod/runtime-bucket-url`,
+  written by `macrod enroll`; without one, the deployed S3 bucket), with
+  curl limited to that origin's scheme, so only a local stack's LocalStack
+  is plain http. An image runtime that ships `identity`
+  (`<version>:<digest>`, a pinned published release) answers a plain update
+  to that release as already ready, without a download or restart. It
+  stages immutable bundles and
   keeps the atomic selection and recovery journal in `/home/.macro-agent-runtime`.
   The ordered boot unit reconciles interruptions before the agent starts
   and resets the selection when the system image changes. Inspection uses
@@ -58,7 +71,12 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   before accepting a terminal result. The updater prints
   `macro-agent-runtime-from=<version|image>` and
   `macro-agent-runtime-phase=<phase>:start|end` lines for the controller's
-  phase spans; its `macro-agent-runtime-result=` line stays last.
+  phase spans; its `macro-agent-runtime-result=` line stays last: 0
+  applied, 1 refused, 2 rolled back, 3 rollback failed, 5 busy (the drain
+  timed out, or a restart, land or commit is in progress: retried later),
+  6 incompatible (the repository's behavior fails
+  the bundle's revision checks). 5 and 6 come before the swap and change
+  nothing; the submit unit's `SuccessExitStatus` lists every terminal code.
   The launcher preloads Muppet's `host/maintenance.ts` when present in the
   selected runtime. The starter's optional bridge calls into it after
   `markHealthy` and registers detached work. Earlier images and agent repos
@@ -113,11 +131,12 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
 - `nix build .#macro-box-harnessd` → the harnessd binary (and
   `.#macro-box-macrod` → macrod) the images bake in.
 - `nix build .#macro-box-claude-agent-acp` → the ACP adapter npm prefix.
-- `nix build .#macro-agent-runtime` → the agent's `node_modules`, the
-  `bun.lock` it was installed from, and `transpiler-cache`: Bun's output for
-  the large files the runtime's start (and its script checker's TypeScript)
-  loads, built with the agent's Bun (`_agent-bun.nix`) by loading the start,
-  which must stop at exit 78 without a workspace. `start-agent` points
+- `nix build .#macro-agent-runtime` → this tree's agent `node_modules`, the
+  `bun.lock` it was installed from, and `transpiler-cache` (what `main`
+  releases; not what the images carry): Bun's output for the large files the
+  runtime's start (and its script checker's TypeScript) loads, built with the
+  agent's Bun (`_agent-bun.nix`) by loading the start, which must stop at
+  exit 78 without a workspace. `start-agent` points
   `BUN_RUNTIME_TRANSPILER_CACHE_PATH` at the selected runtime's, so a first
   start doesn't transpile them, and exits 78 if the runtime has none.
 - `nix build .#macro-box-computer-use-linux` → the computer-use MCP server.
@@ -164,7 +183,9 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `/run/macrod/agent-traceparent` (root, 0644, at most 128 bytes; a failure
   never stops the environment's install), and `start-agent` exports it as
   `MACRO_SETUP_TRACEPARENT` for the first start only (it records the one used
-  in `~macro/agent/state/setup-traceparent`). It times its own steps and
+  in `~macro/agent/state/setup-traceparent`). It exports
+  `MACRO_COMPUTER_IMAGE` from `/run/macro/image` when that holds a valid
+  image name (the runtime tags its spans `computer.image`). It times its own steps and
   passes them as `MACRO_LAUNCH_TIMINGS`, which the runtime exports as
   `agent.launch.*` spans (the script has no exporter).
 - `macrod.service` loads `/var/lib/macrod/telemetry.env` (written by
@@ -243,20 +264,39 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   (env, exit codes, last-good) is in `packages/muppet`'s docs; the unit sets
   `AGENT_WORKSPACE=/home/macro/agent/workspace`, `MUPPET_LAST_GOOD_FILE`,
   `MUPPET_RESTART_FILE`, `MUPPET_MCP_SERVERS_JSON` (computer-use-linux on the
-  agent's display), `MUPPET_BROWSER_CDP_URL`, `MUPPET_BROWSER_BUSY_DIRECTORY`, `DISPLAY`, the agent's bus,
+  agent's display), `MUPPET_BROWSER_CDP_URL`, `MUPPET_BROWSER_BUSY_DIRECTORY`,
+  `MUPPET_BROWSER_NETWORK_FILE` (root's snapshot of the browser's network,
+  read for the `browser.exit` span attribute), `DISPLAY`, the agent's bus,
   `PULSE_SERVER`, LiveKit's ffmpeg and the libstdc++ path. A call shares `:1`
-  (`ffmpeg-x11grab`) and records the default sink's monitor (`parec`).
+  (`ffmpeg-x11grab`) and records the default sink's monitor (`parec`); a
+  listening session (`capabilities/listening`) records the same monitor.
 - `start-agent run` reads `MACRO_REPO_URL` (HTTP(S), no credentials),
   `MACRO_REPO_TOKEN`, `MACRO_AGENT_USER_ID` (`macro|email`) and
   `MACRO_AGENT_NAME` from the credential file (missing or invalid: exit 78),
-  clones into a staging sibling on first start, points `origin` at the
-  current URL, sets git's identity and the exact-repo credential helper
-  (`git-credential-agent <credential file>`, never the token), links the
+  clones into a staging sibling on first start, rewrites the checkout's
+  `.git/config` every boot from what git needs (format and extensions,
+  `origin` at the current URL, git's identity, the exact-repo credential
+  helper `git-credential-agent <credential file>`, never the token, and a
+  clone-shaped upstream per branch; a `.git/commondir` is removed), since a
+  capability script could write it and git outside the sandbox runs what it
+  names; reads no global git config (`GIT_CONFIG_GLOBAL=/dev/null`: the home
+  is the agent's to write); passes the runtime `AGENT_GIT_REMOTE_URL` and
+  `AGENT_GIT_CREDENTIAL_HELPER`, which its git pins on the command line
+  (`gitCommand` in the teammate package); links the
   image's `node_modules` (a `bun.lock` that differs from the image's is
   adopted and committed, unless the agent changed `package.json` from the
   template's first commit; then the boot fails: new packages need a new
-  image), then execs `bun cli.ts run` (with muppet's `host/maintenance.ts`
-  preloaded when the runtime has it). Exit 0 (stop) and 75 (restart after a
+  image), lays the agent's library patches over them with the teammate's
+  `patches.ts` (`patches/` in its repo; one that doesn't apply leaves its
+  package unpatched; a boot that ran with a patch applied and stopped
+  unclean before it was healthy, last-good's code included, is followed by
+  one with every patch off, kept off until the head or the patches change,
+  so the rollback counts on only if that fails too: `agent-stopped` reads
+  `patches-boot` and writes `patches-failed`), then execs `bun cli.ts run`
+  with `NODE_PRESERVE_SYMLINKS=1`, so packages resolve through the overlay
+  (every child inherits it, Claude Code and MCP servers too), and muppet's
+  `host/maintenance.ts`, from the workspace's packages, is preloaded when
+  the runtime has it. Exit 0 (stop) and 75 (restart after a
   land) are not failures; 78 counts unless the boot was on last-good.
   `agent-stopped` (`ExecStopPost`) counts
   any other exit before the runtime wrote `~/agent/state/last-good` for that
@@ -276,7 +316,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `macro-agent-bus` (a session bus at `/run/macro-agent/bus` that activates
   only AT-SPI), `macro-agent-sound` (PulseAudio at
   `/run/macro-agent/pulse/native` with the default null sink `agent`, whose
-  monitor a call records) and `macro-agent-browser` (Chromium with forced
+  monitor a call or a listening session records) and `macro-agent-browser` (Chromium with forced
   accessibility, profile `~macro/agent/browser`, DevTools on 127.0.0.1:9223
   as `MUPPET_BROWSER_CDP_URL`). The agent unit neither wants nor is ordered
   after them; `JoinsNamespaceOf` is symmetric, so whichever starts first
@@ -427,7 +467,11 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
     `… when the browser is quiet`). By design it switches anyway after
     `BUSY_LIMIT_SECONDS` (1800, journaled): a browser busy that long
     still gets onto the network it should be on, and the use is
-    interrupted. It asks again after `SWITCH_WAIT_SECONDS` (120) if
+    interrupted. From direct onto a residential IP (browsing direct draws
+    human checks) it goes ahead after `BUSY_DIRECT_LIMIT_SECONDS` (300)
+    at the first look no use is in flight: the capability renames a
+    finished use's file to `<name>.linger` for its linger, so only files
+    without the suffix hold it then (`… switching between steps`). It asks again after `SWITCH_WAIT_SECONDS` (120) if
     nothing changed. A use that marks itself after its last look and
     before the restart (under a second) is interrupted.
     `macro-agent-browser-switch.path` (`PathChanged`) starts
@@ -504,7 +548,7 @@ and restores every computer from that snapshot. Contract with the host:
   The golden VM has MMDS but no `macro.identity` (404 → nothing happens; an
   unreachable MMDS fails `macro-restore`). Before resuming a restore, or
   starting a computer from its own disk, the host puts
-  `{"macro": {"identity": {"id", "time_unix_ms", "network": {"address",
+  `{"macro": {"identity": {"id", "role", "image", "time_unix_ms", "network": {"address",
   "gateway", "dns" (at least one resolver), "mac"?}}, "enrollment":
   <Enrollment>}}` and removes
   `macro.enrollment` once macrod connects.
@@ -513,7 +557,10 @@ and restores every computer from that snapshot. Contract with the host:
   host starts it after every restore and wake through its guest agent
   (`systemctl start macro-restore.service`; its exit status is the result,
   and it logs each step's milliseconds and writes them to
-  `/run/macro-restore/timings.json`). The guest cannot see a restore itself: the
+  `/run/macro-restore/timings.json`). Each run writes `identity.image` (the
+  image of the system disk the host boots, which the image's own files
+  can't know; an older host sends none) to `/run/macro/image` (0644), or
+  removes it when that is missing or malformed. The guest cannot see a restore itself: the
   6.18 vmgenid driver reseeds the kernel RNG and sends no uevent. It steps the
   clock forward to `time_unix_ms` when the guest is behind (never back).
   A wake (same `id` as last applied, `/home` mounted) stops there. Otherwise,
@@ -627,7 +674,9 @@ existing credentials: no new pairing and no Claude login.
 ## Checks
 
 - `nix build .#checks.x86_64-linux.macro-box` boots `_guest.nix` in a NixOS
-  test VM: enrollment fails with its reason, macrod's ordering and user, a
+  test VM, every node on this tree's `.#macro-agent-runtime` rather than the
+  pinned image runtime, so it tests today's teammate on today's starter:
+  enrollment fails with its reason, macrod's ordering and user, a
   late enrollment still starts macrod,
   `macrod detect-agents` reports Claude Code with nothing to install, the
   tools are on macro's PATH, a downloaded glibc binary runs through nix-ld,
@@ -642,7 +691,9 @@ existing credentials: no new pairing and no Claude login.
   group; the inbox exists from boot (macro, 0700); the agent stays down
   without `agent.env`; its Chromium serves
   DevTools on loopback only with a profile under its home; the `agent` sink
-  and its monitor exist; the clipboard round-trips on `:1`; AT-SPI reports
+  and its monitor exist; the listening capture (parec on the monitor, 16 kHz
+  mono PCM16) reads an idle desktop as silence under the capability's gate
+  and a tone played into the sink well above it; the clipboard round-trips on `:1`; AT-SPI reports
   `IsEnabled`; computer-use-linux lists Chromium's
   window, reads its AT-SPI tree and returns a screenshot PNG; the agent rejects a credentialed repo URL without
   contacting the repo; an environment macro stages in the inbox is installed
@@ -673,7 +724,8 @@ existing credentials: no new pairing and no Claude login.
   log; a lease Macro moves to another proxy in the same country moves gost
   without restarting the browser; one it takes back (`none`) switches to
   direct and stops gost; while direct, a new lease waits for the busy
-  marker to go (renewing meanwhile), then switches; a pool stopped
+  marker to go (renewing meanwhile), and past the direct limit switches
+  as soon as only a finished use's linger file is left; a pool stopped
   mid-session falls back at once even while busy, its `failed …
   probeFailed` report kept in its own file until Macro takes it, the same
   fallback id on every renewal and the report, and is tried again once
@@ -706,11 +758,36 @@ existing credentials: no new pairing and no Claude login.
   runtime connection still go through, and neither unit is ordered after it.
   The fake Macro sends this person's computer an `ApplyAgent`, which macrod
   refuses: no inbox, no `agent.env`.
-- The agent runtime (`packages/teammate`, `packages/muppet` and their packages)
-  ships with the image, so the image rollout builds only from a commit where
-  `packages/teammate`'s `bun run check` passes. A compatible dev teammate can
-  select a versioned runtime bundle. A harness deploy changes only the seeded starter agent
+- The image ships the agent runtime (`packages/teammate`, `packages/muppet`
+  and their packages) of the release `image-runtime.json` pins, not this
+  tree's: a teammate boots on it, then the release rollout moves it to its
+  channel's release. The image rollout still builds only from a commit
+  where `packages/teammate`'s `bun run check` passes. A harness deploy changes only the seeded starter agent
   (`docs/runbooks/firecracker-computers-rollout.md`).
+- The image runtime pin, `image-runtime.json`: `sourceSha` (the release's
+  commit on `main`), `version` and `digest` (the release record's), and
+  `drvPath`, the record's derivation, which evaluation checks against the
+  commit's `.#macro-agent-runtime`, so the image builds exactly what was
+  released. `_image-runtime.nix` evaluates that commit's flake
+  (`builtins.getFlake "github:macro-inc/macro/<sourceSha>"`): the
+  repository is public, so no credentials are needed, and the first
+  evaluation on a machine downloads that commit's source once (~500 MB in
+  the store). `version` is `null` only for a `main` commit that was never
+  released. A released
+  pin also ships `identity` (`<sourceSha>:<digest>`, linked beside the
+  release's files), so the updater answers the rollout's request for that
+  release as already ready on a computer still on its image; an unreleased
+  pin ships none.
+  Bump it to a newer release of the major the release channels roll out,
+  never across majors: the updater checks every update's revision against
+  the image runtime too, so a pin in an older major refuses the channel's
+  releases (exit 6). Bump it when a channel moves to a new major (before
+  images built for it ship), and otherwise when new teammates should boot
+  on a newer runtime. Take `version`, `sourceSha` and `digest` from the
+  release record or the **Teammate runtime release** run's `Released
+  teammate runtime` line, and `drvPath` from the record or
+  `nix eval --raw github:macro-inc/macro/<sourceSha>#macro-agent-runtime.drvPath`.
+  A bump changes the image; a teammate-only change doesn't.
 - `main` releases each new `.#macro-agent-runtime` derivation at the next
   patch of `packages/teammate`'s major.minor; a change to the starter's
   dependency fields or the teammate's `muppetApi` needs a new major (PR
@@ -759,10 +836,19 @@ existing credentials: no new pairing and no Claude login.
 - `nix build .#checks.x86_64-linux.macro-box-claude-wrapper` runs
   `files/claude-wrapper` against a fake claude: no credential, a credential,
   an unreadable one and one without a token.
+- `nix build .#checks.x86_64-linux.macro-box-image-runtime-settings` loads
+  the pinned image runtime (the VM test boots this tree's instead) and has it
+  read `agent.json` the way its start does
+  (`files/test-image-runtime-settings.ts`): rendered from this tree's
+  starter as `crates/agent_git` seeds a new teammate, without `model` and
+  `thinking` as the model migration leaves it, and with a key a newer
+  harness added. Run it after bumping the pin.
 - `nix build .#checks.x86_64-linux.macro-box-boot` runs
-  `files/test-start-agent.sh`: start-agent's lock adoption, rollback and
-  muppet API check (the code's `muppetApi` against the image's `apiLevel`), and
-  agent-stopped's failure count, against local git repositories.
+  `files/test-start-agent.sh`: start-agent's lock adoption, patches, rollback
+  and muppet API check (the code's `muppetApi` against the image's
+  `apiLevel`), its rewrite of a hostile `.git/config`, `commondir` and global
+  config (a boot that commits runs none of it), and agent-stopped's failure
+  count, against local git repositories.
 - `tests/runtime-bundles/run.sh [image]` boots a disposable Docker agent
   computer with synthetic input and exercises the systemd update
   transaction, bridge, rollback and recovery.

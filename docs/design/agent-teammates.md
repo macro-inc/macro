@@ -61,8 +61,11 @@ Team admins and owners can read the repo with their Macro credential.
 3. **The service hands macrod the agent's environment** (`ApplyAgent`) once
    it connects; the guest installs it as `agent.env`, the agent service's
    systemd credential.
-4. **The launcher** clones the repo into the workspace, sets the agent's git
-   identity and credential helper, links the selected runtime packages (muppet, the
+4. **The launcher** clones the repo into the workspace, rewrites its
+   `.git/config` from what git needs (the agent's git identity, the
+   exact-repo credential helper, `origin`), since a sandboxed script could
+   write it, passes the runtime the remote URL and helper its git pins on
+   the command line, links the selected runtime packages (muppet, the
    SDK and the template's locked dependencies), checks that the code needs no
    higher muppet API than the runtime has (`muppetApi` against `apiLevel`; a new
    agent on too old an image stops with exit 79), and starts `bun cli.ts run`.
@@ -90,8 +93,9 @@ default coding agent only on computers without an agent teammate.
 The agent's process is the only one that holds its credentials.
 
 - **Code and image** ship separately: the repository from the template (or
-  the agent's own lands), Muppet and the teammate package from the image or a
-  compatible runtime bundle.
+  the agent's own lands), Muppet and the teammate package from the image (a
+  pinned release, `nix/macro-box/image-runtime.json`) or the runtime bundle
+  its release channel rolls out.
   The code declares its required API and the runtime declares its level.
   A bundle changes SDK and Muppet without replacing the guest image.
   See the [dev rollout procedure](../runbooks/firecracker-computers-rollout.md#service-only-runtime-updates-in-dev).

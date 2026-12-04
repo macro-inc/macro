@@ -54,7 +54,26 @@ export function decodeEntityType(
     .with('USER', () => 'user' as const)
     .with('DATABASE', () => 'database' as const)
     .with('FORM', () => 'form' as const)
+    .with('CRM_COMPANY', () => 'crm-company' as const)
+    .with('CRM_CONTACT', () => 'crm-contact' as const)
     .otherwise((raw) => ({ kind: 'unsupported' as const, raw }));
+}
+
+/** The agent's activity tool names entity types in snake case. */
+export function decodeToolEntityType(raw: string): ActivityEntityType {
+  return match(raw)
+    .with('document', () => 'document' as const)
+    .with('initiative', () => 'initiative' as const)
+    .with('project', () => 'project' as const)
+    .with('chat', () => 'chat' as const)
+    .with('email_thread', () => 'email-thread' as const)
+    .with('channel', () => 'channel' as const)
+    .with('user', () => 'user' as const)
+    .with('database', () => 'database' as const)
+    .with('form', () => 'form' as const)
+    .with('crm_company', () => 'crm-company' as const)
+    .with('crm_contact', () => 'crm-contact' as const)
+    .otherwise((value) => ({ kind: 'unsupported' as const, raw: value }));
 }
 
 function decodeAction(

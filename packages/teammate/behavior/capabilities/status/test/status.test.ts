@@ -292,6 +292,9 @@ const rig = (options: {
     hold?: Promise<void>;
   } = { model: false, secrets: false };
   const coming: Upcoming[] = [];
+  // The listening session running now, and the session each post carried.
+  const listening: { until?: string } = {};
+  const listened: (string | null)[] = [];
   // Every run of rounds ends by arming the next one's timer: what a test waits on.
   const waiting: (() => void)[] = [];
   const settled = () =>
@@ -311,7 +314,7 @@ const rig = (options: {
         timer.cancelled = true;
       };
     },
-    post: async ({ line, kind }, span): Promise<Watching> => {
+    post: async ({ line, kind, listening_until }, span): Promise<Watching> => {
       await faults.hold;
       if (faults.refuse !== undefined && faults.refuse.line === line) {
         faults.refuse = undefined;
@@ -320,6 +323,7 @@ const rig = (options: {
       }
       span.set('http.response.status_code', 200);
       posts.push({ line, kind });
+      listened.push(listening_until);
       return { watched: watching.watched, screen: watching.watched, dm: false };
     },
     complete: async ({ user }) => {
@@ -333,6 +337,7 @@ const rig = (options: {
     },
     toolNames: () => catalog,
     upcoming: async () => coming,
+    listeningUntil: () => listening.until,
     trace: async (name, run) => {
       const attributes: Record<string, string | number | boolean> = {};
       spans.push({ name, attributes });
@@ -367,6 +372,8 @@ const rig = (options: {
   return {
     faults,
     coming,
+    listening,
+    listened,
     clock,
     signals,
     published,
@@ -804,4 +811,27 @@ test('a stopping agent puts the idle line up, and nothing after it', async () =>
   r.signals.signal({ kind: 'job', label: 'Book a hotel' });
   expect(live(r)).toEqual([]);
   expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
+});
+
+test('a listening session goes up with the line it is under, and its end with it', async () => {
+  const r = rig({ watched: false });
+  r.published.kick();
+  await r.settled();
+  expect(r.posts).toEqual([{ line: 'Idle', kind: 'idle' }]);
+
+  r.listening.until = '2026-12-01T10:10:00Z';
+  const started = r.settled();
+  r.published.kick();
+  await started;
+  delete r.listening.until;
+  const ended = r.settled();
+  r.published.kick();
+  await ended;
+
+  expect(r.posts).toEqual([
+    { line: 'Idle', kind: 'idle' },
+    { line: 'Idle', kind: 'idle' },
+    { line: 'Idle', kind: 'idle' },
+  ]);
+  expect(r.listened).toEqual([null, '2026-12-01T10:10:00Z', null]);
 });

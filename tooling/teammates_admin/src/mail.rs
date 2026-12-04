@@ -9,6 +9,7 @@ use agent_credentials::rollout::PgAgentCreators;
 use agent_mailbox::domain::admin::{MailboxAdmin, Ownership};
 use agent_mailbox::domain::models::{AgentMailboxError, ProviderMailboxId, VendorMode};
 use agent_mailbox::domain::service::AgentMailboxService;
+use agent_mailbox::outbound::broker::NoMailChanges;
 use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
 use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
 use agent_mailbox::outbound::rollout::CreatorRollout;
@@ -105,6 +106,7 @@ type Mailboxes = AgentMailboxService<
     DeadSimple,
     PgAgentDirectory,
     CreatorRollout<PgAgentCreators, PostHogFeatureFlags>,
+    NoMailChanges,
 >;
 
 /// The mailbox service, for its release. Release is never gated by the
@@ -115,6 +117,7 @@ fn mailboxes(pool: PgPool, provider: DeadSimple, vendor_mode: VendorMode) -> Mai
         provider,
         PgAgentDirectory::new(pool.clone()),
         CreatorRollout::new(PgAgentCreators::new(pool), None),
+        NoMailChanges,
         vendor_mode,
     )
 }

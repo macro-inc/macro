@@ -271,6 +271,40 @@ test.describe('calendar colors in Settings → Calendar', () => {
   });
 });
 
+test.describe('calendar colors in Settings → Calendar in German', () => {
+  test.use({ locale: 'de-DE' });
+
+  // Settings → Calendar isn't translated yet: the picker it opens stays in
+  // English beside its rows, while the calendar menu's picker speaks German.
+  test('the picker stays in English, as the rest of the page is', async ({
+    page,
+  }) => {
+    await openColors(page, '/colors.html?surface=settings');
+    await page
+      .getByRole('button', {
+        name: 'Color for Work (viewer@example.com)',
+        exact: true,
+      })
+      .click();
+    const picker = page.getByRole('dialog', {
+      name: 'Calendar color',
+      exact: true,
+    });
+    await expect(
+      picker.getByRole('textbox', { name: 'Hex color', exact: true })
+    ).toBeVisible();
+    await expect(
+      picker.getByRole('button', { name: 'Rose', exact: true })
+    ).toBeVisible();
+    await expect(
+      picker.getByRole('button', {
+        name: 'Reset Color for Work (viewer@example.com)',
+        exact: true,
+      })
+    ).toHaveText('Reset to default');
+  });
+});
+
 test.describe('the calendar color picker', () => {
   for (const surface of ['sidebar', 'settings'] as const) {
     for (const height of [900, 640]) {

@@ -409,6 +409,13 @@ tools/HTTP/GraphQL surfaces over them.
   same-team duplicates without disclosing restricted matches. A new address
   must be free across the team; a link, switch or unlink re-checks every
   address the contact holds. Preserve ID, archive and sources.
+- A person's LinkedIn profile is `crm_contacts.linkedin_url`, set and cleared
+  by `PUT`/`DELETE /crm/contacts/{id}/linkedin` (`CrmService::set_contact_linkedin`,
+  the receipt and visibility rules of a rename). `domain/contact_linkedin.rs`
+  stores only `https://www.linkedin.com/in/<slug>` and refuses anything else
+  (`CrmError::InvalidRequest`, 400) before any write. A people merge folds it with
+  `plan::plan_linkedin`: the survivor's, else the first source's by id; the
+  review shows the others as `linkedinConflict` and binds them in its revision.
 - Company domain setters (`domain/company_domains.rs`, `PUT`/`DELETE
   /crm/companies/{id}/domains`, the `AddCompanyDomain` and
   `RemoveCompanyDomain` tools) add or remove one of a company's
@@ -612,6 +619,17 @@ tools/HTTP/GraphQL surfaces over them.
   (`provider_missing`, an Outlook deletion) counts nowhere: not there, not in
   the email service's cleanup gate, not in `interactions.sql`; keep the three
   in step, as a Gmail deletion removes the row.
+- The stages new pipelines start with are the team's
+  `team_crm_settings.default_stages` (`domain/stages.rs`, `GET`/`PUT`/`DELETE
+  /crm/stages`; NULL is Macro's seven). They are only a template: editing or
+  resetting them changes no pipeline and no company. Customized teams'
+  companies still hold their own Stage on the team "Deal Stage" definition,
+  which nothing writes any more (the properties service refuses value writes
+  of it and of Stage, Owner and Revenue), and `legacy_stage_ids` still maps
+  those values for display until they are removed. `crm_company_deal_copies`
+  records their copy into Company deals pipelines (`SALES_BACKFILL.md`): the
+  cleanup deletes a value only while it equals the ledger's `source_values`,
+  and a Stage only while its option's label is still the ledger's `stage_label`.
 - The Sales migration (`SALES_BACKFILL.md`) is forward-only and additive —
   its down migration refuses to erase completion or user edits; never revert
   it to undo a bad migration, only the application code that reads it.

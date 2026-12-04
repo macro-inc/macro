@@ -7,13 +7,17 @@ import { buttonClasses } from '@ui/components/Button';
 import { Calendar } from '@ui/components/Calendar';
 import { Layer } from '@ui/components/Layer';
 import { cn } from '@ui/utils/classname';
-import { createSignal } from 'solid-js';
-import { dateLabelFormatter } from './time-input';
+import { createMemo, createSignal } from 'solid-js';
+import { DATE_LABEL_FORMAT, dateLabelFormatter } from './time-input';
 
 interface DateFieldProps {
   id?: string;
   subject: string;
   label: 'Start' | 'End';
+  /** The button's name, in place of one built from `subject`. */
+  ariaLabel?: string;
+  /** The locale the date is written in; the browser's when omitted. */
+  locale?: string;
   /** `YYYY-MM-DD`, or empty. */
   date: string;
   onChange: (date: string) => void;
@@ -27,6 +31,11 @@ interface DateFieldProps {
 export function DateField(props: DateFieldProps) {
   const [open, setOpen] = createSignal(false);
   const selectedDate = () => parseLocalDate(props.date);
+  const formatter = createMemo(() =>
+    props.locale
+      ? new Intl.DateTimeFormat(props.locale, DATE_LABEL_FORMAT)
+      : dateLabelFormatter
+  );
 
   return (
     <Popover
@@ -40,12 +49,15 @@ export function DateField(props: DateFieldProps) {
       <Popover.Trigger
         id={props.id}
         disabled={props.disabled}
-        aria-label={t(
-          props.label === 'Start'
-            ? 'common.editStartDate'
-            : 'common.editEndDate',
-          { subject: props.subject }
-        )}
+        aria-label={
+          props.ariaLabel ??
+          t(
+            props.label === 'Start'
+              ? 'common.editStartDate'
+              : 'common.editEndDate',
+            { subject: props.subject }
+          )
+        }
         aria-invalid={props.invalid || undefined}
         aria-describedby={props.describedBy}
         class={buttonClasses({
@@ -61,7 +73,7 @@ export function DateField(props: DateFieldProps) {
         <CalendarBlankIcon class="size-3.5 shrink-0" />
         <span class="truncate">
           {selectedDate()
-            ? dateLabelFormatter.format(selectedDate())
+            ? formatter().format(selectedDate())
             : t(
                 props.label === 'Start' ? 'common.startDate' : 'common.endDate'
               )}

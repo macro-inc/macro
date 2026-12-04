@@ -17,8 +17,10 @@ import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
 import { type BrowserEvent, eventLine } from './events.ts';
+import type { BrowserExit } from './exit.ts';
 import type { Executed } from './fast/candidates.ts';
 import type { Observed } from './fast/observe.ts';
+import { invalidArea, type Shot, type ShotArea } from './shot.ts';
 
 /**
  * An element: by its `ref` from the latest snapshot (best), or by its role and
@@ -84,7 +86,10 @@ export type Step =
   | {
       readonly kind: 'screenshot';
       readonly path: string;
-      readonly fullPage?: boolean;
+      /** The current tab when absent. */
+      readonly area?: ShotArea;
+      /** An element of the current tab instead of `area`. */
+      readonly element?: Target;
     }
   | { readonly kind: 'fullscreen' }
   | { readonly kind: 'page' }
@@ -95,6 +100,16 @@ export type Step =
 
 /** How a fast-loop step decided on a page that has since changed starts its error: the loop observes and decides again. */
 export const staleMark = 'stale:';
+
+/** How a paste that left its field as it was starts its error: the clipboard held nothing, or the page refused it. */
+export const nothingPastedMark = 'nothing_pasted:';
+
+/** What a paste that pasted nothing says: copy again, then paste at once. */
+export const nothingPasted = `${nothingPastedMark} nothing was pasted, the field is as it was: the clipboard was empty (a copied secret lasts for one paste or 20 seconds), or the page refuses pastes into this field. Copy it again (copySecret or copySecretCode) right before pasteInto; if that fails too, the page refuses pastes here: say so, and don't type the secret.`;
+
+/** Whether a step's error says its paste pasted nothing. */
+export const isNothingPasted = (error: unknown): boolean =>
+  error instanceof Error && error.message.startsWith(nothingPastedMark);
 
 /** A fast-loop operation, checked against the page it was decided on before it runs. */
 export type FastAct = {
@@ -173,16 +188,23 @@ export type Seen = {
   readonly tabs?: readonly TabInfo[];
   /** A screenshot's file. */
   readonly path?: string;
+  /** A screenshot's size, and how many secret fields it blacked out. */
+  readonly shot?: Shot;
   /** For `page`: where a script's own connection attaches, and to which tab. */
   readonly attach?: { readonly endpoint: string; readonly targetId: string };
   /** For `observe` and `act`: the fast loop's view of the page, its title and text wrapped as untrusted. */
   readonly observed?: Observed;
   /** Which tab the step ended on, and how many were open: for its span, never returned. */
   readonly tab?: { readonly index: number; readonly count: number };
+  /** The milliseconds between keys, when the step typed key by key: for its span, never returned. */
+  readonly keyDelayMs?: number;
 };
 
 /** What a step returns to the agent: `Seen`, with what pages say wrapped as untrusted data. */
-export type Stepped = Omit<Seen, 'events' | 'snapshotMasked' | 'tab'> & {
+export type Stepped = Omit<
+  Seen,
+  'events' | 'snapshotMasked' | 'tab' | 'keyDelayMs'
+> & {
   /** What happened since the last step, one per line, as untrusted data; absent when nothing did. */
   readonly events?: string;
 };
@@ -229,10 +251,42 @@ export const within = (path: string, roots: readonly string[]): boolean =>
     return path === base || path.startsWith(`${base}/`);
   });
 
+/**
+ * A search engine's own search page: Google's (`google.<tld>`, `/`,
+ * `/search` or `/webhp`), Bing's and DuckDuckGo's. They show a browser on a
+ * shared or datacenter address a human check, so searches go through
+ * `searchWeb` instead. Google's other hosts (mail, accounts, docs) open.
+ */
+export const searchEnginePage = (url: string): boolean => {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  const path = parsed.pathname;
+  if (/^google(\.com?)?\.[a-z]{2,3}$/.test(host))
+    return ['/', '/search', '/webhp'].includes(path);
+  if (host === 'bing.com') return path === '/' || path === '/search';
+  if (host === 'duckduckgo.com' || host === 'html.duckduckgo.com')
+    return path === '/' || path === '/html' || path === '/html/';
+  return false;
+};
+
 /** Why a step is malformed before it reaches the browser, or undefined. */
 export const invalid = (action: Step, places?: Places): string | undefined => {
   if (action.kind === 'open' && !web.test(action.url))
     return `only http and https pages open, not ${action.url}`;
+  if (action.kind === 'open' && searchEnginePage(action.url))
+    return "search with searchWeb, not a search engine's page: it shows your browser a human check";
+  if (action.kind === 'screenshot') {
+    if (action.area !== undefined && action.element !== undefined)
+      return 'a screenshot is of an area or an element, not both';
+    const area =
+      action.area === undefined ? undefined : invalidArea(action.area);
+    if (area !== undefined) return area;
+  }
   if (
     places !== undefined &&
     action.kind === 'screenshot' &&
@@ -260,6 +314,8 @@ export type StepPorts = {
   readonly trace: Trace;
   /** Where a step's own files may be; anywhere when absent (the agent's own process). */
   readonly places?: Places;
+  /** Which network the browser runs on (`exit.ts`), for the span; none when unknown. */
+  readonly exit?: () => Promise<BrowserExit | undefined>;
 };
 
 /** The session didn't do the step, and whether it ever reached the browser. */
@@ -340,6 +396,23 @@ export const maskSeen = (seen: Seen): Masked<Seen> => {
   return { value, count };
 };
 
+/** A screenshot's span records what it shows and how big it is, never its pixels or path. */
+export const shotAttributes = {
+  area: 'browser.screenshot_area',
+  bytes: 'browser.screenshot_bytes',
+  width: 'browser.screenshot_width',
+  height: 'browser.screenshot_height',
+  masked: 'browser.screenshot_masked',
+} as const;
+
+/** What a screenshot step shows: `page`, `region`, `screen` or `element`. */
+export const shotKind = (
+  action: Extract<Step, { readonly kind: 'screenshot' }>
+): string => {
+  if (action.element !== undefined) return 'element';
+  return action.area?.kind ?? 'page';
+};
+
 /** How many secrets were masked out of what a step or `withPage` returned; never which. */
 export const maskedAttribute = 'browser.secrets_masked';
 
@@ -348,6 +421,7 @@ export const wrapped = ({
   events,
   snapshotMasked: _counted,
   tab: _onTheSpan,
+  keyDelayMs: _onItsSpan,
   ...seen
 }: Seen): Stepped => ({
   ...seen,
@@ -419,7 +493,7 @@ export const eventCounts = (
  * process.
  */
 export const step = async (
-  { driver, session, trace, places }: StepPorts,
+  { driver, session, trace, places, exit }: StepPorts,
   action: Step,
   parent?: string
 ): Promise<Stepped> => {
@@ -434,6 +508,8 @@ export const step = async (
         span.set(computerAttributes.outcome, value);
       const driving = await driver();
       span.set(computerAttributes.driver, driving.kind);
+      const network = await exit?.();
+      if (network !== undefined) span.set('browser.exit', network);
       const refused = refusal(driving);
       if (refused !== undefined) {
         outcome(blocked(driving));
@@ -465,10 +541,21 @@ export const step = async (
           span.set('browser.tab_index', seen.tab.index);
           span.set('browser.tab_count', seen.tab.count);
         }
+        if (seen.keyDelayMs !== undefined) {
+          span.set('browser.key_delay_ms', seen.keyDelayMs);
+        }
         if (seen.attach !== undefined)
           span.set('browser.target_id', seen.attach.targetId);
         if (seen.fullSnapshot !== undefined)
           span.set('browser.snapshot_cut', true);
+        if (action.kind === 'paste') span.set('browser.paste', 'pasted');
+        if (action.kind === 'screenshot' && seen.shot !== undefined) {
+          span.set(shotAttributes.area, shotKind(action));
+          span.set(shotAttributes.bytes, seen.shot.bytes);
+          span.set(shotAttributes.width, seen.shot.width);
+          span.set(shotAttributes.height, seen.shot.height);
+          span.set(shotAttributes.masked, seen.shot.masked);
+        }
         outcome('ok');
         return wrapped(seen);
       } catch (error) {
@@ -481,6 +568,7 @@ export const step = async (
           !(error instanceof Error) ||
           !('reached' in error) ||
           error.reached !== false;
+        if (isNothingPasted(error)) span.set('browser.paste', 'nothing_pasted');
         outcome(reached ? 'error' : 'unavailable');
         span.fail?.(reached ? 'browser_step_failed' : 'browser_unavailable');
         throw error;

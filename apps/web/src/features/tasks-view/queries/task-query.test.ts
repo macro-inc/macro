@@ -311,6 +311,21 @@ it.each([
     ).toBe(reversed);
   }
 );
+it('sends the whole-day zone with grouped and flat inputs only when given one', () => {
+  for (const groupBy of ['status', 'none'] as const) {
+    const zoned = buildTaskSoupInput({
+      ...options,
+      groupBy,
+      timeZone: 'Europe/Berlin',
+    });
+    expect('groupBy' in zoned).toBe(groupBy !== 'none');
+    expect(zoned.timeZone).toBe('Europe/Berlin');
+    expect(buildTaskSoupInput({ ...options, groupBy })).not.toHaveProperty(
+      'timeZone'
+    );
+  }
+});
+
 describe('start dates', () => {
   it('groups by Start Date with its own past and missing buckets, filters and sorts on it', () => {
     const startDate = taskStartDatePredicate({ type: 'started' }, calendar);

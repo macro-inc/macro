@@ -43,12 +43,12 @@ export default defineConfig({
         '@service-storage/client',
         '@service-storage/crm-contacts',
         '@service-storage/crm-visibility',
+        '@service-storage/crm-record-merge',
         '@app/lib/analytics',
       ].map((find) => ({
-        find,
+        find: new RegExp(`^${find}$`),
         replacement: `${directory}/preview-adapters.ts`,
       })),
-      { find: /^@entity$/, replacement: `${directory}/entity-preview.ts` },
       {
         find: /^@app\/components\/view-shell$/,
         replacement: `${webDirectory}/src/components/view-shell/SearchBar.tsx`,

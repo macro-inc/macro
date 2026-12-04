@@ -1,5 +1,6 @@
 import { QUEUE_LEASE_MS } from '@graphql-cache/exchange/mutation-queue-runner';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { emailThreadPageVariables } from './graphql/thread-page-variables';
 import {
   createDraftSyncWorld,
   type DraftSyncWorld,
@@ -380,6 +381,81 @@ describe('discarding a draft', () => {
     expectQuiet();
   });
 
+  it('finishes a discard that a reload interrupted before it reached the queue', async () => {
+    const composer = world.page.compose();
+    composer.type('Not needed');
+    await world.advance(2_000);
+    const draftId = composer.draftId()!;
+
+    world.queue.state.readStallMs = 2_000;
+    world.abandon(composer.discard());
+    await world.advance(500);
+    world.queue.state.readStallMs = 0;
+    await world.reload();
+    await world.advance(60_000);
+
+    await expectDiscarded(draftId);
+    expectQuiet();
+  });
+
+  it('finishes a discard that a reload interrupted while a save was on the wire', async () => {
+    world.server.state.latencyMs = 5_000;
+    const composer = world.page.compose();
+    composer.type('Still saving');
+    await world.advance(1_000);
+    const draftId = composer.draftId()!;
+    expect(requestsFor('SaveEmailDraft')).toHaveLength(1);
+
+    world.abandon(composer.discard());
+    await world.advance(500);
+    world.server.state.latencyMs = 20;
+    await world.reload();
+    await world.advance(QUEUE_LEASE_MS + 60_000);
+
+    await expectDiscarded(draftId);
+    expectQuiet();
+  });
+
+  it.each([1_000, 15_000])(
+    'finishes a discard made while the cache never answered, its tab closed %i ms later',
+    async (closedAfterMs) => {
+      const composer = world.page.compose();
+      composer.type('Not needed');
+      await world.advance(2_000);
+      const draftId = composer.draftId()!;
+
+      world.queue.state.stalled = true;
+      world.abandon(composer.discard());
+      await world.advance(closedAfterMs);
+      expect(requestsFor('DeleteEmailDraft')).toHaveLength(0);
+      world.queue.state.stalled = false;
+      await world.reload();
+      await world.advance(60_000);
+
+      await expectDiscarded(draftId);
+    }
+  );
+
+  it('keeps a discard the next tab could not queue for the start after it', async () => {
+    const composer = world.page.compose();
+    composer.type('Not needed');
+    await world.advance(2_000);
+    const draftId = composer.draftId()!;
+    world.queue.state.readStallMs = 2_000;
+    world.abandon(composer.discard());
+    await world.advance(500);
+    world.queue.state.readStallMs = 0;
+
+    world.queue.state.refusedEnqueues = 1;
+    await world.reload();
+    await world.advance(5_000);
+    expect(world.queue.state.refusedEnqueues).toBe(0);
+    await world.reload();
+    await world.advance(60_000);
+
+    await expectDiscarded(draftId);
+  });
+
   it('offers Retry discard when the server refuses, and the retry deletes it', async () => {
     const composer = world.page.compose();
     composer.type('Not needed');
@@ -495,6 +571,233 @@ describe('sending', () => {
     expect(await localOf(draftId)).toBeUndefined();
     expect(await world.page.sends.readEmailSendIntents()).toEqual([]);
     expectQuiet();
+  });
+
+  describe('the delivered message in the cache', () => {
+    const cachedDeliveries = () =>
+      world.queue.writes.flatMap((write) =>
+        write.operationName === 'EmailSendAttempt'
+          ? [
+              (
+                write.data as {
+                  user: { emailSendAttempt: { message: unknown } };
+                }
+              ).user.emailSendAttempt.message,
+            ]
+          : []
+      );
+    const journal = () => world.page.sends.readEmailSendIntents();
+    async function untilDelivered() {
+      for (let waited = 0; waited < 60_000; waited += 100) {
+        const rows = await journal();
+        if (
+          rows.some(
+            (row) => world.page.sends.settledSendAttempt(row)?.status === 'SENT'
+          )
+        )
+          return;
+        await world.advance(100);
+      }
+      throw new Error('The send was never delivered');
+    }
+
+    it('writes the delivered message over its draft before the send leaves the journal', async () => {
+      const composer = world.page.compose();
+      composer.type('Ship it');
+      await world.advance(2_000);
+      const serverId = world.server.row(composer.draftId()!)!.id;
+      await world.settle(composer.send());
+      await world.advance(30_000);
+
+      expect(cachedDeliveries()).toEqual([
+        expect.objectContaining({ id: serverId, isDraft: false, isSent: true }),
+      ]);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
+    it('keeps a delivered send in the journal until its message is in the cache', async () => {
+      const release = world.queue.holdWrites('EmailSendAttempt');
+      const composer = world.page.compose();
+      composer.type('Kept until cached');
+      await world.advance(2_000);
+      await world.settle(composer.send());
+      await untilDelivered();
+      await world.advance(1_000);
+      expect(cachedDeliveries()).toEqual([]);
+      expect(await journal()).toHaveLength(1);
+
+      release();
+      await world.advance(1_000);
+
+      expect(cachedDeliveries()).toHaveLength(1);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
+    it('leaves a delivered send for the next page when its page closes before the cache has it', async () => {
+      const release = world.queue.holdWrites('EmailSendAttempt');
+      const composer = world.page.compose();
+      composer.type('Sent, then closed');
+      await world.advance(2_000);
+      const serverId = world.server.row(composer.draftId()!)!.id;
+      await world.settle(composer.send());
+      await untilDelivered();
+      await world.advance(1_000);
+      expect(await journal()).toHaveLength(1);
+
+      await world.reload();
+      await world.advance(1_000);
+      expect(await journal()).toHaveLength(1);
+
+      release();
+      await world.advance(2_000);
+
+      expect(cachedDeliveries()).toEqual([
+        expect.objectContaining({ id: serverId, isDraft: false }),
+      ]);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
+    it('retires a delivered send whose status read never answers', async () => {
+      world.holdCacheStatusReads = true;
+      const composer = world.page.compose();
+      composer.type('Status read hangs');
+      await world.advance(2_000);
+      await world.settle(composer.send());
+      await untilDelivered();
+      await world.advance(10_000);
+
+      expect(cachedDeliveries()).toEqual([]);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
+    it('retires a delivered send whose cache write never lands', async () => {
+      world.queue.holdWrites('EmailSendAttempt');
+      const composer = world.page.compose();
+      composer.type('Cache write hangs');
+      await world.advance(2_000);
+      await world.settle(composer.send());
+      await untilDelivered();
+      await world.advance(10_000);
+
+      expect(cachedDeliveries()).toEqual([]);
+      expect(await journal()).toEqual([]);
+      expectQuiet();
+    });
+
+    describe('a reply sent before its draft reached the server', () => {
+      // A cached thread page that never listed the reply's draft gains the
+      // reply only from a read of the page itself, under the view's key.
+      const cachedThreadPages = () =>
+        world.queue.writes.flatMap((write) =>
+          write.operationName === 'EmailThreadPage'
+            ? [
+                {
+                  variables: write.variables,
+                  messages: (
+                    write.data as {
+                      user: { emailThread: { messages: unknown[] } };
+                    }
+                  ).user.emailThread.messages,
+                },
+              ]
+            : []
+        );
+      /** Delivers a message, then replies to it at once, before the reply's draft is saved. */
+      async function replyAtOnce(text: string) {
+        const first = world.page.compose();
+        first.type('The message replied to');
+        await world.advance(2_000);
+        const original = await world.settle(first.send());
+        await world.advance(30_000);
+        expect(await journal()).toEqual([]);
+        const target = world.server.row(original.draftId)!;
+        const saves = () =>
+          world.server.requests.filter(
+            (request) => request.operation === 'SaveEmailDraft'
+          ).length;
+        const savedBefore = saves();
+        const reply = world.page.compose({
+          reply: { messageId: target.id, threadId: target.threadId },
+        });
+        reply.type(text);
+        const sent = await world.settle(reply.send());
+        expect(saves()).toBe(savedBefore);
+        return {
+          pagesBefore: cachedThreadPages().length,
+          /** The thread view's first page, listing the reply as sent. */
+          page: () => ({
+            variables: emailThreadPageVariables(target.threadId),
+            messages: [
+              expect.objectContaining({
+                id: world.server.row(sent.draftId)!.id,
+                isDraft: false,
+              }),
+              expect.objectContaining({ id: target.id, isDraft: false }),
+            ],
+          }),
+        };
+      }
+
+      it('lists the reply in its thread page before the send leaves the journal', async () => {
+        const sent = await replyAtOnce('Quick reply');
+        await world.advance(30_000);
+
+        expect(cachedThreadPages().at(-1)).toEqual(sent.page());
+        expect(await journal()).toEqual([]);
+        expectQuiet();
+      });
+
+      it('keeps the send in the journal until its thread page is in the cache', async () => {
+        const sent = await replyAtOnce('Kept until listed');
+        const release = world.queue.holdWrites('EmailThreadPage');
+        await untilDelivered();
+        await world.advance(1_000);
+        expect(cachedThreadPages()).toHaveLength(sent.pagesBefore);
+        expect(await journal()).toHaveLength(1);
+
+        release();
+        await world.advance(1_000);
+
+        expect(cachedThreadPages().slice(sent.pagesBefore)).toEqual([
+          sent.page(),
+        ]);
+        expect(await journal()).toEqual([]);
+        expectQuiet();
+      });
+
+      it('leaves the send for the next page when its page closes before the thread page is cached', async () => {
+        const sent = await replyAtOnce('Sent, then closed');
+        const release = world.queue.holdWrites('EmailThreadPage');
+        await untilDelivered();
+        await world.advance(1_000);
+
+        await world.reload();
+        await world.advance(1_000);
+        expect(await journal()).toHaveLength(1);
+
+        release();
+        await world.advance(2_000);
+
+        expect(cachedThreadPages()).toContainEqual(sent.page());
+        expect(await journal()).toEqual([]);
+        expectQuiet();
+      });
+
+      it('retires the send when its thread page write never lands', async () => {
+        const sent = await replyAtOnce('Thread page hangs');
+        world.queue.holdWrites('EmailThreadPage');
+        await untilDelivered();
+        await world.advance(10_000);
+
+        expect(cachedThreadPages()).toHaveLength(sent.pagesBefore);
+        expect(await journal()).toEqual([]);
+        expectQuiet();
+      });
+    });
   });
 
   it('does not report a save that reaches the server after its own send', async () => {

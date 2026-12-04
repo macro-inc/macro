@@ -70,6 +70,8 @@ declare global {
     __inboxSeen: string[];
     /** Each claim another pane was brought up for, in order. */
     __inboxActivated: string[];
+    /** Each place sent to a view that already shows its item, in order. */
+    __inboxLocated: { id: string; params: Record<string, unknown> }[];
     /** Presses the app rail button of the view the split shows. */
     __pressRail: () => boolean;
   }
@@ -79,6 +81,7 @@ window.__inboxOpened = [];
 window.__inboxShown = [];
 window.__inboxSeen = [];
 window.__inboxActivated = [];
+window.__inboxLocated = [];
 
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: 'macro|viewer@example.test',
@@ -158,11 +161,101 @@ const dmRow = (
 const LINKS = new URLSearchParams(location.search).has('links');
 // `?project`: the list ends with a comment on a project's discussion.
 const PROJECT = new URLSearchParams(location.search).has('project');
+// `?sharing`: the list ends with a notice that the viewer's CRM email sharing
+// changed, which has no inline preview.
+const SHARING = new URLSearchParams(location.search).has('sharing');
 // `?three`: the first stack holds three notifications instead of two.
 const THREE = new URLSearchParams(location.search).has('three');
 // `?notices`: notices show, a clear hides the rows it takes, and Ctrl+Z
 // undoes through the undo stack, as the app's global hotkey does.
 const NOTICES = new URLSearchParams(location.search).has('notices');
+
+// `?previews`: the list starts with messages whose preview has more than text
+// to show: quotes of the message they answer, in a direct message, a group
+// chat and a reaction, and a message that is only an image.
+const PREVIEWS = new URLSearchParams(location.search).has('previews');
+
+/** The quote a reply starts with, as the composer writes it. */
+const REPLY_TARGET = `<m-reply-target>${JSON.stringify({
+  parent: { type: 'channel', id: 'previews' },
+  targetMessageId: 'quoted',
+  targetThreadId: 'quoted',
+  displayText: 'Can someone check the deploy?',
+  senderId: idOf('Theo'),
+})}</m-reply-target>`;
+const QUOTING_REPLY = `${REPLY_TARGET}\n\nOn it, rolling back now`;
+
+/** One notification's row in a channel of `channelType`. */
+const previewRow = (
+  id: string,
+  sender: string,
+  at: number,
+  channel: { channelType: string; name: string },
+  metadata: { tag: string; content: Record<string, unknown> }
+): NotificationInboxRow => {
+  queryClient.setQueryData(channelKeys.picture(id).queryKey, null);
+  return {
+    id,
+    type: 'channel_messages',
+    alsoListedAs: [],
+    revision: 'rev',
+    latestAt: at,
+    actor: { kind: 'user', id: idOf(sender) },
+    actions: [],
+    unseen: true,
+    count: 1,
+    content: {
+      entity: { type: 'channel', id, ...channel } as never,
+      notifications: [
+        {
+          id: `${id}-1`,
+          entity_type: 'channel',
+          entity_id: id,
+          sender_id: idOf(sender),
+          created_at: new Date(at).toISOString(),
+          notification_metadata: {
+            tag: metadata.tag,
+            content: {
+              senderDisplayName: sender,
+              channelType: channel.channelType,
+              channelName: channel.name,
+              messageId: `${id}-message`,
+              ...metadata.content,
+            },
+          },
+        } as unknown as UnifiedNotification,
+      ],
+    },
+  };
+};
+
+const DM = (name: string) => ({ channelType: 'directMessage', name });
+const PREVIEW_ROWS: NotificationInboxRow[] = PREVIEWS
+  ? [
+      previewRow('dm-reply', 'Mara', NOW + 4_000, DM('Mara'), {
+        tag: 'channel_message_send',
+        content: { messageContent: QUOTING_REPLY },
+      }),
+      previewRow(
+        'group-reply',
+        'Mara',
+        NOW + 3_000,
+        { channelType: 'private', name: 'Release crew' },
+        {
+          tag: 'channel_message_send',
+          content: { messageContent: QUOTING_REPLY },
+        }
+      ),
+      previewRow('reaction-reply', 'Leo', NOW + 2_000, DM('Leo'), {
+        tag: 'channel_message_reaction',
+        content: { messageContent: QUOTING_REPLY, emoji: '👍' },
+      }),
+      previewRow('dm-image', 'Sam', NOW + 1_000, DM('Sam'), {
+        tag: 'channel_message_send',
+        content: { messageContent: '', hasAttachments: true },
+      }),
+    ]
+  : [];
 
 const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';
 
@@ -207,8 +300,47 @@ const projectCommentRow = (at: number): NotificationInboxRow => ({
   },
 });
 
+const SHARING_TEAM = 'team-1';
+
+const sharingRow = (at: number): NotificationInboxRow => ({
+  id: 'crm-sharing',
+  type: 'email_sharing_changed',
+  alsoListedAs: ['email'],
+  revision: 'rev',
+  latestAt: at,
+  actions: [{ kind: 'open' }],
+  unseen: true,
+  count: 1,
+  content: {
+    entity: {
+      type: 'team',
+      id: SHARING_TEAM,
+      name: 'Example team',
+      ownerId: idOf('Leo'),
+    },
+    notifications: [
+      {
+        id: 'crm-sharing-1',
+        entity_type: 'team',
+        entity_id: SHARING_TEAM,
+        created_at: new Date(at).toISOString(),
+        notification_event_type: 'crm_email_sharing_changed',
+        notification_metadata: {
+          tag: 'crm_email_sharing_changed',
+          content: {
+            teamId: SHARING_TEAM,
+            reason: 'stopped_by_admin',
+            trashedContacts: 1,
+          },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
 // A stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
+  ...PREVIEW_ROWS,
   dmRow(
     'dm-stack',
     'Ana',
@@ -231,6 +363,7 @@ const ROWS: NotificationInboxRow[] = [
       ]
     : []),
   ...(PROJECT ? [projectCommentRow(NOW - (PEOPLE.length + 2) * 1_000)] : []),
+  ...(SHARING ? [sharingRow(NOW - (PEOPLE.length + 3) * 1_000)] : []),
 ];
 
 const reaction = (
@@ -491,6 +624,15 @@ function Fixture() {
       listReturns,
       registerOpenViews: () => () => {},
       findOpenView: () => undefined,
+      returnFocus: () => {},
+      getOrchestrator: () => ({
+        hasBlockHandle: () => true,
+        getBlockHandle: async (id: string) => ({
+          goToLocationFromParams: async (params: Record<string, unknown>) => {
+            window.__inboxLocated.push({ id, params });
+          },
+        }),
+      }),
       splits: () => [],
       getVisibleSplitCount: () => 1,
     } as unknown as SplitManager,

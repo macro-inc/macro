@@ -35,13 +35,19 @@ const webAppKey = 'OVERRIDE_APP_SERVICE_URL';
 const speechRoute = '/brain/inference';
 const brainRoute = '/brain';
 const connectionService: ServiceName = 'connection';
+/**
+ * `macro_service_urls::StaticFileServiceUrl`'s override, which enrollment
+ * writes: where a message's images are read and stored. An enrollment from
+ * before it named none leaves the agent no static files.
+ */
+const staticFilesKey = 'OVERRIDE_STATIC_FILE_SERVICE_URL';
 
 /**
  * Each service the SDK knows: the `OVERRIDE_*` URL Macro's services are
  * configured with (`crates/macro_service_urls`), which enrollment writes for
  * the ones an agent needs, and the gateway's route to it otherwise.
- * `static-files` has neither (it isn't behind the gateway), so it is left to
- * the SDK.
+ * `static-files` isn't behind the gateway: it is where enrollment says
+ * (`staticFilesKey`), or nowhere.
  */
 const services: ReadonlyArray<{
   readonly name: ServiceName;
@@ -138,6 +144,7 @@ export const addresses = (
     egressKey,
     speechKey,
     webAppKey,
+    staticFilesKey,
     ...services.map(({ override }) => override),
   ];
   const broken = named.find((key) => {
@@ -152,8 +159,9 @@ export const addresses = (
     websocket === undefined || websocket === ''
       ? `${swapped(swapped(gateway, 'https:', 'wss:'), 'http:', 'ws:')}/connection-gateway`
       : trimmed(websocket);
-  const hosts: Hosts = Object.fromEntries(
-    services.map(({ name, override, route }) => {
+  const staticFiles = values[staticFilesKey];
+  const hosts: Hosts = Object.fromEntries([
+    ...services.map(({ name, override, route }) => {
       const given = values[override];
       if (given !== undefined && given !== '') return [name, trimmed(given)];
       // The connection gateway's HTTP API is where its socket is.
@@ -167,8 +175,11 @@ export const addresses = (
           swapped(swapped(presence, 'wss:', 'https:'), 'ws:', 'http:'),
         ];
       return [name, `${gateway}${route}`];
-    })
-  );
+    }),
+    ...(staticFiles === undefined || staticFiles === ''
+      ? []
+      : [['static-files', trimmed(staticFiles)]]),
+  ]);
   const egress = values[egressKey];
   const speech = values[speechKey];
   const egressBase =

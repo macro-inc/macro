@@ -57,14 +57,19 @@ for (const provider of PROVIDERS) {
       await expect(field).toBeFocused();
       await page.keyboard.type('zeppelin');
       await expect.poll(() => asked.at(-1) ?? '').toContain('zeppelin');
-      // Escape leaves the field with the search kept; Escape again, in the
-      // list, clears it.
+      // Escape leaves the field with the search kept, and Escape again, in the
+      // list, keeps it; the field's close button ends it.
       await page.keyboard.press('Escape');
       await expect(field).not.toBeFocused();
       await page.keyboard.press('Escape');
+      await expect(field).toHaveValue('zeppelin');
+      await page
+        .getByRole('main')
+        .getByRole('button', { name: 'Close search' })
+        .click();
       await expectRows(page, [lunch]);
 
-      // Clearing folds the field back into its button: f is no longer typed.
+      // Closing folds the field back into its button: f is no longer typed.
       await expect(field).toHaveCount(0);
       await expect(
         page.getByRole('main').getByRole('button', { name: 'Search email' })

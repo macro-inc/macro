@@ -1,3 +1,5 @@
+import { Result } from 'neverthrow';
+
 /** CRM contact values, independent of the transport schema. */
 export type CrmContact = {
   id: string;
@@ -6,6 +8,11 @@ export type CrmContact = {
   name?: string | null;
   /** The primary address; absent for a contact added by name alone. */
   email?: string | null;
+  /**
+   * The LinkedIn profile, `https://www.linkedin.com/in/<slug>`; null when
+   * unset. Older servers omit it, and the link can't be set there.
+   */
+  linkedinUrl?: string | null;
   /** Every address, primary first; absent until the contact detail is loaded. */
   emails?: string[];
   /** Server classification; absent until the contact detail is loaded. */
@@ -54,6 +61,13 @@ export function contactCompanySummary(
   return company;
 }
 
+/** Whether the contact is archived, by itself or with its company. */
+export function contactArchived(
+  contact: Pick<CrmContact, 'hidden' | 'companyId' | 'company'>
+): boolean {
+  return contact.hidden || !!contactCompanySummary(contact)?.hidden;
+}
+
 /** What an email edit does with the address it names. */
 export type ContactEmailChange = 'add' | 'remove' | 'primary';
 
@@ -76,4 +90,12 @@ export function teamEmailRecipients(
     .map((person) => person.email?.trim() ?? '')
     .filter((email) => email.length > 0);
   return [...new Set(addresses)];
+}
+
+const decodeSlug = Result.fromThrowable(decodeURIComponent);
+
+/** How a LinkedIn profile link reads on screen: `linkedin.com/in/<slug>`. */
+export function linkedinLinkLabel(url: string): string {
+  const label = url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  return decodeSlug(label).unwrapOr(label);
 }

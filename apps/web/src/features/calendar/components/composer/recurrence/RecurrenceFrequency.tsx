@@ -16,7 +16,9 @@ export function RecurrenceFrequency() {
     const frequency = RECURRENCE_FREQUENCIES.find(
       (item) => item.value === model.input.value.frequency
     );
-    return t(frequency?.label ?? 'calendar.recurrenceDay');
+    return t(frequency?.label ?? 'calendar.recurrenceDay', {
+      count: model.input.value.interval,
+    });
   };
   return (
     <div class="flex flex-wrap items-center gap-2">
@@ -49,7 +51,11 @@ export function RecurrenceFrequency() {
               <For each={RECURRENCE_FREQUENCIES}>
                 {(frequency) => (
                   <Dropdown.RadioItem value={frequency.value} closeOnSelect>
-                    <span class="flex-1">{t(frequency.label)}</span>
+                    <span class="flex-1">
+                      {t(frequency.label, {
+                        count: model.input.value.interval,
+                      })}
+                    </span>
                     <Dropdown.ItemIndicator />
                   </Dropdown.RadioItem>
                 )}

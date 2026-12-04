@@ -1,4 +1,5 @@
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
+import type { MentionPeople } from '@core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention';
 import type { MentionBucketId } from '@core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenuController';
 import {
   DefaultShortcuts,
@@ -32,8 +33,9 @@ export type MessageEditorOptions = {
   mentionSources?: MentionBucketId[];
   onMentionCreate?: (mention: ItemMention) => void;
   onMentionRemove?: (mention: ItemMention) => void;
-  /** Undefined selects the personal directory; [] stays explicitly scoped empty. */
-  users?: () => IUser[] | undefined;
+  /** Undefined selects the personal directory; [] stays explicitly scoped
+   * empty; a conversation's people wait for its members to load. */
+  users?: () => MentionPeople | undefined;
   /** Decorate only the current window/scoped roster, for example with agents. */
   transformUsers?: (users: readonly IUser[]) => IUser[];
   onChange?: (markdown: string) => void;

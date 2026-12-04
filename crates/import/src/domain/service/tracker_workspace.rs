@@ -97,7 +97,13 @@ where
         };
         let (found, ()) = tokio::join!(
             walk,
-            super::workspace::scan::record_scan(&self.repo, user, scanned, self.workspace_source)
+            super::workspace::scan::record_scan(
+                &self.repo,
+                user,
+                scanned,
+                self.workspace_source,
+                None
+            )
         );
         let found = found?;
         if control.reason().is_some() {

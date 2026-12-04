@@ -40,6 +40,10 @@ export const placedTtlMs = 15 * minute;
 export const maxPlaceFailures = 3;
 export const maxPerHour = 1;
 export const maxPerDay = 3;
+/** Calls one teammate places to other teammates in a day, all together. */
+export const maxAgentCallsPerDay = 10;
+/** After another agent calls, this long before the agent may call one. */
+export const agentChainMs = 60 * 60_000;
 /** After a clean exit, how soon the same live call may be joined again. */
 export const retryMs = 15_000;
 /** No ping-pong: a request can't move the agent again for this long. */
@@ -61,6 +65,9 @@ const busyLineFor = (join: Join): string =>
     ? busyLine
     : `On another call, so "${join.title}" waits. I'll jump in when I'm out, if it's still going.`;
 export const comingLine = 'Coming.';
+/** Said, where it said it was busy, once it's free and their call has ended. */
+export const followUpLine =
+  "I'm off my other call now. Still need me? Call again, or tell me here.";
 export const stayLine =
   "Can't leave this one yet. I'll jump in when I'm out, if you're still on.";
 export const leaveLine = {
@@ -74,6 +81,29 @@ export const leaveLine = {
 
 /** Where a line can be posted: a channel, or a DM with a person. */
 export type Where = { readonly channel: string } | { readonly dm: string };
+
+/** A caller told the agent was busy, still owed a word once it's free. */
+export type FollowUp = { readonly callId: string; readonly to: Where };
+
+/**
+ * The callers told it was busy, once it's free. A call still live waits: the
+ * arbiter takes it ("I'll jump in when I'm out"), and the follow-up goes once
+ * it's on it. A call that ended first gets `followUpLine`, once.
+ */
+export const followUps = (
+  owed: readonly FollowUp[],
+  free: boolean,
+  live: ReadonlySet<string>,
+  on: ReadonlySet<string>
+): {
+  readonly say: readonly FollowUp[];
+  readonly drop: readonly FollowUp[];
+} => ({
+  say: free
+    ? owed.filter(({ callId }) => !live.has(callId) && !on.has(callId))
+    : [],
+  drop: owed.filter(({ callId }) => on.has(callId)),
+});
 export type Notice = {
   readonly callId: string;
   readonly to: Where;
@@ -141,6 +171,8 @@ export type Tries = {
   readonly refusal?: Refusal;
   readonly refusals?: number;
   readonly delayUntil?: Temporal.Instant;
+  /** Its last join left to come straight back (a new voice). */
+  readonly rejoin?: boolean;
 };
 
 export const joinErrorRules: readonly {
@@ -177,19 +209,21 @@ export const insist = (join: Join, tries: Tries | undefined): Insist => {
 
 /** The agent was in this call and came out of it cleanly. */
 const answered = (tries: Tries | undefined): boolean =>
-  tries?.lastExit !== undefined && tries.failures === 0;
+  tries?.lastExit !== undefined &&
+  tries.failures === 0 &&
+  tries.rejoin !== true;
 
 /**
  * When the watcher may (re)start a join for a call. After a failed join it
  * comes back within a second or two while the call is still live, so one
  * failed token request doesn't leave the caller with nobody; after a clean
- * exit, 15 s.
+ * exit, 15 s; after one that left to come straight back, at once.
  */
 export const joinDue = (
   now: Temporal.Instant,
   tries: Tries | undefined
 ): boolean => {
-  if (tries === undefined) return true;
+  if (tries === undefined || tries.rejoin === true) return true;
   if (tries.refusal === 'refused') return false;
   if (
     tries.delayUntil !== undefined &&
@@ -898,7 +932,12 @@ export const sweepPlaced = (
 };
 
 export type Target =
-  | { readonly kind: 'user'; readonly id: string }
+  | {
+      readonly kind: 'user';
+      readonly id: string;
+      /** An agent account: another teammate. */
+      readonly agent?: boolean;
+    }
   | {
       readonly kind: 'channel';
       readonly id: string;
@@ -918,7 +957,12 @@ export type PlaceContext = {
   readonly now: Temporal.Instant;
   readonly rows: readonly PlaceRow[];
   readonly noCall: ReadonlySet<string>;
+  /** When another agent last called this one, if ever. */
+  readonly calledByAgentAt?: Temporal.Instant;
 };
+
+const isAgentTarget = (target: Target): boolean =>
+  target.kind === 'user' && target.agent === true;
 
 export const finished = (event: PlaceEvent): boolean =>
   event === 'no_answer' || event === 'ended' || event === 'expired';
@@ -998,8 +1042,40 @@ export const placeRules: readonly PlaceRule[] = [
       asked?.id === me && "Its own message isn't a request.",
   },
   {
+    rule: 'chain',
+    no: ({ target }, { now, calledByAgentAt }) =>
+      isAgentTarget(target) &&
+      calledByAgentAt !== undefined &&
+      elapsed(now, calledByAgentAt) < agentChainMs &&
+      'Another agent called you within the hour, and a call from an agent never leads to a call to another: say what you need in a message instead.',
+  },
+  {
+    rule: 'agent-limit',
+    no: ({ target }, { rows, now }) =>
+      isAgentTarget(target) &&
+      rows.filter(
+        (row) =>
+          row.event === 'queued' &&
+          row.agent === true &&
+          elapsed(now, row.at) < 24 * hour
+      ).length >= maxAgentCallsPerDay &&
+      `You already called other agents ${maxAgentCallsPerDay} times today.`,
+  },
+  {
+    rule: 'agent-limit',
+    no: (request, context) =>
+      isAgentTarget(request.target) &&
+      queuedFor(request, context, hour).length > 0 &&
+      `${request.target.id} was already called in the last hour.`,
+  },
+  {
     rule: 'owner-order',
     ok: ({ asked }, { owner }) => asked?.id === owner && asked.sure,
+  },
+  // Another teammate, on the agent's own work: nobody needs to have asked.
+  {
+    rule: 'teammate',
+    ok: ({ target, asked }) => isAgentTarget(target) && asked === null,
   },
   {
     rule: 'nobody-asked',

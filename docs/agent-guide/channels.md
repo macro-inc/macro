@@ -170,8 +170,11 @@ search still finds them. A removed teammate's DM is read only: a note
 takes the composer's place.
 
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
-teammate's sidebar, toggled from the header's sidebar button (an island on
-touch): its face, role and status, then one pane at a time picked from
+teammate's sidebar, toggled from the header's sidebar button, its own button
+to the right of Call (an island on touch). While the agent runs, its status
+line follows the Messages / Attachments / Calls tabs on desktop, giving up
+width with an ellipsis as the header narrows (its full text as the tooltip).
+The sidebar shows its face, role and status, then one pane at a time picked from
 **Tasks**, **Computer**, **Mail**, **Access** and **Costs**. For the team's
 owners and admins the head edits in place: the face (and the DM header's
 avatar) opens the creator's portrait editor, whose Save stores it as the
@@ -185,29 +188,24 @@ divider; in a narrow pane it starts hidden, and the header's button opens it
 over the conversation without a scrim, a click beside it closing it; on touch
 it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
 its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
-in a split; Computer shows its screen live with Take over and Hand back (the
-screen split's own controls) and says so when the computer was deleted; Mail
-lists its mailbox read-only; Access lists the passwords it holds or asks for,
-with Approve, Deny and Revoke, and the channels it is in; Costs shows this
-month's actual model usage at API prices, per day, with the part counted
-against the AI allowance on a line under the total.
-
-A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
-teammate's sidebar, toggled from the header's sidebar button (an island on
-touch): its face, role and status, then one pane at a time picked from
-**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
-pane it docks at the right like the left sidebar, resized by dragging the
-divider; in a narrow pane it starts hidden, and the header's button opens it
-over the conversation without a scrim, a click beside it closing it; on touch
-it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
-its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
-in a split; Computer shows its screen live with Take over and Hand back (the
+in a split; it reads its list again whenever a task assigned to the teammate
+is created, changed, renamed or deleted (or the teammate is taken off one),
+which the server pushes to everyone viewing the DM; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 shows its address on top (while its mailbox, made when it is added, is still
-being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only; Access lists the passwords it holds or asks for,
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only: a send queued past the send cap says
+"Queued, sends at <time>", one the provider refused "Not sent", and mail the
+provider rates a high prompt-injection risk "Possible prompt injection". An
+opened message that has left the mailbox (a queued send that went out is a new
+message) says "This message is no longer in the mailbox." An opened message with an HTML body
+renders through the email renderer (`packages/email-renderer`, in a shadow
+root) with remote and inline images blocked, its quoted reply and signature
+folded behind the "Show quoted text" button; one without HTML shows its plain
+text; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, its account manager row (see Account manager
 requests), and the channels it is in; Costs shows this
-month's actual model usage at API prices, in total and per day.
+month's actual model usage at API prices, per day, with the part counted
+against the AI allowance on a line under the total.
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
@@ -519,6 +517,30 @@ button that copies the whole section; a call that failed shows its plain row,
 with no failure label or fade. Rows for a call still running
 show whatever has arrived so far.
 
+## Entity cards in messages
+
+An agent posts an item into a channel or DM as an `<m-document-card>`; a sent
+message draws it by `blockName` (`features/agent-cards/core/message-card-route.ts`),
+always as a card, whatever `enable-static-document-cards` says:
+
+| `blockName` | Card |
+| --- | --- |
+| `calendar` | The event card: day tile, title, time and place; opens the viewer's copy. |
+| `routine` | The routine card: state, schedule, next run, Pause, Run now, Open. |
+| `agent` | The agent session card (Magic Chip) with its live status and response. |
+| `pr` | The pull request row (status, title, line counts, Merge when ready); the URL is `blockParams.url` or the id. |
+| `email` | An email thread: subject, people, last message time and a two-line excerpt, with Open. Without access it says only `Email thread`. |
+| `agent-mail` | An email from the DM teammate's own mailbox, read from the email service's `GET /email/agent-mailbox/snapshots/{blockParams.snapshotId}` (the server makes the snapshot; a non-participant gets the same 404 as a missing one): `<agent>'s mailbox`, sender and recipients, time, excerpt and attachment count. `Ask <agent> to reply` puts `Reply to "<subject>": ` in the DM's composer; team owners and admins also get `Open in Mail pane`. A snapshot that is gone, malformed or not the viewer's shows only `Email from <agent>'s mailbox`; a failed read offers `Try again`. |
+
+`task` and every other block keep today's rendering (a mention while static
+document cards are off). In a composer or a document every card stays the
+document card. Posting an email card never shares the thread with the channel,
+and links in messages still unfurl only on hover. On a phone the cards are
+full width with one main action and a `More actions` sheet for the rest.
+
+To exercise them without a backend: `bunx playwright test --config
+src/features/agent-cards/browser-test/playwright.config.ts` from `apps/web`.
+
 ## Inline image actions
 
 An image attached to a channel message renders inline. So does a document
@@ -596,6 +618,38 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   gives), **Withdraw** on the person's own request, **Approve** (confirmed)
   and **Decline** on the agent's, and **Revoke** (confirmed) once approved or
   active.
+
+## Agent request cards
+
+An agent that needs a credential asks in a channel or DM with an
+`agent_requested` timeline activity, rendered as a fixed-height card in the
+timeline (`[data-agent-request="<request>"]`): the agent's face and name,
+"Needs a login / card / verification code / API key for `<host>`", the agent's
+reason as a quote (never followed as instructions), and one status line. The
+live state comes from `GET /passwords/teams/{team}/credential-requests/{request}`.
+
+- Who may answer (`canAnswer` from the server): the agent's owner, or a manager
+  of a fitting vault item. Everyone else sees the card read-only: "Waiting for
+  `<who the agent asked>`".
+- Desktop: **Choose from vault**, **Add new**, **Decline** on the card. Touch:
+  **Choose from vault** plus a more button (aria-label "More ways to answer")
+  whose sheet holds **Add new** and **Decline**; the picker and the form are
+  full-screen sheets.
+- **Choose from vault** lists the viewer's vault items of the needed kind
+  (the first 100, ranked by the host; **Search your vault** ranks by what is
+  typed and looks across every site), for a login or API key only those for the
+  host (and its subdomains) until **Show other sites**, which appears whenever
+  other sites' items are on the page or may be past it, and lists every site
+  by name. Each row shows the site,
+  "Added by `<who>`", and **Shares now** or **Needs review**. Picking answers
+  with the item id: shared at once if the viewer may grant it to the agent,
+  else "Sent to the item's reviewers for approval". A 403 shows a toast and
+  keeps the card.
+- **Add new** opens the vault's item form prefilled with the kind and site,
+  saves through the vault's create route, then answers with the new item.
+- Outcomes: "Shared `<item>` · by `<who>` · `<when>`", "Declined by `<who>`",
+  and after the expiry (24 hours) "Expired · ask again". No value ever appears
+  on the card, and card fields have no copy control.
 
 ## Message composer
 
@@ -749,6 +803,11 @@ An `@` inside a word stays literal text. Check hardware-keyboard input too;
 it should open only one menu.
 The same software-keyboard check applies to `:` for emoji and `/` for formatting
 commands: type a search and tap a result without sending the draft.
+After picking a person, keep typing right after the chip and after a space,
+take a suggestion, Backspace into the chip and hold Backspace: no text is
+typed twice, the chip goes in one Backspace, and the caret stays put. Check
+with a keyboard that composes words (Gboard on a phone; on the emulator Gboard
+commits each key, so also try an AOSP keyboard).
 Type `/gif` or choose **GIF** from `+`. The rounded picker replaces any active
 formatting or link menu, opens above the composer on phones, and stays visible
 after you choose the action, including with the iOS keyboard open. Both the `/`
@@ -797,6 +856,16 @@ server's people instead and keeps them in place for that query.
 When the people read fails, the menu reads it again once by itself and shows
 "Couldn't load people" with Retry if that fails too, or if nothing has answered
 by the time the rows stop waiting. People never disappears without a message.
+
+In a channel or DM the `@` menu's People offers the conversation's
+participants only: nobody else can be mentioned there. Until they load,
+People waits with loading rows as above instead of listing no one, and a
+failed read shows "Couldn't load people" with Retry. A typed name no
+participant has shows "Only participants can be mentioned here" under
+People, rather than an empty People beside, say, that person's DM under
+Channels. To check, type the name of a teammate who is not in a channel you
+are in, on desktop and at phone width. The channels end-to-end suite covers
+this as CMP-17 (desktop), CMP-18 (phone) and CMP-19 (members still loading).
 
 The shared `@` menu also offers `Recent agent sessions` after Channels and
 before Companies (the latest 500 accessible sessions, searchable by title or
@@ -1080,7 +1149,13 @@ on `SearchbarInput`, `channelMembersTyped`: a word of each name, or the
 address, starting with what is typed, at most eight), and `From <member>` for
 a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
-shown, and Escape hides the rows first and then closes the bar.
+shown, and Escape hides the rows first and then closes the bar. Closing it
+(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
+when the bar opened, or to where the person was when they last went back into
+the field (`Cmd+F`, a click or a tap). An editor takes it back through its
+own focus, keeping its caret (`createFindBarController`). When nothing had it,
+as when the channel's menu opens the bar, or that element is gone or hidden,
+the message list takes it.
 
 The request (`readChannelFindQuery`) sends `from:` people as
 `/search/channel`'s `sender_ids` (`me` is the viewer) and the remaining words
@@ -1369,7 +1444,10 @@ back to Messages; changing unread notifications does not restart navigation.
 With the keyboard on the conversation (the message list, after Esc leaves the
 composer), Tab, Shift+Tab and the number keys move along those tabs; in the
 composer Tab stays the composer's, and in a split beside a list (Home, New
-Home) the list's own tabs keep its keys.
+Home) the list's own tabs keep its keys. In the Calls tab, Enter on a focused
+button beside the call rows (the channel's actions menu, **Ask Macro**,
+**Invite**, **Call**) or on **Load more** does what a click does instead of
+opening the highlighted call (the list controller's `element` option).
 
 On desktop, switching conversations selects and mounts the cached conversation
 immediately. Messages load alongside the notification refresh. Explicit message

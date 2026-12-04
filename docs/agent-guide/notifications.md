@@ -95,7 +95,9 @@ as does pressing the bell on the app rail again; a calendar event shows Back in
 the Calendar's header. Wide, with the list hidden, the preview's top bar offers
 **Show navigation**.
 Previewing marks the row seen, including
-notifications the row hides, and drops its unread dot. With a preview open, `j`/`k` move it along the
+notifications the row hides, and drops its unread dot. A row with no preview of
+its own (a CRM email sharing notice, a vault request, a runtime's access
+notice) opens in place instead, and is marked seen as it opens. With a preview open, `j`/`k` move it along the
 list and through unfolded notifications; `l` or the right arrow unfolds the focused
 stack and the left arrow folds it from anywhere inside it. Opening a notification
 marks its whole row seen. Each unfolded notification has its own **Mark done** on hover, or `e` while it is focused, or a left swipe on touch: it completes that notification and the ones about the same message, the stack counts one less, and the stack's last one completes the row; a preview of it, and the list's focus, move to the stack's next notification (to the row when one is left). Undo works as for a row. Choosing what's
@@ -107,10 +109,13 @@ event in `sN.calendar.*`, with the row in the same entry; the list keeps its pla
 A project shows beside the list as well, at the discussion message its
 notification names, as Home previews one; when another split already shows the
 project, a click or Enter brings that split forward and focuses it instead, as for
-any open item. A preview that reaches an item open in another split by `j`/`k`
-or the arrows, by moving on from a done, or by Back and Forward leaves the list
-active, so `e` and the arrows keep working there; it says **Content already
-open**, or for a channel message moves that split's channel to the message.
+any open item, and a project open in Tasks lands on the message. A preview that
+reaches an item open in another split by `j`/`k` or the arrows, by moving on from
+a done, or by Back and Forward leaves the list active, so `e` and the arrows keep
+working there. A click, Enter or keyboard move (not Back and Forward, for a
+project) moves that split to the comment or channel message the notification
+names, on a task, document, project in Tasks or customer record; otherwise the
+preview says **Content already open**.
 Shift-click or the
 alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
@@ -201,8 +206,9 @@ use: the filter drawer (Type), then All and Unread pills. Rows keep the same ana
 and inline row buttons; at phone width they have a larger avatar and slightly larger
 text; a read row there fades its avatar and mutes its text, so unread rows stand
 out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notification opens it
-full-screen in place (a company's or contact's Discussion row at its message, as the
-desktop preview does), tapping a stack's caret unfolds it, a left swipe marks it
+full-screen in place, at its comment or message as the desktop preview does (a
+task's Discussion sheet, a document's Discussion or anchored thread, a project's,
+company's or contact's Discussion), tapping a stack's caret unfolds it, a left swipe marks it
 done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
@@ -381,6 +387,12 @@ so the same WebSocket event should not create a second local notification. Tappi
 a notification opens its target; simply receiving one does not navigate. Check
 this with the app foregrounded, backgrounded, and after ordinary process death.
 Logout clears delivered notifications and disables receipt for the old account.
+In the desktop app, which shows notifications from the Soup websocket rather
+than push, sign out and sign in as another account (also without signing out
+first): no notification for the first account may appear. The second
+account's socket has a `graphql.websocket.identity_check` span recording
+`websocket.identity.outcome: verified`; a check for the first account's socket
+can end otherwise (`mismatch`, `superseded`, `closed`).
 After a transient native listener failure, verify that notification taps recover
 without restarting the app. Android alerts without display text show
 `New notification`; silent read/done clears must remain silent.

@@ -1,5 +1,9 @@
 import type { LocalDraft } from '@app/features/email-compose/core/local-draft';
 import type { EmailEntity } from '@entity/types/entity';
+import {
+  emailFolderWrite,
+  holdEmailRestore,
+} from '@queries/email/trash-visibility';
 import { type SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import type { useSearchSoupQuery } from '@queries/soup/search';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
@@ -57,7 +61,6 @@ vi.mock('@entity', async () => ({
   ...(await import('@entity/types/entity')),
   ...(await import('@entity/utils/notification')),
   ...(await import('@entity/utils/task-properties')),
-  ...(await import('@entity/utils/company-properties')),
 }));
 vi.mock('@app/features/soup/search/context', () => ({
   useOptionalSearchContext: () => undefined,
@@ -138,6 +141,14 @@ const ids = (source: EmailDataSource) =>
   source
     .items()
     .flatMap((row) => (row.kind === 'entity' ? [row.entity.id] : []));
+const doneFlags = (source: EmailDataSource) =>
+  source
+    .items()
+    .flatMap((row) =>
+      row.kind === 'entity' && row.entity.type === 'email'
+        ? [row.entity.done]
+        : []
+    );
 
 let dispose: (() => void) | undefined;
 function mount(search = '', keepRowsWhileSearching = false) {
@@ -708,6 +719,69 @@ describe('Email list query transitions', () => {
     setEntities([{ ...archived, done: false }, active]);
     expect(ids(source)).toEqual([]);
     expect(source.isLoading()).toBe(false);
+  });
+
+  it('keeps a thread an Undo brings back when its Trash lands after the restore was requested', () => {
+    const { source, setState, setEntities } = mount();
+    const thread = email('thread');
+    batch(() => {
+      setState('tab', 'important');
+      setEntities([thread]);
+    });
+    // The Undo came before the cache queued the Trash: the restore is
+    // requested first, and the Trash's prediction lands after it.
+    const restore = holdEmailRestore(
+      emailFolderWrite(),
+      ['thread'],
+      ['thread']
+    );
+    try {
+      setEntities([{ ...thread, done: true }]);
+      expect(ids(source)).toEqual(['thread']);
+      // The row reads as the Undo left it, to its actions and filters too.
+      expect(doneFlags(source)).toEqual([false]);
+      setState('facets', { done: ['not-done'] });
+      expect(ids(source)).toEqual(['thread']);
+
+      // Once the restore is answered, the record is current again.
+      restore.settle(['thread']);
+      expect(ids(source)).toEqual([]);
+    } finally {
+      restore.release();
+    }
+  });
+
+  it('keeps a thread an Undo brings back in an inbox search while its Trash says it left', () => {
+    const { source, setState, setSearchEntities } = mount('invoice');
+    setState('searchScope', 'inbox');
+    const restore = holdEmailRestore(
+      emailFolderWrite(),
+      ['thread'],
+      ['thread']
+    );
+    try {
+      setSearchEntities([{ ...email('thread'), done: true }]);
+      expect(ids(source)).toEqual(['thread']);
+    } finally {
+      restore.release();
+    }
+    expect(ids(source)).toEqual([]);
+  });
+
+  it('keeps a thread an Undo returns to the archive on Archived', () => {
+    const { source, setState, setEntities } = mount();
+    const archived = { ...email('archived'), done: true };
+    batch(() => {
+      setState('tab', 'archived');
+      setEntities([archived]);
+    });
+    const restore = holdEmailRestore(emailFolderWrite(), ['archived'], []);
+    try {
+      expect(ids(source)).toEqual(['archived']);
+      expect(doneFlags(source)).toEqual([true]);
+    } finally {
+      restore.release();
+    }
   });
 
   it('keeps search hits the service matched by attachment kind or invitation', () => {
