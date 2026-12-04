@@ -37,7 +37,7 @@ impl ControlPlane {
         let mut headers = HeaderMap::new();
         headers.insert(OPERATOR_KEY_HEADER, key);
         if let Some(run) = GithubRunId::new() {
-            let run = HeaderValue::from_str(&run.to_string())
+            let run = HeaderValue::from_str(run.as_ref())
                 .map_err(|_| rootcause::report!("GITHUB_RUN_ID is not a header value"))?;
             headers.insert(GITHUB_RUN_HEADER, run);
         }
