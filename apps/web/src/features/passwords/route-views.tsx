@@ -22,12 +22,14 @@ import { useUserNames } from '@queries/auth';
 import { isCurrentQueryAccount } from '@queries/auth/account-scope';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import { useCurrentTeamQuery } from '@queries/team/teams';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { createMemo, Match, onCleanup, Show, Suspense, Switch } from 'solid-js';
 import { PasswordsProvider } from './context/passwords-context';
 import { createAgentRequestSource } from './queries/agent-requests';
 import { createSessionImportResume } from './queries/import-resume';
 import { passwordRecipients } from './queries/recipients';
 import { createPasswordSource } from './queries/source';
+import { createGraphqlVaultMetadata } from './queries/vault-metadata';
 import {
   focusFromParams,
   type PasswordsFocus,
@@ -152,6 +154,11 @@ function PasswordsTeamView() {
               const viewer = new AbortController();
               onCleanup(() => viewer.abort());
               const isCurrent = () => isCurrentQueryAccount(current.account);
+              // A team's vault id is its team's id.
+              const metadata = createGraphqlVaultMetadata(
+                getGraphqlSoupClient(),
+                current.teamId
+              );
               return (
                 <PasswordsProvider
                   value={{
@@ -163,6 +170,7 @@ function PasswordsTeamView() {
                       isCurrent,
                       signal: viewer.signal,
                     }),
+                    metadata,
                     recipients,
                     recipientsLoading: () =>
                       team.isLoading || names().some((name) => name.loading),
