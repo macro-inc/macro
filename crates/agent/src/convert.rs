@@ -9,6 +9,10 @@ use rig_core::message::{
     UserContent,
 };
 
+/// What a replayed result says in place of the images it showed only once.
+const TRANSIENT_IMAGES_NOT_KEPT: &str =
+    "The images this result showed are not kept in the conversation; render again to look at them.";
+
 /// Conversion of an attachment value into RIG user-content blocks.
 ///
 /// Implemented for the attachment tree types so a user message's resolved
@@ -182,7 +186,12 @@ fn convert_assistant(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<
                         })
                 } else {
                     let text = serde_json::to_string(json).unwrap_or_default();
-                    OneOrMany::one(ToolResultContent::text(model_view(limit, id, text)))
+                    let mut content =
+                        OneOrMany::one(ToolResultContent::text(model_view(limit, id, text)));
+                    if ai_toolset::transient_media::showed_transient_images(json) {
+                        content.push(ToolResultContent::text(TRANSIENT_IMAGES_NOT_KEPT));
+                    }
+                    content
                 };
                 tool_results.push(UserContent::tool_result_with_call_id(
                     replay_item_id(id),

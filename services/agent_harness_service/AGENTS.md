@@ -866,9 +866,10 @@ The composition root sets the harness's fan-out slot store (`PgFanoutSlots`,
 wakes the sessions in agent teammates' chains that wait for a slot
 (`crates/agent_harness/AGENTS.md`).
 
-## Canvas media
+## Tool media
 
 - `RenderCanvas` promotes only its explicit top-level `modelMedia` contract to at most two bounded native PNG blocks; pixels are removed from text and structured JSON, nested scene media is never promoted, and this adapter never fetches image URLs.
+- Any tool result carrying transient images (`ai_toolset::transient_media`, such as `RenderPresentation` and `EditPresentation`) reaches public MCP clients as image blocks, with the pixels replaced by `imagesShownOnce` in the structured JSON and its text copy.
 
 ## Checks
 

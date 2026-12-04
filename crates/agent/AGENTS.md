@@ -40,6 +40,9 @@ and usage metering.
   bounded native PNG blocks for both tool adapters and history replay; nested
   content stays JSON and remote image URLs are rejected. Keep the public JSON
   envelope in streamed results/history while excluding pixels from model text.
+  Transient images (`ai_toolset::transient_media`) reach the model only in the
+  live call: the streamed and stored result keeps `imagesShownOnce`, and a
+  replayed result says the images are not kept (`convert.rs`).
 
 ## Scope
 

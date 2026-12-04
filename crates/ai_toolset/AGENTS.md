@@ -24,6 +24,10 @@ deliberately stable and widely depended on.
 - `src/actor.rs`: session-only `acting_as` schema injection, required selection, and trusted owner/requester resolution; public tool inputs remain unchanged. Keep `ToolActor`'s hand-written `JsonSchema` (ExecuteCode's) the same plain enum `add_actor_schema` injects; never derive it. Its refusal names the roles and never echoes the value.
 - `src/context.rs`: `RequestContext`/`ServiceContext` and the `FromRef`
   extraction pattern.
+- `src/transient_media.rs`: the contract for PNGs a tool shows the model
+  only in the live call (`transientModelMedia`, at most two). Every place a
+  result leaves the call (agent history and stream, span content, MCP JSON)
+  takes or strips them, leaving `imagesShownOnce`.
 
 ## Scope
 
