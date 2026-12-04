@@ -355,7 +355,11 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
                   onDraftChange={CommandState.setComposerDraft}
                   onSendingChange={CommandState.setComposerSending}
                   layout={CommandComposerLayout}
-                  onTextChange={(text) => {
+                  onTextChange={(text, edit) => {
+                    // An input method starting over the selected text leaves
+                    // only its placeholder, a no-break space on Firefox and
+                    // Safari, until the composition ends.
+                    if (!text.trim() && edit?.composing) return;
                     CommandState.setQuery(text.trim() ? text : '');
                     if (!text.trim()) setExpanded(false);
                   }}

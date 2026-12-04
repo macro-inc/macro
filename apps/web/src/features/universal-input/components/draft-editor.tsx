@@ -10,8 +10,12 @@ import {
 } from 'lexical';
 import { createEffect, createSignal, onCleanup, untrack } from 'solid-js';
 
-/** Whether an edit replaced a selection that held all of the text. */
-export type DraftEdit = { replacedAll: boolean };
+export type DraftEdit = {
+  /** The edit replaced a selection that held all of the text. */
+  replacedAll: boolean;
+  /** An input method is still composing, so the text can be its placeholder. */
+  composing: boolean;
+};
 
 function textOf(state: EditorState) {
   return state.read(() => $getRoot().getTextContent());
@@ -43,18 +47,21 @@ export function DraftEditor(props: {
   // Lexical's update listeners can run before or after onChange for the same
   // edit, so keep the last commit's states and read the one before the edit.
   let commit: { before: EditorState; after: EditorState } | undefined;
+  let reportedComposing = false;
   let stopTracking: (() => void) | undefined;
   onCleanup(() => stopTracking?.());
   const config = props.config
     .onChange((markdown) => {
       if (markdown === props.text) return;
-      const now = config.controls.getLexical().getEditorState();
+      const editor = config.controls.getLexical();
+      const now = editor.getEditorState();
       const before =
         commit?.after === now ? commit.before : (commit?.after ?? now);
       // Formatting all of the selected text changes the Markdown, not the text.
       const replacedAll =
         textOf(before) !== textOf(now) && selectsAllText(before);
-      props.onChange(markdown, { replacedAll });
+      reportedComposing = editor.isComposing();
+      props.onChange(markdown, { replacedAll, composing: reportedComposing });
     })
     .onEnter((event) => {
       if (
@@ -73,6 +80,8 @@ export function DraftEditor(props: {
     if (!connected()) return;
     const text = props.text;
     untrack(() => {
+      // Replacing the document under an input method's composition breaks it.
+      if (config.controls.getLexical().isComposing()) return;
       if (text !== config.controls.getMarkdown())
         config.controls.setMarkdown(text);
     });
@@ -97,6 +106,15 @@ export function DraftEditor(props: {
           stopTracking = editor.registerUpdateListener(
             ({ editorState, prevEditorState }) => {
               commit = { before: prevEditorState, after: editorState };
+              // A composition can end without changing the text, as when it
+              // is cancelled over its placeholder: report its end all the same.
+              if (reportedComposing && !editor.isComposing()) {
+                reportedComposing = false;
+                props.onChange(config.controls.getMarkdown(), {
+                  replacedAll: false,
+                  composing: false,
+                });
+              }
             }
           );
           const selection = props.initialSelection;

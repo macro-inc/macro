@@ -13,7 +13,8 @@ export interface InputSession {
   onDraftChange?(draft: Draft): void;
   /** Supply null when the host keeps its own editor mounted outside the form. */
   editor?: JSX.Element;
-  onTextChange(text: string): void;
+  /** `composing`: an input method is composing, so the text can be its placeholder. */
+  onTextChange(text: string, edit?: { composing: boolean }): void;
   onSendingChange?(sending: boolean): void;
   /** `takesKeyboard`: what the result opens takes the keyboard from the host. */
   onComplete(result?: { takesKeyboard?: boolean }): void;

@@ -141,7 +141,7 @@ function InputContent(props: {
                 restored = false;
               }
               controller.setText(text);
-              session.onTextChange(text);
+              session.onTextChange(text, { composing: edit.composing });
             }}
             initialSelection={session.selection}
             onSubmit={() =>

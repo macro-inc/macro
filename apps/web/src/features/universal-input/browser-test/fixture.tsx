@@ -929,7 +929,9 @@ export function UniversalInputFixture(
                                 restored = false;
                               }
                               state.setText(text);
-                              props.command?.onTextChange(text);
+                              props.command?.onTextChange(text, {
+                                composing: edit.composing,
+                              });
                             }}
                             onSubmit={() =>
                               fireAndForget(state.submit(), 'universal-input')

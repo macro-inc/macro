@@ -247,6 +247,49 @@ test('opens a cleared restored composer afresh when the same text comes back', a
   ).toHaveText('type:channel from:julia@macro.com budget');
 });
 
+test.describe('with an input method on Firefox', () => {
+  // Lexical, reading the user agent, starts a composition over a selection by
+  // putting a no-break space in its place, as on Firefox and Safari.
+  test.use({
+    userAgent:
+      'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+  });
+
+  test('keeps the restored composer open while a composition starts over its text, and closes it when one ends with nothing typed', async ({
+    page,
+  }) => {
+    const { input } = await reopenEditedDraft(page);
+    await input.evaluate((element) =>
+      element.dispatchEvent(
+        new CompositionEvent('compositionstart', { data: '', bubbles: true })
+      )
+    );
+    // Lexical's placeholder, then the zero-width space it ends composing text with.
+    await expect
+      .poll(() => input.evaluate((element) => element.textContent))
+      .toBe('\u00a0\u200b');
+    await expect(input).toBeVisible();
+    await expect(input).toBeFocused();
+
+    await input.evaluate((element) => {
+      element.dispatchEvent(
+        new CompositionEvent('compositionend', { data: '', bubbles: true })
+      );
+      element.dispatchEvent(
+        new InputEvent('input', {
+          inputType: 'insertCompositionText',
+          data: null,
+          bubbles: true,
+        })
+      );
+    });
+    await expect(input).toBeHidden();
+    await expect(
+      page.getByPlaceholder('Search...', { exact: true })
+    ).toHaveValue('');
+  });
+});
+
 test('opens empty after a search was acted on', async ({ page }) => {
   const { dialog, search } = await commandK(page, '');
   await search.fill('Scope');
