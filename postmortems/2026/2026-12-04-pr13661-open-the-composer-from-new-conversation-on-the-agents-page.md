@@ -38,6 +38,10 @@ navigation to the location already shown that hands over no new props. Since
 The replace now carries a fresh `agentPageRequest`, as `openPage`,
 `openAgentsPage` and the universal input already do, so the router sees a new
 visit and the workspace's entry effect sets the page back to the composer.
+An Ask Macro or launcher request that lands on an open Agents page now shows
+the composer in place on every layout, as phones already did, since its own
+entry is already the composer's location and navigating again would push a
+second entry for it.
 
 ## How it was found
 
