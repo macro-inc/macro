@@ -38,6 +38,7 @@ import {
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
+import { mailEvent } from './behavior/agent/guards/mail-wake.ts';
 import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { readRestored } from './behavior/agent/restored.ts';
@@ -133,17 +134,7 @@ const started = await orExit(startup(process.env));
 export const mcpServers = started.mcpServers;
 /** The argv prefix every child process runs under on a computer. */
 export const childSandbox = started.sandbox;
-const built = await orExit(
-  makeBase(
-    started,
-    runsTheAgent
-      ? (keys) =>
-          console.warn(
-            JSON.stringify({ event: 'teammate.settings.legacy_keys', keys })
-          )
-      : undefined
-  )
-);
+const built = await orExit(makeBase(started));
 
 export const base = built.base;
 export const wiring = built.wiring;
@@ -488,13 +479,15 @@ const replyRuns = receipts({
 });
 
 // The tool host's commands and the desktop's MCP servers get the baseline, a
-// way back into this agent with no key, and its git identity: nothing else
-// of this process.
+// way back into this agent with no key, its git identity and where spans go:
+// nothing else of this process.
 const toolEnvironment = async () =>
   childEnvironment(process.env, {
     ...(await wiring.relayed()),
     ...launcher,
     ...(await base.environment()),
+    // Where spans go, so a `bin/agent` the shell runs exports its own.
+    ...telemetryEnvironment(process.env),
   });
 
 const sessionStore = sessionFiles({
@@ -658,7 +651,8 @@ const piAgent = agentPi({
   },
   // A reply's request lists its conversation's messages already, and a
   // diagnosis's request names its failure's fields.
-  shownInRequest: [conversationsSource, diagnosisEvent],
+  // A mail wake's request shows its id and risk; its link keys are for the guard alone.
+  shownInRequest: [conversationsSource, diagnosisEvent, mailEvent],
   processStopped: stops.stopped,
   notes: async (wakeId) => (await steer.deliver(wakeId, 'hook'))?.text,
   // A job's wake can be called off (`cancelJob`): it registers its stop, then

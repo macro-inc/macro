@@ -331,11 +331,61 @@ test.skipIf(!available)(
       },
       { kind: 'screenshot', path, area: { kind: 'screen' } }
     );
-    expect(stepped.shot?.masked).toBe(1);
+    // Every open tab's secret fields count, not only this one's.
+    expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
     expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
     expect(await allBlack(await tab.screenshot({ clip: box }))).toBe(false);
     await screened.close();
     await browser.close();
+  }
+);
+
+test.skipIf(!available)(
+  'a screen capture blacks out the secret fields of every open tab, not only the current one',
+  async () => {
+    const screenedBrowser = await playwright.connectOverCDP(endpoint);
+    const context = screenedBrowser.contexts()[0];
+    if (context === undefined) throw new Error('no context');
+    const other = await context.newPage();
+    let box: { x: number; y: number; width: number; height: number } | null =
+      null;
+    const screened = browserSession({
+      endpoint,
+      downloads: join(profile, 'downloads'),
+      snapshots: join(profile, 'snapshots'),
+      join,
+      // The display shows the other tab, not the session's current one.
+      captureScreen: () => {
+        if (box === null) throw new Error('no card field');
+        return other.screenshot({ clip: box });
+      },
+      keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
+    });
+    const stepWith = (action: Step) =>
+      step(
+        {
+          driver: async () => ({ kind: 'agent' }),
+          session: screened.step,
+          trace: passthrough,
+        },
+        action
+      );
+    await stepWith({ kind: 'open', url: at('/form') });
+    await other.goto(at('/pay'));
+    box = await other.locator('#card').boundingBox();
+    const path = join(profile, 'screen-other-tab.png');
+    const stepped = await stepWith({
+      kind: 'screenshot',
+      path,
+      area: { kind: 'screen' },
+    });
+    expect(stepped.shot?.masked).toBeGreaterThanOrEqual(1);
+    expect(await allBlack(await Bun.file(path).bytes())).toBe(true);
+    if (box === null) throw new Error('no card field');
+    expect(await allBlack(await other.screenshot({ clip: box }))).toBe(false);
+    await other.close();
+    await screened.close();
+    await screenedBrowser.close();
   }
 );
 

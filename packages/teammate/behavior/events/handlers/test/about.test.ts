@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { passthrough } from '../../../agent/trace.ts';
 import type { AboutPorts } from '../../../capabilities/about/picture.ts';
+import type { MeteredSpend } from '../../../capabilities/about/usage.ts';
 import { showAbout } from '../about.ts';
 
 const never = async (): Promise<never> => {
@@ -28,7 +29,7 @@ const ports = (browser: () => Promise<boolean>) => {
     schedules: never,
     apps: never,
     vault: never,
-    spentToday: never,
+    spentToday: async () => 1.5,
     pausedForCredits: never,
     skills: never,
     voice: async () => 'aura-2-orion-en',
@@ -36,7 +37,10 @@ const ports = (browser: () => Promise<boolean>) => {
   return { about, asked };
 };
 
-const shown = async (about: AboutPorts): Promise<string> => {
+const shown = async (
+  about: AboutPorts,
+  metered: MeteredSpend | undefined = undefined
+): Promise<string> => {
   const texts: string[] = [];
   await showAbout(
     {
@@ -45,6 +49,7 @@ const shown = async (about: AboutPorts): Promise<string> => {
     },
     {
       about,
+      usage: { meteredGlance: () => metered },
       behaviorSettings: {
         read: async () => ({
           settings: {
@@ -83,3 +88,30 @@ test('a browser that does not answer in time leaves the computer out', async () 
   const { about } = ports(() => new Promise(() => undefined));
   expect(await shown(about)).not.toContain('your own computer');
 }, 5_000);
+
+test('each wake says what the agent spent where it is known without waiting, and that myUsage has the rest', async () => {
+  const { about } = ports(async () => true);
+  expect(await shown(about)).toContain(
+    '- Know what you cost and have done: you spent $1.50 today; `myUsage` has the detail by period and kind of wake, your budget, credits and jobs.'
+  );
+  expect(
+    await shown(about, {
+      todayUsd: 1.9,
+      last7DaysUsd: 4.1,
+      last30DaysUsd: 42.5,
+      countedLast30DaysUsd: 0,
+    })
+  ).toContain(
+    'you spent $1.50 today, $42.50 over the last 30 days; `myUsage` has the detail'
+  );
+  expect(
+    await shown({
+      ...about,
+      spentToday: async () => {
+        throw new Error('disk full');
+      },
+    })
+  ).toContain(
+    '- Know what you cost and have done: `myUsage` has your spend by period and kind of wake, your budget, credits and jobs.'
+  );
+});

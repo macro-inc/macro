@@ -73,6 +73,16 @@ in `packages/sdk`:
   also the `voice` setting: `setMySetting({ key: 'voice' })` goes through
   `setVoice`.
 
+- `capabilities/about`: `myUsage` is what the agent costs and has done:
+  Macro's meter (`macro.me.agentUsage`, `GET /team_agents/me/costs`: today,
+  the last 7 and 30 UTC days, and the part counted against the allowance),
+  its own budget ledger's finished runs by kind of wake (the owner's days),
+  its caps, whether it is paused for credits, and its jobs by status and how
+  those that ended in each period ended (`usage.ts`; span `agent.about.usage`,
+  counts only). The "What you are" section shows today's spend from the
+  ledger and the last 30 days from the meter as last read: a read older than
+  10 minutes is refreshed behind the wake, so no wake waits on it.
+
 - `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
   the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),
   named in the charter's "How you run". A new area gets its file there too
@@ -98,6 +108,12 @@ in `packages/sdk`:
   through `agentGit`, never `git` by hand. start-agent rewrites
   `.git/config` each boot, so a filter, diff or merge driver can only come
   from a config a script wrote past the sandbox.
+- A run woken by mail is held by `behavior/agent/guards/mail-wake.ts` to
+  telling its owner and replying in the waking thread; Macro's SDK only
+  reads there. A new capability that writes, posts, contacts someone or
+  spends goes in its `deniedFunctions` too. Mail the agent expected
+  (`expected` on the arrival) may finish its own sign-up or sign-in on the
+  expected domain; nothing else is loosened for it.
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.

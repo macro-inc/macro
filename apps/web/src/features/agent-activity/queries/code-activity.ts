@@ -1,6 +1,6 @@
 import {
   codeExecutionId,
-  codeExecutionInput,
+  isCallRecord,
 } from '@app/features/block-agent/state/code-execution';
 import { isCodeExecution } from '@app/features/block-agent/state/tool-groups';
 import type { AgentActivityRow } from '@macro-inc/lexical-core';
@@ -35,11 +35,8 @@ export function createCodeActivityRows(
         part.status === 'pending'
       )
         return [];
-      const input = codeExecutionInput(part);
       const executionId = codeExecutionId(part);
-      return input && executionId
-        ? [{ executionId, source: input.source, id: part.id }]
-        : [];
+      return executionId ? [{ executionId, part, id: part.id }] : [];
     });
   });
   const queries = useQueries(() => ({
@@ -53,7 +50,9 @@ export function createCodeActivityRows(
       const query = queries[index];
       const record = query && !query.isPending ? query.data : undefined;
       const activity =
-        record?.source === call.source ? record.activity : undefined;
+        record && isCallRecord(call.part, record.source)
+          ? record.activity
+          : undefined;
       if (!activity?.length) return;
       replacements.set(
         call.id,
