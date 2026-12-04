@@ -423,7 +423,14 @@ export function createPresentationSession(
         step = outcome.history.undoStep;
         return outcome;
       });
-      return result ? step : undefined;
+      // A batch that changed nothing made no step: the one on top is older.
+      const changed =
+        result &&
+        (result.changedSlides.length > 0 ||
+          (result.changedLayouts?.length ?? 0) > 0 ||
+          result.structureChanged ||
+          result.created.length > 0);
+      return changed ? step : undefined;
     },
     undo: () => run(() => engine.undo()),
     redo: () => run(() => engine.redo()),

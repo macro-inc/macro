@@ -72,6 +72,18 @@ for (const mode of ['local', 'collaborative'] as const) {
       await expect.poll(() => titleText(page)).toBe(`${TITLE_TEXT}!`);
     });
 
+    test('typing at once after Ctrl+Z lands where the caret goes back to', async ({
+      page,
+    }) => {
+      await editTitleAtEnd(page);
+      await page.keyboard.type(' draft');
+      await expect.poll(() => titleText(page)).toBe(`${TITLE_TEXT} draft`);
+      await page.keyboard.press('ControlOrMeta+z');
+      await page.keyboard.type('!');
+      await expect.poll(() => titleText(page)).toBe(`${TITLE_TEXT}!`);
+      await expectEditing(page);
+    });
+
     test('redo puts the text back, with Ctrl+Shift+Z and Ctrl+Y', async ({
       page,
     }) => {

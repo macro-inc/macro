@@ -282,6 +282,8 @@ export async function openCollaborativePresentation(
         else undo.redo();
       } finally {
         capturing = false;
+        // A step that undid nothing pops without a push; its id is not reused.
+        poppedStep = undefined;
       }
       const result = await flushPending();
       return { result, history: history() };

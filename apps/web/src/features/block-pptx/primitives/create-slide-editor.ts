@@ -830,13 +830,13 @@ export function createSlideEditor(options: SlideEditorOptions) {
     group: string | undefined
   ) {
     if (ops.length === 0) return;
-    const before = editing()?.selection;
+    const edit = editing();
     setEditingSelection({ anchor: caret, focus: caret });
     pendingTextOps++;
     const done = (async () => {
       try {
         const step = await session.applyStep(ops, group);
-        if (before) noteTextStep(step, before);
+        if (edit) noteTextStep(step, edit, edit.selection);
       } finally {
         pendingTextOps--;
       }
@@ -854,17 +854,23 @@ export function createSlideEditor(options: SlideEditorOptions) {
   const textSteps = new Map<number, TextStep>();
 
   /** Notes the undo step a text edit just made or extended. */
-  function noteTextStep(step: number | undefined, before: TextSelection) {
-    const edit = editing();
+  function noteTextStep(
+    step: number | undefined,
+    edited: EditingState,
+    before: TextSelection
+  ) {
     const s = slide();
-    if (step === undefined || !edit || !s) return;
+    if (step === undefined || !s) return;
     const known = textSteps.get(step);
+    // The selection after is the edited text's own, if it is still edited.
+    const now = editing();
+    const same = now?.shape === edited.shape && sameCell(now.cell, edited.cell);
     textSteps.set(step, {
       slide: s.id,
-      shape: edit.shape,
-      cell: edit.cell,
+      shape: edited.shape,
+      cell: edited.cell,
       before: known?.before ?? before,
-      after: edit.selection,
+      after: same ? now.selection : before,
     });
   }
 
@@ -874,7 +880,22 @@ export function createSlideEditor(options: SlideEditorOptions) {
    * when the step did anything else, which the caller undoes after leaving
    * editing.
    */
-  async function undoText(redo: boolean): Promise<boolean> {
+  /** An undo or redo running in the text being edited. */
+  let undoing: Promise<unknown> = Promise.resolve();
+
+  /** Resolves once editing has started and no undo of its text is running. */
+  async function textReady() {
+    await editReady;
+    await undoing;
+  }
+
+  function undoText(redo: boolean): Promise<boolean> {
+    const run = undoTextNow(redo);
+    undoing = run.catch(() => {});
+    return run;
+  }
+
+  async function undoTextNow(redo: boolean): Promise<boolean> {
     await textSettled();
     const edit = editing();
     const s = slide();
@@ -905,7 +926,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     `type:${slide()?.id}:${edit.shape}:${edit.cell ? `${edit.cell.row},${edit.cell.col}` : ''}`;
 
   async function typeText(text: string) {
-    await editReady;
+    await textReady();
     const edit = editing();
     const t = edit && target(edit);
     if (!edit || !t) return;
@@ -917,7 +938,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     direction: -1 | 1,
     unit: 'char' | 'word' | 'line' = 'char'
   ) {
-    await editReady;
+    await textReady();
     const edit = editing();
     const t = edit && target(edit);
     if (!edit || !t || !edit.layout) return;
@@ -943,7 +964,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     pressed: 'left' | 'right' | 'up' | 'down' | 'home' | 'end',
     opts: { extend: boolean; word: boolean; line: boolean }
   ) {
-    await editReady;
+    await textReady();
     const edit = editing();
     if (!edit?.layout) return;
     const { layout, selection } = edit;
@@ -1031,7 +1052,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     tip: string | undefined,
     text?: string
   ) {
-    await editReady;
+    await textReady();
     const edit = editing();
     const t = edit && target(edit);
     if (!edit?.layout || !t) return;
@@ -1067,9 +1088,13 @@ export function createSlideEditor(options: SlideEditorOptions) {
       const t = target(edit);
       if (!t) return;
       const range = formatRange(edit.layout, edit.selection);
-      const step = await session.applyStep([build(t, range)]);
-      noteTextStep(step, edit.selection);
-      await refreshEditing();
+      const done = (async () => {
+        const step = await session.applyStep([build(t, range)]);
+        noteTextStep(step, edit, edit.selection);
+        await refreshEditing();
+      })();
+      lastText = done.catch(() => {});
+      await done;
       return;
     }
     const list = selection().filter((x) => x.textEditable);
