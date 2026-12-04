@@ -113,7 +113,6 @@ export default {
   turnOffPending: 'Turning off calendar and removing synced events…',
   turnOffConfirm: 'Turn off',
   turnOffConfirming: 'Turning off…',
-  turnOffDone: 'Calendar turned off',
   turnOffFailed: 'Failed to turn off calendar. Please try again.',
   // The sidebar card that asks for another calendar account, or for access
   // an account's calendar lost.
@@ -402,6 +401,11 @@ export default {
   },
   startTime: 'event start time',
   endTime: 'event end time',
+  // How long an event runs to each end time in the end-time list: compact, as
+  // in "30min", "1h" and "1h 15min".
+  durationMinutes: { other: '{{count}}min' },
+  durationHours: { other: '{{count}}h' },
+  durationHoursMinutes: '{{hours}} {{minutes}}',
   // Between an event's start and end, read out by screen readers.
   timeRangeTo: 'to',
   wheelHour: 'Hour',

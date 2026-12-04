@@ -28,7 +28,6 @@ export function AccountManagers() {
 
     try {
       await revoke.mutateAsync({ id: grant.id });
-      toast.success(t('accountManager.revoked'));
       setPending(null);
     } catch {
       toast.failure(t('accountManager.revokeFailed'));

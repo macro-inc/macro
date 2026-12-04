@@ -41,8 +41,11 @@ to YAML, plus the files derived from them (`checks.lock`,
   the changes since `main` last passed (`scripts/main_tests_base.sh`).
 - `teammate_runtime_release.rs` publishes the teammate runtime release catalog
   from `main`, numbering patches itself; it embeds
-  `scripts/agent_runtime_bundle.sh`, which the rollout shares, ahead of its
-  own script. `check_teammate_runtime_version.rs` is the PR check on the
+  `scripts/agent_runtime_pack.sh` and `scripts/agent_runtime_bundle.sh`,
+  which the rollout shares, ahead of its own script. The pack script is the
+  bundle format (archive, manifest, template contract, release record);
+  `xtask_local`'s `teammate_runtime.rs` runs it too, to publish a worktree's
+  runtime to a local stack, so keep it free of CI-only state. `check_teammate_runtime_version.rs` is the PR check on the
   template contract (major bumps only).
 
 ## Checks

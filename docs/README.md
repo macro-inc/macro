@@ -26,7 +26,8 @@ Macro computers: [architecture](architecture/macro-computers.md), the
 [setup trace runbook](runbooks/computer-setup-traces.md), the
 [Firecracker security model](architecture/firecracker-computers-security.md), the
 [Firecracker rollout](runbooks/firecracker-computers-rollout.md), and
-[agent teammates on production](runbooks/agent-teammates-prod.md).
+[agent teammates on production](runbooks/agent-teammates-prod.md) with its
+[launch checklist](runbooks/teammates-prod-launch.md).
 
 Contacts: [disk-backed directory implementation plan](design/disk-backed-contacts.md),
 [approved name-focused search design](design/contact-name-search-proposal.md) (implementation in progress).
