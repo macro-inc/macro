@@ -41,7 +41,7 @@ pub(crate) async fn process_message(
                 // brings the write back instead.
                 let _ = ctx
                     .sqs_worker
-                    .extend_visibility(message, crate::pubsub::util::whole_seconds(delay))
+                    .extend_visibility(message, crate::util::sqs_delay::whole_seconds(delay))
                     .await;
             }
             error_handlers::handle_retryable_error(&data, &error).await

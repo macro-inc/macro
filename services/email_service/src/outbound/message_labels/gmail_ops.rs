@@ -285,7 +285,7 @@ impl GmailOpsRetryQueue for GmailOpsQueue {
         self.0
             .enqueue_gmail_ops_retry_notification(
                 message,
-                crate::pubsub::util::whole_seconds(delay),
+                crate::util::sqs_delay::whole_seconds(delay),
             )
             .await
             .map_err(Into::into)
