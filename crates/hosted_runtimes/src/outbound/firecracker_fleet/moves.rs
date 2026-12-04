@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use firecracker_host_api::moves::{
     AdoptComputer, ExpectMove, Replicate, Replication, ReplicationState,
 };
-use firecracker_host_rpc::HostMoves as _;
+use firecracker_host_rpc::{HostControl as _, HostMoves as _};
 
 use super::{FirecrackerFleet, FirecrackerFleetError};
 use crate::domain::enrollment::EnrollmentGeneration;
@@ -31,9 +31,9 @@ fn round(replication: Replication) -> Round {
 impl HostMoves for FirecrackerFleet {
     type Err = FirecrackerFleetError;
 
-    #[tracing::instrument(name = "firecracker_fleet.move_address", skip_all, fields(host = %self.config.host_name, transport = tracing::field::Empty), err)]
+    #[tracing::instrument(name = "firecracker_fleet.move_address", skip_all, fields(host = %self.config.host_name), err)]
     async fn move_address(&self) -> Result<Option<String>, FirecrackerFleetError> {
-        Ok(self.discover().await?.move_address)
+        Ok(self.agent.host().await?.move_address)
     }
 
     #[tracing::instrument(name = "firecracker_fleet.expect_move", skip(self, ticket), fields(host = %self.config.host_name), err)]
@@ -43,8 +43,7 @@ impl HostMoves for FirecrackerFleet {
         ticket: &MoveTicket,
         expires_at: DateTime<Utc>,
     ) -> Result<(), FirecrackerFleetError> {
-        self.transport
-            .api()
+        self.agent
             .expect_move(
                 computer_id,
                 ExpectMove {
@@ -66,8 +65,7 @@ impl HostMoves for FirecrackerFleet {
         ticket: &MoveTicket,
     ) -> Result<Round, FirecrackerFleetError> {
         let replication = self
-            .transport
-            .api()
+            .agent
             .replicate(
                 computer_id,
                 Replicate {
@@ -82,12 +80,12 @@ impl HostMoves for FirecrackerFleet {
     }
 
     async fn replication(&self, computer_id: ComputerId) -> Result<Round, FirecrackerFleetError> {
-        Ok(round(self.transport.api().replication(computer_id).await?))
+        Ok(round(self.agent.replication(computer_id).await?))
     }
 
     #[tracing::instrument(name = "firecracker_fleet.release", skip(self), fields(host = %self.config.host_name), err)]
     async fn release(&self, computer_id: ComputerId) -> Result<(), FirecrackerFleetError> {
-        self.transport.api().release(computer_id).await?;
+        self.agent.release(computer_id).await?;
         Ok(())
     }
 
@@ -98,8 +96,7 @@ impl HostMoves for FirecrackerFleet {
         control_plane_id: &ControlPlaneId,
         generation: EnrollmentGeneration,
     ) -> Result<(), FirecrackerFleetError> {
-        self.transport
-            .api()
+        self.agent
             .adopt(
                 computer_id,
                 AdoptComputer {
@@ -113,7 +110,7 @@ impl HostMoves for FirecrackerFleet {
 
     #[tracing::instrument(name = "firecracker_fleet.drop_staged", skip(self), fields(host = %self.config.host_name), err)]
     async fn drop_staged(&self, computer_id: ComputerId) -> Result<(), FirecrackerFleetError> {
-        self.transport.api().drop_staged(computer_id).await?;
+        self.agent.drop_staged(computer_id).await?;
         Ok(())
     }
 }

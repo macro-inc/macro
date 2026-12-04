@@ -17,7 +17,6 @@
 //! times. `--exec-user root` runs the exec step as root (images without the
 //! `macro` user).
 
-use firecracker_host_rpc::CallError as _;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -69,14 +68,14 @@ async fn main() -> Result<(), rootcause::Report> {
     let args = Args::parse();
     let image = GuestImage::try_new(&args.image)?;
     let fleet = FirecrackerFleet::new(
-        &firecracker_host_api::client::HostEndpoint {
+        &macro_rpc::client::Endpoint {
             url: args.url.clone(),
             client_certificate_pem: std::fs::read_to_string(&args.client_cert)?,
             client_key_pem: zeroize::Zeroizing::new(std::fs::read_to_string(&args.client_key)?),
             server_certificate_pem: std::fs::read_to_string(&args.server_cert)?,
             connect_timeout: Duration::from_secs(args.connect_timeout_secs),
-            request_timeout: Duration::from_secs(args.request_timeout_secs),
         },
+        Duration::from_secs(args.request_timeout_secs),
         FirecrackerFleetConfig {
             control_plane_id: ControlPlaneId::try_new(&args.control_plane_id)?,
             images: GuestImages {

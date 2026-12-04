@@ -54,8 +54,8 @@ computer_id = { workspace = true }
 computer_types = { path = "../computer_types" }
 entity_access = { path = "../entity_access", optional = true, default-features = false }
 feature_flags = { path = "../feature_flags" }
-firecracker_host_api = { path = "../firecracker_host_api", optional = true, features = ["client"] }
-firecracker_host_rpc = { path = "../firecracker_host_rpc", optional = true, features = ["rest"] }
+firecracker_host_api = { path = "../firecracker_host_api", optional = true }
+firecracker_host_rpc = { path = "../firecracker_host_rpc", optional = true }
 futures = { workspace = true }
 harness_id = { path = "../harness_id" }
 harnesses = { path = "../harnesses", optional = true, default-features = false, features = ["outbound"] }
@@ -90,8 +90,6 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 [dev-dependencies]
 macro_rpc = { path = "../macro_rpc" }
 tonic = { workspace = true }
-tokio-tungstenite = { workspace = true }
-firecracker_host_api = { path = "../firecracker_host_api", features = ["client", "test-support"] }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
 tracing-subscriber = { workspace = true }
 clap = { workspace = true }
