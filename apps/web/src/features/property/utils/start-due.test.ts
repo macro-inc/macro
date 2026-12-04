@@ -18,6 +18,8 @@ import {
   removeTime,
   rescheduledStartDue,
   startDueOf,
+  startsAtDue,
+  timelineDates,
   withStartDateBeforeDue,
 } from './start-due';
 
@@ -878,6 +880,65 @@ describe('rescheduledStartDue', () => {
         { start: at(21, 0), end: at(28, 0), allDay: true }
       ).map((end) => end.field)
     ).toEqual(['start', 'due']);
+  });
+
+  it('saves the start of a bar drawn from its due date when only its due date moves', () => {
+    expect(
+      rescheduledStartDue(
+        { start: at(18, 0), due: at(18, 0), startsAtDue: true },
+        { start: at(18, 0), end: at(21, 0), allDay: true }
+      )
+    ).toEqual([
+      { field: 'start', value: at(18, 0), hasTime: false },
+      { field: 'due', value: at(21, 0), hasTime: false },
+    ]);
+    expect(
+      rescheduledStartDue(
+        { start: at(18, 15), due: at(18, 15), startsAtDue: true },
+        { start: at(18, 15), end: at(18, 17), allDay: false }
+      )
+    ).toEqual([
+      { field: 'start', value: at(18, 15), hasTime: true },
+      { field: 'due', value: at(18, 17), hasTime: true },
+    ]);
+    expect(
+      rescheduledStartDue(
+        { start: at(18, 0), due: at(18, 0), startsAtDue: true },
+        { start: at(18, 0), end: at(18, 0), allDay: true }
+      )
+    ).toEqual([]);
+  });
+});
+
+describe('timelineDates', () => {
+  const created = at(20, 9);
+
+  it('starts a bar without a Start Date at its creation, or at a due date that came first', () => {
+    expect(timelineDates({ start: undefined, due: at(27, 0), created })).toEqual(
+      { start: created, end: at(27, 0) }
+    );
+    expect(timelineDates({ start: undefined, due: at(20, 8), created })).toEqual(
+      { start: at(20, 8), end: at(20, 8) }
+    );
+    expect(timelineDates({ start: undefined, due: null, created })).toEqual({
+      start: created,
+      end: null,
+    });
+    expect(startsAtDue({ start: undefined, due: at(20, 8), created })).toBe(
+      true
+    );
+    expect(startsAtDue({ start: undefined, due: at(20, 9), created })).toBe(
+      false
+    );
+  });
+
+  it('keeps a Start Date, even after the due date', () => {
+    expect(timelineDates({ start: at(23, 0), due: at(18, 0), created })).toEqual(
+      { start: at(23, 0), end: at(18, 0) }
+    );
+    expect(startsAtDue({ start: at(23, 0), due: at(18, 0), created })).toBe(
+      false
+    );
   });
 });
 

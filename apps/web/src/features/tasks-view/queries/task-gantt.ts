@@ -1,14 +1,14 @@
 import type { GanttCreation } from '@app/components/gantt/create-gantt-creation';
-import {
-  type GanttTimedEnd,
-  toGanttInstant,
-} from '@app/components/gantt/gantt-time';
+import type { GanttTimedEnd } from '@app/components/gantt/gantt-time';
 import type { TaskEntityWithProperties } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import {
   type DateField,
   type RescheduledEnd,
   rescheduledStartDue,
+  startsAtDue,
+  type TimelineEnds,
+  timelineDates,
 } from '@property/utils/start-due';
 import { storedDateInstant } from '@property/utils/whole-day';
 
@@ -26,65 +26,46 @@ function storedDate(task: TaskEntityWithProperties, definitionId: string) {
     : value?.value;
 }
 
+function timelineEnds(
+  task: TaskEntityWithProperties,
+  startDates: boolean
+): TimelineEnds {
+  return {
+    start: startDates
+      ? storedDate(task, SYSTEM_PROPERTY_IDS.START_DATE)
+      : undefined,
+    due: storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE),
+    created: task.createdAt,
+  };
+}
+
 /**
  * Timeline dates come from the existing task payload, not another query. With
- * start dates on, a bar starts at the Start Date. A task without one starts at
- * its created date, or at its due date when that came first, as if it had
- * been created then.
+ * start dates on, a bar starts at the Start Date (`timelineDates`).
  */
 export function taskGanttDates(
   task: TaskEntityWithProperties,
   startDates = false
 ) {
-  const start = startDates
-    ? storedDate(task, SYSTEM_PROPERTY_IDS.START_DATE)
-    : undefined;
-  const end = storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE);
-  return {
-    start: start ?? (dueBeforeCreation(task) ? end : task.createdAt),
-    end,
-  };
+  return timelineDates(timelineEnds(task, startDates));
 }
 
-function dueBeforeCreation(task: TaskEntityWithProperties): boolean {
-  const created = toGanttInstant(task.createdAt);
-  const due = toGanttInstant(storedDate(task, SYSTEM_PROPERTY_IDS.DUE_DATE));
-  return !!created && !!due && due < created;
-}
-
-/**
- * The saves a timeline drag of the task makes (`rescheduledStartDue`), with
- * start dates on. A bar drawn from its due date also saves the start it
- * showed when only its end moved; without it, the start would follow the new
- * due date.
- */
+/** The saves a timeline drag of the task makes, with start dates on. */
 export function taskGanttRescheduledEnds(
   task: TaskEntityWithProperties,
   range: GanttCreation
 ): RescheduledEnd[] {
   const dates = taskGanttDates(task, true);
   if (dates.start == null) return [];
-  const ends = rescheduledStartDue(
+  return rescheduledStartDue(
     {
       start: new Date(dates.start),
       due: dates.end ? new Date(dates.end) : null,
       wholeDay: taskGanttWholeDay(task),
+      startsAtDue: startsAtDue(timelineEnds(task, true)),
     },
     range
   );
-  const startsAtDue =
-    storedDate(task, SYSTEM_PROPERTY_IDS.START_DATE) == null &&
-    dueBeforeCreation(task);
-  if (
-    !startsAtDue ||
-    !ends.length ||
-    ends.some(({ field }) => field === 'start')
-  )
-    return ends;
-  return [
-    { field: 'start', value: range.start, hasTime: !range.allDay },
-    ...ends,
-  ];
 }
 
 function hasTime(task: TaskEntityWithProperties, definitionId: string) {
