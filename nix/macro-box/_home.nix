@@ -60,6 +60,17 @@ in
       default = base;
       description = "Macro's defaults, the flake `macro-base` in the registry.";
     };
+    cli = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      # Home Manager reads USER, which an older teammate runtime's tools
+      # don't pass on.
+      default = pkgs.writeShellScriptBin "home-manager" ''
+        export USER="''${USER:-$(id -un)}"
+        exec ${cfg.homeManager.packages.${pkgs.stdenv.hostPlatform.system}.home-manager}/bin/home-manager "$@"
+      '';
+      description = "The `home-manager` command on the image.";
+    };
     directory = lib.mkOption {
       type = lib.types.str;
       default = "${config.users.users.macro.home}/agent";
@@ -68,14 +79,7 @@ in
   };
 
   config = lib.mkIf config.macro.box.agentMode {
-    environment.systemPackages = [
-      # Home Manager reads USER, which an older teammate runtime's tools
-      # don't pass on.
-      (pkgs.writeShellScriptBin "home-manager" ''
-        export USER="''${USER:-$(id -un)}"
-        exec ${cfg.homeManager.packages.${pkgs.stdenv.hostPlatform.system}.home-manager}/bin/home-manager "$@"
-      '')
-    ];
+    environment.systemPackages = [ cfg.cli ];
 
     nix.settings = {
       # The flake registry: the image's nixpkgs, Home Manager and

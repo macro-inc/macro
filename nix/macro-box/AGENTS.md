@@ -41,5 +41,6 @@ Docs: `docs/architecture/firecracker-computers.md`,
   starter deps or `muppetApi` bumps need a new runtime major; never edit published records.
 - `_home.nix` provides teammate Home Manager (`flake-registry` pins `nixpkgs`/
   `home-manager`/`macro-base`; `~/.nix-profile/bin` last on PATH; `home-activate`
-  writes `needs-switch` after image updates; verify `macro-box-home`).
+  writes `needs-switch` after image updates, then `home-rebuild` switches the brain's
+  `home/` again beside the agent's start; verify `macro-box-home`).
 - Match ACP adapter to `claude_code.rs`, run `claude-agent-acp/lock.sh`; herdr matches `Cargo.toml`.
