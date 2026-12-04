@@ -9,6 +9,7 @@ crates:
 paths:
   - "apps/web/src/components/app/split-layout/project-back-navigation.ts"
   - "apps/web/src/components/app/split-layout/tests/project-back-navigation.test.ts"
+  - "apps/web/src/features/block-initiative/component/InitiativeBlock.tsx"
   - "apps/web/src/features/projects/AGENTS.md"
   - "apps/web/src/features/projects/primitives/delete-shown-project.test.ts"
   - "apps/web/src/features/projects/primitives/delete-shown-project.ts"
@@ -38,7 +39,11 @@ resolves. That refresh makes the header's non-keyed `<Show>` false, disposing
 the title menu, and the menu then read `props.project.id` after the `await` to
 decide whether to leave. The read threw, so the page's `onDelete` never ran.
 Its route fallback also pushed the Tasks route, which would have left the
-deleted project one Back away.
+deleted project one Back away. A touch device's initiative link
+(`/app/initiative/<id>`) had a second fault: its block adapter passed
+`id={useBlockId()}` as a JSX prop, which Solid compiles into a getter, so a
+read of the page's project id after the delete called the block hook outside
+its owner and threw.
 
 ## Fix
 
@@ -50,7 +55,8 @@ does, or to the Projects list with nothing before it, and removes the project's
 entries (its sections, its tasks, and the initiative link touch devices keep)
 from every pane's history, also when the page was left before the delete
 finished, so Back and Forward never reopen it (`leaveDeletedProject`).
-Previews keep their own close.
+Previews keep their own close. The initiative block reads its id once in its
+body and passes the value.
 
 ## How it was found
 
@@ -63,7 +69,10 @@ title menu stayed on the unavailable page with the stale read in the console.
 `<Show>` whose project disappears during the delete, which fails with the old
 post-await read. `project-back-navigation.test.ts` drives the real split
 router and checks where the pane lands and that no pane's history still shows
-the deleted project, including a touch device's initiative link.
+the deleted project, including a touch device's initiative link. The
+initiative block's prop is not unit tested: mounting it needs the whole project
+view, so it was checked on the PR preview at phone width; the existing Solid
+rule against hooks in JSX props covers it.
 
 ## Prior art
 
