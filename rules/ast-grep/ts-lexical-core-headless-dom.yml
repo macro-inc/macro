@@ -23,4 +23,4 @@ rule:
       regex: ^(createDOM|exportDOM|importDOM)$
 constraints:
   CLASS:
-    regex: ^(HTML[A-Za-z]*Element|SVG[A-Za-z]*Element|Element|Node|Text|DocumentFragment|Window)$
+    regex: ^(HTML[A-Za-z]*Element|SVG[A-Za-z]*Element|Element|Node|Text|Document|DocumentFragment|Window)$
