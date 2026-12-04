@@ -5,11 +5,7 @@ import {
   memberAddressMatch,
   otherMemberAddresses,
 } from '@core/util/member-address-match';
-import {
-  type ChannelEntity,
-  type EntityData,
-  isChannelEntity,
-} from '@entity/types/entity';
+import { type EntityData, isChannelEntity } from '@entity/types/entity';
 import { isSearchEntity, type WithSearch } from '@entity/types/search';
 import {
   type SearchSoupQueryArgs,
@@ -193,6 +189,45 @@ export function createSearchState(options: CreateSearchStateOptions) {
     });
   });
 
+  // A service result keeps its object while the address shown beside it
+  // stays, so its row isn't redrawn on every keystroke. Local rows are new
+  // objects on every keystroke anyway.
+  const shownAddresses = new WeakMap<
+    EntityData,
+    { address: string; entity: EntityData }
+  >();
+  const withMemberAddresses = <T extends EntityData>(entities: T[]): T[] => {
+    const query = localText();
+    if (!query.includes('@')) return entities;
+    const viewerId = options.viewerId?.();
+    const poolIds = new Map(
+      localPool().flatMap(({ data }) =>
+        data.type === 'channel' ? [[data.id, data.participantIds] as const] : []
+      )
+    );
+    return entities.map((entity) => {
+      if (entity.type !== 'channel') return entity;
+      const address = shownMemberAddress(
+        entity,
+        entity.participantIds ?? poolIds.get(entity.id),
+        viewerId,
+        query
+      );
+      if (!address) return entity;
+      const shown = shownAddresses.get(entity);
+      if (shown?.address === address) return shown.entity as T;
+      const search = isSearchEntity(entity)
+        ? entity.search
+        : nameFuzzySearchFilter([entity], '')[0].search;
+      const annotated = {
+        ...entity,
+        search: { ...search, memberAddress: address },
+      };
+      shownAddresses.set(entity, { address, entity: annotated });
+      return annotated;
+    });
+  };
+
   const localFuzzyResults = createMemo(() => {
     if (options.hideLocalResults?.()) return [];
 
@@ -203,10 +238,10 @@ export function createSearchState(options: CreateSearchStateOptions) {
       .filter((entity) => !isChannelEntity(entity))
       .slice(0, FEATURED_RESULT_COUNT);
 
-    return [...channels, ...nonChannels];
+    return withMemberAddresses([...channels, ...nonChannels]);
   });
 
-  const serviceSearchResults = createMemo<EntityData[]>((previous) => {
+  const serviceRows = createMemo<EntityData[]>((previous) => {
     // A cleared field drops what it kept, even while the debounce still
     // holds the old query.
     if (!isSearching() || isServiceDisabled()) return [];
@@ -232,6 +267,9 @@ export function createSearchState(options: CreateSearchStateOptions) {
 
     return searchQuery.data ?? [];
   }, []);
+  const serviceSearchResults = createMemo(() =>
+    withMemberAddresses(serviceRows())
+  );
 
   trackSettledSearches(options.surface, queryEnabled, () => {
     const query = serviceText();
@@ -247,45 +285,6 @@ export function createSearchState(options: CreateSearchStateOptions) {
       count: searchQuery.data?.length ?? 0,
     };
   });
-
-  // A service result keeps its object while the address shown beside it
-  // stays, so its row isn't redrawn on every keystroke. Local rows are new
-  // objects on every keystroke anyway.
-  const shownAddresses = new WeakMap<
-    EntityData,
-    { address: string; entity: EntityData }
-  >();
-  const withMemberAddresses = (entities: EntityData[]): EntityData[] => {
-    const query = localText();
-    if (!query.includes('@')) return entities;
-    const viewerId = options.viewerId?.();
-    const poolIds = new Map(
-      localPool().flatMap(({ data }) =>
-        data.type === 'channel' ? [[data.id, data.participantIds] as const] : []
-      )
-    );
-    return entities.map((entity) => {
-      if (entity.type !== 'channel') return entity;
-      const address = shownMemberAddress(
-        entity,
-        entity.participantIds ?? poolIds.get(entity.id),
-        viewerId,
-        query
-      );
-      if (!address) return entity;
-      const shown = shownAddresses.get(entity);
-      if (shown?.address === address) return shown.entity;
-      const search = isSearchEntity(entity)
-        ? entity.search
-        : nameFuzzySearchFilter([entity], '')[0].search;
-      const annotated: WithSearch<ChannelEntity> = {
-        ...entity,
-        search: { ...search, memberAddress: address },
-      };
-      shownAddresses.set(entity, { address, entity: annotated });
-      return annotated;
-    });
-  };
 
   const featuredIds = createMemo<string[]>(
     () => localFuzzyResults().map((entity) => entity.id),
@@ -316,13 +315,13 @@ export function createSearchState(options: CreateSearchStateOptions) {
 
     const featured = new Set(featuredIds());
 
-    return withMemberAddresses([
+    return [
       ...featuredIds().flatMap((id) => {
         const entity = byId.get(id);
         return entity ? [entity] : [];
       }),
       ...[...byId.values()].filter((entity) => !featured.has(entity.id)),
-    ]);
+    ];
   }, []);
 
   const isLocalSearchSettling = () =>
