@@ -13,9 +13,12 @@ import {
   sourceKey,
 } from '../core/spelling-scan';
 import type { PresentationSession } from './create-presentation-session';
+import type { PaneSlotState } from './create-right-pane';
 import type { SpellCheck } from './create-spell-check';
 
 export interface SpellingPaneOptions {
+  /** Whether the Spelling pane shows: its place in the editor's right-side slot. */
+  pane: PaneSlotState;
   session: PresentationSession;
   spell: SpellCheck;
   /** Shows a misspelling: its slide, with the word selected. */
@@ -44,7 +47,8 @@ const compare = (a: number[], b: number[]) => {
 
 export function createSpellingPane(options: SpellingPaneOptions) {
   const { session, spell } = options;
-  const [open, setOpen] = createSignal(false);
+  const open = options.pane.open;
+  const setOpen = options.pane.setOpen;
   const [current, setCurrent] = createSignal<Misspelling | null>(null);
   const [suggestions, setSuggestions] = createSignal<string[]>([]);
   const [choice, setChoice] = createSignal<string>();
