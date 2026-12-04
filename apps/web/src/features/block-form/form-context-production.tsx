@@ -5,6 +5,7 @@
  * contract from `context/form-context`.
  */
 import { createPublicBookingSource } from '@app/features/scheduling/queries/public';
+import { t } from '@app/lib/i18n';
 import { DatabaseMentionValue } from '@block-database/database-mentions';
 import { exportDatabaseTableCsv } from '@block-database/queries/transfer';
 import { toast } from '@core/component/Toast/Toast';
@@ -13,8 +14,10 @@ import {
   staticFileSizedEndpoint,
 } from '@core/constant/servers';
 import { useUserId } from '@core/context/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { uploadFile } from '@core/util/upload';
 import { downloadFile } from '@filesystem/download';
+import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import { queryClient } from '@queries/client';
 import { databaseDetailQueryOptions } from '@queries/storage/databases';
 import { useDatabaseTableChanges } from '@queries/storage/databases-sync';
@@ -34,7 +37,7 @@ import {
 } from './queries/booking-sources';
 import { createColumnWrites } from './queries/column-writes';
 import { directMessageWith } from './queries/direct-message';
-import { renameForm, trashForm } from './queries/form-entity';
+import { renameForm, restoreForm, trashForm } from './queries/form-entity';
 import { createFormLayoutCollaboration } from './queries/form-layout-collaboration';
 import {
   createFormDetailSource,
@@ -105,6 +108,31 @@ export type FormHostActions = {
 };
 
 /** The production capabilities, built under the mounting owner. */
+/** The shared Moved to Trash notice, with Undo. */
+function announceFormTrashed(formId: string) {
+  const toastId = toast.success(t('entityActions.toastMovedToTrash'), {
+    dismissStyle: 'icon',
+    actionLayout: 'inline',
+    duration: 10_000,
+    actions: [
+      {
+        label: t('entityActions.undo'),
+        icon: ArrowCounterClockwise,
+        onClick: () => {
+          if (toastId != null) toast.dismiss(toastId);
+          fireAndForget(undoFormTrash(formId), 'form-trash-undo');
+        },
+      },
+    ],
+  });
+}
+
+async function undoFormTrash(formId: string) {
+  const restored = await restoreForm(formId);
+  if (restored.isErr())
+    toast.failure(t('entityActions.toastRestoreFromTrashFailed'));
+}
+
 export function createAppFormContext(host: FormHostActions): FormContext {
   const userId = useUserId();
   const navigate = useNavigate();
@@ -122,6 +150,7 @@ export function createAppFormContext(host: FormHostActions): FormContext {
     renameForm: (formId, name) =>
       renameForm(getEntityGraphqlClient(), formId, name),
     trashForm: (formId) => trashForm(getEntityGraphqlClient(), formId),
+    announceTrashed: announceFormTrashed,
     confirm: (question) =>
       confirmDialog({
         title: question.title,

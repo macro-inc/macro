@@ -343,6 +343,8 @@ export type FormContext = {
   ) => ResultAsync<void, FormWriteFailure>;
   /** Move the form to the trash; its database and response rows stay. */
   trashForm: (formId: string) => ResultAsync<void, FormWriteFailure>;
+  /** Say the form went to the trash, offering Undo, as other deletes do. */
+  announceTrashed: (formId: string) => void;
   /** Ask before something destructive; resolves with the choice. */
   confirm: (question: {
     title: string;
