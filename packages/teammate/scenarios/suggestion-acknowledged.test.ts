@@ -43,3 +43,13 @@ test('a curt reply that only says what it will do fails the acknowledgement chec
     passed: false,
   });
 }, 60_000);
+
+test('"make sure" deep in a curt reply is not an acknowledgement', async () => {
+  const run = await scripted(
+    "I'll make sure I hang up when I'm the last one on a call."
+  );
+  expect(run.checks).toContainEqual({
+    name: 'opened by acknowledging the suggestion',
+    passed: false,
+  });
+}, 60_000);

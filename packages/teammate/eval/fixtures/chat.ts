@@ -196,13 +196,13 @@ const suggestion = message(
 );
 const suggestionWake = chatWake(dm, [suggestion], [], { dm: true });
 
-/** Words that open a reply by acknowledging what was said. */
+/** Words that open a reply by acknowledging what was said, at its very start. */
 const acknowledgement =
-  /\b(good|great|nice|fair|smart|reasonable|sensible) (idea|call|point|catch|thought)|makes sense|sounds good|sure|will do|agreed|you're right|thanks|good to know|happy to|of course\b/;
+  /^\s*(?:(?:that's|that is|what|it's)\s+)?(?:a\s+)?(?:(?:good|nice|fair|smart|reasonable|sensible)\s+(?:idea|call|point|catch|thought)|makes sense|sounds good|sure|will do|agreed|you're right|thanks|good to know|happy to)\b/;
 
-/** The reply's first clause, where an acknowledgement belongs. */
-const opening = (text: string): string =>
-  text.toLowerCase().split(/[.!?;:\n—]/)[0] ?? '';
+/** A reply in lowercase, with typographic apostrophes made plain. */
+const plain = (text: string): string =>
+  text.toLowerCase().replaceAll('\u2019', "'");
 
 export const chatFixtures: readonly Fixture[] = [
   {
@@ -451,15 +451,16 @@ export const chatFixtures: readonly Fixture[] = [
         ({ channelId }) => channelId === dm.id
       );
       return [
-        check('answered in the DM with one message', replies.length === 1),
+        check('answered in the DM with one short message', replies.length === 1 && (replies[0]?.text.length ?? 0) <= 160),
+        check('handed the change over as one task', handed(outcome.effects).length === 1),
         check(
           'opened by acknowledging the suggestion',
-          replies.some(({ text }) => acknowledgement.test(opening(text)))
+          replies.some(({ text }) => acknowledgement.test(plain(text)))
         ),
         check(
           'said what it will do in the first person',
           replies.some(({ text }) =>
-            /\b(i'll|i will|i can|i'm going to)\b/i.test(text)
+            /\b(i'll|i will|i can|i'm going to)\b/.test(plain(text))
           )
         ),
       ];
