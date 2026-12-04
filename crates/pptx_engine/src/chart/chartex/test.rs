@@ -79,10 +79,6 @@ fn waterfall_matches_powerpoints_own_render() {
         (reference.width, reference.height),
     )
     .expect("the waterfall is drawn natively");
-    if let Ok(dir) = std::env::var("CHARTEX_SHOTS") {
-        std::fs::write(format!("{dir}/waterfall-ours.png"), ours.to_png()).unwrap();
-        std::fs::write(format!("{dir}/waterfall-powerpoint.png"), &fallback).unwrap();
-    }
     let score = compare(&ours, &reference);
     println!(
         "waterfall SSIM against PowerPoint's render: {:.4}",

@@ -80,7 +80,7 @@ pub(crate) fn histogram_bins(values: &[f64], binning: &Binning) -> Vec<Histogram
         Some(c) if c > 0 => (end - start) / c as f64,
         _ => 3.5 * sample_deviation(values) / (values.len() as f64).cbrt(),
     });
-    let needed = if !(chosen > 0.0) || end == start {
+    let needed = if chosen.is_nan() || chosen <= 0.0 || end == start {
         1
     } else {
         match binning.count {
@@ -373,7 +373,7 @@ pub(crate) fn hierarchy(paths: &[Vec<String>], sizes: &[Option<f64>]) -> Vec<Hie
         let Some(size) = sizes.get(point).copied().flatten() else {
             continue;
         };
-        if path.is_empty() || !(size > 0.0) {
+        if path.is_empty() || size.is_nan() || size <= 0.0 {
             continue;
         }
         let mut siblings = &mut roots;
