@@ -645,6 +645,33 @@ changes before recommending reconnect; never replay user credentials.
 The changed reconnect-health and scheduler queries have measured plans on
 110,000 synthetic links/accounts and 22,000 live owners.
 
+## Rollout and rollback floor
+
+The IMAP rollout baseline (`feat(email): IMAP rollout baseline for links and
+lifecycle effects of unknown providers`, merged to main first) is the floor
+every binary that reads shared email rows must run before the first IMAP link
+exists, and the lowest code any service may roll back to while IMAP rows exist.
+In those binaries, queries that pick among or sweep across a user's links read
+only providers they decode, the lifecycle claim leases only effect kinds it
+understands, and a mailbox delete waits for any pending effect of a kind it
+does not know. Deploy order:
+
+1. Merge and deploy the baseline everywhere: email_service API and pubsub
+   workers, the email refresh Lambda, document storage (DSS), calendar_service,
+   contacts_service and agent_harness.
+2. Deploy this stack. Its own link queries read `GMAIL`, `OUTLOOK` and `IMAP`
+   (calendar reads stay on Gmail and Outlook: an IMAP inbox has no calendar) and
+   its lifecycle claim knows `disconnect_imap`, so a later provider or effect
+   kind meets the same guard.
+3. Offer IMAP enrollment only after step 2 runs everywhere.
+
+Mailbox work a binary cannot decode is deferred unchanged rather than
+quarantined, and projection per-entity FIFO holds only once every worker runs
+the new claim (see the
+[mailbox worker architecture](email-backend.md#imap-integration)). The engine
+requires `IMAP_CREDENTIAL_KMS_KEY_ID` at startup, but validates the key only
+when IMAP is used: a wrong alias or KMS outage fails IMAP work, not the deploy.
+
 ## Legacy mailbox-work provider routing
 
 Work provider columns use constant Outlook defaults without rewriting existing
@@ -723,12 +750,19 @@ from the repository configuration are:
 | Email API | 1/10 | 1/10 | 3/20 | 3 desired, up to 10 | 60 desired, 200 maximum |
 | Pubsub worker shared | 1/10 | 1/10 | 3/15 | 8 | 120 |
 | Pubsub worker backfill | 1/50 | 1/30 | 3/25 | 8 | 200 |
-| IMAP engine, including LISTEN | 0/10 | 0/10 | 0/10 | 1 | 10 |
+| IMAP engine in the API, including LISTEN | 0/10 | 0/10 | 0/10 | 3 desired, up to 10 | 30 desired, 100 maximum |
+| IMAP engine in the pubsub workers | 0/10 | 0/10 | 0/10 | 8 | 80 |
+| Focus worker (no engine) | 1/5 | 1/5 | 1/5 | 1 | 5 |
 
-The API and worker pools connect eagerly and retain their existing SQLx defaults
+Each API and pubsub process runs its own engine on its own pool. The API and
+worker pools connect eagerly and retain their existing SQLx defaults
 (600-second idle timeout and 1,800-second maximum lifetime). The engine connects
-lazily with a ten-second idle timeout. The subtotal is 390 connections at desired replicas or 530 at the API scaling
-maximum. Other Macro services use the same database and are outside this subtotal.
+lazily with a ten-second idle timeout. The email-service subtotal is
+3 × 30 + 8 × 50 = 490 connections at desired replicas, or 10 × 30 + 8 × 50 = 700
+at the API scaling maximum (110 and 180 more than before the engine moved in
+process), plus 5 for the focus worker. A rolling deploy runs old and new tasks
+together: with both revisions at their maximum, these pools can reach 1,400.
+Other Macro services use the same database and are outside this subtotal.
 
 Claims capture the current notification revision. Successful commits and local
 error releases cannot consume a newer wake. Startup catch-up always bumps the

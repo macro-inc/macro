@@ -69,7 +69,11 @@ other events, including reauthorization notices, can proceed. Within each
 entity, order by `(seq NULLS FIRST, id)`; locked and delayed predecessors block.
 Sequence allocation does not define the order of independent producer
 commits. The draining NULL-sequence cohort has only v7 IDs, which do not order
-different producers within a millisecond. Keep local blocking in
+different producers within a millisecond. This order holds only once every
+projection worker runs this claim: during a rollout or rollback an older worker
+ignores `seq` and `blocked_until` and can project a due successor while a newer
+one waits on its predecessor (the per-row lease still prevents a double claim).
+Treat per-entity FIFO as active after the old workers have drained. Keep local blocking in
 `blocked_until` and real retry times in `available_at`. Finishes serialize
 per link and wake one successor for their entity
 in their transaction and again after commit to catch a concurrent insert. The
