@@ -71,12 +71,13 @@ pub enum Program {
     Revision(Revision),
 }
 
-/// Changes to the module an earlier execution of the same session ran, so a
-/// fix sends only what changed instead of the whole module again.
+/// Changes to the module an earlier execution of the same caller ran (the
+/// session's, or the user's on the public MCP), so a fix sends only what
+/// changed instead of the whole module again.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Revision {
-    /// The executionId an earlier ExecuteCode call of this session reported, whatever its outcome.
+    /// The executionId an earlier ExecuteCode call reported, whatever its outcome.
     pub execution_id: ExecutionId,
     /// Replacements applied in order to that execution's module.
     pub edits: Vec<SourceEdit>,

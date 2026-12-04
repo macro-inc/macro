@@ -17379,8 +17379,9 @@ export interface ExecuteCode {
   timeout_ms?: number;
 }
 /**
- * Changes to the module an earlier execution of the same session ran, so a
- * fix sends only what changed instead of the whole module again.
+ * Changes to the module an earlier execution of the same caller ran (the
+ * session's, or the user's on the public MCP), so a fix sends only what
+ * changed instead of the whole module again.
  */
 export interface Revision {
   execution_id: ExecutionId;
