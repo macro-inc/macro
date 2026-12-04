@@ -402,6 +402,21 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   5 s) does the work.
   `POST /internal/computers/{id}/retry` (same file, same key) retries a
   computer that gave up as the operator (`Event::OperatorRetry`).
+- `src/computers/agent_redelivery.rs`: `POST /internal/computers/{id}/agent/redeliver`
+  and `POST /internal/agents/{user_id}/redeliver` (internal API key only,
+  `teammates_admin computers redeliver`): hand a running agent teammate its
+  environment again (`hosted_runtimes::domain::agent_redelivery`, run by
+  the operator). The operator takes a per-computer Redis lock
+  (`agent-harness.agent-redelivery.lock.<computer>`, 180 s, so two
+  redeliveries never land out of order), broadcasts a `RedeliverAgent` (its
+  own bus event, which older replicas drop rather than run as a first-start
+  hand-off) and waits (`BLPOP`, 75 s) for the replica holding macrod's socket, which issues through the auth service's
+  `/internal/team_agent_enrollment/{computer}/{generation}/redeliver`
+  (the agent's current key stays until it reports online with the new one),
+  replaces what `IssuedAgents` kept, sends it and answers on
+  `agent-harness.agent-redelivery.<id>`. 409 when the computer can't take
+  it now (not running, macrod away, held, first start not over, another
+  redelivery under way).
 - The operator's image upgrade pass (every 10 s, development only:
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
@@ -409,7 +424,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal
   `/internal/team_agent_enrollment` route, so an agent computer never enrolls
-  without its agent.
+  without its agent; a redelivery asks its `/redeliver` sibling.
 - `src/computers.rs`: passes shared computer/pairing IDs and validated Macro buyer IDs
   directly between the hosted-runtime and harness services; configures the optional fleet operator, runs fleet effects,
   timers and reconciliation, and reports macrod presence. `COMPUTERS_FLEET` selects
