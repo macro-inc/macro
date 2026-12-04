@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13819
 title: "fix(calendar): start every phone settings row on one edge"
 date: 2026-12-04
 area: "calendar"
@@ -14,14 +14,14 @@ paths:
   - "apps/web/src/features/calendar/browser-test/settings-routes.ts"
   - "apps/web/src/features/calendar/browser-test/settings-rows.browser.e2e.ts"
   - "docs/agent-guide/calendar.md"
-  - "postmortems/2026/2026-12-04-pr0-start-every-phone-settings-row-on-one-edge.md"
+  - "postmortems/2026/2026-12-04-pr13819-start-every-phone-settings-row-on-one-edge.md"
 severity: user-facing
 source: written
 ---
 
 # fix(calendar): start every phone settings row on one edge
 
-[#0](https://github.com/macro-inc/macro/pull/0), opened 2026-12-04.
+[#13819](https://github.com/macro-inc/macro/pull/13819), opened 2026-12-04.
 
 ## Symptom
 
