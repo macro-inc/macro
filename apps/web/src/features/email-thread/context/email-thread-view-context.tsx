@@ -55,10 +55,14 @@ export interface EmailThreadViewContext {
     renderOperation?: (message: EmailMessage) => JSX.Element;
     /**
      * What the host knows about where a saved reply draft came from, drawn
-     * as the footer of the card that holds its composer; nothing for a
-     * draft it knows nothing about.
+     * as the footer of the card that holds its composer, or on touch of the
+     * card that previews it (`preview`, which doesn't count as opening it);
+     * nothing for a draft it knows nothing about.
      */
-    renderDraftOrigin?: (draftId: string) => JSX.Element;
+    renderDraftOrigin?: (
+      draftId: string,
+      options?: { preview?: boolean }
+    ) => JSX.Element;
     renderAvatar?: (message: EmailMessage) => JSX.Element;
     readReceipt?: (message: EmailMessage) => ReadReceipt | undefined;
     showReadReceiptPixel?: (message: EmailMessage) => boolean;

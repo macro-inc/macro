@@ -6807,7 +6807,7 @@
           },
           "opened": {
             "type": "boolean",
-            "description": "Whether the person has seen it in a reply box. Until then a draft\nwritten ahead of time waits behind a pill on phones."
+            "description": "Whether the person has opened it in a reply composer."
           },
           "trigger": {
             "$ref": "#/components/schemas/DraftReplyTrigger",

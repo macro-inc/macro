@@ -1137,8 +1137,7 @@ export type DraftReplyOrigin = {
      */
     draft_id: string;
     /**
-     * Whether the person has seen it in a reply box. Until then a draft
-     * written ahead of time waits behind a pill on phones.
+     * Whether the person has opened it in a reply composer.
      */
     opened: boolean;
     /**

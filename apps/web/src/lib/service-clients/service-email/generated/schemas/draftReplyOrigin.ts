@@ -12,8 +12,7 @@ import type { DraftReplyTrigger } from './draftReplyTrigger';
 export interface DraftReplyOrigin {
   /** The draft. */
   draft_id: string;
-  /** Whether the person has seen it in a reply box. Until then a draft
-written ahead of time waits behind a pill on phones. */
+  /** Whether the person has opened it in a reply composer. */
   opened: boolean;
   /** Who asked for it. */
   trigger: DraftReplyTrigger;
