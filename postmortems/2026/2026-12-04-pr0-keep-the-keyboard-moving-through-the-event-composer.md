@@ -11,6 +11,7 @@ paths:
   - "apps/web/src/features/block-calendar/components/EventComposerSplit.tsx"
   - "apps/web/src/features/calendar/browser-test/composer.browser.e2e.ts"
   - "apps/web/src/features/calendar/browser-test/composer.tsx"
+  - "apps/web/src/features/calendar/browser-test/draft.tsx"
   - "apps/web/src/features/calendar/browser-test/stubs/quick-access.ts"
   - "apps/web/src/features/calendar/browser-test/vite.config.ts"
   - "apps/web/src/features/calendar/components/composer/desktop/DesktopComposerFields.tsx"
