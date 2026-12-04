@@ -6,7 +6,6 @@ import {
 import { type CategoryFilter, CommandState } from '@app/features/command';
 import {
   createMenuOpen,
-  openCreateMenuFromShortcut,
   setCreateMenuOpen,
   useCreateCommands,
 } from '@app/features/command/Launcher';
@@ -251,17 +250,14 @@ export default function GlobalShortcuts() {
     hotkey: 'c',
     scopeId: 'global',
     description: () => t('commands.create'),
-    keyDownHandler: (event) => {
+    keyDownHandler: () => {
       const willOpen = !createMenuOpen();
 
       if (willOpen) {
         analytics.track('create_menu_open', { from: 'global_hotkey' });
-        // Only a real key press starts a chord; the command menu passes none.
-        if (event) openCreateMenuFromShortcut();
-        else setCreateMenuOpen(true);
-      } else {
-        setCreateMenuOpen(false);
       }
+
+      setCreateMenuOpen((prev) => !prev);
       return true;
     },
     displayPriority: 10,
