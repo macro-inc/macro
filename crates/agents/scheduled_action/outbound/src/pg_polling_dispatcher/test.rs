@@ -101,6 +101,7 @@ impl ScheduledActionRepo for FakeRepository {
         &self,
         action: ScheduledAction,
         _activation: Option<scheduled_action_core::routine_limit::RoutineLimit>,
+        _spawned_by: Option<Uuid>,
     ) -> Result<ScheduledAction> {
         Ok(action)
     }

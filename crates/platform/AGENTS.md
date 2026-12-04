@@ -53,6 +53,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`pg_conflict_retry`](pg_conflict_retry/AGENTS.md) | Retries a Postgres transaction the server aborted to break a deadlock or a serialization conflict. |
 | `readonly_pool` |  |
 | `remote_env_var` |  |
+| [`secret_masking`](secret_masking/AGENTS.md) | Secrets masked out of text: the one masker for the whole repository, over the `shapes.json` table. |
 | `serde_utils` |  |
 | [`single_flight`](single_flight/AGENTS.md) | Shared infrastructure: lets concurrent callers that ask for the same thing share one piece of running work instead of each starting their own. |
 | [`stream`](stream/AGENTS.md) | Shared infrastructure — a Redis Streams abstraction (typed append/read/ack over `entity_kind` payloads) for services that want an ordered, consumer-group event log … |

@@ -44,6 +44,7 @@ local_auth = ["macro_authorization_inbound/local_auth"]
 location_check = []
 
 [dependencies]
+graphql_team_agent_mail = { workspace = true }
 password_events = { workspace = true }
 async-trait = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }
@@ -336,7 +337,7 @@ system_properties_outbound = {workspace = true, default-features = false}
 task_templates_core = {workspace = true, default-features = false}
 task_templates_outbound = {workspace = true, default-features = false}
 time_tracking_core = {workspace = true,  default-features = false}
-time_tracking_inbound = {workspace = true, default-features = false}
+time_tracking_inbound = { workspace = true, default-features = false, features = ["consumer"] }
 time_tracking_outbound = {workspace = true, default-features = false}
 account_manager_core = {workspace = true,  default-features = false}
 account_manager_inbound = {workspace = true, default-features = false}

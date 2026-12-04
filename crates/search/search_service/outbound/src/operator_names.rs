@@ -8,6 +8,7 @@ use std::sync::Arc;
 use calendar_events_core::ports::CalendarEventLabelReader;
 use channels_core::channel_names::ChannelNameSearch;
 use channels_core::models::ChannelType;
+use channels_core::channel_names::ChannelNamePattern;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use name_search::escape_regex;
@@ -116,7 +117,10 @@ impl OperatorNameSource for OperatorNamesPgSource {
         if name.chars().count() > LONGEST_CHANNEL_NAME {
             return Ok(Vec::new());
         }
-        let patterns = [name_as_typed_pattern(name)];
+        let patterns = [ChannelNamePattern {
+            name: name_as_typed_pattern(name),
+            member_address: None,
+        }];
         let page_size = i64::try_from(limit).unwrap_or(i64::MAX);
         let wanted = name.to_lowercase();
         let mut named = Vec::new();

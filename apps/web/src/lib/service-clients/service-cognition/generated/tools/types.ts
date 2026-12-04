@@ -1052,7 +1052,8 @@ export type ImportSource =
   | 'hubspot'
   | 'attio'
   | 'asana'
-  | 'clickup';
+  | 'clickup'
+  | 'google_drive';
 /**
  * Status values accepted by [`CreateImportEntity`].
  */
@@ -3775,7 +3776,10 @@ export type ImportKind =
   | 'clickup_space'
   | 'clickup_folder'
   | 'clickup_list'
-  | 'clickup_task';
+  | 'clickup_task'
+  | 'drive_folder'
+  | 'drive_document'
+  | 'drive_file';
 /**
  * The kind and severity of a user-visible change to a saved view.
  */
@@ -3815,6 +3819,7 @@ export type RunErrorKind =
   | 'connection_unavailable'
   | 'not_connected'
   | 'rate_limited'
+  | 'project_quota'
   | 'unreachable'
   | 'usage_refused'
   | 'interrupted'
@@ -3838,6 +3843,16 @@ export type CrmLoss =
   | 'contact_without_company'
   | 'deal_people'
   | 'archived_stage';
+/**
+ * What a Drive item loses, or why it is not imported.
+ */
+export type DriveLoss =
+  | 'too_large'
+  | 'unknown_size'
+  | 'restricted'
+  | 'unsupported_file_type'
+  | 'unsupported_google_type'
+  | 'shortcut';
 /**
  * A kind of action or inactivity the user should see: `permission` to run a tool, an
  * `elicitation` question or form, a `tool_approval` held for the owner, or `stalled` with no
@@ -8628,12 +8643,20 @@ export interface CreateProjectResponse {
  *   - `run.dryRun` is true when writes change nothing; `routine` is `{ id, name }`.
  *   - `steps.<id>` is the output of a code step before this one, typed from that step's code. Changing what a step returns can break the steps that read it; every code step is checked with the others.
  *   - `knobs.<name>` is a knob's value, typed from the knob: a `choice` is the union of its options, and an `entity` the SDK handle of each kind it lists, as `macro.channels.byId`, `documents.byId`, `projects.byId`, `users.byId`, `tasks.byId`, `email.byId`, `chats.byId`, `crm.companyById`, `crm.contactById`, `initiatives.byId` or `databases.byId` gives it. With several kinds it is their union: check its `entityType` (`'channel'`, `'email_thread'`, `'crm_company'`, …; a task's is `'document'`) before calling what only one kind has.
+ *   - `subRoutines.<id>` is one of the routine's sub-routines (below), and `inputs.<name>` the values the step that spawned this routine gave it (`{}` unless it was spawned).
  * - What `main` returns is the step's output: JSON (dates become strings) of at most 64 KB. Return only what later steps need, such as ids and counts, not whole items; a larger output fails the step. An Ask AI step after it sees it too.
  * - Call SDK methods as their declarations show, with `await`. Don't import anything.
  * - Judge with `macro.ai.decide({ input, questions })`: `questions` maps keys to yes/no questions, and `probabilities[key]` in the answer is from 0 to 1 (treat 0.5 and above as yes). Ask every question about one item in one call. Pass question knobs as the questions: `questions: { aboutMoney: knobs.aboutMoney }`. Build questions in code only when they come from data, such as one per label the owner has. To pick one of several options (a label, a priority, a person), ask one question per option and take the most likely one that reaches 0.5.
  * - Never hard-code an id. Items the step is about are entity knobs, a folder or project an event's item must be in included, which the code checks: a trigger's `entities` are the items its events are about, never the folders they are in. Resolve the rest in code, from the SDK (labels, properties, the people on an item), by what the data says.
  * - The code is type-checked against the SDK; the checker's errors come back, and the step isn't saved until they are fixed. It runs with the owner's access, within 30 seconds.
  * - Its writes (messages, comments, emails) are attributed to Macro's agent acting for the owner. A routine's `dangerouslyOperateAsUser` setting makes them appear written by the owner, with no agent badge: it is set only when the user explicitly asks for the routine to act, send or post as them, never inferred from what the routine does.
+ *
+ * Sub-routines: when a run must start other routines (a follow-up for each thread it handles, a check tomorrow on what it did today), define each kind once in the routine's `sub_routines`, never as steps written into a string inside the code. Each is `{ "id", "name", "trigger", "inputs", "steps" }`, with `appearance` and `description` optional:
+ * - `id` is how code names it (`check_replies`), `name` the name each routine spawned from it gets ("Check for thread replies").
+ * - `trigger` is `{ "type": "once" }` (runs at the `at` its spawn gives, else `after_minutes` after the spawn, else at once) or `{ "type": "cron", "schedule", "timezone" }`.
+ * - `inputs` are the values that change with each spawn (the thread, the person, the date), each `{ "name", "type", "description" }`: `type` is `text`, `number`, `boolean`, `text_list` or `json` (never `null`), and a `value` makes it optional with that default. Its steps read them as `inputs.<name>`, and its Ask AI step is told them. Anything its owner would set once is a knob of its steps instead.
+ * - `steps` are its own steps, written and checked like the routine's, with their own knobs. The routine and its sub-routines hold at most 40 code steps between them.
+ * - A code step of the routine spawns one with `await subRoutines.check_replies.spawn({ inputs: { threadId }, at, key: threadId })`: `inputs` as the definition declares them, `at` (ISO 8601) for a `once` trigger, `key` so spawning for the same item again updates that sub-routine instead of adding one, and optionally `name`, or `trigger` to replace the definition's. A sub-routine's own steps spawn siblings with `macro.routines.spawn('<id>', options)`.
  *
  */
 export interface CreateRoutine {
@@ -10817,6 +10840,10 @@ export interface CompanyContactItem {
    */
   name?: string | null;
   /**
+   * The contact's LinkedIn profile link, when one was set.
+   */
+  linkedinUrl?: string | null;
+  /**
    * Most recent known interaction with this contact.
    */
   lastInteraction: string;
@@ -11473,6 +11500,10 @@ export interface NotionImportReport {
    */
   hubspot?: CrmReport | null;
   /**
+   * A Google Drive plan's counts, sizes and losses.
+   */
+  drive?: DriveReport | null;
+  /**
    * An Attio plan's counts, owners and losses.
    */
   attio?: CrmReport | null;
@@ -11783,6 +11814,60 @@ export interface CrmLossCount {
   count: number;
 }
 /**
+ * What a Google Drive plan holds, for the review card.
+ */
+export interface DriveReport {
+  /**
+   * Folders, each becoming a Macro folder.
+   */
+  folders: number;
+  /**
+   * Google Docs, each becoming a markdown document.
+   */
+  documents: number;
+  /**
+   * Files (uploads, and Sheets and Slides exported), each becoming a file.
+   */
+  files: number;
+  /**
+   * Bytes of the uploaded files to download, as Drive lists them.
+   * Exported as a number: totals stay far below 2^53.
+   */
+  bytes: number;
+  /**
+   * Sheets and Slides among `files`, whose size is known only once they
+   * are exported (not in `bytes`).
+   */
+  exports?: number;
+  /**
+   * Items the Drive account sees outside My Drive (shared with the user
+   * but not added, or in shared drives): not imported.
+   */
+  outsideMyDrive: number;
+  /**
+   * Items already in Macro from an earlier import, left as they are.
+   */
+  alreadyImported: number;
+  /**
+   * The largest file the import downloads, in bytes.
+   */
+  fileLimit: number;
+  /**
+   * What cannot be carried over, by kind.
+   */
+  losses: DriveLossCount[];
+}
+/**
+ * How many items lost one thing.
+ */
+export interface DriveLossCount {
+  loss: DriveLoss;
+  /**
+   * Items affected.
+   */
+  count: number;
+}
+/**
  * Import a connected Attio workspace into the team's Macro CRM (only where the Attio import is turned on for the account; elsewhere it is refused): Attio's deal stages become one Sales pipeline named "Attio deals", companies and people become CRM companies and contacts, and deals become pipeline entries with stage, outcome, value and owner. Plan reads every company, person and deal through the user's connected Attio account; nothing is written to Attio. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: attio}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
  */
 export interface ImportFromAttio {
@@ -11807,6 +11892,28 @@ export interface ImportFromClickup {
    * The user's visibility choice: team, personal or AI. Ask if required.
    */
   sharing?: NotionSharing | null;
+}
+/**
+ * Import the user's connected Google Drive (My Drive) into their own Macro: folders become folders with the same nesting under one Google Drive folder, Google Docs become documents, Sheets and Slides become Excel and PowerPoint files, and uploaded files (PDFs, images, Office files) are copied byte for byte. Files over 50 MB, shortcuts, Forms and other Google types with nothing to import, and file types Macro cannot store are listed as skipped. Plan reads the Drive through the user's connected Google Drive account; nothing is written to Drive. Everything is imported privately for the user, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: google_drive}], even while it is running. Do not poll status or recreate files with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps what was already written.
+ */
+export interface ImportFromGoogleDrive {
+  action: NotionImportAction;
+}
+/**
+ * Where a Google Drive import stands and what the agent should do next.
+ */
+export interface GoogleDriveImportResponse {
+  /**
+   * Whether the Google Drive import is available to this user. `false`
+   * while it is not rolled out to them: nothing was read, and `message`
+   * says to use the connector-based import instead.
+   */
+  available: boolean;
+  report: NotionImportReport;
+  /**
+   * Guidance on presenting or approving the current plan.
+   */
+  message: string;
 }
 /**
  * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
@@ -13751,7 +13858,7 @@ export interface MuteNotificationsResponse {
   snoozeUntil?: string | null;
 }
 /**
- * Search items by their name or title: document name, email subject, agent session title, channel name, project name, call-record name, or calendar event title. This is keyword search, not semantic search: queries only match literal words/tokens, prefixes, or exact quoted terms that appear in the indexed title/name. Use this for targeted name/title lookup, not for activity-summary questions like "what happened today", "what's going on", "catch me up", or "what happened in standup today"; those should start with ListEntities using time/type/channel filters. For emails, whitespace-separated terms are ANDed and each is a prefix match against the subject. For all other types the whole query is matched as a single adjacent phrase prefix — so pass 1-3 targeted keywords drawn from words that would literally appear in the title, not the user's natural-language description; long phrases will not match. Matching defaults to prefix; set matchType to 'exact' to match whole tokens/phrases with no prefix expansion. Wrap a multi-word phrase in double quotes to keep it together as one adjacent phrase. If the user's request combines a person with a topic, run separate searches (NameSearch for the person, ContentSearch for the topic) rather than one combined query. Leave entityTypes empty by default; only filter when the user explicitly scopes to a type, and keep that scope on follow-ups and retries. Results for documents, emails, projects, and call records include the tags visible to the user as {label, scope} pairs; to restrict a search to tagged items, pass the tag labels in the tags argument (ListTags shows which tags exist). A calendar event result is one copy of the event on a calendar the user can see, not all of them theirs: calendarName names that calendar, contributesToAvailability says whether it is on the user's schedule, and role says whether they organize it or are a guest. A result without contributesToAvailability carries none of this, as on an event shared with them, so say you cannot tell rather than infer anything from the missing fields. Otherwise only role says the user organizes an event: organizer is whoever the provider names, which on a read-only calendar can be the user's own mailbox, so without a role tell them they do not organize it. Say "your calendar" only when contributesToAvailability is true or there is a role. Any other result is what that calendar shows, not where the user is or what they are doing, even when they ask about "my" event: never call it their appointment, trip or meeting. Say "alex@example.com's calendar has..." when calendarName shows whose it is; if it does not, say you cannot tell rather than guess.
+ * Search items by their name or title: document name, email subject, agent session title, channel name, project name, call-record name, or calendar event title. A term holding @ also finds the channels and DMs the user is in by another member's email address, whole or in part (ana@example.com, ana@, @example.com). This is keyword search, not semantic search: queries only match literal words/tokens, prefixes, or exact quoted terms that appear in the indexed title/name. Use this for targeted name/title lookup, not for activity-summary questions like "what happened today", "what's going on", "catch me up", or "what happened in standup today"; those should start with ListEntities using time/type/channel filters. For emails, whitespace-separated terms are ANDed and each is a prefix match against the subject. For all other types the whole query is matched as a single adjacent phrase prefix — so pass 1-3 targeted keywords drawn from words that would literally appear in the title, not the user's natural-language description; long phrases will not match. Matching defaults to prefix; set matchType to 'exact' to match whole tokens/phrases with no prefix expansion. Wrap a multi-word phrase in double quotes to keep it together as one adjacent phrase. If the user's request combines a person with a topic, run separate searches (NameSearch for the person, ContentSearch for the topic) rather than one combined query. Leave entityTypes empty by default; only filter when the user explicitly scopes to a type, and keep that scope on follow-ups and retries. Results for documents, emails, projects, and call records include the tags visible to the user as {label, scope} pairs; to restrict a search to tagged items, pass the tag labels in the tags argument (ListTags shows which tags exist). A calendar event result is one copy of the event on a calendar the user can see, not all of them theirs: calendarName names that calendar, contributesToAvailability says whether it is on the user's schedule, and role says whether they organize it or are a guest. A result without contributesToAvailability carries none of this, as on an event shared with them, so say you cannot tell rather than infer anything from the missing fields. Otherwise only role says the user organizes an event: organizer is whoever the provider names, which on a read-only calendar can be the user's own mailbox, so without a role tell them they do not organize it. Say "your calendar" only when contributesToAvailability is true or there is a role. Any other result is what that calendar shows, not where the user is or what they are doing, even when they ask about "my" event: never call it their appointment, trip or meeting. Say "alex@example.com's calendar has..." when calendarName shows whose it is; if it does not, say you cannot tell rather than guess.
  */
 export interface NameSearch {
   /**
@@ -16440,7 +16547,7 @@ export interface SendEmail {
  * - Owner (00000001-0000-0000-0000-000000000011): entity, single. Use entity_ref with entity_type='user' and entity_id='macro|email@domain.com'.
  * - Revenue (00000001-0000-0000-0000-000000000012): number, single. Use number_value (dollars).
  * Any member of the owning team can edit visible company properties; hidden records remain admin/owner-only.
- * CRM contacts (entity_type='contact', entity_id=the contact UUID) have no system properties of their own; they take the team's custom properties (a phone number, a LinkedIn link, ...) under the same access rules as companies.
+ * CRM contacts (entity_type='contact', entity_id=the contact UUID) have no system properties of their own; they take the team's custom properties (a phone number, ...) under the same access rules as companies. A person's LinkedIn profile is the contact's own field, not a property.
  *
  * Any entity (task, document, call, ...) can be associated with CRM records through these system properties:
  * - Companies (00000001-0000-0000-0000-00000000000c): entity, multi. Use entity_refs with entity_type='company' and the company UUID.
@@ -16463,7 +16570,7 @@ export interface SetEntityProperty {
    */
   boolean_value?: boolean | null;
   /**
-   * For date properties (ISO 8601 date-time).
+   * For date properties (ISO 8601 date-time). A whole day is midnight of that date in the user's time zone, such as 2026-12-05T00:00:00-08:00 for December 5 in Los Angeles.
    */
   date_value?: string | null;
   /**

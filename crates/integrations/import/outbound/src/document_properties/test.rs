@@ -128,3 +128,41 @@ fn system_definition() -> PropertyDefinition {
         is_metadata: false,
     }
 }
+
+#[tokio::test]
+async fn an_imported_calendar_date_is_midnight_utc_of_that_day_with_whole_day_dates() {
+    use macro_user_id::cowlike::CowLike;
+    use properties_core::ports::WholeDayDatesOn;
+
+    let user = MacroUserIdStr::parse_from_str("macro|importer@example.com")
+        .expect("a valid user id")
+        .into_owned();
+    let stored = |whole_days: &'static dyn WholeDayDates, value: &'static str| {
+        let user = user.clone();
+        async move {
+            stored_date(whole_days, &user, value)
+                .await
+                .expect("a date dateparser reads")
+                .to_rfc3339()
+        }
+    };
+
+    assert_eq!(
+        stored(&WholeDayDatesOn, "2026-12-05").await,
+        "2026-12-05T00:00:00+00:00"
+    );
+    assert_eq!(
+        stored(&WholeDayDatesOn, " 2026-12-05 ").await,
+        "2026-12-05T00:00:00+00:00"
+    );
+    // A date with a time keeps its instant.
+    assert_eq!(
+        stored(&WholeDayDatesOn, "2026-12-05T15:00:00.000-08:00").await,
+        "2026-12-05T23:00:00+00:00"
+    );
+    // Without the rollout a bare date still takes the time of the import.
+    assert_ne!(
+        stored(&WholeDayDatesOff, "2026-12-05").await,
+        "2026-12-05T00:00:00+00:00"
+    );
+}

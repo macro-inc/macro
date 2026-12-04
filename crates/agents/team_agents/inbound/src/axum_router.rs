@@ -9,11 +9,13 @@ use std::sync::Arc;
 use axum::{
     Json, Router,
     extract::{FromRef, Path, State},
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::{delete, get, patch, post},
 };
 use hosted_runtimes_core::models::PurchaseRefusalCode;
+use hosted_runtimes_core::agent::AgentEnrollment;
+use macro_authorization_core::USER_API_KEY_HEADER;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
@@ -38,7 +40,8 @@ use {
 
 use team_agents_core::browser_network::BrowserCountry;
 use team_agents_core::models::{
-    ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents, UpdateTeamAgent,
+    AgentApiKey, ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
+    UpdateTeamAgent,
 };
 use team_agents_core::ports::TeamAgentService;
 use team_agents_core::voice::AgentVoice;
@@ -162,6 +165,8 @@ pub struct TeamAgentErrorBody {
 ///
 /// - `POST /` — a team admin invites an agent teammate and buys its computer.
 /// - `GET /` — a team member lists the team's agents.
+/// - `PATCH /me` — an agent changes its own name, picture or job
+///   description.
 /// - `POST /me/online` — an agent reports that it is online.
 /// - `PATCH /{agent_user_id}` — a team admin changes the agent's name,
 ///   picture or job description.
@@ -183,6 +188,7 @@ where
             post(create_team_agent_handler::<S, Eas, Auth>)
                 .get(list_team_agents_handler::<S, Eas, Auth>),
         )
+        .route("/me", patch(update_own_team_agent_handler::<S, Eas, Auth>))
         .route("/me/online", post(agent_online_handler::<S, Eas, Auth>))
         .route(
             "/{agent_user_id}",
@@ -300,16 +306,64 @@ pub async fn agent_online_handler<S, Eas, Auth>(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
 ) -> Result<StatusCode, TeamAgentApiError>
+    headers: HeaderMap,
 where
     S: TeamAgentService,
     Eas: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
+    // The API key the report authenticated with, which the extractor has
+    // already verified is this agent's; another credential carries none.
+    let presented_key = headers
+        .get(USER_API_KEY_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| AgentApiKey::parse(value.to_owned()).ok());
     state
         .service
-        .agent_online(access.entity_access_receipt)
+        .agent_online(access.entity_access_receipt, presented_key)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The calling agent changes its own name, picture (a drawn portrait's look
+/// or an uploaded image) or job description, with its own credential; each
+/// is checked as at invite, and the change shows wherever Macro shows the
+/// agent, as an admin's edit does. Only its own record: 404 for an account
+/// that isn't an agent of its team. Answers with the agent as the list shows
+/// it.
+#[utoipa::path(
+    patch,
+    tag = "team-agents",
+    operation_id = "update_own_team_agent",
+    path = "/team_agents/me",
+    request_body = UpdateTeamAgent,
+    responses(
+        (status = 200, body = TeamAgent),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+        (status = 502, body = ErrorResponse, description = "Saved for Macro, but the agent's repository did not take it; saving again finishes"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn update_own_team_agent_handler<S, Eas, Auth>(
+    access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+    Json(body): Json<UpdateTeamAgent>,
+) -> Result<Json<TeamAgent>, TeamAgentError>
+where
+    S: TeamAgentService,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    Ok(Json(
+        state
+            .service
+            .update_own(access.entity_access_receipt, body)
+            .await?,
+    ))
 }
 
 /// Path for one agent.
@@ -592,7 +646,10 @@ impl<S, Auth> FromRef<AgentEnrollmentRouterState<S, Auth>> for MacroAuthorizatio
 }
 
 /// Internal-only: `POST /team_agent_enrollment/{computer_id}/{generation}`,
-/// the agent part of a computer's enrollment, for the computer operator; and
+/// the agent part of a computer's enrollment, for the computer operator;
+/// `POST /team_agent_enrollment/{computer_id}/{generation}/redeliver`, the
+/// same for its running guest, keeping the agent's current API key until it
+/// reports online with the new one; and
 /// `DELETE /team_agent_removal/{team_id}/{agent_user_id}`, finishing an
 /// agent's removal, for operators.
 pub fn agent_enrollment_router<S, Auth, T>(state: AgentEnrollmentRouterState<S, Auth>) -> Router<T>
@@ -605,6 +662,10 @@ where
         .route(
             "/team_agent_enrollment/{computer_id}/{generation}",
             post(issue_agent_enrollment_handler::<S, Auth>),
+        )
+        .route(
+            "/team_agent_enrollment/{computer_id}/{generation}/redeliver",
+            post(redeliver_agent_enrollment_handler::<S, Auth>),
         )
         .route(
             "/team_agent_removal/{team_id}/{agent_user_id}",
@@ -652,13 +713,43 @@ where
             ComputerId::new_from_uuid(computer_id),
             EnrollmentGeneration::new(generation),
         )
-        .await
-        .map_err(|error| match error {
-            AgentEnrollmentError::NotFound => StatusCode::NOT_FOUND,
-            AgentEnrollmentError::Unavailable | AgentEnrollmentError::IssuanceFailed => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
-        })?;
+        .await;
+    enrollment_response(issued)
+}
+
+/// [`issue_agent_enrollment_handler`] for the computer's running guest: the
+/// agent's current API key keeps working until it reports online with the
+/// one issued here.
+#[tracing::instrument(skip_all, fields(%computer_id, generation), err)]
+pub async fn redeliver_agent_enrollment_handler<S, Auth>(
+    _authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentEnrollmentRouterState<S, Auth>>,
+    Path((computer_id, generation)): Path<(Uuid, u32)>,
+) -> Result<Response, StatusCode>
+where
+    S: TeamAgentService,
+    Auth: MacroAuthorizationService,
+{
+    let issued = state
+        .service
+        .redeliver_enrollment(
+            ComputerId::new_from_uuid(computer_id),
+            EnrollmentGeneration::new(generation),
+        )
+        .await;
+    enrollment_response(issued)
+}
+
+/// 200 with the enrollment, never cached; 204 when the computer runs no agent.
+fn enrollment_response(
+    issued: Result<Option<AgentEnrollment>, AgentEnrollmentError>,
+) -> Result<Response, StatusCode> {
+    let issued = issued.map_err(|error| match error {
+        AgentEnrollmentError::NotFound => StatusCode::NOT_FOUND,
+        AgentEnrollmentError::Unavailable | AgentEnrollmentError::IssuanceFailed => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+    })?;
     Ok(match issued {
         Some(enrollment) => {
             ([(header::CACHE_CONTROL, "no-store")], Json(enrollment)).into_response()

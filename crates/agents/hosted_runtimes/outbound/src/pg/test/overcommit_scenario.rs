@@ -349,6 +349,15 @@ impl Harnesses for NoHarnesses {
         Err(FakeStorage)
     }
 
+    async fn redeliver_agent(
+        &self,
+        _harness_id: HarnessId,
+        _computer_id: ComputerId,
+        _generation: EnrollmentGeneration,
+    ) -> Result<hosted_runtimes_core::agent_redelivery::RedeliveryHandOff, FakeStorage> {
+        Err(FakeStorage)
+    }
+
     async fn create_default_agent(
         &self,
         _computer: &Computer,

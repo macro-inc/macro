@@ -223,7 +223,8 @@ fn instructions_are_a_delimited_section_after_the_standing_prompt() {
          conversation is agent session {session}. Once it grows long, its earlier part is \
          summarized to keep it within your context. To find the exact words of anything said \
          earlier, summarized or not, run ContentSearch with agentSessionIds \
-         [\"{session}\"]. ContentSearch remains a direct tool for scoped session-history search.\n</agent_session>"
+         [\"{session}\"]. ContentSearch remains a direct tool for scoped session-history search.\n</agent_session>\n{}",
+        opener::NOT_OPENED
     )));
 }
 
@@ -428,13 +429,17 @@ fn sessions_share_everything_before_their_identity() {
     assert_eq!(
         first.rest(),
         format!(
-            "\n{}\n<session_instructions>\ntask A\n</session_instructions>{agent_session}\n<user_memory>\nprefers Rust\n</user_memory>",
+            "\n{}\n<session_instructions>\ntask A\n</session_instructions>{agent_session}\n{}\n<user_memory>\nprefers Rust\n</user_memory>",
             agent_prompts::agent_identity::render("Grunk", "grunk"),
+            opener::NOT_OPENED,
         )
     );
     assert_eq!(
         second.rest(),
-        format!("\n<session_instructions>\ntask B\n</session_instructions>{agent_session}")
+        format!(
+            "\n<session_instructions>\ntask B\n</session_instructions>{agent_session}\n{}",
+            opener::NOT_OPENED
+        )
     );
 }
 
@@ -486,6 +491,34 @@ fn a_whole_reply_is_told_no_opening_line_was_shown_without_splitting_the_cache()
     assert_eq!(streamed.shared(), whole.shared());
     assert!(!streamed.to_string().contains(opener::NOT_OPENED));
     assert!(whole.to_string().contains(opener::NOT_OPENED));
+}
+
+/// The opening line's model never reads a session's instructions, so a
+/// session with its own (a persona such as "you can only say grungus") gets
+/// no opening line it would contradict, and its model is told none is shown.
+#[test]
+fn a_session_with_instructions_gets_no_opening_line() {
+    let session = AgentSessionId::new();
+    let persona = Some("you can only say grungus");
+
+    assert!(opens_replies(ReplyDelivery::Streamed, None));
+    assert!(opens_replies(ReplyDelivery::Streamed, Some("  \n")));
+    assert!(!opens_replies(ReplyDelivery::Streamed, persona));
+    assert!(!opens_replies(ReplyDelivery::Whole, None));
+    assert!(!opens_replies(ReplyDelivery::Unseen, None));
+
+    let plain = system_prompt(&TOOLS, session, ReplyDelivery::Streamed, None, None, None);
+    let instructed = system_prompt(
+        &TOOLS,
+        session,
+        ReplyDelivery::Streamed,
+        None,
+        persona,
+        None,
+    );
+    assert_eq!(plain.shared(), instructed.shared());
+    assert!(!plain.to_string().contains(opener::NOT_OPENED));
+    assert!(instructed.to_string().contains(opener::NOT_OPENED));
 }
 
 #[tokio::test]

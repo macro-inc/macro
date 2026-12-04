@@ -1,9 +1,12 @@
 #![deny(missing_docs)]
-//! Kafka event models for the `macro.passwords` topic: committed vault facts
-//! addressed to one account. Events carry opaque ids only and grant nothing.
+//! Kafka event models for the `macro.passwords` topic (committed vault facts
+//! addressed to one account) and, in [`vault`], the `macro.password_vault`
+//! topic (metadata change hints keyed by vault). Events carry opaque ids only
+//! and grant nothing.
 
 #[cfg(test)]
 mod test;
+pub mod vault;
 
 use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroPasswordsTopic;

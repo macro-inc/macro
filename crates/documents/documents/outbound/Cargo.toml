@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
+import_copies_test_support = ["dep:macro_db_client"]
 purge = ["dep:macro_db_client", "dep:macro_sha_count_client", "dep:sqs_client", "dep:comms_db_client"]
 ai_tools = ["dep:async-trait", "dep:macro_tower_layers", "dep:macro_db_client", "dep:pptx_engine", "document_create_adapters", "documents_core/ai_tools"]
 attachment = ["dep:reqwest"]

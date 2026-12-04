@@ -13,9 +13,12 @@ chrono = { workspace = true }
 connection_gateway_client = { workspace = true }
 databases_types = { workspace = true }
 dateparser = { workspace = true }
+documents_core = { workspace = true, default-features = false }
+documents_outbound = { workspace = true, default-features = false }
 entity_kind = { workspace = true }
 import_core = { workspace = true, default-features = false }
 macro_user_id = { workspace = true }
+model_file_type = { workspace = true }
 properties_types = { workspace = true }
 regex = { workspace = true }
 rootcause = { workspace = true }
@@ -33,6 +36,8 @@ properties_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
+documents_outbound = { workspace = true, default-features = false, features = ["import_copies_test_support"] }
+tracing-subscriber = { workspace = true }
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 import_attio_outbound = { workspace = true, features = ["standin"], default-features = false }
 agent_session_core = { workspace = true, default-features = false }

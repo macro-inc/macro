@@ -28,7 +28,7 @@ pub use metadata::{
     NotificationTitle, PasswordAccessRequestedMetadata, PingAgent, PingMessage, PingMetadata,
     ReminderMetadata, RepliedToDocumentCommentThreadMetadata, RequestedAccessLevel,
     RoutineRunFinishedMetadata, RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent,
-    TaskAssignedMetadata,
+    TaskAssignedMetadata, channel_message_without_reply_quotes,
 };
 pub use unsubscribe::UserUnsubscribe;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

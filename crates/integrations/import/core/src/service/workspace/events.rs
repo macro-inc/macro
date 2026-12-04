@@ -47,7 +47,9 @@ where
     test_visible! {
     /// End the user's write: move the run from `importing` to `to` (a
     /// cancelled run stays `dismissed`) and tell the session presenting its
-    /// review how it went. Returns whether the run moved.
+    /// review how it went. With the writer's `held` lease, the run moves
+    /// only while that lease, and an `importing` run only while its attempt,
+    /// still holds it. Returns whether the run moved.
     pub(in crate::service) async fn end_write(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -132,14 +134,17 @@ where
 
     test_visible! {
     /// Finish planning: move the run from `running` to `to` and, once the
-    /// plan is ready, tell the session presenting its review. Returns
-    /// whether the run moved.
+    /// plan is ready, tell the session presenting its review. With the
+    /// planner's `held` lease, only while that lease and its attempt still
+    /// hold the run (a planning lease names no review). Returns whether the
+    /// run moved.
     pub(in crate::service) async fn end_plan(
         &self,
         user: &MacroUserIdStr<'static>,
         to: RunStatus,
         error: Option<&str>,
         error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
     ) -> Result<bool> {
         let report = self.current_report(user).await?;
         let source = self.workspace_source;
@@ -151,7 +156,7 @@ where
                 to,
                 error,
                 error_kind,
-                None,
+                held,
                 |run| {
                     let review = run.review?;
                     if run.status != RunStatus::Ready {
@@ -297,6 +302,7 @@ fn workspace(source: ImportSource) -> Option<ImportWorkspace> {
         ImportSource::Hubspot => Some(ImportWorkspace::Hubspot),
         ImportSource::Attio => Some(ImportWorkspace::Attio),
         ImportSource::Clickup => Some(ImportWorkspace::Clickup),
+        ImportSource::GoogleDrive => Some(ImportWorkspace::GoogleDrive),
         ImportSource::Slack => None,
     }
 }

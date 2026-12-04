@@ -326,6 +326,7 @@ async fn import_enforces_body_and_batch_limits_without_echoing_payloads() {
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
             setup: Arc::new(crate::test_support::fakes::NoSetup),
+            changes: Arc::new(passwords_core::ports::NoVaultChanges),
             repository,
             provider: Arc::new(FakeProvider::new()),
             availability: Arc::new(FakeAvailability),
@@ -434,6 +435,7 @@ async fn import_accepts_and_audits_every_parser_format() {
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
             setup: Arc::new(crate::test_support::fakes::NoSetup),
+            changes: Arc::new(passwords_core::ports::NoVaultChanges),
             repository: repository.clone(),
             provider: Arc::new(FakeProvider::new()),
             availability: Arc::new(FakeAvailability),

@@ -17,6 +17,8 @@ pub mod set_contact_hidden;
 pub mod company_domains;
 
 pub mod contact_emails;
+/// Set or remove a contact's LinkedIn profile.
+pub mod contact_linkedin;
 pub mod set_contact_company;
 pub mod set_contact_email;
 /// Set the display name (`name`) on a `crm_contacts` row.
@@ -277,6 +279,11 @@ where
             put(set_contact_name::handler::<C, St, Eas, Auth>),
         )
         .route(
+            "/contacts/{contact_id}/linkedin",
+            put(contact_linkedin::set_handler::<C, St, Eas, Auth>)
+                .delete(contact_linkedin::remove_handler::<C, St, Eas, Auth>),
+        )
+        .route(
             "/settings",
             get(team_settings::get_handler::<C, St, Eas, Auth>)
                 .put(team_settings::update_handler::<C, St, Eas, Auth>),
@@ -292,7 +299,8 @@ where
         )
         .route(
             "/stages",
-            put(stages::replace_handler::<C, St, Eas, Auth>)
+            get(stages::get_handler::<C, St, Eas, Auth>)
+                .put(stages::replace_handler::<C, St, Eas, Auth>)
                 .delete(stages::reset_handler::<C, St, Eas, Auth>),
         )
         .with_state(state)

@@ -1,13 +1,12 @@
 //! Initiative SQL clauses for the shared flat and grouped Soup queries.
 
-use chrono::{DateTime, Utc};
 use filter_ast::Expr;
-use item_filters::ast::initiative::InitiativeLiteral;
+use item_filters::ast::initiative::{DueBound, InitiativeLiteral};
 use pagination_types::SimpleSortMethod;
 use recursion::CollapsibleExt;
 use system_properties_core::model::SystemPropertyKey;
 
-use super::{build_notification_state_clause, sql_string_literal, top_needs_user_history};
+use super::{build_notification_state_clause, sql_string_literal, top_needs_user_history, zone_of};
 use crate::pg_soup_repo::candidate_gates::PER_CANDIDATE;
 
 /// The initiative listing policy: explicit grants and the owner's team link.
@@ -102,19 +101,19 @@ pub(in crate::pg_soup_repo) fn build_initiative_filter(
                 "strpos(lower(i.name), lower({})) > 0",
                 sql_string_literal(name)
             ),
-            Expr::Literal(InitiativeLiteral::DueBefore(date)) => due_date_filter("<=", date),
-            Expr::Literal(InitiativeLiteral::DueAfter(date)) => due_date_filter(">=", date),
+            Expr::Literal(InitiativeLiteral::DueBefore(due)) => due_date_filter("<=", due),
+            Expr::Literal(InitiativeLiteral::DueAfter(due)) => due_date_filter(">=", due),
             Expr::Literal(InitiativeLiteral::NotificationState(state)) => {
                 build_notification_state_clause("i.id", "initiative", *state)
             }
         }
     }
-    fn due_date_filter(operator: &str, date: &DateTime<Utc>) -> String {
-        let value = super::property_date_expression("ep_due", None);
+    fn due_date_filter(operator: &str, due: &DueBound) -> String {
+        let value = super::property_date_expression("ep_due", zone_of(due.whole_days_in.as_ref()));
         format!(
             "EXISTS (SELECT 1 FROM entity_properties ep_due WHERE ep_due.entity_id = i.id::text AND ep_due.entity_type = 'INITIATIVE' AND ep_due.property_definition_id = '{}' AND {value} {operator} '{}'::timestamptz)",
             SystemPropertyKey::DUE_DATE_UUID,
-            date.to_rfc3339(),
+            due.at.to_rfc3339(),
         )
     }
     filter

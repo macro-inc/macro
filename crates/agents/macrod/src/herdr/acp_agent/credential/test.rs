@@ -330,3 +330,81 @@ async fn an_agent_that_exited_on_its_own_relaunches_once_with_the_new_token() {
     assert_eq!(stale_reports(&mut fixture.output), [false]);
     fixture.adapter.shutdown.cancel();
 }
+
+#[tokio::test]
+async fn a_session_without_a_native_id_is_not_exited_on_stale_relaunch() {
+    let mut fixture = running_session("old");
+    fixture.load("new").await;
+    stale_reports(&mut fixture.output);
+    let session = fixture
+        .adapter
+        .session(&json!({"sessionId": fixture.id}))
+        .unwrap();
+    *lock(&session.native_id) = None;
+
+    let stop = tokio::time::timeout(
+        Duration::from_secs(20),
+        fixture.adapter.prompt(&session, "from macro"),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(stop, "end_turn");
+    assert_eq!(fixture.file("prompts"), "from macro\n");
+    assert_eq!(fixture.file("starts"), "");
+    assert!(session.credential_stale.load(Ordering::SeqCst));
+    fixture.adapter.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn cancelling_a_prompt_ends_the_exit_wait_promptly() {
+    let mut fixture = running_session("old");
+    // Override herdr so `/exit` leaves the agent running instead of exiting.
+    let script = fixture.root.path().join("herdr");
+    let body = std::fs::read_to_string(&script).unwrap().replace(
+        "if [ \"$4\" = /exit ]; then rm -f alive;",
+        "if [ \"$4\" = /exit ]; then :;",
+    );
+    std::fs::write(&script, body).unwrap();
+    fixture.load("new").await;
+    stale_reports(&mut fixture.output);
+    let session = fixture
+        .adapter
+        .session(&json!({"sessionId": fixture.id}))
+        .unwrap();
+
+    let adapter = Arc::clone(&fixture.adapter);
+    let session_for_prompt = Arc::clone(&session);
+    let prompt_task =
+        tokio::spawn(async move { adapter.prompt(&session_for_prompt, "from macro").await });
+    // Wait until `/exit` was sent before cancelling.
+    let wait_deadline = Instant::now() + Duration::from_secs(5);
+    while !fixture.file("prompts").contains("/exit") {
+        assert!(
+            Instant::now() < wait_deadline,
+            "timed out waiting for /exit"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    fixture.adapter.cancel(&json!({"sessionId": fixture.id}));
+
+    let result = tokio::time::timeout(Duration::from_secs(2), prompt_task)
+        .await
+        .expect("cancel must interrupt EXIT_TIMEOUT instead of waiting 15 s")
+        .unwrap();
+    assert!(result.is_err());
+    assert_eq!(fixture.file("prompts"), "/exit\n");
+    assert!(session.credential_stale.load(Ordering::SeqCst));
+    assert!(
+        !session
+            .live
+            .lock()
+            .await
+            .as_ref()
+            .expect("live session still held")
+            .seen_alive,
+        "sending /exit must disarm seen_alive so a later exit is not reported as _session/closed"
+    );
+    fixture.adapter.shutdown.cancel();
+}

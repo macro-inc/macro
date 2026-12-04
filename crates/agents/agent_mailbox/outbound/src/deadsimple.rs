@@ -200,6 +200,7 @@ struct Message {
     #[serde(default)]
     subject: String,
     text_body: Option<String>,
+    html_body: Option<String>,
     created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// `none`, `low`, `medium` or `high`; absent on providers that don't scan.
     #[serde(default)]
@@ -257,6 +258,7 @@ impl TryFrom<Message> for MailMessage {
             cc: message.cc,
             subject: message.subject,
             text_body: message.text_body,
+            html_body: message.html_body,
             created_at: message.created_at,
             injection_risk: injection_risk(message.injection_risk.as_deref()),
             headers: headers(message.headers),

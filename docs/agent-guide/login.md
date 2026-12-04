@@ -260,6 +260,10 @@ sign-in screen. The reloaded document must start on `#/login`, never on the
 route it signed out from: that route has no session left to load and shows
 loading placeholders indefinitely. Sign out from Settings → Account and from
 Home, and check that `native_webview_started` reports a `#/login` URL.
+Also sign out more than an hour after signing in, once the access token has
+expired: `POST /logout` must still answer 200 with removal cookies, and the next
+sign-in must ask which account to use rather than reuse the signed-out one
+(the server ends the account's single sign-on sessions from the expired token).
 
 ## Native Android
 

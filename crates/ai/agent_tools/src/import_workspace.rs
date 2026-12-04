@@ -879,6 +879,31 @@ impl import_core::ports::WorkspaceWriter for ToolEntityCreator {
 }
 
 impl ToolEntityCreator {
+    /// Whether a link (public or team) reaches `folder` or an ancestor, or
+    /// the folder is not the user's own.
+    #[tracing::instrument(skip(self, user), err)]
+    pub(crate) async fn folder_reached_by_link(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        folder: Uuid,
+    ) -> anyhow::Result<bool> {
+        let receipt = self
+            .entity_access_service
+            .generate_entity_access_receipt::<EditAccessLevel>(
+                user,
+                None,
+                &folder.to_string(),
+                model_entity::EntityType::Project,
+            )
+            .await
+            .map_err(database_folder_access_failure)?;
+        Ok(self
+            .project_service
+            .folder_reached_by_link(receipt)
+            .await
+            .map_err(|_| DatabaseWriteFailure::FolderUnavailable)?)
+    }
+
     async fn import_database_detail(
         &self,
         user: &MacroUserIdStr<'static>,

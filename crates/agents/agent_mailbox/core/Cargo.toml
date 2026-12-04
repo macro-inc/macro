@@ -11,6 +11,7 @@ wire = ["uuid/serde"]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_mail_events = {workspace = true, features = ["schema"]}
 chrono = { workspace = true, features = ["serde"] }
+email_utils = { workspace = true }
 email_validator = { workspace = true }
 lazy-regex = { workspace = true }
 macro_user_id = {workspace = true, features = ["schema"]}

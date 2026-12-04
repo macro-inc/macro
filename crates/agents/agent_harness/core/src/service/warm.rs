@@ -49,8 +49,22 @@ where
     Lifecycle: AgentSessionLifecyclePublisher,
     Notifier: AgentSessionNotifier,
 {
-    #[tracing::instrument(skip_all, err, fields(agent.session.id = tracing::field::Empty, agent.harness = tracing::field::Empty, agent.session.warm = warm, agent.session.warm_hit = tracing::field::Empty, agent.session.warm_id_sent = tracing::field::Empty, agent.session.warm_miss_reason = tracing::field::Empty, agent.session.model = tracing::field::Empty, agent.session.source = <&str>::from(request.source), agent.session.visibility = <&str>::from(request.visibility)))]
+    /// No `err` on the span: an open the owner's AI allowance refuses is the
+    /// answer the caller gets, not a fault, so [`log_open_failure`] keeps it
+    /// off error status and error logs.
+    #[tracing::instrument(skip_all, fields(agent.session.id = tracing::field::Empty, agent.harness = tracing::field::Empty, agent.session.warm = warm, agent.session.warm_hit = tracing::field::Empty, agent.session.warm_id_sent = tracing::field::Empty, agent.session.warm_miss_reason = tracing::field::Empty, agent.session.model = tracing::field::Empty, agent.session.source = <&str>::from(request.source), agent.session.visibility = <&str>::from(request.visibility)))]
     pub(super) async fn open_managed_session_inner(
+        &self,
+        request: agent_session_core::ports::OpenManagedSession,
+        warm: bool,
+    ) -> agent_session_core::error::Result<AgentSession> {
+        self.open_managed_session_steps(request, warm)
+            .await
+            .inspect_err(log_open_failure)
+    }
+
+    /// [`Self::open_managed_session_inner`]'s work, in its span.
+    async fn open_managed_session_steps(
         &self,
         request: agent_session_core::ports::OpenManagedSession,
         warm: bool,
@@ -539,5 +553,16 @@ fn record_warm_claim(client_minted_id: bool, eligible: bool, claim: Option<WarmC
         span.record("agent.session.warm_id_sent", false);
     } else if let Some(claim) = claim {
         span.record("agent.session.warm_id_sent", claim.found_warm_session());
+    }
+}
+
+/// Logs a failed open on its span. A refusal the caller is meant to get (the
+/// owner's allowance is spent) is INFO and leaves the span's status alone;
+/// anything else is an error, as `#[instrument(err)]` would record it.
+fn log_open_failure(error: &agent_session_core::error::AgentSessionError) {
+    if error.is_expected_refusal() {
+        tracing::info!(reason = %error, "the managed session open was refused");
+    } else {
+        tracing::error!(error = %error);
     }
 }

@@ -16,6 +16,13 @@ routes in `crates/projects/time_tracking` instead.
   entries), and the viewer's `GraphqlTimeTracking`.
 - `src/loaders.rs`: `TimeEntriesLoader` behind the `timeEntries` edge that
   `complete_graph` composes onto `GraphqlSoupDocument`.
+- `src/planned.rs`: the viewer's planned sessions and logged time,
+  `GraphqlUser.plannedSessions(input)`, `taskPlannedSessions(taskId)` (the
+  Time panel's list) and `loggedTime(input)` (entries with their tasks), all
+  composed in `complete_graph`; and the replies of `planTime`,
+  `updatePlannedSession`, `deletePlannedSession` and `logPlannedSession`.
+  Each session's task, and each logged entry's, resolves through
+  `PrimarySoupItemLoader` in one batch.
 - `src/reports.rs`: `GraphqlUser.timeSummary(input)` (composed in
   `complete_graph`) over `TimeReportGraphqlContext`, which mints the
   project's view receipt; task keys resolve to the task through
@@ -27,7 +34,8 @@ routes in `crates/projects/time_tracking` instead.
 ## Scope
 
 - Owns: GraphQL types, inputs, the viewer read, the entries edge, the
-  mutations for time entries and the running timer, and time summaries.
+  mutations for time entries, the running timer and planned sessions, and
+  time summaries.
 - Not here: rules and storage → `crates/projects/time_tracking`; the edge's mount on
   documents and `GraphqlUser.timeTracking` → `crates/graphql/complete_graph`.
 
@@ -47,7 +55,16 @@ routes in `crates/projects/time_tracking` instead.
 - `serverNow` is only meaningful on arrival: a cached copy is stale.
 - `deleteTimeEntry` answers success when the domain reports the entry gone
   (`NotFound("time entry")`), so a replayed delete settles instead of rolling
-  back; every other refusal stays an error.
+  back; every other refusal stays an error. `deletePlannedSession` does the
+  same for `NotFound("planned session")`.
+- `startTimer(input.plannedSessionId)` starts from one of the viewer's
+  sessions, and `runningTimer.plannedSessionId` names it while it exists.
+  `stopTimer.replacedSessionId` and `startTimer.stoppedReplacedSessionId`
+  name the session a saved timer entry replaced, which is gone: drop it
+  from the cache.
+- Sessions are private, so they hang off the viewer, never off a task
+  document: `SoupDocumentEdges` is not generic over the edges a session's
+  `task` needs, and an edge there would read as anyone's sessions.
 - Replies load the task through `PrimarySoupItemLoader`: a replica read would
   return the Time logged from before the write and the cache would keep it.
 

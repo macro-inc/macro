@@ -113,6 +113,8 @@ pub enum RunErrorKind {
     NotConnected,
     /// The source kept rate limiting the import.
     RateLimited,
+    /// Macro's daily quota with the source ran out; it resets the next day.
+    ProjectQuota,
     /// The source could not be reached or answered with an error.
     Unreachable,
     /// The AI work planning needs was refused (usage or billing).
@@ -220,6 +222,8 @@ pub enum ImportWorkspace {
     Asana,
     /// ClickUp Workspaces, Spaces, Folders, Lists and tasks.
     Clickup,
+    /// Google Drive folders, Docs and files.
+    GoogleDrive,
 }
 
 /// How an approved import's write ended.

@@ -29,3 +29,6 @@ pub mod service;
 /// The AI tools that stage, review and run imports, also driven by the
 /// service's own agent sessions.
 pub mod toolset;
+#[cfg(test)]
+#[path = "../../tests/support/span_capture.rs"]
+mod span_capture;

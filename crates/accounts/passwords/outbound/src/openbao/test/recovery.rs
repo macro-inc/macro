@@ -224,6 +224,7 @@ async fn accepted_create_survives_postwrite_lookup_interruption_and_same_operati
     );
     let service = PasswordService {
         setup: Arc::new(crate::vault_setup::NoVaultSetup),
+        changes: Arc::new(passwords_core::ports::NoVaultChanges),
         repository: repository.clone(),
         provider: provider.clone(),
         availability: Arc::new(Available),

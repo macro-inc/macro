@@ -64,7 +64,8 @@ doppler run --project shared_ai --config dev -- \
   recordings/<label>/<file>.sse fixtures/real/<name>.sse
 ```
 
-That script's two passes (LLM + regex) operate on raw text, so it works on
+That script's two passes (LLM + the repository's secret shapes from
+`crates/platform/secret_masking`, run with `cargo`, so inside `nix develop`) operate on raw text, so it works on
 `.sse` unmodified. It refuses to write if a known-format secret survives.
 Skim the result anyway — it reports counts, never values, so a clean report is
 not the same as a read file.

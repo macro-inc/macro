@@ -158,3 +158,40 @@ fn connect_steps_never_say_whose_flow_they_are() {
         })
     );
 }
+
+#[test]
+fn a_flagged_import_changes_surface_only_for_users_with_its_flag_on() {
+    let drive = || ConnectorId::parse("google_drive").unwrap();
+    let importable = Importable::new()
+        .with(ConnectorId::parse("hubspot").unwrap(), ImportSurface::Mcp)
+        .with(drive(), ImportSurface::Mcp)
+        .with_flagged(
+            drive(),
+            ImportSurface::DownloadApi,
+            "enable-google-drive-import",
+        );
+    let connector = |slug, surfaces| {
+        Connector::new(app(slug), "x".to_owned(), Status::Connected, true, surfaces)
+    };
+    let api_only = connector("google_drive", Surfaces::new(false, true).downloading(true));
+    // Macro Connect's API, which cannot download file contents.
+    let no_downloads = connector("google_drive", Surfaces::new(false, true));
+    let mcp_only = connector("google_drive", Surfaces::new(true, false));
+
+    let off = importable.for_user(|_| false);
+    let on = importable.for_user(|flag| flag == "enable-google-drive-import");
+
+    assert_eq!(
+        importable.flags().collect::<Vec<_>>(),
+        ["enable-google-drive-import"]
+    );
+    // Off: the agent-led import over MCP, as before the flag.
+    assert!(off.available(&mcp_only));
+    assert!(!off.available(&api_only));
+    assert!(off.available(&connector("hubspot", Surfaces::new(true, false))));
+    // On: the reviewed import over the REST API.
+    assert!(on.available(&api_only));
+    assert!(!on.available(&no_downloads));
+    assert!(!on.available(&mcp_only));
+    assert!(on.available(&connector("hubspot", Surfaces::new(true, false))));
+}

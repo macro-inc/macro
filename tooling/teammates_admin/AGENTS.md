@@ -3,9 +3,9 @@
 ## What it is
 
 The one operator CLI for agent teammates (`teammates_admin`). It has
-`mail` for agent mailboxes and `proxies` for residential browser proxies.
-Add Firecracker computer operations under `computers` and provisioning
-and removal operations under `agents`.
+`mail` for agent mailboxes, `proxies` for residential browser proxies and
+`computers` for Firecracker computer operations. Add provisioning and
+removal operations under `agents`.
 
 ## Layout
 
@@ -15,6 +15,8 @@ and removal operations under `agents`.
   needs (`macro_env_var::env_vars!`), composes its domain's services from that
   domain's own outbound adapters (or, where the owning service holds the
   grant, calls its internal routes, as `proxies` does), and prints.
+- `src/harness.rs`: `Harness`, agent_harness_service's internal routes
+  with `INTERNAL_API_KEY`, for every area whose service holds the grant.
 - `src/environment.rs`: the environment a command acts on (`ENVIRONMENT`).
 - `src/confirm.rs`: `confirm::typed`, the typed-id confirmation every
   destructive command asks for.
@@ -92,10 +94,26 @@ and removal operations under `agents`.
   `drain` assigns free proxies to waiting computers that are still asking.
   Output contains counts and invalid line numbers only.
 
+- `computers` calls agent_harness_service's internal routes the same way
+  as `proxies`. `computers redeliver <agent>` hands a running agent teammate
+  its environment again (after a change to what enrollment writes); the
+  agent is its computer's id or its user id (`macro|<agent email>`):
+
+  ```bash
+  doppler run --project agent-harness-service --config dev -- \
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    computers redeliver <computer id>
+  ```
+
+  It asks for the typed id unless `--yes`, prints the computer, generation
+  and whether the environment was handed over, and fails when it was not.
+  See [Re-hand a teammate its environment](../../docs/runbooks/firecracker-computers.md#re-hand-a-teammate-its-environment).
+
 ## Checks
 
-- `cargo check -p teammates_admin`; its use cases are tested in their domain
+- `cargo test -p teammates_admin`; its use cases are tested in their domain
   crates (`cargo test -p agent_mailbox_core -p agent_mailbox_inbound
-  -p agent_mailbox_outbound --all-features` and
+  -p agent_mailbox_outbound --all-features`,
   `cargo test -p team_agents_core -p team_agents_inbound
-  -p team_agents_outbound --all-features`).
+  -p team_agents_outbound --all-features` and
+  `cargo test -p hosted_runtimes_core -p hosted_runtimes_outbound`).

@@ -22,7 +22,8 @@ pub(crate) async fn list_team_out_of_office(
             WHERE viewer.user_id=$1 AND teammate.user_id<>$1
         )
         SELECT owner_id AS "owner_id!", event_id AS "event_id!", ical_uid AS "ical_uid!",
-            occurrence_key AS "occurrence_key!", title AS "title?", time AS "time!"
+            occurrence_key AS "occurrence_key!", title AS "title?", time AS "time!",
+            recurrence_lines AS "recurrence_lines!"
         FROM (
             SELECT DISTINCT ON (event.owner_id,event.ical_uid,occurrence.value->>'occurrenceKey')
                 event.owner_id, event.id AS event_id, event.ical_uid,
@@ -30,7 +31,8 @@ pub(crate) async fn list_team_out_of_office(
                 CASE WHEN sharing.sharing='all'
                     THEN COALESCE(exception.value->>'title',source.normalized_payload->'event'->>'title')
                 END AS title,
-                occurrence.value->'time' AS time
+                occurrence.value->'time' AS time,
+                event.recurrence_lines
             FROM teammates
             JOIN calendar_accounts account ON account.owner_id=teammates.user_id
                 AND account.sync_status IN ('ready','syncing') AND account.last_sync_error IS NULL
@@ -82,6 +84,7 @@ pub(crate) async fn list_team_out_of_office(
                 visibility: EventVisibility::Default,
                 time: serde_json::from_value(row.time)
                     .map_err(|error| rootcause::report!(error))?,
+                recurrence_lines: row.recurrence_lines,
             })
         })
         .collect()

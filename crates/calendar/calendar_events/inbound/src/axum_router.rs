@@ -284,6 +284,10 @@ pub struct TeamOutOfOfficeItem {
     title: Option<String>,
     /// Occurrence time span.
     time: EventTime,
+    /// RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the
+    /// series this occurrence belongs to, empty for a one-off absence.
+    #[serde(default)]
+    recurrence_lines: Vec<String>,
 }
 
 /// Team out-of-office viewport response.
@@ -366,6 +370,7 @@ where
             occurrence_key: row.occurrence_key,
             title: row.title,
             time: row.time,
+            recurrence_lines: row.recurrence_lines,
         })
         .collect();
 

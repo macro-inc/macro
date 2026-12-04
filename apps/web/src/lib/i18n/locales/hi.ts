@@ -99,6 +99,8 @@ export default {
     focusSplitLeft: 'बाएं स्प्लिट पर फ़ोकस करें',
   },
   common: {
+    showMore: 'और दिखाएं',
+    showLess: 'कम दिखाएं',
     cancel: 'रद्द करें',
     close: 'बंद करें',
     loading: 'लोड हो रहा है…',
@@ -1028,5 +1030,27 @@ export default {
     rescheduling: 'रीशेड्यूल हो रहा है…',
     confirmNewTime: 'नए समय की पुष्टि करें',
     keepCurrentTime: 'मौजूदा समय रखें',
+  },
+  calendar: {
+    moreEvents: {
+      one: '+{{count}} और',
+      other: '+{{count}} और',
+    },
+    showMoreEvents: {
+      one: '{{count}} और इवेंट दिखाएं',
+      other: '{{count}} और इवेंट दिखाएं',
+    },
+    newEvent: 'नया इवेंट',
+    teamOutOfOffice: 'टीम की अनुपस्थिति',
+    expandGroup: '{{name}} को विस्तृत करें',
+    collapseGroup: '{{name}} को संक्षिप्त करें',
+    configureTeam: 'कॉन्फ़िगर करें',
+    configureTeamCalendars: 'टीम कैलेंडर कॉन्फ़िगर करें',
+    searchTeammates: 'टीम के सदस्य खोजें',
+    teamUpcoming: 'आगामी इवेंट',
+    noSharedTimeOff: 'अगले 90 दिनों में कोई साझा अनुपस्थिति नहीं',
+    timeOffLoadFailed: 'अनुपस्थिति लोड नहीं हो सकी',
+    selectAll: 'सभी चुनें',
+    reset: 'रीसेट करें',
   },
 } satisfies PartialDictionary;

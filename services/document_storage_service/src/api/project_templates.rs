@@ -118,6 +118,7 @@ pub(crate) async fn apply_project_template(
         application_service::apply(
             ctx.db.clone(),
             &ctx.project_template_applications,
+            ctx.whole_day_dates.as_ref(),
             &ctx.initiative_service,
             &ctx.documents_state,
             &principal.principal,

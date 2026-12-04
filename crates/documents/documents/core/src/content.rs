@@ -324,5 +324,13 @@ impl DocumentContentLocation {
     }
 }
 
+/// The digest a document's version records for `bytes`
+/// (`DocumentInstance.sha`, as the file creator stores it).
+#[cfg(feature = "document_create")]
+pub fn content_sha(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+    format!("{:x}", sha2::Sha256::digest(bytes))
+}
+
 #[cfg(test)]
 mod test;

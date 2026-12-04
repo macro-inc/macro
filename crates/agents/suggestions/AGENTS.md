@@ -136,8 +136,11 @@ scheduler's spec.
   (`macro.email.createDraft`, never sent) and attach it to an open entity
   suggestion with action `reply` (`PUT /suggestions/{id}/draft`, `suggestion.attachDraft`). The
   draft must be an unsent draft in one of the person's own inboxes (not a
-  delegated one; `SuggestionDrafts`, read through the email domain's `EmailRepo`),
-  in an email thread the suggestion is about. It is stored as the `suggestion_target` of
+  delegated one, the person's own other Macro account's included;
+  `SuggestionDrafts`, read through the email domain's `EmailRepo` and its
+  owner rule `is_own_inbox`), in an email thread the suggestion is about. The
+  brief writes one only when the thread's inbox `isOwn()` (the inbox listing's
+  `is_own`, the same rule), so it never writes a draft it can't attach. It is stored as the `suggestion_target` of
   role `draft` (the thread, with the draft as the part); a new one replaces
   it, logged as `rewritten` with `{"draft": ...}` before and after. While a
   suggestion has a draft, its `about` keeps the draft's thread. Opening the

@@ -5,12 +5,26 @@ publish = false
 version = "0.1.0"
 
 [features]
+consumer = [
+  "dep:kafka_util",
+  "dep:macro_event_broker_core",
+  "dep:properties_core",
+  "dep:rdkafka",
+  "dep:system_properties_core",
+  "dep:tokio",
+]
 toolset = ["dep:ai_toolset", "dep:schemars", "time_tracking_core/toolset"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_toolset = { workspace = true, optional = true }
 async-trait = { workspace = true }
+kafka_util = { workspace = true, optional = true }
+macro_event_broker_core = { workspace = true, default-features = false, optional = true }
+properties_core = { workspace = true, default-features = false, optional = true }
+rdkafka = { workspace = true, optional = true }
+system_properties_core = { workspace = true, default-features = false, optional = true }
+tokio = { workspace = true, features = ["time"], optional = true }
 axum = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 model_error_response = { workspace = true }

@@ -7,6 +7,7 @@ const HELD_PAGE = `${PAGE}&project-held`;
 
 const ROW_ID = 'project-comment';
 const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';
+const MESSAGE_ID = '01a1899a-b629-7e50-8e65-079fca623857';
 
 test.describe('desktop', () => {
   test.use({ viewport: { width: 1100, height: 900 } });
@@ -83,5 +84,15 @@ test.describe('desktop', () => {
       .toEqual([`block:initiative:${PROJECT_ID}`]);
     expect(await page.evaluate(() => window.__inboxShown)).toEqual([]);
     expect(await page.evaluate(() => window.__inboxOpened)).toEqual([]);
+    // That pane lands on the comment, as a new one would.
+    await expect
+      .poll(() => page.evaluate(() => window.__inboxLocated))
+      .toEqual([
+        {
+          id: PROJECT_ID,
+          params: { section: 'overview', discussionId: MESSAGE_ID },
+        },
+      ]);
+    await expect(page.getByText('Content already open')).toHaveCount(0);
   });
 });

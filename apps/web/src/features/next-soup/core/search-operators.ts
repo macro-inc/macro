@@ -7,6 +7,8 @@ import {
   namesMailView,
   readsAsEmailSearchOperator,
 } from '@app/features/email-view/search/email-search-operators';
+import { leavesOutMemberAddress } from '@core/util/member-address-match';
+import type { EntityData } from '@entity';
 import { match } from 'ts-pattern';
 import type { SearchIndexId } from './search-filters';
 
@@ -364,6 +366,38 @@ const isOneOf = <T extends string>(
 const hasWord = (text: string) => /[\p{Alphabetic}\p{N}]/u.test(text);
 
 /**
+ * `terms`, the words read from `typed` in its order, with each `OR` that
+ * stood between two of them put back, past any term without a letter or
+ * digit, which the reader drops: the words as a phrase holds them (`more or
+ * less`). `terms` alone when they can't be found in `typed` in that
+ * order, as the service's `with_ors_between` does.
+ */
+export function withOrsBetween(
+  typed: readonly string[],
+  terms: readonly string[]
+): string[] {
+  const words: string[] = [];
+  let ors: string[] = [];
+  let next = 0;
+  let afterWord = false;
+  for (const token of typed) {
+    if (next < terms.length && terms[next] === token) {
+      if (afterWord) words.push(...ors);
+      words.push(token);
+      ors = [];
+      next += 1;
+      afterWord = true;
+    } else if (afterWord && isOr(token)) {
+      ors.push(token);
+    } else if (hasWord(token)) {
+      afterWord = false;
+      ors = [];
+    }
+  }
+  return next < terms.length ? [...terms] : words;
+}
+
+/**
  * The query's terms as the service splits them: by whitespace outside
  * quotes, the quotes dropped.
  */
@@ -596,14 +630,10 @@ const newGroup = (
 type ReadEntry = { word: string } | { group: SearchOperatorGroup };
 type Entry = ReadEntry | { folded: SearchOperatorGroup };
 
-const isOperatorEntry = (entry: Entry | undefined) =>
-  entry !== undefined && !('word' in entry);
-
 /**
  * `terms` as words and operators, joining an operator to the one before it
  * when `OR` (in any case) stands between two of the same name, and to any
- * before it of a name in `ONE_VALUE`, and dropping an `OR` beside an operator
- * that joins nothing.
+ * before it of a name in `ONE_VALUE`.
  */
 function entries(
   terms: readonly string[],
@@ -670,15 +700,7 @@ function entries(
     }
     joined.push({ group: newGroup(read, readTerms) });
   }
-  const kept: Entry[] = [];
-  joined.forEach((entry, index) => {
-    const strayOr =
-      'word' in entry &&
-      isOr(entry.word) &&
-      (isOperatorEntry(kept.at(-1)) || isOperatorEntry(joined[index + 1]));
-    if (!strayOr) kept.push(entry);
-  });
-  return kept.filter((entry): entry is ReadEntry => !('folded' in entry));
+  return joined.filter((entry): entry is ReadEntry => !('folded' in entry));
 }
 
 /** The kinds a group's name applies to, apart from what its values say. */
@@ -756,11 +778,33 @@ function leavesOutSenders(group: SearchOperatorGroup): boolean {
 }
 
 /**
- * The kinds `group` narrows a search to: those it applies to when `type:`
- * names kinds, else those it implies, `author:` meaning a task's creator.
+ * Whether `groups` narrow a search by the kinds they imply, `author:`
+ * meaning a task's creator, rather than every kind they apply to: while no
+ * `type:` names kinds and every other operator applies to tasks too. Beside
+ * one that applies to no task, as `from:` does, each keeps the kinds it
+ * applies to, so `from:me author:me` finds the events you organized.
  */
-function narrowedBy(group: SearchOperatorGroup, types: number | undefined) {
-  if (types === undefined && group.name === 'author') return KINDS.task;
+function narrowsByDefault(
+  groups: readonly SearchOperatorGroup[],
+  types: number | undefined
+): boolean {
+  return (
+    types === undefined &&
+    groups.every(
+      (group) =>
+        group.name === 'type' ||
+        group.name === 'author' ||
+        (applies(group) & KINDS.task) !== 0
+    )
+  );
+}
+
+/**
+ * The kinds `group` narrows a search to: those it implies when the search
+ * narrows by default (`narrowsByDefault`), else those it applies to.
+ */
+function narrowedBy(group: SearchOperatorGroup, implied: boolean) {
+  if (implied && group.name === 'author') return KINDS.task;
   return applies(group);
 }
 
@@ -795,6 +839,8 @@ export type SearchOperators = {
  * operators can't join. A `scope` narrows the search as a `type:`
  * naming its kinds would, and an operator it can't apply (`status:` in a
  * channel) stays a word, as Mail's operators do where email isn't searched.
+ * No `OR` is left among the terms while an operator, Mail's among them, or
+ * another word to find (not one a minus leaves out) is.
  */
 export function readSearchOperators(
   terms: readonly string[],
@@ -817,25 +863,36 @@ export function readSearchOperators(
     typeKinds.length > 0 || scoped !== undefined
       ? typeKinds.reduce((all, kinds) => all & kinds, scoped ?? ALL_KINDS)
       : undefined;
+  // With no `type:` and no email left for Mail's operators, a `from:` or an
+  // `in:` the others leave none of its kinds for still reads, and the search
+  // matches nothing: as a word it would only search for its own text.
+  const besideOtherKinds = (reached: number) =>
+    types === undefined && reachesSenders && (reached & KINDS.email) === 0;
   const readable = (group: SearchOperatorGroup, reached: number) => {
     if (!inScope(group)) return false;
     if (group.name === 'from')
       return (
         (reached & WITH_SENDERS) !== 0 ||
         ((joinsMailSenders(group) || leavesOutSenders(group)) &&
-          (reached & KINDS.email) !== 0)
+          (reached & KINDS.email) !== 0) ||
+        besideOtherKinds(reached)
       );
-    if (group.name === 'in') return (reached & CHANNEL_OR_CALL) !== 0;
+    if (group.name === 'in')
+      return (reached & CHANNEL_OR_CALL) !== 0 || besideOtherKinds(reached);
     if (group.name === 'status') return callStatuses(group).length <= 1;
     return true;
   };
+  const implied = narrowsByDefault(
+    read.flatMap((entry) => ('group' in entry ? [entry.group] : [])),
+    types
+  );
   const narrowed = read.reduce((kinds, entry) => {
     if (!('group' in entry)) return kinds;
     const { group } = entry;
     if (group.name === 'type' || group.name === 'in' || group.name === 'from')
       return kinds;
     if (!readable(group, 0)) return kinds;
-    return kinds & narrowedBy(group, types);
+    return kinds & narrowedBy(group, implied);
   }, types ?? ALL_KINDS);
   const reached = reachesSenders ? narrowed : 0;
 
@@ -855,6 +912,11 @@ export function readSearchOperators(
       result.terms.push(...entry.group.terms);
     }
   }
+  const findsAWord = (term: string) =>
+    !isOr(term) && (!leavesOut(term) || readsAsEmailSearchOperator(term));
+  if (result.operators > 0 || result.terms.some(findsAWord)) {
+    result.terms = result.terms.filter((term) => !isOr(term));
+  }
   return result;
 }
 
@@ -871,13 +933,39 @@ export function readsAsSearchOperator(term: string): boolean {
  * types; every type when none narrows them.
  */
 export function searchOperatorIndexes(read: SearchOperators): SearchIndexId[] {
+  const implied = narrowsByDefault(read.groups, read.types);
   let kinds = read.types ?? ALL_KINDS;
   for (const group of read.groups) {
-    if (group.name !== 'type') kinds &= narrowedBy(group, read.types);
+    if (group.name !== 'type') kinds &= narrowedBy(group, implied);
   }
   return SEARCH_OPERATOR_TYPES.filter(
     (type) => (kinds & KINDS[type]) !== 0
   ).map((type) => KIND_INDEX[type]);
+}
+
+/**
+ * Two operators of `read`, as typed, that apply to no kind of item in common
+ * (`from:me` and `assignee:me`) when they leave the search nothing to find,
+ * or undefined while it finds some kind.
+ */
+export function searchOperatorsApart(
+  read: SearchOperators
+): [string, string] | undefined {
+  if (searchOperatorIndexes(read).length > 0) return undefined;
+  const implied = narrowsByDefault(read.groups, read.types);
+  const kinds = read.groups.map((group) =>
+    group.name === 'type' ? applies(group) : narrowedBy(group, implied)
+  );
+  for (const [first, firstKinds] of kinds.entries()) {
+    for (const [second, secondKinds] of kinds.entries()) {
+      const left = read.groups[first];
+      const right = read.groups[second];
+      if (second <= first || !left || !right) continue;
+      if ((firstKinds & secondKinds) === 0)
+        return [left.terms.join(' '), right.terms.join(' ')];
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -952,6 +1040,12 @@ export type SearchQueryParts = {
    * check. Bound tokens are left out; they go with the request by id.
    */
   serviceText: string;
+  /**
+   * `serviceText` without an `OR` the search drops (`tea OR coffee` gives
+   * `tea coffee`), quotes kept: the words as typed that names are matched
+   * with.
+   */
+  nameServiceText: string;
   /**
    * The names `in:` gives without a `#` when they alone search mail: a
    * channel the view finds by one of them lists through its feed instead,
@@ -1213,6 +1307,37 @@ const leavesOut = (term: string) =>
   term.startsWith('-') && !term.startsWith('--') && hasWord(term.slice(1));
 
 /**
+ * The words and phrases `text`, a query as the search service is sent it,
+ * looks for, to mark in a result: not its operators, Mail's among them, nor
+ * the `OR` the service drops, nor the words a minus leaves out, nor what the
+ * service drops for having no letter or digit.
+ */
+export function searchedWords(text: string): string[] {
+  const split = splitSearchTerms(text);
+  const terms = split.some(hasWord) ? split.filter(hasWord) : split;
+  return readSearchOperators(terms).terms.filter(
+    (term) => !leavesOut(term) && !readsAsEmailSearchOperator(term)
+  );
+}
+
+/**
+ * Whether a local row is left out by `leftOutWords`: its name holds one, or,
+ * for a channel, one holding `@` is in another member's address, as the
+ * service leaves them out.
+ */
+export function leavesOutRow(
+  entity: EntityData,
+  leftOutWords: readonly string[],
+  viewerId: string | undefined
+): boolean {
+  if (leavesOutName(entity.name, leftOutWords)) return true;
+  return (
+    entity.type === 'channel' &&
+    leavesOutMemberAddress(entity.participantIds, viewerId, leftOutWords)
+  );
+}
+
+/**
  * Whether `name` holds one of `leftOutWords`, ignoring case, as the
  * service's name searches match a word a minus leaves out.
  */
@@ -1303,15 +1428,28 @@ export function searchQueryParts(
     (searchesEmail && words.length < read.terms.length) ||
     (indexes.length === 1 && indexes[0] === 'email');
   const typesConflict = searchOperatorTypesConflict(read);
+  const sent =
+    (read.terms.length > 0 || mailAlone || senderAlone) && !typesConflict
+      ? tokens.filter((token) => !boundTokens.has(token))
+      : [];
+  const dropsOr = !read.terms.some(isOr);
+  // Bound tokens are sent by id, so the service can read an `OR` the reader
+  // drops beside them as the only word to find (`OR -draft`).
+  const sentKeepsOr =
+    dropsOr &&
+    readSearchOperators(readTokens(sent).map(({ term }) => term)).terms.some(
+      isOr
+    );
   return {
     typesConflict,
-    serviceText:
-      (read.terms.length > 0 || mailAlone || senderAlone) && !typesConflict
-        ? tokens
-            .filter((token) => !boundTokens.has(token))
-            .map(({ token }) => token)
-            .join(' ')
-        : '',
+    serviceText: sent
+      .filter((token) => !(sentKeepsOr && isOr(token.term)))
+      .map(({ token }) => token)
+      .join(' '),
+    nameServiceText: sent
+      .filter((token) => !(dropsOr && isOr(token.term)))
+      .map(({ token }) => token)
+      .join(' '),
     channelNamesAlone:
       mailAlone && !namesSender
         ? read.groups.flatMap((group) =>

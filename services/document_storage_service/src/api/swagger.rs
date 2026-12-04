@@ -168,6 +168,9 @@ use {
     channel_labels_inbound::axum_router::CreateChannelLabelRequest,
     channel_labels_inbound::axum_router::RenameChannelLabelRequest,
     channel_labels_inbound::axum_router::SetChannelLabelRequest,
+use time_tracking_core::planned::{
+    PlannedSession, PlannedSessionCursor, PlannedSessionPage, PlannedSessions,
+};
 };
 use {
     collab_surface_inbound::axum_router::CollabSurfaceResponse,
@@ -297,6 +300,9 @@ use {user_api_key_core::models::CreatedUserApiKey, user_api_key_core::models::Us
 use {
     user_api_key_inbound::axum_router::CreateUserApiKeyRequest,
     user_api_key_inbound::axum_router::UserApiKeysList,
+use time_tracking_inbound::axum_router::planned::{
+    LogPlannedSessionRequest, PlanTimeRequest, UpdatePlannedSessionRequest,
+};
 };
 
 use email_policy::EmailPolicySchemas;
@@ -654,6 +660,13 @@ use email_policy::EmailPolicySchemas;
         time_tracking_inbound::axum_router::start_timer_handler,
         time_tracking_inbound::axum_router::stop_timer_handler,
         time_tracking_inbound::axum_router::discard_timer_handler,
+        time_tracking_inbound::axum_router::planned::list_planned_sessions_handler,
+        time_tracking_inbound::axum_router::planned::get_planned_session_handler,
+        time_tracking_inbound::axum_router::planned::list_task_planned_sessions_handler,
+        time_tracking_inbound::axum_router::planned::plan_time_handler,
+        time_tracking_inbound::axum_router::planned::update_planned_session_handler,
+        time_tracking_inbound::axum_router::planned::delete_planned_session_handler,
+        time_tracking_inbound::axum_router::planned::log_planned_session_handler,
         time_tracking_inbound::report_router::time_summary_handler,
         time_tracking_inbound::report_router::export_time_handler,
 
@@ -858,6 +871,8 @@ use email_policy::EmailPolicySchemas;
         crm_inbound::axum_router::company_domains::remove_handler,
         crm_inbound::axum_router::set_contact_hidden::handler,
         crm_inbound::axum_router::set_contact_name::handler,
+        crm_inbound::axum_router::contact_linkedin::set_handler,
+        crm_inbound::axum_router::contact_linkedin::remove_handler,
         crm_inbound::axum_router::set_contact_email::handler,
         crm_inbound::axum_router::set_contact_company::handler,
         crm_inbound::axum_router::set_contact_company::unlink_handler,
@@ -880,6 +895,7 @@ use email_policy::EmailPolicySchemas;
         crm_inbound::axum_router::member_access::handler,
         crm_inbound::axum_router::team_settings::get_handler,
         crm_inbound::axum_router::team_settings::update_handler,
+        crm_inbound::axum_router::stages::get_handler,
         crm_inbound::axum_router::stages::replace_handler,
         crm_inbound::axum_router::stages::reset_handler,
     ),
@@ -1080,6 +1096,13 @@ use email_policy::EmailPolicySchemas;
             StartTimerRequest,
             StopTimerRequest,
             DiscardTimerRequest,
+            PlannedSession,
+            PlannedSessionCursor,
+            PlannedSessionPage,
+            PlannedSessions,
+            PlanTimeRequest,
+            UpdatePlannedSessionRequest,
+            LogPlannedSessionRequest,
             TimeTrackingApiError,
             TimeTrackingErrorCode,
             TimeScopeName,
@@ -1511,6 +1534,7 @@ use email_policy::EmailPolicySchemas;
             crm_core::record_merge::PeopleMergeOutcome,
             crm_inbound::axum_router::set_contact_hidden::SetContactHiddenRequest,
             crm_inbound::axum_router::set_contact_name::SetContactNameRequest,
+            crm_inbound::axum_router::contact_linkedin::SetContactLinkedinRequest,
             crm_inbound::axum_router::set_contact_email::SetContactEmailRequest,
             crm_inbound::axum_router::contact_emails::ContactEmailRequest,
             crm_inbound::axum_router::set_contact_company::SetContactCompanyRequest,

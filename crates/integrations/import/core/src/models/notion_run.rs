@@ -42,7 +42,8 @@ pub struct AdoptedRun {
     pub job: Option<NotionJob>,
     /// How many times the run has been adopted, this time included.
     pub adoptions: u16,
-    /// The lease this adoption took.
+    /// The lease this adoption took, with its attempt
+    /// (`import_run.attempt_id`).
     pub lease: crate::ports::RunLease,
 }
 
@@ -176,6 +177,12 @@ pub enum WrittenKind {
     /// The CRM company, contact, pipeline or pipeline entry a HubSpot object
     /// became; recorded as soon as CRM returns its id.
     CrmRecord,
+    /// A Drive copy of an earlier ledger generation that a renewal carried
+    /// over (object: the copy's id), until stale-copy cleanup resolves it.
+    StaleCopy,
+    /// A stale Drive copy the owner had renamed, moved or otherwise taken
+    /// into use (object: the copy's id): theirs, never removed.
+    StaleCopyKept,
 }
 
 /// One durable identity or planning fact: `kind` for ledger row `import_id` (and, for

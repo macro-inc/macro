@@ -984,7 +984,7 @@ impl Adapter {
                 Err(error) => return Err(error.into()),
             }
         }
-        self.refresh_stale_credential(herdr, session, &mut guard, text)
+        self.refresh_stale_credential(herdr, session, &mut guard, text, &cancel)
             .await?;
         if guard.is_none() {
             *guard = Some(self.launch(herdr, session, text).await?);

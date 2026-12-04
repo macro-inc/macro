@@ -38,6 +38,12 @@ key issuance, and account merge/link flows.
 
 The authenticated GitHub pull-request router exposes `POST /github_pull_requests/merge_options` and `POST /github_pull_requests/auto_merge`, returning the viewer's live GitHub merge options. Immediate merge still accepts `mergeMethod`, now validated against current repository settings. Native stacks require `includeStack`; merge responses distinguish pending, merged, enqueued, and failed. `POST /github_pull_requests/merge_status` reads one accepted UUID with the same linked viewer grant.
 
+Name reads (`/user/get_names`, `/user/get_names_with_email`, `/user/name`)
+carry `email`, the address to show and copy (`domain/shown_emails.rs`): a
+person's is their id's; an agent teammate's is its ready mailbox address from
+agent_mailbox's `MailboxAddresses`, else none. A `.invalid` placeholder is
+never served; a failed mailbox read hides agents' addresses, not the names.
+
 ## Recipes
 
 - Add a route: domain crate (if any) → `src/api/<area>.rs` → `src/api.rs`
@@ -355,25 +361,42 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   refuses any sign-in whose verified id_token lacks `xms_edov: true` (the
   email's domain verified by Microsoft), so FusionAuth creates or links no
   user on an unverified address.
-- `POST /logout` clears this device's cookies and tries to end every
-  FusionAuth SSO session the user has (`end_sso_sessions`), for a FusionAuth
-  access token only. That step is best-effort: a FusionAuth failure, or the
-  whole step taking over 10 seconds, is logged and the response is still 200, so a 200
-  does not confirm the sessions ended. The native apps sign in through
-  a system browser whose `fusionauth.sso` cookie they cannot clear (on iOS
-  once the sign-in sheet shares Safari's cookies, `ephemeralSession: false`
-  in `native-auth.ts`); without this the next sign-in reuses the old
-  account. It revokes no refresh token: a native sign-in gives the app the
-  same refresh token the system browser got in its cookies, so revoking it
-  would sign the other one out too, and other devices stay signed in.
-  FusionAuth's `/oauth2/logout` called from the server ends nothing: it
-  needs the browser's cookie.
 - A session code (`/session/login/{session_code}`, the native and dev-proxy
   SSO handoff) redeems once: `take_mobile_login_session` reads and deletes it
   in one Redis script, so concurrent redemptions yield one success. A failed
   token refresh puts it back for the rest of its 5 minutes, so client retries
   of a 500 work. Never record the code, the redirect URL carrying `token=`, or
   a refresh token in spans, logs, or `Debug`; the span records `outcome`.
+- `POST /logout` (POST only) needs no valid access token: clients usually
+  sign out after theirs expired, and requiring one left the cookies and a
+  working refresh token on the device. It always answers removal cookies
+  (`Max-Age=0`), then tries to end every FusionAuth SSO session
+  (`end_sso_sessions`) of the FusionAuth user (`sub`) that the request's
+  access token (header or cookie) names, when FusionAuth issued that token
+  for this application, expired or not
+  (`fusionauth_user_of_access_token_allow_expired`); a made-up token costs
+  no FusionAuth call. That step is best-effort: a FusionAuth failure, or the
+  whole step taking over 10 seconds, is logged and the response is still
+  200, so a 200 does not confirm the sessions ended. The native apps sign in
+  through a system browser whose `fusionauth.sso` cookie they cannot clear
+  (on iOS once the sign-in sheet shares Safari's cookies,
+  `ephemeralSession: false` in `native-auth.ts`); without this the next
+  sign-in reuses the old account. It revokes no refresh token: a native
+  sign-in gives the app the same refresh token the system browser got in its
+  cookies, so revoking it would sign the other one out too, and other devices
+  stay signed in. FusionAuth's `/oauth2/logout` called from the server ends
+  nothing: it needs the browser's cookie. Anyone holding one of a user's
+  access tokens, however old, can end that user's SSO sessions, which only
+  makes their next browser sign-in ask again. A browser `Origin` gets 403
+  unless `macro_cors::is_allowed_origin` allows it, it is one of the native
+  webviews' (`tauri://localhost`, `http(s)://tauri.localhost`: the native
+  HTTP plugin sends it, and Android and Windows use https), or it names the
+  request's own host (`Host`, or the HTTP/2 authority; any case: a local
+  stack's proxy, a tunnel), so another site can't sign a visitor out. A
+  request with no `Origin` but `Sec-Fetch-Site: cross-site` gets 403 too;
+  one with neither (not a browser) is allowed. The `auth.logout` span records
+  `fusion_user_id` (the opaque FusionAuth user a token named) and
+  `sso_sessions_ended`, never the token.
 - When the FusionAuth JWT populate lambda fails (its `fetch` to
   `/webhooks/user/jwt` times out after 2 s or gets a non-200), FusionAuth still
   issues the access token, just without the Macro claims. `/jwt/refresh`
@@ -400,10 +423,10 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   through team deletion; drop it before DSS RPC if data appeared.
 - Account deletion and agent removal (team_agents) delete an agent's email
   mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
-  fails and is retried if that fails; removal goes on and logs it. The same
-  adapter reads the mailbox (never makes it) for team admins' oversight
-  reads; `outbound/agent_model_costs.rs` prices the agent's costs through
-  ai_billing.
+  fails and is retried if that fails; removal goes on and logs it. Team
+  admins' oversight reads the mailbox (never makes it) through
+  `team_agents_outbound::email_service_mail` and prices the agent's costs
+  through ai_billing with `team_agents_outbound::billing_model_costs`.
 - Agent removal (team_agents) removes and revokes the agent's connections
   through document cognition's internal connectors route
   (`outbound/agent_connections.rs`, `DELETE /internal/connectors/user/{id}`);

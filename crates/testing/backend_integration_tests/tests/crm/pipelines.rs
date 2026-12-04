@@ -48,48 +48,21 @@ type Service = PipelineServiceImpl<
 
 // A customized team template: the pipeline must copy it without sharing option IDs.
 struct Stages;
-impl StageDefinitionStore for Stages {
-    async fn get_team_stage_set(
+impl DefaultStageStore for Stages {
+    async fn default_stages(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
-    ) -> Result<Option<TeamStageSet>, CrmError> {
-        Ok(Some(TeamStageSet {
-            definition_id: Uuid::nil(),
-            stages: vec![
-                TeamStage {
-                    id: Uuid::nil(),
-                    label: "Prospect".into(),
-                    display_order: 0,
-                },
-                TeamStage {
-                    id: Uuid::nil(),
-                    label: "Won".into(),
-                    display_order: 1,
-                },
-            ],
-        }))
-    }
-    async fn create_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: &[String],
-    ) -> Result<TeamStageSet, CrmError> {
-        panic!("pipeline creation must not edit the template")
-    }
-    async fn replace_stages(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-        _: StageReplacePlan,
-    ) -> Result<TeamStageSet, CrmError> {
-        panic!("must not edit the template")
-    }
-    async fn delete_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-    ) -> Result<(), CrmError> {
-        panic!("must not edit the template")
+    ) -> Result<Option<Vec<TeamStage>>, CrmError> {
+        Ok(Some(vec![
+            TeamStage {
+                id: Uuid::nil(),
+                label: "Prospect".into(),
+            },
+            TeamStage {
+                id: Uuid::nil(),
+                label: "Won".into(),
+            },
+        ]))
     }
 }
 fn user(id: &str) -> MacroUserIdStr<'static> {

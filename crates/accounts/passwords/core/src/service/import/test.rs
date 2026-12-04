@@ -25,6 +25,7 @@ fn fixture() -> (
         .insert(actor.user_id.to_string(), vec![team]);
     let service = PasswordService {
         setup: Arc::new(crate::test_support::fakes::NoSetup),
+        changes: Arc::new(crate::ports::NoVaultChanges),
         repository: repository.clone(),
         provider: provider.clone(),
         availability: Arc::new(FakeAvailability),

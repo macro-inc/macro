@@ -31,6 +31,7 @@ rate_limit = []
 return_passwordless_code = []
 
 [dependencies]
+agent_mailbox_outbound = { workspace = true, default-features = false }
 cursor_api_key = { workspace = true }
 aes-gcm = { workspace = true }
 analytics_client = { workspace = true }

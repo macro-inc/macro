@@ -7,19 +7,21 @@ use tokio::time::Instant;
 
 use super::super::notion_workspace::NOTIFY_EVERY;
 use crate::models::{ImportSource, ScanCounts};
-use crate::ports::NotionPlanRepo;
+use crate::ports::{NotionPlanRepo, RunAttempt};
 
 #[cfg(test)]
 mod test;
 
 /// Write the newest counts from `counts` to the run, at most every
-/// [`NOTIFY_EVERY`], and the last ones as soon as the sender is dropped.
-/// Returns once the sender is gone and everything sent is written.
+/// [`NOTIFY_EVERY`], and the last ones as soon as the sender is dropped,
+/// with `fence` only while that attempt holds the run. Returns once the
+/// sender is gone and everything sent is written.
 pub(in crate::service) async fn record_scan<R: NotionPlanRepo>(
     repo: &R,
     user: &MacroUserIdStr<'static>,
     mut counts: watch::Receiver<ScanCounts>,
     source: ImportSource,
+    fence: Option<RunAttempt>,
 ) {
     let mut unwritten = false;
     let mut next_write = Instant::now();
@@ -31,7 +33,7 @@ pub(in crate::service) async fn record_scan<R: NotionPlanRepo>(
             },
             () = tokio::time::sleep_until(next_write), if unwritten => {
                 let latest = *counts.borrow();
-                write(repo, user, latest, source).await;
+                write(repo, user, latest, source, fence).await;
                 unwritten = false;
                 next_write = Instant::now() + NOTIFY_EVERY;
             }
@@ -39,7 +41,7 @@ pub(in crate::service) async fn record_scan<R: NotionPlanRepo>(
     }
     if unwritten {
         let latest = *counts.borrow();
-        write(repo, user, latest, source).await;
+        write(repo, user, latest, source, fence).await;
     }
 }
 
@@ -48,8 +50,9 @@ async fn write<R: NotionPlanRepo>(
     user: &MacroUserIdStr<'static>,
     scanned: ScanCounts,
     source: ImportSource,
+    fence: Option<RunAttempt>,
 ) {
-    if let Err(error) = repo.record_scan(user, source, scanned).await {
+    if let Err(error) = repo.record_scan(user, source, scanned, fence).await {
         tracing::warn!(error = ?error, "could not record the workspace scan progress");
     }
 }

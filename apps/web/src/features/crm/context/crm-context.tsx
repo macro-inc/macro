@@ -49,6 +49,7 @@ import type {
   CrmStageInput,
   CrmStagesResult,
   DealStages,
+  DefaultStagesSource,
   ExportDefinitionsSource,
   ItemListSource,
   ListsSource,
@@ -230,6 +231,7 @@ export type CrmContext = {
     { enabled: boolean; backfill?: boolean },
     { enabled: boolean }
   >;
+  createDefaultStages(): DefaultStagesSource;
   createReplaceStages(): CrmMutation<CrmStageInput[], CrmStagesResult>;
   createResetStages(): CrmMutation<void>;
   createExportDefinitions(enabled: Accessor<boolean>): ExportDefinitionsSource;
@@ -347,6 +349,11 @@ export type CrmContext = {
   >;
   editContactCompany(): CrmMutation<
     { contact: CrmContact; companyId: string | null },
+    CrmContact
+  >;
+  /** Null removes the link. */
+  editContactLinkedin(): CrmMutation<
+    { contactId: string; url: string | null },
     CrmContact
   >;
   editCompanyDomain(): CrmMutation<{

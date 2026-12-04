@@ -1,5 +1,70 @@
 import { expect, test } from 'bun:test';
+import { join } from 'node:path';
+import { z } from 'zod';
 import { maskSecrets, maskSecretsIn, maskSecretsInJson } from '../index.ts';
+
+// The table and the corpus are `crates/platform/secret_masking`'s: the crate runs the
+// same corpus, so the Rust and TypeScript maskers agree case by case.
+const crate = join(
+  import.meta.dir,
+  '..',
+  '..',
+  '..',
+  '..',
+  '..',
+  'crates',
+  'secret_masking'
+);
+
+test("the shapes are the secret_masking crate's, word for word", async () => {
+  const ours = await Bun.file(
+    join(import.meta.dir, '..', 'shapes.json')
+  ).text();
+  const crates = await Bun.file(join(crate, 'shapes.json')).text();
+  expect(ours).toBe(crates);
+});
+
+const fixtures = z.array(
+  z
+    .object({
+      name: z.string(),
+      text: z.array(z.string()),
+      label: z.string().optional(),
+      known: z
+        .array(
+          z
+            .object({ name: z.string().optional(), value: z.array(z.string()) })
+            .strict()
+        )
+        .optional(),
+      expected: z.array(z.string()).optional(),
+      count: z.number().optional(),
+    })
+    .strict()
+);
+
+test("every case of the crate's corpus masks as written", async () => {
+  const corpus = fixtures.parse(
+    await Bun.file(join(crate, 'fixtures.json')).json()
+  );
+  for (const fixture of corpus) {
+    const text = fixture.text.join('');
+    const masked = maskSecrets(text, {
+      label: fixture.label,
+      known: (fixture.known ?? []).map(({ name, value }) => ({
+        name,
+        value: value.join(''),
+      })),
+    });
+    expect([fixture.name, masked]).toEqual([
+      fixture.name,
+      {
+        value: fixture.expected?.join('') ?? text,
+        count: fixture.count ?? 0,
+      },
+    ]);
+  }
+});
 
 // Fake tokens of real shapes. Those the repository's or GitHub's secret
 // scan would flag are written as joined strings.
@@ -301,6 +366,12 @@ test('long texts made to be slow are scanned in linear time', () => {
     `-----BEGIN ${'PRIVATE KEY'}-----\n`.repeat(20_000),
     // No URL, but every letter could start a scheme.
     'a.'.repeat(200_000),
+    `x${'Xsk-ant-'.repeat(50_000)}`,
+    'a://b:'.repeat(50_000),
+    // Every shape's `holds` check fails, over and over.
+    'password='.repeat(10_000),
+    'cookie:'.repeat(10_000),
+    'bearer abcdefghijklmnopqrstuv '.repeat(20_000),
   ];
   for (const text of texts) {
     const started = performance.now();

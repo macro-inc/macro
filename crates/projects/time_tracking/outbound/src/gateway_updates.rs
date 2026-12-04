@@ -34,12 +34,14 @@ impl GatewayTimeTrackingUpdates {
     }
 }
 
-/// What a session is told: whether to read the timer again, and the task
-/// whose entries to read again, if any.
+/// What a session is told: whether to read the timer again, the task whose
+/// entries or planned sessions to read again, if any, and whether planned
+/// sessions changed.
 fn payload(change: &TimeTrackingChange) -> serde_json::Value {
     json!({
         "timer": change.timer,
         "taskId": change.task_id,
+        "plannedSessions": change.planned_sessions,
     })
 }
 

@@ -18,9 +18,11 @@ export function PublicBookingProfile(props: {
       <Show
         when={props.heading}
         fallback={
-          <h1 class="mt-3 break-words text-3xl font-semibold tracking-tight @min-[640px]/public-booking:text-4xl">
-            {props.profile.name}
-          </h1>
+          <Show when={props.profile.name}>
+            <h1 class="mt-3 break-words text-3xl font-semibold tracking-tight @min-[640px]/public-booking:text-4xl">
+              {props.profile.name}
+            </h1>
+          </Show>
         }
       >
         {props.heading}

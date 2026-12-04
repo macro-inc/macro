@@ -10,6 +10,7 @@ use sqlx::types::Uuid;
 use std::collections::HashSet;
 
 use crate::api::context::SearchHandlerState;
+use search_service_core::operator_names::as_typed;
 
 #[derive(Debug, Clone)]
 pub(in crate::api::search) struct FilterChannelResponse {
@@ -18,9 +19,11 @@ pub(in crate::api::search) struct FilterChannelResponse {
 
 /// Performs the viewer-aware name search over the channels the user is in,
 /// narrowed by the filters' `channel_ids` and `channel_types`, leaving out
-/// the channels whose name holds one of `excluded_terms`. Organization
-/// channels no longer exist (`comms_channels.org_id` is always null), so an
-/// `org_id` filter matches no channel, as it does for the message index.
+/// the channels whose name holds one of `excluded_terms`. A term's phrase
+/// quotes are syntax, as everywhere a query is read, so `"ana@example.com"`
+/// matches that whole address. Organization channels no longer exist
+/// (`comms_channels.org_id` is always null), so an `org_id` filter matches no
+/// channel, as it does for the message index.
 #[expect(
     clippy::too_many_arguments,
     reason = "each argument narrows the one name search it runs"
@@ -75,7 +78,7 @@ pub(in crate::api::search) async fn search_names<'a>(
             channel_types: &channel_types,
             excluded_terms,
         },
-        term,
+        as_typed(&term),
         exact_match,
         limit,
         inner_cursor,

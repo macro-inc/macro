@@ -856,6 +856,12 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -895,6 +901,12 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -1418,6 +1430,12 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .optional()
@@ -1458,6 +1476,12 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -3289,6 +3313,12 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -3328,6 +3358,12 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -3851,6 +3887,12 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .optional()
@@ -3891,6 +3933,12 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -5672,6 +5720,12 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -5711,6 +5765,12 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -6234,6 +6294,12 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .optional()
@@ -6274,6 +6340,12 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            hasAttachments: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                              ),
                             messageContent: zod
                               .string()
                               .describe('The message content'),
@@ -8143,6 +8215,12 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    hasAttachments: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                      ),
                     messageContent: zod
                       .string()
                       .describe('The message content'),
@@ -8180,6 +8258,12 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    hasAttachments: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                      ),
                     messageContent: zod
                       .string()
                       .describe('The message content'),
@@ -8647,6 +8731,12 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    hasAttachments: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                      ),
                     messageContent: zod
                       .string()
                       .optional()
@@ -8685,6 +8775,12 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    hasAttachments: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview.'
+                      ),
                     messageContent: zod
                       .string()
                       .describe('The message content'),

@@ -13,7 +13,10 @@ use super::CompaniesRepositoryImpl;
 use crate::record_merge::MergeChange;
 use crm_core::{
     model::CrmError,
-    record_merge::{MergeError, MergeTargets, plan::MergingContact},
+    record_merge::{
+        MergeError, MergeTargets,
+        plan::{self, MergingContact},
+    },
 };
 
 fn db(error: sqlx::Error) -> MergeError {
@@ -36,6 +39,8 @@ pub(crate) struct MergeContact {
     pub(crate) addresses: Vec<String>,
     /// The same addresses with when each was added, oldest first.
     pub(crate) added: Vec<(DateTime<Utc>, String)>,
+    /// Its LinkedIn profile, when it has one.
+    pub(crate) linkedin_url: Option<String>,
 }
 
 /// What a contact merge's review is built from.
@@ -85,6 +90,7 @@ impl ContactMergeState {
             name: contact.own_name.clone(),
             company: contact.company.clone(),
             addresses: contact.addresses.clone(),
+            linkedin_url: contact.linkedin_url.clone(),
         };
         (
             merging(&self.survivor),
@@ -154,13 +160,13 @@ impl CompaniesRepositoryImpl {
         // Probe each id by its key before the team filter, so stale
         // statistics can't turn this into a team scan.
         let rows = sqlx::query!(
-            r#"SELECT ct.id AS "id!", ct.name, ct.email, ct.company_id,
+            r#"SELECT ct.id AS "id!", ct.name, ct.email, ct.company_id, ct.linkedin_url,
                       ct.hidden OR COALESCE(co.hidden, FALSE) AS "hidden!",
                       COALESCE(co.email_sync, TRUE) AS "syncs!",
                       COALESCE(co.custom_name, primary_domain.name, primary_domain.domain, 'Unnamed company') AS "company_name!"
                FROM UNNEST($1::uuid[]) AS wanted(id)
                CROSS JOIN LATERAL (
-                   SELECT id, team_id, company_id, name, email, hidden FROM crm_contacts
+                   SELECT id, team_id, company_id, name, email, linkedin_url, hidden FROM crm_contacts
                    WHERE id = wanted.id OFFSET 0
                ) ct
                LEFT JOIN crm_companies co ON co.id = ct.company_id
@@ -250,6 +256,7 @@ impl CompaniesRepositoryImpl {
                 syncs: row.syncs,
                 addresses: held,
                 added,
+                linkedin_url: row.linkedin_url.clone(),
             })
         };
 
@@ -393,11 +400,14 @@ impl CompaniesRepositoryImpl {
             )
         }));
 
-        // Its interaction dates span all of them, and email cleanup must not
-        // delete the person the team chose to keep together.
+        // Its interaction dates span all of them, email cleanup must not
+        // delete the person the team chose to keep together, and it takes a
+        // merged person's LinkedIn profile when it has none.
+        let (merging_survivor, merging_sources) = state.merging();
+        let linkedin = plan::plan_linkedin(&merging_survivor, &merging_sources);
         let previous = sqlx::query!(
             r#"WITH previous AS MATERIALIZED (
-                   SELECT manually_created, first_interaction, last_interaction
+                   SELECT manually_created, first_interaction, last_interaction, linkedin_url
                    FROM crm_contacts WHERE id = $1
                ), span AS (
                    SELECT MIN(first_interaction) AS first_at, MAX(last_interaction) AS last_at
@@ -406,12 +416,15 @@ impl CompaniesRepositoryImpl {
                    UPDATE crm_contacts SET manually_created = TRUE,
                        first_interaction = (SELECT first_at FROM span),
                        last_interaction = (SELECT last_at FROM span),
+                       linkedin_url = $3,
                        updated_at = NOW()
                    WHERE id = $1
                )
-               SELECT manually_created, first_interaction, last_interaction FROM previous"#,
+               SELECT manually_created, first_interaction, last_interaction, linkedin_url
+               FROM previous"#,
             survivor,
             &sources,
+            linkedin.kept,
         )
         .fetch_one(&mut *conn)
         .await
@@ -424,6 +437,7 @@ impl CompaniesRepositoryImpl {
                 "manually_created": previous.manually_created,
                 "first_interaction": previous.first_interaction,
                 "last_interaction": previous.last_interaction,
+                "linkedin_url": previous.linkedin_url,
             }),
         ));
 

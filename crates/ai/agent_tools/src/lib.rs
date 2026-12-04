@@ -20,6 +20,7 @@ mod deferred;
 mod display_results;
 pub mod email_attachments;
 mod import_channels;
+mod import_drive;
 mod import_jobs;
 mod import_trackers;
 mod import_workspace;
@@ -85,6 +86,7 @@ pub use build_context::{
 };
 pub use crm_import::CrmRecordWriter;
 pub use deferred::{DeferredToolSet, deferred_tools};
+pub use import_drive::DriveDocumentWriter;
 pub use import_jobs::{IMPORT_JOBS_HANDOVER_TIMEOUT, ImportJobs};
 pub use mcp_app_catalog::ConnectorsAppCatalog;
 pub use search::search_toolset;

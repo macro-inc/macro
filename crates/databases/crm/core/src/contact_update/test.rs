@@ -13,6 +13,7 @@ fn contact(
         company_id,
         email: emails.first().map(|email| (*email).to_owned()),
         name: None,
+        linkedin_url: None,
         hidden: false,
         first_interaction: DateTime::UNIX_EPOCH,
         last_interaction: DateTime::UNIX_EPOCH,

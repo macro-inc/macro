@@ -415,12 +415,16 @@ function CalendarSearchControl(props: {
   createEffect(
     on(
       () => props.expanded,
-      (expanded) => {
+      (expanded, previous) => {
         if (expanded === undefined) return;
         if (!expanded) {
           setOpen(false);
           return;
         }
+        // The header's collapse measure passes undefined for a moment while
+        // Search is open; selecting the text again then would let the next
+        // keystroke replace what was typed.
+        if (previous !== false) return;
         focusInput();
         setOpen(true);
       }
@@ -757,24 +761,26 @@ function CalendarSearchControl(props: {
           as="div"
           class="h-[var(--view-search-height,2.5rem)] w-full"
         >
-          <Show when={props.expanded === false}>
-            <Button
-              aria-label={t('calendar.searchEvents')}
-              tooltip={{
-                content: t('calendar.searchEvents'),
-                hotkey: TOKENS.calendar.search,
-              }}
-              ref={searchButton}
-              type="button"
-              variant="secondary"
-              size="icon-md"
-              aria-expanded="false"
-              aria-haspopup="dialog"
-              onClick={props.onExpand}
-            >
-              <SearchIcon class="size-4" />
-            </Button>
-          </Show>
+          {/* Hidden, not unmounted, while the field shows: the header's collapse
+              measure shows the field for a moment, and a remounted icon would
+              lose the keyboard focus that dismissing gave it. */}
+          <Button
+            aria-label={t('calendar.searchEvents')}
+            tooltip={{
+              content: t('calendar.searchEvents'),
+              hotkey: TOKENS.calendar.search,
+            }}
+            ref={searchButton}
+            type="button"
+            variant="secondary"
+            size="icon-md"
+            class={props.expanded === false ? undefined : 'hidden'}
+            aria-expanded="false"
+            aria-haspopup="dialog"
+            onClick={props.onExpand}
+          >
+            <SearchIcon class="size-4" />
+          </Button>
           {/* Keep the input mounted while its width animates; inert removes collapsed controls from keyboard navigation. */}
           <div
             aria-hidden={props.expanded === false}

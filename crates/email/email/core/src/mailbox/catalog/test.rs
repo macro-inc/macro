@@ -21,6 +21,7 @@ enum Call {
 #[derive(Clone, Default)]
 struct Fake {
     link: Option<Link>,
+    listed: Vec<Link>,
     delegated: bool,
     fail: Option<&'static str>,
     calls: Arc<Mutex<Vec<Call>>>,
@@ -47,6 +48,34 @@ impl InboxAccessRepository for Fake {
     }
     async fn accessible_inboxes(&self, _: &str) -> Result<Vec<Link>, TestError> {
         Ok(Vec::new())
+    }
+}
+
+impl InboxCatalogRepository for Fake {
+    async fn accessible_details(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<InboxCatalogFacts>, MailboxError> {
+        Ok(self
+            .listed
+            .iter()
+            .cloned()
+            .map(|link| InboxCatalogFacts {
+                settings: Settings {
+                    link_id: link.id,
+                    signature_on_replies_forwards: false,
+                    signature: None,
+                    read_receipts_enabled: false,
+                },
+                link,
+                latest_backfill_status: None,
+                photo_url: None,
+                granted_scopes: Vec::new(),
+                calendar_disabled: false,
+                has_calendar_data: false,
+                mailbox_unavailable: false,
+            })
+            .collect())
     }
 }
 
@@ -125,4 +154,24 @@ async fn missing_inbox_and_failed_lookups_stop_authorization() {
             if fail == Some("delegated") { 2 } else { 1 }
         );
     }
+}
+
+#[tokio::test]
+async fn listing_marks_only_the_callers_own_inboxes_as_owned() {
+    let fake = Fake {
+        listed: vec![link(OWN, CALLER), link(SHARED, OWNER)],
+        ..Default::default()
+    };
+    let caller = MacroUserIdStr::try_from(CALLER.to_string()).unwrap();
+
+    let entries = service(fake).list(&caller).await.unwrap();
+
+    let access: Vec<(Uuid, InboxAccess)> = entries
+        .iter()
+        .map(|entry| (entry.facts.link.id, entry.access))
+        .collect();
+    assert_eq!(
+        access,
+        vec![(OWN, InboxAccess::Own), (SHARED, InboxAccess::Delegated)]
+    );
 }

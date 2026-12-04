@@ -508,6 +508,9 @@
         cargoLock = ../apps/web/tauri/Cargo.lock;
         # cache-schema embeds and fingerprints the GraphQL schema at build time.
         # Non-Cargo inputs must be added explicitly to crane's app fileset.
+        # `checks/checks/python/native_build_inputs.py` (PR CI, Conventions)
+        # fails when a crate reads a file at compile time that this list and
+        # `cefAppSrc` below leave out; keep entries as `../path` or fileFilter.
         extraFileset = lib.fileset.unions [
           ../static_assets/schema.graphql
           # cache-turso embeds its SQL with `include_str!`.

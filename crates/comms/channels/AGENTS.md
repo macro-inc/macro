@@ -84,7 +84,12 @@ DMs, and the shared message store other domains discuss things on.
   fences. Keep that shape: a generic plan estimates every viewer at a few
   memberships, and the earlier CTE version then joined its matches back to the
   viewer's channels in a nested loop, seconds for a viewer in thousands of
-  channels. Its plan test runs custom and generic plans.
+  channels. Its plan test runs custom and generic plans. A term that can name
+  an address also probes the channel's active members by key
+  (`idx_comms_cp_active_by_channel_user`), only for such a term; the plan test
+  bounds those probes to one per channel and address term. Such a search runs
+  under a 5 s statement timeout, so one account in very many channels can't
+  hold a connection longer; a search of names alone runs as before.
 
 - `historical::find_dm` (get-or-create, the read-only
   `ChannelService::find_direct_message`, the Slack importer) intersects the two

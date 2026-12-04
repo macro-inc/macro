@@ -99,6 +99,21 @@ where
     }
 
     #[tracing::instrument(err, skip_all)]
+    async fn revoke_named_before(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        name: &str,
+        key: &UserApiKey,
+    ) -> Result<u64, UserApiKeyError> {
+        let name = normalize_key_name(name)?;
+        Ok(self
+            .repo
+            .delete_keys_named_before(user_id, &name, &key.hash())
+            .await
+            .map_err(|e| rootcause::Report::new(e).into_dynamic())?)
+    }
+
+    #[tracing::instrument(err, skip_all)]
     async fn list_keys(
         &self,
         user_id: &MacroUserIdStr<'_>,

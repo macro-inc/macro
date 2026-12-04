@@ -1,18 +1,24 @@
-//! A team admin's edit of an agent's name, picture and job description,
-//! checked as an invite's are. Macro shows the name and picture from the
-//! agent's account, as it does a person's; the agent itself reads its name
-//! and job from its repository, which the persona seed creates.
+//! An edit of an agent's name, picture and job description, by a team admin
+//! or by the agent itself, checked as an invite's are. Macro shows the name
+//! and picture from the agent's account, as it does a person's; the agent
+//! itself reads its name and job from its repository, which the persona seed
+//! creates.
 
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
-use crate::models::{AgentPicture, TeamAgentProfileChange};
+use crate::models::{AgentPicture, TeamAgentProfileChange, TeamAgentRecord};
 
-/// An edit's fields, checked as an invite's are. A portrait describes the
+/// An edit's fields, checked as an invite's are (a voice is checked as it
+/// is read). A portrait describes the
 /// picture, so it comes only with one, and a new picture without one has no
 /// look.
 fn validate_change(request: UpdateTeamAgent) -> Result<TeamAgentProfileChange, TeamAgentError> {
-    if request.name.is_none() && request.avatar_url.is_none() && request.job_description.is_none() {
+    if request.name.is_none()
+        && request.avatar_url.is_none()
+        && request.job_description.is_none()
+        && request.voice.is_none()
+    {
         return Err(TeamAgentError::NothingToChange);
     }
     let picture = match (request.avatar_url, request.portrait) {
@@ -35,6 +41,7 @@ fn validate_change(request: UpdateTeamAgent) -> Result<TeamAgentProfileChange, T
             .as_deref()
             .map(profile_text)
             .transpose()?,
+        voice: request.voice,
     })
 }
 
@@ -74,12 +81,8 @@ where
     Mailboxes: AgentMailboxes,
     Connections: AgentConnections,
 {
-    /// [`TeamAgentService::update`]: the account and seed first, in one
-    /// transaction, so Macro shows the change at once and an agent whose
-    /// repository doesn't exist yet gets it from the seed; then the picture
-    /// event; then the repository. A failed repository commit fails the
-    /// request with the rest saved, and a retry commits it (an unchanged
-    /// file commits nothing).
+    /// [`TeamAgentService::update`]: a team admin's edit of an agent on
+    /// their team, under the admin's rollout.
     pub(super) async fn change_profile(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,
@@ -89,7 +92,46 @@ where
         self.ensure_enabled(&acting_user(&receipt)?).await?;
         let change = validate_change(request)?;
         let record = self.team_record(&receipt, agent).await?;
+        self.apply_profile_change(&receipt, record, change).await
+    }
 
+    /// [`TeamAgentService::update_own`]: the calling agent's edit of itself.
+    /// Only its own record is reachable: the acting user must be an agent of
+    /// the receipt's team, and the rollout is its creator's, as for its
+    /// online report.
+    pub(super) async fn change_own_profile(
+        &self,
+        receipt: EntityAccessReceipt<MemberTeamRole>,
+        request: UpdateTeamAgent,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        let agent = acting_user(&receipt)?;
+        let record = self.team_record(&receipt, &agent).await?;
+        tracing::Span::current().record(
+            "agent_user_id",
+            tracing::field::display(agent_credentials::telemetry_id(agent.as_ref())),
+        );
+        if !agent_credentials::agent_teammates_enabled(&self.creators, self.flags.as_ref(), &agent)
+            .await
+        {
+            return Err(TeamAgentError::NotEnabled);
+        }
+        let change = validate_change(request)?;
+        self.apply_profile_change(&receipt, record, change).await
+    }
+
+    /// An authorized, checked change: the account and seed first, in one
+    /// transaction, so Macro shows the change at once and an agent whose
+    /// repository doesn't exist yet gets it from the seed; then the picture
+    /// event; then the repository (name, job, then voice). A failed
+    /// repository commit fails the
+    /// request with the rest saved, and a retry commits it (an unchanged
+    /// file commits nothing).
+    async fn apply_profile_change<Permission: RequiredPermission>(
+        &self,
+        receipt: &EntityAccessReceipt<Permission>,
+        record: TeamAgentRecord,
+        change: TeamAgentProfileChange,
+    ) -> Result<TeamAgent, TeamAgentError> {
         let updated = self
             .repository
             .update_profile(&record.user_id, record.team_id, &change)
@@ -115,7 +157,14 @@ where
                 .await?;
         }
 
-        let record = self.team_record(&receipt, agent).await?;
+        // The voice a call reads at join, from the repository's main.
+        if let Some(voice) = &change.voice {
+            self.repos
+                .set_voice(&record.user_id, record.team_id, voice)
+                .await?;
+        }
+
+        let record = self.team_record(receipt, &record.user_id).await?;
         self.team_agent(record).await
     }
 }

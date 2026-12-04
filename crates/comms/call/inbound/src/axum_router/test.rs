@@ -1227,6 +1227,38 @@ mod stop_recording {
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 
+    /// A stop answers once it is stored and announced, while its recorder
+    /// and agent still stop: a second change meanwhile is told to wait.
+    #[tokio::test]
+    async fn a_stop_while_another_change_holds_the_recording_is_a_conflict() {
+        let mut service = MockCallService::new();
+        service
+            .expect_stop_call_recording()
+            .times(1)
+            .returning(|_, _| {
+                Box::pin(async {
+                    Err(CallError::Conflict(
+                        "The call's recording is being stopped or resumed. Try again in a moment."
+                            .to_string(),
+                    ))
+                })
+            });
+
+        let response = router(service)
+            .oneshot(stop("member", false))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap()["message"],
+            "conflict: The call's recording is being stopped or resumed. Try again in a moment."
+        );
+    }
+
     /// Whether a call is captured is its owner's own decision, made in the call.
     #[tokio::test]
     async fn a_program_cannot_stop_a_recording() {

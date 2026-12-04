@@ -2028,6 +2028,126 @@ fn an_admin_stop_says_how_many_records_went_to_the_trash() {
     assert_eq!(stored.trashed_companies, None);
 }
 
+/// A reply's leading quote of the message it answers, as the composer writes it.
+const REPLY_TARGET: &str = r#"<m-reply-target>{"parent":{"type":"channel","id":"c1"},"targetMessageId":"m1","targetThreadId":"m1","displayText":"Is a > b?","senderId":"macro|someone@example.com"}</m-reply-target>"#;
+
+fn channel_reply(message_content: &str, has_attachments: bool) -> ChannelReplyMetadata {
+    ChannelReplyMetadata {
+        thread_id: Uuid::nil().to_string(),
+        message_id: Uuid::nil().to_string(),
+        user_id: Some(uid("macro|reply.sender@macro.com")),
+        sender_display_name: None,
+        message_content: message_content.to_string(),
+        has_attachments,
+        thread_parent_sender_id: None,
+        common: CommonChannelMetadata {
+            channel_type: ChannelType::Team,
+            channel_name: "AI Team".to_string(),
+        },
+        sender_profile_picture_url: None,
+    }
+}
+
+fn channel_mention(message_content: &str, has_attachments: bool) -> ChannelMentionMetadata {
+    ChannelMentionMetadata {
+        message_id: Uuid::nil().to_string(),
+        message_content: message_content.to_string(),
+        has_attachments,
+        thread_id: None,
+        sender_display_name: None,
+        common: CommonChannelMetadata {
+            channel_type: ChannelType::Team,
+            channel_name: "AI Team".to_string(),
+        },
+        sender_profile_picture_url: None,
+    }
+}
+
+/// The notification as the ingress queue and the database hand it back.
+fn stored(event: NotifEvent) -> NotifEvent {
+    serde_json::from_value(serde_json::to_value(event).unwrap()).unwrap()
+}
+
+#[test]
+fn channel_reply_body_leaves_out_the_quoted_message() {
+    let reply = NotifEvent::ChannelMessageReply(channel_reply(
+        &format!("{REPLY_TARGET}\n\nOn it, rolling back now"),
+        false,
+    ));
+
+    assert_eq!(reply.format_body(None).unwrap(), "On it, rolling back now");
+
+    let mention =
+        NotifEvent::ChannelMention(channel_mention(&format!("{REPLY_TARGET}\n\nOn it"), false));
+    assert_eq!(mention.format_body(None).unwrap(), "On it");
+}
+
+#[test]
+fn channel_message_without_reply_quotes_keeps_the_rest() {
+    assert_eq!(
+        channel_message_without_reply_quotes(&format!("{REPLY_TARGET}\n\nIs x < y? **On it**"))
+            .as_deref(),
+        Some("Is x < y? **On it**")
+    );
+    assert_eq!(
+        channel_message_without_reply_quotes(&format!("{REPLY_TARGET}\n\n")),
+        None
+    );
+    assert_eq!(channel_message_without_reply_quotes("  "), None);
+}
+
+#[test]
+fn channel_message_of_only_an_attachment_says_so_once_stored() {
+    let mut send = bot_channel_message_send();
+    send.message_content = String::new();
+    send.has_attachments = true;
+    let events = [
+        NotifEvent::ChannelMessageSend(send),
+        NotifEvent::ChannelMessageReply(channel_reply("", true)),
+        // A reply whose only text is its quote of the message it answers.
+        NotifEvent::ChannelMessageReply(channel_reply(&format!("{REPLY_TARGET}\n\n"), true)),
+        NotifEvent::ChannelMention(channel_mention("", true)),
+    ];
+
+    for event in events {
+        assert_eq!(
+            stored(event).format_body(None).unwrap(),
+            "Sent an attachment"
+        );
+    }
+}
+
+#[test]
+fn channel_message_with_text_and_an_attachment_shows_the_text() {
+    let reply = NotifEvent::ChannelMessageReply(channel_reply("Here's the screenshot", true));
+
+    assert_eq!(
+        stored(reply).format_body(None).unwrap(),
+        "Here's the screenshot"
+    );
+}
+
+#[test]
+fn channel_notifications_stored_without_attachment_flag_read_as_none() {
+    let event: NotifEvent = serde_json::from_value(serde_json::json!({
+        "tag": "channel_message_reply",
+        "content": {
+            "threadId": "t1",
+            "messageId": "m1",
+            "userId": "macro|reply.sender@macro.com",
+            "messageContent": "hello",
+            "channelType": "team",
+            "channelName": "AI Team",
+        },
+    }))
+    .unwrap();
+
+    let NotifEvent::ChannelMessageReply(reply) = event else {
+        panic!("expected a channel reply, got {event:?}");
+    };
+    assert!(!reply.has_attachments);
+}
+
 #[test]
 fn whatsapp_messages_follow_the_whatsapp_on_mobile_setting() {
     let message = ExternalChatMessageMetadata {

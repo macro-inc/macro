@@ -83,6 +83,12 @@ export default {
   sharingBusy: 'Busy blocks',
   sharingDetails: 'Event details',
   sharingNothing: 'Nothing',
+  sharingBusyDescription:
+    "Teammates see when you're busy, and your time off without a title.",
+  sharingDetailsDescription:
+    'Teammates see your time off titles, and their agents can read your events, except private ones.',
+  sharingNothingDescription:
+    "Teammates don't see your availability or time off.",
   searchPageTitle: 'Calendar search',
   backToSearch: 'Back to search',
   searchOutsideRange: "Outside the calendar's navigable range",
@@ -152,6 +158,10 @@ export default {
   retry: 'Retry',
   allDay: 'All day',
   moreEvents: { one: '+{{count}} more', other: '+{{count}} more' },
+  showMoreEvents: {
+    one: 'Show {{count}} more event',
+    other: 'Show {{count}} more events',
+  },
   startTime: 'event start time',
   endTime: 'event end time',
   wheelHour: 'Hour',
@@ -172,6 +182,11 @@ export default {
   eventKind: 'Event type',
   eventKindEvent: 'Event',
   eventKindOutOfOffice: 'Out of office',
+  eventKindTask: 'Task',
+  searchTasksToPlan: 'Search tasks',
+  tasksToPlan: 'Tasks to plan',
+  noTasksMatch: 'No open tasks match',
+  planTask: 'Plan',
   composerCalendar: 'Calendar',
   chooseCalendar: 'Choose calendar',
   composerRepeats: 'Repeats',
@@ -258,4 +273,38 @@ export default {
   discardBody: 'Closing this event will discard your changes.',
   discard: 'Discard',
   keepEditing: 'Keep editing',
+  tasks: 'Tasks',
+  tasksAssignedToMe: 'Assigned to me',
+  loadingTasks: 'Loading tasks',
+  noOpenTasks: 'No open tasks',
+  retryTasks: 'Couldn’t load tasks. Try again',
+  moreTasks: 'More tasks',
+  untitledTask: 'Untitled task',
+  completeTask: 'Complete {{title}}',
+  taskCompleted: '{{title}}, completed',
+  // The flag on a task's chip on its due day.
+  taskDue: 'Due',
+  taskOverdue: 'Overdue',
+  // A Tasks list row's mark: the task has time planned on the calendar.
+  taskPlanned: 'Planned',
+  // Takes a planned block off the calendar.
+  removeSession: 'Remove',
+  // Logs a missed block's planned length in one press, as `Log 1h`.
+  logSession: 'Log {{length}}',
+  sessionSaveFailed: 'Couldn’t change your planned time',
+  // The flag on a day's "+N more" link while it hides a task's due flag.
+  moreIncludesTasksDue: 'Includes tasks due',
+  // The same flag, red, while one of the hidden tasks is overdue.
+  moreIncludesOverdueTasks: 'Includes overdue tasks',
+  teamOutOfOffice: 'Team out of office',
+  expandGroup: 'Expand {{name}}',
+  collapseGroup: 'Collapse {{name}}',
+  configureTeam: 'Configure',
+  configureTeamCalendars: 'Configure team calendars',
+  searchTeammates: 'Search teammates',
+  teamUpcoming: 'Upcoming events',
+  noSharedTimeOff: 'No shared time off in the next 90 days',
+  timeOffLoadFailed: "Couldn't load time off",
+  selectAll: 'Select all',
+  reset: 'Reset',
 };

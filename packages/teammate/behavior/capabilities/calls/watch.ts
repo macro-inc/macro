@@ -6,9 +6,13 @@
  * tick against fakes.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import { z } from 'zod';
 import {
   arbitrate,
   type Decided,
+  type FollowUp,
+  followUpLine,
+  followUps,
   type InCall,
   type Insist,
   insist,
@@ -30,7 +34,7 @@ import {
   joinCapability,
   placePrefix,
 } from './config.ts';
-import { JoinInput } from './join.ts';
+import { JoinInput, rejoinExit } from './join.ts';
 import { type CallApi, refusalOfExit } from './macro.ts';
 import type { Asks, NewAskRow, NewPlaceRow, Placed } from './types.ts';
 
@@ -50,12 +54,17 @@ export const streamRefreshMs = 60_000;
 export type LeaveSignal = 'SIGUSR2' | 'SIGTERM' | 'SIGKILL';
 
 /** The input of the join the arbiter wants. */
-export const joinInput = (join: Join, how: Insist): JoinInput => ({
+export const joinInput = (
+  join: Join,
+  how: Insist,
+  rejoined = false
+): JoinInput => ({
   kind: join.args[0],
   id: join.args[1],
   callId: join.callId,
   ...how,
   ...(join.uninvited === true ? { uninvited: join.why } : {}),
+  ...(rejoined ? { rejoined: true } : {}),
 });
 
 /** Give a join started by hand (no call id) its call id, if the world knows it. */
@@ -223,8 +232,12 @@ export const watchState = (): WatchState => ({
 
 export type WatchPorts = {
   readonly clock: Clock;
-  readonly paths: Pick<CallsPaths, 'told' | 'leave' | 'events'>;
+  readonly paths: Pick<
+    CallsPaths,
+    'told' | 'leave' | 'events' | 'followUps' | 'followUp'
+  >;
   readonly disk: {
+    readonly list: (directory: string) => Promise<readonly string[]>;
     readonly exists: (path: string) => Promise<boolean>;
     readonly read: (path: string) => Promise<string | undefined>;
     readonly write: (path: string, text: string) => Promise<void>;
@@ -304,6 +317,32 @@ const logDecisions = async (
     last.set(key, decision.action);
     await log(decision);
   }
+};
+
+const Owed = z.object({
+  callId: z.string(),
+  to: z.union([
+    z.object({ channel: z.string() }),
+    z.object({ dm: z.string() }),
+  ]),
+});
+
+/** The callers owed a follow-up; an unreadable file is dropped. */
+const readFollowUps = async ({
+  disk,
+  paths,
+}: Pick<WatchPorts, 'disk' | 'paths'>): Promise<readonly FollowUp[]> => {
+  const files = await disk.list(paths.followUps).catch(() => []);
+  const owed: FollowUp[] = [];
+  for (const file of files) {
+    const path = `${paths.followUps}/${file}`;
+    const parsed = Owed.safeParse(
+      JSON.parse((await disk.read(path).catch(() => undefined)) ?? 'null')
+    );
+    if (parsed.success) owed.push(parsed.data);
+    else await disk.remove(path).catch(() => undefined);
+  }
+  return owed;
 };
 
 /** Posts a notice, marked first so a slow send can't repeat it; a failed one is unmarked, and so retried next tick. */
@@ -399,7 +438,9 @@ const startJoin = async (
     why: join.why,
     ...(before.failures > 0 ? { retry: before.failures } : {}),
   });
-  const started = await ports.start(joinInput(join, insist(join, before)));
+  const started = await ports.start(
+    joinInput(join, insist(join, before), before.rejoin === true)
+  );
   running.set(join.callId, { pid: started.pid, args: join.args });
   void started.exited
     .then(async (code) => {
@@ -407,8 +448,11 @@ const startJoin = async (
       const exited = clock.now();
       const tried = tries.get(join.callId) ?? { failures: 0 };
       const refused = refusalOfExit(code);
+      // It left to come straight back (a new voice): due again at once.
+      const rejoin = code === rejoinExit;
       tries.set(join.callId, {
         ...tried,
+        rejoin,
         lastExit: exited,
         refusal: refused,
         refusals:
@@ -419,7 +463,7 @@ const startJoin = async (
               : 1,
         delayUntil:
           refused === 'rate_limited' ? after(exited, rateLimitedMs) : undefined,
-        failures: code === 0 ? 0 : tried.failures + 1,
+        failures: code === 0 || rejoin ? 0 : tried.failures + 1,
       });
       await log({ left: join.callId, exit: code });
       // A placed call whose join ended cleanly is over, whatever its own rows say.
@@ -572,7 +616,14 @@ export const tick = async (
   const here = joins[0];
   if (here !== undefined) weighAsks(ports, state, world, plan, here);
 
-  for (const notice of plan.tell) await send(ports, notice);
+  for (const notice of plan.tell) {
+    await send(ports, notice);
+    // Owed a word once it's free, if their call ends before it can come.
+    await disk.write(
+      paths.followUp(notice.callId),
+      JSON.stringify({ callId: notice.callId, to: notice.to })
+    );
+  }
   // Gone, whichever way: if the line wasn't heard, it goes in the call's channel instead.
   for (const [pid, left] of leaving) {
     if (joins.some((join) => join.pid === pid)) continue;
@@ -600,6 +651,27 @@ export const tick = async (
   ]);
   for (const id of tries.keys())
     if (!live.has(id) && !running.has(id)) tries.delete(id);
+
+  const owed = followUps(
+    await readFollowUps(ports),
+    joins.length === 0 && plan.join === null,
+    live,
+    new Set(joins.flatMap(({ callId }) => (callId === null ? [] : [callId])))
+  );
+  for (const done of owed.drop) await disk.remove(paths.followUp(done.callId));
+  for (const due of owed.say) {
+    // Removed first: a slow or failed post is never said twice.
+    await disk.remove(paths.followUp(due.callId));
+    await within(
+      ports.post(due.to, followUpLine).then(
+        () => log({ followed_up: due.callId }),
+        (error: unknown) =>
+          log({ follow_up_failed: due.callId, error: String(error) })
+      ),
+      noticeMs,
+      clock
+    );
+  }
 
   return leaving.size > 0
     ? leavePollMs

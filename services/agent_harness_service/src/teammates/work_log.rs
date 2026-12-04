@@ -12,6 +12,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use macro_user_id::{cowlike::CowLike as _, user_id::MacroUserIdStr};
+use teammate_work_log_core::models::RefusedLink;
 use tracing::{Instrument, field::Empty};
 use uuid::Uuid;
 use {
@@ -117,6 +118,7 @@ pub(super) async fn write_work_log(
         "teammate.work_log.request",
         work_log.id = %body.id,
         work_log.kind = ?body.kind,
+        work_log.refused_type = Empty,
         agent.wake.id = Empty,
         agent.user.id = Empty,
         agent.team.id = Empty,
@@ -173,11 +175,20 @@ pub(super) async fn write_work_log(
             Err(WorkLogError::InvalidInput(message)) => {
                 refusal(&span, StatusCode::BAD_REQUEST, "invalid_input", &message)
             }
+            Err(WorkLogError::NotVisible(refused)) => {
+                span.record("work_log.refused_type", refused.name());
+                refusal(
+                    &span,
+                    StatusCode::FORBIDDEN,
+                    "not_visible",
+                    &not_visible_message(refused),
+                )
+            }
             Err(WorkLogError::NotFound(what)) => refusal(
                 &span,
-                StatusCode::FORBIDDEN,
-                "not_visible",
-                &format!("the teammate cannot see a {what} it linked"),
+                StatusCode::NOT_FOUND,
+                "not_found",
+                &format!("no such {what}"),
             ),
             Err(WorkLogError::Conflict) => refusal(
                 &span,
@@ -201,6 +212,19 @@ pub(super) async fn write_work_log(
     }
     .instrument(span.clone())
     .await
+}
+
+/// Why a runtime row was refused, for the runtime: which link, never its id.
+fn not_visible_message(refused: RefusedLink) -> String {
+    match refused {
+        RefusedLink::Task => "the teammate cannot see the task it named: taskId is the id of a \
+             Macro task it can open, not of one of its own jobs; leave it out when the work \
+             had no Macro task"
+            .to_string(),
+        RefusedLink::Entity(entity_type) => {
+            format!("the teammate cannot see the {entity_type} it linked")
+        }
+    }
 }
 
 /// Where a page of revert requests continues (`beforeAt` with `beforeId`).
@@ -376,7 +400,10 @@ where
                 &message,
             )),
             Err(
-                WorkLogError::NotFound(_) | WorkLogError::Conflict | WorkLogError::Forbidden(_),
+                WorkLogError::NotFound(_)
+                | WorkLogError::NotVisible(_)
+                | WorkLogError::Conflict
+                | WorkLogError::Forbidden(_),
             ) => Err(refusal(
                 &span,
                 StatusCode::NOT_FOUND,
@@ -440,6 +467,12 @@ where
                 StatusCode::NOT_FOUND,
                 "not_found",
                 &format!("no such {what}"),
+            ),
+            Err(WorkLogError::NotVisible(_)) => refusal(
+                &span,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "no such self change",
             ),
             Err(WorkLogError::Forbidden(message)) => {
                 refusal(&span, StatusCode::FORBIDDEN, "forbidden", message)

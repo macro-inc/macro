@@ -674,6 +674,74 @@ async fn code_still_failing_at_the_last_check_comes_back_on_its_step() {
     assert!(problem.problems[0].contains("TS2339"));
 }
 
+/// A routine whose runs spawn sub-routines comes back with their
+/// definitions, and a definition's failing code stays on its own step,
+/// never on the routine's step at the same place.
+#[tokio::test]
+async fn a_drafted_routine_keeps_its_sub_routines_and_their_problems_apart() {
+    let rows = Arc::new(Rows::default());
+    let sessions = Arc::new(Sessions::new(
+        &rows,
+        Box::new(|_| {
+            let mut routine = configuration(
+                "Watch threads",
+                message_posted(&[]),
+                json!([code_step(
+                    "Spawn checks",
+                    "export async function main() { return 1; }"
+                )]),
+            );
+            routine.task["sub_routines"] = json!([{
+                "id": "check_replies",
+                "name": "Check for replies",
+                "trigger": { "type": "once", "after_minutes": 60 },
+                "steps": [code_step("Look for replies", "bad")],
+            }]);
+            vec![plain(routine)]
+        }),
+    ));
+
+    let drafted = drafted_routine(draft(&drafts(&rows, &sessions), routine("watch threads")).await);
+
+    let [definition] = drafted.sub_routines.as_slice() else {
+        panic!("{:?}", drafted.sub_routines);
+    };
+    assert_eq!(definition["id"], "check_replies");
+    // Saving names its code steps, as it names the routine's.
+    assert_eq!(definition["steps"][0]["id"], "look_for_replies");
+    let [problem] = drafted.problems.as_slice() else {
+        panic!("{:?}", drafted.problems);
+    };
+    assert_eq!(
+        (problem.sub_routine.as_deref(), problem.index),
+        (Some("check_replies"), 0)
+    );
+}
+
+/// A last check that failed can hold a definition the editor can't read,
+/// which fails the draft rather than handing it back.
+#[tokio::test]
+async fn a_drafted_sub_routine_that_isnt_a_definition_fails_the_draft() {
+    let rows = Arc::new(Rows::default());
+    let sessions = Arc::new(Sessions::new(
+        &rows,
+        Box::new(|_| {
+            let mut routine = configuration(
+                "Watch threads",
+                message_posted(&[]),
+                json!([code_step("Spawn checks", "bad")]),
+            );
+            routine.task["sub_routines"] = json!([{ "id": "check_replies", "name": "Check" }]);
+            vec![plain(routine)]
+        }),
+    ));
+
+    assert_eq!(
+        draft(&drafts(&rows, &sessions), routine("watch threads")).await,
+        failed(ROUTINE_FAILED)
+    );
+}
+
 #[tokio::test]
 async fn a_session_that_hands_nothing_back_says_the_draft_failed() {
     let rows = Arc::new(Rows::default());

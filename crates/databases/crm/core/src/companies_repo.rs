@@ -667,6 +667,19 @@ pub trait CompaniesRepository:
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Set (`Some`) or clear (`None`) the contact's LinkedIn profile, already
+    /// normalized, with [`Self::set_contact_name`]'s scope, hidden guard and
+    /// `manually_created` mark. Returns [`CrmError::ContactNotFoundForTeam`]
+    /// when the contact doesn't exist, belongs to another team, or is hidden
+    /// from the caller.
+    fn set_contact_linkedin(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        linkedin_url: Option<&str>,
+        include_hidden: bool,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Add, remove or choose the primary of a contact's addresses, link or
     /// switch a personal-provider contact's company, or unlink a company.
     /// Validate the domain command against the locked current record.

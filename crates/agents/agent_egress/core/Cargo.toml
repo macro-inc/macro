@@ -21,6 +21,7 @@ http-body = { workspace = true }
 http-body-util = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
+nom = { workspace = true }
 rand = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }

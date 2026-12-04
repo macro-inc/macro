@@ -64,10 +64,24 @@ pub enum ImportError {
     /// The connected HubSpot portal could not be read.
     #[error(transparent)]
     Hubspot(#[from] import_hubspot_core::HubspotError),
+    /// The connected Google Drive could not be read.
+    #[error(transparent)]
+    Drive(#[from] import_drive_core::DriveError),
     /// The source's import is still being rolled out and is not turned on
     /// for this user (see [`ImportRollout`]).
     #[error("the {} import is not turned on for this account yet", .0.label())]
     NotRolledOut(crate::models::ImportSource),
+    /// An item's copy is in Macro, but recording it in the ledger failed;
+    /// the next run settles it. A Doc (its content stored) is published in
+    /// place while its folder still reaches only the owner, and a file the
+    /// upload finalizer made Ready is settled as it is, neither copied
+    /// again. A Doc in a folder shared since, a file still Pending, or a
+    /// copy whose content failed for good (`failed`, never published) is
+    /// copied again as the next generation; once that copy is published the
+    /// earlier one is resolved as a stale copy (a file trashed only while it
+    /// still matches its recorded fingerprint, a Doc always kept).
+    #[error("the copy was made but could not be recorded yet")]
+    CopyNotRecorded,
     /// The connected Attio workspace could not be read.
     #[error(transparent)]
     Attio(#[from] import_attio_core::AttioError),
@@ -89,6 +103,10 @@ pub enum ImportError {
     /// object can be retried.
     #[error("the import was busy with this object; plan again to retry it")]
     LedgerBusy,
+    /// Another attempt holds the import's run now: a fenced write changed
+    /// nothing, and the job leaves the run to that attempt.
+    #[error("another process is finishing this import")]
+    Superseded,
     /// AI work was refused or usage validation is temporarily unavailable.
     #[error(transparent)]
     Admission(#[from] ai_billing_core::AiAdmissionError),
@@ -926,6 +944,11 @@ pub struct RunLease {
     /// `import_run.review_id` a write job writes. A planning job has none:
     /// its run is presented (given a review) while it plans.
     pub review: Option<Uuid>,
+    /// `import_run.attempt_id` as this job took the lease: new on every
+    /// take, adoption and admitted retry, so it tells apart two jobs whose
+    /// owner, adoption count and review match (a retry by the same process
+    /// after the count was reset). Drive's copies are fenced on it.
+    pub attempt: Uuid,
 }
 
 /// What a write holds over one ledger row: the run's lease as the write
@@ -981,7 +1004,8 @@ impl ImportedTarget {
     pub fn from_entity(id: &str, kind: &str) -> Option<Self> {
         let id = id.parse().ok()?;
         match kind {
-            "md" | "task" => Some(Self::Document(id)),
+            // `document`: a file document (a PDF, an image, a deck).
+            "md" | "task" | "document" => Some(Self::Document(id)),
             "project" => Some(Self::Folder(id)),
             "database" => Some(Self::Database(id)),
             "initiative" => Some(Self::Initiative(id)),
@@ -1275,12 +1299,16 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
     /// physical deletion through `still_deleted` after locking that generation.
     /// A restored target or transient read error preserves it. `reason` reports
     /// a deleted finished object skipped while the rest of a write continues.
+    /// With `fence` (a Drive plan's attempt), the run row is locked first and
+    /// the renewal refused with [`ImportError::Superseded`] once another
+    /// attempt holds the run.
     fn renew_deleted_copy<F, Fut>(
         &self,
         user: &MacroUserIdStr<'static>,
         import_id: Uuid,
         entity_id: &str,
         reason: Option<&str>,
+        fence: Option<RunAttempt>,
         still_deleted: F,
     ) -> impl Future<Output = Result<bool>> + Send
     where
@@ -1497,13 +1525,15 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         error: Option<&str>,
     ) -> impl Future<Output = Result<bool>> + Send;
 
-    /// Record what `user`'s `running` run for `source` has found so far.
-    /// Returns whether the run was still running.
+    /// Record what `user`'s `running` run for `source` has found so far,
+    /// with `fence` only while that attempt still holds it. Returns whether
+    /// the run was still running (and held).
     fn record_scan(
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         scanned: ScanCounts,
+        fence: Option<RunAttempt>,
     ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Keep what the source's inventory warned about on `user`'s `running`
@@ -1532,7 +1562,8 @@ pub trait NotionRunRepo: Send + Sync + 'static {
     /// Take the user's Notion run for `owner` until `lease` from now and
     /// record `job` on it. Only a run that just started (`running` or
     /// `importing`, held by nobody) can be taken. Returns the lease it
-    /// took, if it did.
+    /// took, if it did, with the attempt it starts (`import_run.attempt_id`,
+    /// new on every take, adoption and admitted retry).
     fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1578,8 +1609,11 @@ pub trait NotionRunRepo: Send + Sync + 'static {
     /// `dismissed` with its own error. In the same transaction, produce the
     /// system event `event` makes of the moved run, so the session presenting
     /// its review hears of the change exactly when it happens. With `held`,
-    /// only a run that lease still holds moves. Returns the moved run, or
-    /// `None` when it was in none of `from` or `held` no longer holds it.
+    /// only a run that lease still holds moves, and one not `dismissed` only
+    /// while it is still `held`'s attempt (`import_run.attempt_id`), so a
+    /// writer another attempt superseded leaves the run alone. Returns the
+    /// moved run, or `None` when it was in none of `from` or `held` no longer
+    /// holds it.
     #[expect(
         clippy::too_many_arguments,
         reason = "the transition's fields and its fence"
@@ -1649,6 +1683,150 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         path: &[String],
         folder: Uuid,
     ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Mark `source`'s run, `running` and held by `owner`, as planned by plan
+    /// attempt `plan` (in `plan_summary`, which a new plan's start clears),
+    /// only while `held` (its owner and attempt) still holds it. Returns
+    /// whether it was marked.
+    fn begin_plan_summary(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::models::ImportSource,
+        held: RunLease,
+        plan: Uuid,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Set the inventory-wide totals plan attempt `plan` read, only while
+    /// the run is still `running` and marked as planned by it
+    /// ([`begin_plan_summary`](Self::begin_plan_summary)): a plan cancelled
+    /// and replaced, or one another attempt took over (`attempt`), writes
+    /// nothing. Returns whether they were set.
+    fn set_inventory_summary(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::models::ImportSource,
+        plan: Uuid,
+        attempt: RunAttempt,
+        summary: serde_json::Value,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Stage `rows` as `source`'s plan, as
+    /// [`NotionPlanRepo::replace_plan`] does, only while the run is
+    /// `running` and still marked as planned by plan attempt `plan`
+    /// ([`begin_plan_summary`](Self::begin_plan_summary)) and held by
+    /// `attempt`, checked under the run's row lock in the staging
+    /// transaction: a plan another plan replaced, or whose run another
+    /// attempt adopted, stages and drops nothing. `None` when it was not
+    /// staged.
+    fn replace_drive_plan(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::models::ImportSource,
+        plan: Uuid,
+        attempt: RunAttempt,
+        rows: &[PlanRow],
+    ) -> impl Future<Output = Result<Option<Vec<ImportEntity>>>> + Send;
+
+    /// Whether `attempt` still holds `source`'s run, `importing`.
+    fn holds_attempt(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::models::ImportSource,
+        attempt: RunAttempt,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Mark Drive row `row` failed with `error` (back to `staged`), fenced
+    /// like [`publish_drive_copy`](Self::publish_drive_copy) in one
+    /// transaction: the run row locked and still `importing` under
+    /// `attempt`, then the row updated. [`DriveRowFailure::Superseded`] when
+    /// another attempt holds the run, [`DriveRowFailure::NotImporting`] when
+    /// the row is not `importing`; neither changes anything.
+    fn fail_drive_row(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        row: Uuid,
+        error: &str,
+    ) -> impl Future<Output = Result<DriveRowFailure>> + Send;
+
+    /// [`remove_superseded_drive_copy`](Self::remove_superseded_drive_copy)
+    /// without the attempt fence, for a writer that found itself superseded
+    /// right after creating `document`, a sweep, or the reaper. The rules
+    /// are the same: see [`StaleCopyOutcome`].
+    fn discard_stale_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        row: Uuid,
+        document: Uuid,
+    ) -> impl Future<Output = Result<StaleCopyOutcome>> + Send;
+
+    /// Clear `user`'s Drive run's `stale_sweep` flag when no copy of theirs
+    /// is left to resolve. Returns whether it was cleared.
+    fn finish_stale_sweep(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Unresolved stale Drive copies: earlier generations of imported rows
+    /// settled on another copy, and copies a renewal carried over, for
+    /// `user`, or (without one) for owners flagged for a sweep with no Drive
+    /// write running, at most `limit`.
+    fn stale_drive_copies(
+        &self,
+        user: Option<&MacroUserIdStr<'static>>,
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<StaleCopy>>> + Send;
+
+    /// Reserve generation `generation` (a `WrittenKind::Document` marker
+    /// with that object, naming `document`) of Drive row `row` for `attempt`
+    /// before its copy is created, in one transaction fenced like
+    /// [`publish_drive_copy`](Self::publish_drive_copy) (run, then ledger
+    /// row). [`DriveReservation::Taken`] when that generation was reserved
+    /// before (by an earlier attempt, which may still create it): the caller
+    /// takes the next one. The marker keeps `fingerprint`, what the copy is
+    /// created as, which a stale copy must still match to be removed. With
+    /// `ours` (this write reserved it before, and files it again elsewhere)
+    /// only the fingerprint is updated.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one fenced reservation of one generation"
+    )]
+    fn reserve_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        row: Uuid,
+        generation: &str,
+        document: Uuid,
+        fingerprint: &CopyFingerprint,
+        ours: bool,
+    ) -> impl Future<Output = Result<DriveReservation>> + Send;
+
+    /// Publish a Drive copy and settle its row in one transaction, fenced on
+    /// `attempt`: locks the run row, then the ledger row, then the document,
+    /// and changes anything only while the run is `importing` with
+    /// `attempt_id = attempt`, the row is `importing`, and `copy.document` is the row's
+    /// latest `WrittenKind::Document` marker. With `copy.publish` the
+    /// document must be the user's, untrashed and not ready, and becomes
+    /// ready at `copy.location`; without it, it must already be ready.
+    /// Returns whether it settled; `false` changed nothing (superseded).
+    fn publish_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        copy: &DriveCopy,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Resolve stale Drive copy `document` of row `row` (see
+    /// [`StaleCopyOutcome`]) while the run is `importing` under `attempt`
+    /// (else [`StaleCopyOutcome::Waiting`], nothing changed).
+    fn remove_superseded_drive_copy(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        attempt: RunAttempt,
+        row: Uuid,
+        document: Uuid,
+    ) -> impl Future<Output = Result<StaleCopyOutcome>> + Send;
 
     /// Record a destination relocation for the item's import report.
     fn record_personal_relocation(
@@ -1961,6 +2139,226 @@ pub enum CrmCreated {
 pub struct CrmContended;
 
 /// A team's CRM as a CRM import writes it.
+/// A Drive filing the guard refused because its destination would reach
+/// someone besides the owner (granted between the check and the write). The
+/// import files the item in a private folder instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the destination folder is shared, so a private import cannot be filed there")]
+pub struct PrivateFilingRefused;
+
+/// One attempt on a run (`import_run.attempt_id`): new each time a process
+/// takes the run, adopts it or is admitted to retry it, so a writer that
+/// lost the run can tell however the run came back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunAttempt(pub Uuid);
+
+/// What a Drive copy is created as, recorded with its generation's
+/// reservation: a stale copy is removed only while it still is.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CopyFingerprint {
+    /// The document's name, exactly as created.
+    pub name: String,
+    /// The folder it is filed in; `None` at the top.
+    pub folder: Option<Uuid>,
+    /// For a file, the digest of the bytes it is created from
+    /// (`documents_core::content::content_sha`): it is removed only while
+    /// its one version is still those bytes. A Doc has none and is never
+    /// removed (its body can be edited while it is Pending).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+}
+
+/// A stale Drive copy to resolve.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaleCopy {
+    /// Whose import it is.
+    pub user: MacroUserIdStr<'static>,
+    /// The ledger row.
+    pub row: Uuid,
+    /// The copy.
+    pub document: Uuid,
+}
+
+/// What resolving a stale Drive copy did. A copy is resolved only once its
+/// row is `imported` on a different copy (a committed replacement), no row
+/// links it, and it is an earlier generation of the row (or a copy a
+/// renewal carried over), with a recorded fingerprint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StaleCopyOutcome {
+    /// The copy was as the import made it and is in its owner's trash,
+    /// whole: they can restore it, and the trash's expiry purges it.
+    Trashed,
+    /// Not provably as the import made it: the owner renamed, moved,
+    /// trashed or saved it again, or it is a Doc (whose body may have been
+    /// edited). It is theirs now and is kept for good.
+    Kept,
+    /// No document has the id (not created, or not yet): the copy stays a
+    /// candidate until its reservation is an hour old.
+    Absent,
+    /// Not resolvable now (no committed replacement yet, or the run is
+    /// another attempt's): left as it is.
+    Waiting,
+}
+
+/// What reserving a Drive copy's generation did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveReservation {
+    /// The generation is this attempt's to create.
+    Reserved,
+    /// The generation was reserved before; take the next one.
+    Taken,
+    /// The row is not `importing`; nothing changed.
+    NotImporting,
+    /// Another attempt holds the run; nothing changed.
+    Superseded,
+}
+
+/// What a fenced Drive row failure did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveRowFailure {
+    /// The row is marked failed.
+    Marked,
+    /// The row was not `importing`; nothing changed.
+    NotImporting,
+    /// Another attempt holds the run; nothing changed.
+    Superseded,
+}
+
+/// A Drive copy to settle: the ledger row, its document, and whether this
+/// settlement also publishes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DriveCopy {
+    /// The ledger row.
+    pub row: Uuid,
+    /// The document the row's latest generation marker names.
+    pub document: Uuid,
+    /// `import_entity.entity_type` for the row.
+    pub entity_type: &'static str,
+    /// Mark the document ready (it is Pending), or require it ready.
+    pub publish: bool,
+    /// Where its content is stored.
+    pub location: documents_core::content::DocumentContentLocation,
+}
+
+/// Where an earlier attempt left the document a Drive row writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveTarget {
+    /// Nothing is there: read the item from Drive and create it.
+    Free,
+    /// The user's own document is there with its content ready: the row is
+    /// done without reading Drive again.
+    Complete,
+    /// The user's copy is in their trash: it is theirs to restore or empty,
+    /// so the row waits.
+    Trashed,
+    /// The user's document is there and its content is stored, but it was
+    /// never published (an attempt stopped in between): publish it in place
+    /// with the row's settlement, without reading Drive, while `folder` (the
+    /// folder it is in, `None` at the top) reaches no one but the owner.
+    Stored {
+        /// The folder the document is in.
+        folder: Option<Uuid>,
+    },
+    /// An attempt left something unfinished that is not known to be whole:
+    /// the user's document whose content never became ready, or content
+    /// stored for a document that was removed. It is kept: the item is
+    /// written again under a new id, and the old one removed (fenced) only
+    /// once the row points at the new copy.
+    Unfinished,
+}
+
+/// Writes a Google Drive import into the user's own Macro through the
+/// project and document services, with the importing user's permissions.
+/// Object-safe so the import service holds it without a type parameter.
+/// Documents and files take the ledger-derived `id`; before reading Drive
+/// for one, the import asks [`prepare_target`](Self::prepare_target) what an
+/// interrupted attempt left under it.
+#[async_trait::async_trait]
+pub trait DriveImportWriter: Send + Sync + 'static {
+    /// What is under document `id` now. Reads only: nothing is removed. A
+    /// document anyone else owns is an error.
+    async fn prepare_target(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+    ) -> anyhow::Result<DriveTarget>;
+
+    /// The name a copy of Drive item `name` is created with: as it is for a
+    /// Doc (`file_type` `None`), without the file type's extension for a
+    /// file. Recorded in the copy's fingerprint.
+    fn copy_name(&self, name: &str, file_type: Option<model_file_type::FileType>) -> String;
+
+    /// The Macro file type a Drive file with this name is stored as, or
+    /// `None` when Macro cannot store it (markdown included: Docs are the
+    /// only markdown an import makes).
+    fn file_type(&self, name: &str) -> Option<model_file_type::FileType>;
+
+    /// The longest name, in graphemes, the service that makes a folder
+    /// (`folder`) or a document takes.
+    fn name_limit(&self, folder: bool) -> usize;
+
+    /// Create a folder, inside `parent` when given. Returns its id.
+    async fn create_folder(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        name: &str,
+        parent: Option<Uuid>,
+        visibility: ImportVisibility,
+    ) -> anyhow::Result<Uuid>;
+
+    /// Whether anyone but its owner can reach `folder` or an ancestor: a
+    /// grant to anyone else, or a public or team link (a link viewer can
+    /// share the folder on), so a document filed there would reach them.
+    async fn folder_is_shared(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        folder: Uuid,
+    ) -> anyhow::Result<bool>;
+
+    /// Whether `folder` still exists for the user.
+    async fn folder_exists(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        folder: Uuid,
+    ) -> anyhow::Result<bool>;
+
+    /// Create markdown document `id` in `folder` when given, keeping the
+    /// source's `dates` when known, with its content stored and the document
+    /// left Pending: the import publishes it together with settling its row.
+    /// A failure leaves whatever was made for recovery, never removing it.
+    /// Fails when `id` is taken: call [`prepare_target`](Self::prepare_target)
+    /// first.
+    #[allow(clippy::too_many_arguments)]
+    async fn create_markdown(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        name: &str,
+        markdown: &str,
+        folder: Option<Uuid>,
+        dates: Option<SourceDates>,
+        visibility: ImportVisibility,
+    ) -> anyhow::Result<Uuid>;
+
+    /// Create file document `id` of `file_type` (from [`Self::file_type`])
+    /// from `bytes`, in `folder` when given, keeping `dates` when known, left
+    /// Pending like [`create_markdown`](Self::create_markdown). Fails when
+    /// `id` is taken: call [`prepare_target`](Self::prepare_target) first.
+    #[allow(clippy::too_many_arguments)]
+    async fn create_file(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        name: &str,
+        file_type: model_file_type::FileType,
+        bytes: Vec<u8>,
+        folder: Option<Uuid>,
+        dates: Option<SourceDates>,
+        visibility: ImportVisibility,
+    ) -> anyhow::Result<Uuid>;
+}
+
+/// A team's CRM as a HubSpot import writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrmTeam {
     /// The team whose CRM receives the records.

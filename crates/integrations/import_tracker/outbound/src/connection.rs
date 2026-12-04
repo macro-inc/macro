@@ -139,6 +139,18 @@ fn missing_scopes(body: &str) -> ForbiddenReason {
     }
 }
 
+/// How a provider's answers are handled beyond the shared retries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Provider {
+    /// Retry 429 and 5xx; keep a bounded upstream explanation for
+    /// classifying; exponential holds.
+    Default,
+    /// Google: also retry its 403 rate limits, classify refusals from its
+    /// structured reasons and keep none of its text (it names files and
+    /// ids), and jitter the exponential holds as Google's backoff guide asks.
+    Google,
+}
+
 /// Opens a user's API access to one app and shares one request budget per
 /// user and app across every client.
 pub struct Connections<S> {
@@ -149,6 +161,7 @@ pub struct Connections<S> {
     max_hold: Duration,
     limits: RateLimitHeaders,
     forbidden: ForbiddenClassifier,
+    provider: Provider,
 }
 
 impl<S: ApiConnectionsService> Connections<S> {
@@ -163,6 +176,19 @@ impl<S: ApiConnectionsService> Connections<S> {
             max_hold: DEFAULT_MAX_HOLD,
             limits: RateLimitHeaders::LinearMillis,
             forbidden: missing_scopes,
+            provider: Provider::Default,
+        }
+    }
+
+    /// [`new`](Self::new) for a Google API: Google's structured reasons
+    /// classify its refusals, its 403 rate limits are retried, none of its
+    /// text is kept in an error, and holds without `Retry-After` are
+    /// jittered.
+    pub fn google(service: Arc<S>, app: &'static str, interval: Duration) -> Self {
+        Self {
+            forbidden: google_forbidden,
+            provider: Provider::Google,
+            ..Self::new(service, app, interval)
         }
     }
 
@@ -211,6 +237,7 @@ impl<S: ApiConnectionsService> Connections<S> {
             pacer,
             limits: self.limits,
             forbidden: self.forbidden,
+            provider: self.provider,
         })
     }
 }
@@ -224,6 +251,7 @@ pub struct Session<S> {
     pub pacer: Arc<RequestPacer>,
     limits: RateLimitHeaders,
     forbidden: ForbiddenClassifier,
+    provider: Provider,
 }
 
 impl<S: ApiConnectionsService> Session<S> {
@@ -239,6 +267,12 @@ impl<S: ApiConnectionsService> Session<S> {
     /// account. Macro Connect names none.
     pub fn can_revalidate(&self) -> bool {
         self.handle.has_credential_identity()
+    }
+
+    /// Whether this session's connection downloads file contents byte for
+    /// byte ([`Self::read_bytes`]). Macro Connect's does not.
+    pub fn downloads_bytes(&self) -> bool {
+        self.handle.downloads_bytes()
     }
 
     /// Resolve the user's connection to the app again and say whether it
@@ -297,7 +331,7 @@ impl<S: ApiConnectionsService> Session<S> {
                     ));
                 }
                 Err(_) => {
-                    self.pacer.hold(Duration::from_secs(1 << attempt)).await;
+                    self.pacer.hold(backoff(attempt, self.provider)).await;
                     continue;
                 }
             };
@@ -314,33 +348,27 @@ impl<S: ApiConnectionsService> Session<S> {
                             == Some("RATELIMITED")
                     })
                 });
-            if response.status == StatusCode::TOO_MANY_REQUESTS
-                || response.status.is_server_error()
+            if rate_limited(response.status, response.body.as_bytes(), self.provider)
                 || graphql_limited
             {
-                if attempt == 4 && response.status == StatusCode::TOO_MANY_REQUESTS {
-                    // Out of retries: the window still applies to every other
-                    // request on this account, with the same fallback.
+                // Never immediately retry a rate error, including Linear's
+                // 200 rate error. Out of retries, a quota's window still
+                // applies to every other request on this account, with the
+                // same fallback.
+                if attempt < 4
+                    || graphql_limited
+                    || quota_limited(response.status, response.body.as_bytes(), self.provider)
+                {
                     self.pacer
                         .hold(
                             response
                                 .retry_after()
                                 .or_else(|| self.limits.reset(&response.headers))
-                                .unwrap_or(Duration::from_secs(1 << attempt)),
+                                .unwrap_or_else(|| backoff(attempt, self.provider)),
                         )
                         .await;
                 }
                 if attempt < 4 {
-                    // Never immediately retry a rate error, including
-                    // Linear's 200 rate error.
-                    self.pacer
-                        .hold(
-                            response
-                                .retry_after()
-                                .or_else(|| self.limits.reset(&response.headers))
-                                .unwrap_or(Duration::from_secs(1 << attempt)),
-                        )
-                        .await;
                     continue;
                 }
             } else if response.status.is_success() {
@@ -350,23 +378,245 @@ impl<S: ApiConnectionsService> Session<S> {
                 return serde_json::from_str(&response.body)
                     .map_err(|_| TrackerError::Decode("a response that is not JSON"));
             }
-            if matches!(
-                response.status,
-                StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
-            ) {
-                return Err(TrackerError::Forbidden {
-                    status: response.status.as_u16(),
-                    // Classified here so no caller ever holds the provider's
-                    // text, which can name people or projects.
-                    reason: (self.forbidden)(&response.body),
-                });
-            }
-            return Err(TrackerError::Upstream {
-                status: response.status.as_u16(),
-                reason: graphql_reason(&value),
-            });
+            return Err(self.refusal(response.status, response.body.as_bytes()));
         }
         Err(TrackerError::Decode("request retry budget exhausted"))
+    }
+
+    /// Download a fixed provider resource (a file's contents or an export)
+    /// byte for byte, with the same pacing and retries as [`read`](Self::read).
+    /// `accept` is the media type asked for. A body longer than `limit` bytes
+    /// is not read to the end: the download is [`Download::over_limit`].
+    #[tracing::instrument(skip_all, fields(attempts, status, bytes), err)]
+    pub async fn read_bytes(
+        &self,
+        url: &str,
+        accept: &'static str,
+        limit: u64,
+    ) -> Result<Download, TrackerError> {
+        for attempt in 0..5_u32 {
+            self.pacer.wait().await;
+            let response = self
+                .service
+                .call_bytes(
+                    &self.handle,
+                    ApiRequest {
+                        method: Method::GET,
+                        url: url.to_owned(),
+                        headers: HeaderMap::from_iter([(
+                            http::header::ACCEPT,
+                            http::HeaderValue::from_static(accept),
+                        )]),
+                        body: None,
+                    },
+                    limit,
+                )
+                .await;
+            tracing::Span::current().record("attempts", attempt + 1);
+            let response = match response {
+                Ok(response) => response,
+                Err(ConnectorsError::NeedsReauth(_)) => return Err(TrackerError::NotConnected),
+                Err(error) if attempt == 4 => {
+                    return Err(TrackerError::Transport(
+                        rootcause::Report::new(error).into_dynamic(),
+                    ));
+                }
+                Err(_) => {
+                    self.pacer.hold(backoff(attempt, self.provider)).await;
+                    continue;
+                }
+            };
+            tracing::Span::current().record("status", response.status.as_u16());
+            if response.status.is_success() && response.over_limit {
+                return Ok(Download {
+                    bytes: Vec::new(),
+                    over_limit: true,
+                });
+            }
+            if rate_limited(response.status, &response.body, self.provider) {
+                // As in `read`: out of retries, a quota's window still holds
+                // the account.
+                if attempt < 4 || quota_limited(response.status, &response.body, self.provider) {
+                    self.pacer
+                        .hold(
+                            response
+                                .retry_after()
+                                .or_else(|| self.limits.reset(&response.headers))
+                                .unwrap_or_else(|| backoff(attempt, self.provider)),
+                        )
+                        .await;
+                }
+                if attempt < 4 {
+                    continue;
+                }
+            } else if response.status.is_success() {
+                tracing::Span::current().record("bytes", response.body.len());
+                return Ok(Download {
+                    bytes: response.body,
+                    over_limit: false,
+                });
+            }
+            return Err(self.refusal(response.status, &response.body));
+        }
+        Err(TrackerError::Decode("request retry budget exhausted"))
+    }
+
+    /// The error for a final non-success answer, classified here so no
+    /// caller ever holds the provider's text, which can name people or
+    /// projects. Google's is read only for its structured reasons.
+    fn refusal(&self, status: StatusCode, body: &[u8]) -> TrackerError {
+        if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+            return TrackerError::Forbidden {
+                status: status.as_u16(),
+                reason: (self.forbidden)(&String::from_utf8_lossy(body)),
+            };
+        }
+        match self.provider {
+            Provider::Default => TrackerError::Upstream {
+                status: status.as_u16(),
+                reason: graphql_reason(
+                    &serde_json::from_slice(body).unwrap_or(serde_json::Value::Null),
+                ),
+            },
+            Provider::Google => {
+                let facts = GoogleFacts::read(body);
+                if status == StatusCode::BAD_REQUEST
+                    && (facts.invalid || facts.page_token == Some(true))
+                {
+                    TrackerError::InvalidValue {
+                        status: status.as_u16(),
+                        page_token: facts.page_token,
+                    }
+                } else {
+                    TrackerError::Upstream {
+                        status: status.as_u16(),
+                        reason: UpstreamReason::Other,
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A downloaded resource.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Download {
+    /// The body, byte for byte.
+    pub bytes: Vec<u8>,
+    /// The body was longer than the caller's limit; `bytes` is empty.
+    pub over_limit: bool,
+}
+
+/// Whether an answer asks the caller to slow down: 429 or a 5xx, and for
+/// Google its 403 rate limits (`userRateLimitExceeded`,
+/// `rateLimitExceeded`), read from its structured reasons. A daily project
+/// quota (`dailyLimitExceeded`) is not retried.
+fn rate_limited(status: StatusCode, body: &[u8], provider: Provider) -> bool {
+    status == StatusCode::TOO_MANY_REQUESTS
+        || status.is_server_error()
+        || (provider == Provider::Google
+            && status == StatusCode::FORBIDDEN
+            && GoogleFacts::read(body).reasons.iter().any(|reason| {
+                matches!(
+                    reason,
+                    GoogleReason::UserRateLimit | GoogleReason::RateLimit
+                )
+            }))
+}
+
+/// Whether a rate-limited answer is a quota (429, Google's 403 rate
+/// limits), whose wait binds the account even after the last retry; a 5xx
+/// is an outage, not a quota.
+fn quota_limited(status: StatusCode, body: &[u8], provider: Provider) -> bool {
+    rate_limited(status, body, provider) && !status.is_server_error()
+}
+
+/// Exponential backoff, jittered by up to a second for Google as its backoff
+/// guide asks.
+fn backoff(attempt: u32, provider: Provider) -> Duration {
+    let exponential = Duration::from_secs(1 << attempt);
+    match provider {
+        Provider::Default => exponential,
+        Provider::Google => exponential + Duration::from_millis(rand::random_range(0..1000)),
+    }
+}
+
+/// Google's 401/403 refusals, from their structured reasons only.
+fn google_forbidden(body: &str) -> ForbiddenReason {
+    let facts = GoogleFacts::read(body.as_bytes());
+    let has = |wanted: &[GoogleReason]| facts.reasons.iter().any(|reason| wanted.contains(reason));
+    if has(&[GoogleReason::DailyLimit]) {
+        ForbiddenReason::ProjectQuota
+    } else if has(&[GoogleReason::UserRateLimit, GoogleReason::RateLimit]) {
+        // Still limited after every retry.
+        ForbiddenReason::RateLimited
+    } else if has(&[
+        GoogleReason::InsufficientPermissions,
+        GoogleReason::ScopeInsufficient,
+    ]) {
+        ForbiddenReason::MissingScopes
+    } else if has(&[GoogleReason::ExportSizeLimit]) {
+        ForbiddenReason::TooLarge
+    } else {
+        ForbiddenReason::Other
+    }
+}
+
+/// A reason Google gives in `error.errors[].reason` or an `ErrorInfo` detail,
+/// among those the importers act on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GoogleReason {
+    UserRateLimit,
+    RateLimit,
+    DailyLimit,
+    InsufficientPermissions,
+    ScopeInsufficient,
+    ExportSizeLimit,
+}
+
+/// What a Google error envelope says, as known reasons only; the rest of the
+/// envelope (messages, which can name files) is dropped.
+#[derive(Debug, Default)]
+struct GoogleFacts {
+    reasons: Vec<GoogleReason>,
+    /// A refused request value (`reason: invalid`).
+    invalid: bool,
+    /// Where Google located an error: `Some(true)` at `pageToken`,
+    /// `Some(false)` elsewhere, `None` when it gave no location.
+    page_token: Option<bool>,
+}
+
+impl GoogleFacts {
+    fn read(body: &[u8]) -> Self {
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
+            return Self::default();
+        };
+        let error = &value["error"];
+        let mut facts = Self::default();
+        let items = error["errors"]
+            .as_array()
+            .into_iter()
+            .chain(error["details"].as_array())
+            .flatten();
+        for item in items {
+            if let Some(location) = item["location"].as_str() {
+                facts.page_token = Some(facts.page_token == Some(true) || location == "pageToken");
+            }
+            if item["reason"].as_str() == Some("invalid") {
+                facts.invalid = true;
+            }
+            let reason = match item["reason"].as_str() {
+                Some("userRateLimitExceeded") => GoogleReason::UserRateLimit,
+                Some("rateLimitExceeded") => GoogleReason::RateLimit,
+                Some("dailyLimitExceeded" | "quotaExceeded") => GoogleReason::DailyLimit,
+                Some("insufficientPermissions") => GoogleReason::InsufficientPermissions,
+                Some("ACCESS_TOKEN_SCOPE_INSUFFICIENT") => GoogleReason::ScopeInsufficient,
+                Some("exportSizeLimitExceeded") => GoogleReason::ExportSizeLimit,
+                _ => continue,
+            };
+            facts.reasons.push(reason);
+        }
+        facts
     }
 }
 

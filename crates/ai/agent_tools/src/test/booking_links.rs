@@ -66,6 +66,12 @@ impl Directory for Members {
     async fn members(&self, _: Uuid) -> Result<Vec<TeamMember>, Error> {
         Ok(vec![])
     }
+    async fn user_name(&self, _: &str) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
+    async fn team_name(&self, _: Uuid) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
 }
 struct FakeCalendar;
 impl Calendars for FakeCalendar {

@@ -6,6 +6,8 @@
 pub mod agent_addresses;
 pub mod agent_api_keys;
 pub mod agent_git_repos;
+pub mod billing_model_costs;
+pub mod email_service_mail;
 pub mod hosted_runtimes_computers;
 pub mod http_proxy_prober;
 pub mod kms_proxy_credentials;

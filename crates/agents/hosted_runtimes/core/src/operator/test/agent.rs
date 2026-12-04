@@ -158,3 +158,183 @@ async fn an_agent_computer_whose_macrod_cannot_take_an_agent_gives_up_on_connect
             .is_empty()
     );
 }
+
+/// An agent computer whose agent reported online: running, macrod connected
+/// on [`HARNESS`], its first start over.
+async fn running_agent_computer(
+    operator: &ComputerOperator<FakeRepo, FakeFleet, FakeHarnesses, FixedClock, FakeSetupNotices>,
+) -> ComputerId {
+    let id = connected_agent_computer(operator).await;
+    operator.run_fleet_effects().await.unwrap();
+    operator
+        .repo
+        .apply(id, crate::lifecycle::Event::AgentOnline, now())
+        .await
+        .unwrap();
+    operator.harnesses.delivered_agents.lock().unwrap().clear();
+    id
+}
+
+/// A redelivery hands the running guest's own generation to macrod's
+/// harness, and says the previous key goes once the agent runs on the new one.
+#[tokio::test]
+async fn a_running_agent_is_redelivered_its_environment_for_its_running_guest() {
+    use crate::agent_redelivery::{AgentRedeliveries as _, Revocation};
+    let operator = operator(FakeFleet::default()).await;
+    let id = running_agent_computer(&operator).await;
+    let generation = operator.repo.computers.lock().unwrap()[&id].enrollment_generation;
+
+    let redelivered = operator.redeliver_agent(id).await.unwrap();
+
+    assert_eq!(redelivered.generation, generation);
+    assert!(redelivered.delivered);
+    assert_eq!(redelivered.revocation, Revocation::Pending);
+    assert_eq!(
+        *operator.harnesses.redelivered_agents.lock().unwrap(),
+        vec![(HARNESS, id, generation)]
+    );
+    // An operator's redelivery changes nothing in the computer's lifecycle.
+    assert!(
+        operator
+            .harnesses
+            .delivered_agents
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// macrod's socket never took it: the agent keeps its previous key.
+#[tokio::test]
+async fn an_unsent_redelivery_keeps_the_previous_key() {
+    use crate::agent_redelivery::{AgentRedeliveries as _, Revocation};
+    let operator = operator(FakeFleet::default()).await;
+    let id = running_agent_computer(&operator).await;
+    *operator.harnesses.redelivery_hand_off.lock().unwrap() =
+        Some(crate::agent_redelivery::RedeliveryHandOff::NotSent);
+
+    let redelivered = operator.redeliver_agent(id).await.unwrap();
+
+    assert!(!redelivered.delivered);
+    assert_eq!(redelivered.revocation, Revocation::Kept);
+}
+
+/// Two redeliveries at once could leave the agent on the older key.
+#[tokio::test]
+async fn a_redelivery_while_another_is_under_way_is_refused() {
+    use crate::agent_redelivery::{
+        AgentRedeliveries as _, AgentRedeliveryError, NotRedeliverable,
+    };
+    let operator = operator(FakeFleet::default()).await;
+    let id = running_agent_computer(&operator).await;
+    *operator.harnesses.redelivery_hand_off.lock().unwrap() =
+        Some(crate::agent_redelivery::RedeliveryHandOff::UnderWay);
+
+    assert!(matches!(
+        operator.redeliver_agent(id).await,
+        Err(AgentRedeliveryError::NotRedeliverable(
+            NotRedeliverable::UnderWay
+        ))
+    ));
+}
+
+#[tokio::test]
+async fn an_agent_is_redelivered_by_its_account_on_its_computer() {
+    use crate::agent_redelivery::AgentRedeliveries as _;
+    let operator = operator(FakeFleet::default()).await;
+    let id = running_agent_computer(&operator).await;
+
+    let redelivered = operator.redeliver_agent_of(&ada()).await.unwrap();
+
+    assert_eq!(redelivered.computer_id, id);
+    let nobody = MacroUserIdStr::try_from("macro|nobody@agents.macro.invalid".to_owned()).unwrap();
+    assert!(matches!(
+        operator.redeliver_agent_of(&nobody).await,
+        Err(crate::agent_redelivery::AgentRedeliveryError::NotFound)
+    ));
+}
+
+/// Nothing is issued or handed over for a computer that can't take its
+/// agent now.
+#[tokio::test]
+async fn a_redelivery_is_refused_unless_the_running_agent_can_take_it() {
+    use crate::agent_redelivery::{
+        AgentRedeliveries as _, AgentRedeliveryError, NotRedeliverable,
+    };
+    let refused = |result: Result<_, AgentRedeliveryError>| match result {
+        Err(AgentRedeliveryError::NotRedeliverable(reason)) => reason,
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+
+    let operator = operator(FakeFleet::default()).await;
+    let person = paid_computer(&operator).await;
+    assert_eq!(
+        refused(operator.redeliver_agent(person).await),
+        NotRedeliverable::NoAgent
+    );
+    assert!(matches!(
+        operator
+            .redeliver_agent(ComputerId::new_from_uuid(Uuid::from_u128(99)))
+            .await,
+        Err(AgentRedeliveryError::NotFound)
+    ));
+
+    let operator = super::operator(FakeFleet::default()).await;
+    let starting = connected_agent_computer(&operator).await;
+    assert_eq!(
+        refused(operator.redeliver_agent(starting).await),
+        NotRedeliverable::FirstStart
+    );
+
+    let operator = super::operator(FakeFleet::default()).await;
+    let away = running_agent_computer(&operator).await;
+    operator
+        .repo
+        .apply(
+            away,
+            crate::lifecycle::Event::MacrodDisconnected,
+            now(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        refused(operator.redeliver_agent(away).await),
+        NotRedeliverable::MacrodDisconnected
+    );
+
+    let operator = super::operator(FakeFleet::default()).await;
+    let moving = running_agent_computer(&operator).await;
+    operator
+        .repo
+        .moves
+        .lock()
+        .unwrap()
+        .push(crate::moves::ComputerMove {
+            id: crate::moves::MoveId::generate(),
+            computer_id: moving,
+            from_host: HOST,
+            to_host: HOST,
+            stage: crate::moves::MoveStage::CuttingOver,
+            ticket: None,
+            rounds: 1,
+            last_round_bytes: None,
+            was_running: Some(true),
+            flipped_at: None,
+            error: None,
+            created_by: "internal".to_owned(),
+            created_at: now(),
+        });
+    assert_eq!(
+        refused(operator.redeliver_agent(moving).await),
+        NotRedeliverable::Held
+    );
+
+    assert!(
+        operator
+            .harnesses
+            .redelivered_agents
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+}

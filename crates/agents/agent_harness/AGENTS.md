@@ -74,10 +74,12 @@ are not held as a bot's. Any other wake, one after someone else's turn, or one
 whose button came before someone else's or a system turn, acts for nobody.
 Use `external_mcp_servers` to preserve the host-reachable egress URL override.
 
-A bind of an external session first asks the runtime for the token its
+A bind of an external session first asks a live runtime for the token its
 running agent holds
-(`RuntimeConnections::session_credential`, ACP `_session/credential`, only
-when its `initialize` advertised `macro.dev/sessionCredential`, 5 s bound) and
+(`RuntimeConnections::session_credential`, ACP `_session/credential`, asked
+before `bind` so the unattached session cannot hold the handshake it waits on;
+ensures the connection's shared `initialize` ran and sends the request only
+when `initialize` advertised `macro.dev/sessionCredential`, 5 s bound) and
 restores it with `egress.restore` when `SessionToken::matches_hash` (constant
 time) matches the stored hash; otherwise it provisions and stores a new one and
 clears `agent_session.runtime_credential_stale`

@@ -28,6 +28,12 @@ async fn early_open_waits_without_exporting_then_succeeds_after_extraction() {
         .in_sequence(&mut sequence)
         .returning(|_| Box::pin(async { Ok(vec![]) }));
     store
+        .expect_without_parts()
+        .withf(|id| id == "document-id")
+        .times(1)
+        .in_sequence(&mut sequence)
+        .returning(|_| Box::pin(async { Ok(not_kept(TimeDelta::seconds(5))) }));
+    store
         .expect_parts()
         .times(1)
         .in_sequence(&mut sequence)
@@ -84,4 +90,80 @@ async fn unrelated_entity_receipt_cannot_export_a_document() {
         export_docx(&store, receipt(EntityType::Project)).await,
         Err(DocumentError::Unauthorized)
     ));
+}
+
+#[tokio::test]
+async fn an_upload_without_parts_downloads_its_kept_original() {
+    let mut store = MockDocxExportStore::new();
+    store
+        .expect_parts()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    store
+        .expect_without_parts()
+        .withf(|id| id == "document-id")
+        .times(1)
+        .returning(|_| {
+            Box::pin(async {
+                Ok(UploadWithoutParts::KeptOriginal(
+                    "https://download/original.docx".into(),
+                ))
+            })
+        });
+    store.expect_export_parts().never();
+
+    assert_eq!(
+        export_docx(&store, receipt(EntityType::Document))
+            .await
+            .unwrap(),
+        DocxExport::Ready("https://download/original.docx".into())
+    );
+}
+
+/// A document without a kept original, created this long ago.
+fn not_kept(age: TimeDelta) -> UploadWithoutParts {
+    UploadWithoutParts::NotKept {
+        created_at: Utc::now() - age,
+    }
+}
+
+#[tokio::test]
+async fn an_old_upload_without_parts_or_original_is_unavailable() {
+    let mut store = MockDocxExportStore::new();
+    store
+        .expect_parts()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    store
+        .expect_without_parts()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(not_kept(UPLOAD_RETENTION + TimeDelta::hours(1))) }));
+    store.expect_export_parts().never();
+
+    assert_eq!(
+        export_docx(&store, receipt(EntityType::Document))
+            .await
+            .unwrap(),
+        DocxExport::Unavailable
+    );
+}
+
+#[tokio::test]
+async fn a_recent_upload_without_parts_or_original_still_waits() {
+    let mut store = MockDocxExportStore::new();
+    store
+        .expect_parts()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    store
+        .expect_without_parts()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(not_kept(UPLOAD_RETENTION - TimeDelta::hours(1))) }));
+
+    assert_eq!(
+        export_docx(&store, receipt(EntityType::Document))
+            .await
+            .unwrap(),
+        DocxExport::Processing
+    );
 }

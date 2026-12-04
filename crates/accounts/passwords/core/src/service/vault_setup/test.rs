@@ -34,6 +34,7 @@ fn fixture() -> Fixture {
         provider: provider.clone(),
         availability: Arc::new(FakeAvailability),
         setup: setup.clone(),
+        changes: Arc::new(crate::ports::NoVaultChanges),
     };
     Fixture {
         repository,
@@ -357,6 +358,7 @@ async fn without_a_provisioner_a_missing_vault_stays_not_provisioned() {
         provider,
         availability: Arc::new(FakeAvailability),
         setup: Arc::new(crate::test_support::fakes::NoSetup),
+        changes: Arc::new(crate::ports::NoVaultChanges),
     };
     let result = service.create(&owner, team, login(Uuid::now_v7())).await;
     assert_eq!(result.err(), Some(Error::NotProvisioned));

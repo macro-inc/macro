@@ -17,18 +17,17 @@ export function calendarSharingOptions(): {
     {
       id: 'busy_only',
       name: t('calendar.sharingBusy'),
-      description: 'Teammates see when you are busy, not what.',
+      description: t('calendar.sharingBusyDescription'),
     },
     {
       id: 'all',
       name: t('calendar.sharingDetails'),
-      description:
-        'Teammates see your events. Private events stay busy blocks.',
+      description: t('calendar.sharingDetailsDescription'),
     },
     {
       id: 'none',
       name: t('calendar.sharingNothing'),
-      description: 'Teammates cannot see your calendar or availability.',
+      description: t('calendar.sharingNothingDescription'),
     },
   ];
 }

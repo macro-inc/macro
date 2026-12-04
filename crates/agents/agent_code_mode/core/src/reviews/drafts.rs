@@ -57,6 +57,8 @@ pub enum ImportReviewSource {
     Asana,
     /// A ClickUp plan, staged by ImportFromClickup.
     Clickup,
+    /// A Google Drive plan, staged by ImportFromGoogleDrive.
+    GoogleDrive,
 }
 
 impl From<ImportReviewSource> for import_core::models::ImportSource {
@@ -69,6 +71,7 @@ impl From<ImportReviewSource> for import_core::models::ImportSource {
             ImportReviewSource::Attio => Self::Attio,
             ImportReviewSource::Asana => Self::Asana,
             ImportReviewSource::Clickup => Self::Clickup,
+            ImportReviewSource::GoogleDrive => Self::GoogleDrive,
         }
     }
 }

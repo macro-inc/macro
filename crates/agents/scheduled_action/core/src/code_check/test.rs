@@ -29,16 +29,38 @@ impl RoutineCode for Checker {
         if self.unavailable {
             return Err(CodeUnavailable("checker is down".into()));
         }
-        let steps = program.code_steps();
-        self.checked
-            .lock()
-            .unwrap()
-            .push(steps.iter().map(|step| step.source.clone()).collect());
-        Ok(steps
-            .iter()
+        // The routine's own code steps, then each sub-routine's.
+        let mut steps: Vec<(
+            Option<routine_program::SubRoutineId>,
+            usize,
+            routine_program::CodeStep,
+        )> = program
+            .code_steps()
+            .into_iter()
             .enumerate()
-            .filter(|(_, step)| step.source.contains("bad"))
-            .map(|(index, step)| StepProblems {
+            .map(|(index, step)| (None, index, step.clone()))
+            .collect();
+        for definition in &program.sub_routines {
+            steps.extend(
+                definition
+                    .program()
+                    .code_steps()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, step)| (Some(definition.id.clone()), index, step.clone())),
+            );
+        }
+        self.checked.lock().unwrap().push(
+            steps
+                .iter()
+                .map(|(_, _, step)| step.source.clone())
+                .collect(),
+        );
+        Ok(steps
+            .into_iter()
+            .filter(|(_, _, step)| step.source.contains("bad"))
+            .map(|(sub_routine, index, step)| StepProblems {
+                sub_routine,
                 index,
                 title: step.title.clone(),
                 problems: vec![
@@ -174,6 +196,37 @@ async fn problems_name_every_failing_step_for_its_author() {
             .contains("doesn't type-check against Macro's SDK")
     );
     assert!(error.to_string().contains("at step_0.ts:1:1"));
+}
+
+#[tokio::test]
+async fn a_sub_routines_code_is_checked_with_the_routines_and_named_when_it_fails() {
+    let checker = Checker::default();
+    let mut parent = task(&["one"], None);
+    parent["sub_routines"] = json!([{
+        "id": "check_replies",
+        "name": "Check for replies",
+        "trigger": { "type": "once" },
+        "steps": [{ "type": "code", "title": "Look for replies", "source": "bad" }],
+    }]);
+    let error = checked_task(&checker, &parent, None).await.unwrap_err();
+    assert_eq!(*checker.checked.lock().unwrap(), [["one", "bad"]]);
+    let CodeCheckError::DoesNotCheck { steps } = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(
+        steps[0].sub_routine.as_ref().map(|id| id.as_str()),
+        Some("check_replies")
+    );
+    assert!(error.to_string().starts_with(
+        "code step \"Look for replies\" of sub-routine `check_replies` doesn't type-check"
+    ));
+
+    parent["sub_routines"][0]["steps"][0]["source"] = json!("fine");
+    let checked = checked_task(&checker, &parent, None).await.unwrap();
+    assert_eq!(
+        checked["sub_routines"][0]["steps"][0]["id"],
+        "look_for_replies"
+    );
 }
 
 #[tokio::test]

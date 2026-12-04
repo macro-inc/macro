@@ -462,6 +462,7 @@ async fn delayed_enrollment_cannot_replace_live_key_or_survive_retirement_cleanu
         .expect("metadata");
     let service = PasswordService {
         setup: Arc::new(crate::vault_setup::NoVaultSetup),
+        changes: Arc::new(passwords_core::ports::NoVaultChanges),
         repository: repository.clone(),
         provider: provider.clone(),
         availability: Arc::new(Available),

@@ -1,5 +1,6 @@
 use super::*;
 use crate::api::search::simple::test_support::UnreachableChannelNames;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use search_cursor_types::SearchCursorOption;
 
 /// Organization channels no longer exist, so an `org_id` filter matches no
@@ -60,4 +61,45 @@ async fn the_name_search_span_leaves_out_the_words_and_the_searcher() {
     assert!(span.values().all(|value| {
         !value.contains("severance") && !value.contains("redundancy") && !value.contains('@')
     }));
+}
+
+/// The Search field sends a quoted query as typed, quotes and all, with exact
+/// matching: the quotes are left out, so the whole address finds the channels
+/// the viewer shares with that member, and none they aren't in.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../fixtures", scripts("operator_names"))
+)]
+async fn a_quoted_address_finds_the_channels_shared_with_that_member(pool: sqlx::PgPool) {
+    let viewer = MacroUserId::parse_from_str("macro|viewer@example.com")
+        .unwrap()
+        .lowercase();
+
+    let (hits, _) = search_names(
+        &pool,
+        &viewer,
+        &ChannelFilters::default(),
+        r#""ana@example.com""#.to_string(),
+        &[],
+        true,
+        20,
+        SearchCursorOption::NotDone(None),
+    )
+    .await
+    .unwrap();
+    let mut found: Vec<String> = hits
+        .into_iter()
+        .map(|hit| hit.entity_id.to_string())
+        .collect();
+    found.sort();
+
+    assert_eq!(
+        found,
+        [
+            "d4000000-0000-0000-0000-000000000005",
+            "d4000000-0000-0000-0000-000000000007",
+            "d4000000-0000-0000-0000-000000000008",
+        ],
+        "the DM and both groups with Ana, not Ana's Launch, which the viewer is not in"
+    );
 }

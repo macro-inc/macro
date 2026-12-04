@@ -33,8 +33,9 @@ persona/model to run later.
 
 The tools reach the scheduler with the internal key, not a session's
 credential, so a routine `CreateRoutine` makes is always top-level, and
-`ListRoutines` returns top-level routines only. Sub-routines come from
-`macro.routines.create` in a routine run's code step or agent session; see
+`ListRoutines` returns top-level routines only. Sub-routines come from a
+routine run's code step (`subRoutines.<id>.spawn`, from the definitions on
+the routine's task, or `macro.routines.create`) or agent session; see
 `crates/agents/scheduled_action/AGENTS.md`.
 
 ## Scope

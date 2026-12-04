@@ -710,6 +710,19 @@ pub trait Harnesses: Send + Sync + 'static {
         generation: crate::enrollment::EnrollmentGeneration,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Hand the agent teammate of `computer_id` its environment again, issued
+    /// afresh for its running guest (`generation`), down macrod's socket on
+    /// `harness_id` ([`agent_redelivery`](crate::agent_redelivery)).
+    /// Waits for the replica holding that socket: whether it sent it, or
+    /// that another redelivery of the computer is under way. Carries no
+    /// credential.
+    fn redeliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: crate::enrollment::EnrollmentGeneration,
+    ) -> impl Future<Output = Result<crate::agent_redelivery::RedeliveryHandOff, Self::Err>> + Send;
+
     /// Give the team a coding agent on the computer's harness, created by the
     /// buyer. Skips when an agent is already bound to the harness.
     fn create_default_agent(

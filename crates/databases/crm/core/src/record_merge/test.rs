@@ -4,10 +4,10 @@ use properties_types::service::property_value::PropertyValue;
 use uuid::Uuid;
 
 use super::plan::{
-    FiledPerson, MergedName, MergingContact, RecordValue, SameAddressGroup, ValueVisibility,
-    different_companies_block, group_block, group_keep, merged_record_names, people_merges_match,
-    plan_values, request_fingerprint, rewrite_sharing_rules, same_address_block,
-    same_address_groups,
+    FiledPerson, LinkedinPlan, MergedName, MergingContact, RecordValue, SameAddressGroup,
+    ValueVisibility, different_companies_block, group_block, group_keep, kept_record_name,
+    merged_record_names, people_merges_match, plan_linkedin, plan_values, request_fingerprint,
+    rewrite_sharing_rules, same_address_block, same_address_groups,
 };
 use super::*;
 use crate::email_rules::{
@@ -248,6 +248,7 @@ fn people_under_another_company_with_a_work_address_block_a_contact_merge() {
             .iter()
             .map(|address| address.to_string())
             .collect(),
+        linkedin_url: None,
     };
     let survivor = contact(1, Some(10), &["pat@a.example.com"]);
     let personal = format!("pat@{PERSONAL_DOMAIN}");
@@ -549,6 +550,64 @@ fn merged_records_with_one_name_are_told_apart_by_their_own_detail() {
         ),
         vec![(id(2), "Sam Reed (reed@a.example.com)".to_owned())],
         "the kept record is \"this\" in the entry, so its name counts as taken"
+    );
+}
+
+#[test]
+fn the_kept_record_is_told_apart_from_namesakes_merged_into_it() {
+    let person = |n: u128, name: &'static str, details: &[&'static str]| MergedName {
+        id: id(n),
+        name,
+        details: details.to_vec(),
+    };
+    let kept = person(1, "Robin Okafor", &["robin@a.example.com", "Harbor B"]);
+    assert_eq!(
+        kept_record_name(
+            &kept,
+            &[
+                person(2, "robin okafor ", &["robin@a.example.com", "Harbor C"]),
+                person(3, "Pat Lind", &["pat@a.example.com"]),
+            ],
+        ),
+        "Robin Okafor (Harbor B)",
+        "its first detail that no namesake shares"
+    );
+    assert_eq!(
+        kept_record_name(&kept, &[person(3, "Pat Lind", &["pat@a.example.com"])]),
+        "Robin Okafor",
+        "a name of its own stays bare"
+    );
+    assert_eq!(
+        kept_record_name(
+            &kept,
+            &[person(
+                2,
+                "Robin Okafor",
+                &["robin@a.example.com", "Harbor B"]
+            )],
+        ),
+        "Robin Okafor",
+        "nothing of its own to tell it apart"
+    );
+}
+
+#[test]
+fn a_record_needing_no_label_is_sent_without_one() {
+    let record = |label: Option<&str>| {
+        serde_json::to_value(MergedRecord {
+            id: id(1),
+            name: "Robin Okafor".to_string(),
+            label: label.map(str::to_string),
+        })
+        .unwrap()
+    };
+    assert!(
+        record(None).get("label").is_none(),
+        "the preview, and its revision, stay as before for records without namesakes"
+    );
+    assert_eq!(
+        record(Some("Robin Okafor (robin@a.example.com)"))["label"],
+        "Robin Okafor (robin@a.example.com)"
     );
 }
 
@@ -914,10 +973,12 @@ mod service {
             survivor: MergedRecord {
                 id: Uuid::from_u128(1),
                 name: "Kept".into(),
+                label: None,
             },
             sources: vec![MergedRecord {
                 id: Uuid::from_u128(2),
                 name: "Merged".into(),
+                label: None,
             }],
             identifiers: vec!["kept.example.com".into()],
             moves: MergeMoves {
@@ -928,6 +989,7 @@ mod service {
             },
             shared_pipelines: vec![shared(open, "Deals"), shared(hidden, "Private deals")],
             conflicts: Vec::new(),
+            linkedin_conflict: None,
             email_sync: MergeEmailSync {
                 survivor_syncs: true,
                 kept_out: Vec::new(),
@@ -1196,4 +1258,80 @@ mod service {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].2, owners);
     }
+}
+
+fn linkedin_person(n: u128, url: Option<&str>) -> MergingContact {
+    MergingContact {
+        contact_id: id(n),
+        name: None,
+        company: None,
+        addresses: Vec::new(),
+        linkedin_url: url.map(str::to_owned),
+    }
+}
+
+#[test]
+fn the_kept_persons_linkedin_wins_and_differing_ones_are_shown() {
+    let plan = plan_linkedin(
+        &linkedin_person(5, Some("https://www.linkedin.com/in/kept")),
+        &[
+            linkedin_person(3, Some("https://www.linkedin.com/in/kept")),
+            linkedin_person(2, Some("https://www.linkedin.com/in/other")),
+            linkedin_person(4, None),
+        ],
+    );
+    assert_eq!(
+        plan.kept.as_deref(),
+        Some("https://www.linkedin.com/in/kept")
+    );
+    assert_eq!(plan.moved_from, None);
+    let conflict = plan.conflict.unwrap();
+    assert_eq!(conflict.kept, "https://www.linkedin.com/in/kept");
+    assert_eq!(
+        conflict.dropped,
+        vec![DroppedLinkedin {
+            record_id: id(2),
+            url: "https://www.linkedin.com/in/other".into(),
+        }]
+    );
+}
+
+#[test]
+fn a_kept_person_without_linkedin_takes_the_first_merged_persons_by_id() {
+    let plan = plan_linkedin(
+        &linkedin_person(1, None),
+        &[
+            linkedin_person(9, Some("https://www.linkedin.com/in/later")),
+            linkedin_person(4, Some("https://www.linkedin.com/in/first")),
+        ],
+    );
+    assert_eq!(
+        plan.kept.as_deref(),
+        Some("https://www.linkedin.com/in/first")
+    );
+    assert_eq!(plan.moved_from, Some(id(4)));
+    assert_eq!(
+        plan.conflict.map(|conflict| conflict.dropped),
+        Some(vec![DroppedLinkedin {
+            record_id: id(9),
+            url: "https://www.linkedin.com/in/later".into(),
+        }])
+    );
+}
+
+#[test]
+fn people_without_linkedin_or_with_the_same_one_have_no_conflict() {
+    assert_eq!(
+        plan_linkedin(&linkedin_person(1, None), &[linkedin_person(2, None)]),
+        LinkedinPlan::default()
+    );
+    let same = plan_linkedin(
+        &linkedin_person(1, Some("https://www.linkedin.com/in/ada")),
+        &[linkedin_person(2, Some("https://www.linkedin.com/in/ada"))],
+    );
+    assert_eq!(
+        same.kept.as_deref(),
+        Some("https://www.linkedin.com/in/ada")
+    );
+    assert_eq!(same.conflict, None);
 }

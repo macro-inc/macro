@@ -41,6 +41,144 @@ fn is_deadlock(error: &sqlx::Error) -> bool {
         .is_some_and(|code| code == "40P01")
 }
 
+impl PgImportRepo {
+    /// [`NotionPlanRepo::replace_plan`], and when `fence` is given only while
+    /// the run is `running`, still marked as planned by its plan
+    /// (`plan_summary`) and held by its attempt (`attempt_id`), checked under
+    /// the run's row lock: `None` (nothing staged or dropped) once another
+    /// plan or attempt took the run.
+    pub(super) async fn stage_plan(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        fence: Option<(Uuid, import_core::ports::RunAttempt)>,
+        rows: &[PlanRow],
+    ) -> Result<Option<Vec<ImportEntity>>> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *transaction)
+            .await?;
+        // Locked until the plan is staged, so a review attached meanwhile
+        // waits and then ties these rows too.
+        let run = sqlx::query_scalar!(
+            r#"
+            SELECT review_id FROM import_run
+            WHERE user_id = $1 AND source = $2 AND status = 'running'
+              AND ($3::uuid IS NULL OR (plan_summary->>'plan' = $3::uuid::text
+                                        AND attempt_id = $4))
+            FOR UPDATE
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+            fence.map(|(plan, _)| plan),
+            fence.map(|(_, attempt)| attempt.0),
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if fence.is_some() && run.is_none() {
+            return Ok(None);
+        }
+        let review_id = run.flatten();
+        // Keep ancestors of finished children as well as resumable writes.
+        // OFFSET 0 keeps marker lookups correlated to these ledger rows;
+        // otherwise PostgreSQL can hash every user's written markers.
+        sqlx::query!(
+            r#"
+            WITH RECURSIVE retained AS (
+                SELECT entity.id, entity.parent_id
+                FROM import_entity AS entity
+                WHERE entity.user_id = $1 AND entity.source = $2
+                  AND (
+                      (entity.status IN ('importing', 'imported') AND entity.parent_id IS NOT NULL)
+                      OR EXISTS (
+                          SELECT 1 FROM import_entity_written AS written
+                          WHERE written.import_id = entity.id AND written.kind NOT IN ('task_notice', 'dependency_reviewed', 'dependency_included')
+                          OFFSET 0
+                      )
+                  )
+                UNION
+                SELECT parent.id, parent.parent_id
+                FROM import_entity AS parent
+                JOIN retained AS child ON child.parent_id = parent.id
+                WHERE parent.user_id = $1 AND parent.source = $2
+            )
+            DELETE FROM import_entity
+            WHERE user_id = $1 AND source = $2 AND status = 'staged'
+              AND metadata->'plan' IS NOT NULL
+              AND id NOT IN (SELECT id FROM retained)
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+        )
+        .execute(&mut *transaction)
+        .await?;
+
+        let mut ids: HashMap<&str, Uuid> = HashMap::with_capacity(rows.len());
+        let mut staged = Vec::with_capacity(rows.len());
+        for row in rows {
+            let parent_id = row
+                .parent_foreign_id
+                .as_deref()
+                .and_then(|parent| ids.get(parent).copied());
+            let inserted = sqlx::query_as!(
+                ImportEntityDbRow,
+                r#"
+                INSERT INTO import_entity
+                    (user_id, source, kind, foreign_id, status, initiator, metadata, parent_id,
+                     review_id, id)
+                VALUES ($1, $2, $3, $4, 'staged', 'chat', $5, $6, $7, $8)
+                ON CONFLICT (user_id, source, foreign_id) DO UPDATE
+                SET kind = EXCLUDED.kind, metadata = EXCLUDED.metadata || jsonb_strip_nulls(jsonb_build_object(
+                        'personalFolderId', import_entity.metadata -> 'personalFolderId',
+                        'separateFolder', import_entity.metadata -> 'separateFolder')),
+                    parent_id = EXCLUDED.parent_id, status = 'staged',
+                    review_id = EXCLUDED.review_id, last_error = NULL, updated_at = NOW()
+                WHERE import_entity.status IN ('staged', 'discarded')
+                RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id,
+                          status, initiator, metadata, entity_id, entity_type, last_error,
+                          waiting_on, created_at, updated_at
+                "#,
+                user.as_ref(),
+                source.as_ref(),
+                row.kind.as_ref(),
+                row.foreign_id,
+                row.metadata,
+                parent_id,
+                review_id,
+                // Transaction timestamps tie; new IDs retain the input order.
+                Uuid::now_v7(),
+            )
+            .fetch_optional(&mut *transaction)
+            .await?;
+            let id = match inserted {
+                Some(inserted) => {
+                    let entity = ImportEntity::try_from(inserted)?;
+                    let id = entity.id;
+                    staged.push(entity);
+                    id
+                }
+                // Already importing or imported: children still hang under it.
+                None => {
+                    sqlx::query_scalar!(
+                        r#"
+                        SELECT id FROM import_entity
+                        WHERE user_id = $1 AND source = $2 AND foreign_id = $3
+                        "#,
+                        user.as_ref(),
+                        source.as_ref(),
+                        row.foreign_id,
+                    )
+                    .fetch_one(&mut *transaction)
+                    .await?
+                }
+            };
+            ids.insert(row.foreign_id.as_str(), id);
+        }
+        transaction.commit().await?;
+        Ok(Some(staged))
+    }
+}
+
 impl NotionPlanRepo for PgImportRepo {
     #[tracing::instrument(skip_all, fields(review_id = %review), err)]
     async fn dependency_ids(
@@ -92,13 +230,14 @@ impl NotionPlanRepo for PgImportRepo {
         import_id: Uuid,
         entity_id: &str,
         reason: Option<&str>,
+        fence: Option<import_core::ports::RunAttempt>,
         still_deleted: F,
     ) -> Result<bool>
     where
         F: FnOnce() -> Fut + Send,
         Fut: Future<Output = Result<bool>> + Send,
     {
-        self.renew_deleted_target(user, import_id, entity_id, reason, still_deleted)
+        self.renew_deleted_target(user, import_id, entity_id, reason, fence, still_deleted)
             .await
     }
 
@@ -109,122 +248,10 @@ impl NotionPlanRepo for PgImportRepo {
         source: ImportSource,
         rows: &[PlanRow],
     ) -> Result<Vec<ImportEntity>> {
-        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
-        sqlx::query!("SET LOCAL statement_timeout = '15s'")
-            .execute(&mut *transaction)
-            .await
-            .map_err(map_sqlx_error)?;
-        // Locked until the plan is staged, so a review attached meanwhile
-        // waits and then ties these rows too.
-        let review_id = sqlx::query_scalar!(
-            r#"
-            SELECT review_id FROM import_run
-            WHERE user_id = $1 AND source = $2 AND status = 'running'
-            FOR UPDATE
-            "#,
-            user.as_ref(),
-            source.as_ref(),
-        )
-        .fetch_optional(&mut *transaction)
-        .await
-        .map_err(map_sqlx_error)?
-        .flatten();
-        // Keep ancestors of finished children as well as resumable writes.
-        // OFFSET 0 keeps marker lookups correlated to these ledger rows;
-        // otherwise PostgreSQL can hash every user's written markers.
-        sqlx::query!(
-            r#"
-            WITH RECURSIVE retained AS (
-                SELECT entity.id, entity.parent_id
-                FROM import_entity AS entity
-                WHERE entity.user_id = $1 AND entity.source = $2
-                  AND (
-                      (entity.status IN ('importing', 'imported') AND entity.parent_id IS NOT NULL)
-                      OR EXISTS (
-                          SELECT 1 FROM import_entity_written AS written
-                          WHERE written.import_id = entity.id AND written.kind NOT IN ('task_notice', 'dependency_reviewed', 'dependency_included')
-                          OFFSET 0
-                      )
-                  )
-                UNION
-                SELECT parent.id, parent.parent_id
-                FROM import_entity AS parent
-                JOIN retained AS child ON child.parent_id = parent.id
-                WHERE parent.user_id = $1 AND parent.source = $2
-            )
-            DELETE FROM import_entity
-            WHERE user_id = $1 AND source = $2 AND status = 'staged'
-              AND metadata->'plan' IS NOT NULL
-              AND id NOT IN (SELECT id FROM retained)
-            "#,
-            user.as_ref(),
-            source.as_ref(),
-        )
-        .execute(&mut *transaction)
-        .await.map_err(map_sqlx_error)?;
-
-        let mut ids: HashMap<&str, Uuid> = HashMap::with_capacity(rows.len());
-        let mut staged = Vec::with_capacity(rows.len());
-        for row in rows {
-            let parent_id = row
-                .parent_foreign_id
-                .as_deref()
-                .and_then(|parent| ids.get(parent).copied());
-            let inserted = sqlx::query_as!(
-                ImportEntityDbRow,
-                r#"
-                INSERT INTO import_entity
-                    (user_id, source, kind, foreign_id, status, initiator, metadata, parent_id,
-                     review_id, id)
-                VALUES ($1, $2, $3, $4, 'staged', 'chat', $5, $6, $7, $8)
-                ON CONFLICT (user_id, source, foreign_id) DO UPDATE
-                SET kind = EXCLUDED.kind, metadata = EXCLUDED.metadata || jsonb_strip_nulls(jsonb_build_object(
-                        'personalFolderId', import_entity.metadata -> 'personalFolderId',
-                        'separateFolder', import_entity.metadata -> 'separateFolder')),
-                    parent_id = EXCLUDED.parent_id, status = 'staged',
-                    review_id = EXCLUDED.review_id, last_error = NULL, updated_at = NOW()
-                WHERE import_entity.status IN ('staged', 'discarded')
-                RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id,
-                          status, initiator, metadata, entity_id, entity_type, last_error,
-                          waiting_on, created_at, updated_at
-                "#,
-                user.as_ref(),
-                source.as_ref(),
-                row.kind.as_ref(),
-                row.foreign_id,
-                row.metadata,
-                parent_id,
-                review_id,
-                // Transaction timestamps tie; new IDs retain the input order.
-                Uuid::now_v7(),
-            )
-            .fetch_optional(&mut *transaction)
-            .await.map_err(map_sqlx_error)?;
-            let id = match inserted {
-                Some(inserted) => {
-                    let entity = ImportEntity::try_from(inserted)?;
-                    let id = entity.id;
-                    staged.push(entity);
-                    id
-                }
-                // Already importing or imported: children still hang under it.
-                None => sqlx::query_scalar!(
-                    r#"
-                        SELECT id FROM import_entity
-                        WHERE user_id = $1 AND source = $2 AND foreign_id = $3
-                        "#,
-                    user.as_ref(),
-                    source.as_ref(),
-                    row.foreign_id,
-                )
-                .fetch_one(&mut *transaction)
-                .await
-                .map_err(map_sqlx_error)?,
-            };
-            ids.insert(row.foreign_id.as_str(), id);
-        }
-        transaction.commit().await.map_err(map_sqlx_error)?;
-        Ok(staged)
+        Ok(self
+            .stage_plan(user, source, None, rows)
+            .await?
+            .unwrap_or_default())
     }
 
     #[tracing::instrument(skip(self, rows, user), fields(rows = rows.len()), err)]
@@ -536,6 +563,7 @@ impl NotionPlanRepo for PgImportRepo {
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         scanned: ScanCounts,
+        fence: Option<import_core::ports::RunAttempt>,
     ) -> Result<bool> {
         let pages = i32::try_from(scanned.pages).unwrap_or(i32::MAX);
         let data_sources = i32::try_from(scanned.data_sources).unwrap_or(i32::MAX);
@@ -544,11 +572,13 @@ impl NotionPlanRepo for PgImportRepo {
             UPDATE import_run
             SET scanned_pages = $3, scanned_data_sources = $4
             WHERE user_id = $1 AND source = $2 AND status = 'running'
+              AND ($5::uuid IS NULL OR attempt_id = $5)
             "#,
             user.as_ref(),
             source.as_ref(),
             pages,
             data_sources,
+            fence.map(|fence| fence.0),
         )
         .execute(&self.pool)
         .await
@@ -585,7 +615,13 @@ impl NotionPlanRepo for PgImportRepo {
         user: &MacroUserIdStr<'static>,
         foreign_ids: &[String],
     ) -> Result<Vec<ImportEntity>> {
-        if foreign_ids.is_empty() || self.workspace_source == ImportSource::Slack {
+        // Google Drive imports are personal: nothing is shared with the team to link.
+        if foreign_ids.is_empty()
+            || matches!(
+                self.workspace_source,
+                ImportSource::Slack | ImportSource::GoogleDrive
+            )
+        {
             return Ok(Vec::new());
         }
         let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
@@ -701,10 +737,10 @@ impl NotionPlanRepo for PgImportRepo {
                       AND team_id = (SELECT team_id FROM team_user WHERE user_id = $1)
                 "#,
                 user.as_ref(), foreign_ids, self.workspace_source.as_ref(),
-            ).fetch_all(&mut *transaction).await.map_err(map_sqlx_error)?,
-            ImportSource::Slack => return Ok(Vec::new()),
+            ).fetch_all(&mut *transaction).await?,
+            ImportSource::Slack | ImportSource::GoogleDrive => return Ok(Vec::new()),
         };
-        transaction.commit().await.map_err(map_sqlx_error)?;
+        transaction.commit().await?;
         rows.into_iter().map(ImportEntity::try_from).collect()
     }
 
@@ -1104,7 +1140,7 @@ async fn fence_reviewed_write(
         r#"
         UPDATE import_run AS run
         SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(),
-            lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
+            lease_owner = NULL, lease_expires_at = NULL, adoptions = 0, attempt_id = NULL,
             write_review_id = $3
         FROM import_run AS prior
         WHERE prior.user_id = run.user_id AND prior.source = run.source

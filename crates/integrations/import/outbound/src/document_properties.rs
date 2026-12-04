@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use chrono::{NaiveDate, NaiveTime};
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_core::model::TagScope;
 use properties_types::api::{
@@ -16,6 +17,8 @@ use properties_types::api::{
 use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
 use properties_types::{DataType, EntityType};
+use properties_core::ports::WholeDayDates;
+use properties_core::ports::WholeDayDatesOff;
 use uuid::Uuid;
 use {properties_core::EditReceipt, properties_core::PropertiesService, properties_core::TagColor};
 
@@ -26,15 +29,33 @@ use import_core::ports::{
 #[cfg(test)]
 mod test;
 
+/// The instant an imported date is stored at. A bare calendar date is 00:00
+/// UTC of that day for users with whole-day dates; any other text reads as
+/// `dateparser` reads it, which gives a bare date the time of the import.
+async fn stored_date(
+    whole_days: &dyn WholeDayDates,
+    user: &MacroUserIdStr<'static>,
+    value: &str,
+) -> anyhow::Result<chrono::DateTime<chrono::Utc>> {
+    if let Ok(day) = NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d")
+        && whole_days.enabled_for(user).await
+    {
+        return Ok(day.and_time(NaiveTime::MIN).and_utc());
+    }
+    dateparser::parse(value)
+}
+
 /// Applies imported document properties through Macro's Properties service.
 pub struct DocumentPropertiesApplicator<P> {
     properties: Arc<P>,
+    whole_days: Arc<dyn WholeDayDates>,
 }
 
 impl<P> Clone for DocumentPropertiesApplicator<P> {
     fn clone(&self) -> Self {
         Self {
             properties: self.properties.clone(),
+            whole_days: self.whole_days.clone(),
         }
     }
 }
@@ -42,7 +63,17 @@ impl<P> Clone for DocumentPropertiesApplicator<P> {
 impl<P: PropertiesService> DocumentPropertiesApplicator<P> {
     /// Create an applicator backed by the shared Properties service.
     pub fn new(properties: Arc<P>) -> Self {
-        Self { properties }
+        Self {
+            properties,
+            whole_days: Arc::new(WholeDayDatesOff),
+        }
+    }
+
+    /// Store an imported date without a time as 00:00 UTC of that day for
+    /// the users `whole_days` names.
+    pub fn with_whole_day_dates(mut self, whole_days: Arc<dyn WholeDayDates>) -> Self {
+        self.whole_days = whole_days;
+        self
     }
 
     /// Apply imported tags and ordinary properties to an editable document.
@@ -208,22 +239,24 @@ impl<P: PropertiesService> DocumentPropertiesApplicator<P> {
             ImportedDocumentPropertyValue::Boolean { value } => {
                 Some(SetPropertyValue::Boolean { value: *value })
             }
-            ImportedDocumentPropertyValue::Date { value } => match dateparser::parse(value) {
-                Ok(value) => Some(SetPropertyValue::Date {
-                    value,
-                    has_time: false,
-                    time_zone: None,
-                }),
-                Err(error) => {
-                    tracing::warn!(
-                        document_id,
-                        property = %property.name,
-                        error = ?error,
-                        "failed to parse imported date property"
-                    );
-                    None
+            ImportedDocumentPropertyValue::Date { value } => {
+                match stored_date(self.whole_days.as_ref(), user, value).await {
+                    Ok(value) => Some(SetPropertyValue::Date {
+                        value,
+                        has_time: false,
+                        time_zone: None,
+                    }),
+                    Err(error) => {
+                        tracing::warn!(
+                            document_id,
+                            property = %property.name,
+                            error = ?error,
+                            "failed to parse imported date property"
+                        );
+                        None
+                    }
                 }
-            },
+            }
             ImportedDocumentPropertyValue::Number { value } => {
                 Some(SetPropertyValue::Number { value: *value })
             }

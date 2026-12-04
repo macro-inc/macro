@@ -239,6 +239,13 @@ one "merged … into this" entry with the team-visible values it dropped. A
 merged record whose name the record kept or another merged record shares is
 named with the first detail none of them shares (a company's primary domain; a
 person's primary address, then company), written into the entry at merge time.
+The entry and its dropped values wrap in the side panel instead of cutting
+that detail off. The review names each record the same way, the one kept
+included (the preview's `survivor` and `sources` carry it as `label` only when
+a namesake needs one), in its summary ("… goes away. Links to them open …"),
+its sections, the people a company merge lists and the toast. Under
+**Different values** the name beside a dropped value wraps in its column on a
+phone instead of running past it.
 Notifications about a merged company, such as a mention in its Discussion,
 stay in Notifications as notifications about the company that stays and open
 it at their message. The same
@@ -327,8 +334,14 @@ old link, mention or bookmark) opens the record it went into under that
 record's own id, on the tab and Discussion message the link named, replacing
 the old entry so Back skips it, on desktop and touch;
 when another split already shows that record, the split with the old id steps
-back (or closes) and that one comes up. Touch devices keep the standalone
-record pages; a Customers record URL redirects there unless it opens a linked
+back (or closes) and that one comes up. A link from before contacts had CRM
+ids names a person by email (`/app/contact/<email>`) and a company by its
+`@domain`; it opens the record under its id, on desktop and touch, so Copy link
+and Back use the id, and brings forward a split already showing it. When the
+team's CRM has no such record, or the reader has no CRM access, a toast says
+why, as for an old contact chip, and the link opens nothing (a page loaded from
+it shows the record's load error). Touch devices keep the standalone record
+pages; a Customers record URL redirects there unless it opens a linked
 item inside Customers.
 Each record opened from the details appends a breadcrumb and a history entry: a
 contact from a company's Team tab gives `Companies > <company> > <contact>`, and
@@ -351,6 +364,23 @@ or focus is in it, and on touch they always show. Removing an address deletes
 nothing; the contact's Emails tab and the email attachments in Files then stop
 covering it. Removing the primary promotes the oldest address left. Emails and
 Files cover every address of the contact.
+
+A person's LinkedIn profile is a field of its own. Once set, a **LinkedIn**
+chip follows the company pill in the header and opens the profile in a new
+tab; **Record details** has a **LinkedIn** row after **Company**, showing
+`linkedin.com/in/<name>` with **Remove LinkedIn** and **Edit LinkedIn** (on
+hover or focus on desktop, always on touch), or **Add LinkedIn** when unset.
+Edit and Add open one field with **Save**. The server stores a profile link in
+one form, `https://www.linkedin.com/in/<name>` (with or without `https://`,
+`www.` or a country subdomain), and refuses anything else, such as a company
+page or another site: the field stays open with *Enter a LinkedIn profile
+link, such as linkedin.com/in/name.* under it. Hovering a person's address
+or mention shows **Open LinkedIn** after **Open contact** when a profile is
+set, under the same rule as **Open contact**. A people merge keeps the profile
+of the person kept, else the first merged person's, and the review lists a
+differing one under **Different values**. The SDK (`contact.linkedinUrl`,
+`contact.setLinkedinUrl`, `contact.clearLinkedinUrl`) and `PUT`/`DELETE
+/crm/contacts/{id}/linkedin` do the same; `GetCompany` lists each person's link.
 
 The company is one split pill: its name opens the company, or brings forward the
 split that already shows it. Shift-click opens a separate split on desktop, and
@@ -454,8 +484,8 @@ Properties rows. Neither panel has a
 duplicate visibility control. A contact's
 Properties hold the team's custom properties only: Stage, Owner and Revenue are
 company-only, so its **Add property** list leaves them out (a company's leaves
-out task-only properties). **Add property** attaches one, such as a Phone text
-or a LinkedIn link, and it saves, clears and survives a reload like a company
+out task-only properties). **Add property** attaches one, such as a Phone text,
+and it saves, clears and survives a reload like a company
 property. Its value field opens right after picking or creating it, and a value
 typed straight away is saved after the add, not cleared by it. On a phone the panel opens from **Show details** in the record header.
 
@@ -639,10 +669,11 @@ returns to the captured section and entry state. The item URL is nested under
 `/<record-type>/<record-id>/<tasks-emails-or-calls>/<item-id>`, without
 repeating the item type or a task's `md/task` suffix. Redundant typed URLs for
 these sections do not resolve. Workspace activity retains
-`/<item-type>/<item-id>` and document metadata. Record Files and Overview items
-(notes, and threads opened from Recent emails) keep `/<item-type>/<item-id>`,
-with document metadata for documents, on routes restricted to those sections, so
-closing a thread opened from Recent emails returns to the Overview.
+`/<item-type>/<item-id>` and document metadata. Any other item opened from a
+record (Overview notes and Recent emails, Files, or a reference in the details
+panel on a tab that doesn't list its type, such as a task on Team or Emails)
+keeps `/<item-type>/<item-id>`, with document metadata for documents, after the
+tab it was opened from, so closing it returns to that tab.
 Back and Forward restore the item and source; selecting the source breadcrumb or
 closing the item returns to the source list or record with its entry state.
 Reload keeps the selected item's URL. Shift-click uses the existing separate
@@ -927,11 +958,11 @@ Settings > CRM, with the same member and admin permissions; check both roles.
 Proven denial closes these in-workspace settings and hides their sidebar entry;
 individually shared pipelines remain reachable. Members without CRM access keep
 their email contribution controls in **Settings > CRM**. Revoke access while that
-separate settings page is open: **Stages** and **Email sync** disappear while
+separate settings page is open: **Default stages for new pipelines** and **Email sync** disappear while
 contribution settings remain usable, including the owner’s excluded-thread list
 and email mentions. Open an excluded thread and remove its exclusion while CRM
 access is denied; no CRM record data is required. Restoring access returns
-Stages and Email sync.
+the default stages and Email sync.
 
 CRM access does not require contributing email. The banner **Your emails aren’t
 contributing to CRM** opens **Review and opt in**. The dialog's **Your email
@@ -1173,7 +1204,7 @@ Only a proven denial shows the access-denied screen or closes CRM dialogs; a
 transient proof failure retains the last proven state. Access restored while a
 window still shows a recorded denial reopens it without a reload, whichever
 window verified the change; a denial the cache could not record clears at that
-window's next successful check. **Settings → CRM** keeps Stages and Email sync
+window's next successful check. **Settings → CRM** keeps the default stages and Email sync
 while the check is pending or has failed, with **Try again** after a failure;
 only a proven denial removes them. Network failures back off
 once before a second attempt with a shorter timeout; stale generations retry

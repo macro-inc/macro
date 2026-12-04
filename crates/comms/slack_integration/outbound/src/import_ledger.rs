@@ -186,11 +186,14 @@ fn map_error(error: import_core::ports::ImportError) -> rootcause::Report<Import
         | LedgerError::Notion(_)
         | LedgerError::Tracker(_)
         | LedgerError::Hubspot(_)
+        | LedgerError::Drive(_)
         | LedgerError::Attio(_)
         | LedgerError::CrmAccessRequired
         | LedgerError::CrmTeamChanged
         | LedgerError::CrmRecordUnavailable
         | LedgerError::NotRolledOut(_)
+        | LedgerError::CopyNotRecorded
+        | LedgerError::Superseded
         | LedgerError::NotionNotConnected
         | LedgerError::NotionSharingRequired
         | LedgerError::EntityNotAccessible(_)

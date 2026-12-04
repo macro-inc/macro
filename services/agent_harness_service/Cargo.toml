@@ -36,6 +36,7 @@ clap = { workspace = true }
 computer_id = { workspace = true }
 genai_telemetry = { workspace = true }
 # The global allocator (`src/main.rs`).
+import_drive_outbound = { workspace = true }
 mimalloc = { workspace = true }
 nom = { workspace = true }
 search_types = { workspace = true }

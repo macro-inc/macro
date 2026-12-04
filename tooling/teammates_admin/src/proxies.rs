@@ -26,9 +26,7 @@ use {
     team_agents_inbound::browser_proxies_router::StatusView,
 };
 
-env_vars! {
-    struct InternalApiKey;
-}
+use crate::harness::Harness;
 
 /// How long one call may take: an import checks nothing, but writes the
 /// whole list and serves the line in one transaction.
@@ -74,92 +72,11 @@ struct ImportBody<'list> {
     lines: Vec<&'list str>,
 }
 
-/// The harness's internal pool routes, as this environment's internal caller.
-struct PoolRoutes {
-    client: reqwest::Client,
-    base: String,
-    key: HeaderValue,
-}
-
-impl PoolRoutes {
-    fn new() -> Result<Self, rootcause::Report> {
-        let key = InternalApiKey::new()?;
-        let mut key = HeaderValue::from_str(key.as_ref())
-            .map_err(|_| rootcause::report!("INTERNAL_API_KEY is not a header value"))?;
-        key.set_sensitive(true);
-        Ok(Self {
-            client: reqwest::Client::builder()
-                .timeout(REQUEST_TIMEOUT)
-                .build()?,
-            base: AgentHarnessServiceUrl::new()?
-                .to_string()
-                .trim_end_matches('/')
-                .to_owned(),
-            key,
-        })
-    }
-
-    fn headers(&self) -> HeaderMap {
-        let mut headers = HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut headers);
-        headers.insert(INTERNAL_API_KEY_HEADER, self.key.clone());
-        headers
-    }
-
-    fn url(&self, route: &str) -> String {
-        format!("{}/internal/browser-proxies/{route}", self.base)
-    }
-
-    /// The answer's body, or its status and message (which never quote the
-    /// list: a refused list names line numbers).
-    async fn answer<T: serde::de::DeserializeOwned>(
-        response: reqwest::Response,
-    ) -> Result<T, rootcause::Report> {
-        let status = response.status();
-        if status.is_success() {
-            return Ok(response.json().await?);
-        }
-        let message = response.text().await.unwrap_or_default();
-        Err(rootcause::report!(
-            "the harness answered {status}: {message}"
-        ))
-    }
-
-    async fn import(&self, body: &ImportBody<'_>) -> Result<ImportView, rootcause::Report> {
-        let response = self
-            .client
-            .post(self.url("import"))
-            .headers(self.headers())
-            .json(body)
-            .send()
-            .await?;
-        Self::answer(response).await
-    }
-
-    async fn status(&self) -> Result<StatusView, rootcause::Report> {
-        let response = self
-            .client
-            .get(self.url("status"))
-            .headers(self.headers())
-            .send()
-            .await?;
-        Self::answer(response).await
-    }
-
-    async fn drain(&self) -> Result<DrainView, rootcause::Report> {
-        let response = self
-            .client
-            .post(self.url("drain"))
-            .headers(self.headers())
-            .send()
-            .await?;
-        Self::answer(response).await
-    }
-}
+const ROUTES: &str = "/internal/browser-proxies";
 
 /// Run one `proxies` subcommand.
 pub async fn run(command: ProxyCommand) -> Result<(), rootcause::Report> {
-    let routes = PoolRoutes::new()?;
+    let harness = Harness::new(REQUEST_TIMEOUT)?;
     match command {
         ProxyCommand::Import {
             file,
@@ -168,13 +85,16 @@ pub async fn run(command: ProxyCommand) -> Result<(), rootcause::Report> {
             expires,
         } => {
             let list = Zeroizing::new(std::fs::read_to_string(&file)?);
-            let report = routes
-                .import(&ImportBody {
-                    country,
-                    scheme,
-                    expires,
-                    lines: list.lines().collect(),
-                })
+            let report: ImportView = harness
+                .post(
+                    &format!("{ROUTES}/import"),
+                    Some(&ImportBody {
+                        country,
+                        scheme,
+                        expires,
+                        lines: list.lines().collect(),
+                    }),
+                )
                 .await?;
             println!(
                 "read {}: added {}, rotated {}, revived {}, unchanged {}; {} waiting agents served",
@@ -186,9 +106,13 @@ pub async fn run(command: ProxyCommand) -> Result<(), rootcause::Report> {
                 report.assigned
             );
         }
-        ProxyCommand::Status => print_status(&routes.status().await?),
+        ProxyCommand::Status => {
+            print_status(&harness.get(&format!("{ROUTES}/status")).await?);
+        }
         ProxyCommand::Drain => {
-            let drained = routes.drain().await?;
+            let drained: DrainView = harness
+                .post(&format!("{ROUTES}/drain"), None::<&()>)
+                .await?;
             println!("{} waiting agents served", drained.assigned);
             print_status(&drained.status);
         }

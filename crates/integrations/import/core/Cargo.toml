@@ -9,7 +9,11 @@ version = "0.1.0"
 test-utils = []
 
 [dependencies]
+documents_core = { workspace = true, default-features = false, features = ["document_create"] }
 import_attio_core = { workspace = true }
+import_drive_core = { workspace = true }
+model_file_type = { workspace = true }
+pulldown-cmark = { workspace = true }
 test_visibility = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_loop = { workspace = true }
@@ -40,6 +44,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
+unicode-segmentation = { workspace = true }
 url = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }

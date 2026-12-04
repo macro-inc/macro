@@ -114,6 +114,10 @@ name = "pipeline_workflows"
 path = "tests/crm/pipeline_workflows.rs"
 
 [[test]]
+name = "company_deal_copy"
+path = "tests/crm/company_deal_copy.rs"
+
+[[test]]
 name = "pipelines"
 path = "tests/crm/pipelines.rs"
 

@@ -172,6 +172,7 @@ impl ImportRepo for Repo {
                 scanned: None,
                 review_id: None,
                 review_session_id: None,
+                plan_summary: None,
                 plan_warnings: Vec::new(),
             });
         }
@@ -642,4 +643,54 @@ async fn recording_an_import_of_a_visible_entity_writes_the_row() {
     );
     assert_eq!(row.entity_type.as_deref(), Some("md"));
     assert_eq!(repo.0.lock().unwrap().rows.len(), 1);
+}
+
+#[tokio::test]
+async fn refused_generic_drive_writes_never_trace_the_drive_file_id() {
+    const FILE: &str = "1DriveFileTraceProbeZq9";
+    let repo = Repo::default();
+    let service = ImportServiceImpl::new(
+        repo.clone(),
+        no_connections(),
+        Arc::new(Creator::default()),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
+    );
+
+    let (fields, _guard) = crate::span_capture::SpanFields::capture();
+    let staged = service
+        .stage(
+            &user(),
+            Initiator::Chat,
+            ImportSource::GoogleDrive,
+            FILE,
+            serde_json::json!({"title": "A Doc"}),
+        )
+        .await;
+    assert!(staged.is_err(), "{staged:?}");
+    let recorded = service
+        .record_imported(
+            &user(),
+            Initiator::Chat,
+            ImportSource::GoogleDrive,
+            FILE,
+            serde_json::json!({"title": "A Doc"}),
+            "01a1d1b4-61e8-7257-847a-0581a7c45b83",
+        )
+        .await;
+    assert!(recorded.is_err(), "{recorded:?}");
+
+    let fields = fields.recorded();
+    assert_eq!(
+        fields
+            .iter()
+            .filter(|field| *field == &("source".to_string(), "GoogleDrive".to_string()))
+            .count(),
+        2,
+        "both spans were captured: {fields:?}"
+    );
+    assert!(
+        fields.iter().all(|(_, value)| !value.contains(FILE)),
+        "{fields:?}"
+    );
+    assert!(repo.0.lock().unwrap().rows.is_empty());
 }

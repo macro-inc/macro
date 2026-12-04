@@ -21,8 +21,6 @@ pub mod no_op_resolver;
 /// Postgres implementation of the CRM search repository
 #[cfg(feature = "search")]
 pub mod search_repo;
-/// Properties-service implementation of the team stage definition store
-pub mod stage_definitions;
 /// Remote rollout gate for owner-managed thread-exclusion writes.
 pub mod thread_exclusions;
 /// Unfurl-backed implementation of the company metadata resolver

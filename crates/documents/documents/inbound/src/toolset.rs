@@ -210,6 +210,21 @@ impl<
     Adapters: DocumentAdapters,
 > DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>
 {
+    /// A creator like [`Self::creator`] whose markdown snapshot write is
+    /// awaited: a document it makes reads Ready only once sync-service holds
+    /// its content. For imports, which settle their ledger on that.
+    pub fn awaited_creator(&self) -> DefaultDocumentToolCreator<DSvc> {
+        DocumentCreator::new(
+            self.service.clone(),
+            LexicalSyncMarkdownInitializer::new(
+                self.lexical_client.as_ref().clone(),
+                self.sync_service_client.as_ref().clone(),
+            ),
+            ReqwestDocumentBytesUploader::default(),
+            NoOpDocumentMentionTracker,
+        )
+    }
+
     /// Create a new document tool context
     #[allow(clippy::too_many_arguments)]
     pub fn new(

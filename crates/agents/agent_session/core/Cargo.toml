@@ -50,6 +50,7 @@ model_owner = { workspace = true }
 permissions_types = { workspace = true }
 rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
+secret_masking = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 shared_entity_registry = { workspace = true }

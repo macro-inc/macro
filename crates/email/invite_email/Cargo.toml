@@ -10,6 +10,7 @@ askama = { workspace = true }
 macro_env = { workspace = true }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
+mention_utils = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 url = { workspace = true, features = ["serde"] }

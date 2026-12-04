@@ -8,6 +8,8 @@ version = "0.1.0"
 test-support = []
 
 [dependencies]
+agent_attribution = { workspace = true }
+import_drive_outbound = { workspace = true }
 import_linear = { workspace = true }
 import_jira = { workspace = true }
 

@@ -22,6 +22,7 @@
   "macro.mentions",
   "macro.messages",
   "macro.notifications",
+  "macro.password_vault",
   "macro.passwords",
   "macro.projects",
   "macro.properties",

@@ -7249,6 +7249,7 @@
           "has_calendar_data",
           "settings",
           "is_primary",
+          "is_own",
           "created_at",
           "updated_at"
         ],
@@ -7274,6 +7275,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_own": {
+            "type": "boolean",
+            "description": "Whether the caller owns this inbox. False for an inbox another account\nowns that the caller reaches through a delegation edge, the caller's\nown other Macro account's included."
           },
           "is_primary": {
             "type": "boolean"

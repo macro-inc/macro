@@ -10,6 +10,7 @@ version = "0.1.0"
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_credentials = { workspace = true }
 agent_git_core = {workspace = true }
+agent_mail_events = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 chrono-tz = { workspace = true }
 entity_access_core = { workspace = true  }

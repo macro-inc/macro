@@ -12,7 +12,7 @@ use {
 
 use crm_core::{
     auth::CrmTeamReceipt,
-    stages::{CrmStageService, StageInput, TeamStageSet},
+    stages::{CrmStageService, DefaultStages, StageInput},
 };
 
 use super::CrmRouterState;
@@ -27,35 +27,35 @@ pub struct CrmStageInput {
     pub label: String,
 }
 
-/// Request body for `PUT /crm/stages`: the whole stage set in order.
+/// Request body for `PUT /crm/stages`: the whole list in order.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ReplaceCrmStagesRequest {
     /// Stages first to last.
     pub stages: Vec<CrmStageInput>,
 }
 
-/// One stage of the team's custom pipeline.
+/// One of the team's default stages.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CrmStageResponse {
-    /// Property option id companies carry as their stage value.
+    /// Stable id, kept through renames and moves.
     pub id: Uuid,
     /// Label.
     pub label: String,
 }
 
-/// The team's custom stage set.
+/// The stages the team's new pipelines start with.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CrmStagesResponse {
-    /// Team-scoped stage definition id.
-    pub definition_id: Uuid,
+    /// Whether the team chose its own; otherwise these are Macro's.
+    pub customized: bool,
     /// Stages in pipeline order.
     pub stages: Vec<CrmStageResponse>,
 }
 
-impl From<TeamStageSet> for CrmStagesResponse {
-    fn from(set: TeamStageSet) -> Self {
+impl From<DefaultStages> for CrmStagesResponse {
+    fn from(set: DefaultStages) -> Self {
         Self {
-            definition_id: set.definition_id,
+            customized: set.customized,
             stages: set
                 .stages
                 .into_iter()
@@ -68,7 +68,36 @@ impl From<TeamStageSet> for CrmStagesResponse {
     }
 }
 
-/// Replace the team's deal stages; requires `edit_stages_role` (403 otherwise).
+/// The stages the team's new pipelines start with, Macro's when it has none
+/// of its own.
+#[utoipa::path(
+    get,
+    path = "/crm/stages",
+    operation_id = "get_crm_team_stages",
+    responses(
+        (status = 200, body = CrmStagesResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    ),
+)]
+#[tracing::instrument(skip_all, err)]
+pub async fn get_handler<
+    C,
+    St: CrmStageService,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+) -> Result<Json<CrmStagesResponse>, CrmError> {
+    let receipt = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
+    let stages = state.stage_service.default_stages(&receipt).await?;
+    Ok(Json(stages.into()))
+}
+
+/// Replace the stages the team's new pipelines start with; existing pipelines
+/// and companies keep theirs. Requires `edit_stages_role` (403 otherwise).
 #[utoipa::path(
     put,
     path = "/crm/stages",
@@ -106,7 +135,8 @@ pub async fn replace_handler<
     Ok(Json(set.into()))
 }
 
-/// Reset the team's deal stages to the defaults; gated like `PUT /crm/stages`.
+/// Start the team's new pipelines with Macro's default stages again; existing
+/// pipelines and companies keep theirs. Gated like `PUT /crm/stages`.
 #[utoipa::path(
     delete,
     path = "/crm/stages",

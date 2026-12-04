@@ -19,6 +19,19 @@ describe('readChannelFindQuery', () => {
     expect(read('')).toEqual({ kind: 'nothing' });
   });
 
+  it('keeps an OR between words, as the phrase it finds holds it', () => {
+    expect(read('more or less')).toEqual({
+      kind: 'search',
+      words: 'more or less',
+      senderIds: [],
+    });
+    expect(read('from:me sooner or later')).toEqual({
+      kind: 'search',
+      words: 'sooner or later',
+      senderIds: [VIEWER],
+    });
+  });
+
   it('keeps the messages from: names, with or without words beside it', () => {
     expect(read('from:me')).toEqual({
       kind: 'search',

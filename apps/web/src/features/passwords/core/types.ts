@@ -1,4 +1,5 @@
 import { PASSWORD_KINDS } from './kinds';
+import { nameLikeness, RESEMBLANCE } from './name-likeness';
 
 export type PasswordKind =
   | 'login'
@@ -106,19 +107,32 @@ export function filterItems(
     ? folderSubtree(folders, filter.slice(7))
     : undefined;
   const query = search.trim().toLocaleLowerCase();
-  const filtered = items.filter((item) => {
-    if (filter === 'favorites' && !item.favorite) return false;
-    if (filter === 'recent' && !item.lastUsedAt) return false;
-    if (filter === 'shared' && !item.shared) return false;
-    if (scope && !(item.folderId && scope.has(item.folderId))) return false;
-    if (kinds.length > 0 && !kinds.includes(item.kind)) return false;
-    return `${item.name} ${item.url ?? ''}`.toLocaleLowerCase().includes(query);
+  const scored = items.flatMap((item) => {
+    if (filter === 'favorites' && !item.favorite) return [];
+    if (filter === 'recent' && !item.lastUsedAt) return [];
+    if (filter === 'shared' && !item.shared) return [];
+    if (scope && !(item.folderId && scope.has(item.folderId))) return [];
+    if (kinds.length > 0 && !kinds.includes(item.kind)) return [];
+    const text = `${item.name} ${item.url ?? ''}`.toLocaleLowerCase();
+    const contains = text.includes(query);
+    // As the vault's search: a typo or a longer search still finds a name.
+    const likeness = query === '' ? 0 : nameLikeness(query, text);
+    if (!contains && likeness < RESEMBLANCE) return [];
+    return [{ item, contains, likeness }];
   });
   if (filter === 'recent')
-    filtered.sort((left, right) =>
-      (right.lastUsedAt ?? '').localeCompare(left.lastUsedAt ?? '')
+    scored.sort((left, right) =>
+      (right.item.lastUsedAt ?? '').localeCompare(left.item.lastUsedAt ?? '')
     );
-  return filtered;
+  // Those that contain the search first, in their order, then those it
+  // only resembles, most alike first.
+  if (query !== '')
+    scored.sort(
+      (left, right) =>
+        Number(right.contains) - Number(left.contains) ||
+        (left.contains ? 0 : right.likeness - left.likeness)
+    );
+  return scored.map(({ item }) => item);
 }
 
 /** How the item list is sectioned. */

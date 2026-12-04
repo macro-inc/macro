@@ -43,12 +43,13 @@ use crm_core::model::CrmError;
 use crm_core::pipeline_workflows::*;
 use crm_core::pipelines::{PipelineRecordType, PipelineServiceImpl, PipelineSharing};
 use crm_core::record_merge::{
-    MAX_PEOPLE_MERGES, MergeBlock, MergeCommand, MergeError, MergePreview, MergeRecordType,
-    MergeScope, MergeTargets, PeopleGroupBlock, PeopleMergeChoice, SharingRulesChoice,
+    DroppedLinkedin, LinkedinConflict, MAX_PEOPLE_MERGES, MergeBlock, MergeCommand, MergeError,
+    MergePreview, MergeRecordType, MergeScope, MergeTargets, PeopleGroupBlock, PeopleMergeChoice,
+    SharingRulesChoice,
     service::{RecordMergeRepository, SharingOwner},
 };
 use crm_core::service::CrmServiceImpl;
-use crm_core::stages::{StageDefinitionStore, StageReplacePlan, TeamStage, TeamStageSet};
+use crm_core::stages::{DefaultStageStore, TeamStage};
 
 const OWNER: &str = "macro|merge-owner@example.com";
 const SHARER: &str = "macro|merge-sharer@example.com";
@@ -65,41 +66,15 @@ type Workflows = PipelineWorkflowServiceImpl<
 
 struct Stages;
 
-impl StageDefinitionStore for Stages {
-    async fn get_team_stage_set(
+impl DefaultStageStore for Stages {
+    async fn default_stages(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
-    ) -> Result<Option<TeamStageSet>, CrmError> {
-        Ok(Some(TeamStageSet {
-            definition_id: Uuid::nil(),
-            stages: vec![TeamStage {
-                id: Uuid::nil(),
-                label: "Lead".into(),
-                display_order: 0,
-            }],
-        }))
-    }
-    async fn create_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: &[String],
-    ) -> Result<TeamStageSet, CrmError> {
-        unreachable!()
-    }
-    async fn replace_stages(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-        _: StageReplacePlan,
-    ) -> Result<TeamStageSet, CrmError> {
-        unreachable!()
-    }
-    async fn delete_team_stage_set(
-        &self,
-        _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Uuid,
-    ) -> Result<(), CrmError> {
-        unreachable!()
+    ) -> Result<Option<Vec<TeamStage>>, CrmError> {
+        Ok(Some(vec![TeamStage {
+            id: Uuid::nil(),
+            label: "Lead".into(),
+        }]))
     }
 }
 
@@ -2271,7 +2246,104 @@ async fn a_contact_that_stays_without_an_address_takes_the_oldest_it_gains(pool:
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_merged_person_named_like_the_one_kept_is_named_with_their_address(pool: PgPool) {
+async fn companies_named_alike_are_named_with_their_domain_in_the_review(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Harbor", true, &["harbor.example.com"]).await;
+    let namesake = world
+        .company("Harbor", true, &["harbor-old.example.com"])
+        .await;
+    let preview = world
+        .merges
+        .preview(&world.scope(), &targets(stays, &[namesake]), &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.survivor.label.as_deref(),
+        Some("Harbor (harbor.example.com)")
+    );
+    assert_eq!(
+        preview
+            .sources
+            .iter()
+            .map(|source| (source.id, source.label.as_deref()))
+            .collect::<Vec<_>>(),
+        vec![(namesake, Some("Harbor (harbor-old.example.com)"))]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_person_kept_without_linkedin_takes_a_merged_persons_and_the_review_shows_the_other(
+    pool: PgPool,
+) {
+    let world = World::new(pool.clone()).await;
+    let stays = world
+        .contact(None, Some("Pat"), &["pat@home.example.com"], 1)
+        .await;
+    let first = world
+        .contact(None, Some("Pat"), &["pat2@home.example.com"], 1)
+        .await;
+    let second = world
+        .contact(None, Some("Pat"), &["pat3@home.example.com"], 1)
+        .await;
+    for (contact, url) in [
+        (first, "https://www.linkedin.com/in/pat"),
+        (second, "https://www.linkedin.com/in/pat-2"),
+    ] {
+        sqlx::query("UPDATE crm_contacts SET linkedin_url = $2 WHERE id = $1")
+            .bind(contact)
+            .bind(url)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let merge = contact_targets(stays, &[second, first]);
+
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.linkedin_conflict,
+        Some(LinkedinConflict {
+            kept: "https://www.linkedin.com/in/pat".into(),
+            dropped: vec![DroppedLinkedin {
+                record_id: second,
+                url: "https://www.linkedin.com/in/pat-2".into(),
+            }],
+        })
+    );
+
+    let command = reviewed_command(&world, &merge).await;
+    sqlx::query("UPDATE crm_contacts SET linkedin_url = NULL WHERE id = $1")
+        .bind(first)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            world.merges.commit(&world.scope(), &command).await,
+            Err(MergeError::PreviewStale)
+        ),
+        "a link changed after the review is not merged as it was shown"
+    );
+
+    sqlx::query(
+        "UPDATE crm_contacts SET linkedin_url = 'https://www.linkedin.com/in/pat' WHERE id = $1",
+    )
+    .bind(first)
+    .execute(&pool)
+    .await
+    .unwrap();
+    world.merge(&merge, SharingRulesChoice::Keep).await.unwrap();
+    let kept: Option<String> = world
+        .scalar("SELECT linkedin_url FROM crm_contacts WHERE id = $1", stays)
+        .await;
+    assert_eq!(kept.as_deref(), Some("https://www.linkedin.com/in/pat"));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn people_named_alike_are_named_with_their_address_in_the_review_and_activity(pool: PgPool) {
     let world = World::new(pool.clone()).await;
     let stays = world
         .contact(None, Some("Robin Okafor"), &["robin@harbor.example.com"], 1)
@@ -2287,6 +2359,35 @@ async fn a_merged_person_named_like_the_one_kept_is_named_with_their_address(poo
     let other = world
         .contact(None, Some("Rob O."), &["rob@home.example.com"], 1)
         .await;
+    let preview = world
+        .merges
+        .preview(
+            &world.scope(),
+            &contact_targets(stays, &[namesake, other]),
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.survivor.label.as_deref(),
+        Some("Robin Okafor (robin@harbor.example.com)"),
+        "the review names the Robin Okafor kept by address too"
+    );
+    let mut labels: Vec<(Uuid, Option<String>)> = preview
+        .sources
+        .iter()
+        .map(|source| (source.id, source.label.clone()))
+        .collect();
+    labels.sort();
+    let mut expected_labels = vec![
+        (
+            namesake,
+            Some("Robin Okafor (r.okafor@mail.example.com)".to_owned()),
+        ),
+        (other, None),
+    ];
+    expected_labels.sort();
+    assert_eq!(labels, expected_labels, "a name of its own needs no label");
     world
         .merge(
             &contact_targets(stays, &[namesake, other]),
@@ -2835,6 +2936,47 @@ async fn people_sharing_an_address_merge_with_their_companies_when_the_commit_na
         world.merges.commit(&world.scope(), &reused).await,
         Err(MergeError::RequestReused)
     ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_groups_review_shows_the_linkedin_profile_its_people_merge_drops(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Stays", true, &["stays.example.com"]).await;
+    let merged = world.company("Merged", true, &["merged.example.com"]).await;
+    let first = world.person(stays, "pat@shared.example.com", false).await;
+    let second = world.person(merged, "pat@shared.example.com", false).await;
+    for (contact, url) in [
+        (first, "https://www.linkedin.com/in/pat"),
+        (second, "https://www.linkedin.com/in/pat-2"),
+    ] {
+        sqlx::query("UPDATE crm_contacts SET linkedin_url = $2 WHERE id = $1")
+            .bind(contact)
+            .bind(url)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let preview = world
+        .merges
+        .preview(&world.scope(), &targets(stays, &[merged]), &[first])
+        .await
+        .unwrap();
+    let group = &preview.people_merges.as_ref().unwrap().groups[0];
+    assert_eq!(
+        group.review.as_ref().unwrap().linkedin_conflict,
+        Some(LinkedinConflict {
+            kept: "https://www.linkedin.com/in/pat".into(),
+            dropped: vec![DroppedLinkedin {
+                record_id: second,
+                url: "https://www.linkedin.com/in/pat-2".into(),
+            }],
+        })
+    );
+    assert_eq!(
+        preview.linkedin_conflict, None,
+        "a company merge has no profile of its own"
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

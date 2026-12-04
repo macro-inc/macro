@@ -7,6 +7,7 @@ use calendar_scheduling_core::{
 use chrono::{DateTime, Duration, Utc};
 use std::sync::Arc;
 use sync_health::HostCalendars;
+use teams_core::model::TeamError;
 use uuid::Uuid;
 use {
     calendar_events_core::labels::CalendarLabels, calendar_events_core::labels::attends_meeting,
@@ -521,6 +522,20 @@ impl<T: TeamRepository<stripe_sdk_types::StripeSdk>> Directory for MacroDirector
                 admin: matches!(m.role, TeamRole::Owner | TeamRole::Admin),
             })
             .collect())
+    }
+    async fn user_name(&self, user: &str) -> Result<Option<String>, Error> {
+        let user = user.try_into().map_err(|_| Error::Forbidden)?;
+        self.0
+            .get_user_display_name(&user)
+            .await
+            .map_err(|_| Error::Unavailable)
+    }
+    async fn team_name(&self, team: Uuid) -> Result<Option<String>, Error> {
+        match self.0.get_team_name(&team).await {
+            Ok(name) => Ok(Some(name)),
+            Err(TeamError::TeamDoesNotExist) => Ok(None),
+            Err(_) => Err(Error::Unavailable),
+        }
     }
 }
 

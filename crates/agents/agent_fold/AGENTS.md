@@ -138,7 +138,8 @@ session projection carries that state to list rows without loading transcripts.
 - A frame the fold can't account for is logged at `WARN` via `FoldError`, not
   returned as an error — `fold` must stay total (see `core/src/fold.rs` docs).
 - `scripts/sanitize_recording.py` strips real-session fixtures before they
-  land under `core/fixtures/real/`; never commit an unsanitized recording.
+  land under `core/fixtures/real/`; never commit an unsanitized recording. Its
+  shape pass is `crates/platform/secret_masking`'s (`secret_shapes` binary).
 - A user-issued `set_model` closes the open turn so later agent output gets
   a new turn id and sorts below the control line. A `set_model` with no
   `user_id` is the session applying its own model (create/resume) and draws

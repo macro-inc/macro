@@ -15,6 +15,7 @@ async fn can_edit_matches_http_value_and_totp_write_authorization() {
     );
     let seed = PasswordService {
         setup: Arc::new(crate::test_support::fakes::NoSetup),
+        changes: Arc::new(passwords_core::ports::NoVaultChanges),
         repository: repository.clone(),
         provider,
         availability: Arc::new(FakeAvailability),

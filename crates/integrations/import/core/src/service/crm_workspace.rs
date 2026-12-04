@@ -226,7 +226,8 @@ where
             | ImportSource::Asana
             | ImportSource::Notion
             | ImportSource::Slack
-            | ImportSource::Clickup => Err(NOT_AVAILABLE),
+            | ImportSource::Clickup
+            | ImportSource::GoogleDrive => Err(NOT_AVAILABLE),
         }
     }
 
@@ -251,7 +252,13 @@ where
         let (counts, scanned) = tokio::sync::watch::channel(ScanCounts::default());
         let (found, ()) = tokio::join!(
             read(counts),
-            super::workspace::scan::record_scan(&self.repo, user, scanned, self.workspace_source)
+            super::workspace::scan::record_scan(
+                &self.repo,
+                user,
+                scanned,
+                self.workspace_source,
+                None
+            )
         );
         let (found, staging_check) = found?;
         if control.reason().is_some() {
@@ -278,6 +285,7 @@ where
                 user,
                 self.workspace_source,
                 &rows,
+                None,
             )
             .await?;
             // Last await before the rows are staged: what was read must still

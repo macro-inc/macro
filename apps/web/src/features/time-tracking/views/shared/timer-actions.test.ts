@@ -10,8 +10,11 @@ const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   failure: vi.fn(),
   alert: vi.fn(),
+  dismiss: vi.fn(),
   remove: vi.fn(),
   choice: undefined as unknown,
+  dialogNames: [] as unknown[],
+  shown: [] as string[],
 }));
 
 vi.mock('@core/component/Toast/Toast', () => ({
@@ -19,6 +22,7 @@ vi.mock('@core/component/Toast/Toast', () => ({
     success: mocks.success,
     failure: mocks.failure,
     alert: mocks.alert,
+    dismiss: mocks.dismiss,
   },
 }));
 vi.mock('../../primitives/create-task-time', () => ({
@@ -26,9 +30,11 @@ vi.mock('../../primitives/create-task-time', () => ({
 }));
 vi.mock('@ui/components/ImperativeDialog', () => ({
   openDialog: (
-    _component: unknown,
-    props: { onChoose?: (choice: unknown) => void }
+    component: { name: string },
+    props: { onChoose?: (choice: unknown) => void; taskName?: string }
   ) => {
+    mocks.shown.push(`open ${component.name}`);
+    mocks.dialogNames.push(props.taskName);
     let resolveClosed: (event: { reason: string }) => void = () => undefined;
     const closed = new Promise<{ reason: string }>((resolve) => {
       resolveClosed = resolve;
@@ -73,6 +79,7 @@ const SAVED: TimeEntryFieldsFragment = {
 };
 
 const calls: string[] = [];
+const TOAST_ID = 7;
 
 function fakeTimer(running: RunningTimer | undefined) {
   const timer = {
@@ -104,8 +111,20 @@ function actionsFor(runningTimer: RunningTimerState) {
 
 beforeEach(() => {
   calls.length = 0;
-  for (const mock of [mocks.success, mocks.failure, mocks.alert, mocks.remove])
+  mocks.dialogNames.length = 0;
+  mocks.shown.length = 0;
+  for (const mock of [
+    mocks.success,
+    mocks.failure,
+    mocks.alert,
+    mocks.dismiss,
+    mocks.remove,
+  ])
     mock.mockReset();
+  mocks.success.mockReturnValue(TOAST_ID);
+  mocks.dismiss.mockImplementation((id: number) =>
+    mocks.shown.push(`dismiss ${id}`)
+  );
   mocks.remove.mockImplementation(async () => {
     calls.push('remove');
     return ok({ kind: 'queued' });
@@ -143,6 +162,7 @@ it('says what a switch saved, and Undo puts the first timer back', async () => {
 
   calls.length = 0;
   options.actions[0].onClick();
+  expect(mocks.dismiss).toHaveBeenCalledWith(TOAST_ID);
   await vi.waitFor(() => expect(calls).toHaveLength(3));
   expect(calls).toEqual([
     'discard timer-2',
@@ -391,8 +411,26 @@ it('confirms a stop with the length and an Edit action', async () => {
   actionsFor(timer).stop();
   await vi.waitFor(() => expect(mocks.success).toHaveBeenCalledOnce());
   const [message, options] = mocks.success.mock.calls[0] ?? [];
-  expect(message).toBe('Logged 1h 12m on Design audit');
+  expect(message).toBe('Logged 1h 12m');
   expect(options.actions[0].label).toBe('Edit');
+});
+
+it('closes the logged toast before Edit opens the entry, so it covers nothing', async () => {
+  const timer = fakeTimer(DESIGN);
+  timer.stop.mockResolvedValue(
+    ok({
+      kind: 'committed',
+      data: {
+        timeTracking: { id: 'tracking', serverNow: '', runningTimer: null },
+        entry: SAVED,
+        task: null,
+      },
+    })
+  );
+  actionsFor(timer).stop();
+  await vi.waitFor(() => expect(mocks.success).toHaveBeenCalledOnce());
+  mocks.success.mock.calls[0]?.[1].actions[0].onClick();
+  expect(mocks.shown).toEqual([`dismiss ${TOAST_ID}`, 'open EditEntryDialog']);
 });
 
 function stoppedWithoutEntry(ranSeconds: number) {
@@ -414,9 +452,7 @@ it('says plainly that a stop under half a minute logged nothing', async () => {
   actionsFor(stoppedWithoutEntry(29)).stop();
 
   await vi.waitFor(() => expect(mocks.alert).toHaveBeenCalledOnce());
-  expect(mocks.alert).toHaveBeenCalledWith(
-    'Nothing logged on Design audit: under 30 seconds'
-  );
+  expect(mocks.alert).toHaveBeenCalledWith('Nothing logged: under 30s');
   expect(mocks.success).not.toHaveBeenCalled();
 });
 
@@ -458,6 +494,46 @@ it('asks what to log for a timer past the limit, then stops it that way', async 
     timerId: DESIGN.id,
     logAll: true,
   });
+  await vi.waitFor(() =>
+    expect(mocks.success).toHaveBeenCalledWith(
+      'Logged 1h 12m',
+      expect.anything()
+    )
+  );
+});
+
+it('names the stopped task when a start logs a timer past the limit', async () => {
+  const timer = fakeTimer(DESIGN);
+  timer.start
+    .mockResolvedValueOnce(
+      err({
+        kind: 'over-limit',
+        timer: {
+          id: DESIGN.id,
+          taskId: DESIGN.taskId,
+          startedAt: DESIGN.startedAt,
+        },
+      })
+    )
+    .mockResolvedValueOnce(ok({ kind: 'committed', data: undefined }));
+  timer.stop.mockResolvedValue(
+    ok({
+      kind: 'committed',
+      data: {
+        timeTracking: { id: 'tracking', serverNow: '', runningTimer: null },
+        entry: SAVED,
+        task: null,
+      },
+    })
+  );
+  mocks.choice = { kind: 'log-all' };
+  actionsFor(timer).start('task-b');
+  await vi.waitFor(() => expect(timer.start).toHaveBeenCalledTimes(2));
+  expect(mocks.dialogNames).toEqual(['Design audit']);
+  expect(mocks.success).toHaveBeenCalledWith(
+    'Logged 1h 12m on Design audit',
+    expect.anything()
+  );
 });
 
 it('says why a timer cannot change offline', async () => {

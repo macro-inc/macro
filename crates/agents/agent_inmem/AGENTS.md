@@ -124,6 +124,11 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
 
 ## Gotchas
 
+- The fast model's opening line (`outbound/rig_engine/opener.rs`) races only
+  streamed, Macro-funded, non-Gemini-4 turns of sessions without instructions
+  (`opens_replies`). It never reads a session's instructions, so a persona
+  would contradict it; such a session, like one read whole, is told none is
+  shown (`opener::NOT_OPENED`).
 - A native tool call held for owner approval must watch `request_context.cancel`
   (`check_unless_cancelled`): the agent loop waits for running tools on cancel,
   so an unwatched hold keeps a stopped turn alive.

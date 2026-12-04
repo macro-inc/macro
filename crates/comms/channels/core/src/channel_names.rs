@@ -26,19 +26,31 @@ pub struct ChannelNameMatch {
     pub updated_at: DateTime<Utc>,
 }
 
+/// One search term of a [`ChannelNameSearch`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelNamePattern {
+    /// Matched against the stored name and the display name of each
+    /// participant other than the viewer.
+    pub name: String,
+    /// Also matched against the address of each other active member, in
+    /// every kind of channel, for a term that can name an address; `None`
+    /// otherwise.
+    pub member_address: Option<String>,
+}
+
 /// A name search over the channels a viewer actively participates in.
 #[derive(Debug)]
 pub struct ChannelNameSearch<'a> {
     /// Whose channels to search, and whose view of each name to match.
     pub viewer_user_id: MacroUserIdStr<'a>,
     /// One pattern per search term. A channel matches when every pattern
-    /// matches its stored name or the display name of some participant other
-    /// than the viewer.
-    pub patterns: &'a [String],
-    /// Patterns no channel's name may match: a channel is left out when one
-    /// matches its stored name or the display name of some participant other
-    /// than the viewer. Read like `patterns`.
-    pub excluded_patterns: &'a [String],
+    /// matches its stored name, the display name of some participant other
+    /// than the viewer, or the address of some other member.
+    pub patterns: &'a [ChannelNamePattern],
+    /// Patterns no channel may match: a channel is left out when one matches
+    /// its stored name, the display name of some participant other than the
+    /// viewer, or the address of some other member. Read like `patterns`.
+    pub excluded_patterns: &'a [ChannelNamePattern],
     /// Patterns are case-insensitive POSIX regexes when set, `ILIKE` patterns
     /// otherwise.
     pub regex_patterns: bool,

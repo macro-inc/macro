@@ -145,7 +145,9 @@ row; see [composer focus and Esc](channels.md#composer-focus-and-esc).
 If the channel is already open in another split or preview, clicking a message
 or reply notification focuses that view and jumps to the specific message,
 without a **Content already open** warning. Verify with two splits and a reply
-in a different thread from the one currently displayed; repeat on touch.
+in a different thread from the one currently displayed; repeat on touch. A
+comment notification for a task or document open in another split does the
+same: that split lands on the comment and highlights it.
 A Home URL containing only the channel `threadId` opens that thread's root,
 not the latest message. Reloading or opening the same URL on touch retains the
 target; an explicit reply `messageId` still takes precedence.
@@ -393,7 +395,11 @@ To do row names the item it is about, who wrote, whether a reply is drafted,
 and how long it has waited. A reply stays open until the person replies on
 its thread, however often it is opened, and has no **Mark done**. **Open
 draft** opens the thread with the draft in its reply composer and a footer
-under it that reads **Drafted by Macro**, links what else the suggestion
+under it whose **Drafted by Macro** opens For you with that suggestion shown
+first, on Done once it is done (tooltip "Open in For you"). On desktop, when
+another split already shows For you, that split shows the suggestion and takes
+the keyboard, from a click, Enter or Shift-click alike. The footer links what else
+the suggestion
 cites, and offers **Rewrite**, which opens the agent composer with the thread
 mentioned and the request typed, unsent. **Mark done** strikes the row
 through, "Done just now · Stays here until you leave this page" (the Done

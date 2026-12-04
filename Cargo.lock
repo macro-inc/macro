@@ -643,6 +643,7 @@ dependencies = [
  "http-body-util",
  "macro_user_id",
  "macro_uuid",
+ "nom 8.0.0",
  "rand 0.9.4",
  "rootcause",
  "serde",
@@ -1256,6 +1257,7 @@ dependencies = [
  "import_attio_outbound",
  "import_clickup",
  "import_core",
+ "import_drive_outbound",
  "import_hubspot_outbound",
  "import_inbound",
  "import_jira",
@@ -1635,6 +1637,7 @@ version = "0.1.0"
 dependencies = [
  "agent_mail_events",
  "chrono",
+ "email_utils",
  "email_validator",
  "lazy-regex",
  "macro_user_id",
@@ -1934,6 +1937,7 @@ dependencies = [
  "permissions_types",
  "rootcause",
  "schemars 1.2.1",
+ "secret_masking",
  "serde",
  "serde_json",
  "shared_entity_registry",
@@ -2094,6 +2098,7 @@ version = "0.1.0"
 dependencies = [
  "activity_core",
  "activity_outbound",
+ "agent_attribution",
  "agent_code_mode_core",
  "agent_code_mode_inbound",
  "agent_loop",
@@ -2195,6 +2200,7 @@ dependencies = [
  "import_attio_outbound",
  "import_clickup",
  "import_core",
+ "import_drive_outbound",
  "import_hubspot_outbound",
  "import_jira",
  "import_linear",
@@ -3678,6 +3684,7 @@ dependencies = [
  "agent_credentials",
  "agent_git_outbound",
  "agent_mailbox_core",
+ "agent_mailbox_outbound",
  "ai_billing_core",
  "ai_billing_inbound",
  "ai_billing_outbound",
@@ -5994,6 +6001,7 @@ dependencies = [
  "messages_core",
  "mockall",
  "notification_core",
+ "opentelemetry",
  "pagination_types",
  "permissions_types",
  "rootcause",
@@ -6004,6 +6012,7 @@ dependencies = [
  "subtle",
  "thiserror 2.0.18",
  "tokio",
+ "tokio-util",
  "tracing",
  "utoipa",
  "uuid",
@@ -6783,6 +6792,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "rustix 1.1.6",
+ "secret_masking",
  "serde",
  "serde_json",
  "tempfile",
@@ -7160,6 +7170,7 @@ dependencies = [
  "graphql_registered_work",
  "graphql_scheduled_action",
  "graphql_soup",
+ "graphql_team_agent_mail",
  "graphql_time_tracking",
  "graphql_work_feed",
  "item_filters",
@@ -8048,6 +8059,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "url",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -9723,6 +9735,7 @@ dependencies = [
  "graphql_initiative",
  "graphql_scheduled_action",
  "graphql_soup",
+ "graphql_team_agent_mail",
  "graphql_time_tracking",
  "harnesses_core",
  "harnesses_inbound",
@@ -10291,6 +10304,12 @@ dependencies = [
  "aws-sdk-lambda",
  "aws-sdk-sqs",
  "aws_lambda_events",
+ "bots_outbound",
+ "cfb",
+ "documents_core",
+ "documents_outbound",
+ "entity_registry_core",
+ "entity_registry_db_utils",
  "futures",
  "lambda_client",
  "lambda_runtime",
@@ -10863,6 +10882,7 @@ dependencies = [
  "notification_core",
  "rootcause",
  "serde",
+ "serde_json",
  "service_urls",
  "sha2 0.10.9",
  "tracing",
@@ -13868,6 +13888,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "graphql_team_agent_mail"
+version = "0.1.0"
+dependencies = [
+ "async-graphql",
+ "base64 0.22.1",
+ "chrono",
+ "entity_access_core",
+ "entity_access_inbound",
+ "macro_user_id",
+ "rootcause",
+ "serde_json",
+ "team_agents_core",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "graphql_time_tracking"
 version = "0.1.0"
 dependencies = [
@@ -15536,13 +15574,17 @@ dependencies = [
  "connectors_core",
  "connectors_outbound",
  "databases_types",
+ "documents_core",
  "futures",
  "import_attio_core",
+ "import_drive_core",
  "import_hubspot_core",
  "import_notion_core",
  "import_tracker_core",
  "lazy-regex",
  "macro_user_id",
+ "model_file_type",
+ "pulldown-cmark",
  "regex",
  "rootcause",
  "schemars 1.2.1",
@@ -15556,9 +15598,46 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "unicode-segmentation",
  "url",
  "utoipa",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_drive_core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_drive_outbound"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "connectors_core",
+ "connectors_outbound",
+ "http 1.4.0",
+ "import_drive_core",
+ "import_tracker_core",
+ "import_tracker_outbound",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
  "workspace-hack",
 ]
 
@@ -15728,6 +15807,8 @@ dependencies = [
  "connectors_outbound",
  "databases_types",
  "dateparser",
+ "documents_core",
+ "documents_outbound",
  "entity_kind",
  "feature_flags_core",
  "futures",
@@ -15739,6 +15820,7 @@ dependencies = [
  "import_tracker_core",
  "macro_db_migrator",
  "macro_user_id",
+ "model_file_type",
  "properties_core",
  "properties_types",
  "regex",
@@ -15749,6 +15831,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
  "uuid",
  "workspace-hack",
 ]
@@ -15776,6 +15859,7 @@ dependencies = [
  "http 1.4.0",
  "import_tracker_core",
  "macro_user_id",
+ "rand 0.9.4",
  "rootcause",
  "serde_json",
  "tokio",
@@ -15992,6 +16076,7 @@ dependencies = [
  "entity_kind",
  "macro_env",
  "macro_user_id",
+ "mention_utils",
  "notification_core",
  "rootcause",
  "serde",
@@ -20231,6 +20316,7 @@ dependencies = [
  "agent_wake",
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "feature_flags_core",
  "futures",
@@ -21369,6 +21455,7 @@ dependencies = [
  "entity_access_core",
  "entity_access_db_utils",
  "entity_kind",
+ "feature_flags_core",
  "futures",
  "macro_db_migrator",
  "macro_user_id",
@@ -21631,6 +21718,17 @@ name = "psl-types"
 version = "2.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
+
+[[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags 2.11.1",
+ "memchr",
+ "unicase",
+]
 
 [[package]]
 name = "pxfm"
@@ -22737,6 +22835,7 @@ name = "routine_program"
 version = "0.1.0"
 dependencies = [
  "bots_core",
+ "entity_kind",
  "nom 8.0.0",
  "serde",
  "serde_json",
@@ -23859,6 +23958,21 @@ checksum = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a"
 dependencies = [
  "serde",
  "zeroize",
+]
+
+[[package]]
+name = "secret_masking"
+version = "0.1.0"
+dependencies = [
+ "lazy-regex",
+ "proptest",
+ "regex",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -26847,6 +26961,7 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_git_core",
+ "agent_mail_events",
  "chrono",
  "chrono-tz",
  "entity_access_core",
@@ -26909,6 +27024,8 @@ dependencies = [
  "agent_credentials",
  "agent_git_core",
  "agent_git_outbound",
+ "agent_mailbox_core",
+ "ai_billing_core",
  "aws-sdk-kms",
  "axum",
  "chrono",
@@ -26916,6 +27033,7 @@ dependencies = [
  "entity_kind",
  "harness_id",
  "hosted_runtimes_core",
+ "macro_authorization_core",
  "macro_db_migrator",
  "macro_env",
  "macro_tower_layers",
@@ -26938,9 +27056,11 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+ "urlencoding",
  "user_api_key_core",
  "user_api_key_outbound",
  "uuid",
+ "wiremock",
  "workspace-hack",
  "zeroize",
 ]
@@ -27069,6 +27189,7 @@ dependencies = [
  "chrono",
  "clap",
  "feature_flags_outbound",
+ "hosted_runtimes_core",
  "macro_authorization_inbound",
  "macro_env_var",
  "macro_tower_layers",
@@ -27082,6 +27203,7 @@ dependencies = [
  "team_agents_inbound",
  "tokio",
  "tracing",
+ "uuid",
  "workspace-hack",
  "zeroize",
 ]
@@ -27402,16 +27524,21 @@ dependencies = [
  "chrono",
  "entity_access_core",
  "http-body-util",
+ "kafka_util",
  "macro_authorization_core",
  "macro_authorization_inbound",
+ "macro_event_broker_core",
  "macro_user_id",
  "model_error_response",
  "model_user",
+ "properties_core",
+ "rdkafka",
  "rootcause",
  "schemars 1.2.1",
  "serde",
  "serde_json",
  "serde_with",
+ "system_properties_core",
  "time_tracking_core",
  "tokio",
  "tower 0.5.3",

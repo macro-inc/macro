@@ -97,6 +97,7 @@ import { useContactEmailsQuery } from './queries/contact-emails';
 import {
   useContactQuery,
   useSetContactHiddenMutation,
+  useSetContactLinkedinMutation,
   useSetContactNameMutation,
 } from './queries/contacts';
 import { createEmailPolicySource } from './queries/email-policy';
@@ -117,6 +118,7 @@ import {
 import { usePersonalCrmViews, useTeamCrmViews } from './queries/saved-views';
 import { usePatchTeamCrmSettingsMutation } from './queries/settings-commands';
 import {
+  useCrmDefaultStages,
   useReplaceCrmStagesMutation,
   useResetCrmStagesMutation,
 } from './queries/stages';
@@ -417,6 +419,7 @@ export function createAppCrmContext(): CrmContext {
         patch: patchTeamCrmSettings,
         invalidateTeams: invalidateUserTeams,
       }),
+    createDefaultStages: () => useCrmDefaultStages(deps),
     createReplaceStages: () => useReplaceCrmStagesMutation(deps),
     createResetStages: () => useResetCrmStagesMutation(deps),
     exportCompanies: fetchCrmExportCompanies,
@@ -478,6 +481,7 @@ export function createAppCrmContext(): CrmContext {
     renameContact: (...args) => useSetContactNameMutation(deps, ...args),
     editContactEmail: () => useSetContactEmailMutation(deps),
     editContactCompany: () => useSetContactCompanyMutation(deps),
+    editContactLinkedin: () => useSetContactLinkedinMutation(deps),
     editCompanyDomain: () => useEditCompanyDomainMutation(deps),
     hideCompany: (...args) => useSetCompanyHiddenMutation(deps, ...args),
     hideContact: (...args) => useSetContactHiddenMutation(deps, ...args),

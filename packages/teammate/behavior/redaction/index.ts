@@ -1,64 +1,100 @@
+import { match } from 'ts-pattern';
+import { z } from 'zod';
+import shapesJson from './shapes.json';
+
 /**
  * Secrets masked out of what the agent sees and records: a token on a page
  * it looks at (a Slack app's settings show its tokens), in what a script
- * returns, in a log line or on a span. Best effort: known token shapes are
- * masked with their prefix kept as a hint (`xoxb-…[redacted 57 chars]`), and
- * any other long, random-looking string is masked whole. UUIDs, hashes and
- * other hex ids (unless a secret's label is before them on the line), words
- * and identifiers, a URL up to its query, and a data URL's base64 stay, so a
- * page's snapshot is still readable and its links still work. A token of a
- * shape not listed here that is all one case, in a URL's path, or shorter
- * than `shortestRandom`, gets through.
+ * returns, in a log line, on a span or in a committed transcript. Best
+ * effort: known token shapes are masked with their prefix kept as a hint
+ * (`xoxb-…[redacted 57 chars]`), any other long, random-looking string is
+ * masked whole, and secrets known by value become `…[redacted NAME]`. UUIDs,
+ * hashes and other hex ids (unless a secret's label is before them on the
+ * line), words and identifiers, a URL up to its query, and a data URL's
+ * base64 stay, so a page's snapshot is still readable and its links still
+ * work.
  *
- * Every pattern is linear: no nested quantifier, and each starts on a
- * boundary the scan checks with a lookbehind. Masking is idempotent: a mask
- * is never masked again.
+ * This is `crates/platform/secret_masking`'s algorithm over a copy of its table
+ * (`shapes.json`, held equal by `test/redaction.test.ts`); both run the
+ * crate's `fixtures.json`. Change the table there, then copy it here. Every
+ * scan is linear, and masking is idempotent: a mask is never masked again.
  */
 
 /** A value with its secrets masked, and how many were. */
 export type Masked<Value> = { readonly value: Value; readonly count: number };
 
+/** A secret known by its value, masked wherever it appears. */
+export type KnownSecret = {
+  /** What the secret is called (`SLACK_TOKEN`), shown in its mask. */
+  readonly name?: string;
+  readonly value: string;
+};
+
+/** What masking a text needs besides the text. */
+export type MaskOptions = {
+  /** What the text is (an object's key, `api_key`): a secret's label makes hex in it a secret. */
+  readonly label?: string;
+  /** Secrets known by value, masked first. */
+  readonly known?: readonly KnownSecret[];
+  /**
+   * The shortest known value masked; the table's `known.shortest` unless
+   * the values are exactly what the teammate handed over (a TOTP code).
+   */
+  readonly shortestKnown?: number;
+};
+
+const table = z
+  .object({
+    shapes: z.array(
+      z
+        .object({
+          kind: z.string(),
+          hint: z.string(),
+          secret: z.discriminatedUnion('type', [
+            z.object({ type: z.literal('pattern'), pattern: z.string() }),
+            z.object({
+              type: z.literal('block'),
+              until: z.string(),
+              stopBefore: z.string(),
+            }),
+          ]),
+          caseInsensitive: z.boolean().optional(),
+          startsInWord: z.boolean().optional(),
+          holds: z.enum(['notProse', 'mixed']).optional(),
+          followedBy: z.enum(['wordEnd', 'at', 'notMask']).optional(),
+        })
+        .strict()
+    ),
+    longestMatch: z.number(),
+    dataUrl: z.string(),
+    publicIds: z.string(),
+    random: z
+      .object({
+        shortest: z.number(),
+        mixedEntropy: z.number(),
+        mostWordShare: z.number(),
+        hexEntropy: z.number(),
+        labelReach: z.number(),
+        secretLabel: z.string(),
+        urlToQuery: z.string(),
+      })
+      .strict(),
+    known: z.object({ shortest: z.number() }).strict(),
+  })
+  .strict()
+  .parse(shapesJson);
+
 /** The shortest string masked only for looking random. */
-export const shortestRandom = 24;
+export const shortestRandom = table.random.shortest;
 
-/** Mixed-case strings below this Shannon entropy (bits per character) read as words. */
-const mixedEntropy = 3.5;
+/** What every mask starts with. No secret starts with it, so a mask is never masked again. */
+const maskStart = '…[redacted';
 
-/**
- * Mixed-case strings with more of their letters than this in words (three
- * lower case letters after an optional capital, or four capitals) read as
- * identifiers (`useFeatureFlagEnabledForTeam2024`). About 2% of random
- * 24-character strings read so too, and get through.
- */
-const mostWordShare = 0.7;
-
-/** Hex strings below this read as repeats or counters. */
-const hexEntropy = 3;
-
-/** How far back on its line a hex string's label may be (`Signing Secret …`). */
-const labelReach = 80;
-
-/** Words that make the hex string after them a secret rather than an id. */
-const secretLabel = /secret|token|password|passwd|credential|signature|key/i;
-
+/** The character a mask starts with, which no shape's secret holds. */
 const ellipsis = '…';
 
 const masked = (hint: string, secret: string): string =>
-  `${hint}${ellipsis}[redacted ${secret.length} chars]`;
-
-/** A data URL's payload, which is an image or a file, never a token: kept as is. */
-const dataUrl =
-  'data:[A-Za-z0-9.+/-]+(?:;[A-Za-z0-9=.+-]+)*;base64,[A-Za-z0-9+/=]*';
-
-/**
- * Where a token may start: not in the middle of a word or a token, nor
- * right after a backslash, but right after an escape (`\n`) in JSON text.
- */
-const startAfter = (characters: string): string =>
-  // The backslash goes first: a `-` closing `characters` must stay last.
-  `(?:(?<![\\\\${characters}])|(?<=\\\\[nrtbf]))`;
-
-const start = startAfter('A-Za-z0-9_');
+  `${hint}${maskStart} ${secret.length} chars]`;
 
 /** Whether text holds a digit, or both upper and lower case letters. */
 const notProse = (text: string): boolean =>
@@ -69,118 +105,237 @@ const mixed = (text: string): boolean =>
   /[a-z]/.test(text) && /[A-Z]/.test(text) && /[0-9]/.test(text);
 
 /**
- * Known token shapes: the part kept as a hint (`hint`, one capture group)
- * and the rest, which is masked. A more specific prefix comes before the
- * one it starts with (`sk-ant-` before `sk-`): the first that matches wins.
- * No secret starts with the ellipsis a mask starts with, so a mask is never
- * masked again. Stripe's publishable `pk_` keys and object ids are public,
- * so they stay (`publicIds`).
+ * Each shape's hint, anchored (sticky) where a hint was found, and its
+ * secret, anchored right after the hint; or, for a block, the block's end.
  */
-const knownShapes: readonly {
-  readonly hint: string;
-  readonly secret: string;
-  /** A check on the masked part, where the shape alone matches ordinary text too. */
-  readonly holds?: (secret: string) => boolean;
-}[] = [
-  {
-    hint: '-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----',
-    // To its end line, or when it was cut, to the next block or the end of
-    // the text: never past another block, so many cut ones stay linear.
-    secret: `(?!${ellipsis})[\\s\\S]*?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----|(?=-----BEGIN )|$)`,
-  },
-  {
-    hint: '[Bb]earer\\s+',
-    secret: '[A-Za-z0-9._~+/-]{16,}=*',
-    // `bearer` begins prose too (`bearer access_token_documentation`).
-    holds: notProse,
-  },
-  {
-    hint: 'eyJ',
-    secret: '[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*',
-  },
-  {
-    hint: 'https://hooks\\.slack\\.com/services/',
-    secret: '[A-Za-z0-9/]{20,}',
-  },
-  { hint: 'xox[abeprs]-', secret: '[A-Za-z0-9-]{10,}' },
-  { hint: 'xapp-', secret: '[A-Za-z0-9-]{10,}' },
-  { hint: 'sk-ant-', secret: '[A-Za-z0-9_-]{20,}' },
-  { hint: 'sk-proj-', secret: '[A-Za-z0-9_-]{20,}' },
-  {
-    hint: 'sk-',
-    secret: '[A-Za-z0-9_-]{20,}',
-    // `sk-` starts ordinary names too (`sk-loading-spinner-2-wide-variant`).
-    holds: mixed,
-  },
-  { hint: '(?:sk|rk)_(?:live|test)_', secret: '[A-Za-z0-9]{10,}' },
-  { hint: 'whsec_', secret: '[A-Za-z0-9]{20,}' },
-  { hint: 'gh[opsur]_', secret: '[A-Za-z0-9]{30,}' },
-  { hint: 'github_pat_', secret: '[A-Za-z0-9_]{20,}' },
-  { hint: 'glpat-', secret: '[A-Za-z0-9_-]{20,}' },
-  { hint: '(?:AKIA|ASIA)', secret: '[A-Z0-9]{16}(?![A-Za-z0-9])' },
-  { hint: 'AIza', secret: '[A-Za-z0-9_-]{35}' },
-  { hint: 'npm_', secret: '[A-Za-z0-9]{36}' },
-  { hint: 'pypi-', secret: '[A-Za-z0-9_-]{50,}' },
-  { hint: 'hf_', secret: '[A-Za-z0-9]{30,}' },
-];
+const shapes = table.shapes.map((shape) => {
+  // `u` everywhere, so quantifiers count characters and case folds as in Rust.
+  const flags = shape.caseInsensitive === true ? 'iyu' : 'yu';
+  if (new RegExp(`^(?:${shape.hint})$`, flags.replace('y', '')).test(''))
+    throw new Error(`${shape.kind}'s hint matches nothing`);
+  return {
+    ...shape,
+    hint: new RegExp(shape.hint, flags),
+    secret:
+      shape.secret.type === 'pattern'
+        ? {
+            type: 'pattern' as const,
+            pattern: new RegExp(shape.secret.pattern, flags),
+          }
+        : { ...shape.secret, until: new RegExp(shape.secret.until, 'u') },
+  };
+});
 
-const knownPattern = new RegExp(
-  [
-    `(${dataUrl})`,
-    ...knownShapes.map(({ hint, secret }) => `${start}(${hint})(${secret})`),
-  ].join('|'),
-  'g'
+/** Where a shape or a data URL may start: any hint, regardless of case, so none is missed. */
+const candidates = new RegExp(
+  [table.dataUrl, ...table.shapes.map(({ hint }) => hint)]
+    .map((hint) => `(?:${hint})`)
+    .join('|'),
+  'giu'
 );
 
-const tokenCharacter = 'A-Za-z0-9_+/-';
+const dataUrl = new RegExp(table.dataUrl, 'yu');
 
-/**
- * A URL up to its query: its path names pages (a document's id), so it
- * stays whole and works; the query, where tokens go, is scanned. The
- * scheme is bounded, so a long dotted run isn't rescanned from each letter.
- */
-const urlToQuery = '[a-z][a-z0-9+.-]{0,31}://[^\\s?#"\'<>()\\[\\]{}|\\\\^`]*';
-
-/** A run of token characters long enough to be a secret, with base64's padding. */
-const randomPattern = new RegExp(
-  `(${dataUrl}|${urlToQuery})|${startAfter(tokenCharacter)}[${tokenCharacter}]{${shortestRandom},}={0,2}`,
-  'g'
+/** A data URL or a URL up to its query: kept whole, so a page's links still work. */
+const keptRuns = new RegExp(
+  `${table.dataUrl}|${table.random.urlToQuery}`,
+  'gu'
 );
 
 /** Ids that are random but public: Stripe's publishable keys and object ids. */
-const publicIds =
-  /^(?:pk_(?:live|test)|acct|ch|cus|evt|in|pi|pm|po|price|prod|re|seti|sub|txn)_/;
+const publicIds = new RegExp(table.publicIds, 'u');
+
+/** Words that make the hex string after them a secret rather than an id. */
+const secretLabel = new RegExp(table.random.secretLabel, 'iu');
+
+const isWord = (character: string | undefined): boolean =>
+  character !== undefined && /[A-Za-z0-9_]/.test(character);
+
+const isToken = (character: string | undefined): boolean =>
+  character !== undefined && /[A-Za-z0-9_+/-]/.test(character);
 
 /**
- * `text` with each match of `pattern` (global) replaced by what `replace`
- * returns, or kept when it returns undefined; and how many secrets the
- * replacements masked.
+ * Whether a shape or a token may start at `at`: not in the middle of a word
+ * or a token (`inside`), nor right after a backslash, but right after an
+ * escape (`\n`) in JSON text.
  */
-const replaceMatches = (
+const startsAt = (
   text: string,
-  pattern: RegExp,
-  replace: (match: RegExpExecArray) => Masked<string> | undefined
-): Masked<string> => {
-  const parts: string[] = [];
-  let count = 0;
-  let from = 0;
-  pattern.lastIndex = 0;
+  at: number,
+  inside: (character: string | undefined) => boolean
+): boolean => {
+  if (at === 0) return true;
+  const before = text[at - 1];
+  if (!inside(before) && before !== '\\') return true;
+  return text[at - 2] === '\\' && /[nrtbf]/.test(before ?? '');
+};
 
-  for (
-    let match = pattern.exec(text);
-    match !== null;
-    match = pattern.exec(text)
-  ) {
-    const replacement = replace(match);
-    if (replacement === undefined) continue;
-    parts.push(text.slice(from, match.index), replacement.value);
-    from = match.index + match[0].length;
+/**
+ * A shape's match at `at`: the hint's length and the secret's. A pattern
+ * shape is matched in `window`, the text from `at` on, `longestMatch` long,
+ * so a scan stays linear however often a `holds` check fails.
+ */
+const found = (
+  shape: (typeof shapes)[number],
+  text: string,
+  at: number,
+  window: string
+): { readonly hint: number; readonly secret: number } | undefined => {
+  const block = shape.secret.type === 'block';
+  shape.hint.lastIndex = block ? at : 0;
+  const hinted = shape.hint.exec(block ? text : window);
+  if (hinted === null) return undefined;
+  const hint = hinted[0].length;
+
+  const secret = match(shape.secret)
+    .with({ type: 'pattern' }, ({ pattern }) => {
+      pattern.lastIndex = hint;
+      const windowed = pattern.exec(window)?.[0];
+      if (windowed === undefined) return undefined;
+      // A secret that would run past the window goes on to its end once it
+      // is known to be one, so a long one is masked whole.
+      const reachedEnd =
+        hint + windowed.length === window.length &&
+        at + window.length < text.length;
+      if (!reachedEnd || !holds(shape, windowed)) return windowed.length;
+      pattern.lastIndex = at + hint;
+      return pattern.exec(text)?.[0].length;
+    })
+    .with({ type: 'block' }, ({ until, stopBefore }) => {
+      const body = at + hint;
+      // A block already masked is not masked again.
+      if (text.startsWith(ellipsis, body)) return undefined;
+      // Up to the next block at most, so many cut blocks stay linear.
+      const next = text.indexOf(stopBefore, body);
+      const stop = next === -1 ? text.length : next;
+      const end = until.exec(text.slice(body, stop));
+      return end === null ? stop - body : end.index + end[0].length;
+    })
+    .exhaustive();
+  if (secret === undefined || secret === 0) return undefined;
+
+  const after = at + hint + secret;
+  const followed = match(shape.followedBy)
+    .with(undefined, () => true)
+    .with('wordEnd', () => !/[A-Za-z0-9]/.test(text[after] ?? ''))
+    .with('at', () => text[after] === '@')
+    .with('notMask', () => !text.startsWith(ellipsis, after))
+    .exhaustive();
+  return followed ? { hint, secret } : undefined;
+};
+
+const holds = (shape: (typeof shapes)[number], secret: string): boolean =>
+  match(shape.holds)
+    .with(undefined, () => true)
+    .with('notProse', () => notProse(secret))
+    .with('mixed', () => mixed(secret))
+    .exhaustive();
+
+/** The text from `at` on, `longestMatch` long, never ending in half a character. */
+const windowAt = (text: string, at: number): string => {
+  const window = text.slice(at, at + table.longestMatch);
+  const last = window.charCodeAt(window.length - 1);
+  const halfCharacter = last >= 0xd800 && last <= 0xdbff;
+  return halfCharacter ? window.slice(0, -1) : window;
+};
+
+/**
+ * The first shape, in the table's order, that matches at `at`; only those
+ * that may start in a word unless `starts`.
+ */
+const firstShape = (text: string, at: number, starts: boolean) => {
+  const window = windowAt(text, at);
+  for (const shape of shapes) {
+    if (!starts && shape.startsInWord !== true) continue;
+    const result = found(shape, text, at, window);
+    if (result !== undefined) return { shape, found: result };
+  }
+  return undefined;
+};
+
+type Replacement = {
+  readonly from: number;
+  readonly to: number;
+  readonly value: string;
+  readonly count: number;
+};
+
+const replaced = (
+  text: string,
+  replacements: readonly Replacement[]
+): Masked<string> => {
+  if (replacements.length === 0) return { value: text, count: 0 };
+  const parts: string[] = [];
+  let from = 0;
+  let count = 0;
+  for (const replacement of replacements) {
+    parts.push(text.slice(from, replacement.from), replacement.value);
+    from = replacement.to;
     count += replacement.count;
   }
-
-  if (count === 0) return { value: text, count };
   parts.push(text.slice(from));
   return { value: parts.join(''), count };
+};
+
+/**
+ * Known token shapes, each keeping its hint. The scan walks the places a
+ * hint could start. At each: a data URL that doesn't start inside a token
+ * is skipped whole; a place inside a word or a token is passed by; otherwise
+ * the shapes are tried there, anchored, in the table's order, and the first
+ * that matches is masked, or, when its `holds` check fails, the scan goes on
+ * after its hint. Right after a mask counts as a start, so masking the
+ * masked text again finds nothing new. `crates/platform/secret_masking` walks the
+ * same way.
+ */
+const maskShapes = (text: string): Masked<string> => {
+  const replacements: Replacement[] = [];
+  candidates.lastIndex = 0;
+
+  for (
+    let candidate = candidates.exec(text);
+    candidate !== null;
+    candidate = candidates.exec(text)
+  ) {
+    const at = candidate.index;
+    // A data URL inside a token is part of the token, as the random scan reads it.
+    dataUrl.lastIndex = at;
+    if (startsAt(text, at, isToken) && dataUrl.exec(text) !== null) {
+      candidates.lastIndex = dataUrl.lastIndex;
+      continue;
+    }
+
+    // Right after a mask is a start too, as it is when this text is masked again.
+    const afterMask = replacements.at(-1)?.to === at;
+    const matched = firstShape(
+      text,
+      at,
+      afterMask || startsAt(text, at, isWord)
+    );
+    if (matched === undefined) {
+      candidates.lastIndex = at + 1;
+      continue;
+    }
+
+    const secretFrom = at + matched.found.hint;
+    const end = secretFrom + matched.found.secret;
+    const secret = text.slice(secretFrom, end);
+    if (!holds(matched.shape, secret)) {
+      // The secret's text is scanned on, as it is once what follows in it
+      // was masked, when this text is masked again.
+      candidates.lastIndex = secretFrom;
+      continue;
+    }
+
+    replacements.push({
+      from: at,
+      to: end,
+      value: masked(text.slice(at, secretFrom), secret),
+      count: 1,
+    });
+    candidates.lastIndex = end;
+  }
+
+  return replaced(text, replacements);
 };
 
 /** Bits per character, from how often each character occurs. */
@@ -196,7 +351,11 @@ export const entropy = (text: string): number => {
   return bits;
 };
 
-/** The share of `text`'s letters in words: high in identifiers, low in random strings. */
+/**
+ * The share of `text`'s letters in words (three lower case letters after an
+ * optional capital, or four capitals): high in identifiers
+ * (`useFeatureFlagEnabledForTeam2024`), low in random strings.
+ */
 const wordShare = (text: string): number => {
   const letters = text.match(/[A-Za-z]/g)?.length ?? 0;
   const inWords = (text.match(/[A-Z]?[a-z]{3,}|[A-Z]{4,}/g) ?? []).join(
@@ -213,27 +372,27 @@ const wordShare = (text: string): number => {
  */
 const kindOf = (piece: string): 'random' | 'hex' | undefined => {
   const bare = piece.replace(/=+$/, '');
-  if (bare.length < shortestRandom) return undefined;
+  if (bare.length < table.random.shortest) return undefined;
 
   if (/^[0-9a-fA-F_-]+$/.test(bare)) {
     const hex =
       (/^[0-9a-f]+$/.test(bare) || /^[0-9A-F]+$/.test(bare)) &&
       /[0-9]/.test(bare) &&
       /[a-fA-F]/.test(bare) &&
-      entropy(bare) >= hexEntropy;
+      entropy(bare) >= table.random.hexEntropy;
     return hex ? 'hex' : undefined;
   }
 
   const random =
     mixed(bare) &&
-    entropy(bare) >= mixedEntropy &&
-    wordShare(bare) <= mostWordShare;
+    entropy(bare) >= table.random.mixedEntropy &&
+    wordShare(bare) <= table.random.mostWordShare;
   return random ? 'random' : undefined;
 };
 
 /** Whether a secret's label (`Signing Secret`, `api_key=`) is shortly before `at`, on its line. */
 const labelled = (text: string, at: number): boolean => {
-  const before = text.slice(Math.max(0, at - labelReach), at);
+  const before = text.slice(Math.max(0, at - table.random.labelReach), at);
   const line = before.slice(before.lastIndexOf('\n') + 1);
   return secretLabel.test(line);
 };
@@ -252,8 +411,9 @@ const maskRun = (
   at: number,
   labelledAll: boolean
 ): Masked<string> | undefined => {
-  if (publicIds.test(run)) return undefined;
+  // Stripe's public ids are random but no secret; each piece is judged.
   const secret = (piece: string): boolean => {
+    if (publicIds.test(piece)) return false;
     const kind = kindOf(piece);
     return (
       kind === 'random' ||
@@ -276,38 +436,130 @@ const maskRun = (
 
   const base64 =
     !run.startsWith('/') &&
+    !publicIds.test(run) &&
     (run.includes('+') || run.endsWith('=')) &&
     kindOf(run.replaceAll('/', '')) === 'random';
   return base64 ? { value: masked('', run), count: 1 } : undefined;
 };
 
 /**
- * `text` with the secrets in it masked: known token shapes first, then
- * random-looking strings. `label` names what the text is (an object's key,
- * `api_key`): when it is a secret's label, hex in the text is masked too.
+ * The first run of token characters at least `random.shortest` long that
+ * starts at or after `from` where a token may start, with up to two `=` of
+ * padding.
  */
-export const maskSecrets = (text: string, label = ''): Masked<string> => {
-  const labelledAll = secretLabel.test(label);
-  const known = replaceMatches(text, knownPattern, (match) => {
-    // Group 1 is a data URL; then each shape is a pair: its hint, its secret.
-    if (match[1] !== undefined) return undefined;
-    for (const [index, shape] of knownShapes.entries()) {
-      const hint = match[2 + index * 2];
-      const secret = match[3 + index * 2];
-      if (hint === undefined || secret === undefined) continue;
-      if (shape.holds !== undefined && !shape.holds(secret)) return undefined;
-      return { value: masked(hint, secret), count: 1 };
+const nextToken = (
+  text: string,
+  from: number
+): { readonly from: number; readonly to: number } | undefined => {
+  let at = from;
+  while (at < text.length) {
+    if (!isToken(text[at])) {
+      at += 1;
+      continue;
     }
-    return undefined;
-  });
 
-  const random = replaceMatches(known.value, randomPattern, (match) =>
-    match[1] === undefined
-      ? maskRun(match[0], known.value, match.index, labelledAll)
-      : undefined
-  );
+    let runEnd = at;
+    while (runEnd < text.length && isToken(text[runEnd])) runEnd += 1;
+    // Inside a run only a JSON escape's end (`\n` then the token) can start one.
+    let start = at;
+    while (start < runEnd && !startsAt(text, start, isToken)) start += 1;
+    if (start < runEnd && runEnd - start >= table.random.shortest) {
+      let to = runEnd;
+      while (to < runEnd + 2 && text[to] === '=') to += 1;
+      return { from: start, to };
+    }
+    at = runEnd;
+  }
+  return undefined;
+};
 
-  return { value: random.value, count: known.count + random.count };
+/**
+ * Long, random-looking strings, masked whole with no hint. A data URL or a
+ * URL up to its query is skipped whole; where one and a token start at the
+ * same place, it wins.
+ */
+const maskRandom = (text: string, label: string): Masked<string> => {
+  const labelledAll = secretLabel.test(label);
+  const replacements: Replacement[] = [];
+  let cursor = 0;
+  keptRuns.lastIndex = 0;
+  let kept = keptRuns.exec(text);
+
+  for (
+    let run = nextToken(text, cursor);
+    run !== undefined;
+    run = nextToken(text, cursor)
+  ) {
+    while (kept !== null && kept.index < cursor) {
+      keptRuns.lastIndex = cursor;
+      kept = keptRuns.exec(text);
+    }
+    if (kept !== null && kept.index <= run.from) {
+      cursor = kept.index + kept[0].length;
+      continue;
+    }
+
+    const token = text.slice(run.from, run.to);
+    const replacement = maskRun(token, text, run.from, labelledAll);
+    if (replacement !== undefined)
+      replacements.push({ from: run.from, to: run.to, ...replacement });
+    cursor = run.to;
+  }
+
+  return replaced(text, replacements);
+};
+
+/** `known` without values too short to tell from text, longest first, so a secret containing another is masked whole. */
+const prepared = (
+  known: readonly KnownSecret[],
+  shortest: number
+): readonly KnownSecret[] =>
+  known
+    .filter(({ value }) => value.length >= Math.max(1, shortest))
+    .toSorted((a, b) => b.value.length - a.value.length);
+
+/**
+ * `text` with every copy of each of `known` masked, as `…[redacted NAME]`,
+ * and nothing else: for text masked again once parsed (`maskSecretsIn`).
+ */
+export const maskKnownSecrets = (
+  text: string,
+  known: readonly KnownSecret[],
+  shortest: number = table.known.shortest
+): Masked<string> => {
+  let value = text;
+  let count = 0;
+  for (const secret of prepared(known, shortest)) {
+    const pieces = value.split(secret.value);
+    if (pieces.length === 1) continue;
+    count += pieces.length - 1;
+    const name = secret.name === undefined ? '' : ` ${secret.name}`;
+    value = pieces.join(`${maskStart}${name}]`);
+  }
+  return { value, count };
+};
+
+/**
+ * `text` with the secrets in it masked: the known ones first, then known
+ * token shapes, then random-looking strings. `label` names what the text is
+ * (an object's key, `api_key`): when it is a secret's label, hex in the text
+ * is masked too.
+ */
+export const maskSecrets = (
+  text: string,
+  {
+    label = '',
+    known = [],
+    shortestKnown = table.known.shortest,
+  }: MaskOptions = {}
+): Masked<string> => {
+  const byValue = maskKnownSecrets(text, known, shortestKnown);
+  const shaped = maskShapes(byValue.value);
+  const random = maskRandom(shaped.value, label);
+  return {
+    value: random.value,
+    count: byValue.count + shaped.count + random.count,
+  };
 };
 
 const mediaTypes: readonly unknown[] = ['image', 'document', 'audio'];
@@ -333,7 +585,7 @@ const maskWithin = (
   label: string,
   holdsBytes: boolean
 ): Masked<unknown> => {
-  if (typeof value === 'string') return maskSecrets(value, label);
+  if (typeof value === 'string') return maskSecrets(value, { label });
 
   if (Array.isArray(value)) {
     const items = value.map((item) => maskWithin(item, label, false));

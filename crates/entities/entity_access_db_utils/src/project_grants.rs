@@ -54,6 +54,30 @@ pub async fn project_grant_sources(
     .await
 }
 
+/// Whether a link reaches any of `project_ids`: public or team link sharing,
+/// or a team share level, on the folder's share settings. The settings rows
+/// are locked until the transaction ends, so a link turned on meanwhile
+/// waits for the filing that read them.
+pub async fn link_shared(
+    transaction: &mut Transaction<'_, Postgres>,
+    project_ids: &[macro_uuid::Uuid],
+) -> Result<bool, sqlx::Error> {
+    let ids: Vec<String> = project_ids.iter().map(ToString::to_string).collect();
+    let shared = sqlx::query_scalar!(
+        r#"
+        SELECT sp."linkShare" IS NOT NULL OR sp.team_share_access_level IS NOT NULL AS "shared!"
+        FROM "ProjectPermission" pp
+        JOIN "SharePermission" sp ON sp.id = pp."sharePermissionId"
+        WHERE pp."projectId" = ANY($1)
+        FOR SHARE OF sp
+        "#,
+        &ids,
+    )
+    .fetch_all(transaction.as_mut())
+    .await?;
+    Ok(shared.into_iter().any(|shared| shared))
+}
+
 /// Refuses, under a scope that may not share, giving each of `entities`
 /// (id and `entity_access.entity_type`) `sources`' grants when one would add
 /// access (see [`crate::scoped_grants`]).
@@ -99,6 +123,13 @@ pub async fn refuse_filing(
         return Ok(());
     }
     let project_ids = walk_up_project_tree(transaction, project_id).await?;
+    // A private filing also may not land where a link reaches: a link viewer
+    // could share the folder on, and its contents with it.
+    if agent_attribution::context::files_privately()
+        && link_shared(transaction, &project_ids).await?
+    {
+        return refuse_grant(true);
+    }
     let sources = project_grant_sources(transaction, &project_ids).await?;
     if sources.is_empty() {
         return Ok(());

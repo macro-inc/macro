@@ -156,6 +156,7 @@ async fn solve<Solver: CaptchaSolver>(
 ) -> Response {
     let span = tracing::info_span!(
         "captcha_gateway.solve",
+        captcha.kind_requested = Empty,
         captcha.kind = Empty,
         captcha.host = Empty,
         captcha.outcome = Empty,
@@ -225,7 +226,10 @@ async fn solve<Solver: CaptchaSolver>(
                 .into_response();
         }
     };
-    span.record("captcha.kind", <&'static str>::from(task.task_type));
+    span.record(
+        "captcha.kind_requested",
+        <&'static str>::from(task.task_type),
+    );
     span.record("captcha.host", task.host.as_str());
 
     let Some(run) = solver_runs::run_header(&headers) else {
@@ -258,21 +262,9 @@ async fn solve<Solver: CaptchaSolver>(
             );
         }
     };
-    // The task type may now be the one through the agent's exit.
-    span.record("captcha.kind", <&'static str>::from(task.task_type));
+    // How the task went out (`captcha.kind`, `captcha.proxy`), recorded once
+    // the solve knows: through the agent's exit, or proxyless after it.
     // Never the upstream itself: its username and password are the pool's.
-    span.record(
-        "captcha.proxy",
-        if task.exit.is_some() {
-            "agent_exit"
-        } else {
-            "none"
-        },
-    );
-    if task.exit.is_none() && task.task_type.is_enterprise() {
-        span.record("captcha.score_risk", "proxyless");
-    }
-
     match gateway
         .solves
         .solve(&brain, run, request.solve_id, task, &span)

@@ -1,21 +1,25 @@
 use anyhow::Context;
+use documents_core::content::{DocumentContent, DocumentContentFailure};
+use documents_core::ports::DocumentRepo as _;
 use lambda_runtime::tracing::{self, Level};
 use s3_key::build_docx_to_pdf_converted_document_key;
 use shared_types::{convert::ConvertQueueMessage, document::SaveBomPart};
+use s3_key::build_original_docx_key;
 
 use crate::{
     context::{self},
     models::DocumentKeyParts,
-    service,
+    service::{self, document::Upload},
 };
 
-#[tracing::instrument(skip(ctx), fields(key=%key, bucket=%bucket))]
+#[tracing::instrument(skip(ctx), fields(key=%key, bucket=%bucket, upload = tracing::field::Empty, failure = tracing::field::Empty))]
 /// Create a list of document bom parts from a document key parts and a bucket.
 pub async fn process(
     ctx: context::Context,
     bucket: &String,
     key: &String,
 ) -> Result<(), anyhow::Error> {
+    let process_span = tracing::Span::current();
     let document_key_parts = match DocumentKeyParts::from_s3_key(key) {
         Ok(parts) => parts,
         Err(e) => {
@@ -28,6 +32,39 @@ pub async fn process(
     let _guard = span.enter();
 
     tracing::info!("processing record");
+
+    let document_data = match ctx
+        .s3_client
+        .get(bucket, &document_key_parts.to_key())
+        .await
+    {
+        Ok(d) => d,
+        Err(e) => {
+            tracing::error!(error=?e, "unable to retrieve document");
+            return Err(e);
+        }
+    };
+
+    tracing::trace!("document retrieved");
+
+    let bom_parts = match service::document::read_upload(&document_data) {
+        Upload::Word(parts) => {
+            process_span.record("upload", "word");
+            Some(parts)
+        }
+        Upload::WithoutParts => {
+            process_span.record("upload", "without_parts");
+            keep_original(&ctx, &document_key_parts, &document_data).await?;
+            None
+        }
+        Upload::Unreadable(failure) => {
+            process_span.record("upload", "unreadable");
+            process_span.record("failure", tracing::field::debug(failure));
+            return fail_unreadable_upload(&ctx, &document_key_parts, &document_data, failure)
+                .await;
+        }
+    };
+    drop(document_data);
 
     // Get docx upload job for job id using document id
     tracing::trace!("getting docx upload job");
@@ -57,20 +94,6 @@ pub async fn process(
         return Err(e);
     }
 
-    let document_data = match ctx
-        .s3_client
-        .get(bucket, &document_key_parts.to_key())
-        .await
-    {
-        Ok(d) => d,
-        Err(e) => {
-            tracing::error!(error=?e, "unable to retrieve document");
-            return Err(e);
-        }
-    };
-
-    tracing::trace!("document retrieved");
-
     if let Err(e) = macro_db_client::docx_unzip::update_uploaded_status(
         &ctx.db,
         &document_key_parts.document_id,
@@ -82,12 +105,9 @@ pub async fn process(
     }
     tracing::trace!("uploaded status updated");
 
-    let bom_parts = match service::document::unzip(document_data) {
-        Ok(parts) => parts,
-        Err(e) => {
-            tracing::error!(error=?e, "unable to create bom parts");
-            return Err(e);
-        }
+    let Some(bom_parts) = bom_parts else {
+        tracing::info!("upload has no Word parts; its PDF conversion is all that can show it");
+        return Ok(());
     };
 
     tracing::trace!("docx unzipped");
@@ -137,6 +157,53 @@ pub async fn process(
 
     tracing::info!("complete");
 
+    Ok(())
+}
+
+/// Keeps an upload without Word parts in document storage, where Download
+/// serves it: the upload bucket expires its objects after a day.
+async fn keep_original(
+    ctx: &context::Context,
+    document_key_parts: &DocumentKeyParts,
+    document_data: &[u8],
+) -> Result<(), anyhow::Error> {
+    ctx.s3_client
+        .put(
+            &ctx.config.document_storage_bucket,
+            &build_original_docx_key(&document_key_parts.owner, &document_key_parts.document_id),
+            document_data,
+        )
+        .await
+        .context("unable to keep the original upload")
+}
+
+/// Keeps an upload nothing can read, marks its document failed with the
+/// reason, and tells its upload job. Nothing is converted: the conversion
+/// could only fail too.
+async fn fail_unreadable_upload(
+    ctx: &context::Context,
+    document_key_parts: &DocumentKeyParts,
+    document_data: &[u8],
+    failure: DocumentContentFailure,
+) -> Result<(), anyhow::Error> {
+    tracing::info!(?failure, "upload can't be read; keeping its original");
+    keep_original(ctx, document_key_parts, document_data).await?;
+    ctx.documents
+        .set_document_content(
+            &document_key_parts.document_id,
+            DocumentContent::failed(failure),
+        )
+        .await
+        .map_err(Into::<anyhow::Error>::into)
+        .context("unable to mark the document failed")?;
+    let _ = service::document::handle_docx_unzip_failure(
+        ctx.db.clone(),
+        ctx.lambda_client.clone(),
+        ctx.config.web_socket_response_lambda.as_str(),
+        &document_key_parts.document_id,
+    )
+    .await
+    .inspect_err(|error| tracing::error!(error=?error, "error handling docx unzip notification"));
     Ok(())
 }
 

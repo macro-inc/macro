@@ -287,8 +287,8 @@ async fn archiving_leaves_one_listable_row_per_call_id(pool: Pool<Postgres>) -> 
             pool.clone(),
         )),
     )
-    .archive_call(&L1)
-    .await?;
+    .archive_call(&L1, "room-l1")
+        .await?;
     let tables = sqlx::query_scalar!(
         r#"
         SELECT (SELECT count(*) FROM calls WHERE id = $1)

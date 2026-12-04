@@ -30,6 +30,7 @@ use agent_egress_core::model::{
     BearerToken, CustomMcpServerKey, McpCaller, McpDestination, McpResolution, UpstreamCall,
 };
 use agent_egress_core::ports::McpCredentials;
+use agent_egress_core::service::log_fault;
 
 #[cfg(test)]
 mod test;
@@ -169,31 +170,12 @@ where
             ))),
         }
     }
-}
 
-/// The upstream as the proxy stamps it. Its constructors are what refuse a
-/// non-https endpoint, and they are the only way to pair a URL with a
-/// credential.
-fn upstream_call(upstream: Upstream) -> Result<UpstreamCall, EgressError> {
-    let call = match upstream.bearer() {
-        Some(bearer) => {
-            UpstreamCall::bearer(upstream.url().clone(), BearerToken::new(bearer.to_owned()))?
-        }
-        None => UpstreamCall::anonymous(upstream.url().clone())?,
-    };
-
-    Ok(call.scoped_by(upstream.headers().clone()))
-}
-
-impl<Connections> McpCredentials for ConnectorsMcpCredentials<Connections>
-where
-    Connections: McpConnectionsService<Server = McpServer>,
-{
-    #[tracing::instrument(skip_all, err, fields(?destination))]
-    async fn resolve(
+    /// The owner's upstream for `destination`, as this agent's selection
+    /// permits it.
+    async fn connected(
         &self,
         owner: &MacroUserIdStr<'static>,
-        _caller: McpCaller,
         selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
@@ -218,5 +200,39 @@ where
                 },
             },
         }
+    }
+}
+
+/// The upstream as the proxy stamps it. Its constructors are what refuse a
+/// non-https endpoint, and they are the only way to pair a URL with a
+/// credential.
+fn upstream_call(upstream: Upstream) -> Result<UpstreamCall, EgressError> {
+    let call = match upstream.bearer() {
+        Some(bearer) => {
+            UpstreamCall::bearer(upstream.url().clone(), BearerToken::new(bearer.to_owned()))?
+        }
+        None => UpstreamCall::anonymous(upstream.url().clone())?,
+    };
+
+    Ok(call.scoped_by(upstream.headers().clone()))
+}
+
+impl<Connections> McpCredentials for ConnectorsMcpCredentials<Connections>
+where
+    Connections: McpConnectionsService<Server = McpServer>,
+{
+    // No `err`: the caller answers a refusal (the proxy logs it at `info`),
+    // so only a fault is logged here.
+    #[tracing::instrument(skip_all, fields(?destination))]
+    async fn resolve(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        _caller: McpCaller,
+        selection: &Selection,
+        destination: &McpDestination,
+    ) -> Result<McpResolution, EgressError> {
+        self.connected(owner, selection, destination)
+            .await
+            .inspect_err(log_fault)
     }
 }

@@ -8,6 +8,8 @@ mod check;
 #[cfg(test)]
 mod inboxes;
 #[cfg(test)]
+mod nul_characters;
+#[cfg(test)]
 mod owned_purge;
 #[cfg(test)]
 mod routine_limit;
@@ -65,7 +67,15 @@ pub struct FakeRepo {
     records: Mutex<Vec<ActionExecutionRecord>>,
     /// Runs in progress, as claims would show them.
     running: Mutex<Vec<RunningRun>>,
+    /// A change another request commits between a spawn's replace and the
+    /// write that records its run.
+    before_spawning_run: Mutex<Option<SpawnRace>>,
+    /// A change another request commits between a read and the update
+    /// written from it.
+    before_update: Mutex<Option<SpawnRace>>,
 }
+
+type SpawnRace = Box<dyn FnOnce(&mut Vec<ScheduledAction>) + Send>;
 
 impl SubRoutines for FakeRepo {
     async fn running_run(&self, routine: &Uuid) -> Result<Option<RunningRun>> {
@@ -127,6 +137,28 @@ impl SubRoutines for FakeRepo {
                     .is_some_and(|link| link.parent_id == *parent && link.key.as_ref() == Some(key))
             })
             .cloned())
+    }
+
+    async fn record_spawning_run(&self, child: &ScheduledAction, run: &Uuid) -> Result<bool> {
+        let Some(written) = &child.sub_routine else {
+            return Ok(false);
+        };
+        let mut actions = self.actions.lock().unwrap();
+        if let Some(race) = self.before_spawning_run.lock().unwrap().take() {
+            race(&mut actions);
+        }
+        let link = actions
+            .iter_mut()
+            .find(|action| {
+                action.id == child.id
+                    && action.configuration_revision == child.configuration_revision
+            })
+            .and_then(|action| action.sub_routine.as_mut())
+            .filter(|link| {
+                link.created_by_run_id == written.created_by_run_id
+                    && link.created_by_run_id != *run
+            });
+        Ok(link.map(|link| link.created_by_run_id = *run).is_some())
     }
 
     async fn detach(&self, id: &Uuid) -> Result<Option<ScheduledAction>> {
@@ -262,13 +294,31 @@ impl ScheduledActionRepo for FakeRepo {
         &self,
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
+        spawned_by: Option<Uuid>,
     ) -> Result<ScheduledAction> {
         let mut actions = self.actions.lock().unwrap();
+        if let Some(race) = self.before_update.lock().unwrap().take() {
+            race(&mut actions);
+        }
         check_active_limit(&actions, &action, activation)?;
         let stored = actions.iter_mut().find(|a| a.id == action.id).unwrap();
         if stored.configuration_revision.next()? != action.configuration_revision {
             return Err(ActionPolicyError::UpdateConflict.into());
         }
+        // As the row's `updated_at = now()`, and its link as stored but for
+        // the run that spawned it again.
+        let mut action = action;
+        action.updated_at = chrono::Utc::now();
+        action.sub_routine = stored.sub_routine.clone().map(|mut link| {
+            link.paused_by_parent = action
+                .sub_routine
+                .as_ref()
+                .is_some_and(|link| link.paused_by_parent);
+            if let Some(run) = spawned_by {
+                link.created_by_run_id = run;
+            }
+            link
+        });
         *stored = action.clone();
         Ok(action)
     }
@@ -778,8 +828,8 @@ fn assert_policy<T: std::fmt::Debug>(result: Result<T>, expected: ActionPolicyEr
             .unwrap_err()
             .downcast_ref::<ActionPolicyError>()
             .unwrap()
-            .to_string(),
-        expected.to_string()
+            .for_caller(),
+        expected.for_caller()
     );
 }
 

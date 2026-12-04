@@ -91,6 +91,7 @@ fn timer(id: u128, task_id: &str, started_at: DateTime<Utc>) -> RunningTimer {
         id: Uuid::from_u128(id),
         task_id: task_id.to_string(),
         started_at,
+        planned_session_id: None,
     }
 }
 
@@ -423,7 +424,10 @@ async fn a_person_has_at_most_one_running_timer(pool: PgPool) -> anyhow::Result<
     let running = timer(0x71, TASK, at(9, 0));
     assert_eq!(
         repo.start_timer(&user(AUTHOR), &running, None).await?,
-        StartTimerOutcome::Started(None)
+        StartTimerOutcome::Started {
+            stopped: None,
+            replaced_session_id: None,
+        }
     );
 
     let unseen = repo
@@ -464,7 +468,11 @@ async fn a_start_while_running_saves_the_first_timer_in_the_same_transaction(
         )
         .await?;
 
-    let StartTimerOutcome::Started(Some(stopped)) = outcome else {
+    let StartTimerOutcome::Started {
+        stopped: Some(stopped),
+        replaced_session_id: None,
+    } = outcome
+    else {
         panic!("expected the first timer saved, got {outcome:?}");
     };
     assert_eq!(stopped.entry.id, first.id);
@@ -507,7 +515,13 @@ async fn a_start_can_drop_the_running_timer_without_saving_it(pool: PgPool) -> a
         .start_timer(&user(AUTHOR), &second, Some(PreviousTimer::Drop(first.id)))
         .await?;
 
-    assert_eq!(outcome, StartTimerOutcome::Started(None));
+    assert_eq!(
+        outcome,
+        StartTimerOutcome::Started {
+            stopped: None,
+            replaced_session_id: None,
+        }
+    );
     assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(second.clone()));
     assert_eq!(repo.entry(first.id).await?, None);
     assert_eq!(stored_sum(&pool, TASK).await, 0);
@@ -556,7 +570,11 @@ async fn a_stop_sent_twice_saves_one_entry(pool: PgPool) -> anyhow::Result<()> {
     let first = repo.stop_timer(&row).await?;
     let second = repo.stop_timer(&row).await?;
 
-    let StopTimerOutcome::Stopped(logged) = first else {
+    let StopTimerOutcome::Stopped {
+        logged,
+        replaced_session_id: None,
+    } = first
+    else {
         panic!("expected the first stop to save");
     };
     assert_eq!(logged.entry.minutes, 50);
@@ -586,7 +604,9 @@ async fn a_timer_on_a_task_trashed_meanwhile_still_stops(pool: PgPool) -> anyhow
         .stop_timer(&timer_entry(&running, AUTHOR, at(9, 20)))
         .await?;
 
-    assert!(matches!(stopped, StopTimerOutcome::Stopped(logged) if logged.total_minutes == 20));
+    assert!(
+        matches!(stopped, StopTimerOutcome::Stopped { logged, .. } if logged.total_minutes == 20)
+    );
     Ok(())
 }
 
@@ -798,7 +818,13 @@ async fn two_people_starting_one_timer_id_at_once_get_one_timer(
     release.send(()).unwrap();
     let late = late_start.await??;
 
-    assert_eq!(first, StartTimerOutcome::Started(None));
+    assert_eq!(
+        first,
+        StartTimerOutcome::Started {
+            stopped: None,
+            replaced_session_id: None,
+        }
+    );
     assert_eq!(late, StartTimerOutcome::IdTaken);
     let repo = PgTimeTrackingRepository::new(pool.clone());
     assert_eq!(repo.timer(&user(AUTHOR)).await?, None);

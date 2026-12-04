@@ -12,7 +12,7 @@ import {
   type PasswordFailure,
   usePasswords,
 } from '../context/passwords-context';
-import { KIND_LAYOUTS, PASSWORD_KINDS } from '../core/kinds';
+import { emptyValues, KIND_LAYOUTS, PASSWORD_KINDS } from '../core/kinds';
 import {
   filterItems,
   folderSubtree,
@@ -233,17 +233,6 @@ export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
     resetDetail();
     setSelection({ kind: 'draft', key });
   }
-  function emptyValues(kind: PasswordKind): PasswordValues {
-    return {
-      username: '',
-      password: '',
-      notes: '',
-      fields: KIND_LAYOUTS[kind].template.map((entry) => ({
-        label: t(`passwords.field_${entry.field}`),
-        value: '',
-      })),
-    };
-  }
   /** Start a new item of the chosen kind; any other open draft is kept. */
   function createItem(kind: PasswordKind, folderId: string | null) {
     const key = `new:${crypto.randomUUID()}`;
@@ -258,7 +247,7 @@ export function createVault(options: { entry?: PasswordListViewEntry } = {}) {
             folderId,
             favorite: false,
             private: false,
-            values: emptyValues(kind),
+            values: emptyValues(kind, (field) => t(`passwords.field_${field}`)),
           },
           totpKey: '',
           busy: false,

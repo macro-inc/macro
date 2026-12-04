@@ -217,6 +217,11 @@ where
             // CRM records belong to the team; there is no personal copy.
             self.check_crm_access(user).await?;
             NotionSharing::Team
+        } else if self.workspace_source == ImportSource::GoogleDrive {
+            // v1 imports into the user's own Macro; sharing is per document
+            // afterwards.
+            self.check_drive_ready(user).await?;
+            NotionSharing::Personal
         } else {
             self.check_rolled_out(user).await?;
             match (sharing, self.repo.user_team_id(user).await?) {
@@ -420,15 +425,17 @@ where
                 tracing::Span::current().record("stopped", reason.as_ref());
             }
             let outcome = match outcome {
-                Some(outcome) => outcome,
-                // Planning only reads, so the next process plans again.
-                None if control.handed_over() => {
+                // Planning only reads, so the next process plans again. A
+                // plan that found another attempt holding the run returns
+                // too, and leaves the run to that attempt.
+                _ if control.handed_over() => {
                     tracing::Span::current().record("outcome", "handed_over");
                     if control.reason() == Some(Stop::Shutdown) {
                         self.release_run(user, lease).await;
                     }
                     return;
                 }
+                Some(outcome) => outcome,
                 // Cancelled: the run is `dismissed` already.
                 None => Ok(()),
             };
@@ -442,7 +449,9 @@ where
             };
             // A cancelled run is `dismissed` already, so this moves nothing.
             let stop = control.reason();
-            let outcome = match self.end_plan(user, to, error.as_deref(), kind).await {
+            let outcome = match self
+                .end_plan(user, to, error.as_deref(), kind, Some(lease))
+                .await {
                 Ok(moved) => stop
                     .as_ref()
                     .map_or(if moved { to.as_ref() } else { "unchanged" }, AsRef::as_ref),
@@ -492,7 +501,7 @@ where
         };
         let (found, ()) = tokio::join!(
             walk,
-            scan::record_scan(&self.repo, user, scanned, ImportSource::Notion)
+            scan::record_scan(&self.repo, user, scanned, ImportSource::Notion, None)
         );
         let Some(discovery) = found? else {
             return Ok(());
@@ -594,7 +603,9 @@ where
     }
     }
 
-    /// Write the plan's pending objects and record the outcome on the run.
+    /// Write the plan's pending objects under `lease` (the lease, and
+    /// attempt, that took or adopted the run for it) and record the outcome
+    /// on the run.
     #[tracing::instrument(
         skip(self, user, set),
         fields(
@@ -635,7 +646,7 @@ where
             Ok(failed)
                 if matches!(
                     self.workspace_source,
-                    ImportSource::Hubspot | ImportSource::Attio
+                    ImportSource::Hubspot | ImportSource::Attio | ImportSource::GoogleDrive
                 ) =>
             {
                 (
@@ -841,7 +852,7 @@ where
             written: &written,
             cancel,
         };
-        let outcomes: Vec<(write::WriteItem, Outcome)> = stream::iter(set.pending.iter().cloned())
+        let outcomes: Vec<(write::WriteItem, Outcome)> = stream_core::iter(set.pending.iter().cloned())
             .map(|item| {
                 let target = &target;
                 let throttle = &throttle;
@@ -1035,6 +1046,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         },
         ImportError::Tracker(error) => tracker_failure_kind(error),
         ImportError::Hubspot(error) => hubspot_failure_kind(error),
+        ImportError::Drive(error) => drive_failure_kind(error),
         ImportError::Attio(error) => attio_failure_kind(error),
         ImportError::NotionNotConnected => RunErrorKind::NotConnected,
         ImportError::Admission(_) => RunErrorKind::UsageRefused,
@@ -1055,8 +1067,10 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         | ImportError::CrmTeamChanged
         | ImportError::CrmRecordUnavailable
         | ImportError::LedgerBusy
+        | ImportError::Superseded
         // A run adopted after its source's rollout was turned off.
         | ImportError::NotRolledOut(_) => RunErrorKind::Internal,
+        ImportError::CopyNotRecorded => RunErrorKind::Internal,
         ImportError::NotStarted(error) => failure_kind(error),
         // Usage refusals and tracker failures often arrive wrapped.
         ImportError::Other(error) => {
@@ -1088,6 +1102,33 @@ fn hubspot_failure_kind(error: &import_hubspot_core::HubspotError) -> RunErrorKi
             RunErrorKind::Unreachable
         }
         HubspotError::Decode(_) => RunErrorKind::Internal,
+    }
+}
+
+/// The kind of a Google Drive failure.
+fn drive_failure_kind(error: &import_drive_core::DriveError) -> RunErrorKind {
+    use import_drive_core::DriveError;
+    match error {
+        DriveError::NotConnected => RunErrorKind::NotConnected,
+        // A grant that no longer reads Drive: reconnecting fixes it.
+        DriveError::MissingScope | DriveError::AccessLost => RunErrorKind::AccessLost,
+        DriveError::AccessDenied | DriveError::Restricted => RunErrorKind::Forbidden,
+        DriveError::Trashed => RunErrorKind::NotFound,
+        DriveError::InvalidValue { .. } | DriveError::ListingIncomplete => {
+            RunErrorKind::Unreachable
+        }
+        DriveError::ProjectQuota => RunErrorKind::ProjectQuota,
+        DriveError::Upstream { status: 401 } => RunErrorKind::AccessLost,
+        DriveError::Upstream { status: 403 } => RunErrorKind::Forbidden,
+        DriveError::NotFound | DriveError::Upstream { status: 404 } => RunErrorKind::NotFound,
+        DriveError::RateLimited | DriveError::Upstream { status: 429 } => RunErrorKind::RateLimited,
+        DriveError::Unavailable | DriveError::Upstream { .. } | DriveError::Transport(_) => {
+            RunErrorKind::Unreachable
+        }
+        DriveError::ExportTooLarge
+        | DriveError::TooLarge { .. }
+        | DriveError::SizeUnknown
+        | DriveError::Decode(_) => RunErrorKind::Internal,
     }
 }
 
@@ -1136,7 +1177,9 @@ fn tracker_failure_kind(error: &import_tracker_core::model::TrackerError) -> Run
             status: 402 | 451, ..
         } => RunErrorKind::Forbidden,
         TrackerError::Upstream { status: 429, .. } => RunErrorKind::RateLimited,
-        TrackerError::Upstream { .. } | TrackerError::Transport(_) => RunErrorKind::Unreachable,
+        TrackerError::Upstream { .. }
+        | TrackerError::InvalidValue { .. }
+        | TrackerError::Transport(_) => RunErrorKind::Unreachable,
         TrackerError::Decode(_) => RunErrorKind::Internal,
     }
 }

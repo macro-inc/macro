@@ -94,6 +94,15 @@ pub async fn handler(
                     )
                         .into_response());
                 }
+                Ok(DocxExport::Unavailable) => {
+                    return Ok((
+                        StatusCode::NOT_FOUND,
+                        Json(ErrorResponse {
+                            message: "The original file is no longer available.".into(),
+                        }),
+                    )
+                        .into_response());
+                }
                 Err(error) => Err(anyhow::Error::new(error)),
             },
             _ => {

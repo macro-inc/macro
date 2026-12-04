@@ -43,6 +43,9 @@ impl SubRoutines for FakeRepo {
     async fn child_by_key(&self, _: &Uuid, _: &SubRoutineKey) -> Result<Option<ScheduledAction>> {
         unreachable!()
     }
+    async fn record_spawning_run(&self, _: &ScheduledAction, _: &Uuid) -> Result<bool> {
+        unreachable!()
+    }
     async fn detach(&self, _: &Uuid) -> Result<Option<ScheduledAction>> {
         unreachable!()
     }
@@ -103,6 +106,7 @@ impl ScheduledActionRepo for FakeRepo {
         &self,
         _: ScheduledAction,
         _: Option<RoutineLimit>,
+        _: Option<Uuid>,
     ) -> Result<ScheduledAction> {
         unreachable!()
     }

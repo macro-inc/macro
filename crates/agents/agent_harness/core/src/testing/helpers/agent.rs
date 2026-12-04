@@ -336,8 +336,21 @@ impl FakeAgent {
                         );
                         progress.opening = Some(request.id.clone());
                     }
-                    // The connection lists sessions right after it initializes.
+                    // The connection lists sessions and asks for a running
+                    // agent's credential right after it initializes, before
+                    // opening any ACP session.
                     ClientRequest::ListSessionsRequest(_) => {
+                        assert_ne!(
+                            progress.stage,
+                            Stage::Fresh,
+                            "harness sent {} before initialize completed",
+                            request.method
+                        );
+                    }
+                    ClientRequest::ExtMethodRequest(_)
+                        if request.method.as_ref()
+                            == agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_METHOD =>
+                    {
                         assert_ne!(
                             progress.stage,
                             Stage::Fresh,

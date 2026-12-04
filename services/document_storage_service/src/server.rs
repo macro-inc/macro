@@ -1164,6 +1164,11 @@ async fn run_server() -> anyhow::Result<()> {
             provider: passwords_provider,
             availability: passwords_availability,
             setup: passwords_setup,
+            changes: Arc::new(
+                crate::outbound::passwords_vault_changes::KafkaVaultChanges {
+                    broker: macro_event_broker.clone(),
+                },
+            ),
         }),
         authorization: authorization_state.clone(),
     };
@@ -1488,6 +1493,40 @@ async fn run_server() -> anyhow::Result<()> {
                     }
                 }
 
+                tokio::select! {
+                    biased;
+                    _ = cancellation_token.cancelled() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                }
+            }
+        }
+    });
+
+    // Releases the planned sessions of a task set to Completed or Canceled.
+    let task_close_brokers = config.kafka_brokers.as_ref().to_string();
+    consumer_tracker.spawn({
+        let cancellation_token = consumer_cancellation_token.clone();
+        let sessions = time_tracking_service.clone();
+        async move {
+            loop {
+                let result = time_tracking_inbound::task_close_consumer::run_task_close_consumer(
+                    &task_close_brokers,
+                    sessions.as_ref(),
+                    cancellation_token.cancelled(),
+                )
+                .await;
+                if cancellation_token.is_cancelled() {
+                    break;
+                }
+                match result {
+                    Ok(()) => {
+                        tracing::error!("planned session release consumer exited unexpectedly")
+                    }
+                    Err(error) => tracing::error!(
+                        error = ?error,
+                        "planned session release consumer exited unexpectedly"
+                    ),
+                }
                 tokio::select! {
                     biased;
                     _ = cancellation_token.cancelled() => break,
@@ -2160,9 +2199,7 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         databases_service.clone(),
         entity_access_service.clone(),
-        crm_outbound::stage_definitions::PropertiesStageDefinitionStore::new(
-            properties_service.clone(),
-        ),
+        crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
     ));
 
     // Gated per user; the merge publishes the property rows it rewrote.
@@ -3037,6 +3074,22 @@ async fn run_server() -> anyhow::Result<()> {
             time_report_service,
             entity_access_service.clone(),
         ),
+        graphql_team_agent_mail_context:
+            graphql_team_agent_mail::TeamAgentMailGraphqlContext::new(
+                Arc::new(team_agents_core::oversight::AgentOversight::new(
+                    team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+                    Some(flags.clone()),
+                    team_agents_outbound::email_service_mail::EmailServiceMailReader::new(
+                        &service_urls::EmailServiceUrl::new()?,
+                        config.internal_api_key.to_string(),
+                    )
+                    .map_err(|error| anyhow::anyhow!("{error:?}"))?,
+                    team_agents_outbound::billing_model_costs::BillingAgentModelCosts(
+                        ai_billing_outbound::PgUsageReader::new(db.clone()),
+                    ),
+                )),
+                entity_access_service.clone(),
+            ),
         graphql_scheduled_action_context: ScheduledActionGraphqlContext::new(
             scheduled_action_read_service,
         ),
@@ -3045,6 +3098,10 @@ async fn run_server() -> anyhow::Result<()> {
         graphql_calendar_mutation_context,
         initiative_service: initiative_service.clone(),
         project_template_applications: Arc::new(project_templates_outbound::application::PgProjectApplications::new(db.clone())),
+        whole_day_dates: properties_outbound::whole_day_dates::whole_day_dates(
+            matches!(config.environment, Environment::Local),
+            Some(flags.clone()),
+        ),
         initiative_state: InitiativeRouterState::new(
             initiative_service,
             entity_access_service.clone(),
@@ -3256,9 +3313,6 @@ async fn run_server() -> anyhow::Result<()> {
             service: Arc::new(crm_service),
             stage_service: Arc::new(crm_core::stages::CrmStageServiceImpl::new(
                 crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
-                crm_outbound::stage_definitions::PropertiesStageDefinitionStore::new(
-                    properties_service.clone(),
-                ),
             )),
             entity_access_service: entity_access_service.clone(),
             authorization_state: authorization_state.clone(),
@@ -3292,6 +3346,11 @@ async fn run_server() -> anyhow::Result<()> {
     }
 
     let server_result = api::setup_and_serve(api_context).await;
+
+    // Stops and resumes of call recordings answered before the shutdown
+    // finish their media steps on their own tasks.
+    tracing::info!("finishing call recording changes");
+    call_service.finish_recording_changes().await;
 
     tracing::info!("stopping event consumers");
     consumer_cancellation_token.cancel();

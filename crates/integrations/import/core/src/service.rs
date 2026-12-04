@@ -35,6 +35,7 @@ use uuid::Uuid;
 mod admission;
 mod attio_workspace;
 mod crm_workspace;
+mod drive_workspace;
 mod hubspot_workspace;
 #[cfg(not(any(test, feature = "test-utils")))]
 pub(crate) mod lifecycle;
@@ -354,6 +355,7 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
     hubspot: Option<Arc<dyn import_hubspot_core::HubspotConnections>>,
     attio: Option<Arc<dyn import_attio_core::AttioConnections>>,
     crm_writer: Option<Arc<dyn crate::ports::CrmImportWriter>>,
+    drive: Option<DriveImport>,
     rollout: Arc<dyn crate::ports::ImportRollout>,
     slack_source: Arc<W>,
     mcp_tools: Arc<S>,
@@ -394,6 +396,13 @@ impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N> {
     }
 }
 
+/// The Google Drive reader and the document writer a host wires together.
+#[derive(Clone)]
+struct DriveImport {
+    reader: Arc<dyn import_drive_core::DriveConnections>,
+    writer: Arc<dyn crate::ports::DriveImportWriter>,
+}
+
 /// Weak slots keep in-run mirror exclusion per user without retaining inactive locks.
 #[derive(Default)]
 struct PersonalMirrorLocks {
@@ -432,6 +441,7 @@ impl<R: Clone, S, C, W: SlackWorkspaceSource, N> Clone for ImportServiceImpl<R, 
             hubspot: self.hubspot.clone(),
             attio: self.attio.clone(),
             crm_writer: self.crm_writer.clone(),
+            drive: self.drive.clone(),
             rollout: self.rollout.clone(),
             slack_source: self.slack_source.clone(),
             mcp_tools: self.mcp_tools.clone(),
@@ -462,6 +472,7 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             hubspot: None,
             attio: None,
             crm_writer: None,
+            drive: None,
             rollout: Arc::new(crate::ports::ImportsOff),
             slack_source: Arc::new(NoSlackSource),
             mcp_tools,
@@ -490,6 +501,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             hubspot: self.hubspot,
             attio: self.attio,
             crm_writer: self.crm_writer,
+            drive: self.drive,
             rollout: self.rollout,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
@@ -558,6 +570,18 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         self
     }
 
+    /// Read users' My Drive through `reader` and write folders, documents
+    /// and files through `writer`. Hosts without it report Google Drive as
+    /// unavailable.
+    pub fn with_drive(
+        mut self,
+        reader: Arc<dyn import_drive_core::DriveConnections>,
+        writer: Arc<dyn crate::ports::DriveImportWriter>,
+    ) -> Self {
+        self.drive = Some(DriveImport { reader, writer });
+        self
+    }
+
     /// Push state-change nudges through the given notifier.
     pub fn with_notifier(mut self, notifier: ImportNotify) -> Self {
         self.notifier = Some(notifier);
@@ -592,6 +616,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             hubspot: self.hubspot,
             attio: self.attio,
             crm_writer: self.crm_writer,
+            drive: self.drive,
             rollout: self.rollout,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
@@ -881,7 +906,8 @@ where
             | ImportSource::Asana
             | ImportSource::Hubspot
             | ImportSource::Attio
-            | ImportSource::Clickup => return,
+            | ImportSource::Clickup
+            | ImportSource::GoogleDrive => return,
         };
 
         let persisted = match created {
@@ -1151,7 +1177,7 @@ where
     S::Tools: ImportMcpTools<ImportServiceImpl<R, S, C, W, N>>,
     C: EntityCreator,
 {
-    #[tracing::instrument(skip(self, user, metadata), err)]
+    #[tracing::instrument(skip(self, user, foreign_id, metadata), err)]
     async fn stage_inner(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1255,7 +1281,7 @@ where
             .await
     }
 
-    #[tracing::instrument(skip(self, user, metadata), err)]
+    #[tracing::instrument(skip(self, user, foreign_id, metadata), err)]
     async fn record_imported(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1547,6 +1573,11 @@ where
             ImportSource::Clickup => {
                 return Err(ImportError::NotReady(
                     "ClickUp imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::GoogleDrive => {
+                return Err(ImportError::NotReady(
+                    "Google Drive imports require an approved workspace review.",
                 ));
             }
             ImportSource::Slack => {

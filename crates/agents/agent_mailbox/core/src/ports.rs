@@ -6,10 +6,10 @@ use uuid::Uuid;
 
 use crate::models::{
     AgentMailbox, CancelQueued, CreateMailbox, DueSend, IndexCursor, IndexedMessage, MailMessage,
-    MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailbox, ProviderMailboxId,
-    ProviderMessageId, ProvisionAttempt, ProvisionFailure, ProvisionedMailbox, QueueEntry,
-    ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits, SendRecord, SendReservation,
-    SentMessage, WakeArrival,
+    MailboxAddress, MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailbox,
+    ProviderMailboxId, ProviderMessageId, ProvisionAttempt, ProvisionFailure, ProvisionedMailbox,
+    QueueEntry, ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits, SendRecord,
+    SendReservation, SentMessage, WakeArrival,
 };
 
 /// How a provider call failed, in the terms the service decides on.
@@ -404,4 +404,18 @@ pub trait MailboxInventory: Send + Sync + 'static {
     /// Every mailbox the provider account holds, all environments' alike.
     fn mailboxes(&self)
     -> impl Future<Output = Result<Vec<ProviderMailbox>, ProviderError>> + Send;
+}
+
+/// The addresses of agents' mailboxes, for showing an agent teammate's email
+/// beside its name.
+pub trait MailboxAddresses: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// The address of each of `agents`' ready mailboxes. An agent whose
+    /// mailbox is not made yet, or not ready, is left out.
+    fn ready_addresses(
+        &self,
+        agents: &[MacroUserIdStr<'_>],
+    ) -> impl Future<Output = Result<Vec<MailboxAddress>, Self::Err>> + Send;
 }

@@ -1,4 +1,5 @@
 mod appearance;
+mod nul_characters;
 mod routine_limit;
 mod user_cleanup;
 
@@ -277,6 +278,7 @@ async fn update_action_changes_name_schedule_and_enabled(pool: PgPool) {
                 ..created
             },
             None,
+            None,
         )
         .await
         .expect("update should succeed");
@@ -305,7 +307,7 @@ async fn replacement_is_fenced_against_claims_and_stale_revisions(pool: PgPool) 
         .await
         .unwrap();
     let error = repo
-        .update_action(replacement.clone(), None)
+        .update_action(replacement.clone(), None, None)
         .await
         .unwrap_err();
     assert!(matches!(
@@ -320,6 +322,7 @@ async fn replacement_is_fenced_against_claims_and_stale_revisions(pool: PgPool) 
                 ..action
             },
             None,
+            None,
         )
         .await
         .unwrap();
@@ -327,7 +330,10 @@ async fn replacement_is_fenced_against_claims_and_stale_revisions(pool: PgPool) 
     repo.release_action(&id, token).await.unwrap();
 
     // The earlier replacement is stale even after execution has finished.
-    let error = repo.update_action(replacement, None).await.unwrap_err();
+    let error = repo
+        .update_action(replacement, None, None)
+        .await
+        .unwrap_err();
     assert!(matches!(
         error.downcast_ref(),
         Some(ActionPolicyError::UpdateConflict)
@@ -378,6 +384,7 @@ async fn claims_from_snapshots_older_than_a_pause_or_update_fail(pool: PgPool) {
                 ..polled.clone()
             },
             None,
+            None,
         )
         .await
         .unwrap();
@@ -400,6 +407,7 @@ async fn claims_from_snapshots_older_than_a_pause_or_update_fail(pool: PgPool) {
                 configuration_revision: paused.configuration_revision.next().unwrap(),
                 ..paused.clone()
             },
+            None,
             None,
         )
         .await
@@ -625,6 +633,7 @@ async fn event_round_trip_and_bookkeeping_does_not_advance_configuration(pool: P
                 ..after
             },
             None,
+            None,
         )
         .await
         .unwrap();
@@ -660,6 +669,7 @@ async fn lookup_update_and_delete_are_id_scoped(pool: PgPool) {
                     ..loaded
                 },
                 None,
+                None,
             )
             .await
             .unwrap();
@@ -673,6 +683,7 @@ async fn lookup_update_and_delete_are_id_scoped(pool: PgPool) {
                     configuration_revision: loaded.configuration_revision.next().unwrap(),
                     ..updated.clone()
                 },
+                None,
                 None,
             )
             .await
@@ -719,6 +730,7 @@ async fn trigger_transitions_replace_all_trigger_columns(pool: PgPool) {
                 ..cron
             },
             None,
+            None,
         )
         .await
         .unwrap();
@@ -740,6 +752,7 @@ async fn trigger_transitions_replace_all_trigger_columns(pool: PgPool) {
                 configuration_revision: event.configuration_revision.next().unwrap(),
                 ..event
             },
+            None,
             None,
         )
         .await
@@ -1150,7 +1163,7 @@ async fn multiple_triggers_survive_grant_listing_and_configuration_updates(pool:
     assert_eq!(listed[0].trigger, created.trigger);
     created.name = "renamed mixed triggers".into();
     created.configuration_revision = created.configuration_revision.next().unwrap();
-    let updated = repo.update_action(created, None).await.unwrap();
+    let updated = repo.update_action(created, None, None).await.unwrap();
     assert_eq!(updated.trigger, listed[0].trigger);
     assert_eq!(updated.name, "renamed mixed triggers");
 }

@@ -257,22 +257,29 @@ struct AdaAgent {
     >,
     /// How long the authentication service takes to answer.
     answers_after: std::time::Duration,
+    /// Each redelivery issued.
+    redelivered: std::sync::Mutex<
+        Vec<(
+            hosted_runtimes_core::ids::ComputerId,
+            hosted_runtimes_core::enrollment::EnrollmentGeneration,
+        )>,
+    >,
 }
 
-impl hosted_runtimes_core::agent::AgentEnrollmentSource for AdaAgent {
-    fn issue(
+impl AdaAgent {
+    /// Ada's enrollment with `api_key`, after `answers_after`.
+    fn enrollment(
         &self,
-        computer: hosted_runtimes_core::ids::ComputerId,
-        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+        api_key: &str,
     ) -> hosted_runtimes_core::agent::AgentEnrollmentFuture<'_> {
-        self.issued.lock().unwrap().push((computer, generation));
         let answers_after = self.answers_after;
+        let api_key = api_key.to_owned();
         Box::pin(async move {
             tokio::time::sleep(answers_after).await;
             let mut values = std::collections::BTreeMap::new();
             values.insert(
                 hosted_runtimes_core::agent::AgentEnvKey::new("MACRO_API_KEY").unwrap(),
-                "mak_ada".to_owned(),
+                api_key,
             );
             Ok(Some(hosted_runtimes_core::agent::AgentEnrollment {
                 agent_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
@@ -285,6 +292,29 @@ impl hosted_runtimes_core::agent::AgentEnrollmentSource for AdaAgent {
                 )),
             }))
         })
+    }
+}
+
+impl hosted_runtimes_core::agent::AgentEnrollmentSource for AdaAgent {
+    fn issue(
+        &self,
+        computer: hosted_runtimes_core::ids::ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+    ) -> hosted_runtimes_core::agent::AgentEnrollmentFuture<'_> {
+        self.issued.lock().unwrap().push((computer, generation));
+        self.enrollment("mak_ada")
+    }
+
+    fn redeliver(
+        &self,
+        computer: hosted_runtimes_core::ids::ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+    ) -> hosted_runtimes_core::agent::AgentEnrollmentFuture<'_> {
+        self.redelivered
+            .lock()
+            .unwrap()
+            .push((computer, generation));
+        self.enrollment("mak_ada_redelivered")
     }
 }
 
@@ -518,4 +548,107 @@ async fn a_hand_off_on_a_new_dial_issues_again() {
 
     assert_eq!(agents.issued.lock().unwrap().len(), 2);
     assert_eq!(sent.lock().unwrap().len(), 2);
+}
+
+fn redelivery_on_the_bus() -> RedeliverAgent {
+    RedeliverAgent {
+        redeliver_agent_harness: AGENT_HARNESS,
+        computer_id: AGENT_COMPUTER,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2),
+        trace_context: std::collections::HashMap::new(),
+        redelivery: uuid::Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00d1),
+    }
+}
+
+fn redelivery() -> DeliverAgent {
+    redelivery_on_the_bus().into()
+}
+
+/// An operator's redelivery always issues afresh for the running guest,
+/// sends it, and keeps it in place of what was kept: a later hand-off on the
+/// dial never sends the superseded key.
+#[tokio::test]
+async fn a_redelivery_issues_afresh_and_replaces_what_this_replica_kept() {
+    let agents = Arc::new(AdaAgent::default());
+    let issued = Arc::new(IssuedAgents::default());
+    let sent = Sent::default();
+    let deliver = |request| {
+        deliver_agent_to_runtime(
+            request,
+            agents.clone(),
+            Arc::clone(&issued),
+            Arc::new(|harness| (harness == AGENT_HARNESS).then_some(dial())),
+            recording_send(Arc::clone(&sent)),
+        )
+    };
+
+    assert_eq!(deliver(hand_off()).await, Some(true));
+    assert_eq!(deliver(redelivery()).await, Some(true));
+    assert_eq!(deliver(hand_off()).await, Some(true));
+
+    assert_eq!(agents.issued.lock().unwrap().len(), 1);
+    assert_eq!(
+        *agents.redelivered.lock().unwrap(),
+        vec![(
+            AGENT_COMPUTER,
+            hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2)
+        )]
+    );
+    let keys: Vec<String> = sent
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, environment)| environment["MACRO_API_KEY"].clone())
+        .collect();
+    assert_eq!(
+        keys,
+        ["mak_ada", "mak_ada_redelivered", "mak_ada_redelivered"]
+    );
+}
+
+/// Only the replica holding macrod's socket issues and answers.
+#[tokio::test]
+async fn a_redelivery_on_a_replica_without_the_socket_issues_nothing_and_answers_nothing() {
+    let agents = Arc::new(AdaAgent::default());
+
+    let delivered = deliver_agent_to_runtime(
+        redelivery(),
+        agents.clone(),
+        Arc::default(),
+        Arc::new(|_| None),
+        recording_send(Sent::default()),
+    )
+    .await;
+
+    assert_eq!(delivered, None);
+    assert!(agents.redelivered.lock().unwrap().is_empty());
+}
+
+/// macrod's socket refused it: the holder answers that it was not sent.
+#[tokio::test]
+async fn a_redelivery_the_socket_refuses_is_answered_as_not_delivered() {
+    let delivered = deliver_agent_to_runtime(
+        redelivery(),
+        Arc::new(AdaAgent::default()),
+        Arc::default(),
+        Arc::new(|harness| (harness == AGENT_HARNESS).then_some(dial())),
+        Arc::new(|_, _, _| Box::pin(async { false })),
+    )
+    .await;
+
+    assert_eq!(delivered, Some(false));
+}
+
+/// A redelivery is its own bus event, which reads back as one and never as
+/// a first-start hand-off (whose issue would revoke the agent's key at once).
+#[test]
+fn a_redelivery_on_the_bus_reads_back_as_one_and_never_as_a_hand_off() {
+    let wire = serde_json::to_value(redelivery_on_the_bus()).unwrap();
+    assert_eq!(wire["redelivery"], "01930000-0000-7000-8000-0000000000d1");
+    assert!(serde_json::from_value::<DeliverAgent>(wire.clone()).is_err());
+
+    let read: RuntimeBusEvent = serde_json::from_value(wire).unwrap();
+    assert!(
+        matches!(read, RuntimeBusEvent::RedeliverAgent(request) if request == redelivery_on_the_bus())
+    );
 }

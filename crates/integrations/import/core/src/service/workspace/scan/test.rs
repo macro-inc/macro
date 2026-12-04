@@ -49,6 +49,7 @@ impl NotionPlanRepo for Recorder {
         _: Uuid,
         _: &str,
         _: Option<&str>,
+        _: Option<crate::ports::RunAttempt>,
         _: F,
     ) -> Result<bool>
     where
@@ -203,6 +204,7 @@ impl NotionPlanRepo for Recorder {
         _: &MacroUserIdStr<'static>,
         source: ImportSource,
         scanned: ScanCounts,
+        _: Option<crate::ports::RunAttempt>,
     ) -> Result<bool> {
         assert_eq!(source, ImportSource::Notion);
         self.0.send((Instant::now(), scanned)).unwrap();
@@ -264,7 +266,7 @@ async fn scan_counts_are_written_at_most_every_two_seconds_and_once_at_the_end()
     };
     let (second_at, ()) = tokio::join!(
         walk,
-        record_scan(&repo, &user, scanned, ImportSource::Notion)
+        record_scan(&repo, &user, scanned, ImportSource::Notion, None)
     );
 
     let (last_at, last) = written.recv().await.unwrap();

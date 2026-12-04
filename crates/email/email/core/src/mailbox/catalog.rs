@@ -1,6 +1,7 @@
 //! One provider-neutral inbox catalog for connection and feature state.
 
 use super::*;
+use crate::models::link::is_own_inbox;
 use crate::models::{EmailBackfillStatus, EmailSyncStatus};
 use email_types::service::{
     link::{Link, UserProvider},
@@ -20,6 +21,7 @@ pub struct InboxCatalogFacts {
 }
 pub struct InboxCatalogEntry {
     pub facts: InboxCatalogFacts,
+    pub access: InboxAccess,
     pub sync_status: EmailSyncStatus,
     pub needs_calendar_permission: bool,
 }
@@ -80,8 +82,14 @@ impl<R: InboxCatalogRepository> InboxCatalogService<R> {
                             .is_some_and(|scope| scope.eq_ignore_ascii_case("Calendars.ReadWrite"))
                     }),
                 };
+                let access = if is_own_inbox(&facts.link.macro_id, actor.as_ref()) {
+                    InboxAccess::Own
+                } else {
+                    InboxAccess::Delegated
+                };
                 InboxCatalogEntry {
                     needs_calendar_permission: facts.calendar_disabled || !has_calendar,
+                    access,
                     sync_status,
                     facts,
                 }
@@ -146,7 +154,7 @@ impl<R: InboxAccessRepository> InboxCatalogService<R> {
             .await
             .map_err(InboxAccessError::Query)?
             .ok_or(InboxAccessError::NotFound)?;
-        if link.macro_id.as_ref() == caller {
+        if is_own_inbox(&link.macro_id, caller) {
             return Ok((link, InboxAccess::Own));
         }
         if self

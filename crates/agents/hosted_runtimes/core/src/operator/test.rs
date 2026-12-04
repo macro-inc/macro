@@ -372,6 +372,9 @@ struct FakeHarnesses {
     fail_default_agent: std::sync::atomic::AtomicBool,
     default_agents: Mutex<Vec<(ComputerId, HarnessId)>>,
     delivered_agents: Mutex<Vec<(HarnessId, ComputerId, EnrollmentGeneration)>>,
+    redelivered_agents: Mutex<Vec<(HarnessId, ComputerId, EnrollmentGeneration)>>,
+    /// What the next redeliveries come to; sent when unset.
+    redelivery_hand_off: Mutex<Option<crate::agent_redelivery::RedeliveryHandOff>>,
 }
 
 impl Harnesses for FakeHarnesses {
@@ -422,6 +425,23 @@ impl Harnesses for FakeHarnesses {
             .unwrap()
             .push((harness_id, computer_id, generation));
         Ok(())
+    }
+
+    async fn redeliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> Result<crate::agent_redelivery::RedeliveryHandOff, FakeError> {
+        self.redelivered_agents
+            .lock()
+            .unwrap()
+            .push((harness_id, computer_id, generation));
+        Ok(self
+            .redelivery_hand_off
+            .lock()
+            .unwrap()
+            .unwrap_or(crate::agent_redelivery::RedeliveryHandOff::Sent))
     }
 
     async fn create_default_agent(

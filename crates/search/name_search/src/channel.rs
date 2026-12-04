@@ -4,6 +4,7 @@
 //! those names and highlighted.
 
 use channels_core::models::ChannelType;
+use channels_core::channel_names::ChannelNamePattern;
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
@@ -34,8 +35,11 @@ pub struct ChannelNameSearchScope<'a> {
 /// channels the other participants' names. `term` splits on whitespace and
 /// commas; every part must match the stored name or some other participant,
 /// as a case-insensitive substring, or as a whole word when `exact_match` is
-/// set, and no word of `scope.excluded_terms` may match either. Results
-/// are newest `updated_at` first with the matched name highlighted.
+/// set, and no word of `scope.excluded_terms` may match either. A part
+/// holding `@` also matches the address of any other member, in every kind
+/// of channel: as a substring, or as the whole address when `exact_match` is
+/// set. Results are newest `updated_at` first with the matched name
+/// highlighted.
 #[tracing::instrument(
     skip_all,
     fields(
@@ -74,15 +78,22 @@ pub async fn search_channel_names<'a>(
             Some((updated_at, entity_id))
         }
     };
-    let pattern = |part: &str| {
-        if exact_match {
+    let pattern = |part: &str| ChannelNamePattern {
+        name: if exact_match {
             format!(r"(^|\W){}($|\W)", escape_regex(part))
         } else {
             format!("%{}%", escape_like(part))
-        }
+        },
+        member_address: part.contains('@').then(|| {
+            if exact_match {
+                format!("^{}$", escape_regex(part))
+            } else {
+                format!("%{}%", escape_like(part))
+            }
+        }),
     };
-    let patterns: Vec<String> = terms.iter().map(|part| pattern(part)).collect();
-    let excluded_patterns: Vec<String> = scope
+    let patterns: Vec<ChannelNamePattern> = terms.iter().map(|part| pattern(part)).collect();
+    let excluded_patterns: Vec<ChannelNamePattern> = scope
         .excluded_terms
         .iter()
         .map(|excluded| pattern(excluded))

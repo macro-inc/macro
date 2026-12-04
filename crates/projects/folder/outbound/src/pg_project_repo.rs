@@ -354,6 +354,14 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
     }
 
     #[tracing::instrument(skip_all, fields(folder_id = %project_id), err)]
+    async fn folder_reached_by_link(&self, project_id: uuid::Uuid) -> Result<bool, Self::Err> {
+        let mut transaction = self.pool.begin().await?;
+        let ancestors =
+            entity_access_db_utils::walk_up_project_tree(&mut transaction, &project_id).await?;
+        entity_access_db_utils::project_grants::link_shared(&mut transaction, &ancestors).await
+    }
+
+    #[tracing::instrument(skip_all, fields(folder_id = %project_id), err)]
     async fn folder_has_team_edit_grant(
         &self,
         project_id: uuid::Uuid,

@@ -3,8 +3,8 @@
 
 use connectors_core::catalog::Overlays;
 use connectors_core::models::{
-    AddedBy, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
-    Upstream,
+    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey,
+    ServerUrl, Surfaces, Upstream,
 };
 use connectors_core::ports::{
     ApiConnection, GrantState, McpConnection, ServerDirectory, Source, SourceConnection,
@@ -48,7 +48,7 @@ pub(crate) struct FakeRow {
     /// What every API call through it answers once `in_turn` is empty.
     pub(crate) response: (http::StatusCode, String),
     /// Answers given one per API call, in order, before `response`.
-    pub(crate) in_turn: Arc<Mutex<VecDeque<ApiResponse>>>,
+    pub(crate) in_turn: Arc<Mutex<VecDeque<ApiBytesResponse>>>,
     /// Answers each API call from the call itself once `in_turn` is empty,
     /// before `response`.
     pub(crate) responder: Option<Responder>,
@@ -146,6 +146,8 @@ impl FakeSource {
                 responder: row.responder.clone(),
                 // Macro Connect names no credential, as `ConnectApp` does not.
                 account: (row.source != SourceKind::Connect).then(|| row.account.clone()),
+                // Nor does it carry raw bodies.
+                downloads: row.source != SourceKind::Connect,
                 store: self.store.clone(),
             }) as Arc<dyn ApiConnection>
         });
@@ -492,19 +494,15 @@ impl rmcp::ServerHandler for FakeServer {
 struct FakeApi {
     key: ConnectorKey,
     response: (http::StatusCode, String),
-    in_turn: Arc<Mutex<VecDeque<ApiResponse>>>,
+    in_turn: Arc<Mutex<VecDeque<ApiBytesResponse>>>,
     responder: Option<Responder>,
     account: Option<String>,
+    downloads: bool,
     store: SharedStore,
 }
 
-#[async_trait::async_trait]
-impl ApiConnection for FakeApi {
-    fn credential_identity(&self) -> Option<&str> {
-        self.account.as_deref()
-    }
-
-    async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report> {
+impl FakeApi {
+    fn answer(&self, request: ApiRequest) -> ApiBytesResponse {
         let call = ApiCall {
             key: self.key.clone(),
             method: request.method,
@@ -520,16 +518,62 @@ impl ApiConnection for FakeApi {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .pop_front();
         if let Some(queued) = queued {
-            return Ok(queued);
+            return queued;
         }
         if let Some(responder) = &self.responder {
-            return Ok((responder.0)(&call));
+            return (responder.0)(&call).into();
         }
 
-        Ok(ApiResponse {
+        ApiBytesResponse {
             status: self.response.0,
             headers: http::HeaderMap::new(),
-            body: self.response.1.clone(),
+            body: self.response.1.clone().into_bytes(),
+            over_limit: false,
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl ApiConnection for FakeApi {
+    fn credential_identity(&self) -> Option<&str> {
+        self.account.as_deref()
+    }
+
+    fn downloads_bytes(&self) -> bool {
+        self.downloads
+    }
+
+    async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report> {
+        let ApiBytesResponse {
+            status,
+            headers,
+            body,
+            ..
+        } = self.answer(request);
+        let body = String::from_utf8(body)
+            .map_err(|_| rootcause::report!("a text call was answered with non-UTF-8 bytes"))?;
+        Ok(ApiResponse {
+            status,
+            headers,
+            body,
         })
+    }
+
+    async fn call_bytes(
+        &self,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, rootcause::Report> {
+        if !self.downloads {
+            return Err(rootcause::report!(
+                "this connection cannot download file contents"
+            ));
+        }
+        let mut answer = self.answer(request);
+        if answer.body.len() as u64 > limit {
+            answer.body.clear();
+            answer.over_limit = true;
+        }
+        Ok(answer)
     }
 }

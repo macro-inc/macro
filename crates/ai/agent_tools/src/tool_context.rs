@@ -673,7 +673,7 @@ pub type ToolPipelineService = crm_core::pipelines::PipelineServiceImpl<
     >,
     ToolDatabasesService,
     ToolEntityAccessService,
-    crm_outbound::stage_definitions::PropertiesStageDefinitionStore<ToolPropertiesService>,
+    crm_outbound::companies_repo::CompaniesRepositoryImpl,
 >;
 
 /// Pipeline workflows: entries by record and fields by name, for agents.
@@ -687,8 +687,8 @@ pub type ToolPipelineWorkflows = crm_core::pipeline_workflows::PipelineWorkflowS
 pub type ToolPipelineToolContext =
     crm_inbound::toolset::pipelines::PipelineToolContext<ToolPipelineWorkflows>;
 
-/// Build the pipeline tools over the database tools' service and access and
-/// the CRM tools' records and stage template.
+/// Build the pipeline tools over the database tools' service and access, the
+/// CRM tools' records, and the team's default stages.
 pub fn build_pipeline_tool_context(
     pool: sqlx::PgPool,
     databases: &ToolDatabasesToolContext,
@@ -699,14 +699,12 @@ pub fn build_pipeline_tool_context(
             pool.clone(),
             databases_outbound::pg_cell_store::PgCellStore::new(
                 pool.clone(),
-                properties_outbound::properties_pg_repo::PropertiesPgRepo::new(pool),
+                properties_outbound::properties_pg_repo::PropertiesPgRepo::new(pool.clone()),
             ),
         ),
         databases.service.clone(),
         databases.entity_access_service.clone(),
-        crm_outbound::stage_definitions::PropertiesStageDefinitionStore::new(
-            crm.properties.clone(),
-        ),
+        crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool),
     );
     crm_inbound::toolset::pipelines::PipelineToolContext {
         service: Arc::new(
@@ -1191,7 +1189,11 @@ impl CallRtcClient for NoOpCallRtcClient {
         Ok(())
     }
 
-    async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
+    async fn announce_recording_stopped(
+        &self,
+        _room_name: &str,
+        _resume_failed: bool,
+    ) -> anyhow::Result<()> {
         Ok(())
     }
 
@@ -1483,6 +1485,7 @@ pub fn build_properties_tool_context(
         service: properties,
         entity_access_service,
         actor: bot_id::MACRO_AI_BOT_ID,
+        whole_days: Arc::new(properties_core::ports::WholeDayDatesOff),
     }
 }
 
@@ -1834,7 +1837,7 @@ impl ToolEntityCreator {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn create_doc(
+    pub(crate) async fn create_doc(
         &self,
         user: &MacroUserIdStr<'static>,
         id: Option<uuid::Uuid>,
@@ -2185,6 +2188,7 @@ fn imported_entity_type(source: import_core::models::ImportSource) -> entity_kin
         | ImportSource::Notion => entity_kind::EntityType::Document,
         ImportSource::Slack => entity_kind::EntityType::Channel,
         ImportSource::Hubspot | ImportSource::Attio => entity_kind::EntityType::CrmCompany,
+        ImportSource::GoogleDrive => entity_kind::EntityType::Document,
     }
 }
 

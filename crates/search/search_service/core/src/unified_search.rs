@@ -609,6 +609,11 @@ where
             term: &query,
             excluded_terms: &excluded_terms,
         };
+        let channel_term = channel_name_search_term(&query);
+        let channel_matching = NameMatch {
+            term: &channel_term,
+            excluded_terms: &excluded_terms,
+        };
         let (chat_results, channel_results, content_results, crm_results) = tokio::join!(
             chat_name_page(
                 &self.names,
@@ -624,7 +629,7 @@ where
                 // A channel's name says nothing of who posted in it.
                 (should_include_channels && searches_names && !names_senders)
                     .then_some(&sources.channel_filters),
-                matching,
+                channel_matching,
                 exact_match,
                 page_size,
                 read_from.channel_name.clone(),
@@ -683,4 +688,23 @@ where
             crm_access,
         })
     }
+}
+
+/// `name_term` without its `OR` words, unless no other word with a letter or
+/// digit is left: a channel's name is matched word by word, and `OR` is no
+/// word to find.
+fn channel_name_search_term(name_term: &str) -> String {
+    let is_or = |word: &str| word.eq_ignore_ascii_case("OR");
+    let words: Vec<&str> = name_term.split_whitespace().collect();
+    if !words
+        .iter()
+        .any(|word| !is_or(word) && word.chars().any(char::is_alphanumeric))
+    {
+        return name_term.to_string();
+    }
+    words
+        .into_iter()
+        .filter(|word| !is_or(word))
+        .collect::<Vec<_>>()
+        .join(" ")
 }

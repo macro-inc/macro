@@ -13,6 +13,8 @@ use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 
+pub use agent_mail_events::InjectionRisk;
+
 use super::models::{TeamAgentError, TeamAgentRecord};
 use super::ports::TeamAgentRepository;
 use super::service::{acting_user, ensure_enabled, team_id};
@@ -106,6 +108,12 @@ pub struct TeamAgentMail {
     pub subject: String,
     /// Plain-text body, when the provider has one.
     pub text_body: Option<String>,
+    /// HTML body, sanitized, when the provider has one. Untrusted HTML:
+    /// render it only through the email renderer with remote images blocked.
+    pub html_body: Option<String>,
+    /// [`Self::html_body`] without the quoted thread, so the renderer can
+    /// fold it. Untrusted HTML, like `html_body`.
+    pub replyless_html_body: Option<String>,
     /// When the provider received or sent it.
     pub created_at: Option<DateTime<Utc>>,
 }
@@ -152,6 +160,73 @@ pub struct MailPageRequest {
     pub cursor: Option<String>,
     /// 1 to 50; 20 when absent.
     pub limit: Option<u8>,
+}
+
+/// Where a message the agent sent stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TeamAgentMailSendState {
+    /// Past a send cap; goes out at its `send_at`.
+    Queued,
+    /// Going out now; it can no longer be cancelled.
+    Sending,
+    /// The provider accepted it.
+    Sent,
+    /// The provider refused it for good.
+    Failed,
+}
+
+/// One message as the agent's mailbox index holds it. Its content is
+/// untrusted mail.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamAgentMailEntry {
+    /// The provider's id; `queued-…` for a send that has not gone out.
+    pub message_id: String,
+    /// The conversation it belongs to.
+    pub thread_id: Option<String>,
+    /// In or out.
+    pub direction: TeamAgentMailDirection,
+    /// Sender address.
+    pub from: String,
+    /// Recipient addresses.
+    pub to: Vec<String>,
+    /// Copied addresses.
+    pub cc: Vec<String>,
+    /// Subject line.
+    pub subject: String,
+    /// The body's first line, short.
+    pub preview: String,
+    /// The plain-text body; absent from pages.
+    pub text_body: Option<String>,
+    /// When it was received or sent.
+    pub at: DateTime<Utc>,
+    /// The provider's prompt-injection verdict; advisory.
+    pub injection_risk: InjectionRisk,
+    /// On mail the agent sent; none on mail it received.
+    pub send_state: Option<TeamAgentMailSendState>,
+    /// For a queued send: when it is due to go out.
+    pub send_at: Option<DateTime<Utc>>,
+}
+
+/// Where a page of the mailbox index starts: after this message, newest
+/// first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamAgentMailCursor {
+    /// The last listed message's time.
+    pub at: DateTime<Utc>,
+    /// The last listed message.
+    pub message_id: String,
+}
+
+/// A page of the agent's mailbox index, newest first, without bodies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamAgentMailIndexPage {
+    /// Newest first.
+    pub messages: Vec<TeamAgentMailEntry>,
+    /// Where the next page starts; none on the last.
+    pub next: Option<TeamAgentMailCursor>,
 }
 
 /// Messages as the mailbox host returns them, bodies included.
@@ -364,6 +439,22 @@ pub trait AgentMailboxReader: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
         message_id: &str,
     ) -> impl Future<Output = Result<Option<TeamAgentMail>, TeamAgentError>> + Send;
+
+    /// A page of its mailbox index, newest first, after `after`; empty
+    /// without a mailbox.
+    fn index(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<&TeamAgentMailCursor>,
+    ) -> impl Future<Output = Result<TeamAgentMailIndexPage, TeamAgentError>> + Send;
+
+    /// One message of its mailbox index with its text body, or `None` when
+    /// it is not in the agent's mailbox.
+    fn index_entry(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message_id: &str,
+    ) -> impl Future<Output = Result<Option<TeamAgentMailEntry>, TeamAgentError>> + Send;
 }
 
 /// An agent's model cost per day, priced as AI billing prices usage.
@@ -401,6 +492,22 @@ pub trait TeamAgentOversight: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
         message_id: &str,
     ) -> impl Future<Output = Result<TeamAgentMail, TeamAgentError>> + Send;
+
+    /// A page of the agent's mailbox index, newest first, after `after`.
+    fn mail_index(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<TeamAgentMailCursor>,
+    ) -> impl Future<Output = Result<TeamAgentMailIndexPage, TeamAgentError>> + Send;
+
+    /// One message of the agent's mailbox index, with its text body.
+    fn mail_entry(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        message_id: &str,
+    ) -> impl Future<Output = Result<TeamAgentMailEntry, TeamAgentError>> + Send;
 
     /// What the agent cost in `month`, the current UTC month when absent.
     fn costs(
@@ -520,6 +627,46 @@ where
         let record = self.team_agent(&receipt, agent).await?;
         self.mailboxes
             .message(&record.user_id, message_id)
+            .await?
+            .ok_or(TeamAgentError::MessageNotFound)
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.mail_index",
+        skip_all,
+        fields(team_id = %receipt.entity().entity_id, agent_user_id = %agent_credentials::telemetry_id(agent.as_ref()), first_page = after.is_none(), message_count = tracing::field::Empty),
+        err
+    )]
+    async fn mail_index(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<TeamAgentMailCursor>,
+    ) -> Result<TeamAgentMailIndexPage, TeamAgentError> {
+        let record = self.team_agent(&receipt, agent).await?;
+        let page = self
+            .mailboxes
+            .index(&record.user_id, after.as_ref())
+            .await?;
+        tracing::Span::current().record("message_count", page.messages.len());
+        Ok(page)
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.mail_entry",
+        skip_all,
+        fields(team_id = %receipt.entity().entity_id, agent_user_id = %agent_credentials::telemetry_id(agent.as_ref())),
+        err
+    )]
+    async fn mail_entry(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        message_id: &str,
+    ) -> Result<TeamAgentMailEntry, TeamAgentError> {
+        let record = self.team_agent(&receipt, agent).await?;
+        self.mailboxes
+            .index_entry(&record.user_id, message_id)
             .await?
             .ok_or(TeamAgentError::MessageNotFound)
     }

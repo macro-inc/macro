@@ -1862,3 +1862,73 @@ async fn access_reports_the_current_grant_apart_from_authority() {
         ]
     );
 }
+
+#[tokio::test]
+async fn a_reviewer_may_grant_an_admitted_agent_only_the_items_they_manage() {
+    let vault = vault();
+    insert(
+        &vault,
+        1,
+        HUMAN,
+        ItemKind::Login,
+        vec![team_edit()],
+        values("a", "b"),
+    );
+    insert(
+        &vault,
+        2,
+        ADMIN,
+        ItemKind::Login,
+        vec![team_edit()],
+        values("a", "b"),
+    );
+    let human = Actor {
+        user_id: user(HUMAN),
+    };
+    let admin = Actor {
+        user_id: user(ADMIN),
+    };
+    let ids = |page: crate::models::ItemPage| {
+        page.items
+            .into_iter()
+            .map(|item| item.view.metadata.id.0.as_u128())
+            .collect::<Vec<_>>()
+    };
+    let query = || crate::models::ItemQuery {
+        limit: 50,
+        ..Default::default()
+    };
+
+    // The member manages only what they created; the admin manages both.
+    let own = vault
+        .service
+        .grantable_items(&human, TEAM, &user(AGENT), query())
+        .await
+        .unwrap();
+    assert_eq!(ids(own), [1]);
+    let mut all = ids(vault
+        .service
+        .grantable_items(&admin, TEAM, &user(AGENT), query())
+        .await
+        .unwrap());
+    all.sort_unstable();
+    assert_eq!(all, [1, 2]);
+
+    // An unknown account, or an agent whose computer is gone, is no target.
+    assert!(matches!(
+        vault.service.grant_target(&admin, TEAM, &user(HUMAN)).await,
+        Err(AgentError::NotFound)
+    ));
+    vault
+        .directory
+        .agent
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .computer_live = false;
+    assert!(matches!(
+        vault.service.grant_target(&admin, TEAM, &user(AGENT)).await,
+        Err(AgentError::NotFound)
+    ));
+}

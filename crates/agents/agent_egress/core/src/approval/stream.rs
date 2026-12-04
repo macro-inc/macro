@@ -8,7 +8,7 @@ use http_body_util::{BodyExt, StreamBody};
 use tokio::sync::mpsc;
 
 use super::ForwardOnce;
-use crate::model::{BoxError, ProxyRequest, ProxyResponse};
+use crate::model::{BoxError, ProxyRequest, ProxyResponse, is_event_stream};
 
 /// Send the approved call upstream and relay its answer into the stream.
 pub(super) async fn pass_through(
@@ -35,13 +35,9 @@ pub(super) async fn pass_through(
         let _ = events.send(sse_message(&tool_error(id, &text))).await;
         return;
     }
-    let is_event_stream = response
-        .headers()
-        .get(CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("text/event-stream"));
+    let event_stream = is_event_stream(response.headers());
     let mut body = response.into_body();
-    if is_event_stream {
+    if event_stream {
         // Already events: relay them as they come.
         while let Some(frame) = body.frame().await {
             match frame {

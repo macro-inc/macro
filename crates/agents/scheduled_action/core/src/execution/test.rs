@@ -295,6 +295,7 @@ impl ScheduledActionRepo for Repo {
         &self,
         _: ScheduledAction,
         _: Option<crate::routine_limit::RoutineLimit>,
+        _: Option<Uuid>,
     ) -> Result<ScheduledAction> {
         unimplemented!()
     }

@@ -339,6 +339,12 @@ impl Directory for Members {
             },
         ])
     }
+    async fn user_name(&self, user: &str) -> Result<Option<String>, Error> {
+        Ok((user == "admin").then(|| "Ada Lovelace".into()))
+    }
+    async fn team_name(&self, _: Uuid) -> Result<Option<String>, Error> {
+        Ok(Some("Analytical Engines".into()))
+    }
 }
 pub type TestService = Service<Arc<Memory>, Arc<Calendar>, Members>;
 pub fn profile(team: Option<Uuid>) -> Profile {

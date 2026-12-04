@@ -52,6 +52,31 @@ fn address() -> MailboxAddress {
     }
 }
 
+/// The id of the one message the fake reads: mail with an HTML body.
+const HTML_MESSAGE: &str = "m-html";
+
+fn html_message() -> MailMessage {
+    MailMessage {
+        id: ProviderMessageId(HTML_MESSAGE.to_owned()),
+        mailbox: agent_mailbox_core::models::ProviderMailboxId("inbox-1".to_owned()),
+        thread_id: None,
+        direction: agent_mailbox_core::models::MessageDirection::Inbound,
+        from: "digest@example.com".to_owned(),
+        to: vec!["ada@example.net".to_owned()],
+        cc: vec![],
+        subject: "Re: Weekly digest".to_owned(),
+        text_body: Some("Spend is up.".to_owned()),
+        html_body: Some(
+            "<p onclick=\"steal()\">Spend is up.</p><script>steal()</script>\
+             <div class=\"gmail_quote\">On Monday, Ada wrote:<blockquote>Add NAT?</blockquote></div>"
+                .to_owned(),
+        ),
+        created_at: None,
+        injection_risk: agent_mailbox_core::models::InjectionRisk::None,
+        headers: std::collections::BTreeMap::new(),
+    }
+}
+
 fn sent() -> SendOutcome {
     SendOutcome::Sent(agent_mailbox_core::models::SentMessage {
         id: ProviderMessageId("sent-1".to_owned()),
@@ -100,9 +125,12 @@ impl AgentMailboxUseCases for Recording {
     async fn indexed_messages(
         &self,
         agent: &MacroUserIdStr<'_>,
-        _: Option<&agent_mailbox_core::models::IndexCursor>,
+        after: Option<&agent_mailbox_core::models::IndexCursor>,
     ) -> Result<agent_mailbox_core::models::IndexPage, AgentMailboxError> {
-        self.record(format!("indexed {agent}"));
+        self.record(match after {
+            None => format!("indexed {agent}"),
+            Some(after) => format!("indexed {agent} after {} {}", after.at, after.message_id.0),
+        });
         Ok(agent_mailbox_core::models::IndexPage {
             messages: vec![],
             next: None,
@@ -133,6 +161,9 @@ impl AgentMailboxUseCases for Recording {
         message: &ProviderMessageId,
     ) -> Result<MailMessage, AgentMailboxError> {
         self.record(format!("read {agent} {}", message.0));
+        if message.0 == HTML_MESSAGE {
+            return Ok(html_message());
+        }
         Err(AgentMailboxError::NotFound)
     }
     async fn existing_address(
@@ -157,8 +188,11 @@ impl AgentMailboxUseCases for Recording {
         &self,
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
-    ) -> Result<MailMessage, AgentMailboxError> {
+    ) -> Result<OverseenMailMessage, AgentMailboxError> {
         self.record(format!("existing read {agent} {}", message.0));
+        if message.0 == HTML_MESSAGE {
+            return Ok(OverseenMailMessage::from(html_message()));
+        }
         Err(AgentMailboxError::NotFound)
     }
     async fn send(
@@ -543,6 +577,8 @@ async fn the_read_only_views_admit_only_internal_callers() {
         format!("/user/{agent}"),
         format!("/user/{agent}/messages"),
         format!("/user/{agent}/messages/m-1"),
+        format!("/user/{agent}/index"),
+        format!("/user/{agent}/index/m-1"),
     ] {
         let service = Arc::new(Recording::default());
 
@@ -613,6 +649,103 @@ async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() 
             format!("setup {AGENT}"),
             format!("existing list {AGENT}"),
             format!("existing read {AGENT} m-1"),
+        ]
+    );
+}
+
+/// The agent reads its mail as text, so its context never grows by a
+/// message's markup; only its team admins' read carries the HTML, sanitized,
+/// with the quoted thread cut from a copy.
+#[tokio::test]
+async fn only_the_team_admins_read_carries_html() {
+    let service = Arc::new(Recording::default());
+    let agent = urlencoding::encode(AGENT).into_owned();
+
+    let as_agent = agent_router_for(service.clone())
+        .oneshot(
+            Request::get(format!("/messages/{HTML_MESSAGE}"))
+                .header(header::AUTHORIZATION, "Bearer agent-key")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let as_admins = internal_router_for(service.clone())
+        .oneshot(
+            Request::get(format!("/user/{agent}/messages/{HTML_MESSAGE}"))
+                .header(macro_authorization_core::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(as_agent.status(), StatusCode::OK);
+    let as_agent = json_body(as_agent).await;
+    assert_eq!(as_agent["textBody"], "Spend is up.");
+    assert_eq!(as_agent.get("htmlBody"), None);
+    assert_eq!(as_agent.get("replylessHtmlBody"), None);
+
+    assert_eq!(as_admins.status(), StatusCode::OK);
+    let as_admins = json_body(as_admins).await;
+    assert_eq!(as_admins["textBody"], "Spend is up.");
+    let html = as_admins["htmlBody"].as_str().unwrap();
+    assert!(html.contains("Spend is up."), "{html}");
+    assert!(html.contains("Add NAT?"), "{html}");
+    assert!(!html.contains("script"), "{html}");
+    assert!(!html.contains("onclick"), "{html}");
+    let replyless = as_admins["replylessHtmlBody"].as_str().unwrap();
+    assert!(replyless.contains("Spend is up."), "{replyless}");
+    assert!(!replyless.contains("Add NAT?"), "{replyless}");
+}
+
+/// The index views page by the last message's time and id, both or neither,
+/// and an unknown message is a typed not found.
+#[tokio::test]
+async fn the_index_pages_after_a_message_and_reads_one() {
+    let service = Arc::new(Recording::default());
+    let agent = urlencoding::encode(AGENT).into_owned();
+    let get = |path: String| {
+        Request::get(path)
+            .header(macro_authorization_core::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+            .body(Body::empty())
+            .unwrap()
+    };
+
+    let first = internal_router_for(service.clone())
+        .oneshot(get(format!("/user/{agent}/index")))
+        .await
+        .unwrap();
+    let next = internal_router_for(service.clone())
+        .oneshot(get(format!(
+            "/user/{agent}/index?afterAt=2026-12-02T10:00:00Z&afterId=m-9"
+        )))
+        .await
+        .unwrap();
+    let half = internal_router_for(service.clone())
+        .oneshot(get(format!("/user/{agent}/index?afterId=m-9")))
+        .await
+        .unwrap();
+    let one = internal_router_for(service.clone())
+        .oneshot(get(format!("/user/{agent}/index/m-1")))
+        .await
+        .unwrap();
+
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(first).await,
+        serde_json::json!({ "messages": [], "next": null })
+    );
+    assert_eq!(next.status(), StatusCode::OK);
+    assert_eq!(half.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(one.status(), StatusCode::NOT_FOUND);
+    assert_eq!(json_body(one).await["code"], "not_found");
+    assert_eq!(
+        service.calls(),
+        vec![
+            format!("indexed {AGENT}"),
+            format!("indexed {AGENT} after 2026-12-02 10:00:00 UTC m-9"),
+            format!("indexed {AGENT} m-1"),
         ]
     );
 }

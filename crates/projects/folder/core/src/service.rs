@@ -53,7 +53,8 @@ mod purge_owned;
 #[cfg(test)]
 mod tests;
 
-const MAX_PROJECT_NAME_GRAPHEMES: usize = 100;
+/// The longest folder name, in graphemes.
+pub const MAX_PROJECT_NAME_GRAPHEMES: usize = 100;
 
 /// Record how large a trashed, restored or purged folder tree was on the
 /// current `project.trash` / `project.restore` / `project.purge` span.
@@ -475,6 +476,27 @@ where
             .folder_has_explicit_grant(parse_internal_uuid(id, "folder ID")?, &project.user_id)
             .await
             .map_err(|error| internal_error(error, "unable to read inherited folder grants"))
+    }
+
+    #[tracing::instrument(skip_all, fields(folder_id = %receipt.entity().entity_id), err)]
+    async fn folder_reached_by_link(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+    ) -> Result<bool, ProjectError> {
+        let id = &receipt.entity().entity_id;
+        let project = self
+            .repo
+            .get_project_by_id(id)
+            .await
+            .map_err(|error| internal_error(error, "unable to read folder owner"))?
+            .ok_or_else(|| ProjectError::NotFound(id.clone()))?;
+        if project.user_id.as_user() != receipt.acting_user_id() {
+            return Ok(true);
+        }
+        self.repo
+            .folder_reached_by_link(parse_internal_uuid(id, "folder ID")?)
+            .await
+            .map_err(|error| internal_error(error, "unable to read folder link sharing"))
     }
 
     #[tracing::instrument(skip_all, fields(folder_id = %receipt.entity().entity_id), err)]

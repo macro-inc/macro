@@ -5,6 +5,12 @@ use uuid::Uuid;
 #[cfg(test)]
 mod test;
 
+/// Whether `caller` owns an inbox whose owner is `owner`. Any other inbox a
+/// caller reaches is another account's, through a delegation edge.
+pub fn is_own_inbox(owner: &MacroUserIdStr<'_>, caller: &str) -> bool {
+    owner.as_ref() == caller
+}
+
 /// The provider of this email
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]

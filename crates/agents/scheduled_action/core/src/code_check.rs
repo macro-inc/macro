@@ -39,8 +39,13 @@ fn describe(steps: &[StepProblems]) -> String {
     steps
         .iter()
         .map(|step| {
+            let within = step
+                .sub_routine
+                .as_ref()
+                .map(|id| format!(" of sub-routine `{id}`"))
+                .unwrap_or_default();
             format!(
-                "code step \"{}\" doesn't type-check against Macro's SDK; fix these problems and save again:\n\n{}",
+                "code step \"{}\"{within} doesn't type-check against Macro's SDK; fix these problems and save again:\n\n{}",
                 step.title,
                 step.problems.join("\n\n")
             )
@@ -49,9 +54,9 @@ fn describe(steps: &[StepProblems]) -> String {
         .join("\n\n")
 }
 
-/// `task` with every code step named, as saving stores it
-/// ([`RoutineProgram::assign_step_ids`]), so validation, change detection
-/// and the checker all see the same ids. Malformed programs come
+/// `task` with every code step named, its sub-routines' too, as saving
+/// stores it ([`RoutineProgram::assign_step_ids`]), so validation, change
+/// detection and the checker all see the same ids. Malformed programs come
 /// back as they are, for target validation to report, and a single agent
 /// task has no steps to name.
 pub fn named_steps(task: &Value) -> Value {
@@ -65,13 +70,27 @@ pub fn named_steps(task: &Value) -> Value {
         if let Ok(steps) = serde_json::to_value(&program.steps) {
             fields.insert("steps".into(), steps);
         }
+        if !program.sub_routines.is_empty()
+            && let Ok(sub_routines) = serde_json::to_value(&program.sub_routines)
+        {
+            fields.insert("sub_routines".into(), sub_routines);
+        }
+        // Stored as a program without them is, so a routine that has none
+        // stays readable by replicas that don't know the fields.
+        if program.sub_routines.is_empty() {
+            fields.remove("sub_routines");
+        }
+        if program.inputs.is_empty() {
+            fields.remove("inputs");
+        }
     }
     named
 }
 
 /// `task` with an id on every code step, and its `sdk` set to the
-/// version every code step now checks against. A routine's code steps are
-/// checked together, each against the outputs of the steps before it, unless
+/// version every code step now checks against. A routine's code steps,
+/// its sub-routines' included, are checked together, each against the
+/// outputs of the steps before it, unless
 /// `previous`, the task as stored, held the same code checked against the
 /// same version. A task without code steps is returned without an `sdk`.
 pub async fn checked_task(
@@ -87,7 +106,7 @@ pub async fn checked_task(
     if !fields.contains_key("steps") {
         return Ok(checked);
     }
-    if program.code_steps().is_empty() {
+    if !program.has_code() {
         fields.remove("sdk");
         return Ok(checked);
     }
@@ -133,7 +152,8 @@ pub struct CodeGuide {
     pub reference: String,
 }
 
-/// What type-checking a routine's code steps found.
+/// What type-checking a routine's code steps found, its sub-routines'
+/// included.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CodeCheck {
@@ -147,7 +167,13 @@ pub struct CodeCheck {
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CodeStepCheck {
-    /// Which code step, counted in program order from zero.
+    /// The sub-routine whose step it is, by id; absent for the routine's
+    /// own steps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub sub_routine: Option<String>,
+    /// Which code step of its routine or sub-routine, counted in order from
+    /// zero.
     pub index: usize,
     /// Its title.
     pub title: String,
@@ -196,7 +222,7 @@ pub async fn check(code: &impl RoutineCode, steps: &Value) -> anyhow::Result<Cod
         .map_err(|error| InvalidCodeSteps(error.to_string()))?;
     program.assign_step_ids();
     let sdk = code.sdk().ok_or_else(unavailable)?;
-    let failing = if program.code_steps().is_empty() {
+    let failing = if !program.has_code() {
         Vec::new()
     } else {
         code.check_program(&program)
@@ -208,6 +234,7 @@ pub async fn check(code: &impl RoutineCode, steps: &Value) -> anyhow::Result<Cod
         .map(bounded_step)
         .map(|step| CodeStepCheck {
             declarations: code.declarations(&step.problems),
+            sub_routine: step.sub_routine.map(String::from),
             index: step.index,
             title: step.title,
             problems: step.problems,
@@ -215,21 +242,43 @@ pub async fn check(code: &impl RoutineCode, steps: &Value) -> anyhow::Result<Cod
         .collect();
     // Saving would also refuse a step whose knobs or sentence break the
     // rules, so the author gets those here too, first.
-    for (index, step) in program.code_steps().into_iter().enumerate() {
-        let Err(error) = step.validate() else {
-            continue;
-        };
-        match steps.iter_mut().find(|checked| checked.index == index) {
-            Some(checked) => checked.problems.insert(0, error.to_string()),
-            None => steps.push(CodeStepCheck {
-                index,
-                title: step.title.trim().to_owned(),
-                problems: vec![error.to_string()],
-                declarations: String::new(),
-            }),
+    let own = std::iter::once((None, program.code_steps()));
+    let nested = program.sub_routines.iter().map(|definition| {
+        (
+            Some(definition.id.to_string()),
+            definition
+                .program()
+                .code_steps()
+                .into_iter()
+                .cloned()
+                .collect(),
+        )
+    });
+    let owned: Vec<(Option<String>, Vec<routine_program::CodeStep>)> = own
+        .map(|(id, steps)| (id, steps.into_iter().cloned().collect()))
+        .chain(nested)
+        .collect();
+    for (sub_routine, code_steps) in owned {
+        for (index, step) in code_steps.iter().enumerate() {
+            let Err(error) = step.validate() else {
+                continue;
+            };
+            match steps
+                .iter_mut()
+                .find(|checked| checked.index == index && checked.sub_routine == sub_routine)
+            {
+                Some(checked) => checked.problems.insert(0, error.to_string()),
+                None => steps.push(CodeStepCheck {
+                    sub_routine: sub_routine.clone(),
+                    index,
+                    title: step.title.trim().to_owned(),
+                    problems: vec![error.to_string()],
+                    declarations: String::new(),
+                }),
+            }
         }
     }
-    steps.sort_by_key(|step| step.index);
+    steps.sort_by(|a, b| (&a.sub_routine, a.index).cmp(&(&b.sub_routine, b.index)));
     Ok(CodeCheck {
         sdk: sdk.into(),
         steps,

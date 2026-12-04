@@ -18,3 +18,6 @@ tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 notification_core = {workspace = true, default-features = false}
 service_urls = {workspace = true}
+
+[dev-dependencies]
+serde_json = { workspace = true }

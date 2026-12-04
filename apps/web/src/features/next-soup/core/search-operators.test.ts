@@ -1,23 +1,28 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { EntityData } from '@entity';
 import { describe, expect, it } from 'vitest';
 import type { SearchIndexId } from './search-filters';
 import {
   isUnfinishedSearchOperator,
   leavesOutName,
+  leavesOutRow,
   readSearchOperators,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorKnownNames,
   type SearchOperatorScope,
   type SearchOperatorType,
   searchBindingsIn,
+  searchedWords,
   searchOperatorIndexes,
   searchOperatorPersonNames,
   searchOperatorSpans,
+  searchOperatorsApart,
   searchQueryParts,
   searchTypeToken,
   splitSearchTerms,
+  withOrsBetween,
 } from './search-operators';
 
 type TypedQuery = {
@@ -76,12 +81,13 @@ describe('readSearchOperators', () => {
     }
   );
 
-  it('leaves the words around operators in order, dropping an OR that joins nothing', () => {
+  it('leaves the words around operators in order, dropping every OR', () => {
     expect(read('launch type:task OR notes tag:a OR').terms).toEqual([
       'launch',
       'notes',
     ]);
-    expect(read('tea OR coffee').terms).toEqual(['tea', 'OR', 'coffee']);
+    expect(read('tea OR coffee').terms).toEqual(['tea', 'coffee']);
+    expect(read('or').terms).toEqual(['or']);
   });
 
   it('joins values with OR and keeps repeated operators apart', () => {
@@ -135,7 +141,7 @@ describe('readSearchOperators', () => {
     expect(
       read('type:email from:ana OR from:me launch').terms,
       'Mail’s operators read each sender'
-    ).toEqual(['from:ana', 'OR', 'from:me', 'launch']);
+    ).toEqual(['from:ana', 'from:me', 'launch']);
     expect(
       read('from:ana launch').terms,
       'a name names the people it names'
@@ -200,6 +206,79 @@ describe('splitSearchTerms', () => {
     expect(
       splitSearchTerms('tag:"team offsite"  in:#“q3 launch” notes')
     ).toEqual(['tag:team offsite', 'in:#q3 launch', 'notes']);
+  });
+});
+
+describe('withOrsBetween', () => {
+  it.each([
+    [
+      ['more', 'or', 'less'],
+      ['more', 'less'],
+      ['more', 'or', 'less'],
+    ],
+    [
+      ['from:me', 'sooner', 'OR', 'later'],
+      ['sooner', 'later'],
+      ['sooner', 'OR', 'later'],
+    ],
+    [
+      ['tea', 'from:me', 'OR', 'from:ana', 'coffee'],
+      ['tea', 'coffee'],
+      ['tea', 'coffee'],
+    ],
+    [['or', 'tea', 'or'], ['tea'], ['tea']],
+    [['launch'], ['launc'], ['launc']],
+    [
+      ['more', '-', 'or', 'less'],
+      ['more', 'less'],
+      ['more', 'or', 'less'],
+    ],
+  ])(
+    'puts back into %j, read as %j, the ORs between words: %j',
+    (typed, terms, words) => {
+      expect(withOrsBetween(typed, terms)).toEqual(words);
+    }
+  );
+});
+
+describe('searchedWords', () => {
+  it.each([
+    ['type:email -from:pat@example.com OR -from:me workers', ['workers']],
+    ['type:email from:ana or from:me workers', ['workers']],
+    ['is:unread in:inbox -label:travel workers', ['workers']],
+    ['jsmith OR pat', ['jsmith', 'pat']],
+    ['label:travel or label:receipts workers', ['workers']],
+    ['or', ['or']],
+    ['OR -draft', ['OR']],
+    ['-label:travel OR -label:receipts', []],
+    ['workers & pages - notes', ['workers', 'pages', 'notes']],
+    ['workers -draft "and pages"', ['workers', 'and pages']],
+  ])('reads %s as looking for %j', (query, words) => {
+    expect(searchedWords(query)).toEqual(words);
+  });
+});
+
+describe('searchOperatorsApart', () => {
+  it.each([
+    ['from:me assignee:me', ['from:me', 'assignee:me']],
+    ['-from:me -assignee:me budget', ['-from:me', '-assignee:me']],
+    [
+      'status:open from:ana@example.com',
+      ['status:open', 'from:ana@example.com'],
+    ],
+    ['assignee:me in:#launch', ['assignee:me', 'in:#launch']],
+    ['type:task status:missed', ['type:task', 'status:missed']],
+  ])('names the two operators of %s that share no kind', (query, apart) => {
+    expect(searchOperatorsApart(read(query))).toEqual(apart);
+  });
+
+  it.each([
+    'from:me author:me',
+    '-from:me -author:me',
+    'author:me',
+    'from:me tag:finance',
+  ])('names none while %s finds some kind', (query) => {
+    expect(searchOperatorsApart(read(query))).toBeUndefined();
   });
 });
 
@@ -404,6 +483,26 @@ describe('searchQueryParts', () => {
     expect(leavesOutName('Budget plan', [])).toBe(false);
   });
 
+  it("leaves out a channel by another member's address a minus word holds", () => {
+    const viewer = 'macro|viewer@example.com';
+    const channel = (participantIds: string[]): EntityData => ({
+      type: 'channel',
+      id: 'launch',
+      name: 'Launch',
+      channelType: 'public',
+      participantIds,
+      ownerId: viewer,
+    });
+    const withAna = channel([viewer, 'macro|ana@example.com']);
+    expect(leavesOutRow(withAna, ['ana@example.com'], viewer)).toBe(true);
+    expect(leavesOutRow(withAna, ['ben@'], viewer)).toBe(false);
+    expect(leavesOutRow(withAna, ['viewer@'], viewer)).toBe(false);
+    expect(leavesOutRow(withAna, ['launch'], viewer)).toBe(true);
+    expect(
+      leavesOutRow(channel(['macro|ana@example.com']), ['ana@'], viewer)
+    ).toBe(false);
+  });
+
   it('sends bound tokens with the request by id, not in the service’s text', () => {
     const bindings = [
       { token: 'tag:🔥', tags: [{ propertyId: 'tags-1', optionId: 'fire-1' }] },
@@ -429,6 +528,20 @@ describe('searchQueryParts', () => {
     expect(searchQueryParts('budget OR tag:🔥', bindings).serviceText).toBe(
       'budget'
     );
+    expect(searchQueryParts('OR -draft tag:🔥', bindings).serviceText).toBe(
+      '-draft'
+    );
+    expect(searchQueryParts('OR -draft', bindings).serviceText).toBe(
+      'OR -draft'
+    );
+    const inbox = [{ token: 'inbox:work@example.com', inboxIds: ['inbox-1'] }];
+    expect(
+      searchQueryParts('OR -draft - inbox:work@example.com', inbox).serviceText
+    ).toBe('-draft -');
+    expect(
+      searchQueryParts('from:me OR from:ana budget tag:🔥', bindings)
+        .serviceText
+    ).toBe('from:me OR from:ana budget');
 
     // Edited, a token is read as typed.
     expect(searchQueryParts('in:#"Ana Lim" budget', bindings).serviceText).toBe(

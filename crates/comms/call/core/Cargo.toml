@@ -30,6 +30,7 @@ macro_uuid = { workspace = true }
 mockall = { workspace = true, optional = true }
 messages_core = {workspace = true, default-features = false}
 notification_core = { workspace = true, default-features = false }
+opentelemetry = { workspace = true, features = ["metrics"] }
 pagination_types = { workspace = true }
 permissions_types = { workspace = true }
 rootcause = { workspace = true }
@@ -40,6 +41,7 @@ strum = { workspace = true }
 subtle = { workspace = true }
 thiserror = { workspace = true }
 tokio = {workspace = true, features = ["macros"]}
+tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 utoipa = {workspace = true}
 uuid = { workspace = true }

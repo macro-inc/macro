@@ -54,6 +54,7 @@ mod runtime_gauges;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
+mod teammate_tasks;
 mod teammates;
 mod trigger;
 mod voice_gateway;
@@ -2167,6 +2168,7 @@ pub async fn run() -> anyhow::Result<()> {
                         let runtimes = Arc::clone(&runtime_command_runtimes);
                         let agents = runtime_command_agents.clone();
                         let issued = Arc::clone(&runtime_command_issued);
+                        let answers = runtime_command_redis.clone();
                         Arc::new(move |request| {
                             let Some(agents) = agents.clone() else {
                                 tracing::warn!(computer_id = %request.computer_id,
@@ -2188,13 +2190,28 @@ pub async fn run() -> anyhow::Result<()> {
                                     })
                                 })
                             };
-                            Box::pin(runtime_commands::deliver_agent_to_runtime(
+                            let redelivery = request.redelivery;
+                            let delivering = runtime_commands::deliver_agent_to_runtime(
                                 request,
                                 agents,
                                 Arc::clone(&issued),
                                 connection_of,
                                 send,
-                            ))
+                            );
+                            let answers = answers.clone();
+                            Box::pin(async move {
+                                let delivered = delivering.await;
+                                // Only the replica holding the socket answers
+                                // an operator's redelivery.
+                                if let (Some(id), Some(delivered)) = (redelivery, delivered) {
+                                    runtime_commands::answer_redelivery(&answers, id, delivered)
+                                        .await
+                                        .inspect_err(|error| {
+                                            tracing::warn!(error = ?error, "could not answer an agent redelivery");
+                                        })
+                                        .ok();
+                                }
+                            })
                         })
                     },
                 )
@@ -2374,6 +2391,7 @@ pub async fn run() -> anyhow::Result<()> {
         voices: Arc::new(team_agents_core::voice::Voices::new(
             speech_gateway::VoiceCatalog(speech),
             feature_flags.clone(),
+            agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
         )),
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2615,6 +2633,10 @@ pub async fn run() -> anyhow::Result<()> {
                         )),
                     }))
                     .merge(computers::moves::router(
+                        Arc::clone(operator),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(computers::agent_redelivery::router(
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
@@ -2880,6 +2902,31 @@ pub async fn run() -> anyhow::Result<()> {
         {
             tracing::error!(error = ?error, "pull request auto-archive consumer stopped");
             pull_request_archive_shutdown.cancel();
+        }
+    });
+
+    // Agent teammates' Tasks panes: a changed task assigned to a teammate is
+    // pushed to the viewers of its 1:1 DMs, as its status line is.
+    let teammate_tasks_shutdown = service_shutdown.clone();
+    let teammate_tasks_brokers = config.kafka_brokers.as_ref().to_owned();
+    let teammate_tasks = team_agents_core::tasks_changed::TasksChangedPushes::new(
+        teammate_tasks::PgTaskTeammates::new(pool.clone()),
+        brain_status::HarnessActivityAudience::new(
+            pool.clone(),
+            channels_outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+            connection_gateway.clone(),
+        ),
+    );
+    tokio::spawn(async move {
+        if let Err(error) = teammate_tasks::run(
+            &teammate_tasks_brokers,
+            teammate_tasks,
+            teammate_tasks_shutdown.clone(),
+        )
+        .await
+        {
+            tracing::error!(error = ?error, "agent teammate tasks consumer stopped");
+            teammate_tasks_shutdown.cancel();
         }
     });
 

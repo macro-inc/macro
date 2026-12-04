@@ -1,3 +1,13 @@
+use ::time_tracking_core::planned::DayRange;
+use ::time_tracking_core::planned::LogPlannedSession;
+use ::time_tracking_core::planned::LoggedEntries;
+use ::time_tracking_core::planned::NewPlannedSession;
+use ::time_tracking_core::planned::PlannedSession;
+use ::time_tracking_core::planned::PlannedSessionPage;
+use ::time_tracking_core::planned::PlannedSessionPageRequest;
+use ::time_tracking_core::planned::PlannedSessions;
+use ::time_tracking_core::planned::SessionRange;
+use ::time_tracking_core::service::planned::PlannedSessionService;
 use chrono::{NaiveDate, TimeZone};
 use graphql_time_tracking::{
     TimeReportAuthorizer, TimeReportGraphqlContext, TimeTrackingAuthorizer,
@@ -29,6 +39,9 @@ use super::*;
 const TASK_ID: Uuid = Uuid::from_u128(0x7a5c);
 const ENTRY_ID: Uuid = Uuid::from_u128(0xe17);
 const TIMER_ID: Uuid = Uuid::from_u128(0x71e);
+const SESSION_ID: Uuid = Uuid::from_u128(0x5e55);
+const OTHER_TASK_ID: Uuid = Uuid::from_u128(0x7a5d);
+const OTHER_SESSION_ID: Uuid = Uuid::from_u128(0x5e56);
 
 fn soup_task(id: Uuid) -> SoupItem<()> {
     match soup_document(id) {
@@ -115,6 +128,7 @@ impl TimeTrackingService for OneTaskTime {
                 id: TIMER_ID,
                 task_id: TASK_ID.to_string(),
                 started_at: noon(),
+                planned_session_id: None,
             }),
             server_now: noon(),
         })
@@ -142,6 +156,118 @@ impl TimeTrackingService for OneTaskTime {
         _: Uuid,
     ) -> Result<(), TimeTrackingError> {
         unimplemented!()
+    }
+}
+
+fn session(id: Uuid) -> PlannedSession {
+    PlannedSession {
+        id,
+        task_id: TASK_ID.to_string(),
+        user_id: MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
+        starts_at: noon(),
+        ends_at: noon() + chrono::TimeDelta::minutes(30),
+        minutes: 30,
+        created_at: noon(),
+        updated_at: noon(),
+    }
+}
+
+/// Answers every list with one session or entry on the task, and plans what it is given.
+impl PlannedSessionService for OneTaskTime {
+    async fn plan_session(
+        &self,
+        receipt: &TaskEditReceipt,
+        planned: NewPlannedSession,
+    ) -> Result<PlannedSession, TimeTrackingError> {
+        assert_eq!(receipt.entity().entity_id, TASK_ID.to_string());
+        Ok(PlannedSession {
+            starts_at: planned.starts_at,
+            ends_at: planned.ends_at,
+            ..session(planned.id.unwrap())
+        })
+    }
+
+    async fn task_sessions(
+        &self,
+        receipt: &TaskViewReceipt,
+        _: PlannedSessionPageRequest,
+    ) -> Result<PlannedSessionPage, TimeTrackingError> {
+        assert_eq!(receipt.entity().entity_id, TASK_ID.to_string());
+        Ok(PlannedSessionPage {
+            sessions: vec![session(SESSION_ID)],
+            next_cursor: None,
+        })
+    }
+
+    async fn sessions_between(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: SessionRange,
+    ) -> Result<PlannedSessions, TimeTrackingError> {
+        Ok(PlannedSessions {
+            sessions: vec![
+                session(SESSION_ID),
+                PlannedSession {
+                    task_id: OTHER_TASK_ID.to_string(),
+                    ..session(OTHER_SESSION_ID)
+                },
+            ],
+            complete: true,
+        })
+    }
+
+    async fn logged_between(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: DayRange,
+    ) -> Result<LoggedEntries, TimeTrackingError> {
+        Ok(LoggedEntries {
+            entries: vec![entry(ENTRY_ID, 90), entry(Uuid::from_u128(0xe19), 15)],
+            complete: true,
+        })
+    }
+
+    async fn session(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+    ) -> Result<PlannedSession, TimeTrackingError> {
+        unimplemented!("the web reads sessions in lists")
+    }
+
+    async fn move_session(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: chrono::DateTime<chrono::Utc>,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<PlannedSession, TimeTrackingError> {
+        unimplemented!()
+    }
+
+    async fn remove_session(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+    ) -> Result<(), TimeTrackingError> {
+        unimplemented!()
+    }
+
+    async fn log_session(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: LogPlannedSession,
+    ) -> Result<LoggedTime, TimeTrackingError> {
+        unimplemented!()
+    }
+
+    async fn release_task_sessions(
+        &self,
+        _: &str,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<usize, TimeTrackingError> {
+        unimplemented!("only the task close consumer releases sessions")
     }
 }
 
@@ -321,6 +447,139 @@ async fn a_document_that_is_not_a_task_has_no_entries_and_reads_none() {
     assert_eq!(
         response.data.into_json().unwrap()["user"]["soupEntity"]["timeEntries"],
         serde_json::json!({ "entries": [], "nextCursor": null })
+    );
+}
+
+#[tokio::test]
+async fn the_viewers_week_reads_every_sessions_task_in_one_batch() {
+    let harness = harness();
+    harness
+        .primary_soup_service
+        .set_raw_response(vec![soup_task(TASK_ID), soup_task(OTHER_TASK_ID)]);
+
+    let response = execute_time_query(
+        &harness,
+        r#"{ user {
+            plannedSessions(input: { from: "2026-11-16T00:00:00Z", to: "2026-11-23T00:00:00Z" }) {
+                sessions { id taskId minutes task { __typename id name } }
+                complete
+            }
+        } }"#,
+    )
+    .await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let task = |id: Uuid| {
+        serde_json::json!({
+            "__typename": "GraphqlSoupDocument",
+            "id": id.to_string(),
+            "name": format!("Document {id}"),
+        })
+    };
+    assert_eq!(
+        response.data.into_json().unwrap()["user"]["plannedSessions"],
+        serde_json::json!({
+            "sessions": [
+                {
+                    "id": SESSION_ID.to_string(),
+                    "taskId": TASK_ID.to_string(),
+                    "minutes": 30,
+                    "task": task(TASK_ID),
+                },
+                {
+                    "id": OTHER_SESSION_ID.to_string(),
+                    "taskId": OTHER_TASK_ID.to_string(),
+                    "minutes": 30,
+                    "task": task(OTHER_TASK_ID),
+                },
+            ],
+            "complete": true,
+        })
+    );
+    assert_eq!(
+        harness
+            .primary_soup_service
+            .raw_calls
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+}
+
+#[tokio::test]
+async fn logged_time_lists_each_task_once_and_a_tasks_panel_lists_the_viewers_sessions() {
+    let harness = harness();
+    harness
+        .primary_soup_service
+        .set_raw_response(vec![soup_task(TASK_ID)]);
+
+    let response = execute_time_query(
+        &harness,
+        &format!(
+            r#"{{ user {{
+                loggedTime(input: {{ from: "2026-11-16", to: "2026-11-22" }}) {{
+                    entries {{ id taskId }}
+                    tasks {{ __typename id }}
+                    complete
+                }}
+                taskPlannedSessions(taskId: "{TASK_ID}") {{ sessions {{ id }} nextCursor }}
+            }} }}"#
+        ),
+    )
+    .await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let data = response.data.into_json().unwrap();
+    assert_eq!(
+        data["user"]["loggedTime"],
+        serde_json::json!({
+            "entries": [
+                { "id": ENTRY_ID.to_string(), "taskId": TASK_ID.to_string() },
+                { "id": Uuid::from_u128(0xe19).to_string(), "taskId": TASK_ID.to_string() },
+            ],
+            "tasks": [{ "__typename": "GraphqlSoupDocument", "id": TASK_ID.to_string() }],
+            "complete": true,
+        })
+    );
+    assert_eq!(
+        data["user"]["taskPlannedSessions"],
+        serde_json::json!({ "sessions": [{ "id": SESSION_ID.to_string() }], "nextCursor": null })
+    );
+}
+
+#[tokio::test]
+async fn planning_time_replies_with_the_session_and_its_task() {
+    let harness = harness();
+    harness
+        .primary_soup_service
+        .set_raw_response(vec![soup_task(TASK_ID)]);
+    let planned = Uuid::from_u128(0x5e57);
+
+    let response = execute_time_query(
+        &harness,
+        &format!(
+            r#"mutation {{ planTime(input: {{
+                id: "{planned}", taskId: "{TASK_ID}",
+                startsAt: "2026-11-21T09:00:00Z", endsAt: "2026-11-21T10:30:00Z",
+            }}) {{
+                session {{ id startsAt endsAt task {{ id }} }}
+                task {{ __typename id }}
+            }} }}"#
+        ),
+    )
+    .await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data.into_json().unwrap(),
+        serde_json::json!({ "planTime": {
+            "session": {
+                "id": planned.to_string(),
+                "startsAt": "2026-11-21T09:00:00+00:00",
+                "endsAt": "2026-11-21T10:30:00+00:00",
+                "task": { "id": TASK_ID.to_string() },
+            },
+            "task": { "__typename": "GraphqlSoupDocument", "id": TASK_ID.to_string() },
+        } })
     );
 }
 

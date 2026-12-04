@@ -18,7 +18,9 @@ import {
   type CalendarOccurrenceData,
   useCalendarOccurrenceData,
 } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
+import { useCalendarTaskFlags } from '@app/features/calendar/hooks/use-calendar-task-flags';
 import { useCalendarTimeGridHoverIndicator } from '@app/features/calendar/hooks/use-calendar-time-grid-hover-indicator';
+import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import {
   teamOooSourceOwnerId,
   useTeamOooEvents,
@@ -45,6 +47,7 @@ import {
 } from '@app/features/calendar/utils/time-grid-scroller';
 import { mergeCalendarOverlays } from '@app/features/calendar-team/core/merge';
 import { useOpenEventComposer } from '@app/features/calendar-view/components/use-open-event-composer';
+import { TimeTrackingProvider } from '@app/features/time-tracking/time-tracking-provider';
 import { beginInteraction } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
 import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
@@ -63,6 +66,7 @@ import {
 } from '@queries/calendar/mutations';
 import { createCalendarOccurrenceQueryRange } from '@queries/calendar/occurrences';
 import { Button } from '@ui';
+import { parseISO } from 'date-fns';
 import {
   type Accessor,
   createDeferred,
@@ -79,6 +83,10 @@ import {
   calendarFocusTargetId,
   useCalendarFocus,
 } from '../calendar-focus-target';
+import {
+  CalendarSessions,
+  type CalendarSessionsHandle,
+} from '../views/calendar-sessions';
 import { PhoneMonthBars } from '../views/mobile/month-bars';
 import { CalendarLoadingSkeleton } from './CalendarLoadingSkeleton';
 
@@ -324,6 +332,19 @@ export function Page(props: {
     refetchOnWindowFocus: isActive,
   });
   // A slot can change dates during momentum; only its current range owns rows.
+  const taskFlags = useCalendarTaskFlags({
+    range: () => {
+      const current = range();
+      return {
+        start: parseISO(current.startDate),
+        end: parseISO(current.endDate),
+      };
+    },
+    surface: () => (isPhoneMonth() ? 'month' : 'grid'),
+    isActive,
+  });
+  const sessionsEnabled = useCalendarSessionsFlag();
+  const [sessions, setSessions] = createSignal<CalendarSessionsHandle>();
   const visibleEvents = createMemo(() =>
     mergeCalendarOverlays(data.visibleEvents(), teamOoo.events())
   );
@@ -485,6 +506,10 @@ export function Page(props: {
     get dayDraft() {
       return dayDraft();
     },
+    taskDues: taskFlags.grid,
+    get taskSessions() {
+      return sessions()?.binding;
+    },
     get settings() {
       return {
         initialView: pager.periodView(),
@@ -515,6 +540,7 @@ export function Page(props: {
           requestDayDraftClose?.();
           return;
         }
+        sessions()?.closeDetails();
         calendarView.selectEvent(event, element);
       },
       onSelectedEventMount: (event: CalendarEvent, element: HTMLElement) => {
@@ -547,6 +573,7 @@ export function Page(props: {
             range={dateInfo()}
             initialDate={props.initialDate}
             events={visibleEvents()}
+            tasks={taskFlags}
             loading={!data.occurrencesQuery.isError && data.isLoading()}
             timeFormat={calendarView.displaySettings.timeFormat}
             showWeekends={calendarView.displaySettings.showWeekends}
@@ -571,6 +598,29 @@ export function Page(props: {
             return null;
           }}
         </CalendarPageRenderer>
+      </Show>
+      <Show when={sessionsEnabled() && !isPhoneMonth()}>
+        <TimeTrackingProvider>
+          <CalendarSessions
+            range={() => {
+              const current = range();
+              return {
+                start: parseISO(current.startDate),
+                end: parseISO(current.endDate),
+              };
+            }}
+            isActive={isActive}
+            surface="grid"
+            timeFormat={() => calendarView.displaySettings.timeFormat}
+            canSelect={() => {
+              if (!isInteractive()) return false;
+              if (!dayDraft()) return true;
+              requestDayDraftClose?.();
+              return false;
+            }}
+            onHandle={setSessions}
+          />
+        </TimeTrackingProvider>
       </Show>
       <CalendarPageHost
         id={props.id}
@@ -615,7 +665,10 @@ function CalendarPageHost(props: {
     if (!props.focusInOverlay && !props.grid.api()) return;
     const dateInfo = props.grid.dateInfo();
     if (!dateInfo) return;
-    if (target.date < dateInfo.start || target.date >= dateInfo.end) {
+    if (
+      !target.inPlace &&
+      (target.date < dateInfo.start || target.date >= dateInfo.end)
+    ) {
       // Navigate once per request; the effect re-runs as the destination
       // page's chips mount, and by then the date is inside the view.
       if (navigatedFor !== target.requestId) {
@@ -670,6 +723,14 @@ function CalendarPageHost(props: {
   const landed = () => setLandings((count) => count + 1);
   onCleanup(onCalendarEventCreated(landed));
   onCleanup(onCalendarOccurrenceMoved(landed));
+  // An absent event proves nothing until its occurrences and source metadata
+  // are ready to render. An answer that only finishes a sync keeps the same
+  // events, so the check follows this too.
+  const rangeIsCurrent = () =>
+    props.data.occurrencesQuery.isSuccess &&
+    !props.data.occurrencesQuery.isPlaceholderData &&
+    !props.data.isLoading() &&
+    !props.data.isSyncing();
   createEffect(
     on(
       () =>
@@ -677,19 +738,15 @@ function CalendarPageHost(props: {
           isActive(),
           calendarView.selectedEvent()?.id,
           props.eventsById(),
+          rangeIsCurrent(),
           landings(),
         ] as const,
-      ([active, selectedEventId, eventsById]) => {
+      ([active, selectedEventId, eventsById, current]) => {
         if (!active || !selectedEventId) return;
 
-        // An absent event proves nothing until its occurrences and source
-        // metadata are ready to render.
         calendarView.refreshSelectedEventFromPage(
           eventsById,
-          props.data.occurrencesQuery.isSuccess &&
-            !props.data.occurrencesQuery.isPlaceholderData &&
-            !props.data.isLoading() &&
-            !props.data.isSyncing(),
+          current,
           (id) => props.grid.eventElements.get(id),
           props.grid.dateInfo()
         );

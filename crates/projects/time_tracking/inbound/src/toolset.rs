@@ -151,6 +151,9 @@ fn tool_error(error: TimeTrackingError) -> ToolCallError {
         TimeTrackingError::NotAuthor => {
             "Only the person who logged this time can change or delete it.".to_string()
         }
+        TimeTrackingError::Forbidden => {
+            "This person can see the task but cannot log time on it.".to_string()
+        }
         TimeTrackingError::InvalidInput(message) => message.clone(),
         TimeTrackingError::Busy => "The task is busy with other changes; try again.".to_string(),
         TimeTrackingError::TimerOverLimit(_)

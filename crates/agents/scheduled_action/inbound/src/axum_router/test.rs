@@ -735,6 +735,10 @@ async fn maps_typed_errors_and_sanitizes_internal_failures() {
             StatusCode::BAD_REQUEST,
         ),
         (
+            anyhow::Error::from(ActionPolicyError::NulCharacter("the name".into())),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
             anyhow::Error::from(AlreadyRunningError {
                 action_id: macro_uuid::generate_uuid_v7(),
             }),

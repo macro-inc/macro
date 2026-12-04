@@ -16,8 +16,9 @@ use {
 #[cfg(test)]
 mod test;
 
-/// Calls `POST /internal/team_agent_enrollment/{computer}/{generation}`.
-/// Neither response bodies nor credentials are logged.
+/// Calls `POST /internal/team_agent_enrollment/{computer}/{generation}`, and
+/// `.../redeliver` for a running guest. Neither response bodies nor
+/// credentials are logged.
 pub(crate) struct AuthAgentEnrollment {
     http: reqwest::Client,
     base: service_urls::AuthServiceUrl,
@@ -41,17 +42,20 @@ impl AuthAgentEnrollment {
         })
     }
 
+    /// `route` is the enrollment route's last segment, if any: empty for a
+    /// new guest's, `/redeliver` for the running guest's.
     async fn fetch(
         &self,
         computer: ComputerId,
         generation: EnrollmentGeneration,
+        route: &str,
     ) -> Result<Option<AgentEnrollment>, AgentEnrollmentError> {
         let mut headers = reqwest::header::HeaderMap::new();
         macro_tower_layers::inject_trace_headers(&mut headers);
         let response = self
             .http
             .post(format!(
-                "{}/internal/team_agent_enrollment/{computer}/{}",
+                "{}/internal/team_agent_enrollment/{computer}/{}{route}",
                 self.base.trim_end_matches('/'),
                 generation.get()
             ))
@@ -85,7 +89,23 @@ impl AgentEnrollmentSource for AuthAgentEnrollment {
             generation = generation.get()
         );
         Box::pin(tracing::Instrument::instrument(
-            self.fetch(computer, generation),
+            self.fetch(computer, generation, ""),
+            span,
+        ))
+    }
+
+    fn redeliver(
+        &self,
+        computer: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> AgentEnrollmentFuture<'_> {
+        let span = tracing::info_span!(
+            "computers.agent_enrollment.redeliver",
+            %computer,
+            generation = generation.get()
+        );
+        Box::pin(tracing::Instrument::instrument(
+            self.fetch(computer, generation, "/redeliver"),
             span,
         ))
     }

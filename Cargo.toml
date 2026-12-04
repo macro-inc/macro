@@ -346,6 +346,7 @@ members = [
   "crates/graphql/graphql_scheduled_action",
   "crates/graphql/graphql_soup",
   "crates/graphql/graphql_soup_filter_input",
+  "crates/graphql/graphql_team_agent_mail",
   "crates/graphql/graphql_time_tracking",
   "crates/graphql/graphql_work_feed",
   "crates/graphql/soup_sync_stream",
@@ -369,6 +370,8 @@ members = [
   "crates/integrations/import_attio/core",
   "crates/integrations/import_attio/outbound",
   "crates/integrations/import_clickup",
+  "crates/integrations/import_drive/core",
+  "crates/integrations/import_drive/outbound",
   "crates/integrations/import_hubspot/core",
   "crates/integrations/import_hubspot/outbound",
   "crates/integrations/import_jira",
@@ -411,6 +414,7 @@ members = [
   "crates/platform/rate_limit/core",
   "crates/platform/rate_limit/inbound",
   "crates/platform/rate_limit/outbound",
+  "crates/platform/secret_masking",
   "crates/platform/single_flight",
   "crates/platform/stream/cli",
   "crates/platform/stream/core",
@@ -637,6 +641,7 @@ chrono-tz = { version = "0.10.4", features = ["serde"] }
 clap = { version = "4.5.20", features = ["derive"] }
 cloudfront_sign = "0.3.0"
 cbc = { version = "0.1.2", features = ["std"] }
+cfb = "0.7.3"
 constant_time_eq = "0.3.1"
 console_error_panic_hook = "0.1.7"
 crossterm = "0.28"
@@ -761,6 +766,7 @@ prost-build = "0.14"
 psl = "2.1"
 protox = "0.10"
 quote = "1"
+pulldown-cmark = { version = "0.13", default-features = false }
 rand = "0.9.0"
 ratatui = "0.29"
 # uses vendored to fix lambda builds failing.
@@ -1228,6 +1234,7 @@ graphql_scheduled_action = { path = "crates/graphql/graphql_scheduled_action" }
 graphql_soup = { path = "crates/graphql/graphql_soup" }
 graphql_soup_filter_input = { path = "crates/graphql/graphql_soup_filter_input" }
 graphql_time_tracking = { path = "crates/graphql/graphql_time_tracking" }
+graphql_team_agent_mail = { path = "crates/graphql/graphql_team_agent_mail" }
 graphql_work_feed = { path = "crates/graphql/graphql_work_feed" }
 grouping_types = { path = "crates/types/grouping_types" }
 gtm_invite_core = { path = "crates/accounts/gtm_invite/core", default-features = false }
@@ -1257,6 +1264,8 @@ import_inbound = { path = "crates/integrations/import/inbound", default-features
 import_jira = { path = "crates/integrations/import_jira" }
 import_linear = { path = "crates/integrations/import_linear" }
 import_notion_core = { path = "crates/integrations/import_notion/core", default-features = false }
+import_drive_core = { path = "crates/integrations/import_drive/core", default-features = false }
+import_drive_outbound = { path = "crates/integrations/import_drive/outbound", default-features = false }
 import_notion_outbound = { path = "crates/integrations/import_notion/outbound", default-features = false }
 import_outbound = { path = "crates/integrations/import/outbound", default-features = false }
 import_tracker_core = { path = "crates/integrations/import_tracker/core", default-features = false }
@@ -1397,6 +1406,7 @@ search_service_inbound = { path = "crates/search/search_service/inbound", defaul
 search_service_outbound = { path = "crates/search/search_service/outbound", default-features = false }
 search_types = { path = "crates/search/search_types" }
 secretsmanager_client = { path = "crates/aws/secretsmanager_client" }
+secret_masking = { path = "crates/platform/secret_masking" }
 serde_utils = { path = "crates/platform/serde_utils" }
 service_urls = { path = "crates/service_urls/service_urls" }
 ses_client = { path = "crates/aws/ses_client" }

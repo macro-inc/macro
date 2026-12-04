@@ -12,7 +12,7 @@ use tracing::Instrument;
 const IMPORT_CONCURRENCY: NonZeroUsize = NonZeroUsize::new(4).expect("nonzero concurrency");
 
 /// Stable UUIDv7: preserve the import timestamp and derive its 74 random bits.
-fn derive_v7(import_id: Uuid, namespace: &str, key: &str) -> Uuid {
+pub(super) fn derive_v7(import_id: Uuid, namespace: &str, key: &str) -> Uuid {
     let mut hash = Sha256::new();
     hash.update(import_id.as_bytes());
     hash.update(namespace.as_bytes());
@@ -63,8 +63,26 @@ impl PasswordService {
         import_id: Uuid,
         batch: ImportBatch,
     ) -> Result<ImportBatchResult, Error> {
-        self.import_batch_concurrent(actor, team, import_id, batch, IMPORT_CONCURRENCY)
-            .await
+        let result = self
+            .import_batch_concurrent(actor, team, import_id, batch, IMPORT_CONCURRENCY)
+            .await;
+        if let Ok(result) = &result {
+            self.publish_import(team, result);
+        }
+        result
+    }
+
+    /// Hints for the items a batch created; failed items without an id
+    /// changed nothing. Folders were announced as they were ensured.
+    fn publish_import(&self, team: TeamId, result: &ImportBatchResult) {
+        let items: Vec<_> = result
+            .items
+            .iter()
+            .filter_map(|item| item.item_id)
+            .collect();
+        if !items.is_empty() {
+            self.changes.publish(VaultChange::Items { team, items });
+        }
     }
 
     /// Run the adapter performance harness with an explicit concurrency bound.
@@ -141,6 +159,9 @@ impl PasswordService {
             Err(error) if folder_phase => return Err(error),
             lease => lease.map_err(ImportErrorCode::from),
         };
+        // Folders this batch ensured, announced whether or not a later step
+        // fails: each ensure commits on its own.
+        let mut ensured_folders = Vec::new();
         let ensured = async {
             let target_folder_id = match batch.target {
                 ImportTarget::Root => None,
@@ -153,6 +174,7 @@ impl PasswordService {
                     self.repository
                         .ensure_folder(team, id, &Self::folder_name(name)?, None)
                         .await?;
+                    ensured_folders.push(id);
                     Some(id)
                 }
             };
@@ -166,10 +188,17 @@ impl PasswordService {
                 self.repository
                     .ensure_folder(team, folders[&folder.key], &names[&folder.key], parent)
                     .await?;
+                ensured_folders.push(folders[&folder.key]);
             }
             Ok::<_, Error>(target_folder_id)
         }
         .await;
+        if !ensured_folders.is_empty() {
+            self.changes.publish(VaultChange::Folders {
+                team,
+                folders: ensured_folders,
+            });
+        }
         let target_folder_id = match ensured {
             Ok(id) => id,
             Err(error) => {
@@ -198,7 +227,7 @@ impl PasswordService {
             folders: folder_count,
         };
         let private = batch.private;
-        let mut items = stream::iter(batch.items.into_iter().enumerate())
+        let mut items = stream_core::iter(batch.items.into_iter().enumerate())
             .map(|(index, item)| {
                 let id = ItemId(derive_v7(import_id, "item", item.source_key.as_ref()));
                 let lease = &lease;

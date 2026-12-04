@@ -1,7 +1,7 @@
 //! Persistence for durable invitations and standalone RTC sessions.
 
 use super::*;
-use call_core::meetings::{GuestId, Meeting, MeetingToken};
+use call_core::meetings::{GuestId, Meeting, MeetingCallAllocation, MeetingToken};
 
 impl PgCallRepo {
     #[tracing::instrument(err, skip(self, meeting))]
@@ -249,74 +249,110 @@ impl PgCallRepo {
         meeting_id: &Uuid,
         candidate_call_id: &Uuid,
         recording: CallRecordingSettings,
-    ) -> Result<(Call, bool), CallError> {
-        let mut tx = self.pool.begin().await.map_err(super::map_database_error)?;
-        let meeting = sqlx::query!(
-            "SELECT id, user_id, active_call_id, channel_call_id FROM call_meetings WHERE id = $1 AND cancelled_at IS NULL FOR UPDATE",
+    ) -> Result<MeetingCallAllocation, CallError> {
+        let mut tx = self.pool.begin().await?;
+        // Lock order: meeting, then the ended call record. Archival locks the
+        // live call before the meeting, but it never meets this path: with a
+        // live call the join returns below without touching `call_records`.
+        let row = sqlx::query!(
+            r#"SELECT id, share_token, user_id, title, scheduled_start, scheduled_end, channel_id, channel_call_id, active_call_id
+               FROM call_meetings WHERE id = $1 AND cancelled_at IS NULL FOR UPDATE"#,
             meeting_id,
-        ).fetch_optional(tx.as_mut()).await.map_err(super::map_database_error)?.ok_or_else(|| CallError::NotFound("meeting".to_string()))?;
-        if let Some(call_id) = meeting.active_call_id
+        ).fetch_optional(tx.as_mut()).await?.ok_or_else(|| CallError::NotFound("meeting".to_string()))?;
+        let meeting = Meeting {
+            id: row.id,
+            share_token: MeetingToken::try_from(row.share_token)?,
+            user_id: row.user_id,
+            title: row.title,
+            scheduled_start: row.scheduled_start,
+            scheduled_end: row.scheduled_end,
+            channel_id: row.channel_id,
+            channel_call_id: row.channel_call_id,
+            call_id: row.active_call_id,
+        };
+        if let Some(call_id) = meeting.call_id
             && let Some(call) = sqlx::query!(
                 "SELECT id, channel_id, room_name, created_by, created_at, egress_id FROM calls WHERE id = $1",
                 call_id,
-            ).fetch_optional(tx.as_mut()).await.map_err(super::map_database_error)? {
-                tx.commit().await.map_err(super::map_database_error)?;
-                return Ok((Call { id: call.id, channel_id: call.channel_id, room_name: call.room_name, created_by: call.created_by, created_at: call.created_at, egress_id: call.egress_id }, false));
+            ).fetch_optional(tx.as_mut()).await? {
+                tx.commit().await?;
+                return Ok(MeetingCallAllocation::Joined(Call { id: call.id, channel_id: call.channel_id, room_name: call.room_name, created_by: call.created_by, created_at: call.created_at, egress_id: call.egress_id }));
         }
         if meeting.channel_call_id.is_some() {
             return Err(CallError::NotFound("This call has ended".to_string()));
         }
-        let call_id = *candidate_call_id;
-        let room_name = call_id.to_string();
-        let share_permission_id = Uuid::now_v7().to_string();
-        sqlx::query!(
-            r#"INSERT INTO "SharePermission" (id, "linkShare", "linkShareAccessLevel", "createdAt", "updatedAt")
-               VALUES ($1, NULL, NULL, NOW(), NOW())"#, share_permission_id,
-        ).execute(tx.as_mut()).await.map_err(super::map_database_error)?;
-        entity_access_db_utils::insert_entity_access_row(
-            &mut tx,
-            &call_id,
-            entity_access_db_utils::EntityType::Call,
-            &meeting.user_id,
-            entity_access_db_utils::EntityAccessSourceType::User,
-            entity_access_db_utils::AccessLevel::Owner,
-        )
-        .await
-        .map_err(super::map_database_error)?;
+
+        // The candidate's room hosts the new session either way. A resumed
+        // call keeps its id, owner, sharing and recording choices (whether it
+        // records, and a stop its owner never undid); only the room is new.
+        let room_name = candidate_call_id.to_string();
+        let resumed = resumable_call(&mut tx, &meeting).await?;
+        let (call_id, created_by, share_permission_id, share_with_team) = match &resumed {
+            Some(ended) => (
+                ended.id,
+                ended.created_by.clone(),
+                ended.share_permission_id.clone(),
+                ended.shared_with_team,
+            ),
+            None => {
+                let call_id = *candidate_call_id;
+                let share_permission_id = Uuid::now_v7().to_string();
+                sqlx::query!(
+                    r#"INSERT INTO "SharePermission" (id, "linkShare", "linkShareAccessLevel", "createdAt", "updatedAt")
+                       VALUES ($1, NULL, NULL, NOW(), NOW())"#, share_permission_id,
+                ).execute(tx.as_mut()).await?;
+                entity_access_db_utils::insert_entity_access_row(
+                    &mut tx,
+                    &call_id,
+                    entity_access_db_utils::EntityType::Call,
+                    &meeting.user_id,
+                    entity_access_db_utils::EntityAccessSourceType::User,
+                    entity_access_db_utils::AccessLevel::Owner,
+                )
+                .await?;
+                (call_id, meeting.user_id.clone(), share_permission_id, false)
+            }
+        };
+        let (recording_enabled, recording_stopped_at) = match &resumed {
+            Some(ended) => (ended.recording_enabled, ended.recording_stopped_at),
+            None => (recording.recording_enabled, None),
+        };
         let call = sqlx::query!(
-            r#"INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, meeting_id, recording_enabled, require_consent)
-               VALUES ($1, NULL, $2, $3, $4, FALSE, $5, $6, $7)
+            r#"INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, meeting_id, recording_enabled, require_consent, recording_stopped_at)
+               VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9)
                RETURNING id, channel_id, room_name, created_by, created_at, egress_id"#,
-            call_id, room_name, meeting.user_id, share_permission_id, meeting_id,
-            recording.recording_enabled, recording.require_consent,
-        ).fetch_one(tx.as_mut()).await.map_err(super::map_database_error)?;
+            call_id, room_name, created_by, share_permission_id, share_with_team, meeting_id,
+            recording_enabled, recording.require_consent, recording_stopped_at,
+        ).fetch_one(tx.as_mut()).await?;
+        if let Some(ended) = &resumed {
+            open_resumed_recording(&mut tx, ended, call.created_at).await?;
+        }
         sqlx::query!(
             "UPDATE call_meetings SET active_call_id = $1 WHERE id = $2",
             call_id,
             meeting_id
         )
         .execute(tx.as_mut())
-        .await
-        .map_err(super::map_database_error)?;
+        .await?;
         sqlx::query!(
             "DELETE FROM call_meeting_preparations WHERE meeting_id = $1",
             meeting_id
         )
         .execute(tx.as_mut())
-        .await
-        .map_err(super::map_database_error)?;
-        tx.commit().await.map_err(super::map_database_error)?;
-        Ok((
-            Call {
-                id: call.id,
-                channel_id: call.channel_id,
-                room_name: call.room_name,
-                created_by: call.created_by,
-                created_at: call.created_at,
-                egress_id: call.egress_id,
-            },
-            true,
-        ))
+        .await?;
+        tx.commit().await?;
+        let call = Call {
+            id: call.id,
+            channel_id: call.channel_id,
+            room_name: call.room_name,
+            created_by: call.created_by,
+            created_at: call.created_at,
+            egress_id: call.egress_id,
+        };
+        Ok(match resumed {
+            Some(_) => MeetingCallAllocation::Resumed(call),
+            None => MeetingCallAllocation::Started(call),
+        })
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -367,6 +403,99 @@ impl PgCallRepo {
         tx.commit().await.map_err(super::map_database_error)?;
         Ok(())
     }
+}
+
+/// The ended call a join of `meeting` resumes.
+struct ResumableCall {
+    id: Uuid,
+    created_by: String,
+    share_permission_id: String,
+    shared_with_team: bool,
+    recording_enabled: bool,
+    recording_stopped_at: Option<DateTime<Utc>>,
+}
+
+/// The meeting's latest archived call, locked, when a join now resumes it.
+async fn resumable_call(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    meeting: &Meeting,
+) -> Result<Option<ResumableCall>, CallError> {
+    // `call_records.meeting_id` has no index; the meeting's calls are found
+    // through their entities.
+    let latest = sqlx::query!(
+        r#"SELECT cr.id, cr.created_by, cr.share_permission_id, cr.ended_at,
+                  cr.recording_enabled, cr.recording_stopped_at,
+                  sp.team_share_access_level IS NOT NULL AS "shared_with_team!"
+           FROM call_entities ce
+           JOIN call_records cr ON cr.id = ce.id
+           JOIN "SharePermission" sp ON sp.id = cr.share_permission_id
+           WHERE ce.meeting_id = $1 AND ce.created_via = 'native'
+           ORDER BY cr.ended_at DESC
+           LIMIT 1
+           FOR UPDATE OF cr"#,
+        meeting.id,
+    )
+    .fetch_optional(tx.as_mut())
+    .await?;
+    Ok(latest
+        .filter(|row| meeting.resumes_call(row.ended_at, Utc::now()))
+        .map(|row| ResumableCall {
+            id: row.id,
+            created_by: row.created_by,
+            share_permission_id: row.share_permission_id,
+            shared_with_team: row.shared_with_team,
+            recording_enabled: row.recording_enabled,
+            recording_stopped_at: row.recording_stopped_at,
+        }))
+}
+
+/// Opens the resumed session's recording as the next recording part, the way
+/// an owner's resume opens one, so each session's recording is its own part
+/// and its recorder attaches there (`attach_meeting_recording`). The earlier
+/// sessions' recording becomes part 0 first when the call has no parts yet:
+/// the record's own recorder and file, from its start to its end (or the
+/// owner's stop). A call that doesn't record, or whose owner stopped the
+/// recording and never resumed it, opens no part: the session starts stopped.
+async fn open_resumed_recording(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ended: &ResumableCall,
+    session_started_at: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    if !ended.recording_enabled {
+        return Ok(());
+    }
+
+    sqlx::query!(
+        r#"
+        INSERT INTO call_recording_parts
+            (call_id, part_index, started_at, stopped_at, egress_id, recording_key, preview_key, recording_started_at)
+        SELECT id, 0, started_at, GREATEST(started_at, COALESCE(recording_stopped_at, ended_at)),
+               egress_id, recording_key, preview_url, recording_started_at
+          FROM call_records
+         WHERE id = $1
+        ON CONFLICT (call_id, part_index) DO NOTHING
+        "#,
+        ended.id,
+    )
+    .execute(tx.as_mut())
+    .await?;
+
+    if ended.recording_stopped_at.is_some() {
+        return Ok(());
+    }
+    sqlx::query!(
+        r#"
+        INSERT INTO call_recording_parts (call_id, part_index, started_at)
+        SELECT $1, MAX(part_index) + 1, $2
+          FROM call_recording_parts
+         WHERE call_id = $1
+        "#,
+        ended.id,
+        session_started_at,
+    )
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -204,3 +204,55 @@ async fn a_reported_stale_credential_is_recorded_until_a_fresh_bind() {
     rebind(&service, &runtime, session, Some("someone-elses-token")).await;
     assert!(!repo.get(session).await.unwrap().runtime_credential_stale);
 }
+
+#[tokio::test]
+async fn a_reconnect_on_a_fresh_connection_keeps_the_credential_without_waiting_for_session_list() {
+    let (service, repo, _containers, _announcer, runtimes) = harness();
+    let first = ContainerMock::default();
+    let session = first_prompt(&service, &runtimes, &first, true).await;
+    let bot_id = repo.get(session).await.unwrap().bot_id;
+    let kept = SessionToken::new("kept-token");
+    repo.set_egress_token_hash(session, &kept.hash())
+        .await
+        .unwrap();
+
+    // A redial replaces the connection before any session/list runs: prompting
+    // the session initializes the new connection, asks `_session/credential`,
+    // and keeps the stored token without deadlocking on its own bind.
+    let redialed = ContainerMock::default();
+    runtimes.attach(harness_for_bot(bot_id), redialed.clone());
+    service.inner.sessions.close_session(session).await.unwrap();
+
+    let drive = async {
+        let agent = redialed.agent();
+        redialed.sends_ready();
+        requested(&agent, "initialize").await;
+        agent.completes_initialize(initialized(true));
+        let id = requested(&agent, SESSION_CREDENTIAL_METHOD).await;
+        agent.sends_raw(RawJsonRpcMessage::response(
+            id,
+            Ok(json!({"token": kept.as_str()})),
+        ));
+        requested(&agent, "session/load").await;
+        agent.loads_session(LoadSessionResponse::new());
+        agent.completes_prompt().await;
+    };
+    let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        tokio::join!(prompt(&service, session, "after redial"), drive)
+    })
+    .await
+    .expect("reconnecting on a fresh connection must not stall on its own handshake");
+    result.expect("the prompt after redial runs");
+
+    assert_eq!(
+        service.inner.egress.provisioned().len(),
+        1,
+        "only the first bind minted a credential"
+    );
+    assert_eq!(
+        repo.egress_token_hash(session).await.unwrap(),
+        Some(kept.hash()),
+        "the stored credential is untouched"
+    );
+    assert_eq!(loaded_authorization(&redialed.agent()), "Bearer kept-token");
+}

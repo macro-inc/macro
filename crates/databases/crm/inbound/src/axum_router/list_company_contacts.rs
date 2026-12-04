@@ -48,6 +48,10 @@ pub struct CrmContactResponse {
     pub company_domain_emails: Vec<String>,
     /// Display name observed for the contact, if any.
     pub name: Option<String>,
+    /// The person's LinkedIn profile (`https://www.linkedin.com/in/<slug>`),
+    /// null when unset. Older servers omit it; clients then can't set one.
+    #[schema(required = false)]
+    pub linkedin_url: Option<String>,
     /// Whether the contact is hidden from CRM listings for the
     /// requesting team. Non-admin viewers never see `hidden = true`
     /// rows (the endpoint filters them out); admin/owner callers see
@@ -74,6 +78,7 @@ impl From<CrmContact> for CrmContactResponse {
             emails: c.emails,
             company_domain_emails: c.company_domain_emails,
             name: c.name,
+            linkedin_url: c.linkedin_url,
             hidden: c.hidden,
             first_interaction: c.first_interaction,
             last_interaction: c.last_interaction,

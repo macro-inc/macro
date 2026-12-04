@@ -17,7 +17,7 @@ use crate::api::search::email_operators::{
 };
 use crate::api::search::search_operators::{
     LeftOut, MailFrom, SearchOperators, TagFilter, TypedConditions, apply_names,
-    apply_search_operators, leave_out_names, own_organizer_calendars, reaches_beyond_email,
+    apply_search_operators, is_or, leave_out_names, own_organizer_calendars, reaches_beyond_email,
 };
 use crate::api::{
     context::SearchHandlerState,
@@ -191,14 +191,45 @@ fn read_query(
 
 impl ReadQuery {
     /// The text names are matched with: the query as typed, or the words
-    /// left once typed operators or a minus took any out.
+    /// left once typed operators or a minus took any out, with each `OR`
+    /// that stood between two of them, since a chat's or a company's name
+    /// holds the words as one phrase (`postgres or mysql`).
     fn name_search_term(&self, query: &str) -> String {
         if self.typed.operators > 0 || !self.excluded_terms.is_empty() {
-            self.terms.join(" ")
+            with_ors_between(&split_search_terms(&[query.to_string()]), &self.terms).join(" ")
         } else {
             query.to_string()
         }
     }
+}
+
+/// `terms`, the words read from `typed` in its order, with each `OR` that
+/// stood between two of them put back, past any term without a letter or
+/// digit, which the reader drops; `terms` alone when they can't be
+/// found in `typed` in that order (cut to length).
+fn with_ors_between(typed: &[String], terms: &[String]) -> Vec<String> {
+    let mut words = Vec::with_capacity(terms.len());
+    let mut ors = Vec::new();
+    let mut next = terms.iter().peekable();
+    let mut after_word = false;
+    for token in typed {
+        if next.next_if(|term| *term == token).is_some() {
+            if after_word {
+                words.append(&mut ors);
+            }
+            words.push(token.clone());
+            after_word = true;
+        } else if after_word && is_or(token) {
+            ors.push(token.clone());
+        } else if token.chars().any(char::is_alphanumeric) {
+            after_word = false;
+            ors.clear();
+        }
+    }
+    if next.peek().is_some() {
+        return terms.to_vec();
+    }
+    words
 }
 
 /// Each text condition in `filters` cut to [`MAX_TERM_CHARS`](search_service_core::unified_page::MAX_TERM_CHARS).

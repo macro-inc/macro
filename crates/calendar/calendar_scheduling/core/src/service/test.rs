@@ -302,6 +302,12 @@ async fn approval_rechecks_assigned_hosts_even_after_link_removal() {
         async fn members(&self, _: Uuid) -> Result<Vec<TeamMember>, Error> {
             Ok(self.0.lock().unwrap().clone())
         }
+        async fn user_name(&self, _: &str) -> Result<Option<String>, Error> {
+            Ok(None)
+        }
+        async fn team_name(&self, _: Uuid) -> Result<Option<String>, Error> {
+            Ok(None)
+        }
     }
     let members = Arc::new(Mutex::new(vec![
         TeamMember {
@@ -1339,4 +1345,5 @@ mod booking_account;
 mod booking_links;
 
 mod management;
+mod page_name;
 mod replacement;

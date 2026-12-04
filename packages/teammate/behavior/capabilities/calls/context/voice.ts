@@ -15,12 +15,20 @@ import type { Base } from '../../../context/index.ts';
 import type { Work } from '../../../contracts.ts';
 import { charter } from '../../../prompt/charter.ts';
 import { settings } from '../../heartbeat/config.ts';
-import { gitCommand } from '../../heartbeat/repository.ts';
+import {
+  type Git,
+  gitCommand,
+  gitTrustOf,
+  guardRemote,
+} from '../../heartbeat/repository.ts';
 import { readIdentity } from '../../identity/index.ts';
 import { readPrinciples } from '../../identity/principles.ts';
+import type { Digest } from '../../jobs/digest.ts';
+import type { BehaviorFiles } from '../../settings/registry.ts';
 import {
   type Brain,
   type BrainNeeds,
+  type BrainPorts,
   brainEnvironment,
   briefing,
   type CallSessions,
@@ -57,9 +65,17 @@ export type VoiceNeeds = {
   readonly hungUp: IdList;
   /** Placing a call: the arbiter decides, and allowed means queued. */
   readonly place: (input: PlaceInput) => Promise<PlaceOutcome>;
+  /** The agent's checkout, where its behavior settings are read. */
+  readonly behavior: BehaviorFiles;
   /** The share part's tools for one call. Without it, the brain has no screen. */
   readonly makeShare?: MakeShare;
   readonly work: Work;
+  /** The jobs a call starts: read, steered and stopped from the call. */
+  /** Its voices, and changing its own. */
+  readonly voices: BrainPorts['voices'];
+  readonly jobs: BrainPorts['jobs'] & {
+    readonly digest: (id: string) => Promise<Digest | undefined>;
+  };
   readonly people: CallPeople;
   /** What a call's Pi session is opened on. */
   readonly sessions: CallSessions;
@@ -92,8 +108,28 @@ const programsDirectory = 'bin';
 const agentFile = 'agent';
 /** The people area's capability that reads a finished call. */
 const appraiseCapability = 'appraiseCall';
+/** This area's capability that keeps a finished call's transcript and summary. */
+const recordCapability = 'recordCall';
 /** `bin/agent` reads its input from stdin only when told to. */
 const stdinArgument = '-';
+
+/** Git in the live checkout for the voice file's fetch, as the heartbeat runs it (`gitCommand`). */
+const voiceGit = (base: Base): Git => {
+  const trust = gitTrustOf(base);
+  const run: Git = async (args) => {
+    const { argv, env } = gitCommand(
+      settings.git,
+      base.config.root,
+      args,
+      trust
+    );
+    return base.shell.run(argv, {
+      env: { ...(await base.environment()), ...env },
+      timeoutMs: voiceFetchMs,
+    });
+  };
+  return trust === undefined ? run : guardRemote(run, trust);
+};
 
 export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
   const { config, state, disk, shell, clock, join } = base;
@@ -117,11 +153,7 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
         relay: await base.relay(),
         voice: parseVoice(
           await currentVoiceFile({
-            git: async (args) =>
-              shell.run(gitCommand(settings.git, config.root, args), {
-                env: await base.environment(),
-                timeoutMs: voiceFetchMs,
-              }),
+            git: voiceGit(base),
             readLocal: () => disk.read(join(config.root, voiceFile)),
           })
         ),
@@ -144,7 +176,15 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
               (await disk.read(config.charter).catch(() => undefined)) ?? '',
           }),
         identity: () => readIdentity(base).catch(() => undefined),
-        briefing: () => briefing({ disk, shell, config, state, join }),
+        briefing: () =>
+          briefing({
+            disk,
+            shell,
+            config,
+            state,
+            join,
+            gitTrust: gitTrustOf(base),
+          }),
         environment: async () =>
           brainEnvironment(process.env, {
             ...(await base.relayed()),
@@ -152,8 +192,21 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
           }),
         guards,
         work: needs.work,
+        jobs: needs.jobs,
+        toolSpan: (tool) => {
+          const span = Telemetry.span('call.brain.tool', {
+            attributes: { 'gen_ai.tool.name': tool },
+          });
+          return {
+            end: (outcome) => {
+              span.setAttr('agent.tool.outcome', outcome);
+              span.end();
+            },
+          };
+        },
         place: needs.place,
         postChat: needs.api.postChat,
+        voices: needs.voices,
         elapsed: monotonic,
       },
       brainNeeds
@@ -191,6 +244,10 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
       hungUp: needs.hungUp,
       makeShare: needs.makeShare,
       people: needs.people,
+      behavior: needs.behavior,
+      jobDigest: needs.jobs.digest,
+      calledByAgent: () =>
+        disk.write(paths.calledByAgent, clock.now().toString()),
       screen: async (input) =>
         (
           await (
@@ -205,6 +262,13 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
       // Its own process, detached, so it outlives the join. The events go in on stdin.
       appraise: (call) => {
         shell.start([agentProgram, appraiseCapability, stdinArgument], {
+          cwd: config.root,
+          stdin: JSON.stringify(call),
+          detached: true,
+        });
+      },
+      record: (call) => {
+        shell.start([agentProgram, recordCapability, stdinArgument], {
           cwd: config.root,
           stdin: JSON.stringify(call),
           detached: true,

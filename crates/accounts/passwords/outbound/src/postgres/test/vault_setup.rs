@@ -219,6 +219,7 @@ async fn concurrent_first_writes_ask_the_provisioner_once(pool: PgPool) {
         provider: provider.clone(),
         availability: Arc::new(FakeAvailability),
         setup: setup.clone(),
+        changes: Arc::new(passwords_core::ports::NoVaultChanges),
     });
     let first = tokio::spawn({
         let (service, actor) = (service.clone(), actor.clone());
@@ -268,6 +269,7 @@ async fn a_timed_out_first_write_releases_the_lease_before_it_returns(pool: PgPo
         provider,
         availability: Arc::new(FakeAvailability),
         setup,
+        changes: Arc::new(passwords_core::ports::NoVaultChanges),
     };
     assert_eq!(
         service

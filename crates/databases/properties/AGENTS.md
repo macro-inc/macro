@@ -67,7 +67,15 @@ events to the `macro.properties` Kafka topic.
   CRM rules (current membership, `crm_access`, hidden records for admins and
   owners only) and skip the owner lookup. Stage, Owner and Revenue are
   company-only (`is_property_applicable_to`); custom definitions are team-wide
-  and apply to both.
+  and apply to both. Deals live on pipeline entries now: every value mutator
+  refuses Stage, Owner and Revenue and a team's "Deal Stage" definition
+  (`is_team_deal_stage`: team-owned single-select text, as the copy reads it;
+  a team's own "Deal Stage" of another type is an ordinary property)
+  (`reject_company_deal_field`, for internal callers too), so the values
+  companies hold stay as copied until the cleanup release deletes them.
+  Removing an option of or deleting a "Deal Stage" value on anything but a
+  company (a contact that was given one) stays allowed: the cleanup compares
+  only company values.
   The `properties_service` integration target `properties_access` exercises
   the HTTP routes against real CRM access and merged records.
 
@@ -92,6 +100,18 @@ events to the `macro.properties` Kafka topic.
   by the calendar day it names there (`DateValue::day_in`): a start at 15:00
   on a whole day's due date is kept. Two times, and writes without a zone,
   compare by instant.
+
+- `domain::ports::WholeDayDates` is the per-user `enable-whole-day-dates`
+  rollout (`outbound::whole_day_dates`: on for everyone on a local stack, the
+  user's PostHog flag elsewhere, off without a flag client or when the load
+  fails). Each user's answer is kept for a minute (ten seconds after a
+  failed load), because every load is a billed remote PostHog call. With it,
+  `SetEntityProperty` stores a date without a time at 00:00 UTC of the date
+  as written, whatever offset it was written with, and asks only when that
+  changes the value. Its description, which every user sees, says to send
+  midnight in the user's zone, which names the right day with the rollout
+  on or off. The import, the task date firings and project-template
+  application read the same port.
 
 ## Related
 

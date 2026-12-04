@@ -65,6 +65,7 @@ import { actOnCurrentSelection } from './act-on-current-selection';
 import { commandSearchResultKey } from './contact-items';
 import { defaultCommandResultIndex } from './core/default-result-index';
 import { shouldUseUniversalInputForSearch } from './core/universal-input-mode';
+import { destinationTakesKeyboard } from './destination-takes-keyboard';
 import { createCommandResultOpener } from './open-command-result';
 import { useCommandServiceSearch } from './queries/service-search';
 import { trackCommandUsage } from './recency';
@@ -171,7 +172,7 @@ export function CommandMenu() {
             (!isGithubPrEntity(item.data) || USE_MACRO_PR_SUMMARY_BLOCK)))
     );
     if (
-      isSearchItem(item) ||
+      destinationTakesKeyboard(item) ||
       isAskAiItem(item) ||
       isUserItem(item) ||
       item.kind === 'new-project' ||
@@ -299,9 +300,9 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
   onCleanup(() => {
     disposed = true;
   });
-  const finish = () => {
+  const finish = (result?: { takesKeyboard?: boolean }) => {
     props.onHint?.();
-    CommandState.close();
+    CommandState.close({ returnFocus: !result?.takesKeyboard });
   };
   const searchMenu = () => (
     <CommandSearchMenu
@@ -332,7 +333,7 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
                 if (!text.trim()) setExpanded(false);
               }}
               onComplete={finish}
-              onNavigate={finish}
+              onNavigate={() => finish()}
             />
           </Suspense>
         </CommandComposerMenu>
@@ -655,7 +656,7 @@ function CommandSearchMenu(
       if (CommandState.commandScopeCommands().length > 0) {
         setActiveScope(hotkeyScope);
       }
-      CommandState.close();
+      CommandState.close({ returnFocus: !destinationTakesKeyboard(item) });
       CommandState.setQuery('');
       runCommand(command);
       return;
@@ -669,7 +670,7 @@ function CommandSearchMenu(
     }
 
     if (openResult(item, openInNewSplit)) {
-      CommandState.close();
+      CommandState.close({ returnFocus: !destinationTakesKeyboard(item) });
       CommandState.setQuery('');
       return;
     }
@@ -1013,8 +1014,10 @@ function CommandSearchMenu(
         />
       </CommandMenuShell.Body>
 
-      <CommandMenuShell.Footer class="bg-transparent">
-        <span class="flex items-center gap-1">
+      {/* Narrow windows leave out secondary hints, and a hint that still does
+          not fit wraps onto a hidden second row instead of being cut off. */}
+      <CommandMenuShell.Footer class="bg-transparent h-10 py-0 flex-wrap content-start gap-y-0">
+        <span class="flex items-center gap-1 shrink-0 whitespace-nowrap h-full">
           <div class="flex gap-1">
             <div class="flex border border-edge-muted text-xxs rounded-md items-center px-1.5 py-px font-normal">
               <Hotkey shortcut={navUpHotkey.hotkey()} class="space-x-1" />
@@ -1035,6 +1038,7 @@ function CommandSearchMenu(
             <HotkeyHint
               command={backspaceHotkey}
               label={t('commandMenu.hintBack')}
+              class="hidden sm:flex"
             />
           </Match>
           <Match when={selectedIsCommand() || isEntityActionMode()}>
@@ -1052,6 +1056,7 @@ function CommandSearchMenu(
               <HotkeyHint
                 command={confirmSplitHotkey}
                 label={t('commandMenu.hintSearchInNewSplit')}
+                class="hidden md:flex"
               />
             </Show>
           </Match>
@@ -1070,12 +1075,14 @@ function CommandSearchMenu(
               <HotkeyHint
                 command={confirmSplitHotkey}
                 label={t('commandMenu.openInNewSplit')}
+                class="hidden md:flex"
               />
             </Show>
             <Show when={canOpenInNewTab() && selectedOpensInSplit()}>
               <HotkeyHint
                 command={confirmTabHotkey}
                 label={t('commandMenu.openInNewTab')}
+                class="hidden md:flex"
               />
             </Show>
           </Match>
@@ -1085,6 +1092,7 @@ function CommandSearchMenu(
           <HotkeyHint
             command={tabHotkey}
             label={t('commandMenu.hintCategory')}
+            class="hidden sm:flex"
           />
         </Show>
         <Show
@@ -1125,11 +1133,16 @@ function EntityActionPreview(props: { entities: EntityData[] }) {
   );
 }
 
-function HotkeyHint(props: { command: RegisterHotkeyReturn; label: string }) {
+function HotkeyHint(props: {
+  command: RegisterHotkeyReturn;
+  label: string;
+  class?: string;
+}) {
   return (
     <CommandMenuHotkeyHint
       hotkey={<Hotkey shortcut={props.command.hotkey()} class="space-x-1" />}
       label={props.label}
+      class={props.class}
     />
   );
 }

@@ -36,6 +36,9 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
 - Add an unsplit family or a split family missing a side to `EXCLUSIONS` in
   `crate_hex_split.py` with a reason from `REASONS`. Remove entries once they
   stop applying.
+- `postmortem_for_fix.py` checks the pull request, not the tree: it reads
+  `PR_TITLE`, `PR_NUMBER` and `PR_FILES`, which only the PR Postmortem Check
+  workflow sets (`pr_postmortem_check.rs`), and passes without them.
 
 ## Related
 

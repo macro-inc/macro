@@ -5,6 +5,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 const CALL1: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_0000000ca110);
+/// The RTC room of `CALL1`'s live session in the `call_repo` fixture.
+const CALL1_ROOM: &str = "00000000-0000-0000-0000-000000000c01";
 const MACRO_USER_A: Uuid = Uuid::from_u128(0xaaaaaaaa_aaaa_aaaa_aaaa_aaaaaaaaaaa1);
 const MACRO_USER_B: Uuid = Uuid::from_u128(0xbbbbbbbb_bbbb_bbbb_bbbb_bbbbbbbbbbb2);
 
@@ -107,6 +109,7 @@ async fn enroll_stable_speaker_voices_links_all_voices_for_consistent_diarized_s
         call_repo
             .create_transcript_segment(
                 &CALL1,
+                CALL1_ROOM,
                 &TranscriptSegmentRequest {
                     segment_id: segment_id.to_string(),
                     speaker_id: speaker_id.to_string(),
@@ -123,7 +126,7 @@ async fn enroll_stable_speaker_voices_links_all_voices_for_consistent_diarized_s
             .await?;
     }
 
-    let archived = call_repo.archive_call(&CALL1).await?;
+    let archived = call_repo.archive_call(&CALL1, CALL1_ROOM).await?;
 
     call_core::service::test_utils::enroll_stable_speaker_voices_for_call_record(
         &call_repo,

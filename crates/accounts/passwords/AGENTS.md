@@ -87,6 +87,27 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   the provider read; never reconcile or return passwords, notes or custom fields.
   Automatic username GETs hold no mutation lease; explicit username-copy POSTs do.
   Reveal/copy, history and codes use normal authenticated human item access.
+- `PasswordService::list_page` pages visible metadata for live views: by
+  lower-cased name, or with a search by the vault ranking (contains, then
+  resemblance, then closeness, then newest), with kind, folder subtree, favorites
+  and managed filters (`outbound/postgres/page.rs`). The opaque `ItemCursor`
+  carries the last row's sort key (rank and id), not just its id, so a page
+  resumes in place after that item changes; a cursor from another search is
+  `Invalid`. `vault_item` and pages return each item's `creator_id`.
+- Every committed metadata change calls `VaultChangeSink::publish` with ids only
+  (`VaultChange`): item writes, deletes, shares, credential-use clears, TOTP,
+  disclosures (they move `lastUsedAt`), folders, imports and agent access. Publish
+  right after the step that commits (a save, `save_reconciled`, TOTP activation),
+  before any later step that can fail (audit, provider erase or read), so a change
+  that committed is never left unannounced. A staged intent is not visible
+  metadata and publishes nothing; whoever reconciles it publishes. Private
+  favorites publish nothing. Publishing never fails or waits for the change.
+- `create_folder` takes an optional client-minted UUIDv7 id; resending it returns
+  the folder already there. `delete_folder` returns the deleted subtree and the
+  items it unfiled.
+- `AgentVaultService::grant_target` / `grantable_items`: a reviewer (own rollout)
+  may grant an agent the directory admits to the team now (enabled, live computer)
+  the items they manage; any other agent is `NotFound`.
 - Derive `shareCount` from distinct grant `(kind,id)` pairs already loaded with each
   record. Count a team grant once; do not fetch grants per list row or expand members.
 - UUIDv7 `operationId` is stable across create/save retries. Pending metadata intents

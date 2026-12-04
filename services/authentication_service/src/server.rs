@@ -825,8 +825,12 @@ async fn run_server() -> anyhow::Result<()> {
     let team_agent_oversight = Arc::new(team_agents_core::oversight::AgentOversight::new(
         team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
         feature_flags.clone(),
-        agent_mailboxes.clone(),
-        crate::outbound::agent_model_costs::BillingAgentModelCosts(
+        team_agents_outbound::email_service_mail::EmailServiceMailReader::new(
+            &service_urls::EmailServiceUrl::new()?,
+            internal_key.clone(),
+        )
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?,
+        team_agents_outbound::billing_model_costs::BillingAgentModelCosts(
             ai_billing_outbound::PgUsageReader::new(db.clone()),
         ),
     ));
@@ -839,6 +843,9 @@ async fn run_server() -> anyhow::Result<()> {
             contacts_core::list_reads::FlaggedContactReads::new(
                 Arc::new(contacts_core::service::ContactsDomainService {
                     repository: contacts_outbound::repository::DbContactsRepository::new(
+    let shown_emails = Arc::new(crate::domain::shown_emails::ShownEmails::new(
+        agent_mailbox_outbound::pg::PgAgentMailboxRepository::new(db.clone()),
+    ));
                         db.clone(),
                     ),
                     notifier: None::<contacts_outbound::gateway::ConnectionGatewayNotifier>,
@@ -1082,6 +1089,7 @@ async fn run_server() -> anyhow::Result<()> {
             computer_service,
             team_agents_service,
             team_agent_oversight,
+            shown_emails,
             domain_notice_service,
             channel_service: Arc::new(channel_service),
             channel_messages,

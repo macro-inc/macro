@@ -832,8 +832,11 @@ checks the Start menu shortcut carries the app identifier as its AppUserModelID
 and the toast activator,
 launches it, checks that Macro and WebView2 start and stay up for 30 seconds,
 and uninstalls it; only an installer that passed reaches the release. The
-unsigned pull request build (`Desktop Windows smoke`, never published) is the
-only one that opens WebView2's DevTools port, through the window's
+bundler downloads NSIS from GitHub on the fresh runner, so the build compiles
+once (`cargo tauri build --no-bundle`) and retries `cargo tauri bundle` up to
+three times before failing. The unsigned smoke build (`Desktop Windows smoke`,
+never published) is the only one that opens WebView2's DevTools port, through
+the window's
 `additionalBrowserArgs` (Tauri's own switches make WebView2 ignore
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`), so its launch job also checks the page
 loaded over the DevTools protocol, and launches Macro the way a notification
@@ -844,9 +847,9 @@ must leave a single Macro running. The warm URI is read from a real toast in the
 notification history when the runner keeps it. A build that may be signed fails if any
 config it merges opens the port, and the release launch check fails if WebView2
 started with it. A Windows failure leaves
-the macOS and Linux release alone; Windows users stay on their version, and
+the other platforms' release alone; Windows users stay on their version, and
 rerunning the failed Windows jobs adds `windows-x86_64` to that version's feed,
-as for Intel below. The release does wait for the Windows jobs to end, so keep the
+as for every platform below. The update feed does wait for the Windows jobs to end, so keep the
 `desktop-windows-signing` environment free of required reviewers and wait
 timers.
 
@@ -869,11 +872,14 @@ the browser and the `macro://` callback, cold and warm; notifications; calls
 with camera, microphone and screen share; macrod; an update between two signed
 builds). Only then does the installer reach the release as
 `Macro-<version>-x86_64-windows-setup.exe` and the update feed as
-`windows-x86_64`.
+`windows-x86_64`. Until then a Windows build installed from the workflow
+artifact finds no `windows-x86_64` in the feed and reports itself up to date
+(`platform_missing`).
 
-Pull requests that change the app run the same build unsigned as
-`Desktop Windows` in `PR CI`, outside `CI gate`. Without a Windows machine,
-check that the Windows code paths compile with
+`PR CI` builds no desktop installer, as for macOS. To try a branch's Windows
+build before a tag, run the smoke build on it by hand
+(`gh workflow run desktop_windows.yml --ref <branch>`). Without a Windows
+machine, check that the Windows code paths compile with
 [cargo-xwin](https://github.com/rust-cross/cargo-xwin) and a rustup toolchain
 that has the `x86_64-pc-windows-msvc` target (the Nix shell's has not):
 
@@ -980,7 +986,12 @@ once verified; it is then offered as a new update, not as another try at an
 install that failed (`failedInstallVersion` is cleared). A failed download, a feed
 that offers nothing newer, or a release this Mac can't run leaves the ready
 update as it is. The next launch deletes a staged download a quit left
-behind. A ready update installs on normal app quit;
+behind. A feed with no build for this platform (Windows while its releases
+are unpublished, or a platform whose publish failed) offers nothing: the
+updater refuses it before comparing versions, so the check reports
+`platform_missing`, shows the app as up to date, keeps a ready or saved
+download, and checks again on the six-hour timer instead of retrying.
+A ready update installs on normal app quit;
 closing/hiding a window only installs if it actually exits the app. No network
 work is started during quit. Errors retry with backoff.
 
@@ -1054,15 +1065,23 @@ The combined desktop workflow is the only publisher. It exports the final
 relocated/signed macOS app, notarizes and staples it, and archives it as
 `.app.tar.gz`, once per Mac architecture. The Intel build
 (`Macro-<version>-x86_64-darwin.{dmg,app.tar.gz}`, feed key `darwin-x86_64`)
-is optional: release tags build it only once
-`../desktop-cef/cef-codecs.json` pins its codec CEF, and a failed or skipped
-Intel build still publishes the others, leaving `darwin-x86_64` out of that
-release's feed. Installed Intel apps then report a failed check (the feed has no
-entry for them) and stay on their version until a release includes it; the feed
-has one version for every platform, so an older Intel package can't be carried
-forward. A failed Intel build raises the native-build alert. Rerunning it adds
-`darwin-x86_64` to that version's feed: publication accepts a same-version feed
-that only adds platforms and leaves every listed one unchanged. The Linux AppImage, the macOS archives and, when
+runs on release tags only once `../desktop-cef/cef-codecs.json` pins its codec
+CEF.
+
+Every platform publishes on its own. Each attaches its installer to the
+versioned release as soon as it builds (`publish-linux`, `publish-macos`,
+`publish-macos-x86_64`, `publish-windows`). `publish-release` waits for all of
+them and the Mac QA, then signs and lists in the feed every platform whose
+installer reached the release, the Mac apps only once QA passed; it runs when
+at least one platform may be listed, so nothing is promoted when nothing built.
+A platform whose build failed or was skipped is left out of that release's
+feed. Its installed apps then report a failed check (the feed has no entry for
+them) and stay on their version until a release includes it; the feed has one
+version for every platform, so an older package can't be carried forward. A
+failed build raises the native-build alert. Rerunning its failed jobs (never
+"Re-run all jobs", which would re-upload installers the feed already signed)
+adds the platform to that version's feed: publication merges a same-version feed into the
+promoted one, adding platforms and refusing to change any listed one. The Linux AppImage, the macOS archives and, when
 it is released, the Windows installer receive updater signatures outside Nix. `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 live in Doppler `macos-release/prd`, read using the existing
 `MACOS_RELEASE_DOPPLER_TOKEN` CI secret. Only the corresponding public key is
@@ -1083,17 +1102,19 @@ exists. Promotions are serialized and reject older/equal versions; unrelated SDK
 or daemon releases cannot move the desktop update feed. A brief missing manifest
 during replacement is treated as a retryable check error.
 
-Promotion waits for the `QA macOS release app` job: it mounts the notarized DMG
+Promotion of the Mac apps waits for the `QA macOS release app` job: it mounts the notarized DMG
 the release built, checks it against the build's `macro-dmg-SHA256SUMS` and its
 stapled Gatekeeper verdict, and launches the app from it on the macOS runner's
 GUI session with the smoke suite of `apps/web/tests/macos/qa.mjs` (window,
 screenshot, soak, crash report, clean quit, app log). A launch that shows no
 window or screenshot is retried once; a crash, crash report, panic or a second
-failed launch fails the job, so `desktop-stable` and its download links keep the
-previous version, and `Alert native build failures` says so in its post. The
-versioned release still gets the installers `publish-installers` attaches, but
-not the update signatures `publish-release` makes, so `Desktop Release Watch`
-reports those missing 4 hours later unless a re-run has promoted the release.
+failed launch fails the job, so the Mac apps are left out of the feed (installed
+Mac apps stay on their version) and their download links keep the previous
+installers while the other platforms are promoted, and `Alert native build
+failures` says so in its post. The versioned release still gets the Mac
+installers `publish-macos` attaches, but not their update signatures
+`publish-release` makes, so `Desktop Release Watch` reports those missing 4
+hours later unless a re-run has promoted the Mac apps.
 The release app embeds the production PostHog key, so the job blocks the
 analytics proxy host (read from `src/lib/analytics/analytics.ts`) in
 `/etc/hosts` before the launch. The job's `macos-qa-release-*` artifact holds
@@ -1115,9 +1136,9 @@ use `https://macro.com/download/mac`, `/download/mac-intel` and
 edge redirects to those assets (`apps/marketing/seo/download-redirects.json`), so
 the hosting can move without changing the links. A new platform (Windows) adds a
 fixed name in `publish_desktop_download_links.sh` and a redirect in that
-manifest. The Intel Mac installer is replaced only by a release that built
-it; one without it leaves the previous copy, which installs and then updates
-itself. Both download pages offer Intel only while the manifest has
+manifest. Each installer is replaced only by a release that lists its platform
+in the feed; one without it leaves the previous copy, which installs and then
+updates itself. Both download pages offer Intel only while the manifest has
 `/download/mac-intel`.
 
 Failed releases post to the Macro Alerts channel. `Alert native build failures`
@@ -1146,7 +1167,9 @@ The coordinator queues up to 32 reports (`desktop_update/report.rs`) and emits
 when it mounts and after each emit, so each report goes out once. A check
 carries `check_trigger` (`launch`, `timer`, `wake`, `focus`, `retry`, or
 `bundle_required` when the web bundle updater asked; null for installs) and
-reports `up_to_date`, `needs_newer_os` (a newer release whose
+reports `up_to_date`, `platform_missing` (the feed has no build for this
+platform; not a failure, so a macOS or Linux publish that left its platform out of
+the feed shows only as this outcome), `needs_newer_os` (a newer release whose
 `minimumSystemVersion` this Mac is below, with that minimum; not downloaded),
 `update_found` then `downloaded` (with `resumed_bytes`, the bytes kept from an
 earlier launch or attempt; equal to `download_bytes` when a saved download was

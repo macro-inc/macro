@@ -11,6 +11,12 @@ aws-sdk-lambda = { workspace = true }
 macro_aws_config = { workspace = true, features = ["s3"] }
 aws-sdk-sqs = { workspace = true }
 aws_lambda_events = { workspace = true, features = ["s3"] }
+bots_outbound = { workspace = true, default-features = false }
+cfb = { workspace = true }
+documents_core = { workspace = true, default-features = false }
+documents_outbound = { workspace = true, default-features = false }
+entity_registry_core = { workspace = true }
+entity_registry_db_utils = { workspace = true }
 futures = { workspace = true }
 lambda_client = { workspace = true }
 lambda_runtime = { workspace = true }

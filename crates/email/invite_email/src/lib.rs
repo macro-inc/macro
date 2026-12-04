@@ -22,6 +22,7 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::email::EmailStr;
 use macro_user_id::email::ReadEmailParts;
 use macro_user_id::user_id::MacroUserIdStr;
+use mention_utils::parse::{ParsedXmlText, PlainTextFormatter, XmlFormatter};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use url::Url;
@@ -189,6 +190,16 @@ impl ChannelInviteMetadata {
 
     fn sender_display(&self) -> &str {
         self.invited_by.email_str()
+    }
+
+    /// The message as the email shows it: plain words, each mention and link
+    /// written as the name it shows, as pushes and the digest write it. `None`
+    /// when no words are left, such as a reply of only a quote.
+    fn message_text(&self) -> Option<String> {
+        let content = self.message_content.as_deref()?;
+        let text = PlainTextFormatter::format_xml_text(ParsedXmlText::parse_lenient(content)).0;
+        let text = text.trim();
+        (!text.is_empty()).then(|| text.to_string())
     }
 }
 

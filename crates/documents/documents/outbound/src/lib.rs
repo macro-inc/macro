@@ -12,6 +12,9 @@ pub mod document_sync;
 #[cfg(feature = "document_create_adapters")]
 pub mod document_bytes_upload;
 pub mod editing_activity;
+/// Statements an import runs on its own Pending document copies inside the
+/// import's transaction.
+pub mod import_copies;
 #[cfg(feature = "ai_tools")]
 pub mod editing_worker_client;
 #[cfg(feature = "ai_tools")]

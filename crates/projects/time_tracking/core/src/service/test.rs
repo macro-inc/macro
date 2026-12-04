@@ -417,6 +417,7 @@ async fn with_the_rollout_off_every_write_is_refused_and_reads_still_answer() {
             id: Uuid::from_u128(0x71),
             task_id: TASK.to_string(),
             started_at: noon(),
+            planned_session_id: None,
         },
     );
 
@@ -877,6 +878,7 @@ fn entries_of(task_id: &str) -> TimeTrackingChange {
     TimeTrackingChange {
         timer: false,
         task_id: Some(task_id.to_string()),
+        planned_sessions: false,
     }
 }
 
@@ -884,6 +886,7 @@ fn timer_with(saved_on: Option<&str>) -> TimeTrackingChange {
     TimeTrackingChange {
         timer: true,
         task_id: saved_on.map(str::to_string),
+        planned_sessions: false,
     }
 }
 

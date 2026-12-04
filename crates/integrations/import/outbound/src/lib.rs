@@ -10,3 +10,7 @@ pub mod mcp_slack_source;
 pub mod pg_import_repo;
 
 pub mod source_binding;
+
+#[cfg(test)]
+#[path = "../../tests/support/span_capture.rs"]
+mod span_capture;

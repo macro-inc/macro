@@ -658,11 +658,39 @@ where
             markdown,
             subtype,
         } = document;
-        self.create_markdown(
+        self.create_markdown_as(
             principal,
             metadata,
             subtype,
             MarkdownContent::Markdown(markdown),
+            Publish::Ready,
+        )
+        .await
+    }
+
+    /// [`create_markdown_text`](Self::create_markdown_text) for an import
+    /// that publishes the document itself: the snapshot is stored (awaited
+    /// when the initializer awaits) but the document stays Pending, and a
+    /// failure leaves the Pending row for the import's recovery instead of
+    /// removing it, so a failed attempt never deletes what another attempt
+    /// may since have published.
+    #[tracing::instrument(skip(self, principal, document), err)]
+    pub async fn create_markdown_text_pending(
+        &self,
+        principal: &CreationPrincipal,
+        document: NewMarkdownTextDocument,
+    ) -> Result<CreatedDocument, DocumentError> {
+        let NewMarkdownTextDocument {
+            metadata,
+            markdown,
+            subtype,
+        } = document;
+        self.create_markdown_as(
+            principal,
+            metadata,
+            subtype,
+            MarkdownContent::Markdown(markdown),
+            Publish::LeavePending,
         )
         .await
     }
@@ -798,21 +826,23 @@ where
             notion,
             subtype,
         } = document;
-        self.create_markdown(
+        self.create_markdown_as(
             principal,
             metadata,
             subtype,
             MarkdownContent::Notion(notion),
+            Publish::Ready,
         )
         .await
     }
 
-    async fn create_markdown(
+    async fn create_markdown_as(
         &self,
         principal: &CreationPrincipal,
         metadata: NewDocumentMetadata,
         subtype: MarkdownSubtype,
         content: MarkdownContent,
+        publish: Publish,
     ) -> Result<CreatedDocument, DocumentError> {
         let task = match &subtype {
             MarkdownSubtype::Note
@@ -894,7 +924,9 @@ where
                 }
             };
 
-            if let Some(edited_at) = source_edited {
+            if publish == Publish::LeavePending {
+                // The importer publishes it.
+            } else if let Some(edited_at) = source_edited {
                 self.document_service
                     .ready_imported_document(&document_id, edited_at)
                     .await?;
@@ -943,7 +975,9 @@ where
         } = match finalize_result {
             Ok(initialized) => initialized,
             Err(error) => {
-                self.cleanup_created_document(&document_id).await;
+                if publish == Publish::Ready {
+                    self.cleanup_created_document(&document_id).await;
+                }
                 return Err(error);
             }
         };
@@ -956,8 +990,12 @@ where
             tracing::error!(error=?error, document_id=%document_id, "unable to track document mentions");
         }
 
-        response.document_response.document_metadata.content =
-            DocumentContent::ready(DocumentContentLocation::SyncService);
+        response.document_response.document_metadata.content = match publish {
+            Publish::Ready => DocumentContent::ready(DocumentContentLocation::SyncService),
+            Publish::LeavePending => {
+                DocumentContent::pending_at(DocumentContentLocation::SyncService)
+            }
+        };
 
         Ok(CreatedDocument::new_markdown(response, initial_snapshot))
     }
@@ -987,6 +1025,34 @@ where
         metadata: NewDocumentMetadata,
         file_type: NonMarkdownFileType,
         bytes: Vec<u8>,
+    ) -> Result<CreatedDocument, DocumentError> {
+        self.create_file_as(principal, metadata, file_type, bytes, Publish::Ready)
+            .await
+    }
+
+    /// [`create_file`](Self::create_file) for an import that publishes the
+    /// document itself: the bytes are uploaded but the document stays
+    /// Pending, and a failure leaves the Pending row for the import's
+    /// recovery instead of removing it.
+    #[tracing::instrument(skip(self, principal, metadata, bytes), fields(bytes = bytes.len()), err)]
+    pub async fn create_file_pending(
+        &self,
+        principal: &CreationPrincipal,
+        metadata: NewDocumentMetadata,
+        file_type: NonMarkdownFileType,
+        bytes: Vec<u8>,
+    ) -> Result<CreatedDocument, DocumentError> {
+        self.create_file_as(principal, metadata, file_type, bytes, Publish::LeavePending)
+            .await
+    }
+
+    async fn create_file_as(
+        &self,
+        principal: &CreationPrincipal,
+        metadata: NewDocumentMetadata,
+        file_type: NonMarkdownFileType,
+        bytes: Vec<u8>,
+        publish: Publish,
     ) -> Result<CreatedDocument, DocumentError> {
         let hashes = file_shas(&bytes);
         let new_document = metadata.into_new_document(RepoDocumentKind {
@@ -1026,24 +1092,32 @@ where
                 })
                 .await?;
 
-            self.document_service
-                .set_document_content(
-                    &document_id,
-                    DocumentContent::ready(DocumentContentLocation::ObjectStorage),
-                )
-                .await?;
+            if publish == Publish::Ready {
+                self.document_service
+                    .set_document_content(
+                        &document_id,
+                        DocumentContent::ready(DocumentContentLocation::ObjectStorage),
+                    )
+                    .await?;
+            }
 
             Ok(())
         }
         .await;
 
         if let Err(error) = finalize_result {
-            self.cleanup_created_document(&document_id).await;
+            if publish == Publish::Ready {
+                self.cleanup_created_document(&document_id).await;
+            }
             return Err(error);
         }
 
-        response.document_response.document_metadata.content =
-            DocumentContent::ready(DocumentContentLocation::ObjectStorage);
+        response.document_response.document_metadata.content = match publish {
+            Publish::Ready => DocumentContent::ready(DocumentContentLocation::ObjectStorage),
+            Publish::LeavePending => {
+                DocumentContent::pending_at(DocumentContentLocation::ObjectStorage)
+            }
+        };
 
         Ok(CreatedDocument::new(response))
     }
@@ -1053,6 +1127,14 @@ where
             .cleanup_created_document(document_id)
             .await;
     }
+}
+
+/// Whether a create publishes the document (Ready) and removes it on
+/// failure, or leaves both to a caller that publishes it itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Publish {
+    Ready,
+    LeavePending,
 }
 
 #[derive(Debug)]

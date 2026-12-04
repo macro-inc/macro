@@ -8,6 +8,7 @@ import {
   questionBatches,
   type RoutePorts,
   route,
+  routeAttributes,
   routeDeadlineMs,
   suggestion,
 } from '../routing.ts';
@@ -64,6 +65,34 @@ describe('routing', () => {
     expect(chosen([logIn], { 'macro/log-in': 0.79 })).toEqual([]);
   });
 
+  test("a routing's span names the chosen skills and the surest answers, never the request", () => {
+    expect(
+      routeAttributes(
+        {
+          kind: 'chosen',
+          skills: [logIn],
+          scores: [
+            { name: 'macro/log-in', probability: 0.93 },
+            { name: 'macro/sign-up', probability: 0.41 },
+          ],
+        },
+        3
+      )
+    ).toEqual({
+      'skill.route.outcome': 'chosen',
+      'skill.route.candidates': 3,
+      'skill.route.chosen': 1,
+      'skill.route.chosen_names': 'macro/log-in',
+      'skill.route.top': 'macro/log-in',
+      'skill.route.top_p': 0.93,
+      'skill.route.scores': 'macro/log-in=0.93,macro/sign-up=0.41',
+    });
+    expect(routeAttributes({ kind: 'timeout' }, 3)).toEqual({
+      'skill.route.outcome': 'timeout',
+      'skill.route.candidates': 3,
+    });
+  });
+
   test('routes the request to the skills that are on', async () => {
     const asked: unknown[] = [];
     const ports: RoutePorts = {
@@ -80,7 +109,11 @@ describe('routing', () => {
     };
     const off = { ...signUp, off: 'turned off' };
     const routed = await route([logIn, off], ports, wake);
-    expect(routed).toEqual({ kind: 'chosen', skills: [logIn] });
+    expect(routed).toEqual({
+      kind: 'chosen',
+      skills: [logIn],
+      scores: [{ name: 'macro/log-in', probability: 0.9 }],
+    });
     expect(asked).toEqual([{ wake: 'chat', request: wake.request }]);
   });
 
@@ -126,7 +159,7 @@ describe('routing', () => {
     await showSkills(hook, { skills: skills([logIn]) });
     expect(added).toEqual([suggestion([logIn])]);
     expect(suggestion([logIn])).toContain(
-      '- macro/log-in: { site, plan? } → { account }'
+      '- macro/log-in: Use when you must log in. { site, plan? } → { account }'
     );
   });
 });

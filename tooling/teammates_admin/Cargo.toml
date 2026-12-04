@@ -12,6 +12,7 @@ path = "src/main.rs"
 agent_credentials = { workspace = true, features = ["postgres"] }
 chrono = { workspace = true }
 clap = { workspace = true }
+hosted_runtimes_core = { workspace = true, default-features = false }
 macro_env_var = { workspace = true }
 service_urls = { workspace = true }
 macro_tower_layers = { workspace = true }
@@ -23,6 +24,7 @@ sqlx = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
+uuid = { workspace = true }
 zeroize = { workspace = true }
 feature_flags_outbound = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}

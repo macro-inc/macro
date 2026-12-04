@@ -1,5 +1,5 @@
 use crate::AuthServiceClient;
-use crate::error::{AuthServiceClientError, GenericErrorResponse};
+use crate::error::{AuthServiceClientError, GenericErrorResponse, send_failure};
 use shared_types::authentication::github_token::GithubAccessToken;
 
 /// The header naming the user an internal call acts for.
@@ -45,10 +45,7 @@ impl AuthServiceClient {
             .query(&[("macro_user_id", macro_user_id)])
             .send()
             .await
-            // The URL names the user.
-            .map_err(|e| AuthServiceClientError::RequestBuildError {
-                details: e.without_url().to_string(),
-            })?;
+            .map_err(send_failure)?;
 
         match res.status() {
             reqwest::StatusCode::OK => res
@@ -86,9 +83,7 @@ impl AuthServiceClient {
             .header(INTERNAL_MACRO_USER_ID_HEADER, macro_user_id)
             .send()
             .await
-            .map_err(|e| AuthServiceClientError::RequestBuildError {
-                details: e.to_string(),
-            })?;
+            .map_err(send_failure)?;
 
         match res.status() {
             status if status.is_success() => Ok(()),

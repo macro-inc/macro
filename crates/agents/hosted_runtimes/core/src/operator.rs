@@ -22,6 +22,7 @@ use crate::ports::{
 };
 use crate::service::{Clock, ComputerError};
 
+mod agent_redelivery;
 mod effects;
 mod goldens;
 pub use goldens::GoldensPass;

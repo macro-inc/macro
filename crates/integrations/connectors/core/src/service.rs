@@ -5,9 +5,9 @@
 
 use crate::catalog::{ConnectSupport, Overlays};
 use crate::models::{
-    AddedBy, AgentAccount, ApiHandle, ApiRequest, ApiResponse, ClosedConnections, ConnectStep,
-    ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError, McpConnections,
-    McpHandle, Permitted, Result, ServerUrl, Sought, Status, Surfaces, Upstream,
+    AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
+    ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError,
+    McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status, Surfaces, Upstream,
 };
 use crate::ports::{
     DialedServer, MacroConnectEnabledFlagReader, McpRuntime, OverlayCatalog, ServerDirectory,
@@ -87,6 +87,19 @@ pub trait ApiConnectionsService: Send + Sync + 'static {
         connection: &ApiHandle,
         request: ApiRequest,
     ) -> impl Future<Output = Result<ApiResponse>> + Send;
+
+    /// Call the app's API through a connection and keep the answer's body
+    /// byte for byte: file downloads and binary exports, which
+    /// [`call`](Self::call) would decode as text. No more than `limit` bytes
+    /// of the body are read; a longer one is
+    /// [`over_limit`](ApiBytesResponse::over_limit). A connection whose
+    /// source cannot carry raw bodies fails.
+    fn call_bytes(
+        &self,
+        connection: &ApiHandle,
+        request: ApiRequest,
+        limit: u64,
+    ) -> impl Future<Output = Result<ApiBytesResponse>> + Send;
 }
 
 /// Listing, connecting and changing a user's connections.
@@ -522,7 +535,12 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         app: &ConnectorId,
         outage: SourceOutage<'_>,
     ) -> Result<Option<ApiHandle>> {
-        let snapshot = self.snapshot(user, outage).await?;
+        // Only the sources that can count for `app`: a background sync asks
+        // this for every holder of its app, and the GitHub link (one call to
+        // the authentication service per user) never counts for another app.
+        let snapshot = self
+            .snapshot_of(user, Some(Sought::App(app)), outage)
+            .await?;
 
         Ok(snapshot
             .resolve(user)
@@ -571,7 +589,9 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                 );
                 let surfaces = match counted {
                     SourceKind::Connect => snapshot.connect.surfaces(app).unwrap_or_default(),
-                    SourceKind::Pipedream => Surfaces::new(true, true).naming_account(true),
+                    SourceKind::Pipedream => Surfaces::new(true, true)
+                        .naming_account(true)
+                        .downloading(true),
                     SourceKind::Native | SourceKind::GithubLink => Surfaces::new(true, false),
                 };
                 listed.insert(
@@ -738,6 +758,22 @@ impl<Runtime: McpRuntime> ApiConnectionsService for Connectors<Runtime> {
             .call(request)
             .await
             .map_err(refusal_error)
+    }
+
+    #[tracing::instrument(name = "connectors.api_call_bytes", skip_all, err, fields(app = %connection.app(), bytes = tracing::field::Empty))]
+    async fn call_bytes(
+        &self,
+        connection: &ApiHandle,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse> {
+        let response = connection
+            .connection()
+            .call_bytes(request, limit)
+            .await
+            .map_err(refusal_error)?;
+        tracing::Span::current().record("bytes", response.body.len());
+        Ok(response)
     }
 }
 

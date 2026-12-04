@@ -88,6 +88,12 @@ impl Directory for People {
             },
         ])
     }
+    async fn user_name(&self, _: &str) -> Result<Option<String>, Error> {
+        Ok(Some("Host Person".into()))
+    }
+    async fn team_name(&self, _: Uuid) -> Result<Option<String>, Error> {
+        Ok(Some("Host Team".into()))
+    }
 }
 struct Calendar(AtomicBool);
 impl Calendars for Calendar {

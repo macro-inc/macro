@@ -798,7 +798,7 @@ async fn reimport_after_deletion_preserves_a_live_writers_lease_and_claim(pool: 
     );
     assert!(
         !repo
-            .renew_deleted_copy(&teammate, owners[0].id, "unwritten", None, || async {
+            .renew_deleted_copy(&teammate, owners[0].id, "unwritten", None, None, || async {
                 panic!("active claims must not read targets")
             })
             .await
@@ -865,10 +865,10 @@ async fn reimport_after_deletion_renews_once_and_preserves_children_without_old_
     .unwrap();
 
     let (first, second) = tokio::join!(
-        repo.renew_deleted_copy(&owner, parent, "deleted-parent", None, || async {
+        repo.renew_deleted_copy(&owner, parent, "deleted-parent", None, None, || async {
             Ok(true)
         }),
-        repo.renew_deleted_copy(&owner, parent, "deleted-parent", None, || async {
+        repo.renew_deleted_copy(&owner, parent, "deleted-parent", None, None, || async {
             Ok(true)
         }),
     );

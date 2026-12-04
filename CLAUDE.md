@@ -30,6 +30,7 @@ patterns in older code.
 | `packages/muppet/`, `packages/teammate/`, `packages/starter-agent/` | The hosted agent teammate runtime, in the root workspace: the muppet library, the teammate package (capabilities, prompts, charter), and the thin template each agent's repository starts from (`docs/design/agent-teammates.md`). |
 | `tooling/` | Development tools, scripts, and imported `just` recipes. |
 | `checks/` | Repository rules as Python scripts in `checks/checks/python/`, with tests, run by `just check` and CI. |
+| `postmortems/` | One file per bug fix PR: symptom, root cause, fix, prevention, prior art; see [the format](postmortems/README.md). |
 | `docs/` | Development guides, architecture, designs, runbooks, and the browser agent guide; see [the index](docs/README.md). |
 
 Reusable Cargo packages live at `crates/<group>/<name>`. A hexagonal family
@@ -47,7 +48,7 @@ and directory names.
 | `AGENTS.md` in a directory | Scope, map, checks, and gotchas for that subtree; a sibling `CLAUDE.md` symlinks to it. |
 | `.agents/skills/` | Task workflows. Cursor loads this directory. `.claude/skills` and `.pi/skills` symlink here. |
 | `.agents/rules/` | Path-scoped conventions, loaded when you touch matching files. `.claude/rules` and `.cursor/rules` symlink here. |
-| `.agents/agents/` | Subagents (`auditor`, `browser-verifier`, `db-reviewer`). `.claude/agents` symlinks here. |
+| `.agents/agents/` | Subagents (`auditor`, `browser-verifier`, `db-reviewer`, `prior-art`). `.claude/agents` symlinks here. |
 | `.agents/templates/` | Templates for new rules and `AGENTS.md` files. |
 | `rules/ast-grep/` | Mechanically enforced code rules, run by `just check`. |
 
@@ -102,6 +103,8 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Treat an approved UI proposal followed by a PR request as a request to
   implement it; keep standalone prototypes outside the repository unless asked.
 - Be brief. No justification essays, no time estimates.
+- Before fixing a bug, run the `prior-art` subagent and cite what it found in the postmortem.
+- Every bug fix PR (`fix(...)` title) adds a `postmortems/` file in the same PR (`postmortem` skill).
 
 **Environment**
 

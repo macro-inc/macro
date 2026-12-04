@@ -20,6 +20,7 @@ use scheduled_action_core::event_runs::{
 use scheduled_action_core::event_trigger::{ActionTrigger, EventReference, EventSource};
 use scheduled_action_core::models::{ActionExecutionRecord, MAX_ACTION_TIME, ScheduledAction};
 use scheduled_action_core::models::{SubRoutine, SubRoutineKey};
+use crate::stored_json::without_nul;
 
 #[cfg(test)]
 mod test;
@@ -492,7 +493,7 @@ impl EventRunRepository for PgEventRunRepo {
                 record.start_time,
                 record.end_time,
                 matches!(run.execution.outcome, EventRunOutcome::Succeeded),
-                record.result,
+                without_nul(record.result),
                 record.created_at,
             )
             .fetch_one(&mut *tx)
@@ -596,7 +597,7 @@ impl EventRunRepository for PgEventRunRepo {
             record.start_time,
             record.end_time,
             record.is_success,
-            record.result,
+            without_nul(record.result),
             record.created_at,
         )
         .execute(&mut *tx)

@@ -84,6 +84,12 @@ repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain
 migrations), rewritten from the repo after every push. No row means not
 answered. Rows cascade with their `agent_repos` row; nothing else writes them.
 
+`call_record_sessions` (owned by `crates/call`) holds the second and later RTC
+sessions of a resumed scheduled meeting, keyed by room name; the record's own
+columns stay the first session's, so a record that was never resumed has no
+rows and needed no backfill. Rows cascade with their `call_records` row. A
+later session's recording is a `call_recording_parts` row of the call.
+
 ## Boundaries
 
 - `src/share_permission/sql_types.rs` owns the private access-level SQL
@@ -288,6 +294,17 @@ draft generation so Undo/resend cannot inherit an old deletion.
 The import ledger accepts Jira Cloud sources with `jira_issue`, `jira_project`
 and `jira_epic` kinds. Jira has its own concurrent partial team-claim index; source
 and kind constraints expand without rewriting existing rows and validate separately.
+
+`team_crm_settings.default_stages` (migration `20261203164425`) holds the
+stages a team's new pipelines start with, NULL for Macro's defaults; it was
+backfilled once from each team's "Deal Stage" options. `crm_company_deal_copies`
+is the ledger of the copy of companies' own Stage, Owner and Revenue into
+Company deals pipelines (`20261203164427`, filled by `20261203180632`,
+crates/databases/crm/SALES_BACKFILL.md). The column and the ledger are separate
+migrations so that neither holds a lock on one table while it waits for
+another. The ledger cascades with the company and has no foreign key to the
+pipeline or row, which must not gain `ON DELETE` actions. Drop it with the
+stored values in the cleanup release, never before.
 
 `crm_pipeline_stage_requirements` stores pipeline-owned rules keyed by stage
 column, option and required column IDs. Foreign-key cascades remove rules when
