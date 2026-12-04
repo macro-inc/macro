@@ -1,14 +1,14 @@
 use crate::domain::{
-    assembler::{message_from_row, split_recipients, thread_from_row},
+    assembler::{message_from_row, split_recipients},
     models::{
-        ContactInfo, EmailErr, EmailThreadMailProjection, EmailThreadMetadata, Message,
-        MessageLabel, MessageRow, ParsedLabel, ParsedMessage, ParsedThread, Thread, ThreadRow,
+        AttachmentDraft, AttachmentForwarded, ContactInfo, EmailErr, EmailThreadMailProjection,
+        EmailThreadMetadata, Message, MessageAttachment, MessageLabel, MessageRow, ParsedLabel,
+        ParsedMessage, ParsedThread, RecipientType, ScheduledSend, Thread,
+        calendar_invitation::CalendarInvitation, mailbox_operation::MessageOperationFacts,
     },
-    ports::{EmailRepo, RecipientsByMessageId},
+    ports::{EmailRepo, MessagePageRequest, RecipientsByMessageId},
 };
-use entity_access::domain::models::{
-    AccessLevel, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel,
-};
+use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
 use frecency::domain::ports::FrecencyQueryService;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
@@ -16,13 +16,96 @@ use uuid::Uuid;
 
 use super::EmailServiceImpl;
 
-/// The thread page and its sub-resources, scoped to the viewer.
-struct ThreadFetchResult {
-    thread_row: ThreadRow,
-    message_rows: Vec<MessageRow>,
-    senders: HashMap<Uuid, ContactInfo>,
-    recipients: RecipientsByMessageId,
-    labels: HashMap<Uuid, Vec<MessageLabel>>,
+mod pages;
+
+/// Most message ids one by-message-id lookup sends in its `= ANY($1)` array.
+/// A streamed page asks for up to 4,000 messages; each statement stays short.
+pub(super) const MESSAGE_IDS_PER_LOOKUP: usize = 1_000;
+
+/// How many of hydration's six lookups run at once.
+#[derive(Clone, Copy)]
+pub(super) enum LookupConcurrency {
+    /// All six: one message's read, as fast as it goes.
+    AllAtOnce,
+    /// Two: a batch of pages, which must leave the pool to other requests.
+    TwoAtATime,
+}
+
+/// What full messages add to their rows, keyed by message id.
+pub(super) struct MessageHydration {
+    scheduled: HashMap<Uuid, ScheduledSend>,
+    attachments: HashMap<Uuid, Vec<MessageAttachment>>,
+    draft_attachments: HashMap<Uuid, Vec<AttachmentDraft>>,
+    forwarded_attachments: HashMap<Uuid, Vec<AttachmentForwarded>>,
+    calendar_invitations: HashMap<Uuid, Vec<CalendarInvitation>>,
+    operations: HashMap<Uuid, MessageOperationFacts>,
+}
+
+impl MessageHydration {
+    /// The full message of `row`. The facts stay, so pages of one batch that
+    /// share a message each get it.
+    fn message(
+        &self,
+        row: MessageRow,
+        sender: Option<ContactInfo>,
+        recipients: Vec<(ContactInfo, RecipientType)>,
+        labels: Vec<MessageLabel>,
+    ) -> Message {
+        let message_id = row.db_id;
+        let (to, cc, bcc) = split_recipients(recipients);
+        let body_replyless = email_utils::body_replyless::compute_body_replyless(
+            row.subject.as_deref(),
+            row.body_html_sanitized.as_deref(),
+            row.body_text.as_deref(),
+        );
+
+        let mut message = message_from_row(
+            row,
+            sender,
+            to,
+            cc,
+            bcc,
+            labels,
+            self.attachments
+                .get(&message_id)
+                .cloned()
+                .unwrap_or_default(),
+            self.draft_attachments
+                .get(&message_id)
+                .cloned()
+                .unwrap_or_default(),
+            self.forwarded_attachments
+                .get(&message_id)
+                .cloned()
+                .unwrap_or_default(),
+            self.scheduled.get(&message_id).cloned(),
+            body_replyless,
+            self.calendar_invitations
+                .get(&message_id)
+                .cloned()
+                .unwrap_or_default(),
+        );
+        message.operation_status = self.operations.get(&message_id).cloned().map(Into::into);
+        message
+    }
+}
+
+/// Run a by-message-id lookup over `ids` in chunks of
+/// [`MESSAGE_IDS_PER_LOOKUP`], one after another, and merge what they found.
+/// No ids, no lookup.
+async fn by_id_chunks<'ids, Value, Err, Lookup>(
+    ids: &'ids [Uuid],
+    lookup: impl Fn(&'ids [Uuid]) -> Lookup,
+) -> Result<HashMap<Uuid, Value>, EmailErr>
+where
+    Lookup: Future<Output = Result<HashMap<Uuid, Value>, Err>>,
+    anyhow::Error: From<Err>,
+{
+    let mut found = HashMap::new();
+    for chunk in ids.chunks(MESSAGE_IDS_PER_LOOKUP) {
+        found.extend(lookup(chunk).await.map_err(anyhow::Error::from)?);
+    }
+    Ok(found)
 }
 
 impl<T, U, E, CS, Eam, B> EmailServiceImpl<T, U, E, CS, Eam, B>
@@ -54,118 +137,6 @@ where
             .unwrap_or(thread_id))
     }
 
-    /// Fetch thread row, paginated messages, and their core sub-resources
-    /// (senders, recipients, labels). Returns `None` if the thread doesn't exist.
-    async fn fetch_thread_core(
-        &self,
-        receipt: &EntityAccessReceipt<ViewAccessLevel>,
-        offset: i64,
-        limit: i64,
-    ) -> Result<Option<ThreadFetchResult>, EmailErr> {
-        let requested_id = Uuid::parse_str(&receipt.entity().entity_id)
-            .map_err(|e| EmailErr::RepoErr(anyhow::anyhow!("invalid thread id: {}", e)))?;
-        let thread_id = match receipt.get_authenticated_user() {
-            Ok(actor) => {
-                self.resolve_thread_read_id_impl(actor.clone(), requested_id)
-                    .await?
-            }
-            Err(_) => requested_id,
-        };
-
-        let thread_row = self
-            .email_repo
-            .thread_by_id(thread_id)
-            .await
-            .map_err(anyhow::Error::from)?;
-
-        let Some(thread_row) = thread_row else {
-            return Ok(None);
-        };
-
-        let mut message_rows = self
-            .email_repo
-            .messages_by_thread_id_paginated(thread_id, offset, limit)
-            .await
-            .map_err(anyhow::Error::from)?;
-
-        let is_owner = thread_id != requested_id
-            || matches!(
-                receipt.entity_permission(),
-                EntityPermission::AccessLevel {
-                    access_level: AccessLevel::Owner
-                }
-            );
-        if !is_owner {
-            message_rows.retain(|row| !row.is_draft);
-        }
-
-        let mut message_ids: Vec<Uuid> = message_rows.iter().map(|m| m.db_id).collect();
-
-        if message_ids.is_empty() {
-            return Ok(Some(ThreadFetchResult {
-                thread_row,
-                message_rows: vec![],
-                senders: HashMap::new(),
-                recipients: HashMap::new(),
-                labels: HashMap::new(),
-            }));
-        }
-
-        // A reply in another inbox can reopen here when the viewer can edit
-        // the conversation and the reply belongs to an inbox in their Drafts.
-        if (is_owner
-            || receipt
-                .entity_permission()
-                .allows_access_level(AccessLevel::Edit))
-            && let Ok(macro_id) = receipt.get_authenticated_user()
-        {
-            let accessible = self
-                .email_repo
-                .inboxes_for_macro_id(macro_id.clone())
-                .await
-                .map_err(anyhow::Error::from)?;
-            let link_ids: Vec<Uuid> = accessible.iter().map(|l| l.id).collect();
-            let reply_drafts = self
-                .email_repo
-                .cross_inbox_reply_drafts(&message_ids, &link_ids, thread_id)
-                .await
-                .map_err(anyhow::Error::from)?;
-            for draft in reply_drafts {
-                message_ids.push(draft.db_id);
-                message_rows.push(draft);
-            }
-        }
-
-        let (senders, recipients, labels) = tokio::try_join!(
-            async {
-                self.email_repo
-                    .senders_by_message_ids(&message_ids)
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-            async {
-                self.email_repo
-                    .recipients_by_message_ids(&message_ids)
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-            async {
-                self.email_repo
-                    .labels_by_message_ids(&message_ids, label_reader(receipt))
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-        )?;
-
-        Ok(Some(ThreadFetchResult {
-            thread_row,
-            message_rows,
-            senders,
-            recipients,
-            labels,
-        }))
-    }
-
     pub(super) async fn hydrate_full_messages(
         &self,
         message_rows: Vec<MessageRow>,
@@ -178,6 +149,28 @@ where
             .into_iter()
             .filter(|row| include_drafts || !row.is_draft)
             .collect();
+        let row_refs: Vec<&MessageRow> = message_rows.iter().collect();
+        let hydration = self
+            .load_message_hydration(&row_refs, LookupConcurrency::AllAtOnce)
+            .await?;
+
+        Ok(message_rows
+            .into_iter()
+            .map(|row| {
+                let sender = senders.remove(&row.db_id);
+                let recipient_list = recipients.remove(&row.db_id).unwrap_or_default();
+                let message_labels = labels.remove(&row.db_id).unwrap_or_default();
+                hydration.message(row, sender, recipient_list, message_labels)
+            })
+            .collect())
+    }
+
+    /// Read what full messages add to `message_rows`.
+    pub(super) async fn load_message_hydration(
+        &self,
+        message_rows: &[&MessageRow],
+        concurrency: LookupConcurrency,
+    ) -> Result<MessageHydration, EmailErr> {
         let message_ids: Vec<Uuid> = message_rows.iter().map(|row| row.db_id).collect();
         let message_ids_with_attachments: Vec<Uuid> = message_rows
             .iter()
@@ -190,93 +183,66 @@ where
             .map(|message| message.db_id)
             .collect();
 
+        let scheduled = by_id_chunks(&message_ids, |ids| {
+            self.email_repo.scheduled_sends_by_message_ids(ids)
+        });
+        let attachments = by_id_chunks(&message_ids_with_attachments, |ids| {
+            self.email_repo.attachments_by_message_ids(ids)
+        });
+        let draft_attachments = by_id_chunks(&draft_message_ids, |ids| {
+            self.email_repo.draft_attachments_by_message_ids(ids)
+        });
+        let forwarded_attachments = by_id_chunks(&draft_message_ids, |ids| {
+            self.email_repo.forwarded_attachments_by_message_ids(ids)
+        });
+        let calendar_invitations = by_id_chunks(&message_ids, |ids| {
+            self.email_repo.calendar_invitations_by_message_ids(ids)
+        });
+        let operations = by_id_chunks(&message_ids, |ids| {
+            self.email_repo.message_operation_facts(ids)
+        });
+
         let (
-            mut scheduled,
-            mut attachments,
-            mut draft_attachments,
-            mut forwarded_attachments,
-            mut calendar_invitations,
-            mut operations,
-        ) = tokio::try_join!(
-            async {
-                self.email_repo
-                    .scheduled_sends_by_message_ids(&message_ids)
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-            async {
-                self.email_repo
-                    .attachments_by_message_ids(&message_ids_with_attachments)
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-            async {
-                self.email_repo
-                    .draft_attachments_by_message_ids(&draft_message_ids)
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-            async {
-                self.email_repo
-                    .forwarded_attachments_by_message_ids(&draft_message_ids)
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-            async {
-                self.email_repo
-                    .calendar_invitations_by_message_ids(&message_ids)
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-            async {
-                self.email_repo
-                    .message_operation_facts(&message_ids)
-                    .await
-                    .map_err(anyhow::Error::from)
-            },
-        )?;
+            scheduled,
+            attachments,
+            draft_attachments,
+            forwarded_attachments,
+            calendar_invitations,
+            operations,
+        ) = match concurrency {
+            LookupConcurrency::AllAtOnce => tokio::try_join!(
+                scheduled,
+                attachments,
+                draft_attachments,
+                forwarded_attachments,
+                calendar_invitations,
+                operations,
+            )?,
+            LookupConcurrency::TwoAtATime => {
+                let (scheduled, attachments) = tokio::try_join!(scheduled, attachments)?;
+                let (draft_attachments, forwarded_attachments) =
+                    tokio::try_join!(draft_attachments, forwarded_attachments)?;
+                let (calendar_invitations, operations) =
+                    tokio::try_join!(calendar_invitations, operations)?;
+                (
+                    scheduled,
+                    attachments,
+                    draft_attachments,
+                    forwarded_attachments,
+                    calendar_invitations,
+                    operations,
+                )
+            }
+        };
 
-        Ok(message_rows
-            .into_iter()
-            .map(|row| {
-                let operation_status = operations.remove(&row.db_id).map(Into::into);
-                let sender = senders.remove(&row.db_id);
-                let recipient_list = recipients.remove(&row.db_id).unwrap_or_default();
-                let scheduled_send_time = scheduled.remove(&row.db_id);
-                let message_labels = labels.remove(&row.db_id).unwrap_or_default();
-                let message_attachments = attachments.remove(&row.db_id).unwrap_or_default();
-                let message_draft_attachments =
-                    draft_attachments.remove(&row.db_id).unwrap_or_default();
-                let message_forwarded_attachments =
-                    forwarded_attachments.remove(&row.db_id).unwrap_or_default();
-                let message_calendar_invitations =
-                    calendar_invitations.remove(&row.db_id).unwrap_or_default();
-
-                let (to, cc, bcc) = split_recipients(recipient_list);
-                let body_replyless = email_utils::body_replyless::compute_body_replyless(
-                    row.subject.as_deref(),
-                    row.body_html_sanitized.as_deref(),
-                    row.body_text.as_deref(),
-                );
-
-                let mut message = message_from_row(
-                    row,
-                    sender,
-                    to,
-                    cc,
-                    bcc,
-                    message_labels,
-                    message_attachments,
-                    message_draft_attachments,
-                    message_forwarded_attachments,
-                    scheduled_send_time,
-                    body_replyless,
-                    message_calendar_invitations,
-                );
-                message.operation_status = operation_status;
-                message
-            })
-            .collect())
+        Ok(MessageHydration {
+            scheduled,
+            attachments,
+            draft_attachments,
+            forwarded_attachments,
+            calendar_invitations,
+            operations,
+        })
     }
 
     #[tracing::instrument(err, skip(self, receipt))]
@@ -286,23 +252,12 @@ where
         offset: i64,
         limit: i64,
     ) -> Result<Option<Thread>, EmailErr> {
-        let Some(ThreadFetchResult {
-            thread_row,
-            message_rows,
-            senders,
-            recipients,
-            labels,
-        }) = self.fetch_thread_core(&receipt, offset, limit).await?
-        else {
-            return Ok(None);
+        let request = MessagePageRequest {
+            receipt,
+            offset,
+            limit,
         };
-
-        // Draft visibility was decided before collecting the page's rows.
-        let messages = self
-            .hydrate_full_messages(message_rows, senders, recipients, labels, true)
-            .await?;
-
-        Ok(Some(thread_from_row(thread_row, messages)))
+        super::single_page(self.thread_pages_full(vec![request]).await)
     }
 
     #[tracing::instrument(err, skip(self, receipt))]
@@ -312,35 +267,21 @@ where
         offset: i64,
         limit: i64,
     ) -> Result<Option<ParsedThread>, EmailErr> {
-        let Some(ThreadFetchResult {
-            thread_row,
-            message_rows,
-            mut senders,
-            mut recipients,
-            mut labels,
-        }) = self.fetch_thread_core(&receipt, offset, limit).await?
-        else {
+        let reader = label_reader(&receipt).cloned();
+        let request = MessagePageRequest {
+            receipt,
+            offset,
+            limit,
+        };
+        let Some(page) = super::single_page(self.thread_pages_parsed(vec![request]).await)? else {
             return Ok(None);
         };
-
-        let messages: Vec<ParsedMessage> = message_rows
-            .into_iter()
-            .map(|row| {
-                let message_id = row.db_id;
-                parsed_message_from_row(
-                    row,
-                    senders.remove(&message_id),
-                    recipients.remove(&message_id).unwrap_or_default(),
-                    labels.remove(&message_id).unwrap_or_default(),
-                )
-            })
-            .collect();
 
         // Thread labels are the distinct set across ALL the thread's messages,
         // independent of the fetched message page (unlike per-message labels).
         let labels = self
             .email_repo
-            .labels_by_thread_ids(&[thread_row.db_id], label_reader(&receipt))
+            .labels_by_thread_ids(&[page.row.db_id], reader.as_ref())
             .await
             .map_err(anyhow::Error::from)?
             .into_iter()
@@ -352,8 +293,8 @@ where
             .collect();
 
         Ok(Some(ParsedThread {
-            row: thread_row,
-            messages,
+            row: page.row,
+            messages: page.messages,
             labels,
         }))
     }

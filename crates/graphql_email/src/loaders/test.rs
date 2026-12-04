@@ -9,7 +9,10 @@ use email::domain::{
         EmailErr, EmailThreadMailCacheFacts, EmailThreadMailPreviews, EmailThreadMailProjection,
         EmailThreadMetadata,
     },
-    ports::{EmailThreadMailProjectionService, EmailThreadMetadataService},
+    ports::{
+        EmailThreadMailProjectionService, EmailThreadMetadataService, MessagePageRequest,
+        ThreadPageLoad,
+    },
 };
 use entity_access::domain::{
     models::{
@@ -260,6 +263,30 @@ struct RecordingContentService {
     /// Return no metadata rows, as for an authorized thread the email
     /// service has no row for.
     no_metadata_rows: bool,
+    /// Threads whose page the email service fails to read.
+    failing_threads: Vec<Uuid>,
+}
+
+impl RecordingContentService {
+    /// Record a batch's pagination and answer an empty page per request, or
+    /// a failure for a failing thread.
+    fn page_batch<M>(&self, requests: Vec<MessagePageRequest>) -> Vec<ThreadPageLoad<Vec<M>>> {
+        requests
+            .into_iter()
+            .map(|request| {
+                self.pagination
+                    .lock()
+                    .unwrap()
+                    .push((request.offset, request.limit));
+                let thread_id = Uuid::parse_str(&request.receipt.entity().entity_id).unwrap();
+                if self.failing_threads.contains(&thread_id) {
+                    ThreadPageLoad::Failed(Arc::new(EmailErr::Contended))
+                } else {
+                    ThreadPageLoad::Found(Vec::new())
+                }
+            })
+            .collect()
+    }
 }
 
 impl EmailThreadMetadataService for RecordingContentService {
@@ -329,23 +356,35 @@ impl EmailContentService for RecordingContentService {
     async fn get_messages_parsed(
         &self,
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
-        offset: i64,
-        limit: i64,
+        _offset: i64,
+        _limit: i64,
     ) -> Result<Option<Vec<ParsedMessage>>, EmailErr> {
-        self.page_calls.fetch_add(1, Ordering::SeqCst);
-        self.pagination.lock().unwrap().push((offset, limit));
-        Ok(Some(Vec::new()))
+        unreachable!("the content loader reads pages in batches")
     }
 
     async fn get_messages_full(
         &self,
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
-        offset: i64,
-        limit: i64,
+        _offset: i64,
+        _limit: i64,
     ) -> Result<Option<Vec<Message>>, EmailErr> {
+        unreachable!("the content loader reads pages in batches")
+    }
+
+    async fn get_message_pages_parsed(
+        &self,
+        requests: Vec<MessagePageRequest>,
+    ) -> Vec<ThreadPageLoad<Vec<ParsedMessage>>> {
+        self.page_calls.fetch_add(1, Ordering::SeqCst);
+        self.page_batch(requests)
+    }
+
+    async fn get_message_pages_full(
+        &self,
+        requests: Vec<MessagePageRequest>,
+    ) -> Vec<ThreadPageLoad<Vec<Message>>> {
         self.page_full_calls.fetch_add(1, Ordering::SeqCst);
-        self.pagination.lock().unwrap().push((offset, limit));
-        Ok(Some(Vec::new()))
+        self.page_batch(requests)
     }
 }
 
@@ -810,6 +849,51 @@ async fn full_keys_use_only_the_full_email_domain_path() {
     assert!(matches!(
         loaded.get(&page),
         Some(EmailContentLoad::Found(messages)) if messages.is_empty()
+    ));
+}
+
+#[tokio::test]
+async fn a_page_of_threads_reaches_the_email_domain_in_one_batch_per_hydration() {
+    let failing = Uuid::from_u128(3);
+    let content = Arc::new(RecordingContentService {
+        failing_threads: vec![failing],
+        ..Default::default()
+    });
+    let reader = EmailServiceEmailContentReader::new(
+        content.clone(),
+        Arc::new(TestAccessService {
+            allow: true,
+            ..Default::default()
+        }),
+        None,
+    );
+    let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
+    let parsed = [
+        EmailContentKey::page(Uuid::from_u128(1), 0, 20),
+        EmailContentKey::page(Uuid::from_u128(2), 0, 20),
+        EmailContentKey::page(failing, 0, 20),
+    ];
+    let full = [
+        EmailContentKey::page_full(Uuid::from_u128(4), 0, 20),
+        EmailContentKey::page_full(Uuid::from_u128(5), 20, 20),
+    ];
+
+    let loaded = reader
+        .get_email_content(&user_id, parsed.iter().chain(&full).copied().collect())
+        .await;
+
+    assert_eq!(content.page_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(content.page_full_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(content.pagination.lock().unwrap().len(), 5);
+    for key in [parsed[0], parsed[1], full[0], full[1]] {
+        assert!(
+            matches!(loaded.get(&key), Some(EmailContentLoad::Found(messages)) if messages.is_empty()),
+            "{key:?} loads"
+        );
+    }
+    assert!(matches!(
+        loaded.get(&parsed[2]),
+        Some(EmailContentLoad::Failed)
     ));
 }
 
