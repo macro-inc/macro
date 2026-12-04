@@ -191,12 +191,18 @@ test.describe('team out of office in the calendar sidebar', () => {
   }) => {
     await page.clock.install({ time: NOW });
     await routeTeam(page);
-    // This week's hour off ends half a minute after the list first asks.
-    let endsAt: number | undefined;
+    // This week's hour off ends a second after the page's list first asks, so
+    // it is still on when the list mounts and over at the list's next check,
+    // a minute after it mounted. A reload asks again.
+    let endsAt: Promise<number> | undefined;
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) endsAt = undefined;
+    });
     await page.route(OOO_ROUTE, async (route) => {
-      endsAt ??= (await page.evaluate(() => Date.now())) + 30_000;
+      endsAt ??= page.evaluate(() => Date.now() + 1_000);
+      const thisWeekEnds = await endsAt;
       const items = Array.from({ length: 13 }, (_, week) => {
-        const end = endsAt! + week * 7 * 86_400_000;
+        const end = thisWeekEnds + week * 7 * 86_400_000;
         return {
           eventId: 'event-weekly',
           occurrenceKey: new Date(end - 3_600_000).toISOString(),
@@ -216,11 +222,16 @@ test.describe('team out of office in the calendar sidebar', () => {
     const series = page.getByRole('button', { name: /Blake Busy/ });
     await expect(series).toContainText('Jan 2');
 
-    // Small steps, so the team's 30-second refreshes land between them and
-    // its one-minute lease never runs out.
+    // Steps shorter than the team's 30-second refreshes, each waiting for the
+    // refreshes it started to land: no answer is a refresh older when the
+    // clock jumps again, so the one-minute lease never clears the list.
     for (let step = 0; step < 4; step += 1) {
       await page.clock.fastForward('00:20');
-      await page.waitForLoadState('networkidle');
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.teamCacheFixture.oldestAnswerAge())
+        )
+        .toBeLessThan(30_000);
     }
     await expect(series).toContainText('Jan 9');
     await expect(series).toContainText('Weekly on Wednesday');
