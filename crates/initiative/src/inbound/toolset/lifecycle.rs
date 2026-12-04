@@ -31,6 +31,11 @@ pub struct CreateInitiative {
     /// Defaults to true. False creates without an explicit team grant.
     #[schemars(description = "Defaults to true. False creates without an explicit team grant.")]
     pub share_with_team: Option<bool>,
+    /// Optional parent Drive folder id to nest the project inside upon creation.
+    #[schemars(
+        description = "Optional parent Drive folder id to nest the project inside upon creation."
+    )]
+    pub parent_folder_id: Option<Uuid>,
 }
 
 impl ToolAnnotated for CreateInitiative {
@@ -58,7 +63,7 @@ impl<S: InitiativeService, A: EntityAccessService, R: EntityActivityReads>
                     share_with_team: self.share_with_team,
                     // Properties are set with SetEntityProperty after the create.
                     property_values: Vec::new(),
-                    parent_folder_id: None,
+                    parent_folder_id: self.parent_folder_id,
                 },
                 activity::Attribution::delegated(
                     activity::Actor::new_from_bot(context.actor),
@@ -90,6 +95,14 @@ pub struct UpdateInitiative {
         description = "Owner-only complete replacement member list; omitted preserves existing members, [] clears it."
     )]
     pub member_ids: Option<Vec<String>>,
+    /// Owner-only target parent Drive folder id to move the project into.
+    #[schemars(description = "Owner-only target parent Drive folder id to move the project into.")]
+    pub parent_folder_id: Option<Uuid>,
+    /// Owner-only flag to move the project to Drive root (clears parentFolderId when true).
+    #[schemars(
+        description = "Owner-only flag to move the project to Drive root (clears parentFolderId when true)."
+    )]
+    pub move_to_root: Option<bool>,
 }
 
 impl ToolAnnotated for UpdateInitiative {
@@ -114,6 +127,11 @@ impl<S: InitiativeService, A: EntityAccessService, R: EntityActivityReads>
                 EntityType::Initiative,
             )
             .await?;
+        let parent_folder_id = if self.move_to_root == Some(true) {
+            Some(None)
+        } else {
+            self.parent_folder_id.map(Some)
+        };
         context
             .service
             .update(
@@ -122,7 +140,7 @@ impl<S: InitiativeService, A: EntityAccessService, R: EntityActivityReads>
                     name: self.name.clone(),
                     member_ids: self.member_ids.clone(),
                     share_permission: None,
-                    parent_folder_id: None,
+                    parent_folder_id,
                 },
             )
             .await

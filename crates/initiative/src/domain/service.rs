@@ -257,8 +257,15 @@ where
                 })
                 .is_ok()
             {
-                self.publish(id, InitiativeTopicEvent::Purged { initiative_id: id })
-                    .await;
+                self.publish(
+                    id,
+                    InitiativeTopicEvent::Purged {
+                        initiative_id: id,
+                        folder_id: detail.folder_id,
+                        parent_folder_id: detail.parent_folder_id,
+                    },
+                )
+                .await;
                 self.retire_description(id).await;
             }
             return Err(error);
@@ -271,6 +278,9 @@ where
                 initiative_id: id,
                 attribution: Some(attribution.into()),
                 occurred_at: Utc::now(),
+                folder_id: detail.folder_id,
+                parent_folder_id: detail.parent_folder_id,
+                previous_parent_folder_id: None,
             }),
         )
         .await;
@@ -532,6 +542,11 @@ where
             .await
             .map_err(Into::into)?
         {
+            let folder = if self.events.is_some() {
+                self.repo.get_detail(id).await.ok().flatten()
+            } else {
+                None
+            };
             self.publish(
                 id,
                 InitiativeTopicEvent::AppearanceChanged {
@@ -540,6 +555,9 @@ where
                         initiative_id: id,
                         attribution,
                         occurred_at: update.occurred_at,
+                        folder_id: folder.as_ref().and_then(|d| d.folder_id),
+                        parent_folder_id: folder.as_ref().and_then(|d| d.parent_folder_id),
+                        previous_parent_folder_id: None,
                     },
                     appearance: activity::AppearanceChange {
                         from: (!previous.is_default()).then_some(previous),
@@ -575,13 +593,24 @@ where
         let name = request.name.as_deref().map(normalize_name).transpose()?;
 
         let id = initiative_id_from_receipt(&receipt)?;
+        let current_before = if request.member_ids.is_some()
+            || (request.parent_folder_id.is_some() && self.events.is_some())
+        {
+            Some(
+                self.repo
+                    .get_detail(id)
+                    .await
+                    .map_err(Into::into)?
+                    .ok_or(InitiativeError::NotFound)?,
+            )
+        } else {
+            None
+        };
+        let previous_parent_folder_id = current_before
+            .as_ref()
+            .and_then(|current| current.parent_folder_id);
         let (member_ids_added, member_ids_removed) = if let Some(member_ids) = request.member_ids {
-            let current = self
-                .repo
-                .get_detail(id)
-                .await
-                .map_err(Into::into)?
-                .ok_or(InitiativeError::NotFound)?;
+            let current = current_before.as_ref().ok_or(InitiativeError::NotFound)?;
             let requested = parse_member_ids(member_ids, &current.owner_id)?;
             member_diff(&current.member_ids, &requested)
         } else {
@@ -639,6 +668,13 @@ where
                 attribution: receipt_attribution(&receipt),
                 occurred_at: Utc::now(),
                 lost_access,
+                folder_id: detail.folder_id,
+                parent_folder_id: detail.parent_folder_id,
+                previous_parent_folder_id: if previous_parent_folder_id != detail.parent_folder_id {
+                    previous_parent_folder_id
+                } else {
+                    None
+                },
             }),
         )
         .await;
@@ -670,9 +706,21 @@ where
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
     ) -> Result<(), InitiativeError> {
         let id = initiative_id_from_receipt(&receipt)?;
+        let existing = if self.events.is_some() {
+            self.repo.get_detail(id).await.ok().flatten()
+        } else {
+            None
+        };
         self.repo.delete(id).await.map_err(Into::into)?;
-        self.publish(id, InitiativeTopicEvent::Purged { initiative_id: id })
-            .await;
+        self.publish(
+            id,
+            InitiativeTopicEvent::Purged {
+                initiative_id: id,
+                folder_id: existing.as_ref().and_then(|d| d.folder_id),
+                parent_folder_id: existing.as_ref().and_then(|d| d.parent_folder_id),
+            },
+        )
+        .await;
         // Cleanup follows an authorized deletion and is not a fresh user edit.
         // Unattributed property cleanup cannot recreate history after the purge event.
         let cleanup_receipt = EntityAccessReceipt::try_new(

@@ -43,6 +43,15 @@ pub struct InitiativeChange {
     /// that cannot narrow access, and on events published before it existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lost_access: Vec<MacroUserIdStr<'static>>,
+    /// Backing Drive folder id (`"Project".id`), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<uuid::Uuid>,
+    /// Immediate parent Drive folder id after the change, when nested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_folder_id: Option<uuid::Uuid>,
+    /// Immediate parent Drive folder id before a move, when the parent changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_parent_folder_id: Option<uuid::Uuid>,
 }
 
 /// Events owned by initiatives. Property changes use the property domain's topic.
@@ -68,6 +77,12 @@ pub enum InitiativeTopicEvent {
     Purged {
         /// Deleted initiative.
         initiative_id: InitiativeId,
+        /// Backing Drive folder deleted alongside the initiative, when one existed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder_id: Option<uuid::Uuid>,
+        /// Parent Drive folder that contained the backing folder, when nested.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent_folder_id: Option<uuid::Uuid>,
     },
 }
 

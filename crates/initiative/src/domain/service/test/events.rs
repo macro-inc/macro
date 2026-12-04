@@ -82,6 +82,12 @@ impl InitiativeEventPublisher for Events {
 #[tokio::test]
 async fn committed_deletion_purges_activity_even_when_description_cleanup_fails() {
     let mut repo = MockInitiativeRepo::new();
+    let folder_id = uuid::Uuid::from_u128(0xdead);
+    let mut existing = detail(vec![]);
+    existing.folder_id = Some(folder_id);
+    repo.expect_get_detail()
+        .times(1)
+        .return_once(move |_| Box::pin(async move { Ok(Some(existing)) }));
     repo.expect_delete()
         .times(1)
         .return_once(|_| Box::pin(async { Ok(()) }));
@@ -101,7 +107,7 @@ async fn committed_deletion_purges_activity_even_when_description_cleanup_fails(
     assert!(result.is_err());
     assert!(matches!(
         events.0.lock().unwrap().as_slice(),
-        [InitiativeTopicEvent::Purged { .. }]
+        [InitiativeTopicEvent::Purged { folder_id: Some(fid), .. }] if *fid == folder_id
     ));
 }
 
@@ -127,6 +133,11 @@ async fn appearance_validates_and_records_only_changes() {
             .return_once(move |_, _| {
                 Box::pin(async move { Ok(changed.then(model_entity::EntityAppearance::default)) })
             });
+        if changed {
+            repo.expect_get_detail()
+                .times(1)
+                .return_once(|_| Box::pin(async { Ok(Some(detail(vec![]))) }));
+        }
         let events = Arc::new(Events::default());
         let appearance = model_entity::EntityAppearance {
             icon: None,

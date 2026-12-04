@@ -12,7 +12,7 @@
             i.appearance as "appearance",
             i.created_at::timestamptz as "created_at",
             i.updated_at::timestamptz as "updated_at",
-            NULL::text as "project_id",
+            p."parentId" as "project_id",
             NULL::boolean as "is_persistent",
             NULL::text as "model",
             NULL::text as "sha",
@@ -27,7 +27,10 @@
             NULL::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
-            NULL::jsonb as "drive_fields",
+            CASE
+                WHEN p.id IS NOT NULL THEN jsonb_build_object('folderId', p.id)
+                ELSE NULL
+            END as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
@@ -35,6 +38,7 @@
         FROM GroupedItems gi
         -- Keep the indexed UUID column bare. Other Soup kinds can have legacy text ids.
         INNER JOIN initiative i ON i.id = (CASE WHEN gi.item_type = 'initiative' THEN gi.id END)::uuid
+        LEFT JOIN "Project" p ON p.initiative_id = i.id AND p."deletedAt" IS NULL
         LEFT JOIN "UserHistory" uh
             ON uh."itemId" = i.id::text
             AND uh."itemType" = 'initiative'

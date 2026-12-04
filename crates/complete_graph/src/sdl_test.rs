@@ -1262,7 +1262,6 @@ fn property_catalog_writes_are_mutations() {
     );
     assert!(sdl.contains("input GraphqlPropertyOptionValueInput @oneOf {"));
 }
-
 #[test]
 fn team_agent_mail_hangs_off_the_authenticated_user() {
     let sdl = crate::build_schema().sdl();
@@ -1271,4 +1270,55 @@ fn team_agent_mail_hangs_off_the_authenticated_user() {
     assert_sdl_line(&sdl, "messages(after: String): TeamAgentMailPage!");
     assert_sdl_line(&sdl, "htmlBody: String");
     assert_sdl_line(&sdl, "sendState: TeamAgentMailSendState");
+}
+
+#[test]
+fn project_folder_and_access_inheritance_contract_is_exposed() {
+    let sdl = crate::build_schema().sdl();
+    let block = |declaration: &str| {
+        sdl.split_once(declaration)
+            .unwrap_or_else(|| panic!("schema has no `{declaration}`"))
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0
+            .to_owned()
+    };
+
+    let project = block("type GraphqlSoupProject implements GraphqlSoupEntity {");
+    assert_sdl_line(&project, "initiativeId: ID");
+    assert_sdl_line(&project, "appearance: JSON");
+
+    let initiative = block("type GraphqlSoupInitiative implements GraphqlSoupEntity {");
+    assert_sdl_line(&initiative, "folderId: ID");
+    assert_sdl_line(&initiative, "parentFolderId: ID");
+
+    let create_input = block("input CreateInitiativeInput {");
+    assert_sdl_line(&create_input, "parentFolderId: ID");
+
+    let update_input = block("input UpdateInitiativeInput {");
+    assert_sdl_line(&update_input, "parentFolderId: ID");
+
+    let inheritance = block("type AccessInheritanceState {");
+    for field in [
+        "inheritsParentAccess: Boolean!",
+        "parentContainerId: ID",
+        "parentContainerName: String",
+        "parentInitiativeId: ID",
+    ] {
+        assert_sdl_line(&inheritance, field);
+    }
+
+    let user = block("type GraphqlUser {");
+    assert_sdl_line(
+        &user,
+        "accessInheritance(entity: EntityRefInput!): AccessInheritanceState!",
+    );
+
+    let mutation = block("type CompleteMutationRoot {");
+    assert_sdl_line(&mutation, "ensureInitiativeFolder(initiativeId: ID!): ID!");
+    assert_sdl_line(
+        &mutation,
+        "setEntityAccessInheritance(entity: EntityRefInput!, inheritParentAccess: Boolean!): AccessInheritanceState!",
+    );
 }

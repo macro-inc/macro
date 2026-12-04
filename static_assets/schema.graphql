@@ -1,4 +1,26 @@
 """
+Parent-container access inheritance status for a filed entity.
+"""
+type AccessInheritanceState {
+	"""
+	Whether this entity currently inherits grants from its parent container chain.
+	"""
+	inheritsParentAccess: Boolean!
+	"""
+	Immediate parent folder identifier, omitted when unfiled or not visible to the viewer.
+	"""
+	parentContainerId: ID
+	"""
+	Immediate parent folder display name, omitted when unfiled or not visible to the viewer.
+	"""
+	parentContainerName: String
+	"""
+	Linked project (initiative) identifier when the visible parent container backs a project.
+	"""
+	parentInitiativeId: ID
+}
+
+"""
 Page request for the authenticated user's activity feed.
 """
 input ActivityFeedInput {
@@ -604,6 +626,11 @@ type CompleteMutationRoot {
 	"""
 	ensureInitiativeDescriptionSurface(initiativeId: ID!): ID!
 	"""
+	Idempotently ensure a backing Drive folder exists for an initiative the viewer
+	can see, returning its folder id.
+	"""
+	ensureInitiativeFolder(initiativeId: ID!): ID!
+	"""
 	Delete an initiative after its owner capability has been verified.
 	"""
 	deleteInitiative(initiativeId: ID!): Boolean!
@@ -801,6 +828,13 @@ type CompleteMutationRoot {
 	revisions are unchanged. Returns the views in their new order.
 	"""
 	reorderSavedViews(input: ReorderSavedViewsInput!): [GraphqlSavedView!]!
+	"""
+	Enable or disable parent-container access inheritance for an entity owned by the viewer.
+	
+	Disabling inheritance removes grants inherited from parent folders/projects while preserving
+	direct shares on the entity itself. Re-enabling inheritance restores ancestor grants.
+	"""
+	setEntityAccessInheritance(entity: EntityRefInput!, inheritParentAccess: Boolean!): AccessInheritanceState!
 }
 
 """
@@ -1022,6 +1056,10 @@ input CreateInitiativeInput {
 	Initial property values, set in the same create; a rejected value fails it.
 	"""
 	propertyValues: [InitialPropertyValueInput!]
+	"""
+	Optional parent Drive folder to nest this project inside upon creation.
+	"""
+	parentFolderId: ID
 }
 
 """
@@ -12486,6 +12524,14 @@ type GraphqlSoupInitiative implements GraphqlSoupEntity {
 	"""
 	metadata: GraphqlEntityMetadata!
 	"""
+	Backing Drive folder identifier storing files and subfolders for this project.
+	"""
+	folderId: ID
+	"""
+	Immediate parent Drive folder identifier when this project is nested in Drive.
+	"""
+	parentFolderId: ID
+	"""
 	Always null: project descriptions are collaborative surfaces (#7193),
 	keyed by the initiative id.
 	"""
@@ -12596,6 +12642,14 @@ type GraphqlSoupProject implements GraphqlSoupEntity {
 	The identifier of the parent.
 	"""
 	parentId: ID
+	"""
+	Linked user-facing project (initiative) identifier when this folder backs a project.
+	"""
+	initiativeId: ID
+	"""
+	Entity-owned icon and color overrides, populated from the linked project for backing folders.
+	"""
+	appearance: JSON
 	"""
 	The created timestamp in RFC 3339 format.
 	"""
@@ -13348,6 +13402,13 @@ type GraphqlUser {
 	gated by `entity_access` (not view history).
 	"""
 	folders: [GraphqlSoupProject!]!
+	"""
+	Current parent-container access inheritance state for an entity the viewer can read.
+	
+	Parent container metadata is omitted when the viewer does not also have read access to the
+	parent container.
+	"""
+	accessInheritance(entity: EntityRefInput!): AccessInheritanceState!
 	"""
 	A page of activity, newest first: by default the authenticated
 	user's own, delegated actions included; in the `TEAM` scope, their
@@ -16164,6 +16225,10 @@ input UpdateInitiativeInput {
 	Sharing patch, authorized by the domain service.
 	"""
 	sharePermission: InitiativeSharePermissionInput
+	"""
+	Parent Drive folder update: omit to leave unchanged, pass null to move to Drive root, or pass a folder ID to nest.
+	"""
+	parentFolderId: ID
 }
 
 """

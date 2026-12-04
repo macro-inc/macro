@@ -79,7 +79,8 @@ pub async fn unexpanded_soup_by_ids<'a>(
                     THEN false
                     ELSE NULL
                 END as "is_completed",
-                d."deletedAt"::timestamptz as "deleted_at"
+                d."deletedAt"::timestamptz as "deleted_at",
+                NULL::uuid as "initiative_id"
             FROM "Document" d
             LEFT JOIN document_sub_type dt ON dt.document_id = d.id
             LEFT JOIN entity_properties ep_status
@@ -137,7 +138,8 @@ pub async fn unexpanded_soup_by_ids<'a>(
                 uh."updatedAt"::timestamptz as "viewed_at",
                 c."updatedAt"::timestamptz as "sort_ts!",
                 NULL as "is_completed",
-                c."deletedAt"::timestamptz as "deleted_at"
+                c."deletedAt"::timestamptz as "deleted_at",
+                NULL::uuid as "initiative_id"
             FROM "Chat" c
             LEFT JOIN "UserHistory" uh
                 ON uh."itemId" = c.id
@@ -164,7 +166,7 @@ pub async fn unexpanded_soup_by_ids<'a>(
                 NULL as "branched_from_version_id",
                 NULL as "document_family_id",
                 NULL as "file_type",
-                NULL::jsonb as "appearance",
+                i.appearance as "appearance",
                 p."createdAt"::timestamptz as "created_at!",
                 p."updatedAt"::timestamptz as "updated_at!",
                 p."parentId" as "project_id",
@@ -175,8 +177,10 @@ pub async fn unexpanded_soup_by_ids<'a>(
                 uh."updatedAt"::timestamptz as "viewed_at",
                 p."updatedAt"::timestamptz as "sort_ts!",
                 NULL as "is_completed",
-                p."deletedAt"::timestamptz as "deleted_at"
+                p."deletedAt"::timestamptz as "deleted_at",
+                p.initiative_id as "initiative_id"
             FROM "Project" p
+            LEFT JOIN initiative i ON i.id = p.initiative_id
             LEFT JOIN "UserHistory" uh
                 ON uh."itemId" = p.id
                 AND uh."itemType" = 'project'

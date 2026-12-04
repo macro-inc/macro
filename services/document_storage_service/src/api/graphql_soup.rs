@@ -260,9 +260,14 @@ fn insert_graphql_context_data(
     data.insert(state.graphql_entity_mutation_service.clone());
     data.insert(state.favorites_mutation_service.clone());
     data.insert(state.favorites_service.clone());
-    data.insert(graphql_soup::FoldersQuery::new(DssFoldersQueryReader(
-        state.projects_state.service.clone(),
-    )));
+    data.insert(graphql_soup::FoldersQuery::new(DssFoldersQueryReader {
+        projects: state.projects_state.service.clone(),
+        readonly_db: state.readonly_db.0.clone(),
+    }));
+    data.insert(complete_graph::AccessInheritanceGraphqlContext::new(
+        std::sync::Arc::new(state.entity_access_management_service.clone()),
+        state.entity_access_service.clone(),
+    ));
     data.insert(state.channel_service.clone());
     data.insert(complete_graph::ChannelQueryContext::new(
         state.channel_service.clone(),

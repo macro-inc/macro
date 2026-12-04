@@ -184,31 +184,72 @@ fn patches_from_document_event(event: &DocumentTopicEvent) -> Vec<SoupRealtimePa
 }
 
 fn patches_from_initiative_event(event: &InitiativeTopicEvent) -> Vec<SoupRealtimePatch> {
+    let mut patches = Vec::new();
     match event {
         InitiativeTopicEvent::Created(change) => {
-            vec![update(EntityType::Initiative, change.initiative_id)]
+            patches.push(update(EntityType::Initiative, change.initiative_id));
+            if let Some(folder_id) = change.folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &folder_id.to_string());
+            }
+            if let Some(parent_id) = change.parent_folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &parent_id.to_string());
+            }
         }
         // Removed members and unshared viewers are no longer current
         // accessors, so they are named: the initiative leaves their lists.
         // One given access back before the event is consumed hears only the
         // update.
         InitiativeTopicEvent::Updated(change) => {
-            let mut patches = vec![update(EntityType::Initiative, change.initiative_id)];
+            patches.push(update(EntityType::Initiative, change.initiative_id));
+            if let Some(folder_id) = change.folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &folder_id.to_string());
+            }
+            if let Some(parent_id) = change.parent_folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &parent_id.to_string());
+            }
+            if change.previous_parent_folder_id != change.parent_folder_id
+                && let Some(prev_parent_id) = change.previous_parent_folder_id
+            {
+                push_unique_update(
+                    &mut patches,
+                    EntityType::Project,
+                    &prev_parent_id.to_string(),
+                );
+            }
             if !change.lost_access.is_empty() {
                 patches.push(SoupRealtimePatch::only_for_former_accessors(
                     Patch::Deleted(entity(EntityType::Initiative, change.initiative_id)),
                     change.lost_access.clone(),
                 ));
+                if let Some(folder_id) = change.folder_id {
+                    patches.push(SoupRealtimePatch::only_for_former_accessors(
+                        Patch::Deleted(entity(EntityType::Project, folder_id)),
+                        change.lost_access.clone(),
+                    ));
+                }
             }
-            patches
         }
         InitiativeTopicEvent::AppearanceChanged { change, .. } => {
-            vec![update(EntityType::Initiative, change.initiative_id)]
+            patches.push(update(EntityType::Initiative, change.initiative_id));
+            if let Some(folder_id) = change.folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &folder_id.to_string());
+            }
         }
-        InitiativeTopicEvent::Purged { initiative_id } => {
-            vec![delete(EntityType::Initiative, initiative_id)]
+        InitiativeTopicEvent::Purged {
+            initiative_id,
+            folder_id,
+            parent_folder_id,
+        } => {
+            patches.push(delete(EntityType::Initiative, initiative_id));
+            if let Some(folder_id) = folder_id {
+                push_unique_delete(&mut patches, EntityType::Project, &folder_id.to_string());
+            }
+            if let Some(parent_id) = parent_folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &parent_id.to_string());
+            }
         }
     }
+    patches
 }
 
 fn patches_from_project_event(event: &ProjectTopicEvent) -> Vec<SoupRealtimePatch> {
