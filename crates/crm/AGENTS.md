@@ -409,6 +409,13 @@ tools/HTTP/GraphQL surfaces over them.
   same-team duplicates without disclosing restricted matches. A new address
   must be free across the team; a link, switch or unlink re-checks every
   address the contact holds. Preserve ID, archive and sources.
+- A person's LinkedIn profile is `crm_contacts.linkedin_url`, set and cleared
+  by `PUT`/`DELETE /crm/contacts/{id}/linkedin` (`CrmService::set_contact_linkedin`,
+  the receipt and visibility rules of a rename). `domain/contact_linkedin.rs`
+  stores only `https://www.linkedin.com/in/<slug>` and refuses anything else
+  (`CrmError::InvalidRequest`, 400) before any write. A people merge folds it with
+  `plan::plan_linkedin`: the survivor's, else the first source's by id; the
+  review shows the others as `linkedinConflict` and binds them in its revision.
 - Company domain setters (`domain/company_domains.rs`, `PUT`/`DELETE
   /crm/companies/{id}/domains`, the `AddCompanyDomain` and
   `RemoveCompanyDomain` tools) add or remove one of a company's
@@ -504,8 +511,7 @@ tools/HTTP/GraphQL surfaces over them.
   Keep these contribution controls available to members denied CRM viewing,
   like mailbox consent; use membership authority without `check_access`.
   Require `enable-crm-thread-exclusions` in the domain before set/clear, failing
-  closed when unavailable; keep rollout off until ingestion and Team email readers
-  understand exceptions. Keep `crm_email_thread_excluded`, the Team reader's
+  closed when unavailable. Keep `crm_email_thread_excluded`, the Team reader's
   `ALLOWED` rule and the set-based interaction scan in parity.
   Another contributor's copy remains eligible. Restore queues backfill; exclusion
   preserves records and prior interaction dates, like personal blocked domains.

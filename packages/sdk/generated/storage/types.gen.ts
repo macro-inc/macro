@@ -6748,6 +6748,11 @@ export type CrmContactResponse = {
      */
     lastInteraction: string;
     /**
+     * The person's LinkedIn profile (`https://www.linkedin.com/in/<slug>`),
+     * null when unset. Older servers omit it; clients then can't set one.
+     */
+    linkedinUrl?: string | null;
+    /**
      * Display name observed for the contact, if any.
      */
     name?: string | null;
@@ -8098,6 +8103,20 @@ export type DocumentUpdatedMetadata = {
      * Whether share permissions were updated.
      */
     share_permission_updated: boolean;
+};
+
+/**
+ * One LinkedIn profile a merge drops.
+ */
+export type DroppedLinkedin = {
+    /**
+     * The person merged away who had it.
+     */
+    recordId: string;
+    /**
+     * The profile.
+     */
+    url: string;
 };
 
 /**
@@ -14851,6 +14870,23 @@ export type LinePatch = {
 export type LinkShare = 'PUBLIC' | 'TEAM';
 
 /**
+ * People merged together whose LinkedIn profiles differ. As with a
+ * [`FieldConflict`], the profile of the person who stays is kept (else the
+ * first merged person's, by id); the others are dropped and kept in the
+ * merge log.
+ */
+export type LinkedinConflict = {
+    /**
+     * The profiles dropped, with the person each came from.
+     */
+    dropped: Array<DroppedLinkedin>;
+    /**
+     * The profile kept.
+     */
+    kept: string;
+};
+
+/**
  * A database's webhooks.
  */
 export type ListDatabaseWebhooksResponse = {
@@ -15463,6 +15499,7 @@ export type MergePreview = {
      * its own first.
      */
     identifiers: Array<string>;
+    linkedinConflict?: null | LinkedinConflict;
     /**
      * What moves.
      */
@@ -18572,6 +18609,7 @@ export type PeopleMergeReview = {
      * The addresses the person kept has afterwards, its own first.
      */
     identifiers: Array<string>;
+    linkedinConflict?: null | LinkedinConflict;
     /**
      * What moves to the person kept.
      */
@@ -21070,6 +21108,18 @@ export type SetContactHiddenRequest = {
      * — does not affect populate/depopulate.
      */
     hidden: boolean;
+};
+
+/**
+ * Set a contact's LinkedIn profile.
+ */
+export type SetContactLinkedinRequest = {
+    /**
+     * A LinkedIn profile link, such as `linkedin.com/in/name`, with or
+     * without `https://`. It is stored as `https://www.linkedin.com/in/name`;
+     * anything else is refused (400).
+     */
+    url: string;
 };
 
 /**
@@ -31752,6 +31802,59 @@ export type SetContactHiddenResponses = {
 };
 
 export type SetContactHiddenResponse = SetContactHiddenResponses[keyof SetContactHiddenResponses];
+
+export type RemoveCrmContactLinkedinData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/linkedin';
+};
+
+export type RemoveCrmContactLinkedinErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveCrmContactLinkedinError = RemoveCrmContactLinkedinErrors[keyof RemoveCrmContactLinkedinErrors];
+
+export type RemoveCrmContactLinkedinResponses = {
+    200: CrmContactResponse;
+};
+
+export type RemoveCrmContactLinkedinResponse = RemoveCrmContactLinkedinResponses[keyof RemoveCrmContactLinkedinResponses];
+
+export type SetCrmContactLinkedinData = {
+    body: SetContactLinkedinRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/linkedin';
+};
+
+export type SetCrmContactLinkedinErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactLinkedinError = SetCrmContactLinkedinErrors[keyof SetCrmContactLinkedinErrors];
+
+export type SetCrmContactLinkedinResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactLinkedinResponse = SetCrmContactLinkedinResponses[keyof SetCrmContactLinkedinResponses];
 
 export type SetCrmContactNameData = {
     body: SetContactNameRequest;

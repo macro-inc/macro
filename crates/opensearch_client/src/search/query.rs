@@ -177,11 +177,16 @@ const NO_SITE_WORDS: [&str; 6] = ["http", "https", "www", "com", "org", "net"];
 
 /// The query a content term runs against a field of link URLs, which the
 /// built-in `pattern` analyzer splits at every character that is not an ASCII
-/// letter, digit or `_`: `https://app.sketchpad.example/a` is `https`, `app`,
-/// `sketchpad`, `example`, `a`. The term is split the same way and matched by
-/// [`create_query`]'s rules for those words, as message text is: one word as
-/// a prefix, several in order with the last a prefix (`sketchpad.example`
-/// finds `app.sketchpad.example`, `example.com` no `github.com/example`).
+/// letter or digit (the index holds `_` as another character,
+/// `channels::link_for_index`): `https://app.sketchpad.example/Solar_System`
+/// is `https`, `app`, `sketchpad`, `example`, `solar`, `system`. The term is
+/// split the same way and matched by [`create_query`]'s rules for those
+/// words, as message text is: one word as a prefix, several in order with the
+/// last a prefix (`sketchpad.example` finds `app.sketchpad.example`,
+/// `solar_sys` finds `Solar_System`, `example.com` no `github.com/example`).
+/// A link indexed before `_` was split holds `solar_system` whole, so a term
+/// with `_` inside a word also matches its words joined that way, even when
+/// its split words name no site (`com_net`).
 /// `http`, `https` and `www` that start the term are left out. A term that names no
 /// site ([`NO_SITE_WORDS`]), one with a letter or digit outside ASCII, which
 /// the analyzer would split into looser ASCII pieces (`über` into `ber`), and
@@ -195,9 +200,35 @@ pub(crate) fn link_query<'a>(
     if query_key == QueryKey::Regexp || non_ascii {
         return None;
     }
+    let query = |words: &[&str]| {
+        create_query(CreateQueryParams {
+            query_key,
+            field,
+            term: &words.join(" "),
+        })
+    };
+    let split = link_words(term, |c| c.is_ascii_alphanumeric());
+    let whole = link_words(term, |c| c.is_ascii_alphanumeric() || c == '_');
+    match (split, whole) {
+        (Some(split), Some(whole)) if split != whole => {
+            let mut either = BoolQueryBuilder::new();
+            either.minimum_should_match(1);
+            either.should(query(&split));
+            either.should(query(&whole));
+            Some(either.build().into())
+        }
+        (Some(words), _) | (None, Some(words)) => Some(query(&words)),
+        (None, None) => None,
+    }
+}
+
+/// The words of `term` split at every character that is not `in_word`, each
+/// with a letter or digit, without the [`LINK_BOILERPLATE_WORDS`] that start
+/// it; `None` when they name no site ([`NO_SITE_WORDS`]).
+fn link_words(term: &str, in_word: impl Fn(char) -> bool) -> Option<Vec<&str>> {
     let words: Vec<&str> = term
-        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .filter(|word| !word.is_empty())
+        .split(|c: char| !in_word(c))
+        .filter(|word| word.chars().any(|c| c.is_ascii_alphanumeric()))
         .skip_while(|word| {
             LINK_BOILERPLATE_WORDS
                 .iter()
@@ -211,14 +242,7 @@ pub(crate) fn link_query<'a>(
                 .is_some_and(|start| start.eq_ignore_ascii_case(word))
         })
     });
-    if names_no_site {
-        return None;
-    }
-    Some(create_query(CreateQueryParams {
-        query_key,
-        field,
-        term: &words.join(" "),
-    }))
+    (!names_no_site).then_some(words)
 }
 
 impl QueryKey {

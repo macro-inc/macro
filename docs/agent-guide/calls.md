@@ -449,6 +449,30 @@ right before backgrounding the app each end the call without a PiP or drawer
 returning, and that tapping Join afterwards still rejoins a call that is
 still running.
 
+In the iOS app, a signed-in member's quick calls and meeting links run on the
+same native CallKit session as channel calls, so they keep going while the app
+is in the background; iOS suspends the web view's own media there. Signed-out
+guests, the web, desktop and Android keep browser media
+(`meetings/core/meeting-media-path.ts`). So do channel-linked meeting links,
+which may reach people outside the channel; such a call still drops in the
+background unless it is joined from the channel itself. The native call is keyed
+`meeting:<callId>` instead of a channel (`Call/native-call-key.ts`), so the
+channel lifecycle ignores it and opening the drawer or PiP returns to the
+meeting page. That page shows the meeting's chat with **Open call** and
+**Leave** behind the native drawer, which it opens on arrival; ending the call
+from the drawer or CallKit leaves the meeting like **Leave**, without ending
+whichever call replaced it. A joined meeting holds off automatic reloads; if
+the web view reloads anyway, the call island's Leave still ends the orphaned
+native call. A meeting that may ask
+for recording consent keeps browser media (see Recording consent). Native media
+starts with the microphone on and the camera off, so the waiting room offers
+no device choices there and says so instead, and asks for no microphone or
+camera, even while sign-in is still loading; mute or turn on the camera on the
+call screen. `meeting.join` records `call.media.path` (`native` or `browser`).
+Verify on a physical iPhone: start a quick call and join a meeting link, open
+another app for a minute, and come back still in the call; reopen the meeting
+from PiP and from the drawer's thumbnail; and end it from the drawer.
+
 Native call logs go to the unified log (subsystem: the app's bundle id,
 category `CallKit`) at notice level, so they survive on the device. Collect
 them from a connected iPhone with
@@ -861,9 +885,17 @@ reopening the notice, while a new join or turning something on asks again.
 
 Native CallKit/Telecom sessions (the iOS app, and Android 8+ apps with native
 calling) capture media natively and are not gated yet: they show the pill but
-not the notice. A call answered from the native call screen (VoIP push) joins
-with a token minted for the push, which never passes through the web join
-response, so it shows neither. Agents and programs joining through the SDK are
+not the notice. A member's quick calls and channel-less meeting links in the
+iOS app run natively, so a meeting that may ask for consent keeps browser
+media in the iOS app too: one whose join answer asks, or whose recording is
+stopped when a non-owner joins (a resume may ask then;
+`meetingMayAskConsent` in `meetings/core/meeting-media-path.ts`). A native
+meeting's page shows the pill above **Open call** and **Leave**, kept current
+by the recording socket events, and its owner stops and resumes the
+recording from it (`meetings/views/native-meeting-call.tsx`).
+A call answered from the native call screen (VoIP push) joins with a token
+minted for the push, which never passes through the web join response, so it
+shows neither. Agents and programs joining through the SDK are
 unaffected. Check that nothing is published before consent with
 `chrome://webrtc-internals` or the participant list's microphone state on a
 second client.
@@ -900,17 +932,25 @@ Stopped, the owner's pill stays as **Recording stopped**, a button
 tooltip), and the desktop More menu offers **Resume recording** instead of
 Stop recording; the owner joining a stopped call gets `canResumeRecording`.
 Everyone else's pill reads Recording stopped briefly and goes away. Resuming
-has no confirm. `POST /call/record/{call_id}/recording/resume` (owner only;
+asks the owner to confirm ("Resume recording?": everyone's audio and video are
+recorded and transcribed again). `POST /call/record/{call_id}/recording/resume` (owner only;
 programs 403; 404 once the call ended; 409 for an unrecorded call or one never
 stopped; repeating it answers with the same resume and starts nothing new)
 clears `recording_stopped_at`, starts a new part, tells the room first
 (`{"recordingStopped":false,"consentRequired":<owner asks>}` and the
 `call_recording_resumed` socket event, which carries `consent_required`), and
 then starts a new egress for the part and dispatches the transcription agent
-again. What was said while it was stopped is a gap: the transcript drops it,
+again. If the announcement, the egress or the agent fails, the resume puts the
+call back to stopped with the stop's own steps (the part closes, whatever
+started is stopped, and the room and the `call_recording_stopped` event say it
+stopped) before it answers 500, so every pill reads Recording stopped and the
+owner's offers Resume again; the owner's client follows the room and the
+events, not the failed request. What was said while it was stopped is a gap: the transcript drops it,
 and the record lists `recordingParts` (each with times and its own
 `recordingUrl`). Stop and resume can repeat; each holds the call's recording
-while it runs, and one sent meanwhile gets 409. Every pill goes back to
+while it runs, and one sent meanwhile gets 409; so does the call's start-up
+agent dispatch, which dispatches nothing once the owner has stopped the
+recording. Every pill reads **Recording resumed** briefly, then
 **Recording**.
 
 When the owner asks people to agree, a resume asks again everyone who never
@@ -927,14 +967,17 @@ time in the same player: **Part 1**, **Part 2** … tabs under the video (their
 tooltips give each part's times) switch parts, and a part that ends plays the
 next. The transcript keeps one timeline across parts, with a **Recording paused
 10:15–10:20** line where each gap was; choosing a transcript row or chat
-timestamp in another part switches to it. The header's Download saves part 0
-(the call's own recording); `GET /call/record/{id}/recording?part=N` reads any
-part.
+timestamp in another part switches to it. The header's Download follows the
+part that plays (**Download part 2**, saved as "<call> Part 2");
+`GET /call/record/{id}/recording?part=N` reads any part. A part 0 whose own
+row has no file yet plays the call's own recording.
 
 The backend-free regressions are the full call host:
 `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`
 (`?recording=owner` for the owner, otherwise a participant; `stopped=true`
-joins a stopped call; `recordingStop=fail`, `recordingResume=fail`; the
+joins a stopped call; `recordingStop=fail`, `recordingResume=fail`,
+`recordingResume=rollback` (announces the resume and the stop that undoes it,
+then fails); the
 `fixture-recording-stopped` and `fixture-recording-resumed` window events are
 the owner acting elsewhere; `STOP_RECORDING_SCREENSHOT_DIR` and
 `RESUME_RECORDING_SCREENSHOT_DIR` save screenshots). A real stop or resume
@@ -968,20 +1011,6 @@ their microphone status. Their own muted microphone keeps a crossed-out micropho
 with a **Microphone off** tooltip. When both states apply, both indicators remain
 visible on tiles, avatars and in the player and roster. Raising volume clears only
 the personal-mute badge across call views.
-
-### Work in a call
-
-Behind `enable-agent-work`, the call panel gains a **Work** tab, after Chat and
-Participants, while any other participant has registered work you can open.
-Chat stays the default tab. Each participant with work gets a section; rows keep
-their order, and clicking one opens the session in a new split so the call stays
-live. Registering is SDK-only (`session.registerAsWork()`).
-
-A dot marks the Work tab while you're elsewhere and the panel button while the
-panel is closed. A **View active work** prompt with the participants' pictures
-appears above your video tile when someone's work first shows, for eight seconds
-or until dismissed; clicking it opens the tab. It belongs to the call rather than
-the toast system.
 
 ### Browser call diagnostics
 
@@ -1098,8 +1127,8 @@ Android stops showing it after repeated denials, so a denial points to Settings:
 - iOS native calls join muted. Whenever the call tries to unmute (on connect,
   from the drawer, or from CallKit), the native session shows a **Microphone
   access is off** alert with **Open Settings**.
-- Calls in the browser engine (meeting links, and builds without native calls)
-  join muted; the join and each failed unmute show the same toast, with **Open
+- Calls in the browser engine (meeting links outside the iOS app's native
+  meetings, and builds without native calls) join muted; the join and each failed unmute show the same toast, with **Open
   Settings** only in the iOS and Android apps.
 
 Verify by denying the prompt, then joining again after access is off in
