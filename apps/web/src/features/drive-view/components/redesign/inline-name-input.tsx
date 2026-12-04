@@ -10,7 +10,7 @@ export type InlineNameInputProps = {
   ariaLabel: string;
   disabled?: boolean;
   class?: string;
-  onCommit: (nextName: string) => Promise<void> | void;
+  onCommit: (nextName: string) => Promise<unknown> | void;
   onCancel: () => void;
 };
 
@@ -24,6 +24,7 @@ export function InlineNameInput(props: InlineNameInputProps) {
   let inputRef: HTMLInputElement | undefined;
   let settled = false;
   let readyForBlur = false;
+  let unmounted = false;
   let mountRaf: number | undefined;
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -43,7 +44,6 @@ export function InlineNameInput(props: InlineNameInputProps) {
     // Guard against Kobalte Dropdown/ContextMenu focus-restoration firing right
     // after onSelect closes the menu and stealing focus back to the trigger.
     mountRaf = requestAnimationFrame(() => {
-      if (settled) return;
       if (
         document.activeElement !== inputRef &&
         value() === props.initialValue
@@ -51,7 +51,6 @@ export function InlineNameInput(props: InlineNameInputProps) {
         focusAndSelect();
       }
       settleTimer = setTimeout(() => {
-        if (settled) return;
         if (
           document.activeElement !== inputRef &&
           value() === props.initialValue
@@ -64,9 +63,29 @@ export function InlineNameInput(props: InlineNameInputProps) {
   });
 
   onCleanup(() => {
+    unmounted = true;
     if (mountRaf !== undefined) cancelAnimationFrame(mountRaf);
     if (settleTimer !== undefined) clearTimeout(settleTimer);
   });
+
+  // A commit that settles without unmounting the field (it failed, or the
+  // owner kept the field open) hands the field back, so Enter retries, Escape
+  // cancels and blur commits again. A field that went away while its write
+  // ran (Drive moved on) has nothing to retry, so its edit closes instead,
+  // rather than lingering off screen. The owner still sees the rejection.
+  const awaitCommit = async (pending: Promise<unknown>) => {
+    try {
+      await pending;
+    } finally {
+      if (unmounted) {
+        props.onCancel();
+      } else {
+        settled = false;
+        readyForBlur = true;
+        if (inputRef?.isConnected) inputRef.focus();
+      }
+    }
+  };
 
   const commit = () => {
     if (settled || props.disabled) return;
@@ -78,7 +97,7 @@ export function InlineNameInput(props: InlineNameInputProps) {
     }
     const result = props.onCommit(trimmed);
     if (result instanceof Promise) {
-      fireAndForget(result, 'drive-inline-name');
+      fireAndForget(awaitCommit(result), 'drive-inline-name');
     }
   };
 

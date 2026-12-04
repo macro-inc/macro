@@ -18,17 +18,19 @@ import type {
 import { useSoup } from '@app/features/next-soup/soup-context';
 import { registerSearchSplit } from '@app/features/next-soup/soup-view/search-controllers';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
+import { t } from '@app/lib/i18n';
 import { useEntryState } from '@components/app/split-layout/entry-state';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
-import { registerHotkey } from '@core/hotkey/hotkeys';
+import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { typesAnAddress } from '@core/util/member-address-match';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg?component-solid';
 import { markdownToSearchText } from '@macro-inc/lexical-core/utils/parsers';
-import { cn, Hotkey } from '@ui';
+import { cn, Hotkey, Tooltip } from '@ui';
 import {
   $getRoot,
   $getSelection,
@@ -280,6 +282,7 @@ export function SoupSearchbar(props: SoupSearchbarProps) {
       {...props}
       operators={operators}
       floatingSuggestions={operators}
+      escapeClears
       bindings={searchBindings()}
       knownNames={knownNames()}
       onBind={(binding) =>
@@ -351,6 +354,11 @@ export function SearchbarInput(
     initialMarkdown?: string;
     /** The field's markup as it changes, for a host that keeps it. */
     onMarkdownChange?: (markdown: string) => void;
+    /**
+     * Escape clears what is typed before it leaves the field: an open
+     * suggestion list closes first, and an empty field lets go of focus.
+     */
+    escapeClears?: boolean;
   }
 ) {
   // Keep rich editor markup separate from the plain query acknowledged by the
@@ -722,6 +730,12 @@ export function SearchbarInput(
     }
   };
   const hasContent = () => !!markdown().trim();
+  const clearField = () => {
+    setMarkdown('');
+    props.onMarkdownChange?.('');
+    acknowledgedQuery = '';
+    props.onChange('');
+  };
   const inline = () => props.variant === 'inline';
   // Inline rows stay inside whatever holds the field. When that clips what
   // overflows it (Command K's scrolling body), rows past its edge would be
@@ -801,9 +815,41 @@ export function SearchbarInput(
       }
     )
   );
+  const escapeClears = untrack(() => props.escapeClears);
+  let attachEscapeScope: ((element: Element) => void) | undefined;
+  if (escapeClears) {
+    const [attach, scopeId] = useHotkeyDOMScope('search-field');
+    attachEscapeScope = attach;
+    registerHotkey({
+      hotkey: 'escape',
+      scopeId,
+      hotkeyToken: TOKENS.soup.clearSearch,
+      description: () => t('searchResults.clearSearch'),
+      runWithInputFocused: true,
+      condition: hasContent,
+      keyDownHandler: (event) => {
+        // Command K runs it without a key. A key clears only from the field:
+        // its scope stays active after focus leaves for the page (Enter blurs
+        // the field) or for a region that keeps the scope (the sidebar rail).
+        // Open rows (taken on the window) and the people menu keep their
+        // Escape.
+        if (event) {
+          if (event.isComposing || event.keyCode === 229) return false;
+          if (!wrapper?.contains(document.activeElement)) return false;
+          if (rowsOpen() || editor.controls.isInlineMenuOpen()) return false;
+        }
+        clearField();
+        editor.controls.getLexical().getRootElement()?.focus();
+        return true;
+      },
+    });
+  }
   return (
     <div
-      ref={wrapper}
+      ref={(element) => {
+        wrapper = element;
+        attachEscapeScope?.(element);
+      }}
       class={cn(
         'min-w-0',
         inline()
@@ -868,32 +914,42 @@ export function SearchbarInput(
           </div>
         </Show>
         <Show when={!inline() && (hasContent() || props.onDismiss)}>
-          <button
-            type="button"
-            aria-label="Clear search"
-            // Enter on it clears, rather than opening the Search view's
-            // highlighted result.
-            data-owns-enter
-            class="ml-auto size-4 mobile:size-6 shrink-0 hover:opacity-60"
-            // A press keeps focus where it is, and the click (by mouse or
-            // keyboard) clears the field and puts the cursor in it.
-            onMouseDown={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-            }}
-            onClick={() => {
-              setMarkdown('');
-              props.onMarkdownChange?.('');
-              acknowledgedQuery = '';
-              props.onChange('');
-              // The editor's own focus moves only its selection, and an
-              // emptied field has none, so the field itself takes focus.
-              if (props.onDismiss) props.onDismiss();
-              else editor.controls.getLexical().getRootElement()?.focus();
-            }}
-          >
-            <XIcon class="size-4 mobile:size-6" />
-          </button>
+          <Tooltip.Root placement="bottom">
+            <Tooltip.Trigger
+              as="button"
+              type="button"
+              aria-label={t('searchResults.clearSearch')}
+              // Enter on it clears, rather than opening the Search view's
+              // highlighted result.
+              data-owns-enter
+              class="ml-auto size-4 mobile:size-6 shrink-0 hover:opacity-60"
+              // A press keeps focus where it is, and the click (by mouse or
+              // keyboard) clears the field and puts the cursor in it.
+              onMouseDown={(event: MouseEvent) => {
+                event.preventDefault();
+                event.stopPropagation();
+              }}
+              onClick={() => {
+                clearField();
+                // The editor's own focus moves only its selection, and an
+                // emptied field has none, so the field itself takes focus.
+                if (props.onDismiss) props.onDismiss();
+                else editor.controls.getLexical().getRootElement()?.focus();
+              }}
+            >
+              <XIcon class="size-4 mobile:size-6" />
+            </Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>
+                <div class="flex items-center gap-2">
+                  <div class="min-w-0">{t('searchResults.clearSearch')}</div>
+                  <Show when={escapeClears}>
+                    <Hotkey token={TOKENS.soup.clearSearch} theme="subtle" />
+                  </Show>
+                </div>
+              </Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
         </Show>
       </div>
       <Show when={operatorRows().length > 0}>

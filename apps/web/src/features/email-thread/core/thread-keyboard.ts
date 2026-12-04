@@ -21,8 +21,9 @@ export interface EmailThreadKeyboardHandlers {
   isThreadMarkedUnread: () => boolean;
   markSenderSignal: () => boolean;
   markSenderNoise: () => boolean;
-  navigateToPreviousMessage: () => boolean;
-  navigateToNextMessage: () => boolean;
+  /** Arrows and P/N; only an arrow stops in an open reply. */
+  navigateToPreviousMessage: (event?: KeyboardEvent) => boolean;
+  navigateToNextMessage: (event?: KeyboardEvent) => boolean;
   /** Space and Shift+Space: page the thread down or up, like a browser page. */
   pageDown: (event?: KeyboardEvent) => boolean;
   pageUp: (event?: KeyboardEvent) => boolean;

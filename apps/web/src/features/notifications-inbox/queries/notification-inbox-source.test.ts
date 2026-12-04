@@ -81,6 +81,101 @@ describe('createNotificationInboxSource', () => {
     });
   });
 
+  it('shows nothing and stops reads when None replaces a loaded or pending scope', async () => {
+    vi.useFakeTimers();
+    const [scope, setScope] = createSignal<InboxScope>({
+      rowTypes: ALL_INBOX_ROW_TYPES,
+      allKinds: true,
+    });
+    const { fake, feed, rowIds } = setup({}, scope);
+    await flush();
+    fake.queries[0].resolve(inboxPage([docA, docB], 'next'));
+    await flush();
+    expect(rowIds()).toHaveLength(3);
+    setScope({ rowTypes: [] });
+    await flush();
+    expect(rowIds()).toEqual([]);
+    expect(feed.hasMore()).toBe(false);
+    await feed.loadMore();
+    expect(fake.queries).toHaveLength(1);
+    setScope({ rowTypes: ['email'] });
+    await flush();
+    const pending = fake.queries.at(-1)!;
+    setScope({ rowTypes: [] });
+    pending.resolve(inboxPage([docB]));
+    await flush();
+    expect(rowIds()).toEqual([]);
+    expect(feed.isLoading()).toBe(false);
+    const reads = fake.queries.length;
+    await feed.clear({ rowTypes: [], unreadOnly: false });
+    expect(fake.mutations).toHaveLength(0);
+    expect(fake.queries).toHaveLength(reads);
+    setScope({ rowTypes: ALL_INBOX_ROW_TYPES, allKinds: true });
+    await flush();
+    fake.queries.at(-1)!.resolve(inboxPage([docA, docB]));
+    await flush();
+    expect(rowIds()).toHaveLength(3);
+  });
+
+  it.each([500, 1000])(
+    'bounds filtered reads with %i available entries',
+    async (size) => {
+      vi.useFakeTimers();
+      const [scope, setScope] = createSignal<InboxScope>({
+        rowTypes: ['discussion_messages'],
+      });
+      const { fake, feed } = setup({}, scope);
+      const cacheReads = vi.spyOn(fake.host, 'readQuery');
+      const entries = Array.from({ length: size }, (_, index) =>
+        inboxEntry({
+          docId: `cost-${index}`,
+          sortAt: new Date(Date.UTC(2026, 0, 1) - index * 1000).toISOString(),
+          rows: [
+            {
+              id: `document:cost-${index}#top_level`,
+              latestAt: new Date(
+                Date.UTC(2026, 0, 1) - index * 1000
+              ).toISOString(),
+            },
+          ],
+        })
+      );
+      await flush();
+      expect(fake.queries).toHaveLength(1);
+      expect(fake.queries[0].variables).toEqual({
+        input: {
+          scope: { rowTypes: ['DISCUSSION_MESSAGES'] },
+          limit: 50,
+          cursor: null,
+        },
+      });
+      fake.queries[0].resolve(inboxPage(entries.slice(0, 50), 'next'));
+      await flush();
+      expect(feed.rows()).toHaveLength(50);
+      cacheReads.mockClear();
+      await fake.host.writeQuery({
+        query: 'query Other { other }',
+        variables: { other: true },
+        generation: 'test',
+        data: { other: entries.at(-1) },
+      });
+      await flush();
+      expect(cacheReads).toHaveBeenCalledTimes(0);
+      fake.subscriptions[0].next({
+        notificationInboxUpdates: [upsertedPatch(entries[0])],
+      });
+      await flush();
+      expect(cacheReads).toHaveBeenCalledTimes(1);
+      expect(fake.queries).toHaveLength(1);
+      expect(feed.rows()).toHaveLength(50);
+      setScope({ rowTypes: [] });
+      await flush();
+      expect(feed.rows()).toEqual([]);
+      expect(fake.queries).toHaveLength(1);
+      cacheReads.mockRestore();
+    }
+  );
+
   it('writes live changes into the cached pages without a read', async () => {
     vi.useFakeTimers();
     const { fake, rowIds } = await loaded();

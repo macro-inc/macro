@@ -10,7 +10,7 @@ import { type Stack, call, exclusive, login, sdk, searchIndexer, stack } from '.
 import { keyGaps } from './catalog';
 import { fixKeys, makeHeldout, spend, spent } from './heldout';
 import { NO_LIST, judgeList, marksProblem, runFinding, scoreWorkList } from './finding';
-import { JUDGE, asGrader, judgeCost, judgeFeed, judgeJobs, judgeRoutines, seedGraders } from './judge';
+import { JUDGE, asGrader, judgeCost, judgeFeed, judgeJobs, judgeRoutines, mailThreads, seedGraders } from './judge';
 import { seedId } from '../../scheduled_action/bench/setup';
 import { type Persona, type Variant, contentKey, keyDigests, ownerEmail, personaDigest, personas, scenarioName, seatOf, slotName, unnamedPersona, who } from './personas';
 import { shiftDays } from './clock';
@@ -18,7 +18,7 @@ import { UNJUDGED, type Waiting, judgeWaiting } from './judging';
 import { lines as reportLines, withheld, withheldAcross } from './report';
 import { CACHE, type Trigger, generate, prepare, rereadList } from './run';
 import { type Attempt, type RunFile, type Score, type Section, MIN_HELDOUT_PEOPLE, PARTS, contrast, failedScore, marginsOf, noiseMargins, scoreFeed, scoreRoutines, shareEnough, summary, unreadList, verdict, wholeCount } from './score';
-import { comparable, joinRuns, sameBuild, staleKeys, unrecordedKeys } from './sides';
+import { comparable, digestOf, joinRuns, sameBuild, staleKeys, unrecordedKeys } from './sides';
 import { startStub, stopStub, stubDir, writeFlags } from './stub';
 
 type SectionSpec = {
@@ -206,7 +206,7 @@ const judgeAndScore = (at: Stack, section: Section, persona: Persona, attempt: A
         else dropList(attempt);
       } else {
         attempt.feedMarks = await judgeFeed(at, grader, persona, attempt.generation);
-        attempt.score = scoreFeed(attempt.generation, attempt.feedMarks, persona.feedTruth!);
+        attempt.score = scoreFeed(attempt.generation, attempt.feedMarks, persona.feedTruth!, mailThreads(persona));
       }
     } catch (error) {
       attempt.benchError = `judge: ${String(error).slice(0, 300)}`;
@@ -393,6 +393,10 @@ async function rejudge(path: string, values: Record<string, string | undefined>)
     if (digests[name] !== personaDigest(persona)) throw new Error(`${path}: ${who(persona)}'s workspace or mail changed since this run: run it again instead`);
     return persona;
   });
+  // A feed judged now reads each card's whole prompt, what it sends and its draft, which runs captured before them don't have.
+  if (run.section === 'feed' && run.attempts.some((attempt) => attempt.generation.cards.some((card) => card.state === 'proposed' && !('draft_text' in card && 'sends' in card)))) {
+    throw new Error(`${path} predates cards' sends and drafts, so this judge would miss what they give away: run it again instead`);
+  }
   if (run.section === 'routines') {
     const gaps = judged.flatMap((persona) => (persona.routinesTruth ? keyGaps(persona.routinesTruth) : ['is missing']).map((gap) => `${who(persona)}'s routines answer key ${gap}`));
     if (gaps.length) throw new Error(gaps.join('\n'));
@@ -466,7 +470,8 @@ function rescore(path: string) {
   for (const attempt of run.attempts) {
     const persona = people.get(attempt.persona)!;
     if (attempt.routineMarks) attempt.score = scoreRoutines(attempt.generation, attempt.routineMarks, persona.routinesTruth!, persona.streamsTruth, attempt.jobMarks);
-    else if (attempt.feedMarks) attempt.score = scoreFeed(attempt.generation, attempt.feedMarks, persona.feedTruth!);
+    // The key's mail threads are found by their place in the inbox, so only an inbox read as the run read it can name them.
+    else if (attempt.feedMarks) attempt.score = scoreFeed(attempt.generation, attempt.feedMarks, persona.feedTruth!, digestOf(run, persona.name) === personaDigest(persona) ? mailThreads(seatOf(persona, attempt.seat ?? 1)) : undefined);
     else if (attempt.generation.buildFailed) attempt.score = rescoredFailure(run, persona);
     // A list its person's key no longer backs keeps no score from it.
     if (!listsScored(run.section, persona, findsWork || !!attempt.findingMarks)) {

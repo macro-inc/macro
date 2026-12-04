@@ -41,12 +41,13 @@ import { queryClient } from '@queries/client';
 import { MutationUndoProvider, useMutationUndoContext } from '@queries/undo';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, Show } from 'solid-js';
+import { type Accessor, createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import type {
   InboxDoneResult,
   InboxFeedSource,
+  InboxScope,
   NotificationInboxRow,
   NotificationsInboxContext,
 } from '../context/notifications-inbox-context';
@@ -163,6 +164,93 @@ const THREE = new URLSearchParams(location.search).has('three');
 // undoes through the undo stack, as the app's global hotkey does.
 const NOTICES = new URLSearchParams(location.search).has('notices');
 
+// `?previews`: the list starts with messages whose preview has more than text
+// to show: quotes of the message they answer, in a direct message, a group
+// chat and a reaction, and a message that is only an image.
+const PREVIEWS = new URLSearchParams(location.search).has('previews');
+
+/** The quote a reply starts with, as the composer writes it. */
+const REPLY_TARGET = `<m-reply-target>${JSON.stringify({
+  parent: { type: 'channel', id: 'previews' },
+  targetMessageId: 'quoted',
+  targetThreadId: 'quoted',
+  displayText: 'Can someone check the deploy?',
+  senderId: idOf('Theo'),
+})}</m-reply-target>`;
+const QUOTING_REPLY = `${REPLY_TARGET}\n\nOn it, rolling back now`;
+
+/** One notification's row in a channel of `channelType`. */
+const previewRow = (
+  id: string,
+  sender: string,
+  at: number,
+  channel: { channelType: string; name: string },
+  metadata: { tag: string; content: Record<string, unknown> }
+): NotificationInboxRow => {
+  queryClient.setQueryData(channelKeys.picture(id).queryKey, null);
+  return {
+    id,
+    type: 'channel_messages',
+    alsoListedAs: [],
+    revision: 'rev',
+    latestAt: at,
+    actor: { kind: 'user', id: idOf(sender) },
+    actions: [],
+    unseen: true,
+    count: 1,
+    content: {
+      entity: { type: 'channel', id, ...channel } as never,
+      notifications: [
+        {
+          id: `${id}-1`,
+          entity_type: 'channel',
+          entity_id: id,
+          sender_id: idOf(sender),
+          created_at: new Date(at).toISOString(),
+          notification_metadata: {
+            tag: metadata.tag,
+            content: {
+              senderDisplayName: sender,
+              channelType: channel.channelType,
+              channelName: channel.name,
+              messageId: `${id}-message`,
+              ...metadata.content,
+            },
+          },
+        } as unknown as UnifiedNotification,
+      ],
+    },
+  };
+};
+
+const DM = (name: string) => ({ channelType: 'directMessage', name });
+const PREVIEW_ROWS: NotificationInboxRow[] = PREVIEWS
+  ? [
+      previewRow('dm-reply', 'Mara', NOW + 4_000, DM('Mara'), {
+        tag: 'channel_message_send',
+        content: { messageContent: QUOTING_REPLY },
+      }),
+      previewRow(
+        'group-reply',
+        'Mara',
+        NOW + 3_000,
+        { channelType: 'private', name: 'Release crew' },
+        {
+          tag: 'channel_message_send',
+          content: { messageContent: QUOTING_REPLY },
+        }
+      ),
+      previewRow('reaction-reply', 'Leo', NOW + 2_000, DM('Leo'), {
+        tag: 'channel_message_reaction',
+        content: { messageContent: QUOTING_REPLY, emoji: '👍' },
+      }),
+      previewRow('dm-image', 'Sam', NOW + 1_000, DM('Sam'), {
+        tag: 'channel_message_send',
+        content: { messageContent: '', hasAttachments: true },
+      }),
+    ]
+  : [];
+
 const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';
 
 const projectCommentRow = (at: number): NotificationInboxRow => ({
@@ -208,6 +296,7 @@ const projectCommentRow = (at: number): NotificationInboxRow => ({
 
 // A stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
+  ...PREVIEW_ROWS,
   dmRow(
     'dm-stack',
     'Ana',
@@ -305,7 +394,7 @@ window.__reactFromOutsider = () =>
   ]);
 
 /** A feed over `rows` that hides done rows at once, as the real one does. */
-function createFixtureFeed(): InboxFeedSource {
+function createFixtureFeed(scope: Accessor<InboxScope>): InboxFeedSource {
   // Hidden row and notification ids.
   const [hidden, setHidden] = createSignal<readonly string[]>([]);
   const hide = (ids: readonly string[]): InboxDoneResult => {
@@ -319,7 +408,15 @@ function createFixtureFeed(): InboxFeedSource {
   return {
     rows: () =>
       withoutDoneNotifications(
-        rows().filter((row) => !hidden().includes(row.id)),
+        rows().filter(
+          (row) =>
+            !hidden().includes(row.id) &&
+            (scope().allKinds ||
+              scope().rowTypes.some(
+                (type) => type === row.type || row.alsoListedAs.includes(type)
+              )) &&
+            (!scope().unreadOnly || row.unseen)
+        ),
         hidden()
       ),
     isLoading: () => false,
@@ -361,7 +458,10 @@ const inboxContext: NotificationsInboxContext = {
     [...PEOPLE, OUTSIDER].find((name) => idOf(name) === userId),
   senderName: () => undefined,
   openUrl: () => {},
-  filterStorage: { read: () => null, write: () => {} },
+  filterStorage: {
+    read: () => localStorage.getItem('inbox-fixture-filters'),
+    write: (value) => localStorage.setItem('inbox-fixture-filters', value),
+  },
   displayStorage: { read: () => null, write: () => {} },
 };
 

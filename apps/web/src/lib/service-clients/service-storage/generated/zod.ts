@@ -4914,11 +4914,11 @@ export const getCallRecordResponse = zod
               ),
           })
           .describe(
-            "One recorded stretch of a call whose owner stopped and resumed its\nrecording: from the call's start or a resume, until a stop or the call's\nend. Each part has its own file."
+            "One recorded stretch of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting rejoined before its end: from the\ncall's start, a resume or a later session's start, until a stop or the\nsession's end. Each part has its own file."
           )
       )
       .describe(
-        "The recorded stretches of a call whose owner stopped and resumed its\nrecording, in order, each with its own file; what was said between\nthem was not recorded. Empty for a call never stopped: its one\nrecording is `recording_url`, which is also part 0's file."
+        "The recorded stretches of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting that emptied and was rejoined\nbefore its end (one or more per session), in order, each with its own\nfile; what was said between them was not recorded. Empty for a call\nnever stopped or resumed: its one recording is `recording_url`, which\nis also part 0's file."
       ),
     recordingPreviewUrl: zod
       .string()
@@ -5349,7 +5349,7 @@ export const getCallRecordingQueryParams = zod.object({
     .number()
     .optional()
     .describe(
-      "The part of a recording its owner stopped and resumed\n(`recordingParts[].index`); the first part when left out, which is a\ncall's only recording when it was never stopped."
+      "The part of a recording its owner stopped and resumed, or of a\nscheduled meeting rejoined before its end (`recordingParts[].index`);\nthe first part when left out, which is a call's only recording when\nit was never stopped or resumed."
     ),
 });
 
@@ -7919,6 +7919,12 @@ export const createCrmCompanyResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8067,6 +8073,12 @@ export const getCompanyByDomainResponse = zod
                       .datetime({})
                       .describe(
                         'Most recent known interaction with this contact.'
+                      ),
+                    linkedinUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
                       ),
                     name: zod
                       .string()
@@ -8374,6 +8386,12 @@ export const getCompanyResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8506,6 +8524,12 @@ export const listCompanyContactsResponseItem = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -8600,6 +8624,12 @@ export const createCrmContactResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -8709,6 +8739,12 @@ export const listCompanyContactsPageResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8813,6 +8849,12 @@ export const addCrmCompanyDomainResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8962,6 +9004,12 @@ export const removeCrmCompanyDomainResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -9170,6 +9218,12 @@ export const searchContactsResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -9262,6 +9316,12 @@ export const createCrmTeamContactResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9345,6 +9405,12 @@ export const getContactByEmailResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -9425,6 +9491,12 @@ export const getContactResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9541,6 +9613,12 @@ export const setCrmContactCompanyResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9614,6 +9692,12 @@ export const unlinkCrmContactCompanyResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9696,6 +9780,12 @@ export const setCrmContactEmailResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9781,6 +9871,12 @@ export const addCrmContactEmailResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9868,6 +9964,12 @@ export const removeCrmContactEmailResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9903,6 +10005,173 @@ export const setContactHiddenBody = zod
       ),
   })
   .describe('Request body for `PUT \/contacts\/{contact_id}\/hidden`.');
+
+/**
+ * @summary Set a contact's LinkedIn profile, for anyone who may rename the contact.
+Replaces the profile it had. Idempotent.
+ */
+export const setCrmContactLinkedinParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to update'),
+});
+
+export const setCrmContactLinkedinBody = zod
+  .object({
+    url: zod
+      .string()
+      .describe(
+        'A LinkedIn profile link, such as `linkedin.com\/in\/name`, with or\nwithout `https:\/\/`. It is stored as `https:\/\/www.linkedin.com\/in\/name`;\nanything else is refused (400).'
+      ),
+  })
+  .describe("Set a contact's LinkedIn profile.");
+
+export const setCrmContactLinkedinResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
+
+/**
+ * @summary Remove a contact's LinkedIn profile. Idempotent.
+ */
+export const removeCrmContactLinkedinParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to update'),
+});
+
+export const removeCrmContactLinkedinResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
 
 /**
  * @summary Rename a CRM contact. Access is enforced by
@@ -11705,6 +11974,32 @@ export const previewCrmMergeResponse = zod
       .describe(
         'The domains (or addresses) the record that stays has after the merge,\nits own first.'
       ),
+    linkedinConflict: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            dropped: zod
+              .array(
+                zod
+                  .object({
+                    recordId: zod
+                      .uuid()
+                      .describe('The person merged away who had it.'),
+                    url: zod.string().describe('The profile.'),
+                  })
+                  .describe('One LinkedIn profile a merge drops.')
+              )
+              .describe(
+                'The profiles dropped, with the person each came from.'
+              ),
+            kept: zod.string().describe('The profile kept.'),
+          })
+          .describe(
+            "People merged together whose LinkedIn profiles differ. As with a\n[`FieldConflict`], the profile of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log."
+          ),
+      ])
+      .optional(),
     moves: zod
       .object({
         contacts: zod
@@ -11863,6 +12158,40 @@ export const previewCrmMergeResponse = zod
                               .describe(
                                 'The addresses the person kept has afterwards, its own first.'
                               ),
+                            linkedinConflict: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .object({
+                                    dropped: zod
+                                      .array(
+                                        zod
+                                          .object({
+                                            recordId: zod
+                                              .uuid()
+                                              .describe(
+                                                'The person merged away who had it.'
+                                              ),
+                                            url: zod
+                                              .string()
+                                              .describe('The profile.'),
+                                          })
+                                          .describe(
+                                            'One LinkedIn profile a merge drops.'
+                                          )
+                                      )
+                                      .describe(
+                                        'The profiles dropped, with the person each came from.'
+                                      ),
+                                    kept: zod
+                                      .string()
+                                      .describe('The profile kept.'),
+                                  })
+                                  .describe(
+                                    "People merged together whose LinkedIn profiles differ. As with a\n[`FieldConflict`], the profile of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log."
+                                  ),
+                              ])
+                              .optional(),
                             moves: zod
                               .object({
                                 contacts: zod
@@ -101452,6 +101781,223 @@ export const exportTimeResponse = zod
   .describe("A scope's entries over a period as CSV text.");
 
 /**
+ * @summary The caller's planned sessions overlapping a span, earliest start first.
+ */
+export const listPlannedSessionsQueryParams = zod.object({
+  from: zod.iso.datetime({}).describe("The span's first instant, RFC 3339."),
+  to: zod.iso
+    .datetime({})
+    .describe(
+      'The instant after its last, RFC 3339; at most 62 days after `from`.'
+    ),
+});
+
+export const listPlannedSessionsResponseSessionsItemMinutesMin = 0;
+
+export const listPlannedSessionsResponse = zod
+  .object({
+    complete: zod
+      .boolean()
+      .describe(
+        'False when more than [`MAX_RANGE_SESSIONS`] overlapped the span.'
+      ),
+    sessions: zod
+      .array(
+        zod
+          .object({
+            createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+            endsAt: zod.iso
+              .datetime({})
+              .describe(
+                'When it is planned to end, after the start, at most 24 hours later.'
+              ),
+            id: zod
+              .uuid()
+              .describe(
+                "The session's id; the entry it becomes when logged keeps it."
+              ),
+            minutes: zod
+              .number()
+              .min(listPlannedSessionsResponseSessionsItemMinutesMin)
+              .describe('Length in whole minutes.'),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When the work is planned to start, to the minute.'),
+            taskId: zod
+              .string()
+              .describe('The task document the work is planned on.'),
+            updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+            userId: zod
+              .string()
+              .describe('The person who planned it, the only one who sees it.'),
+          })
+          .describe("A person's plan to work on a task over a span.")
+      )
+      .describe('The sessions, on tasks the caller can see, out of the Trash.'),
+  })
+  .describe("The caller's sessions overlapping a span, earliest start first.");
+
+/**
+ * @summary One of the caller's planned sessions.
+ */
+export const getPlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+export const getPlannedSessionResponseMinutesMin = 0;
+
+export const getPlannedSessionResponse = zod
+  .object({
+    createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+    endsAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it is planned to end, after the start, at most 24 hours later.'
+      ),
+    id: zod
+      .uuid()
+      .describe("The session's id; the entry it becomes when logged keeps it."),
+    minutes: zod
+      .number()
+      .min(getPlannedSessionResponseMinutesMin)
+      .describe('Length in whole minutes.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is planned to start, to the minute.'),
+    taskId: zod.string().describe('The task document the work is planned on.'),
+    updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+    userId: zod
+      .string()
+      .describe('The person who planned it, the only one who sees it.'),
+  })
+  .describe("A person's plan to work on a task over a span.");
+
+/**
+ * @summary Remove one's own planned session.
+ */
+export const deletePlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+/**
+ * @summary Move or resize one's own planned session.
+ */
+export const updatePlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+export const updatePlannedSessionBody = zod
+  .object({
+    endsAt: zod.iso
+      .datetime({})
+      .describe('The new end, 1 minute to 24 hours after the start.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('The new start; kept to the minute.'),
+  })
+  .describe("A planned session's new span.");
+
+export const updatePlannedSessionResponseMinutesMin = 0;
+
+export const updatePlannedSessionResponse = zod
+  .object({
+    createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+    endsAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it is planned to end, after the start, at most 24 hours later.'
+      ),
+    id: zod
+      .uuid()
+      .describe("The session's id; the entry it becomes when logged keeps it."),
+    minutes: zod
+      .number()
+      .min(updatePlannedSessionResponseMinutesMin)
+      .describe('Length in whole minutes.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is planned to start, to the minute.'),
+    taskId: zod.string().describe('The task document the work is planned on.'),
+    updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+    userId: zod
+      .string()
+      .describe('The person who planned it, the only one who sees it.'),
+  })
+  .describe("A person's plan to work on a task over a span.");
+
+/**
+ * @summary Log one's own started planned session as an entry of the same span. The
+session goes and the entry keeps its id; logging it again returns that entry.
+ */
+export const logPlannedSessionParams = zod.object({
+  session_id: zod.uuid().describe("The session's id."),
+});
+
+export const logPlannedSessionBody = zod
+  .object({
+    note: zod
+      .string()
+      .nullish()
+      .describe('What the time was spent on, up to 2000 characters.'),
+    timeZone: zod
+      .string()
+      .nullish()
+      .describe(
+        "IANA zone whose calendar day the entry takes, from the session's start; UTC when omitted."
+      ),
+  })
+  .describe('How to log a planned session.');
+
+export const logPlannedSessionResponseEntryMinutesMin = 0;
+
+export const logPlannedSessionResponseTotalMinutesMin = 0;
+
+export const logPlannedSessionResponse = zod
+  .object({
+    entry: zod
+      .object({
+        createdAt: zod.iso.datetime({}).describe('When it was logged.'),
+        date: zod.iso
+          .date()
+          .describe("The logger's own calendar day for the work."),
+        endedAt: zod.iso
+          .datetime({})
+          .nullish()
+          .describe('When the work ended, given exactly when `started_at` is.'),
+        id: zod
+          .uuid()
+          .describe("The entry's id; a timer's entry keeps the timer's id."),
+        minutes: zod
+          .number()
+          .min(logPlannedSessionResponseEntryMinutesMin)
+          .describe(
+            'Length in whole minutes; the truth even when a start and end are given.'
+          ),
+        note: zod.string().nullish().describe('What the time was spent on.'),
+        source: zod
+          .enum(['manual', 'timer'])
+          .describe('How a time entry was made.'),
+        startedAt: zod.iso
+          .datetime({})
+          .nullish()
+          .describe('When the work started, if known.'),
+        taskId: zod
+          .string()
+          .describe('The task document the time was spent on.'),
+        updatedAt: zod.iso.datetime({}).describe('When it last changed.'),
+        userId: zod.string().describe('Who logged it.'),
+      })
+      .describe('Time a person logged on a task.'),
+    totalMinutes: zod
+      .number()
+      .min(logPlannedSessionResponseTotalMinutesMin)
+      .describe("The task's Time logged, in minutes."),
+  })
+  .describe(
+    "An entry and its task's Time logged after the write that returned it."
+  );
+
+/**
  * @summary A scope's time over a period: the total, totals by the first grouping,
 each split by the second, and the second grouping's totals. Only tasks
 the caller can see count, out of the Trash; a scope past 5,000 tasks is
@@ -101822,6 +102368,139 @@ export const logTimeResponse = zod
   );
 
 /**
+ * @summary The caller's planned sessions on a task, earliest start first.
+ */
+export const listTaskPlannedSessionsParams = zod.object({
+  task_id: zod.string().describe("The task document's id."),
+});
+
+export const listTaskPlannedSessionsQueryLimitMax = 200;
+
+export const listTaskPlannedSessionsQueryParams = zod.object({
+  limit: zod
+    .number()
+    .min(1)
+    .max(listTaskPlannedSessionsQueryLimitMax)
+    .optional()
+    .describe('Sessions per page, 1 to 200; 50 when omitted.'),
+  cursorStartsAt: zod.iso
+    .datetime({})
+    .optional()
+    .describe("The `startsAt` of the previous page's `nextCursor`."),
+  cursorId: zod
+    .uuid()
+    .optional()
+    .describe("The `id` of the previous page's `nextCursor`."),
+});
+
+export const listTaskPlannedSessionsResponseSessionsItemMinutesMin = 0;
+
+export const listTaskPlannedSessionsResponse = zod
+  .object({
+    nextCursor: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            id: zod.uuid().describe('The id of the last session returned.'),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('The start of the last session returned.'),
+          })
+          .describe(
+            "Where a page of a task's sessions continues: after this start and id,\nearliest first."
+          ),
+      ])
+      .optional(),
+    sessions: zod
+      .array(
+        zod
+          .object({
+            createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+            endsAt: zod.iso
+              .datetime({})
+              .describe(
+                'When it is planned to end, after the start, at most 24 hours later.'
+              ),
+            id: zod
+              .uuid()
+              .describe(
+                "The session's id; the entry it becomes when logged keeps it."
+              ),
+            minutes: zod
+              .number()
+              .min(listTaskPlannedSessionsResponseSessionsItemMinutesMin)
+              .describe('Length in whole minutes.'),
+            startsAt: zod.iso
+              .datetime({})
+              .describe('When the work is planned to start, to the minute.'),
+            taskId: zod
+              .string()
+              .describe('The task document the work is planned on.'),
+            updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+            userId: zod
+              .string()
+              .describe('The person who planned it, the only one who sees it.'),
+          })
+          .describe("A person's plan to work on a task over a span.")
+      )
+      .describe('Sessions of this page.'),
+  })
+  .describe("The caller's sessions on a task, earliest start first.");
+
+/**
+ * @summary Plan work on a task over a span. Resending the same `id` returns the stored session.
+ */
+export const planTimeParams = zod.object({
+  task_id: zod.string().describe("The task document's id."),
+});
+
+export const planTimeBody = zod
+  .object({
+    endsAt: zod.iso
+      .datetime({})
+      .describe('When it is to end, 1 minute to 24 hours after the start.'),
+    id: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'A UUIDv7 chosen by the client, so a retry plans once; generated when omitted.'
+      ),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is to start; kept to the minute.'),
+  })
+  .describe('Work to plan on a task.');
+
+export const planTimeResponseMinutesMin = 0;
+
+export const planTimeResponse = zod
+  .object({
+    createdAt: zod.iso.datetime({}).describe('When it was planned.'),
+    endsAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it is planned to end, after the start, at most 24 hours later.'
+      ),
+    id: zod
+      .uuid()
+      .describe("The session's id; the entry it becomes when logged keeps it."),
+    minutes: zod
+      .number()
+      .min(planTimeResponseMinutesMin)
+      .describe('Length in whole minutes.'),
+    startsAt: zod.iso
+      .datetime({})
+      .describe('When the work is planned to start, to the minute.'),
+    taskId: zod.string().describe('The task document the work is planned on.'),
+    updatedAt: zod.iso.datetime({}).describe('When it last moved.'),
+    userId: zod
+      .string()
+      .describe('The person who planned it, the only one who sees it.'),
+  })
+  .describe("A person's plan to work on a task over a span.");
+
+/**
  * @summary The caller's running timer, if any, and the server's clock.
  */
 export const getTimerResponse = zod
@@ -101835,6 +102514,12 @@ export const getTimerResponse = zod
             id: zod
               .uuid()
               .describe("The timer's id, kept by the entry it becomes."),
+            plannedSessionId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+              ),
             startedAt: zod.iso
               .datetime({})
               .describe("When it started, by the server's clock."),
@@ -101869,6 +102554,12 @@ export const startTimerBody = zod
       .nullish()
       .describe(
         'A UUIDv7 chosen by the client, so a retry starts once; generated when omitted.'
+      ),
+    plannedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
       ),
     startedAt: zod.iso
       .datetime({})
@@ -101950,11 +102641,23 @@ export const startTimerResponse = zod
           ),
       ])
       .optional(),
+    stoppedReplacedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The planned session that saved entry replaced, when the previous timer\nwas started from one.'
+      ),
     timer: zod
       .object({
         id: zod
           .uuid()
           .describe("The timer's id, kept by the entry it becomes."),
+        plannedSessionId: zod
+          .uuid()
+          .nullish()
+          .describe(
+            "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
+          ),
         startedAt: zod.iso
           .datetime({})
           .describe("When it started, by the server's clock."),
@@ -102054,6 +102757,12 @@ export const stopTimerResponse = zod
           ),
       ])
       .optional(),
+    replacedSessionId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The planned session the entry replaced, when the timer was started\nfrom one. A stop sent again after the first saved the entry leaves it\nout.'
+      ),
   })
   .describe(
     'The entry a stop saved; none when the timer was discarded or ran under half a minute.'
