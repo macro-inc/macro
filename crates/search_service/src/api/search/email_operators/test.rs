@@ -14,7 +14,7 @@ fn read(query: &str) -> EmailQuery {
 }
 
 fn read_in(query: &str, zone: Tz) -> EmailQuery {
-    let terms = crate::api::search::terms::split_search_terms(&[query.to_string()]);
+    let terms = crate::api::search::terms::split_operator_terms(&[query.to_string()]);
     read_email_operators(terms, clock(zone))
 }
 
@@ -409,7 +409,7 @@ fn every_kind() -> SearchEntityFilters {
 }
 
 fn terms(query: &str) -> Vec<String> {
-    crate::api::search::terms::split_search_terms(&[query.to_string()])
+    crate::api::search::terms::split_operator_terms(&[query.to_string()])
 }
 
 #[test]

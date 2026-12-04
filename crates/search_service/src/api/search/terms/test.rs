@@ -48,7 +48,7 @@ fn test_split_search_terms_quoted_mixed_with_unquoted() {
 }
 
 #[test]
-fn an_or_typed_in_quotes_stays_quoted_for_the_operator_reader() {
+fn a_term_typed_in_quotes_stays_quoted_for_the_operator_readers() {
     for (typed, read) in [
         (
             r#"cloudflare "OR" webhook"#,
@@ -59,8 +59,15 @@ fn an_or_typed_in_quotes_stays_quoted_for_the_operator_reader() {
             vec!["cloudflare", r#""or""#, "webhook"],
         ),
         ("tea OR coffee", vec!["tea", "OR", "coffee"]),
-        (r#""tea or coffee""#, vec!["tea or coffee"]),
-        (r#""orange""#, vec!["orange"]),
+        (r#""tea or coffee""#, vec![r#""tea or coffee""#]),
+        (r#""orange""#, vec![r#""orange""#]),
+        (r#"launch "from:me""#, vec!["launch", r#""from:me""#]),
+        ("launch “from:me”", vec!["launch", r#""from:me""#]),
+        (r#""type:doc" launch"#, vec![r#""type:doc""#, "launch"]),
+        (r#"launch "-plan""#, vec!["launch", r#""-plan""#]),
+        (r#""from:me"#, vec![r#""from:me""#]),
+        (r#"from:"Ana Lima""#, vec!["from:Ana Lima"]),
+        (r#"-"team lunch""#, vec!["-team lunch"]),
     ] {
         assert_eq!(split_operator_terms(&[typed.to_string()]), read, "{typed}");
     }
@@ -72,11 +79,14 @@ fn an_or_typed_in_quotes_stays_quoted_for_the_operator_reader() {
 }
 
 #[test]
-fn a_kept_or_is_searched_without_its_quotes() {
+fn a_quoted_term_is_searched_without_its_quotes() {
     assert_eq!(as_searched(r#""OR""#.to_string()), "OR");
     assert_eq!(as_searched(r#""or""#.to_string()), "or");
     assert_eq!(as_searched("OR".to_string()), "OR");
-    assert_eq!(as_searched(r#""ore""#.to_string()), r#""ore""#);
+    assert_eq!(as_searched(r#""from:me""#.to_string()), "from:me");
+    assert_eq!(as_searched(r#""-plan""#.to_string()), "-plan");
+    assert_eq!(as_searched(r#""tea or coffee""#.to_string()), "tea or coffee");
+    assert_eq!(as_searched("from:me".to_string()), "from:me");
 }
 
 #[test]
