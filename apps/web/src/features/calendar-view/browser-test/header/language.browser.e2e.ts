@@ -41,6 +41,19 @@ const FILTER_MENU = [
   'searchAttendee',
 ] as const satisfies Label[];
 
+/** Every message the checks below read from the header. */
+const HEADER_LABELS = [
+  'goToToday',
+  'today',
+  'viewLabel',
+  'createMenu',
+  'searchEvents',
+  'searchFilters',
+  ...VIEWS.flatMap(({ previous, next }) => [previous, next]),
+  ...VIEW_TABS,
+  ...FILTER_MENU,
+] as const satisfies Label[];
+
 for (const { locale, messages } of LANGUAGES) {
   const words = { ...en.calendar, ...messages.calendar };
   /** The keys whose translation differs from English, so English shows they are untranslated. */
@@ -55,6 +68,11 @@ for (const { locale, messages } of LANGUAGES) {
     test('names Today, the arrows, the views, New and Search in the interface language', async ({
       page,
     }) => {
+      // A message missing from the language reads in English, which the
+      // checks below would then expect.
+      for (const key of HEADER_LABELS)
+        expect(messages.calendar, key).toHaveProperty(key);
+
       await page.goto(`${ORIGIN}/?width=1400`);
       const pane = page.locator('[data-fixture-pane="header"]');
       const today = pane.getByRole('button', {
