@@ -1,0 +1,34 @@
+crates/agent/src/model/gemini_replay/test.rs
+  s_1fe7f6c9d79b1c::t_b20ad28bad0649 483-519
+postmortems/2026/2026-12-04-pr13899-ask-again-when-the-model-writes-a-tool-call-as-text.md
+  s_1fe7f6c9d79b1c::t_c2a8cb0bc336a5 12-13,38,46
+crates/agent/src/test/agent_loop/test_text_tool_calls.rs
+  s_1fe7f6c9d79b1c::t_5ef70ab773a95e 148-160,167-187
+  s_1fe7f6c9d79b1c::t_66b6286dfbb4a9 161-166
+crates/agent/src/hook.rs
+  s_1fe7f6c9d79b1c::t_a3663433af8fd9 418-425
+  s_1fe7f6c9d79b1c::t_3721b1b29c54a5 381-390
+crates/agent/src/model/gemini_replay.rs
+  s_1fe7f6c9d79b1c::t_db94d442260bb1 335-340,344-346,356
+crates/agent/src/text_tool_call.rs
+  s_1fe7f6c9d79b1c::t_a3663433af8fd9 8-10,109-118
+  s_1fe7f6c9d79b1c::t_79dee6058341df 119
+crates/agent/src/text_tool_call/test.rs
+  s_1fe7f6c9d79b1c::t_a3663433af8fd9 97-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c79292e066c00b3c33e03c57c7766b760694cf57",
+  "prompts": {},
+  "sessions": {
+    "s_1fe7f6c9d79b1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43c6974b-6f78-4cb0-bcc9-045789e6903f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
