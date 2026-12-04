@@ -41,7 +41,7 @@ _not recorded_
 
 ## Prevention
 
-- Reproduced in a browser on the local stack as `peter@macro.com` with a freshly created project and task, then re-verified after the fix: assigning, clearing, and re-assigning through the right-click route all succeed with no error toast, the Project column shows the project, and the project's Tasks tab lists the task.
+- Reproduced in a browser on the local stack as `user@example.com` with a freshly created project and task, then re-verified after the fix: assigning, clearing, and re-assigning through the right-click route all succeed with no error toast, the Project column shows the project, and the project's Tasks tab lists the task.
 - New regression test in `create-urql-mutation.test.tsx` (a mutation requested after its owner is disposed reaches the client and settles) — confirmed it fails against the old `throw`.
 - New regression test in `queries/properties/graphql/entity.test.ts` covering the bulk property save actually used by project assignment.
 - `bun run test` in `apps/web`: 1518 files, 13375 tests passing.

@@ -25,7 +25,7 @@ _not recorded_
 
 ## Root cause
 
-Gab's dev session kept showing "Enable calendar · Grant calendar access for gabtest2@macro.com", and on a phone the toast covered most of the event details drawer, although gabtest2 is a separate Macro user. The cause is the links list the toast reads: `GET /email/links` returns every inbox the viewer can open, which includes inboxes other Macro users delegated to them through `macro_user_links`. On dev, Gab connected gabtest2's Gmail from Gab's account on June 17, which created such an edge, so gabtest2's inbox (no calendar scope) is a Shared inbox in Gab's list and the toast asked Gab to enable its owner's calendar.
+Gab's dev session kept showing "Enable calendar · Grant calendar access for user@example.com", and on a phone the toast covered most of the event details drawer, although gabtest2 is a separate Macro user. The cause is the links list the toast reads: `GET /email/links` returns every inbox the viewer can open, which includes inboxes other Macro users delegated to them through `macro_user_links`. On dev, Gab connected gabtest2's Gmail from Gab's account on June 17, which created such an edge, so gabtest2's inbox (no calendar scope) is a Shared inbox in Gab's list and the toast asked Gab to enable its owner's calendar.
 
 ## Fix
 

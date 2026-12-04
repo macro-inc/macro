@@ -33,7 +33,7 @@ Favoriting a channel always fails. The UI shows "Failed to update favorites", an
 
 Production evidence (Datadog, `cloud-storage-service`, sampled spans from Oct 12–24):
 
-- All 29 sampled channel adds failed in `favorites::domain::mutation_service::set_favorite` with `you do not have access to this entity` (`FavoritesError::Unauthorized`). None succeeded. They came from 11 distinct users, including teo@macro.com (for example, trace `f0cc05d25af14c48bcbbab1a460bba4a`, 2026-10-24 17:58 UTC).
+- All 29 sampled channel adds failed in `favorites::domain::mutation_service::set_favorite` with `you do not have access to this entity` (`FavoritesError::Unauthorized`). None succeeded. They came from 11 distinct users, including user@example.com (for example, trace `f0cc05d25af14c48bcbbab1a460bba4a`, 2026-10-24 17:58 UTC).
 - Document and email-thread adds over the same window succeeded, including Teo's.
 - PostHog autocapture shows Teo clicking "Favorite" on a channel page at 17:57:21 and 17:58:03 UTC. Those clicks line up with his two failing `set_favorite` spans.
 

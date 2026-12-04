@@ -26,7 +26,7 @@ _not recorded_
 
 ## Fix
 
-In the soup search bar, an `@sean` pill produced both `searchText="sean@macro.com"` (via `markdownToPlainText` on the editor) and `searchMentions=["macro|sean@macro.com"]` (via the editor's onCreate). The mention array got merged into `channel_filters.mentions` and AND'd with the text query, which excluded any message where the same text was present via plain text or an `<m-link>` — surprising for a search-bar `@` shortcut. The text path alone is strictly broader (the indexed `content` already renders user mentions as their email), so the AND only subtracted. Drop the merge and remove the now-dead `searchMentions` plumbing through the soup view context. Surfaces that pass `channel_filters.mentions` outside the search bar are unaffected.
+In the soup search bar, an `@sean` pill produced both `searchText="user@example.com"` (via `markdownToPlainText` on the editor) and `searchMentions=["macro|user@example.com"]` (via the editor's onCreate). The mention array got merged into `channel_filters.mentions` and AND'd with the text query, which excluded any message where the same text was present via plain text or an `<m-link>` — surprising for a search-bar `@` shortcut. The text path alone is strictly broader (the indexed `content` already renders user mentions as their email), so the AND only subtracted. Drop the merge and remove the now-dead `searchMentions` plumbing through the soup view context. Surfaces that pass `channel_filters.mentions` outside the search bar are unaffected.
 
 ## How it was found
 

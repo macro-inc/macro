@@ -49,8 +49,8 @@ The hidden `<m-agent-context>` node now holds structured XML instead of that lis
     <note>The prompt was posted as a reply in the thread below. It is about that thread.</note>
   </reply_target>
   <thread root="a">
-    <message id="a" author="julia@macro.com" author_id="macro|julia@macro.com" at="…">calendar popover scrolls the page behind it</message>
-    <message id="a3" author="wolf@macro.com" author_id="macro|wolf@macro.com" at="…" mentioned_you="true">… please fix</message>
+    <message id="a" author="user@example.com" author_id="macro|user@example.com" at="…">calendar popover scrolls the page behind it</message>
+    <message id="a3" author="user@example.com" author_id="macro|user@example.com" at="…" mentioned_you="true">… please fix</message>
   </thread>
   <channel_background>
     <note>Other recent messages in this channel, outside the thread above, oldest first. Background only: they are not what the prompt is about.</note>

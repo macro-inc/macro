@@ -54,7 +54,7 @@ Before (live comment, fix stashed): "Bot · Agent", no `from` label.
 
 [Live agent comment before the fix showing Bot](https://cursor.com/agents/bc-471e543c-12fa-4df4-99dd-19ecca42d866/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2F02-live-comment-before-fix.png)
 
-After (new live comment at 2:08 AM, no reload): "Bingus · Agent · from teo-test@macro.local".
+After (new live comment at 2:08 AM, no reload): "Bingus · Agent · from user@example.com".
 
 [Live agent comment after the fix showing Bingus with from label](https://cursor.com/agents/bc-471e543c-12fa-4df4-99dd-19ecca42d866/artifacts?path=%2Fopt%2Fcursor%2Fartifacts%2F04-live-comment-after-fix.png)
 

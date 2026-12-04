@@ -20,7 +20,7 @@ source: backfilled
 
 ## Symptom
 
-Reported by peter@macro.com in #bug-reports, escalated by hutch@macro.com: when an AI agent/bot posts a channel message that @-mentions a user, the mentioned user never gets a notification. Human-sent messages with mentions notify correctly.
+Reported by user@example.com in #bug-reports, escalated by user@example.com: when an AI agent/bot posts a channel message that @-mentions a user, the mentioned user never gets a notification. Human-sent messages with mentions notify correctly.
 
 ## Root cause
 

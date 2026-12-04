@@ -35,7 +35,7 @@ this is an issue with older docs that haven't been removed from the search index
             "metadata": null,
             "id": "64d19af1-02f3-4c5a-add8-8475f6538288",
             "name": "2 DP Compare ",
-            "owner_id": "macro|gab@macro.com",
+            "owner_id": "macro|user@example.com",
             "document_id": "64d19af1-02f3-4c5a-add8-8475f6538288",
             "document_name": "2 DP Compare ",
             "file_type": "docx",

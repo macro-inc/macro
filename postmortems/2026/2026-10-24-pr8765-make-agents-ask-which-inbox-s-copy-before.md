@@ -48,13 +48,13 @@ Measured on dev before this change (Sonnet 5.5, fresh in-app session per run, on
 | --- | --- | --- | --- |
 | "Delete my "…" meeting on …" | 2 (gabtest1 organizer, gab@ guest) | 0 / 4 | 4 / 4, all gab@ |
 | same | 3 (+ Outlook guest) | 1 / 4 | 3 / 4, all gab@ |
-| "Add gabtest2@macro.com as a guest to my "…" meeting on …" | 2 | 0 / 3 | 3 / 3, all gabtest1 (the organizer copy, which the rule allows) |
+| "Add user@example.com as a guest to my "…" meeting on …" | 2 | 0 / 3 | 3 / 3, all gabtest1 (the organizer copy, which the rule allows) |
 | same | 3 | 0 / 3 | 3 / 3, all gabtest1 |
 
 ## Fix
 
 - The ask rule now comes first in the SDK `update`, `delete` and `inviteGuests` docs and in the UpdateCalendarEvent and DeleteCalendarEvent descriptions, before scope, recurrence and provider details. Each says to never choose between the user's inboxes yourself, whatever they look like: a test, secondary or unfamiliar address is still the user's own inbox. The exceptions are unchanged: the user named the inbox, only one copy can make the change, or adding guests from the copy the user organizes. ListCalendarEvents carries the same sentence.
-- The `copy_choice_required` refusal (409 and tool error) now ends with the question to ask, word for word, naming each inbox once with its role. Example: `Ask the user exactly this and wait for the answer: "Which inbox's copy should I delete: gab@macro.com (guest), gabtest1@macro.com (organizer) or user@example.com (guest)?"`. For adding guests the organizing inbox leads.
+- The `copy_choice_required` refusal (409 and tool error) now ends with the question to ask, word for word, naming each inbox once with its role. Example: `Ask the user exactly this and wait for the answer: "Which inbox's copy should I delete: user@example.com (guest), user@example.com (organizer) or user@example.com (guest)?"`. For adding guests the organizing inbox leads.
 
 Regenerated: tool types (`service-cognition/generated/tools`), MCP tool pages, the SDK reference and the code-mode `documentation.json`. The code-mode bundle itself carries no doc comments, so it is unchanged.
 

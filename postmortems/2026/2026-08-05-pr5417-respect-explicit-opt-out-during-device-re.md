@@ -17,7 +17,7 @@ source: backfilled
 
 ## Symptom
 
-Reported in the `hutch@macro.com` bug-reports channel: push notifications were re-enabling themselves after being explicitly turned off in-app, starting ~2026-08-04. The opt-out had previously stuck across restarts.
+Reported in the `user@example.com` bug-reports channel: push notifications were re-enabling themselves after being explicitly turned off in-app, starting ~2026-08-04. The opt-out had previously stuck across restarts.
 
 ## Root cause
 

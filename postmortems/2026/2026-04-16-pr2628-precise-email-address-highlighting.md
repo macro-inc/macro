@@ -27,9 +27,9 @@ _not recorded_
 
 ## Fix
 
-Searching for `@hutch` (which expands to `hutch@macro.com`) produced a valid recipient highlight but a bogus content highlight: `macro.com` was being highlighted inside unrelated addresses like `gab@macro.com`. Two fixes:
+Searching for `@hutch` (which expands to `user@example.com`) produced a valid recipient highlight but a bogus content highlight: `macro.com` was being highlighted inside unrelated addresses like `user@example.com`. Two fixes:
 
-- **`emails.rs::build_simple_query_string`** — Wrap email-like terms (containing `@`) in quotes so `simple_query_string` treats them as a phrase. The `standard` analyzer tokenizes `hutch@macro.com` into `[hutch, macro.com]`; without phrase semantics the content highlighter matches those tokens anywhere they appear, so `macro.com` lit up inside other addresses. Keyword fields (`recipients`, `sender`, etc.) are unaffected — single-token keywords match phrase queries the same way.
+- **`emails.rs::build_simple_query_string`** — Wrap email-like terms (containing `@`) in quotes so `simple_query_string` treats them as a phrase. The `standard` analyzer tokenizes `user@example.com` into `[hutch, macro.com]`; without phrase semantics the content highlighter matches those tokens anywhere they appear, so `macro.com` lit up inside other addresses. Keyword fields (`recipients`, `sender`, etc.) are unaffected — single-token keywords match phrase queries the same way.
 - **`model::merge_highlights_across_at`** — The `plain` highlighter wraps each matched token individually, producing `<macro_em>hutch</macro_em>@<macro_em>macro.com</macro_em>`. Post-process content fragments (via `normalize_highlight_fragment`) to collapse `</macro_em>@<macro_em>` back into a single span so the address reads as one highlight. Switching highlighter types to fix this at the index level is more invasive and costs the perf we get from `plain`, so doing it in Rust is the simpler path.
 
 ## How it was found

@@ -38,7 +38,7 @@ _not recorded_
 
 ## Root cause
 
-On dev on October 24, gabtest3 asked their agent about an event Gab shared in their DM. The agent said the message "came from gab@macro.com, not Pine Martin", although Pine Martin is that account's display name: the DM is named after it and the app shows it on every message. The agent's channel read tools returned only `senderId` (`macro|gab@macro.com`), so the agent had the email and no name to match it to.
+On dev on October 24, gabtest3 asked their agent about an event Gab shared in their DM. The agent said the message "came from user@example.com, not Pine Martin", although Pine Martin is that account's display name: the DM is named after it and the app shows it on every message. The agent's channel read tools returned only `senderId` (`macro|user@example.com`), so the agent had the email and no name to match it to.
 
 ## Fix
 

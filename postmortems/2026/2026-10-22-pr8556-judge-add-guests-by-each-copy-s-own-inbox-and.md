@@ -61,9 +61,9 @@ _not recorded_
 
 ## Root cause
 
-On dev, a throwaway event organized by gabtest1@macro.com that also invited Gab's Outlook inbox showed twice, as a Google copy and an Outlook copy, and both offered Add guests. The Outlook send failed with "Microsoft Graph has no partial attendee write". Two causes combined:
+On dev, a throwaway event organized by user@example.com that also invited Gab's Outlook inbox showed twice, as a Google copy and an Outlook copy, and both offered Add guests. The Outlook send failed with "Microsoft Graph has no partial attendee write". Two causes combined:
 
-- `ViewerCapabilities` treated the viewer as organizer whenever any of their connected inboxes organized the event, not the inbox that owns the copy. So the Outlook guest copy reported organizer rights, and so did gab@macro.com's Google guest copy of a gabtest1 event.
+- `ViewerCapabilities` treated the viewer as organizer whenever any of their connected inboxes organized the event, not the inbox that owns the copy. So the Outlook guest copy reported organizer rights, and so did user@example.com's Google guest copy of a gabtest1 event.
 - The capability model ignored the provider, while the Outlook adapter refused every guest addition, even from the organizer.
 
 ## Fix

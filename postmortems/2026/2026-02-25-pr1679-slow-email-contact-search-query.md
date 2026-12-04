@@ -28,7 +28,7 @@ _not recorded_
 ## Fix
 
 The search_email_contacts query was taking ~22s (up to ~1min under load) for users with large mailboxes. Root cause: the query walked all threads in timestamp order and ran 6 EXISTS
-  sub-checks per thread. For jacob@macro.com (69K threads), it scanned ~15K threads before finding 26 matches, hitting 2.8M buffer pages — 60% of which came from the GIN trigram index on
+  sub-checks per thread. For user@example.com (69K threads), it scanned ~15K threads before finding 26 matches, hitting 2.8M buffer pages — 60% of which came from the GIN trigram index on
   email_message_recipients.name being invoked ~20K times.
 
   Rewrote the query to invert the search direction (contact-first instead of thread-first):
@@ -41,7 +41,7 @@ The search_email_contacts query was taking ~22s (up to ~1min under load) for use
   Also re-added the GIN trigram index on email_messages.from_name (was dropped in #1607 because the old query never used it). The new contact-first query benefits from it since the
   from_name ILIKE branch is now the dominant cost (~70% of execution time without the index).
 
-  Results on prod (jacob@macro.com, term "tisch"):
+  Results on prod (user@example.com, term "tisch"):
   Execution time: 22,395 ms → 197 ms
   Buffer hits: 2,809,297 → 43,455
 

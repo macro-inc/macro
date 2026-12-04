@@ -25,7 +25,7 @@ _not recorded_
 ## Fix
 
 the contacts service returns multiples for some entries: for example i get both 
-`email=daniel@macro.com id=daniel@macro.com` and `email=daniel@macro.com id=macro|daniel@macro.com`
+`email=user@example.com id=user@example.com` and `email=user@example.com id=macro|user@example.com`
 
 this pr cleans up the UI for US ONLY - by treating org users as the dedupe base case.
 

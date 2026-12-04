@@ -68,13 +68,13 @@ API-level permission check on the local stack, as a plain `member` of a private 
 
 ```
 Channel 'Perms Check' participants:
-  macro|member-test@macro.com        role=member
-  macro|picture-test@macro.com       role=owner
+  macro|user@example.com        role=member
+  macro|user@example.com       role=owner
 
 PUT /channels/{id}/profile_picture
-  member-test@macro.com (role=member) set picture    -> 204 No Content
-  member-test@macro.com (role=member) remove picture -> 204 No Content
-  outsider-test@macro.com (not a participant)        -> 401 Unauthorized
+  user@example.com (role=member) set picture    -> 204 No Content
+  user@example.com (role=member) remove picture -> 204 No Content
+  user@example.com (not a participant)        -> 401 Unauthorized
 ```
 
 Browser walkthrough signed in as that plain member. Rail context menu, with the channel's picture already set:

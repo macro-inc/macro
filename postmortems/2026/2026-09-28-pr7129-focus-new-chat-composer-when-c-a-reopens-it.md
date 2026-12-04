@@ -36,7 +36,7 @@ _not recorded_
 
 - [x] `just check` (biome/oxlint/ast-grep) passes on the changed file
 - [x] `bunx tsc --noEmit` passes with no new errors
-- [ ] Manual browser repro (focus an agent session → press `c` then `a` → composer should be focused) — blocked in this environment: the dev-backend email login OTP for wolf@macro.com never arrived after several resends, so I could not complete login to exercise this interactively. Root cause and fix are verified at the code level (matches the working `HomeAgentComposer` pattern); recommend a quick manual check before merge.
+- [ ] Manual browser repro (focus an agent session → press `c` then `a` → composer should be focused) — blocked in this environment: the dev-backend email login OTP for user@example.com never arrived after several resends, so I could not complete login to exercise this interactively. Root cause and fix are verified at the code level (matches the working `HomeAgentComposer` pattern); recommend a quick manual check before merge.
 
 ## Prior art
 
