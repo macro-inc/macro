@@ -98,7 +98,10 @@ export function PrChecksGroups(
   };
   return (
     <div
-      class={cn('flex grow shrink-0 flex-col', props.sheet ? 'gap-4' : 'gap-2')}
+      class={cn(
+        'flex grow shrink-0 flex-col',
+        props.sheet ? 'gap-4 [--sidebar-row-height:2.75rem]' : 'gap-2'
+      )}
     >
       <For
         each={props.jobs}

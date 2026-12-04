@@ -302,7 +302,7 @@ The standard Back control uses that owning-list action even without a page
 callback or split history, preserving the parent's Reviews scope. The phone's
 Reviews list return replaces its detail entry so later Back does not reopen the
 PR; ordinary desktop breadcrumb navigation keeps its existing history policy.
-Phone checks job headers reuse the same collapsible Details section pattern as desktop; check rows retain 44px touch sizing.
+Phone checks job headers reuse the same collapsible Details section pattern as desktop with a 44px touch target; check rows retain 44px touch sizing.
 Phone swipes use the app Pager with 24px system-edge clearance and native axis
 locking. Shared admission rejects nested horizontal scrollports, editable controls,
 sheets, and the interactive diff excerpt's `data-pager-swipe-ignore` surface;

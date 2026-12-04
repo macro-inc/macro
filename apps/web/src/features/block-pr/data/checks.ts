@@ -92,9 +92,7 @@ export function groupChecksByJob(
     }
     group.checks.push({
       check,
-      displayName: name
-        ? check.name.slice(separator + 3) || check.name
-        : check.name,
+      displayName: name ? check.name.slice(separator + 3) : check.name,
     });
   }
   const groups = [...jobs.values()];

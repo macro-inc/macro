@@ -171,12 +171,14 @@ describe('job grouping', () => {
       { id: 3, name: 'Cloud / Build', status: 'queued' },
       { id: 4, name: 'Web / Lint', status: 'in_progress' },
       { id: 5, name: 'CodeRabbit', status: 'completed', conclusion: 'success' },
+      { id: 6, name: 'Web / ', status: 'completed', conclusion: 'skipped' },
     ];
     const grouped = groupChecksByJob(checks);
     expect(grouped.map((job) => job.name)).toEqual(['Web', 'Cloud', '']);
     expect(grouped[0].checks.map((entry) => entry.displayName)).toEqual([
       'Test / shard 1',
       'Lint',
+      '',
     ]);
     expect(grouped[0].checks[0].check).toBe(checks[1]);
     expect(grouped[2].checks.map((entry) => entry.displayName)).toEqual([
