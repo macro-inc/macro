@@ -104,13 +104,17 @@ export function roomRecording(
     return null;
   }
   if (typeof parsed !== 'object' || parsed === null) return null;
-  const { recordingStopped, consentRequired, resumeFailed, recordingDiscarded } =
-    parsed as {
-      recordingStopped?: unknown;
-      consentRequired?: unknown;
-      resumeFailed?: unknown;
-      recordingDiscarded?: unknown;
-    };
+  const {
+    recordingStopped,
+    consentRequired,
+    resumeFailed,
+    recordingDiscarded,
+  } = parsed as {
+    recordingStopped?: unknown;
+    consentRequired?: unknown;
+    resumeFailed?: unknown;
+    recordingDiscarded?: unknown;
+  };
   if (recordingStopped === true && recordingDiscarded === true)
     return { kind: 'discarded' };
   if (recordingStopped === true)
