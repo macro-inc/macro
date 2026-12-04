@@ -361,8 +361,9 @@ a covered range with such occurrences refetches once instead of rendering
 without them (span `calendar.refetch_unreadable_occurrences`). A
 `refresh_calendar` poke, reconnecting, coming online, or returning to the tab
 runs one `CalendarChanges` delta that
-applies edits made elsewhere. While a view reads occurrences in a visible tab,
-a delta also runs 30 s after the last one, whatever started that one, so an
+applies edits made elsewhere. While a view reads occurrences in a visible tab
+(a calendar view, an invitation's day, or the rail's next-meeting badge, so
+nearly every desktop tab), a delta also runs 30 s after the last one, whatever started that one, so an
 edit whose poke was lost shows within that. The delta tracks the user's own inboxes and the
 ones delegated to them, not teammates' shared calendars. When an inbox becomes
 visible after weeks were cached, the cache drops what it holds and refetches

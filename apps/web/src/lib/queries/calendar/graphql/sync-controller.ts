@@ -63,9 +63,9 @@ export const DELTA_RETRY_BASE_MS = 2_000;
 /** Retries after a failed run; later failures wait for the next pass. */
 export const MAX_DELTA_RETRIES = 3;
 /**
- * How long after the last pass a calendar on screen runs another, so a change
- * whose notice never arrived shows within it, as the REST calendar's Outlook
- * poll did.
+ * How long after the last pass another runs while calendar events are on
+ * screen, so a change whose notice never arrived shows within it: the
+ * interval of the REST calendar list's Outlook poll.
  */
 export const FALLBACK_DELTA_MS = 30_000;
 
