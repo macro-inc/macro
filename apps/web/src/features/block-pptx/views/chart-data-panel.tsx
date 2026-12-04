@@ -19,6 +19,7 @@ import {
   Show,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import type { CellAction } from '../../block-spreadsheet/components/SpreadsheetCellMenu';
 import { SpreadsheetGrid } from '../../block-spreadsheet/components/SpreadsheetGrid';
 import type { HeaderAction } from '../../block-spreadsheet/components/SpreadsheetHeaderMenu';
 import { SpreadsheetSkeleton } from '../../block-spreadsheet/components/SpreadsheetSkeleton';
@@ -34,6 +35,16 @@ import type {
 } from '../context/chart-sheet-source';
 import { chartRangeRoles, type SheetCell } from '../core/chart-sheet';
 import { createChartSheetSync } from '../primitives/create-chart-sheet-sync';
+
+/** Cell menu actions that don't apply to a chart's data. */
+const HIDDEN_CELL_ACTIONS: readonly CellAction[] = ['dropdown', 'table'];
+/** Row and column menu actions the panel has no dialog for, or that would
+ * reorder the chart's header row with its data. */
+const HIDDEN_HEADER_ACTIONS: readonly HeaderAction[] = [
+  'resize',
+  'sort-asc',
+  'sort-desc',
+];
 
 /** The panel's first height, in pixels. */
 const DEFAULT_HEIGHT = 288;
@@ -319,8 +330,28 @@ function ChartSheetGrid(props: {
           setStructureBusy(false);
         }
       })
-      // Hiding, sizing and sorting change nothing the chart reads.
-      .otherwise(() => undefined);
+      .with('hide', 'unhide', (kind) => {
+        const sheet = store.activeSheet();
+        const key = axis === 'row' ? 'hiddenRows' : 'hiddenColumns';
+        const span = Array.from(
+          { length: end - start + 1 },
+          (_, i) => start + i
+        );
+        const hidden =
+          kind === 'unhide'
+            ? []
+            : [...new Set([...(sheet.metadata?.[key] ?? []), ...span])];
+        store.setMetadata({ ...sheet.metadata, [key]: hidden });
+      })
+      .with('autofit', () => {
+        const sheet = store.activeSheet();
+        const heights = { ...sheet.metadata?.rowHeights };
+        for (let row = start; row <= end; row++) delete heights[row];
+        store.setMetadata({ ...sheet.metadata, rowHeights: heights });
+      })
+      // Hidden from the menu (HIDDEN_HEADER_ACTIONS).
+      .with('resize', 'sort-asc', 'sort-desc', () => undefined)
+      .exhaustive();
     focusGrid();
   }
 
@@ -339,6 +370,9 @@ function ChartSheetGrid(props: {
           hiddenRows={store.activeSheet().metadata?.hiddenRows}
           hiddenColumns={store.activeSheet().metadata?.hiddenColumns}
           canChangeStructure={store.canChangeStructure()}
+          // Validation rules and tables aren't part of a chart's data.
+          hiddenCellActions={HIDDEN_CELL_ACTIONS}
+          hiddenHeaderActions={HIDDEN_HEADER_ACTIONS}
           onCellAction={(action) =>
             match(action)
               .with('cut', () =>
@@ -354,11 +388,11 @@ function ChartSheetGrid(props: {
                 fireAndForget(actions.paste(true), 'pptx-chart-data')
               )
               .with('clear-values', () => grid.clear())
-              .with('fill-down', 'fill-right', () => undefined)
-              .with('clear-formatting', () => undefined)
+              .with('clear-formatting', () => actions.clearFormatting())
+              .with('fill-down', () => grid.fillDirection('down'))
+              .with('fill-right', () => grid.fillDirection('right'))
               .with('insert-checkbox', () => grid.insertCheckboxes())
               .with('remove-checkbox', () => grid.format({ checkbox: false }))
-              // Validation rules and tables aren't part of chart data.
               .with('dropdown', 'table', () => undefined)
               .exhaustive()
           }
