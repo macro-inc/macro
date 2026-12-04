@@ -139,7 +139,7 @@ Deno.test("explained SWC rewrites preserve binding identity and property spellin
   const { runExplainedTreeSmoke } = await import("./explain-tree-smoke.ts");
   equal(
     runExplainedTreeSmoke(),
-    { checked: 16, passed: 16 },
+    { checked: 20, passed: 20 },
     "rewrite classification",
   );
 });

@@ -6,13 +6,14 @@ export function explainTreeDifference(
   originalSrc: string,
   emittedJs: string,
 ): string[] | undefined {
-  function inspect(source: string) {
+  function inspect(source: string, kind: ts.ScriptKind) {
+    const name = kind === ts.ScriptKind.JS ? "main.js" : "main.ts";
     const file = ts.createSourceFile(
-      "main.ts",
+      name,
       source,
       ts.ScriptTarget.Latest,
       true,
-      ts.ScriptKind.TS,
+      kind,
     );
     const host: ts.CompilerHost = {
       getSourceFile: (name) => name === file.fileName ? file : undefined,
@@ -29,6 +30,7 @@ export function explainTreeDifference(
     const program = ts.createProgram([file.fileName], {
       noLib: true,
       noResolve: true,
+      allowJs: true,
     }, host);
     if (program.getSyntacticDiagnostics(file).length) return;
     const checker = program.getTypeChecker();
@@ -81,20 +83,27 @@ export function explainTreeDifference(
     }
     return { file, identifierName, declarationNames, holes };
   }
-  const original = inspect(originalSrc);
-  const emitted = inspect(emittedJs);
+  const original = inspect(originalSrc, ts.ScriptKind.TS);
+  const emitted = inspect(emittedJs, ts.ScriptKind.JS);
   if (!original || !emitted) return;
   const render = (
     input: NonNullable<typeof original>,
     alpha: boolean,
     holes: boolean,
+    logical = true,
+    blocks = true,
   ) =>
     printTree(input.file, {
       unwrapParentheses: true,
       identifierName: alpha ? input.identifierName : undefined,
       omitTrailingBindingElisions: holes,
+      flattenLogicalChains: logical,
+      unwrapSingleStatementBlocks: blocks,
     });
-  if (render(original, false, false) === render(emitted, false, false)) {
+  if (
+    render(original, false, false, false, false) ===
+      render(emitted, false, false, false, false)
+  ) {
     return [];
   }
   if (render(original, true, true) !== render(emitted, true, true)) return;
@@ -112,6 +121,21 @@ export function explainTreeDifference(
   }
   if (original.holes.some((count, index) => count !== emitted.holes[index])) {
     reasons.push("swc-trailing-binding-elision");
+  }
+  // SWC regroups `a || (b || c)` as `a || b || c` (also `&&`, `??`): the
+  // operators are associative in value and in evaluation order.
+  if (
+    render(original, true, true, false) !== render(emitted, true, true, false)
+  ) {
+    reasons.push("swc-logical-regroup");
+  }
+  // SWC may brace a lone statement under `if` or a loop (seen after `as const`
+  // is stripped from an `if` test); the tree is otherwise the same.
+  if (
+    render(original, true, true, true, false) !==
+      render(emitted, true, true, true, false)
+  ) {
+    reasons.push("swc-block-wrap");
   }
   // Both transforms have to account for every tree difference. Do not silently
   // forgive an unidentified shape change merely because the trees canonicalize.

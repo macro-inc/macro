@@ -351,7 +351,7 @@ export function checkReference(src: string): ReferenceResult {
             (member === "stringify" &&
               !(args.length === 1 ||
                 args.length === 3 && args[1].kind === K.NullKeyword)))
-        ) fail("E-SYNTAX", p, "JSON form");
+        ) fail("E-NOTVALUE", p, "JSON form");
         return;
       }
     }
@@ -592,7 +592,7 @@ export function checkReference(src: string): ReferenceResult {
         (name === "Map" || name === "Set") &&
           (node.arguments?.length ?? 0) > 1 ||
         name === "Error" && node.arguments?.length !== 1
-      ) fail("E-SYNTAX", node, "S2 constructor arguments");
+      ) fail("E-NOTVALUE", node, "S2 constructor arguments");
     }
     if (ts.isBinaryExpression(node)) {
       const op = node.operatorToken.kind;
@@ -679,6 +679,16 @@ export function checkReference(src: string): ReferenceResult {
       );
       if (rest) restricted(node, expr, rest);
     }
+    if (ts.isPropertyAccessExpression(node)) {
+      // TypeScript reads `a.` newline `b c` as a missing name; no line
+      // terminator may follow `.` or `?.`.
+      const dot = node.getChildren(file).find((c) =>
+        c.kind === K.DotToken || c.kind === K.QuestionDotToken
+      );
+      if (dot && lineBreak(dot.end, node.name.getStart(file))) {
+        fail("E-LINEBREAK", node.name, "line break after a dot");
+      }
+    }
     const property = ts.isPropertyAccessExpression(node)
       ? node.name
       : ts.isPropertyAssignment(node) ||
@@ -761,6 +771,11 @@ export function checkReference(src: string): ReferenceResult {
       previous = token.end;
     }
     // G4 operates across comma-separated arguments at the same bracket level.
+    // A binary `<` stays pending inside brackets (and `${…}` substitutions)
+    // opened after it: TypeScript's speculative type-argument parse crosses
+    // them, because a missing closer is only an error (`a < (b > (c))`).
+    // `&&`, `||`, `??` and `;` reset only their own level. Each template
+    // substitution is its own level.
     const angle = [false];
     const typeRanges: [number, number][] = [];
     const types = (n: ts.Node) => {
@@ -774,6 +789,10 @@ export function checkReference(src: string): ReferenceResult {
       ts.forEachChild(n, types);
     };
     types(file);
+    const typeArgumentBracket = (t: ts.Node) =>
+      (t.kind === K.LessThanToken || t.kind === K.GreaterThanToken) &&
+      (ts.isNewExpression(t.parent) || ts.isCallExpression(t.parent)) &&
+      !!t.parent.typeArguments;
     let typeIndex = 0;
     for (const t of tokens) {
       while (
@@ -781,19 +800,39 @@ export function checkReference(src: string): ReferenceResult {
       ) typeIndex++;
       const range = typeRanges[typeIndex];
       if (range && t.getStart(file) >= range[0] && t.end <= range[1]) continue;
+      if (typeArgumentBracket(t)) {
+        // G8 permits type arguments on `new`; they are not comparisons.
+        if (ts.isNewExpression(t.parent)) continue;
+        if (t.kind === K.GreaterThanToken) {
+          const call = t.parent as ts.CallExpression;
+          fail(
+            call.typeArguments &&
+              call.expression.end === call.typeArguments.pos - 1
+              ? "E-TYPEARGS"
+              : "E-ANGLE",
+            t,
+            "call type arguments",
+          );
+        }
+      }
       if (
         [K.OpenParenToken, K.OpenBracketToken, K.OpenBraceToken, K.TemplateHead]
           .includes(t.kind)
       ) angle.push(false);
-      else if (
+      else if (t.kind === K.TemplateMiddle) {
+        angle.pop();
+        angle.push(false);
+      } else if (
         [
           K.CloseParenToken,
           K.CloseBracketToken,
           K.CloseBraceToken,
           K.TemplateTail,
         ].includes(t.kind)
-      ) angle.pop();
-      else if (
+      ) {
+        angle.pop();
+        if (!angle.length) angle.push(false);
+      } else if (
         [
           K.SemicolonToken,
           K.AmpersandAmpersandToken,
@@ -802,23 +841,7 @@ export function checkReference(src: string): ReferenceResult {
         ].includes(t.kind)
       ) angle[angle.length - 1] = false;
       else if (t.kind === K.LessThanToken) angle[angle.length - 1] = true;
-      else if (t.kind === K.GreaterThanToken && angle.at(-1)) {
-        // Constructor type arguments are permitted by G8.
-        let p: ts.Node | undefined = t.parent;
-        while (p && !ts.isNewExpression(p) && !ts.isStatement(p)) p = p.parent;
-        if (
-          p && ts.isNewExpression(p) && p.typeArguments &&
-          t.end <= p.typeArguments.end + 1
-        ) continue;
-        let call: ts.Node | undefined = t.parent;
-        while (call && !ts.isCallExpression(call) && !ts.isStatement(call)) {
-          call = call.parent;
-        }
-        if (
-          call && ts.isCallExpression(call) && call.typeArguments &&
-          t.end <= call.typeArguments.end + 1 &&
-          call.expression.end === call.typeArguments.pos - 1
-        ) fail("E-TYPEARGS", t, "call type arguments");
+      else if (t.kind === K.GreaterThanToken && angle.includes(true)) {
         fail("E-ANGLE", t, "unseparated < and >");
       }
     }

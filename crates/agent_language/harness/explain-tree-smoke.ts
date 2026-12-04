@@ -9,6 +9,30 @@ export function runExplainedTreeSmoke(): { checked: number; passed: number } {
     expected: string[] | undefined;
   }[] = [
     {
+      name: "a regrouped logical chain is explained",
+      original: "function f(a,b,c){return a || (b || c);}",
+      emitted: "function f(a,b,c){return a || b || c;}",
+      expected: ["swc-logical-regroup"],
+    },
+    {
+      name: "a logical chain cannot change its operator mix",
+      original: "function f(a,b,c){return a || (b && c);}",
+      emitted: "function f(a,b,c){return (a || b) && c;}",
+      expected: undefined,
+    },
+    {
+      name: "a braced lone statement is explained",
+      original: "function f(a,b){if (a) if (b) return 1;}",
+      emitted: "function f(a,b){if (a) { if (b) return 1; }}",
+      expected: ["swc-block-wrap"],
+    },
+    {
+      name: "braces cannot move an else to another if",
+      original: "function f(a,b){if (a) if (b) return 1; else return 2;}",
+      emitted: "function f(a,b){if (a) { if (b) return 1; } else return 2;}",
+      expected: undefined,
+    },
+    {
       name: "leading elision changes the bound index",
       original: "function f([,x]){}",
       emitted: "function f([x]){}",
