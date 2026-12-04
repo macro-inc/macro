@@ -119,6 +119,46 @@ export function dropSearchEntities(
   });
 }
 
+/**
+ * Removes entities from every cached search now, and from each search still
+ * loading again once it has loaded: its response may have been read before
+ * they went, and a next page is joined to the pages the search held when it
+ * started. Unlike `removeSearchEntities`, it cancels no search. Returns a
+ * function that stops the removals still to come.
+ */
+export function dropSearchEntitiesNowAndWhenLoaded(
+  entityIds: Set<string>,
+  matches?: (item: UnifiedSearchResponseItem, id: string) => boolean
+): () => void {
+  dropSearchEntities(entityIds, matches);
+
+  const cache = queryClient.getQueryCache();
+  const loading = new Set(
+    cache
+      .findAll({
+        queryKey: soupKeys.search._def,
+        predicate: (query) => query.state.fetchStatus !== 'idle',
+      })
+      .map((query) => query.queryHash)
+  );
+  if (loading.size === 0) return () => {};
+
+  const stop = cache.subscribe((event) => {
+    const { query } = event;
+    if (!loading.has(query.queryHash)) return;
+
+    if (event.type === 'removed') {
+      loading.delete(query.queryHash);
+    } else if (query.state.fetchStatus === 'idle') {
+      loading.delete(query.queryHash);
+      dropSearchEntities(entityIds, matches, query.queryKey);
+    }
+
+    if (loading.size === 0) stop();
+  });
+  return stop;
+}
+
 type SearchEntityRestorePoint = {
   /** Puts each held result its search has lost since back where it was. */
   restore: () => void;

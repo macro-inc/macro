@@ -8,13 +8,14 @@ const operationMocks = vi.hoisted(() => ({
   getQueryData: vi.fn(),
   invalidateQueries: vi.fn(async () => {}),
   setQueryData: vi.fn(),
-  searchRemove:
+  searchDrop:
     vi.fn<
       (
         ids: Set<string>,
         matches: (item: { type: string }, id: string) => boolean
       ) => void
     >(),
+  stopSearchDrop: vi.fn(),
   searchRestore: vi.fn(),
   searchRefresh: vi.fn(),
   /** Whether the cache queues writes in order; without it they are sent
@@ -113,7 +114,13 @@ vi.mock('@queries/email/undo-intents', () => ({
 }));
 vi.mock('@queries/soup/cache', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@queries/soup/cache')>()),
-  removeSearchEntities: operationMocks.searchRemove,
+  dropSearchEntitiesNowAndWhenLoaded: (
+    ids: Set<string>,
+    matches: (item: { type: string }, id: string) => boolean
+  ) => {
+    operationMocks.searchDrop(ids, matches);
+    return operationMocks.stopSearchDrop;
+  },
   searchEntityRestorePoint: vi.fn(() => ({
     restore: operationMocks.searchRestore,
     refresh: operationMocks.searchRefresh,
@@ -224,15 +231,16 @@ describe('trashEmails', () => {
     operationMocks.setMailboxState.mockReturnValue(new Promise(() => {}));
     trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
 
-    expect(operationMocks.searchRemove).toHaveBeenCalledTimes(1);
-    const [ids, matches] = operationMocks.searchRemove.mock.calls[0];
+    expect(operationMocks.searchDrop).toHaveBeenCalledTimes(1);
+    const [ids, matches] = operationMocks.searchDrop.mock.calls[0];
     expect(ids).toEqual(new Set(['thread-a']));
     expect(matches({ type: 'email' }, 'thread-a')).toBe(true);
     expect(matches({ type: 'document' }, 'thread-a')).toBe(false);
     // Undo and a failed trash put back what the searches held before.
     expect(
       vi.mocked(searchEntityRestorePoint).mock.invocationCallOrder[0]
-    ).toBeLessThan(operationMocks.searchRemove.mock.invocationCallOrder[0]);
+    ).toBeLessThan(operationMocks.searchDrop.mock.invocationCallOrder[0]);
+    expect(operationMocks.stopSearchDrop).not.toHaveBeenCalled();
   });
 
   it('puts the threads back in the searches at Undo and again once the restore is answered', async () => {
@@ -250,6 +258,10 @@ describe('trashEmails', () => {
 
     const undone = handle.undo();
     expect(operationMocks.searchRestore).toHaveBeenCalledTimes(1);
+    // A search still loading no longer drops them once it lands.
+    expect(
+      operationMocks.stopSearchDrop.mock.invocationCallOrder[0]
+    ).toBeLessThan(operationMocks.searchRestore.mock.invocationCallOrder[0]);
 
     // The Trash's deletion can drop them from the searches while the
     // restore is on its way.
@@ -501,6 +513,7 @@ describe('trashEmails', () => {
     });
     // Its deletion may have dropped it from the searches.
     expect(operationMocks.searchRestore).toHaveBeenCalledTimes(1);
+    expect(operationMocks.stopSearchDrop).toHaveBeenCalled();
 
     await handle.undo();
     expect(operationMocks.setMailboxState).not.toHaveBeenCalledWith(

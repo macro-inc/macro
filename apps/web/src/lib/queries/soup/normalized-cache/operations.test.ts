@@ -40,6 +40,7 @@ import { soupKeys } from '../keys';
 import {
   bumpSoupEntityTouchedAt,
   dropSearchEntities,
+  dropSearchEntitiesNowAndWhenLoaded,
   invalidateAllSoup,
   refetchSoupEntity,
   removeSearchEntities,
@@ -338,6 +339,54 @@ describe('removeSearchEntities', () => {
     tx.rollback();
     const restored = getSearchQuery()!;
     expect(restored.pages[0].results).toHaveLength(2);
+  });
+});
+
+describe('dropSearchEntitiesNowAndWhenLoaded', () => {
+  type SearchData = InfiniteData<
+    { results: UnifiedSearchResponseItem[] },
+    unknown
+  >;
+
+  /** Starts the seeded search loading again; it lands when answered. */
+  function reloadSearch() {
+    let answer = (_data: SearchData) => {};
+    const loaded = testQueryClient.fetchQuery({
+      queryKey: searchSeedKey,
+      queryFn: () =>
+        new Promise<SearchData>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    return { answer: (data: SearchData) => answer(data), loaded };
+  }
+
+  const thread = mockSearchResult('email', 'thread-1');
+  const doc = mockSearchResult('document', 'doc-1');
+
+  it('drops the entities now and again from a search that lands later', async () => {
+    seedSearchQuery(mockSearchCache([[thread, doc]]));
+    const search = reloadSearch();
+
+    dropSearchEntitiesNowAndWhenLoaded(new Set(['thread-1']));
+    expect(getSearchQuery()!.pages[0].results).toEqual([doc]);
+
+    // Read before the drop, the response still lists the thread.
+    search.answer(mockSearchCache([[thread, doc]]));
+    await search.loaded;
+    expect(getSearchQuery()!.pages[0].results).toEqual([doc]);
+  });
+
+  it('leaves a search that lands after it was stopped as it is', async () => {
+    seedSearchQuery(mockSearchCache([[thread, doc]]));
+    const search = reloadSearch();
+
+    const stop = dropSearchEntitiesNowAndWhenLoaded(new Set(['thread-1']));
+    stop();
+
+    search.answer(mockSearchCache([[thread, doc]]));
+    await search.loaded;
+    expect(getSearchQuery()!.pages[0].results).toEqual([thread, doc]);
   });
 });
 

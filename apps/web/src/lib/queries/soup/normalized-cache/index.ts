@@ -2,6 +2,7 @@ export {
   bumpSoupEntityNotifiedAt,
   bumpSoupEntityTouchedAt,
   dropSearchEntities,
+  dropSearchEntitiesNowAndWhenLoaded,
   invalidateAllSoup,
   invalidateSoupQueriesReferencing,
   optimisticUpdateSoupItemViewedAt,

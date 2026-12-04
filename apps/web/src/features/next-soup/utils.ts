@@ -123,7 +123,7 @@ import {
   bulkMarkNotificationsAsUndone,
 } from '@queries/notification/user-notifications';
 import {
-  removeSearchEntities,
+  dropSearchEntitiesNowAndWhenLoaded,
   searchEntityRestorePoint,
 } from '@queries/soup/cache';
 import { isAfter } from 'date-fns';
@@ -1221,8 +1221,11 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   const idSet = new Set(ids);
   const searchResults = searchEntityRestorePoint(idSet, 'email');
   // The server's deletion reaches the searches only once the local cache has
-  // applied it, which can take long or never happen while the cache stalls.
-  removeSearchEntities(idSet, (item) => item.type === 'email');
+  // processed it, which can take long while the cache stalls.
+  const stopDroppingFromSearches = dropSearchEntitiesNowAndWhenLoaded(
+    idSet,
+    (item) => item.type === 'email'
+  );
 
   // Optimistically remove from email queries
   for (const [key, data] of previousEmail) {
@@ -1274,6 +1277,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       }
     } catch (err) {
       failed = true;
+      stopDroppingFromSearches();
       rollback();
       searchResults.restore();
       throw err;
@@ -1295,6 +1299,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       // once the restore is answered). It only has to queue behind the trash,
       // not wait for the trash's answer; without the cache's queue it waits
       // for the answer, which can say the trash failed.
+      stopDroppingFromSearches();
       rollback();
       searchResults.restore();
       const intent = rememberEmailUndo(restorePoint);
