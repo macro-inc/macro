@@ -759,6 +759,32 @@ describe('details opened on an event another tab or device moves', () => {
     expect(focused).toHaveBeenLastCalledWith('event-1', TO, true);
   });
 
+  it('leave the event’s notifications alone when its chip mounts after the follow', () => {
+    const focused = vi.fn();
+    const { view } = renderContexts(focused);
+    view().selectEvent(before, document.createElement('a'));
+    view().refreshSelectedEventFromPage(page(after), true);
+    const chip = document.createElement('a');
+
+    view().reanchorSelectedEvent(after, chip);
+
+    expect(view().selectedEventAnchor()).toBe(chip);
+    expect(focused).toHaveBeenLastCalledWith('event-1', TO, true);
+  });
+
+  it('name the event again once the person chooses the chip it followed to', () => {
+    const focused = vi.fn();
+    const { view } = renderContexts(focused);
+    view().selectEvent(before, document.createElement('a'));
+    view().refreshSelectedEventFromPage(page(after), true);
+    view().selectEvent(after, document.createElement('a'));
+    focused.mockClear();
+
+    view().reanchorSelectedEvent(after, document.createElement('a'));
+
+    expect(focused).toHaveBeenCalledExactlyOnceWith('event-1');
+  });
+
   it('wait for the page to be current before following', () => {
     const { view } = renderContexts();
     view().selectEvent(before, document.createElement('a'));

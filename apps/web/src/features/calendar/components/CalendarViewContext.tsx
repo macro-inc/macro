@@ -79,6 +79,9 @@ export function createCalendarEventSelection(
   // place of the selected one. It belongs to this selection alone, so a
   // later selection never follows an older move.
   const [following, setFollowing] = createSignal<CalendarOccurrenceRef>();
+  // The occurrence these details followed to after a move made elsewhere.
+  // Its chip can mount after the landing, which is still nobody's choice.
+  const [followedElsewhere, setFollowedElsewhere] = createSignal<string>();
 
   const close = (notify = true) => {
     const hadSelection = event() !== undefined || anchor() !== undefined;
@@ -86,6 +89,7 @@ export function createCalendarEventSelection(
       setEvent(undefined);
       setAnchor(undefined);
       setFollowing(undefined);
+      setFollowedElsewhere(undefined);
     });
     if (notify && hadSelection) onFocusedEventIdChange?.(undefined);
   };
@@ -109,7 +113,10 @@ export function createCalendarEventSelection(
     );
   };
   const select: typeof show = (...args) => {
-    setFollowing(undefined);
+    batch(() => {
+      setFollowing(undefined);
+      setFollowedElsewhere(undefined);
+    });
     show(...args);
   };
   const refresh = (nextEvent: CalendarEvent) => {
@@ -137,6 +144,7 @@ export function createCalendarEventSelection(
     batch(() => {
       setEvent(() => nextEvent);
       setFollowing(undefined);
+      setFollowedElsewhere(remote ? nextEvent.id : undefined);
       // A list selection stays on its row, as in `reanchor`.
       if (nextChip && origin() === 'grid') setAnchor(nextChip);
     });
@@ -161,6 +169,11 @@ export function createCalendarEventSelection(
       createdCalendarEventId(nextEvent.eventId) === current.eventId
     )
       setAnchor(nextAnchor);
+    else if (followedElsewhere() === nextEvent.id)
+      batch(() => {
+        setEvent(() => nextEvent);
+        setAnchor(nextAnchor);
+      });
     else show(nextEvent, nextAnchor);
   };
 

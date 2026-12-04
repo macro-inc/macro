@@ -788,6 +788,20 @@ describe('the URL of details that followed a moved event', () => {
     expect(mocks.markRead).not.toHaveBeenCalled();
   });
 
+  it('leaves the event’s notifications alone when a move made elsewhere lands before a link’s aim', () => {
+    mocks.searchEventId = 'event';
+    openCalendar();
+
+    mocks.focusEvent('event', '2026-11-29T16:00:00+00:00', true);
+    expect(mocks.markRead).not.toHaveBeenCalled();
+
+    mocks.focusEvent('event');
+    expect(mocks.markRead).toHaveBeenCalledExactlyOnceWith(
+      mocks.notificationSource,
+      { type: 'calendar_event', id: 'event' }
+    );
+  });
+
   it('marks the event read when the person’s own move lands', () => {
     mocks.searchEventId = 'event';
     openCalendar();

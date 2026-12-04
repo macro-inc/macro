@@ -214,7 +214,7 @@ export function CalendarView(props: CalendarViewProps) {
         const openedByLink =
           !panel.isInlinePreview &&
           contentTarget().focusRequestId === undefined;
-        if (openedByLink) markEventRead(next);
+        if (openedByLink && !movedElsewhere) markEventRead(next);
         return;
       }
     }
