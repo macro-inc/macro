@@ -38,6 +38,9 @@ Tasks, Time), and creation from task pickers. They live in the Tasks workspace.
   (`primitives/delete-shown-project.ts`). `leaveDeletedProject` clears it from
   Back/Forward, and closes its split beside others when nothing came before it.
 - Rename and delete use owner-bound imperative dialogs; recheck edit rights.
+- Under `enable-project-folders`, `projectSections` adds `files` (`views/project-files-tab.tsx`,
+  lazily provisioning via `ensureInitiativeFolder`), phones render `views/mobile/project-files-section.tsx`,
+  and Drive placement uses `components/project-location-picker.tsx`.
 
 ## Checks
 

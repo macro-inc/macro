@@ -37,6 +37,11 @@ the on-device cache (`lib/graphql-cache`), Projects (`features/projects`).
   hand-build menus in `drive-filter-bar.tsx`.
 - The browser fixture stubs `GlobalAppStateProvider` and `MutationUndoProvider`,
   which `SoupEntityActionsMenu` needs.
+- Under `enable-project-folders`, project-backed folders (`initiativeId != null`)
+  show the initiative icon/appearance, inline `Files | Tasks | Overview`
+  (`drive-project-inline-view.tsx`), canonical initiative Share, and exclude
+  tasks (`subType: 'TASK'`) in folder queries; when off,
+  `filterBackingFolders`/`hideProjectBackingFolders` preserve legacy behavior.
 
 ## Checks
 
