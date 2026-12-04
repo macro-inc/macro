@@ -20,6 +20,7 @@ import type {
 } from '@fullcalendar/interaction';
 import interactionPlugin from '@fullcalendar/interaction';
 import timeGridPlugin from '@fullcalendar/timegrid';
+import { trackCalendarEventCreating } from '@queries/calendar/graphql/mutations';
 import {
   type Accessor,
   createEffect,
@@ -432,13 +433,16 @@ export function CalendarGrid(props: CalendarGridProps) {
           ? ['calendar-event-out-of-office']
           : []),
       ];
+      // A move of an event the server has not issued an id for is refused,
+      // so its chip stays put until the create lands.
+      const movable =
+        props.onEventTimeChange !== undefined &&
+        !trackCalendarEventCreating(event.eventId);
       return {
         ...mapped,
         classNames: classNames.length > 0 ? classNames : undefined,
-        startEditable: props.onEventTimeChange ? mapped.startEditable : false,
-        durationEditable: props.onEventTimeChange
-          ? mapped.durationEditable
-          : false,
+        startEditable: movable ? mapped.startEditable : false,
+        durationEditable: movable ? mapped.durationEditable : false,
         extendedProps:
           occurrenceIds.length > 1
             ? { ...mapped.extendedProps, mergedOccurrenceIds: occurrenceIds }

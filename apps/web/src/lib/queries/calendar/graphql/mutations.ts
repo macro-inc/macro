@@ -51,6 +51,7 @@ import {
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
 import type { AnyVariables, Client, OperationResult } from '@urql/core';
+import { createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
 import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 import type {
@@ -195,6 +196,9 @@ const eventIdentitySelection = selectRecords(CalendarEventIdentityFragmentDoc);
 
 /** Events saved locally whose create the server has not confirmed yet. */
 const pendingCreates = new Set<string>();
+const [createsChanged, announceCreatesChanged] = createSignal(undefined, {
+  equals: false,
+});
 /** Creates whose own call still waits for the server's answer. */
 const answeringCreates = new Set<string>();
 /** The server id each confirmed create replaced its local id with. */
@@ -358,6 +362,20 @@ export function isCalendarEventCreating(eventId: string): boolean {
   return pendingCreates.has(eventId);
 }
 
+/**
+ * `isCalendarEventCreating`, read so that a computation calling it runs again
+ * when a create starts, lands or fails.
+ */
+export function trackCalendarEventCreating(eventId: string): boolean {
+  createsChanged();
+  return pendingCreates.has(eventId);
+}
+
+function addPendingCreate(localId: string) {
+  pendingCreates.add(localId);
+  announceCreatesChanged();
+}
+
 /** The server id of an event created under the local id `eventId`, once known. */
 export function createdCalendarEventId(eventId: string): string | undefined {
   return landedCreates.get(eventId);
@@ -382,7 +400,7 @@ export function onCalendarEventCreated(
 }
 
 function forgetCreate(localId: string) {
-  pendingCreates.delete(localId);
+  if (pendingCreates.delete(localId)) announceCreatesChanged();
   unreadCreates.delete(localId);
 }
 
@@ -1234,7 +1252,7 @@ export function startRestCreate(args: CreateCalendarEventArgs) {
   });
   const localId = uuidv4();
   const { event, occurrence } = localCreateRecords(args, localId, calendar);
-  pendingCreates.add(localId);
+  addPendingCreate(localId);
   return {
     event: mapCalendarEvent(event),
     occurrence: mapCalendarOccurrence(occurrence),
@@ -1357,7 +1375,7 @@ async function createThroughQueue(
       // Registered as the queue installs the create, so a settlement that
       // arrives before this call returns always clears it.
       onEnqueued: () => {
-        pendingCreates.add(clientId);
+        addPendingCreate(clientId);
         onAccepted?.(
           mapCalendarEvent(event),
           mapCalendarOccurrence(occurrence)

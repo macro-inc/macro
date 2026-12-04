@@ -78,6 +78,31 @@ async function openGrid(
 const allDayCell = (page: Page, date: string) =>
   page.locator(`.fc-timegrid .fc-daygrid-day[data-date="${date}"]`);
 
+/** The middle of the hour grid's slot at `time` on `date`, `yyyy-MM-dd`. */
+async function slot(page: Page, date: string, time: string) {
+  const column = await page
+    .locator(`td.fc-timegrid-col[data-date="${date}"]`)
+    .boundingBox();
+  const row = page.locator(`td.fc-timegrid-slot-lane[data-time="${time}"]`);
+  await row.scrollIntoViewIfNeeded();
+  const lane = await row.boundingBox();
+  if (!column || !lane) throw new Error(`no slot at ${date} ${time}`);
+  return { x: column.x + column.width / 2, y: lane.y + lane.height / 2 };
+}
+
+/** Drags `from` by its middle to `to` with the mouse. */
+async function dragTo(page: Page, from: Locator, to: { x: number; y: number }) {
+  await from.scrollIntoViewIfNeeded();
+  const box = await from.boundingBox();
+  if (!box) throw new Error('nothing to drag');
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 10, start.y + 10, { steps: 4 });
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.mouse.up();
+}
+
 async function edges(locator: Locator) {
   const box = await locator.boundingBox();
   if (!box) throw new Error('not on screen');
@@ -323,3 +348,64 @@ for (const { locale, messages } of LANGUAGES) {
     });
   });
 }
+
+test.describe('moving a new event', () => {
+  // Class web-cal-move-before-create: when this fails, a new event's chip can
+  // be picked up while its create is still out, and the drop is refused (the
+  // server would get an id it never issued), so the event snaps back.
+  test('a new event cannot be dragged until its create is answered, then moves', async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2030-01-02T15:00:00Z'));
+    const server = await answerCalendar(page, { events: [standup()] });
+    let answerCreate: (() => Promise<void>) | undefined;
+    let sent: () => void = () => {};
+    const createSent = new Promise<void>((resolve) => {
+      sent = resolve;
+    });
+    // The create stays unanswered until the test answers it.
+    await page.route('**/calendar/events', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const body = route.request().postDataJSON() as {
+        title: string;
+        time: { startsAt: string; endsAt: string };
+      };
+      const created = organizedEvent({
+        id: 'event-created',
+        title: body.title,
+        startsAt: body.time.startsAt,
+        endsAt: body.time.endsAt,
+      });
+      answerCreate = async () => {
+        server.events.push(created);
+        await route.fulfill({ status: 201, json: created.event });
+      };
+      sent();
+    });
+    await openFixture(page, '/grid.html?view=week&surface=page&moves=1');
+    await expect(
+      page.locator('.fc-timegrid-event', { hasText: 'Standup' })
+    ).toBeVisible();
+
+    await page.evaluate(() =>
+      window.__createEvent?.(
+        'Planning',
+        '2030-01-02T19:00:00Z',
+        '2030-01-02T19:30:00Z'
+      )
+    );
+    await createSent;
+    const chip = page.locator('.fc-timegrid-event', { hasText: 'Planning' });
+    await expect(chip).toBeVisible();
+    await expect(chip).not.toHaveClass(/fc-event-draggable/);
+    await dragTo(page, chip, await slot(page, '2030-01-02', '16:00:00'));
+    expect(await page.evaluate(() => window.__moves)).toEqual([]);
+
+    await answerCreate?.();
+    await expect(chip).toHaveClass(/fc-event-draggable/);
+    await dragTo(page, chip, await slot(page, '2030-01-02', '16:00:00'));
+    await expect
+      .poll(() => page.evaluate(() => window.__moves))
+      .toEqual(['event-created']);
+  });
+});

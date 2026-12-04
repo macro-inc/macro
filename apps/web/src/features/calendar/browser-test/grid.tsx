@@ -1,6 +1,8 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { authKeys } from '@queries/auth/keys';
+import { useCreateCalendarEventMutation } from '@queries/calendar/mutations';
 import {
   type CalendarOccurrenceQueryRange,
   createCalendarOccurrenceQueryRange,
@@ -16,6 +18,7 @@ import {
 } from '../components/CalendarGrid';
 import { useCalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
 import type { CalendarGridPeriodView } from '../types';
+import { VIEWER_ID } from './stubs/user-context';
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
@@ -30,6 +33,22 @@ const VIEW: CalendarGridPeriodView =
   VIEWS[params.get('view') ?? 'week'] ?? 'timeGridWeek';
 const WEEK_STARTS_ON = params.get('weekStartsOn') === '1' ? 1 : 0;
 const PAGE = params.get('surface') === 'page';
+const MOVES = params.get('moves') === '1';
+
+// A new event shows on the grid only for the signed-in viewer who made it.
+if (MOVES)
+  queryClient.setQueryData(authKeys.userInfo.queryKey, {
+    id: VIEWER_ID,
+    authenticated: true,
+  });
+
+declare global {
+  interface Window {
+    __moves?: string[];
+    __createEvent?: (title: string, startsAt: string, endsAt: string) => void;
+  }
+}
+
 const dueTask = (id: string, title: string, day: number) => ({
   id,
   title,
@@ -60,11 +79,23 @@ const TASK_DUES: CalendarGridTaskDues | undefined =
  * 2030, and `?weekStartsOn=1` starts weeks on Monday. `?surface=page` draws the
  * grid as the calendar page does, outside an embed, and there `?tasks=1` adds
  * four tasks due: two on Friday 4 January, two on Saturday, one of those
- * overdue.
+ * overdue, and `?moves=1` lets events be moved: each drop records the moved
+ * event's id in `window.__moves` and snaps back, and `window.__createEvent`
+ * creates an event on `calendar-1`.
  */
 function Fixture() {
   const [range, setRange] = createSignal<CalendarOccurrenceQueryRange>();
   const data = useCalendarOccurrenceData({ range });
+  const create = useCreateCalendarEventMutation();
+  if (MOVES) {
+    window.__moves = [];
+    window.__createEvent = (title, startsAt, endsAt) =>
+      create.mutate({
+        calendarId: 'calendar-1',
+        title,
+        time: { kind: 'timed', startsAt, endsAt, timeZone: 'America/New_York' },
+      });
+  }
   const settings = {
     initialView: VIEW,
     showDayHeaders: true,
@@ -102,6 +133,14 @@ function Fixture() {
           selection={{ color: '#609fe2' }}
           onDatesSet={onDatesSet}
           taskDues={TASK_DUES}
+          onEventTimeChange={
+            MOVES
+              ? (change, event) => {
+                  window.__moves?.push(event?.eventId ?? 'none');
+                  change.revert();
+                }
+              : undefined
+          }
         />
       </Show>
     </main>
