@@ -245,6 +245,7 @@ for (const { locale, messages } of LANGUAGES) {
         name: words.shareWithTeammates,
         exact: true,
       });
+      await expect(share).toHaveAccessibleDescription(words.sharingBusy);
       expect(
         await share.evaluate((row) =>
           [...row.querySelectorAll('span')].every(
