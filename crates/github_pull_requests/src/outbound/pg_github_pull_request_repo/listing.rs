@@ -1,5 +1,6 @@
 //! Listing the pull request records a caller can see, for Soup's foreign entity leg.
 
+mod review_metadata;
 #[cfg(test)]
 mod test;
 
@@ -289,6 +290,10 @@ impl PgGithubPullRequestRepo {
         &self,
         query: ListingQuery<'_>,
     ) -> Result<Vec<ForeignEntity>, sqlx::Error> {
+        if query.entity_ids.is_some() {
+            return self.fetch_exact_listing(query).await;
+        }
+
         let ListingQuery {
             source_ids,
             source_auth_entities,
@@ -384,6 +389,164 @@ impl PgGithubPullRequestRepo {
                     fe.foreign_entity_source,
                     fe.foreign_entity_id,
                     CASE WHEN $13::uuid[] IS NOT NULL THEN fe.id END,
+                    sort_at DESC,
+                    fe.updated_at DESC,
+                    fe.id DESC
+            )
+            SELECT
+                id as "id!: Uuid",
+                foreign_entity_id as "foreign_entity_id!: String",
+                foreign_entity_source as "foreign_entity_source!: String",
+                metadata as "metadata!: serde_json::Value",
+                stored_for_id as "stored_for_id!: String",
+                stored_for_auth_entity as "stored_for_auth_entity!: String",
+                created_at as "created_at!: DateTime<Utc>",
+                updated_at as "updated_at!: DateTime<Utc>"
+            FROM deduped
+            WHERE $5::timestamptz IS NULL
+               OR ($12::bool AND (sort_at, id) > ($5::timestamptz, $6::uuid))
+               OR (NOT $12::bool AND (sort_at, id) < ($5::timestamptz, $6::uuid))
+            ORDER BY
+                CASE WHEN $12::bool THEN sort_at END ASC,
+                CASE WHEN $12::bool THEN id END ASC,
+                sort_at DESC,
+                id DESC
+            LIMIT $7
+            "#,
+            source_ids,
+            source_auth_entities,
+            sort_method,
+            filter_jsonpath,
+            cursor_value,
+            cursor_id,
+            limit,
+            notification_sets,
+            notification_user_id,
+            GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE,
+            github_pull_request_jsonpath,
+            ascending,
+            entity_ids,
+        )
+        .fetch_all(&self.pool)
+        .await
+    }
+
+    // Exact hydration starts from requested IDs so generic and stale-statistics plans
+    // cannot scan a whole source before applying the primary-key predicate.
+    async fn fetch_exact_listing(
+        &self,
+        query: ListingQuery<'_>,
+    ) -> Result<Vec<ForeignEntity>, sqlx::Error> {
+        let ListingQuery {
+            source_ids,
+            source_auth_entities,
+            sort_method,
+            filter_jsonpath,
+            notification_user_id,
+            notification_sets,
+            cursor_id,
+            cursor_value,
+            limit,
+            github_pull_request_jsonpath,
+            ascending,
+            entity_ids,
+        } = query;
+        let sort_method = sort_method.to_string();
+
+        sqlx::query_as!(
+            ForeignEntity,
+            r#"
+            WITH source_ids AS (
+                SELECT DISTINCT stored_for_id, stored_for_auth_entity
+                FROM UNNEST($1::text[], $2::text[])
+                    AS source_rows(stored_for_id, stored_for_auth_entity)
+            ),
+            requested_ids AS (
+                SELECT DISTINCT id FROM unnest($13::uuid[]) AS input_ids(id)
+            ),
+            deduped AS (
+                SELECT DISTINCT ON (fe.foreign_entity_source, fe.foreign_entity_id, fe.id)
+                    fe.id,
+                    fe.foreign_entity_id,
+                    fe.foreign_entity_source,
+                    fe.metadata,
+                    fe.stored_for_id,
+                    fe.stored_for_auth_entity,
+                    fe.created_at,
+                    COALESCE(gpr.github_updated_at, fe.updated_at) AS updated_at,
+                    CASE $3::text
+                        WHEN 'created_at' THEN fe.created_at
+                        ELSE COALESCE(gpr.github_updated_at, fe.updated_at)
+                    END AS sort_at
+                FROM requested_ids requested
+                JOIN LATERAL (
+                    SELECT id, foreign_entity_id, foreign_entity_source, metadata,
+                           stored_for_id, stored_for_auth_entity, created_at, updated_at
+                    FROM foreign_entity
+                    WHERE id = requested.id
+                    OFFSET 0
+                ) fe ON true
+                LEFT JOIN LATERAL (
+                    SELECT github_key, github_updated_at, repository_id, author_github_user_id,
+                           status, draft, requested_reviewer_github_user_ids,
+                           participant_github_user_ids, assignees, labels, reviews, review_decision
+                    FROM github_pull_request
+                    WHERE github_key = fe.foreign_entity_id
+                    OFFSET 0
+                ) gpr ON true
+                WHERE fe.foreign_entity_source = $10::text
+                  AND EXISTS (
+                    SELECT 1
+                    FROM source_ids s
+                    WHERE s.stored_for_id = fe.stored_for_id
+                      AND s.stored_for_auth_entity = fe.stored_for_auth_entity
+                )
+                  AND (
+                    $4::text IS NULL
+                    OR jsonb_path_match(
+                        jsonb_build_object(
+                            'id', fe.id::text,
+                            'foreignEntityId', fe.foreign_entity_id,
+                            'foreignEntitySource', fe.foreign_entity_source
+                        ),
+                        ($4::text)::jsonpath
+                    )
+                  )
+                  AND (
+                    $11::text IS NULL
+                    OR (gpr.github_key IS NOT NULL AND jsonb_path_match(
+                        jsonb_build_object(
+                            'repositoryId', gpr.repository_id,
+                            'authorId', gpr.author_github_user_id,
+                            'status', gpr.status,
+                            'draft', gpr.draft,
+                            'requestedReviewers', to_jsonb(gpr.requested_reviewer_github_user_ids),
+                            'participants', to_jsonb(gpr.participant_github_user_ids),
+                            'assignees', jsonb_path_query_array(gpr.assignees, '$[*].githubUserId'),
+                            'labels', jsonb_path_query_array(gpr.labels, '$[*].name'),
+                            'reviewers', jsonb_path_query_array(gpr.reviews, '$[*].reviewerGithubUserId'),
+                            'reviewDecision', gpr.review_decision,
+                            'reviewCount', jsonb_array_length(gpr.reviews)
+                        ),
+                        ($11::text)::jsonpath
+                    ))
+                  )
+                  AND (
+                    $8::int[] IS NULL
+                    OR ($9::text IS NOT NULL AND (
+                        SELECT COALESCE(bit_or(CASE un.state
+                            WHEN 'unseen' THEN 1 WHEN 'seen' THEN 2 WHEN 'done' THEN 4 END), 0)
+                        FROM user_notification un
+                        WHERE un.user_id = $9::text
+                          AND un.deleted_at IS NULL
+                          AND un.event_item_type = 'foreign_entity'
+                          AND un.event_item_id = fe.id::text
+                    ) = ANY($8::int[]))
+                  )
+                ORDER BY
+                    fe.foreign_entity_source,
+                    fe.foreign_entity_id,
+                    fe.id,
                     sort_at DESC,
                     fe.updated_at DESC,
                     fe.id DESC
@@ -529,24 +692,28 @@ impl GithubPullRequestListingRepository for PgGithubPullRequestRepo {
             .as_ref()
             .map(github_pull_request_expr_jsonpath);
 
-        self.fetch_listing(ListingQuery {
-            source_ids: &source_ids,
-            source_auth_entities: &source_auth_entities,
-            sort_method: *query.sort_method(),
-            filter_jsonpath: if entity_ids.is_some() {
-                None
-            } else {
-                filter_jsonpath.as_deref()
-            },
-            notification_user_id,
-            notification_sets: notification_sets.as_deref(),
-            cursor_id: cursor_id.copied(),
-            cursor_value: cursor_value.copied(),
-            limit: limit as i64,
-            github_pull_request_jsonpath: github_pull_request_jsonpath.as_deref(),
-            ascending: sort_direction == GithubPullRequestSortDirection::Asc,
-            entity_ids: entity_ids.as_deref(),
-        })
-        .await
+        let mut entities = self
+            .fetch_listing(ListingQuery {
+                source_ids: &source_ids,
+                source_auth_entities: &source_auth_entities,
+                sort_method: *query.sort_method(),
+                filter_jsonpath: if entity_ids.is_some() {
+                    None
+                } else {
+                    filter_jsonpath.as_deref()
+                },
+                notification_user_id,
+                notification_sets: notification_sets.as_deref(),
+                cursor_id: cursor_id.copied(),
+                cursor_value: cursor_value.copied(),
+                limit: limit as i64,
+                github_pull_request_jsonpath: github_pull_request_jsonpath.as_deref(),
+                ascending: sort_direction == GithubPullRequestSortDirection::Asc,
+                entity_ids: entity_ids.as_deref(),
+            })
+            .await?;
+        self.hydrate_review_metadata(&mut entities, requesting_user.as_deref())
+            .await?;
+        Ok(entities)
     }
 }

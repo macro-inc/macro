@@ -12,6 +12,8 @@ import {
 } from '@components/app/side-panel';
 import type { BlockName } from '@core/block';
 import { toEntityLoadError } from '@core/component/EntityLoadGate';
+import { FileDisplayFailedPanel } from '@core/component/FileDisplayFailedPanel';
+import { PreviewPendingPanel } from '@core/component/PreviewPendingPanel';
 import {
   getPermissions,
   hasPermissions,
@@ -20,14 +22,16 @@ import {
 import { useIsAuthenticated } from '@core/context/user';
 import { trackOpen } from '@core/internal/track-open';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazyNamed } from '@core/util/lazyNamed';
+import { isPreviewFailed, isPreviewPending } from '@core/util/preview-pending';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
-import { Button } from '@ui';
 import {
+  createContext,
   createEffect,
   createResource,
   ErrorBoundary,
@@ -36,10 +40,30 @@ import {
   onCleanup,
   type ParentProps,
   type ResourceFetcherInfo,
+  Show,
   Suspense,
   Switch,
   untrack,
+  useContext,
 } from 'solid-js';
+
+const PreviewFailedPanel = lazyNamed(
+  () => import('@core/component/PreviewFailedPanel'),
+  'PreviewFailedPanel'
+);
+
+const UnavailableHeaderContext = createContext<() => JSX.Element>();
+
+/**
+ * The header a host shows while a file's body says it can't show the file:
+ * the file's own header comes from its load, which never finished.
+ */
+export const FileDetailUnavailableHeader = UnavailableHeaderContext.Provider;
+
+/** The header an enclosing host provides, for a host inside it to add to. */
+export function useFileDetailUnavailableHeader() {
+  return useContext(UnavailableHeaderContext);
+}
 
 type FileDetailPublication<T> = {
   data: T;
@@ -82,34 +106,29 @@ export function FileDetailLayout(props: FileDetailLayoutProps) {
 
 function FileDetailBodyState(props: {
   label: string;
+  downloadDocumentId?: string;
   error?: unknown;
-  actionLabel?: string;
-  onAction?: () => void;
+  onRetry?: () => void;
 }) {
   return (
-    <div class="grid size-full place-items-center text-ink-muted">
-      <Switch
-        fallback={
+    <Show
+      when={props.error !== undefined}
+      fallback={
+        <div class="grid size-full place-items-center text-ink-muted">
           <SpinnerIcon
             aria-hidden={false}
             aria-label={`Loading ${props.label}`}
             class="size-5 animate-spin"
           />
-        }
-      >
-        <Match when={props.error !== undefined}>
-          <div
-            class="flex max-w-xl flex-col items-center gap-3 px-6 text-center"
-            role="alert"
-          >
-            <span>This {props.label} couldn’t be displayed.</span>
-            <Button variant="secondary" size="sm" onClick={props.onAction}>
-              {props.actionLabel ?? 'Reset'}
-            </Button>
-          </div>
-        </Match>
-      </Switch>
-    </div>
+        </div>
+      }
+    >
+      <FileDisplayFailedPanel
+        label={props.label}
+        downloadDocumentId={props.downloadDocumentId}
+        onRetry={props.onRetry}
+      />
+    </Show>
   );
 }
 
@@ -120,6 +139,8 @@ export function FileDetailLoadGate<
   /** The block the document opens as, reported on `open_entity`. */
   entityType: BlockName;
   label: string;
+  /** Whether a file that failed to display offers its stored upload. */
+  offersDownload?: boolean;
   load: (documentId: string, parentSpan?: Span) => Promise<T>;
   /** Retires query-adapter credentials before the one identity retry. */
   recover: (documentId: string) => Promise<void>;
@@ -132,11 +153,16 @@ export function FileDetailLoadGate<
   dispose?: (data: T) => void;
   /** Releases a result that never reached its viewer; shown viewers own it. */
   discard?: (data: T) => void;
+  /** Whether a load counts as an open; off where the host already counted it. */
+  recordsOpen?: boolean;
   children: (data: T) => JSX.Element;
 }) {
   const analytics = useAnalytics();
   const authenticated = useIsAuthenticated();
+  const downloadDocumentId = () =>
+    props.offersDownload ? props.documentId : undefined;
   const flow = useFlow();
+  const unavailableHeader = useContext(UnavailableHeaderContext);
   // Shown results are released when their content is disposed (after the
   // editor it rendered); the rest here. Each result is released once.
   const released = new WeakSet<T>();
@@ -221,7 +247,7 @@ export function FileDetailLoadGate<
   // revoked access is ready without a document and is not an open.
   let trackedDocumentId: string | undefined;
   createEffect(() => {
-    if (document.state !== 'ready') return;
+    if (document.state !== 'ready' || props.recordsOpen === false) return;
     const publication = document.latest;
     if (publication === undefined) return;
     if (
@@ -272,14 +298,28 @@ export function FileDetailLoadGate<
             }}
           />
         </Match>
+        <Match when={isPreviewPending(document.error)}>
+          {unavailableHeader?.()}
+          <PreviewPendingPanel
+            documentId={props.documentId}
+            onRetry={() => fireAndForget(refetch(), 'drive-view')}
+          />
+        </Match>
+        <Match when={isPreviewFailed(document.error)}>
+          {unavailableHeader?.()}
+          <PreviewFailedPanel documentId={props.documentId} />
+        </Match>
         <Match when={document.error}>
           {(error) => (
-            <FileDetailBodyState
-              label={props.label}
-              error={error()}
-              actionLabel="Try again"
-              onAction={() => fireAndForget(refetch(), 'drive-view')}
-            />
+            <>
+              {unavailableHeader?.()}
+              <FileDetailBodyState
+                label={props.label}
+                downloadDocumentId={downloadDocumentId()}
+                error={error()}
+                onRetry={() => fireAndForget(refetch(), 'drive-view')}
+              />
+            </>
           )}
         </Match>
         <Match when={document()} keyed>
@@ -309,16 +349,22 @@ export function FileDetailLoadGate<
                     'document.id': props.documentId,
                   });
                   return (
-                    <FileDetailBodyState
-                      label={props.label}
-                      error={error}
-                      actionLabel="Try again"
-                      onAction={reset}
-                    />
+                    <>
+                      {unavailableHeader?.()}
+                      <FileDetailBodyState
+                        label={props.label}
+                        downloadDocumentId={downloadDocumentId()}
+                        error={error}
+                        onRetry={reset}
+                      />
+                    </>
                   );
                 }}
               >
-                {props.children(data)}
+                {/* The header is this file's: a file view inside it keeps its own. */}
+                <UnavailableHeaderContext.Provider value={undefined}>
+                  {props.children(data)}
+                </UnavailableHeaderContext.Provider>
               </ErrorBoundary>
             );
           }}

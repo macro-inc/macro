@@ -16,6 +16,8 @@ import type {
 } from '@property/types';
 import { withProjectStatusOptions } from '@property/utils/select-options';
 import { isInstantiatedProperty } from '@property/utils/typeGuards';
+import { wholeDayDates, wholeDayZone } from '@property/utils/whole-day';
+import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { PropertyTargetEntityType } from '@service-properties/generated/schemas/propertyTargetEntityType';
@@ -36,7 +38,6 @@ import {
 import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
-  mapGraphqlProperties,
 } from '@service-storage/graphql-soup';
 import { CombinedError, type OperationResult } from '@urql/core';
 import { type Accessor, createMemo } from 'solid-js';
@@ -179,6 +180,8 @@ type SetEntityPropertyArgs = {
   entityId: string;
   propertyDefinitionId: string;
   value: SetPropertyValue | null;
+  /** The writer's zone, sent with dates while whole days are on. */
+  timeZone?: string;
   optimisticProperty?: ReturnType<typeof buildOptimisticSetEntityProperty>;
   optimisticCache?: Awaited<
     ReturnType<typeof buildOptimisticGroupedPropertyUpdates>
@@ -329,6 +332,10 @@ async function prepareMutationArgs(
     entityId: input.entityId,
     propertyDefinitionId: getPropertyDefinitionId(input.property),
     value: propertyValueToApi(input.apiValues, input.property.isMultiSelect),
+    timeZone:
+      input.apiValues.valueType === 'DATE'
+        ? wholeDayZone(wholeDayDates())
+        : undefined,
     optimisticProperty,
     optimisticCache,
   };
@@ -487,6 +494,7 @@ async function sendEntityPropertyMutation(
       entityId: args.entityId,
       propertyDefinitionId: args.propertyDefinitionId,
       value: toGraphqlSetPropertyValue(args.value),
+      ...(args.timeZone && { timeZone: args.timeZone }),
     },
   };
 

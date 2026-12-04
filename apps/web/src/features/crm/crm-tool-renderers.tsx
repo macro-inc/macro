@@ -41,9 +41,6 @@ const listCompaniesHandler = createToolRenderer({
             <Show when={ctx.tool.data.search}>
               {(search) => <> matching "{search()}"</>}
             </Show>
-            <Show when={ctx.tool.data.stage}>
-              {(stage) => <> in stage {stage()}</>}
-            </Show>
           </span>
           <Show when={statusText()}>
             {(text) => (
@@ -61,11 +58,7 @@ const listCompaniesHandler = createToolRenderer({
 const getCompanyHandler = createToolRenderer({
   name: 'GetCompany',
   render: (ctx) => {
-    const statusText = () => {
-      if (!ctx.response) return undefined;
-      const data = ctx.response.data;
-      return data.stage?.label ?? data.domains[0];
-    };
+    const statusText = () => ctx.response?.data.domains[0];
 
     return (
       <BaseTool
@@ -181,7 +174,10 @@ const mergeRecordsHandler = createToolRenderer({
   handleResponse: (ctx) =>
     refreshAfterMerge(queryClient, {
       companies: ctx.tool.data.mergedIds,
-      contacts: [],
+      // People merged with the companies, when they shared an address.
+      contacts: (ctx.tool.data.peopleMerges ?? []).flatMap(
+        (merge) => merge.mergedIds
+      ),
     }),
   render: (ctx) => (
     <BaseTool icon={GitMergeIcon} renderContext={ctx.renderContext} type="call">

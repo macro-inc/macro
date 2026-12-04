@@ -1245,11 +1245,19 @@ also = ["queue gmail-ops:UnblockSender"]
 by = [
   "http PATCH /email/threads/{id}/state where /field=junk, /value=true",
   "graphql CompleteMutationRoot.setEmailThreadState where /input/field=JUNK, /input/value=true",
+  "graphql CompleteMutationRoot.setEmailThreadFolderStates where /input/field=JUNK, /input/value=true",
 ]
 gmail = ["provider gmail:messages.modify"]
 outlook = ["provider outlook:messages.move"]
+also = ["graphql EmailThreadFolderOutcome.effect"]
 
 # --------------------------------------------------------------- plumbing
 
 [plumbing]
 "http GET /health" = "liveness probe"
+"http DELETE /internal/agent-mailboxes/user/{user_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http GET /email/agent-mailbox" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http GET /email/agent-mailbox/messages" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http GET /email/agent-mailbox/messages/{message_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http POST /email/agent-mailbox/messages" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http POST /email/agent-mailbox/messages/{message_id}/reply" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"

@@ -7,7 +7,7 @@ import { formatDocumentName } from '@service-storage/util/filename';
 import { type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { type EntityData, isGithubPrEntity } from '../types/entity';
-import { isSearchEntity } from '../types/search';
+import { isSearchEntity, searchMemberAddress } from '../types/search';
 
 function extractRawTitle(entity: EntityData): JSX.Element {
   return match<EntityData, JSX.Element>(entity)
@@ -67,7 +67,13 @@ function extractSearchHighlight(entity: EntityData): string | undefined {
 /** A search result's highlighted name is inert like its snippet: a highlight
  * splits a URL in the name, so a live link there would open only its first
  * part. */
-export function EntityTitle(props: { entity: EntityData }) {
+export function EntityTitle(props: {
+  entity: EntityData;
+  /** For a row that draws the address in a column of its own. */
+  hideMemberAddress?: boolean;
+}) {
+  const memberAddress = () =>
+    props.hideMemberAddress ? undefined : searchMemberAddress(props.entity);
   const titleData = () => {
     const searchHighlight = extractSearchHighlight(props.entity);
     if (searchHighlight) {
@@ -85,15 +91,29 @@ export function EntityTitle(props: { entity: EntityData }) {
 
   return (
     <Show
-      when={titleData().isMarkdown}
-      fallback={<span class="truncate">{titleData().text}</span>}
+      when={memberAddress()}
+      fallback={
+        <Show
+          when={titleData().isMarkdown}
+          fallback={<span class="truncate">{titleData().text}</span>}
+        >
+          <StaticMarkdown
+            inert
+            markdown={titleData().text as string}
+            theme={unifiedListMarkdownTheme}
+            singleLine={true}
+          />
+        </Show>
+      }
     >
-      <StaticMarkdown
-        inert
-        markdown={titleData().text as string}
-        theme={unifiedListMarkdownTheme}
-        singleLine={true}
-      />
+      {(address) => (
+        <span class="truncate">
+          {extractRawTitle(props.entity)}{' '}
+          <span class="ph-no-capture text-ink-extra-muted font-normal">
+            {address()}
+          </span>
+        </span>
+      )}
     </Show>
   );
 }

@@ -16,21 +16,24 @@ use crate::domain::enrollment::{
 use crate::domain::ids::{ComputerId, PairingId};
 use crate::domain::image::GuestImage;
 use crate::domain::lifecycle::{
-    Billing as ComputerBilling, BillingPolicy, Effect, EffectWorker, Event, HostId, Rejected,
-    SetupOutcome, SubscriptionItemId, TimerKind,
+    Effect, EffectWorker, Event, HostId, Rejected, SetupOutcome, TimerKind,
 };
 use crate::domain::models::{
-    BillingInterval, Computer, ComputerRecord, ControlPlaneId, Host, HostAllocation, HostName,
-    HostRecord, HostRegistration, NewReservation, PurchaseBilling, PurchaseTerms, Quote,
-    Reservation, Reserved, SubscriptionItem,
+    Computer, ComputerRecord, ControlPlaneId, Host, HostAllocation, HostName, HostRecord,
+    HostRegistration, NewReservation, Reservation, Reserved,
 };
-use crate::domain::size::ComputerSize;
 
 mod overcommit;
 pub use overcommit::{
     ComputersInUse, ComputersInUseFuture, EveryComputerInUse, GuestUsage, HostLimitsState,
     HostMemory, OvercommitRepo,
 };
+
+mod release_channels;
+pub use release_channels::{ChannelResult, ReleaseChannels};
+
+mod runtime_releases;
+pub use runtime_releases::{BundleUrls, RuntimeReleaseCatalog};
 
 mod usage;
 pub use usage::UsageHistory;
@@ -109,8 +112,8 @@ pub struct DueTimer {
 /// Why units could not be reserved.
 #[derive(Debug, thiserror::Error)]
 pub enum ReserveError<Err> {
-    /// No host that can run the size awake has enough sale capacity.
-    #[error("no host has room for this size")]
+    /// No host that can run a computer awake has enough sale capacity.
+    #[error("no host has room for a computer")]
     SoldOut,
     /// Reservation storage failed.
     #[error(transparent)]
@@ -120,7 +123,7 @@ pub enum ReserveError<Err> {
 /// Whose computers a worker serves.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostScope {
-    /// Every host's: billing runs where Stripe lives, for every computer.
+    /// Every host's.
     Every,
     /// Only these hosts': a control plane drives only the hosts it registered,
     /// never another control plane's.
@@ -163,32 +166,18 @@ pub trait ComputerRepo: Send + Sync + 'static {
     /// Serializes fleet enrollment with the harness claim transaction.
     type EnrollmentGuard: Send;
 
-    /// Serializes everything that changes one computer's billing item.
-    type BillingGuard: Send;
-
-    /// The deployment's retention and past-due grace, used by every transition.
-    fn policy(&self) -> BillingPolicy;
-
     /// Hold the enrollment guard through guest creation and claim checks.
     fn lock_enrollment(
         &self,
         computer_id: ComputerId,
     ) -> impl Future<Output = Result<Self::EnrollmentGuard, Self::Err>> + Send;
 
-    /// Hold the computer's billing guard: undo, restore, item removal and
-    /// stray-item cleanup decide and talk to the billing provider under it,
-    /// so none of them acts on a billing state another is changing.
-    fn lock_billing(
-        &self,
-        computer_id: ComputerId,
-    ) -> impl Future<Output = Result<Self::BillingGuard, Self::Err>> + Send;
-
     /// Under the host lock: return what `reservation.purchase_key` already
-    /// led to, or hold the purchase's units until `expires_at` on the host,
-    /// among those whose awake capacity fits them, with the most sold
-    /// capacity left (sold capacity minus live computers and
-    /// reservations, expired or not: an expired one may still settle as
-    /// charged).
+    /// led to, or hold the purchase's units on the host, among those whose
+    /// awake capacity fits them, with the most sold capacity left (sold
+    /// capacity minus live computers and reservations), until it is
+    /// converted. `expires_at` is recorded for replicas of the billed code
+    /// during a deploy; nothing here reads it.
     fn reserve(
         &self,
         reservation: NewReservation,
@@ -196,17 +185,16 @@ pub trait ComputerRepo: Send + Sync + 'static {
         expires_at: DateTime<Utc>,
     ) -> impl Future<Output = Result<Reserved, ReserveError<Self::Err>>> + Send;
 
-    /// In one transaction: delete the reservation, insert its computer with
-    /// `billing`, starting provisioning, and enqueue its creation. `None`
-    /// when the reservation is gone (another worker converted or deleted it).
+    /// In one transaction: delete the reservation, insert its computer,
+    /// starting provisioning, and enqueue its creation. `None` when the
+    /// reservation is gone (another worker converted or deleted it).
     fn convert_reservation(
         &self,
         reservation_id: ComputerId,
-        billing: ComputerBilling,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<Option<Computer>, Self::Err>> + Send;
 
-    /// Delete a reservation whose charge did not happen; false when it was already gone.
+    /// Delete a reservation of a team being deleted; false when it was already gone.
     fn delete_reservation(
         &self,
         reservation_id: ComputerId,
@@ -347,14 +335,6 @@ pub trait ComputerRepo: Send + Sync + 'static {
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// Run the effect again at `run_after` without counting an attempt: it
-    /// was turned away, not failed.
-    fn defer_effect(
-        &self,
-        id: i64,
-        run_after: DateTime<Utc>,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
-
     /// Record a failed attempt and run the effect again at `retry_at`.
     fn retry_effect(
         &self,
@@ -423,179 +403,6 @@ pub trait AgentInvites: Send + Sync + 'static {
         team_id: Uuid,
         agent: &macro_user_id::user_id::MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
-}
-
-/// Errors from billing a team.
-#[derive(Debug, thiserror::Error)]
-pub enum BillingError {
-    /// Computer sales are disabled in this environment.
-    #[error("computers are not available in this environment")]
-    NotAvailable,
-    /// The team has no active subscription.
-    #[error("the team has no active subscription")]
-    NoSubscription,
-    /// The subscription interval has no computer price.
-    #[error("computers are not sold on {0:?} billing")]
-    IntervalNotSold(BillingInterval),
-    /// The payment was refused; nothing was charged.
-    #[error("the payment did not go through")]
-    PaymentFailed,
-    /// The team's subscription is in a trial: computers are for paying
-    /// teams only, so nothing is charged or provisioned.
-    #[error("Computers are available on paid plans. Your team is on a trial.")]
-    TeamOnTrial,
-    /// Another change to the team's subscription is still in flight (a
-    /// release's item removal, say): nothing was sent; try again shortly.
-    #[error("another change to the team's subscription is still in flight")]
-    ChangeInFlight,
-    /// The billing provider failed; the change's outcome is unknown.
-    #[error("billing provider error: {0:?}")]
-    Provider(rootcause::Report),
-}
-
-impl BillingError {
-    /// Whether the change definitely did not happen (as opposed to an unknown outcome).
-    pub fn is_definite(&self) -> bool {
-        match self {
-            Self::NotAvailable
-            | Self::NoSubscription
-            | Self::IntervalNotSold(_)
-            | Self::PaymentFailed
-            | Self::TeamOnTrial => true,
-            Self::ChangeInFlight | Self::Provider(_) => false,
-        }
-    }
-}
-
-/// Where an item change keyed by an idempotency key stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChargeStatus {
-    /// Sent with its outcome unknown; sending it again replays it.
-    Pending,
-    /// It reached the subscription.
-    Applied,
-    /// It was refused or given up, and is never sent again.
-    NotApplied,
-}
-
-/// How an added item bills the part of the period already under way.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ItemCharge {
-    /// Invoice the prorated rest of the period now (a purchase or a restore).
-    Prorated,
-    /// No proration: the period is already paid (undoing a cancellation).
-    NoProration,
-}
-
-/// The team subscription, where each computer is billed as its own item
-/// carrying its computer id in metadata.
-pub trait Billing: Send + Sync + 'static {
-    /// Whether this environment sells computers, before reserving capacity.
-    fn sales_available(&self) -> bool;
-
-    /// The price of one computer of `size` at the team's billing interval.
-    fn quote(
-        &self,
-        team_id: Uuid,
-        size: ComputerSize,
-    ) -> impl Future<Output = Result<Quote, BillingError>> + Send;
-
-    /// What buying one computer of each of `sizes` would cost the team, for
-    /// the buy dialog: each recurring price and what it would invoice now,
-    /// the renewal date and the card, from ONE subscription read and ONE
-    /// invoice preview (none when `billing` is comped: nothing is invoiced,
-    /// so `due_today` is 0 and no card is named). `due_today` is net of the
-    /// team's credit balance, which Stripe applies to the invoice first. A Stripe-billed trialing team is refused with
-    /// [`BillingError::TeamOnTrial`]. Never on the purchase path.
-    fn purchase_terms(
-        &self,
-        team_id: Uuid,
-        sizes: &[ComputerSize],
-        billing: &PurchaseBilling,
-    ) -> impl Future<Output = Result<PurchaseTerms, BillingError>> + Send;
-
-    /// The price to buy one computer of `size` at, from ONE read of the
-    /// team's subscription: refuses a trialing team with
-    /// [`BillingError::TeamOnTrial`] (computers are for paying teams) and
-    /// fetches no price details, which a purchase does not need.
-    fn purchase_price(
-        &self,
-        team_id: Uuid,
-        size: ComputerSize,
-    ) -> impl Future<Output = Result<stripe::PriceId, BillingError>> + Send;
-
-    /// Add the computer's own item at its saved `price_id`, plus
-    /// `extra_items`, in ONE update that fails rather than leaving an unpaid
-    /// invoice. `idempotency_key` makes a retried call a no-op returning the
-    /// same item.
-    fn add_computer(
-        &self,
-        team_id: Uuid,
-        computer_id: ComputerId,
-        price_id: &stripe::PriceId,
-        extra_items: &[SubscriptionItem],
-        charge: ItemCharge,
-        idempotency_key: &str,
-    ) -> impl Future<Output = Result<SubscriptionItemId, BillingError>> + Send;
-
-    /// Give up on an add whose outcome never became known: no later replay
-    /// may send it, including one never sent (it is fenced). Returns the computer's item if the add (or another)
-    /// put one on the subscription, `None` if nothing was charged.
-    fn settle_computer_add(
-        &self,
-        team_id: Uuid,
-        computer_id: ComputerId,
-        idempotency_key: &str,
-    ) -> impl Future<Output = Result<Option<SubscriptionItemId>, BillingError>> + Send;
-
-    /// Where the change keyed `idempotency_key` stands; `None` if it was never sent.
-    fn charge_status(
-        &self,
-        idempotency_key: &str,
-    ) -> impl Future<Output = Result<Option<ChargeStatus>, BillingError>> + Send;
-
-    /// The item carrying `computer_id`, if the subscription has one.
-    fn computer_item(
-        &self,
-        team_id: Uuid,
-        computer_id: ComputerId,
-    ) -> impl Future<Output = Result<Option<SubscriptionItemId>, BillingError>> + Send;
-
-    /// Remove one computer's item without proration (no refund). An item
-    /// that is already gone counts as removed.
-    fn remove_computer(
-        &self,
-        team_id: Uuid,
-        subscription_item: &SubscriptionItemId,
-        idempotency_key: &str,
-    ) -> impl Future<Output = Result<(), BillingError>> + Send;
-
-    /// Undo the purchase of `computer_id`: credit note the computer's lines
-    /// on the invoice its purchase paid, refunding the part paid by card and
-    /// restoring any part paid from the team's credit balance. Idempotent on
-    /// `idempotency_key`; a replay answers with the same credit note. `None`
-    /// when no paid invoice carries the computer, so nothing was charged.
-    fn refund_computer_purchase(
-        &self,
-        team_id: Uuid,
-        computer_id: ComputerId,
-        idempotency_key: &str,
-    ) -> impl Future<Output = Result<Option<crate::domain::lifecycle::PurchaseRefund>, BillingError>>
-    + Send;
-
-    /// Refuse a team whose subscription is trialing with
-    /// [`BillingError::TeamOnTrial`]: every computer item (purchase, undo,
-    /// restore) is for paying teams only.
-    fn require_paid_plan(
-        &self,
-        team_id: Uuid,
-    ) -> impl Future<Output = Result<(), BillingError>> + Send;
-
-    /// When the team's current billing period ends.
-    fn period_end(
-        &self,
-        team_id: Uuid,
-    ) -> impl Future<Output = Result<DateTime<Utc>, BillingError>> + Send;
 }
 
 /// The VMs (or dev containers) computers run in.
@@ -907,6 +714,19 @@ pub trait Harnesses: Send + Sync + 'static {
         generation: crate::domain::enrollment::EnrollmentGeneration,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Hand the agent teammate of `computer_id` its environment again, issued
+    /// afresh for its running guest (`generation`), down macrod's socket on
+    /// `harness_id` ([`agent_redelivery`](crate::domain::agent_redelivery)).
+    /// Waits for the replica holding that socket: whether it sent it, or
+    /// that another redelivery of the computer is under way. Carries no
+    /// credential.
+    fn redeliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+    ) -> impl Future<Output = Result<crate::domain::agent_redelivery::RedeliveryHandOff, Self::Err>> + Send;
+
     /// Give the team a coding agent on the computer's harness, created by the
     /// buyer. Skips when an agent is already bound to the harness.
     fn create_default_agent(
@@ -929,28 +749,28 @@ pub enum DefaultAgent {
     AlreadyBound,
 }
 
-/// Server-side eligibility for complimentary computers.
-pub trait CompPolicy: Send + Sync + 'static {
-    /// Adapter failure type.
-    type Err: std::error::Error + Send + Sync + 'static;
-
-    /// Return the server-selected comp reason, if eligible.
-    fn comp_reason(
+/// Who may buy a computer: computers are free, but for paying teams only.
+pub trait PaidPlan: Send + Sync + 'static {
+    /// Refuse a team that isn't on a paid plan.
+    fn require_paid_plan(
         &self,
         team_id: Uuid,
-    ) -> impl Future<Output = Result<Option<String>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<(), PaidPlanError>> + Send;
 }
 
-/// Explicit default policy: every team pays through Stripe.
-#[derive(Debug, Clone, Copy)]
-pub struct NoComps;
-
-impl CompPolicy for NoComps {
-    type Err = std::convert::Infallible;
-
-    async fn comp_reason(&self, _team_id: Uuid) -> Result<Option<String>, Self::Err> {
-        Ok(None)
-    }
+/// Why a team may not buy a computer.
+#[derive(Debug, thiserror::Error)]
+pub enum PaidPlanError {
+    /// The team has no active subscription.
+    #[error("the team has no active subscription")]
+    NoSubscription,
+    /// The team's subscription is in a trial: computers are for paying
+    /// teams only.
+    #[error("Computers are available on paid plans. Your team is on a trial.")]
+    TeamOnTrial,
+    /// The team's plan could not be read.
+    #[error("could not read the team's plan: {0:?}")]
+    Provider(rootcause::Report),
 }
 
 /// A lazy one-time enrollment, requested only after the fleet checks its guest.

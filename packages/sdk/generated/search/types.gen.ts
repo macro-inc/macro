@@ -2659,26 +2659,45 @@ export type UnifiedSearchRequest = {
      * The search query string. Must not be empty; one character is enough.
      * It reads operators that choose what to search, each narrowing the
      * search to the kinds it applies to: `type:` `doc`, `task`, `email`,
-     * `channel`, `call`, `folder`, `agent` or `calendar`; `status:` a task's
-     * (`not_started`, `in_progress`, `in_review`, `completed`, `canceled`)
-     * or a call's (`missed`, `attended`, `unattended`); `priority:` (`low`,
+     * `channel`, `call`, `folder`, `agent` or `calendar` (their plurals,
+     * `documents` and `mail` too), or a file type narrowing to documents of
+     * it (`pdf`, `md`, `docx`, `canvas`, `spreadsheet`, `code`, `image`,
+     * `video`, `snippet`, `skill`, `other`); `status:` a task's
+     * (`not_started`, `in_progress`, `in_review`, `completed`, `canceled`,
+     * or the shown name, `"in progress"`, and `done`, `todo`, `open`) or a
+     * call's (`missed`, `attended`, `unattended`); `priority:` (`low`,
      * `medium`, `high`, `urgent`); `assignee:` and `author:` (who created a
-     * task) `me` or an address; `tag:` a tag name; `inbox:` an inbox
+     * task) `me`, an address, or a name (any of the people in the caller's
+     * contacts and team it names by word starts, up to 20; a name naming
+     * nobody matches nothing); `tag:` a tag name; `inbox:` an inbox
      * address; `in:#` a channel name; and in a search that reaches
      * channels or calls, `in:` a channel name without the `#` (that channel
-     * and the Mail label of the name) and `from:` `me` or an address: who
-     * sent it, the channel messages and call segments of that person and
-     * mail from them (`from:me` is mail from any of the caller's own
-     * inboxes). `OR` between two of the same operator joins them
-     * (`tag:a OR tag:b`); repeated without it, each must hold (`tag:a OR
-     * tag:b tag:c` finds items tagged c and either a or b); two `from:`
-     * beside a `type:` naming calls are refused with a 400. A minus before a
-     * word or quoted phrase (`-draft`, `-"team lunch"`) leaves out every
+     * and the Mail label of the name) and `from:` `me`, an address or a
+     * name: who sent it, the channel messages and call segments of those
+     * people and mail from them (`from:me` is mail from any of the caller's
+     * own inboxes; a name matches mail by its sender's name). `OR` (in any case) between two of the same operator joins
+     * them (`tag:a OR tag:b`); repeated without it, each must hold (`tag:a
+     * OR tag:b tag:c` finds items tagged c and either a or b), except
+     * `type:`, `status:` and `priority:`, whose repeated values are
+     * alternatives. A value with a space is quoted (`tag:"team offsite"`).
+     * Two `from:` beside a `type:` naming calls, a file type beside a
+     * `type:` of tasks, snippets or skills without `type:doc` (which keeps
+     * every document), and more than five distinct names across `from:`,
+     * `assignee:` and `author:` are refused with a 400. A minus before a word or
+     * quoted phrase (`-draft`, `-"team lunch"`) leaves out every
      * item that word would match as a search term, in each kind the search
      * reaches (mail holding it in any part); a minus inside a word
-     * (`e-mail`) or doubled (`--force`) is part of the word. Only a search
-     * of email alone runs on operators or minus words with no word beside
-     * them; any other is refused with a 400.
+     * (`e-mail`) or doubled (`--force`) is part of the word. A minus before
+     * `from:`, `author:` or `assignee:` (`-from:me`) leaves out what that
+     * operator would match in each kind it applies to: the people's channel
+     * messages, call segments (a call still matches by what others said),
+     * mail, documents and tasks they created, tasks assigned to them, and
+     * events they organized; repeated or joined by `OR`, each person is left
+     * out. A minus before any other operator leaves out a word. With no word
+     * beside them, operators or minus words search email, and a `from:`,
+     * with or without a minus, also lists the channel messages and call
+     * segments it keeps, newest first; any other search with no word is
+     * refused with a 400.
      * When the search reaches email it also reads Gmail's operators:
      * `subject:`, `from:`, `to:`, `cc:`, `bcc:`, `in:` a Mail view (`inbox`,
      * `signal`, `noise`, `archived`, `sent`, `drafts`, `calendar`, `shared`,

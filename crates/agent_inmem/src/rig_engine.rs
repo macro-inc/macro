@@ -643,7 +643,7 @@ async fn drive_turn(
         cancel,
         user_input,
         reviewer,
-        agent_key,
+        funding,
     } = request;
     let started = tokio::time::Instant::now();
 
@@ -670,20 +670,21 @@ async fn drive_turn(
     // conversation's prompt and tools (see `unseen`).
     let unseen = delivery == ReplyDelivery::Unseen;
     let reasoning_effort = unseen_effort(unseen, &model, reasoning_effort);
-    if let Some(key) = &agent_key
-        && agent_api_keys::domain::ModelProvider::of_model(&model) != Some(key.key.provider())
-    {
+    if !funding.serves(&model) {
         return Err(AgentError::Other(anyhow::anyhow!(
             "the agent's API key does not serve {model}"
         )));
     }
     // The opening line runs on Macro's own fast model, so a turn the agent's
     // key pays for goes without one; so does a reply read only once it is
-    // finished, which gains nothing from it.
+    // finished, which gains nothing from it, and a custom agent's session
+    // with instructions, which the fast model never reads (`opens_replies`).
     let frontier = requires_gemini_4_client(&model);
     // An opener's text is not part of Gemini's signed native response.
-    let opening =
-        !summarizing && !frontier && agent_key.is_none() && delivery == ReplyDelivery::Streamed;
+    let opening = !summarizing
+        && !frontier
+        && funding.agent_key().is_none()
+        && opens_replies(delivery, identity.as_ref(), instructions.as_deref());
 
     // Started before anything else so its line is out before the turn's
     // model has a first token.
@@ -759,7 +760,7 @@ async fn drive_turn(
         let picks = routes_documentation(delivery, instructions.as_deref());
         let docs = async {
             if !picks {
-                return String::new();
+                return agent_code_mode::domain::SelectedDocumentation::default();
             }
             agent_code_mode::domain::select_documentation(
                 &owner,
@@ -806,8 +807,15 @@ async fn drive_turn(
             instructions.as_deref(),
             user_memory.as_deref(),
         );
-        prompt.record(PromptSection::SdkDocs, &sdk_docs);
+        let latest_request = user_messages.len().checked_sub(1);
         let received_docs = routing.docs.add(session_id, &user_messages, sdk_docs);
+        // What this request carries: the parts of its selection no earlier
+        // request holds.
+        let sent = received_docs
+            .iter()
+            .find(|(request, _)| Some(*request) == latest_request)
+            .map_or("", |(_, docs)| docs.as_str());
+        prompt.record(PromptSection::SdkDocs, sent);
         if unseen {
             (
                 prompt,
@@ -871,7 +879,7 @@ async fn drive_turn(
     // Only the loop's own model calls run on the agent's key, so only they are
     // recorded against it; tools keep `usage_ctx`, since they call models on
     // Macro's keys.
-    let loop_usage = match agent_key {
+    let loop_usage = match funding.agent_key() {
         Some(key) => {
             agent_loop = agent_loop.with_provider_api_key(key.key.expose())?;
             usage_ctx.with_agent_api_key(key.bot_id)
@@ -1128,13 +1136,14 @@ fn elapsed_ms(since: tokio::time::Instant) -> u64 {
 
 /// The turn's system prompt, ordered so the longest possible prefix is
 /// cached: the agent-session preamble (which notes that an opening line may
-/// already be out, see [`opener`]; a session whose replies are read whole is
-/// told otherwise in its own part) and the static Macro prompt (how to use the
-/// product: mentions, tools, terminology), which are the same for every
-/// session of every agent; then the agent's identity, the session's own
-/// instructions when there are any, which session this is, and the owner's
-/// memory when there is any. The SDK documentation picked for a turn is not
-/// here: it rides on the turn's request ([`crate::domain::turn_docs`]).
+/// already be out, see [`opener`]; a session whose replies never get one, see
+/// [`opens_replies`], is told otherwise in its own part) and the static Macro
+/// prompt (how to use the product: mentions, tools, terminology), which are
+/// the same for every session of every agent; then the agent's identity, the
+/// session's own instructions when there are any, which session this is, and
+/// the owner's memory when there is any. The SDK documentation picked for a
+/// turn is not here: it rides on the turn's request
+/// ([`crate::domain::turn_docs`]).
 ///
 /// The prompt is split after the static Macro prompt, so every session reads
 /// it back from the cache whatever its agent or instructions. Identity opens
@@ -1157,6 +1166,7 @@ fn system_prompt(
     user_memory: Option<&str>,
 ) -> SystemPrompt {
     let mut prompt = SystemPrompt::default();
+    let opened = opens_replies(delivery, identity, instructions);
     let identity = identity.map(|identity| {
         format!(
             "\n{}",
@@ -1166,8 +1176,7 @@ fn system_prompt(
     // Blank instructions are "none" stated clumsily. A delimited section with
     // nothing in it is worse than no section: the model has to decide what an
     // empty instruction means.
-    let instructions = instructions
-        .filter(|text| !text.trim().is_empty())
+    let instructions = stated(instructions)
         .map(|text| format!("\n<session_instructions>\n{text}\n</session_instructions>"));
     // A turn nobody watches has neither a conversation to write for nor the
     // tools `tools_prompt` describes. Its opener sends every session of its
@@ -1204,7 +1213,10 @@ fn system_prompt(
             ),
         );
     }
-    if delivery == ReplyDelivery::Whole {
+    // The shared preamble says an opening line may be out; a conversation
+    // whose replies never get one is told otherwise. An unseen turn's
+    // prompt says nothing of openers.
+    if delivery != ReplyDelivery::Unseen && !opened {
         prompt.push(
             PromptSection::OpenerNote,
             &format!("\n{}", opener::NOT_OPENED),
@@ -1217,6 +1229,32 @@ fn system_prompt(
         );
     }
     prompt
+}
+
+/// Whether a session's replies may open with the fast model's line, as far
+/// as its delivery and agent go (the turn's funding and model can still rule
+/// it out): only a streamed reply, and never a custom agent's session with
+/// instructions. The fast model never reads them, so an agent told to speak a
+/// certain way (a persona, a fixed reply, a language) would open with a line
+/// its own reply contradicts. Macro's own agent keeps the line: the
+/// instructions the app gives it (where the session was opened from, what a
+/// database or booking page is about) are context, not a voice. Agent and
+/// instructions are fixed for the session's life, so the prompt's note on it
+/// stays the same from turn to turn.
+fn opens_replies(
+    delivery: ReplyDelivery,
+    identity: Option<&AgentIdentity>,
+    instructions: Option<&str>,
+) -> bool {
+    let custom_agent = identity.is_some_and(|identity| identity.bot != bot_id::MACRO_NEW_BOT_ID);
+    let persona = custom_agent && stated(instructions).is_some();
+    delivery == ReplyDelivery::Streamed && !persona
+}
+
+/// Instructions with something in them: blank ones are "none" stated
+/// clumsily.
+fn stated(instructions: Option<&str>) -> Option<&str> {
+    instructions.filter(|text| !text.trim().is_empty())
 }
 
 /// The effort a turn runs at. Someone waits on an unseen turn (a routine

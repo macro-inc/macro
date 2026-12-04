@@ -99,6 +99,67 @@ async fn company_threads(
     Ok((answer.status, threads))
 }
 
+/// The page's email rows as the web app reads them over GraphQL.
+const CRM_EMAIL_PAGE: &str = "query($input: SoupInput!) {
+  user { soup(input: $input) { items {
+    __typename
+    ... on GraphqlSoupEmailThread { name ownerId }
+  } } }
+}";
+
+/// Mail in any direction with `value` (`{\"domain\": ..}` or
+/// `{\"complete\": ..}`), as the web app's translator writes it.
+fn any_direction(value: &Value) -> Value {
+    let leaf = |direction: &str| json!({ "literal": { direction: value } });
+    json!({ "or": {
+        "left": { "or": { "left": leaf("sender"), "right": leaf("cc") } },
+        "right": { "or": { "left": leaf("bcc"), "right": leaf("recipient") } },
+    } })
+}
+
+/// The email rows a CRM page lists over GraphQL for `scope`
+/// (`{"domains": [..]}` or `{"addresses": [..]}`), with the scope's tree sent
+/// beside it as the web app sends it: the threads' names and owners.
+async fn graphql_crm_threads(user: &User, scope: Value) -> Result<Vec<(String, String)>, Report> {
+    let tree = scope["domains"]
+        .as_array()
+        .map(|domains| (domains, "domain"))
+        .or_else(|| {
+            scope["addresses"]
+                .as_array()
+                .map(|addresses| (addresses, "complete"))
+        })
+        .and_then(|(values, kind)| {
+            values
+                .iter()
+                .map(|value| any_direction(&json!({ kind: value })))
+                .reduce(|left, right| json!({ "or": { "left": left, "right": right } }))
+        });
+    let read = user
+        .graphql(
+            CRM_EMAIL_PAGE,
+            &json!({ "input": { "initial": {
+                "limit": 100,
+                "expand": true,
+                "emailView": "ALL",
+                "filters": { "emailFilter": { "crmScope": scope, "tree": tree } },
+            } } }),
+        )
+        .await?;
+    let mut threads: Vec<(String, String)> = read["user"]["soup"]["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["__typename"] == "GraphqlSoupEmailThread")
+        .map(|item| {
+            let text = |field: &str| item[field].as_str().unwrap_or_default().to_owned();
+            (text("name"), text("ownerId"))
+        })
+        .collect();
+    threads.sort_unstable();
+    Ok(threads)
+}
+
 /// A company's page lists each conversation the team has with it once, from
 /// the members' primary inboxes only; a domain the team's CRM does not know
 /// lists nothing, and a scope that is not a domain is refused. When this
@@ -138,6 +199,13 @@ async fn company_page_lists_each_team_conversation_once(provider: Provider) -> R
         "Unrelated",
         "Not a company of ours.",
     ))?;
+    // A teammate's mail outside the scope: the scope's tree restricts every
+    // member's mailbox, not only the viewer's.
+    bob_primary.deliver(&Mail::new(
+        "Dave <dave@other.test>",
+        "Elsewhere",
+        "Not a company of ours either.",
+    ))?;
     ada_other.deliver(&Mail::new(
         &format!("Carol <carol@{COMPANY}>"),
         "Private",
@@ -148,6 +216,7 @@ async fn company_page_lists_each_team_conversation_once(provider: Provider) -> R
     bob_primary.wait_for_preview("inbox", "Invoice").await?;
     ada_other.wait_for_preview("inbox", "Private").await?;
     ada_primary.wait_for_preview("inbox", "Unrelated").await?;
+    bob_primary.wait_for_preview("inbox", "Elsewhere").await?;
 
     let (status, threads) = company_threads(&ada, COMPANY).await?;
     assert_eq!(status, 200);
@@ -159,9 +228,18 @@ async fn company_page_lists_each_team_conversation_once(provider: Provider) -> R
         ],
         "one row per conversation, the viewer's own copy first, primaries only"
     );
+    assert_eq!(
+        graphql_crm_threads(&ada, json!({ "domains": [COMPANY] })).await?,
+        threads,
+        "the web app's GraphQL read lists what REST lists"
+    );
 
     let (status, threads) = company_threads(&ada, "other.test").await?;
     assert_eq!((status, threads), (200, Vec::new()));
+    assert_eq!(
+        graphql_crm_threads(&ada, json!({ "domains": ["other.test"] })).await?,
+        Vec::new()
+    );
     let (status, threads) = company_threads(&ada, "not a domain").await?;
     assert_eq!((status, threads), (400, Vec::new()));
 
@@ -255,8 +333,15 @@ async fn a_contacts_page_lists_the_mail_exchanged_with_them(
         "Invoice",
         "Attached.",
     ))?;
+    // A teammate's mail with someone else must stay off the contact's page.
+    bob_primary.deliver(&Mail::new(
+        "Erin <erin@other.test>",
+        "Elsewhere",
+        "Not this contact.",
+    ))?;
     ada_primary.wait_for_preview("inbox", "Renewal").await?;
     ada_primary.wait_for_preview("inbox", "Invoice").await?;
+    bob_primary.wait_for_preview("inbox", "Elsewhere").await?;
     // A page exists for an address once the CRM knows it as a contact.
     wait_for_contact(&ada, &carol).await?;
     wait_for_contact(&ada, &dave).await?;
@@ -287,6 +372,15 @@ async fn a_contacts_page_lists_the_mail_exchanged_with_them(
     let (status, threads) = contact_threads(&ada, &carol).await?;
     assert_eq!(status, 200);
     assert_eq!(threads, ["Proposal", "Renewal"]);
+    let graphql = graphql_crm_threads(&ada, json!({ "addresses": [carol] })).await?;
+    assert_eq!(
+        graphql
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>(),
+        threads,
+        "the web app's GraphQL read lists what REST lists"
+    );
     let (status, threads) = contact_threads(&ada, &dave).await?;
     assert_eq!((status, threads), (200, vec!["Invoice".to_owned()]));
 
@@ -551,15 +645,23 @@ async fn outlook_a_correspondent_joins_the_crm_once() -> Result<(), Report> {
 
 /// When a correspondent's mail is deleted from the mailbox the nightly
 /// cleanup takes them out of the team's CRM again and leaves the other
-/// contacts. When this fails the CRM keeps people whose mail is gone.
+/// contacts, and keeps one somebody worked on without the mailbox's
+/// source. When this fails the CRM keeps people whose mail is gone, or
+/// loses one a member favorited.
 async fn a_correspondent_leaves_the_crm_with_their_mail(provider: Provider) -> Result<(), Report> {
     let (stack, ada, _bob, ada_primary) = team_of_two(provider).await?;
     let carol = format!("carol@{COMPANY}");
     let dave = format!("dave@{COMPANY}");
+    let erin = format!("erin@{COMPANY}");
     let doomed = ada_primary.deliver(&Mail::new(
         &format!("Carol <{carol}>"),
         "Renewal",
         "Shall we renew?",
+    ))?;
+    let kept = ada_primary.deliver(&Mail::new(
+        &format!("Erin <{erin}>"),
+        "Pricing",
+        "Here is our offer.",
     ))?;
     ada_primary.deliver(&Mail::new(
         &format!("Dave <{dave}>"),
@@ -568,22 +670,32 @@ async fn a_correspondent_leaves_the_crm_with_their_mail(provider: Provider) -> R
     ))?;
     wait_for_contact(&ada, &carol).await?;
     wait_for_contact(&ada, &dave).await?;
+    let favorite = wait_for_contact(&ada, &erin).await?;
+    ada.document_storage_request(
+        Method::POST,
+        "/favorites",
+        Some(&json!({ "entityType": "crm_contact", "entityId": favorite["id"] })),
+    )
+    .await?
+    .ok()?;
 
-    // Her mail is deleted in the mailbox; the cleanup runs at night, on a
+    // Their mail is deleted in the mailbox; the cleanup runs at night, on a
     // message a timer puts on its queue.
-    match provider {
-        Provider::Gmail => stack
-            .gmail()
-            .delete_message(ada_primary.email(), &doomed.id)?,
-        Provider::Outlook => stack
-            .outlook()
-            .delete_message(ada_primary.email(), &doomed.id)?,
+    for message in [&doomed, &kept] {
+        match provider {
+            Provider::Gmail => stack
+                .gmail()
+                .delete_message(ada_primary.email(), &message.id)?,
+            Provider::Outlook => stack
+                .outlook()
+                .delete_message(ada_primary.email(), &message.id)?,
+        }
     }
     assert!(
         ada_primary
             .provider_messages()?
             .iter()
-            .all(|message| message.id != doomed.id),
+            .all(|message| message.id != doomed.id && message.id != kept.id),
         "the provider still has the deleted mail"
     );
     eventually(
@@ -607,6 +719,17 @@ async fn a_correspondent_leaves_the_crm_with_their_mail(provider: Provider) -> R
         async || Ok(contact(&ada, &carol).await?.is_null().then_some(())),
     )
     .await?;
+    eventually(
+        "the cleanup to drop the favorited correspondent's source",
+        DEFAULT_TIMEOUT,
+        async || Ok((sources(&stack, &ada_primary, &erin).await? == 0).then_some(())),
+    )
+    .await?;
+    assert_eq!(
+        contact(&ada, &erin).await?["id"],
+        favorite["id"],
+        "the favorited correspondent stays"
+    );
     assert_eq!(sources(&stack, &ada_primary, &carol).await?, 0);
     assert_eq!(sources(&stack, &ada_primary, &dave).await?, 1);
     assert!(!contact(&ada, &dave).await?.is_null());

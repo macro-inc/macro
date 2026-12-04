@@ -5,6 +5,7 @@ import {
   type DrawerSnapPoint,
   MobileDrawer,
 } from '@components/app/mobile/MobileDrawer';
+import { useSplitBackInterceptor } from '@components/app/split-layout/back-interceptor';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import {
@@ -26,10 +27,47 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { DiscussionEntry } from './discussion-entry';
 import { discussionPreview } from './discussion-preview';
+
+/**
+ * Scrolls the sheet's thread to a linked message once the drawer it is
+ * rendered in rests open. Render it inside the drawer's root.
+ */
+function LandOnLinkedMessage(props: {
+  thread: HTMLDivElement | undefined;
+  targetId: string | null | undefined;
+  targetRequestKey: string | number | undefined;
+}): null {
+  const drawer = MobileDrawer.useContext();
+  // While the sheet opens, snaps or is dragged, its thread has heights it
+  // will not keep, and a landing there holds the message where the open
+  // sheet cannot show it.
+  const atRest = () =>
+    drawer.activeSnapPoint() !== 0 &&
+    !drawer.isTransitioning() &&
+    !drawer.isDragging();
+  // Resizing also happens while paging. Only open, send, and keyboard changes
+  // choose the newest position; do not override the reader on a body resize.
+  createEffect(
+    on(
+      [() => props.thread, () => props.targetId, () => props.targetRequestKey],
+      ([element, id]) => {
+        if (!element || !id) return;
+        let cancel: (() => void) | undefined;
+        createEffect(() => {
+          if (cancel || !atRest()) return;
+          cancel = untrack(() => scrollToRenderedTarget(element, id));
+        });
+        onCleanup(() => cancel?.());
+      }
+    )
+  );
+  return null;
+}
 
 /** One phone entry and sheet over the caller's existing conversation source. */
 export function MobileDiscussion(props: {
@@ -59,20 +97,6 @@ export function MobileDiscussion(props: {
     if (element && !props.conversation.targetId())
       element.scrollTop = element.scrollHeight;
   };
-  // Resizing also happens while paging. Only open, send, and keyboard changes
-  // choose the newest position; do not override the reader on a body resize.
-  createEffect(
-    on(
-      [
-        thread,
-        () => props.conversation.targetId(),
-        () => props.conversation.targetRequestKey(),
-      ],
-      ([element, id]) => {
-        if (element && id) onCleanup(scrollToRenderedTarget(element, id));
-      }
-    )
-  );
   const open = () => {
     const interaction = beginInteraction('discussion.open');
     try {
@@ -98,6 +122,18 @@ export function MobileDiscussion(props: {
       }
     )
   );
+  const setOpen = (open: boolean) => {
+    if (!open) draft = input?.snapshot() ?? draft;
+    setState('open', open);
+  };
+  // Back closes the open sheet before it leaves the page.
+  createEffect(() => {
+    if (!state.open) return;
+    useSplitBackInterceptor(() => {
+      setOpen(false);
+      return true;
+    });
+  });
   // The keyboard consumes only the sheet's bottom content. Keep the newest
   // comment visible after that external viewport change, unless following a link.
   createEffect(
@@ -165,10 +201,7 @@ export function MobileDiscussion(props: {
           setState('snapPoint', point);
         }}
         allowSkippingSnapPoints={false}
-        onOpenChange={(open) => {
-          if (!open) draft = input?.snapshot() ?? draft;
-          setState('open', open);
-        }}
+        onOpenChange={setOpen}
         restoreFocus
         finalFocusEl={trigger()}
         onInitialFocus={(event) => {
@@ -177,6 +210,11 @@ export function MobileDiscussion(props: {
           input?.focus();
         }}
       >
+        <LandOnLinkedMessage
+          thread={thread()}
+          targetId={props.conversation.targetId()}
+          targetRequestKey={props.conversation.targetRequestKey()}
+        />
         <MobileDrawer.Portal>
           <MobileDrawer.Overlay />
           <MobileDrawer.FixedContent targetHeight={100} fitSnapPoint>

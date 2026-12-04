@@ -294,6 +294,19 @@ impl InfraEnv {
             ),
         );
         env.insert("KAFKA_BROKERS".into(), self.kafka_brokers.clone());
+        // The harness presigns teammate runtime bundles against LocalStack
+        // path-style, and Docker computers on the services network download
+        // them from there: the bucket's origin is LocalStack in-network, the
+        // one plain-http origin a computer accepts. `TeammateRuntimeBucketUrl`'s
+        // local default is the host port.
+        env.insert(
+            "OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL".into(),
+            format!(
+                "{}/{}",
+                self.local_aws_url,
+                resources::TEAMMATE_RUNTIME_BUCKET
+            ),
+        );
         // In-network services resolve the gateway through the OVERRIDE_ var;
         // without it the resolver's Environment::Local default
         // (http://localhost:8082) points at the calling container itself and
@@ -420,6 +433,13 @@ impl InfraEnv {
         env.insert(
             "CURSOR_API_KEY_KMS_KEY_ID".into(),
             resources::CURSOR_API_KEY_KMS_ALIAS.into(),
+        );
+        // Required by the agent harness, which encrypts residential proxy
+        // credentials on import and decrypts them per browser request; and,
+        // until its unread setting is removed, by the authentication service.
+        env.insert(
+            "AGENT_BROWSER_PROXY_KMS_KEY_ID".into(),
+            resources::AGENT_BROWSER_PROXY_KMS_ALIAS.into(),
         );
         env.insert(
             "CODEX_OAUTH_KMS_KEY_ID".into(),
@@ -821,30 +841,6 @@ impl BootStubEnv {
         env.insert("STRIPE_SECRET_KEY".into(), "local-stripe-secret".into());
         env.insert("STRIPE_PRICE_ID".into(), "price_local".into());
         env.insert(
-            "STRIPE_COMPUTER_STANDARD_MONTHLY_PRICE_ID".into(),
-            "price_local_computer_standard_monthly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_LARGE_MONTHLY_PRICE_ID".into(),
-            "price_local_computer_large_monthly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_XL_MONTHLY_PRICE_ID".into(),
-            "price_local_computer_xl_monthly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_STANDARD_YEARLY_PRICE_ID".into(),
-            "price_local_computer_standard_yearly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_LARGE_YEARLY_PRICE_ID".into(),
-            "price_local_computer_large_yearly".into(),
-        );
-        env.insert(
-            "STRIPE_COMPUTER_XL_YEARLY_PRICE_ID".into(),
-            "price_local_computer_xl_yearly".into(),
-        );
-        env.insert(
             "STRIPE_WEBHOOK_SECRET_KEY".into(),
             "local-stripe-webhook-secret".into(),
         );
@@ -971,6 +967,11 @@ impl BootStubEnv {
         env.insert(
             super::agent_mailbox_fake_vendor::API_KEY_VAR.into(),
             super::agent_mailbox_fake_vendor::FAKE_API_KEY.into(),
+        );
+        // ...and the secret its webhook deliveries are signed with, the fake's.
+        env.insert(
+            super::agent_mailbox_fake_vendor::WEBHOOK_SECRET_VAR.into(),
+            super::agent_mailbox_fake_vendor::FAKE_WEBHOOK_SECRET.into(),
         );
         env.insert("MACROD_TELEMETRY_SIGNING_KEY".into(), String::new());
         env.insert("MACROD_TELEMETRY_SIGNING_KEY_ID".into(), String::new());

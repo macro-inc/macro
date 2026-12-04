@@ -1055,13 +1055,13 @@ async fn redacts_run_token_from_results_keys_console_stderr_and_errors() {
             !serialized.contains(token),
             "run credential escaped redaction"
         );
-        assert!(serialized.contains("[REDACTED]"));
+        assert!(serialized.contains("…[redacted]"));
         match outcome {
             Outcome::Succeeded { value } => {
-                assert_eq!(value["[REDACTED]"], "[REDACTED]");
-                assert_eq!(value["embedded"], "Bearer [REDACTED]");
+                assert_eq!(value["…[redacted]"], "…[redacted]");
+                assert_eq!(value["embedded"], "Bearer …[redacted]");
             }
-            Outcome::Failed { error } => assert_eq!(error.message, "Error: token [REDACTED]"),
+            Outcome::Failed { error } => assert_eq!(error.message, "Error: token …[redacted]"),
             unexpected => panic!("unexpected outcome: {unexpected:?}"),
         }
     }
@@ -1181,7 +1181,7 @@ export async function main(context: Context): Promise<object> {
     assert_eq!(
         value,
         serde_json::json!({
-            "keys": ["macro", "trigger"],
+            "keys": ["inputs", "macro", "subRoutines", "trigger"],
             "subject": "Invoice 7",
             "connect": "undefined",
             "worker": "undefined",
@@ -1390,6 +1390,27 @@ async fn the_cpu_limit_stops_a_busy_program() {
     .await;
     assert!(
         matches!(&outcome, Outcome::Failed { error } if error.code == FailureCode::Limit && error.message.contains("CPU")),
+        "{outcome:?}"
+    );
+    service.shutdown().await;
+}
+
+/// A program that fills its heap is aborted by V8 with SIGTRAP and writes no
+/// terminal frame; the run says it ran out of memory and what the cap is.
+#[tokio::test]
+#[ignore = "requires pinned Deno runtime"]
+async fn a_program_that_fills_its_heap_is_told_it_ran_out_of_memory() {
+    let (_root, service) = setup(Limits::default()).await;
+    let (_, outcome) = run(
+        &service,
+        "export async function main() { const kept = []; for (;;) kept.push(new Array(100000).fill(Math.random())); }",
+        30_000,
+    )
+    .await;
+    assert!(
+        matches!(&outcome, Outcome::Failed { error } if error.code == FailureCode::Limit
+            && error.message.contains("ran out of memory")
+            && error.message.contains("128 MiB")),
         "{outcome:?}"
     );
     service.shutdown().await;

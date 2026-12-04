@@ -23,8 +23,10 @@ inbound = [
   "ports",
 ]
 outbound = [
+  "dep:aws-sdk-s3",
   "dep:firecracker_host_api",
   "dep:harnesses",
+  "dep:macro_aws_config",
   "dep:macro_env",
   "dep:sqlx",
   "ports",
@@ -36,12 +38,11 @@ outbound = [
 ports = []
 # The `image-upgrade` binary the image rollout workflow runs.
 image-upgrade-cli = ["outbound", "dep:clap", "tokio/macros"]
-runtime-update-cli = ["outbound", "dep:clap", "tokio/macros"]
 # OpenAPI schemas for the shared types other crates' routes return.
 schema = ["dep:utoipa"]
 
 [dependencies]
-async-stripe = { workspace = true, default-features = false }
+aws-sdk-s3 = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 bot_id = { path = "../bot_id" }
 chrono = { workspace = true, features = ["serde"] }
@@ -55,10 +56,12 @@ futures = { workspace = true }
 harness_id = { path = "../harness_id" }
 harnesses = { path = "../harnesses", optional = true, default-features = false, features = ["outbound"] }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
+macro_aws_config = { path = "../macro_aws_config", optional = true, features = ["s3"] }
 macro_env = { path = "../macro_env", optional = true }
 macro_user_id = { path = "../macro_user_id" }
 model-error-response = { path = "../model-error-response", optional = true }
 rootcause = { workspace = true }
+semver = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace", "metrics"] }
 pairing_id = { workspace = true }
 tracing-opentelemetry = { workspace = true }
@@ -85,6 +88,7 @@ opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace
 tracing-subscriber = { workspace = true }
 clap = { workspace = true }
 macro_db_migrator = { path = "../macro_db_migrator" }
+macro_service_urls = { path = "../macro_service_urls" }
 model_user = { path = "../model_user" }
 proptest = { workspace = true }
 tempfile = { workspace = true }
@@ -100,8 +104,3 @@ required-features = ["outbound"]
 name = "image-upgrade"
 path = "src/bin/image_upgrade.rs"
 required-features = ["image-upgrade-cli"]
-
-[[bin]]
-name = "agent-runtime-update"
-path = "src/bin/agent_runtime_update.rs"
-required-features = ["runtime-update-cli"]

@@ -17,8 +17,19 @@ engine) — keep it free of native-only dependencies.
 - `src/crm.rs`: CRM-only lists (every other partition pinned empty): visible
   companies by ID, descending first pages of at least 20; visible contacts by
   team and company, by latest interaction first only (the server keeps one
-  contact per email, and the web drops the rest from that window).
-  `VIEWED_UPDATED` compiles only here.
+  contact per email, and the web drops the rest from that window). Company and
+  contact text search stays on the network: the index does not reproduce the
+  listing's name and domain matching. `VIEWED_UPDATED` compiles only here.
+- `src/agent_sessions.rs`: the agent-session partition, compiled only by
+  `properties::compile_soup` (the older profiles still refuse it). It mirrors
+  the server's broad session list in `soup`'s `pg_soup_repo/agent_session.rs`
+  (`opted_in`, `names_only_the_nil_id`) from record facts: the filter's
+  literals over sessions that are not hidden or whose owner follows them
+  (`agent-session-owner-follows`). Only legs that require an owner compile:
+  access is implied by a record's arrival, and the app's owner-scoped lists
+  are the viewer's own, so another owner's sessions never match them. Legs
+  that name sessions by id, favorites, property filters and ascending sorts
+  stay on the network.
 - `src/test/`: compilation tests, including `confinement.rs` (that filters
   can't reach data outside their declared scope).
 
@@ -57,6 +68,10 @@ engine) — keep it free of native-only dependencies.
   importance through `And`. A new rule needs no storage version: Turso
   storage backfills only the rules a cache has not recorded.
 
+- Agent-session facts hold the GraphQL enum names (`USER`, `LISTED`), not
+  the column's snake case: the projection reads them from GraphQL records.
+  The hidden-session rule (listed only for followers) is the server's; change
+  the server rule and this compiler together.
 - `STATUS_PROPERTY_DEFINITION_ID` hardcodes `SystemPropertyKey::STATUS_UUID`
   to avoid a native dependency on `system_properties` for wasm; a native test
   locks the two values together, so don't drift them independently.

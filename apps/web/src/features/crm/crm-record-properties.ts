@@ -31,3 +31,21 @@ export function useCrmRecordRows(): CrmRecordRows {
     hiddenDefinitionIds: () => (canUseCrm() ? [] : CRM_RECORD_PROPERTY_ORDER),
   };
 }
+
+/**
+ * Spread onto the Properties panel of an item that can hold Companies or
+ * Contacts but shows no rows for them until set (a file): for people who
+ * can't use CRM, it leaves them out, set or not, and out of Add property.
+ */
+export function useCrmRecordHiddenRows(): {
+  readonly hidePropertyDefinitionIds: readonly string[];
+  addPropertyHiddenDefinitionIds: Accessor<string[]>;
+} {
+  const rows = useCrmRecordRows();
+  return {
+    get hidePropertyDefinitionIds() {
+      return rows.hiddenDefinitionIds();
+    },
+    addPropertyHiddenDefinitionIds: () => [...rows.hiddenDefinitionIds()],
+  };
+}

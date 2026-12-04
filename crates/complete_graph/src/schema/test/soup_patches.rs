@@ -9,7 +9,7 @@ use tracing::{
 
 const PATCH_SELECTION: &str = r#"
     __typename
-    ... on SoupUpdated { item { __typename id displayName cacheProjection ... on GraphqlSoupChat { model } ... on GraphqlSoupForeignEntity { sourceMetadata } ... on GraphqlSoupAgentSession { pullRequestState pullRequestId } } }
+    ... on SoupUpdated { item { __typename id displayName cacheProjection ... on GraphqlSoupChat { model } ... on GraphqlSoupForeignEntity { sourceMetadata } ... on GraphqlSoupAgentSession { pullRequestState pullRequestId ownerFollows } } }
     ... on GraphqlCacheDeletion { graphqlTypeName entityId }
 "#;
 
@@ -449,15 +449,11 @@ async fn mutation_effects_read_the_primary_not_the_list_replica() {
     assert_eq!(replica_calls.load(Ordering::SeqCst), 0);
 }
 
-/// Favoriting a database succeeds as a mutation whose effects cannot name a
-/// Soup record; that must not turn the committed write into a GraphQL error.
+/// A mutation whose effects cannot name a Soup record, such as one on an
+/// external chat, must not turn the committed write into a GraphQL error.
 #[tokio::test]
 async fn mutation_effects_omit_entities_soup_does_not_represent() {
-    for entity_type in [
-        ModelEntityType::Database,
-        ModelEntityType::Form,
-        ModelEntityType::ExternalChat,
-    ] {
+    for entity_type in [ModelEntityType::ExternalChat] {
         let soup = CountingSoupService::default();
         let calls = soup.raw_calls.clone();
         let loader = graphql_soup::PrimarySoupItemLoader::new(
@@ -485,6 +481,83 @@ async fn mutation_effects_omit_entities_soup_does_not_represent() {
         let data = response.data.into_json().unwrap();
         assert!(data["result"]["effects"].as_array().unwrap().is_empty());
         assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+}
+
+/// Renaming, moving, restoring or favoriting a database or form patches its
+/// Drive record in place.
+#[tokio::test]
+async fn database_and_form_updates_hydrate_their_soup_records() {
+    let database = Uuid::from_u128(0xdb000000_0000_0000_0000_000000000001);
+    let form = Uuid::from_u128(0xf0000000_0000_0000_0000_000000000001);
+    for (entity, item, typename) in [
+        (
+            ModelEntityType::Database.with_entity_string(database.to_string()),
+            SoupItem::Database(models_soup::database::SoupDatabase {
+                id: database,
+                name: "Roadmap".into(),
+                appearance: None,
+                owner_id: Owner::from_principal_str(VALID_USER_ID).unwrap(),
+                project_id: None,
+                is_hidden_in_drive: false,
+                created_at: "2026-02-01T00:00:00Z".parse().unwrap(),
+                updated_at: "2026-02-11T00:00:00Z".parse().unwrap(),
+                trashed_at: None,
+                extra: (),
+            }),
+            "GraphqlSoupDatabase",
+        ),
+        (
+            ModelEntityType::Form.with_entity_string(form.to_string()),
+            SoupItem::Form(models_soup::form::SoupForm {
+                id: form,
+                name: "Feature requests".into(),
+                description: String::new(),
+                appearance: None,
+                owner_id: Owner::from_principal_str(VALID_USER_ID).unwrap(),
+                database_id: database,
+                table_id: Uuid::from_u128(0x7ab00000_0000_0000_0000_000000000001),
+                status: models_soup::form::FormStatus::Open,
+                audience: models_soup::form::Audience::Members,
+                is_hidden_in_drive: false,
+                project_id: None,
+                created_at: "2026-03-01T00:00:00Z".parse().unwrap(),
+                updated_at: "2026-03-11T00:00:00Z".parse().unwrap(),
+                trashed_at: None,
+                extra: (),
+            }),
+            "GraphqlSoupForm",
+        ),
+    ] {
+        let soup = CountingSoupService::default();
+        soup.set_raw_response(vec![item]);
+        let calls = soup.raw_calls.clone();
+        let loader = graphql_soup::PrimarySoupItemLoader::new(
+            soup,
+            Arc::new(NoOpEmailService),
+            NoOpEntityAccessService,
+        );
+        let schema = Schema::build(
+            MutationEffectsQuery(entity),
+            EmptyMutation,
+            EmptySubscription,
+        )
+        .data(loader)
+        .data(entity_mutation::EntityMutationActor {
+            user_id: MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
+            organization_id: None,
+        })
+        .finish();
+        let response = schema
+            .execute(format!(
+                "{{ result {{ ... on GraphqlMutationSuccess {{ effects {{ {PATCH_SELECTION} }} }} }} }}"
+            ))
+            .await;
+        assert!(response.errors.is_empty(), "{:?}", response.errors);
+        let data = response.data.into_json().unwrap();
+        let item = &data["result"]["effects"][0]["item"];
+        assert_eq!(item["__typename"], typename);
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "{typename}");
     }
 }
 
@@ -559,6 +632,7 @@ async fn pr_and_linked_session_updates_serialize_current_metadata() {
             extra: (),
             source: models_soup::agent_session::AgentSessionSource::User,
             visibility: models_soup::agent_session::AgentSessionVisibility::Listed,
+            owner_follows: true,
         }),
     ]);
     let calls = soup.raw_calls.clone();
@@ -587,5 +661,9 @@ async fn pr_and_linked_session_updates_serialize_current_metadata() {
         .unwrap();
     assert_eq!(session["item"]["pullRequestState"], "MERGED");
     assert_eq!(session["item"]["pullRequestId"], pr_id.to_string());
+    assert_eq!(
+        session["item"]["ownerFollows"], true,
+        "a patch carries whether the owner follows the session"
+    );
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }

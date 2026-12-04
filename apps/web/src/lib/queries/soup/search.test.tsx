@@ -1,8 +1,9 @@
+import type { EntityData, WithSearch } from '@entity';
 import { queryClient } from '@queries/client';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { okAsync } from 'neverthrow';
-import { createRenderEffect, createSignal } from 'solid-js';
+import { okAsync, ResultAsync } from 'neverthrow';
+import { createRenderEffect, createSignal, Suspense } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type SearchSoupQueryArgs, useSearchSoupQuery } from './search';
 
@@ -15,7 +16,8 @@ vi.mock('@queries/client', async () => {
     }),
   };
 });
-vi.mock('@core/constant/featureFlags', () => ({
+vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
   ENABLE_SEARCH_SERVICE: true,
 }));
 vi.mock('@core/context/channels', () => ({
@@ -27,7 +29,9 @@ vi.mock('@service-search/client', () => ({
 vi.mock('@queries/soup/transform-utils', () => ({
   createSearchResponseItemMapper:
     () =>
-    ({ id }: { id: string }) => [{ type: 'calendar_event', id, search: {} }],
+    ({ id, type, search }: { id: string; type?: string; search?: object }) => [
+      { type: type ?? 'calendar_event', id, search: search ?? {} },
+    ],
   mapChannelSearchResultItem: vi.fn(),
   channelSearchMetadata: () => [],
 }));
@@ -135,4 +139,112 @@ it('does not send quote marks around nothing to the search service', () => {
   expect(searchFor('“').at(-1)).toBe(false);
   expect(searchFor('“ ”').at(-1)).toBe(false);
   expect(server.search).not.toHaveBeenCalled();
+});
+
+const messageHit = (messageId: string) => ({
+  type: 'email' as const,
+  content: `matched in ${messageId}`,
+  sender: '',
+  senderId: '',
+  sentAt: '',
+  location: { type: 'email' as const, messageId },
+});
+
+const searchData = (
+  messageIds: string[],
+  extra: { nameHighlight?: string; senderHighlightTerms?: string[] } = {}
+) => ({
+  nameHighlight: extra.nameHighlight ?? null,
+  senderHighlightTerms: extra.senderHighlightTerms ?? null,
+  contentHitData: messageIds.length ? messageIds.map(messageHit) : null,
+  source: 'service',
+});
+
+it('joins the hits a later page brings for a listed result into its row', async () => {
+  server.search
+    .mockReturnValueOnce(
+      okAsync({
+        results: [
+          { type: 'email', id: 'thread', search: searchData(['m1', 'm2']) },
+          {
+            type: 'chat',
+            id: 'chat',
+            search: searchData([], { nameHighlight: 'name' }),
+          },
+        ],
+        next_cursor: 'page-2',
+      })
+    )
+    .mockReturnValueOnce(
+      okAsync({
+        results: [
+          {
+            type: 'email',
+            id: 'thread',
+            // m2 again: a hit two pages carry counts once.
+            search: searchData(['m2', 'm3'], { senderHighlightTerms: ['ana'] }),
+          },
+          { type: 'chat', id: 'chat', search: searchData(['c1']) },
+          { type: 'email', id: 'later', search: searchData(['m9']) },
+        ],
+        next_cursor: null,
+      })
+    );
+  let data: () => WithSearch<EntityData>[] | undefined = () => undefined;
+  let next: () => Promise<unknown> = async () => undefined;
+  function List() {
+    const query = useSearchSoupQuery(args);
+    data = () => (query.isSuccess ? query.data : undefined);
+    next = () => query.fetchNextPage();
+    return null;
+  }
+  render(() => (
+    <QueryClientProvider client={queryClient}>
+      <List />
+    </QueryClientProvider>
+  ));
+  await waitFor(() => expect(data()?.length).toBe(2));
+  await next();
+  await waitFor(() => expect(data()?.length).toBe(3));
+
+  const rows = data() ?? [];
+  expect(rows.map(({ id }) => id)).toEqual(['thread', 'chat', 'later']);
+  const [thread, chat] = rows;
+  expect(
+    thread?.search.contentHitData?.map(
+      (hit) => hit.location?.type === 'email' && hit.location.messageId
+    )
+  ).toEqual(['m1', 'm2', 'm3']);
+  expect(thread?.search.senderHighlightTerms).toEqual(['ana']);
+  // A chat matched by its name on one page and its content on the next.
+  expect(chat?.search.nameHighlight).toBe('name');
+  expect(chat?.search.contentHitData).toHaveLength(1);
+});
+
+it('does not suspend the view that shows it while its search is off or loading', async () => {
+  server.search.mockReturnValue(
+    ResultAsync.fromSafePromise(new Promise<never>(() => {}))
+  );
+  const [enabled, setEnabled] = createSignal(false);
+  let suspended = 0;
+  function Suspended() {
+    suspended += 1;
+    return null;
+  }
+  function Menu() {
+    useSearchSoupQuery(args, () => ({ enabled: enabled() }));
+    return null;
+  }
+  render(() => (
+    <QueryClientProvider client={queryClient}>
+      <Suspense fallback={<Suspended />}>
+        <Menu />
+      </Suspense>
+    </QueryClientProvider>
+  ));
+
+  setEnabled(true);
+  await waitFor(() => expect(server.search).toHaveBeenCalled());
+
+  expect(suspended).toBe(0);
 });

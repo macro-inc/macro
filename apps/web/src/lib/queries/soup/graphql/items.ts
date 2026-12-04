@@ -4,22 +4,19 @@ import type { CombinedError } from '@urql/core';
 import { type Accessor, createMemo, untrack } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
 import type { QueryRevalidation } from '../../../graphql-cache/exchange/optimistic';
-import type { CacheRevision } from '../../../graphql-cache/protocol';
-import type { SoupApiItem } from '../../../service-clients/service-storage/generated/schemas';
-import type { SoupItemStampFieldsFragment } from '../../../service-clients/service-storage/graphql/generated/graphql';
-import {
-  type GraphqlSoupItem,
-  mapGraphqlSoupItem,
-} from '../../../service-clients/service-storage/graphql-soup';
+import type {
+  SoupInitialInput,
+  SoupItemStampFieldsFragment,
+} from '../../../service-clients/service-storage/graphql/generated/graphql';
+import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
 import { createKeyedProjection } from '../create-keyed-projection';
 import { soupQueryExcludesDone } from '../excludes-done';
-import type { SoupAstBody, SoupAstItemsData, SoupAstParams } from '../items';
+import type { SoupEntityFilter, SoupItemsData } from '../items';
 import { soupEntityTimestamp } from '../page-timestamp';
 import type {
   GraphqlSoupInsertAnswer,
   GraphqlSoupRefreshOutcome,
 } from './active-queries';
-import { makeGraphqlSoupInput } from './ast';
 import { finishChannelListRow, isChannelListRow } from './channel-list-row';
 import type { GroupedSoupPaging } from './create-grouped-soup-live-query';
 import type { PredicateQueryStatus } from './create-predicate-query';
@@ -48,34 +45,27 @@ import {
   graphqlSoupRecordListed,
 } from './soup-entity';
 
-export type GraphqlSoupAstItemsQueryArgs = {
-  params: SoupAstParams;
-  body: SoupAstBody;
-};
-
-export type GraphqlSoupAstItemsQueryOptions = SoupLiveQueryOptions & {
+export type GraphqlSoupItemsQueryOptions = SoupLiveQueryOptions & {
   enabled: boolean;
   showSupportedForeignEntities?: boolean;
-  /** Which rows inserted into a notified or touched feed this list takes, as
-   * REST's insert predicates decide; every row when absent. */
-  insertFilter?: (item: SoupApiItem) => boolean;
+  /** Which rows inserted into a notified or touched feed this list takes,
+   * tested on the entity the row maps to; every row when absent. */
+  insertFilter?: SoupEntityFilter;
 };
 
-export type GraphqlSoupAstItemsQuery = {
+export type GraphqlSoupItemsQuery = {
   groupedPaging?: GroupedSoupPaging;
   /** Cache writes keep this list current. Grouped lists leave it out. */
   cacheMaintained?: Accessor<boolean>;
   /** Readiness of the local predicate, not proof of complete server membership. */
   cacheStatus?: Accessor<PredicateQueryStatus>;
-  localRevision?: Accessor<CacheRevision | undefined>;
-  localOptimistic?: Accessor<boolean>;
   revalidationQueries?: Accessor<readonly QueryRevalidation[]>;
-  data: Accessor<SoupAstItemsData | undefined>;
+  data: Accessor<SoupItemsData | undefined>;
   /** Latest GraphQL transport or application error. */
   error: Accessor<CombinedError | undefined>;
   /** Includes background failures hidden by the cached-data display policy. */
   fetchError?: Accessor<CombinedError | undefined>;
-  /** False when the filter AST has no GraphQL translation. */
+  /** False while the list has no input. */
   isSupported: Accessor<boolean>;
   isEnabled: Accessor<boolean>;
   isLoading: Accessor<boolean>;
@@ -95,8 +85,18 @@ export type GraphqlSoupAstItemsQuery = {
    * says it went `unanswered` stopped reading before the server answered.
    */
   refresh: (trace?: TraceContext) => Promise<GraphqlSoupRefreshOutcome | void>;
+  /** Refetches the first page, in `trace`, and later pages only where it moved
+   * their start; false when the list reads nothing. Grouped lists have no
+   * such page. */
+  refreshFirstPage?: (
+    trace: TraceContext,
+    signal?: AbortSignal
+  ) => Promise<boolean>;
   /** Whether the list has the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
+  /** The record a Mail list renders for the row with this key, as it
+   * renders it. */
+  shownRecord?: (key: string) => SoupLiveRecord | undefined;
   /** The identity this list takes feed inserts under, while it takes them. */
   insertTarget?: () => FeedInsertTarget | undefined;
   /** Whether the list could show an inserted row with this key: its filters
@@ -112,19 +112,11 @@ type ChannelItem = {
   timestamp: number | undefined;
 };
 
-/** Translate the legacy REST-shaped request and project reactive Soup records. */
-export function createGraphqlSoupAstItemsQuery(
-  args: Accessor<GraphqlSoupAstItemsQueryArgs>,
-  options: Accessor<GraphqlSoupAstItemsQueryOptions>
-): GraphqlSoupAstItemsQuery {
-  const input = createMemo(() => {
-    try {
-      return makeGraphqlSoupInput({ ...args(), cursor: null }).initial;
-    } catch {
-      // The public facade still chooses REST for untranslatable filter ASTs.
-      return undefined;
-    }
-  });
+/** Reads a flat Soup list for `input` and projects its reactive records. */
+export function createGraphqlSoupItemsQuery(
+  input: Accessor<SoupInitialInput | undefined>,
+  options: Accessor<GraphqlSoupItemsQueryOptions>
+): GraphqlSoupItemsQuery {
   // Rows a new notification or the viewer's own create put at the top of a
   // server-sorted feed before its pages list them (`feed-inserts.ts`), read
   // live from the cache and only while they match this list's filters. A
@@ -134,16 +126,16 @@ export function createGraphqlSoupAstItemsQuery(
   const insertList = createFeedInsertList();
   const source = createSoupLiveQuery(input, options, {
     onFirstPageFetched: (page) => {
-      const sort = soupFeedSort(untrack(args).params.sort_method);
+      const sort = soupFeedSort(untrack(input)?.sortMethod);
       if (sort) settleSoupFeedInserts(sort, insertList(page.inputKey), page);
     },
   });
-  const sortMethod = createMemo(() => args().params.sort_method);
+  const sortMethod = createMemo(() => input()?.sortMethod);
   const showForeign = createMemo(() => options().showSupportedForeignEntities);
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
   const pendingDone = usePendingGraphqlSoupDone();
   const projectDone = createGraphqlSoupDoneProjection();
-  const excludesDone = createMemo(() => soupQueryExcludesDone([args().body]));
+  const excludesDone = createMemo(() => soupQueryExcludesDone([input()]));
 
   // One keyed UI projection for network, live, and Mail rows. Retain the
   // fetched version separately: a local edit must not change page coverage.
@@ -182,9 +174,8 @@ export function createGraphqlSoupAstItemsQuery(
         const raw = plainSoupRecord(record);
         if (listed.has(soupItemKey(raw))) return false;
         if (!accepts) return true;
-        // Insert filters are still REST item predicates.
-        const item = mapGraphqlSoupItem(raw, view);
-        return item ? accepts(item) : false;
+        const entity = graphqlSoupEntity(raw, view);
+        return entity ? accepts(entity) : false;
       });
     },
     [],
@@ -269,7 +260,7 @@ export function createGraphqlSoupAstItemsQuery(
   const channelItems = new WeakMap<
     ProjectionRow,
     {
-      sort: SoupAstParams['sort_method'];
+      sort: SoupInitialInput['sortMethod'];
       fetched: SoupLiveRecord | undefined;
       item: ChannelItem;
     }
@@ -340,7 +331,7 @@ export function createGraphqlSoupAstItemsQuery(
     return Number.isFinite(oldest) ? oldest : undefined;
   });
   const hasData = createMemo(() => source.data() !== undefined);
-  const data = createMemo((): SoupAstItemsData | undefined =>
+  const data = createMemo((): SoupItemsData | undefined =>
     hasData()
       ? {
           entities: entities(),
@@ -351,6 +342,15 @@ export function createGraphqlSoupAstItemsQuery(
         }
       : undefined
   );
+  const rendered = createMemo(() =>
+    projectDone(
+      source.queryScope(),
+      data(),
+      pendingDone(),
+      excludesDone(),
+      pendingDeleteKeys()
+    )
+  );
   return {
     ...source,
     // The current input's page or its own inserts hold a row; a previous
@@ -359,17 +359,27 @@ export function createGraphqlSoupAstItemsQuery(
     holds: (key) =>
       inserted().some((record) => soupItemKey(record) === key) ||
       (source.hasPageData() && byKey().has(key)),
+    shownRecord: (key) => {
+      const entity = byKey().get(key)?.entity;
+      // A pending Done or delete leaves the row out of what is rendered.
+      if (
+        input()?.emailView === undefined ||
+        !entity ||
+        !rendered()?.entities.includes(entity)
+      )
+        return undefined;
+      const separator = key.indexOf(':');
+      const typename = key.slice(0, separator);
+      const id = key.slice(separator + 1);
+      const shown = (records: readonly SoupLiveRecord[] | undefined) =>
+        records?.find(
+          (record) => record.id === id && record.__typename === typename
+        );
+      return shown(source.data()) ?? shown(inserted());
+    },
     insertTarget: () => (feed() ? insertList(source.inputKey()) : undefined),
     takesInserts: async (key) =>
       feed() !== undefined && options().enabled && insertRows.takes(key),
-    data: createMemo(() =>
-      projectDone(
-        source.queryScope(),
-        data(),
-        pendingDone(),
-        excludesDone(),
-        pendingDeleteKeys()
-      )
-    ),
+    data: rendered,
   };
 }

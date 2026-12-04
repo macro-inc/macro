@@ -55,6 +55,12 @@ pub struct Deployment {
     /// Absent when the deployment has none the computer can reach.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub telemetry_url: Option<url::Url>,
+    /// Where teammate runtime bundles download from
+    /// (`TeammateRuntimeBucketUrl`): the only origin the computer's runtime
+    /// updater fetches from. Absent from enrollments issued before it was
+    /// added; such a computer's updater keeps the deployed bucket.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_bucket_url: Option<url::Url>,
 }
 
 /// The deployment could not be resolved; never carries a URL.

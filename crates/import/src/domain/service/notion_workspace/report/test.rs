@@ -36,7 +36,9 @@ fn completed_reports_only_hide_the_summary_when_failures_are_itemized() {
         scanned: None,
         review_id: None,
         review_session_id: None,
+        plan_summary: None,
         error_kind: None,
+        plan_warnings: Vec::new(),
     };
     let rows = std::slice::from_ref(&failed);
     assert_eq!(report(Some(&run), rows).failure_count, 1);
@@ -67,7 +69,9 @@ fn a_legacy_run_error_without_a_kind_is_never_reported() {
         scanned: None,
         review_id: None,
         review_session_id: None,
+        plan_summary: None,
         error_kind: None,
+        plan_warnings: Vec::new(),
     };
     let report = report(Some(&run), &[]);
     assert_eq!(report.status, Some(RunStatus::Failed));
@@ -507,6 +511,8 @@ fn the_report_counts_the_current_plan_and_lists_what_needs_attention() {
         scanned: None,
         review_id: None,
         review_session_id: None,
+        plan_summary: None,
+        plan_warnings: Vec::new(),
     };
 
     let report = report(Some(&run), &rows);
@@ -563,6 +569,8 @@ fn while_planning_the_report_carries_what_notion_has_shown_so_far() {
         }),
         review_id: None,
         review_session_id: None,
+        plan_summary: None,
+        plan_warnings: Vec::new(),
     };
 
     assert_eq!(
@@ -684,6 +692,8 @@ fn a_plan_presented_while_it_is_decided_counts_what_is_undecided_under_the_runs_
         scanned: None,
         review_id: Some(review),
         review_session_id: None,
+        plan_summary: None,
+        plan_warnings: Vec::new(),
     };
 
     let report = report(Some(&run), &[imported, decided, undecided]);
@@ -1036,4 +1046,75 @@ fn identical_missing_container_notices_are_reported_once() {
     ]);
     let report = report(None, &[source]);
     assert_eq!(report.warnings.len(), 1);
+}
+
+/// An Asana plan counts its task as an issue copied as a task and its project
+/// as a group, the way Linear and Jira plans do, never as pages or documents.
+#[test]
+fn an_asana_plan_counts_tasks_and_projects() {
+    let run = ImportRun {
+        source: ImportSource::Asana,
+        status: RunStatus::Ready,
+        error: None,
+        updated_at: Utc::now(),
+        scanned: None,
+        review_id: None,
+        review_session_id: None,
+        error_kind: None,
+        plan_summary: None,
+        plan_warnings: Vec::new(),
+    };
+    let rows = [
+        row(
+            "Ship",
+            ImportKind::AsanaTask,
+            ImportStatus::Staged,
+            NotionDecision::Copy,
+            None,
+            None,
+        ),
+        row(
+            "Launch",
+            ImportKind::AsanaProject,
+            ImportStatus::Staged,
+            NotionDecision::Copy,
+            None,
+            None,
+        ),
+    ];
+    let report = report(Some(&run), &rows);
+    assert_eq!((report.issues, report.projects, report.pages), (1, 1, 0));
+    assert_eq!(
+        (
+            report.tasks,
+            report.task_rows,
+            report.copy,
+            report.documents
+        ),
+        (1, 1, 1, 0)
+    );
+}
+
+/// Plan warnings go first; the rows' warnings stay exactly as the report
+/// built them, repeats included, and a plan warning they already carry is
+/// not added twice.
+#[test]
+fn plan_warnings_lead_without_touching_the_rows_warnings() {
+    let rows = |warnings: &[&str]| NotionImportReport {
+        warnings: warnings.iter().map(|warning| warning.to_string()).collect(),
+        ..NotionImportReport::default()
+    };
+    let mut report = rows(&["Same notice", "Same notice"]);
+    add_plan_warnings(&mut report, Vec::new());
+    assert_eq!(report.warnings, ["Same notice", "Same notice"]);
+
+    let mut report = rows(&["Same notice", "Same notice"]);
+    add_plan_warnings(
+        &mut report,
+        vec!["Plan notice".into(), "Same notice".into()],
+    );
+    assert_eq!(
+        report.warnings,
+        ["Plan notice", "Same notice", "Same notice"]
+    );
 }

@@ -8,6 +8,7 @@ export default defineConfig({
   testMatch: '**/crm/browser-test/*.browser.e2e.ts',
   workers: 1,
   timeout: 60_000,
+  globalSetup: fileURLToPath(new URL('./warm-up.ts', import.meta.url)),
   use: {
     baseURL: `http://localhost:${port}`,
     headless: true,
@@ -17,10 +18,12 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: `MACRO_DEV_HTTPS=false bunx vite --port ${port} --strictPort`,
+    // The board fixture runs the database-sql wasm engine, which is gitignored
+    // and built by `just`, not by Vite.
+    command: `just ensure-database-sql-wasm && MACRO_DEV_HTTPS=false bunx vite --port ${port} --strictPort`,
     cwd: webDirectory,
     url: `http://localhost:${port}/app/`,
     reuseExistingServer: false,
-    timeout: 60_000,
+    timeout: 180_000,
   },
 });

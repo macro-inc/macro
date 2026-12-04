@@ -108,6 +108,7 @@ export function TaskList(props: TaskListProps) {
     state,
     calendar,
     showTaskProject,
+    showTaskAssignees,
     setState,
     source,
     list,
@@ -228,7 +229,9 @@ export function TaskList(props: TaskListProps) {
   const visibleRows = source.items;
   const columns = () =>
     TASK_LIST_COLUMNS.filter(
-      (column) => column !== 'initiative' || showTaskProject()
+      (column) =>
+        (column !== 'initiative' || showTaskProject()) &&
+        (column !== 'assignees' || showTaskAssignees())
     );
   const columnCount = () => columns().length;
   const [assigningProjectTasks, setAssigningProjectTasks] =
@@ -280,6 +283,8 @@ export function TaskList(props: TaskListProps) {
     return row?.kind === 'entity' ? row.entity : undefined;
   };
 
+  const restoreListFocus = () => grid()?.focus();
+
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -290,6 +295,7 @@ export function TaskList(props: TaskListProps) {
 
       grid()?.focus();
     },
+    restoreFocus: restoreListFocus,
   });
 
   const listInteractions = useListInteractions({
@@ -297,6 +303,7 @@ export function TaskList(props: TaskListProps) {
     scopeId: panel.splitHotkeyScope,
     scrollHandle: virtualizer,
     enabled: panel.isPanelActive,
+    element: grid,
     navigation: {
       // Hold focus at a group's last loaded task until its next page arrives;
       // a failed page lets focus continue into the next group.
@@ -345,7 +352,7 @@ export function TaskList(props: TaskListProps) {
     list: actionState,
     selectedEntities: selectedTasks,
     focusedEntity: focusedTask,
-    restoreFocus: () => grid()?.focus(),
+    restoreFocus: restoreListFocus,
     viewContext: entityActionViewContext,
     splitHandle: panel.handle,
     condition: panel.isPanelActive,
@@ -656,6 +663,7 @@ export function TaskList(props: TaskListProps) {
                                   props.referencePropertyIds
                                 }
                                 showProject={showTaskProject()}
+                                showAssignees={showTaskAssignees()}
                                 calendar={calendar}
                                 rowId={entityRow().id}
                                 entity={entityRow().entity}
@@ -765,6 +773,7 @@ export function TaskList(props: TaskListProps) {
               <EntitySelectionToolbar
                 selected={selectedTasks()}
                 onClear={listInteractions.selection.clear}
+                list={grid}
                 analyticsSource="tasks_view_selection_toolbar"
               />
             </Show>

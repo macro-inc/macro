@@ -25,11 +25,6 @@ import { setHistoryItemName } from '@queries/history/history';
 import { historyKeys } from '@queries/history/keys';
 import { setPreviewName } from '@queries/preview';
 import { refreshActiveGraphqlPreviewQueries } from '@queries/preview/active-queries';
-import {
-  getSoupEntityById,
-  optimisticUpdateSoupEntity,
-  type SoupTransaction,
-} from '@queries/soup/cache';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
 import { ownTouchStamp } from '@queries/soup/normalized-cache/own-touch';
@@ -65,13 +60,14 @@ type EntityRenameOperationResult = {
   queued?: boolean;
 };
 
-// Keyed by the full entity identity so heterogeneous or duplicate IDs cannot
-// overwrite another operation's rollback transaction.
-type SoupTransactionMap = Map<string, SoupTransaction>;
+// The renames whose history and preview rows were written before
+// confirmation, keyed by the full entity identity so heterogeneous or
+// duplicate IDs cannot overwrite another operation's rollback.
+type RenameKeys = Set<string>;
 
 type RenameRollbackContext = {
   account: QueryAccount | undefined;
-  soupTransactions: SoupTransactionMap;
+  renamed: RenameKeys;
 };
 
 type EntityRenameData = {
@@ -93,7 +89,7 @@ type BulkRenameDssEntityMutationData = RenameDssEntityMutationData[];
 
 const MAX_ENTITY_MUTATION_BATCH = 100;
 
-const soupTransactionKey = (itemType: ItemType, id: string): string =>
+const renameKey = (itemType: ItemType, id: string): string =>
   `${itemType}:${id}`;
 
 const validateBulkRename = (
@@ -367,23 +363,15 @@ const validateEntityRename = (entity: RenamableEntity): void => {
 
 const renameDssSetData = (
   entities: EntityRenameOptimisticInfo[]
-): SoupTransactionMap => {
-  const txns: SoupTransactionMap = new Map();
-  for (const { id, itemType, newName } of entities) {
+): RenameKeys => {
+  const renamed: RenameKeys = new Set();
+  for (const { id, itemType } of entities) {
     if (itemType !== 'agent_session') continue;
-    const current = getSoupEntityById(id);
-    txns.set(
-      soupTransactionKey(itemType, id),
-      optimisticUpdateSoupEntity({
-        tag: 'agentSession',
-        data: { id, name: newName },
-        frecency_score: current?.frecency_score ?? 0,
-        // A rename is an Edited activity, i.e. a touch (own-touch.ts).
-        touched_at: ownTouchStamp(id),
-      })
-    );
+    // A rename is an Edited activity, i.e. a touch (own-touch.ts).
+    ownTouchStamp(id);
+    renamed.add(renameKey(itemType, id));
   }
-  return txns;
+  return renamed;
 };
 
 const renamePreviewSetData = (entities: EntityRenameOptimisticInfo[]) => {
@@ -417,9 +405,9 @@ function performOptimisticRenameUpdates(
   );
   renamePreviewSetData(entities);
   renameHistorySetData(entities);
-  const soupTransactions = renameDssSetData(entities);
+  const renamed = renameDssSetData(entities);
 
-  return { soupTransactions, account };
+  return { renamed, account };
 }
 
 function rollbackOptimisticRenameUpdates({
@@ -427,14 +415,8 @@ function rollbackOptimisticRenameUpdates({
   updates,
 }: RenameOnMutateResult): void {
   if (!isCurrentQueryAccount(contexts.account)) return;
-  for (const [, txn] of contexts.soupTransactions) {
-    txn.rollback();
-  }
-
   const rollbackEntities = updates
-    .filter(({ id, itemType }) =>
-      contexts.soupTransactions.has(soupTransactionKey(itemType, id))
-    )
+    .filter(({ id, itemType }) => contexts.renamed.has(renameKey(itemType, id)))
     .map(({ id, oldName, itemType }) => ({
       id,
       itemType,
@@ -540,7 +522,7 @@ const bulkRenameOnSettled = (
 
   // Rollback only the failed items by entity ID
   const failedUpdates: EntityRenameData[] = [];
-  const failedSoupTransactions: SoupTransactionMap = new Map();
+  const failedRenames: RenameKeys = new Set();
 
   data.forEach((result, index) => {
     if (!result.success) {
@@ -550,9 +532,8 @@ const bulkRenameOnSettled = (
       );
       if (update) {
         failedUpdates.push(update);
-        const key = soupTransactionKey(update.itemType, update.id);
-        const txn = onMutateResult.contexts.soupTransactions.get(key);
-        if (txn) failedSoupTransactions.set(key, txn);
+        const key = renameKey(update.itemType, update.id);
+        if (onMutateResult.contexts.renamed.has(key)) failedRenames.add(key);
       }
     }
   });
@@ -562,7 +543,7 @@ const bulkRenameOnSettled = (
     rollbackOptimisticRenameUpdates({
       contexts: {
         account: onMutateResult.contexts.account,
-        soupTransactions: failedSoupTransactions,
+        renamed: failedRenames,
       },
       updates: failedUpdates,
     });

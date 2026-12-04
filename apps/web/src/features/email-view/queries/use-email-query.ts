@@ -31,8 +31,9 @@ import {
   createLocalDraftSource,
   localDraftEntities,
 } from '@queries/email/local-draft-source';
+import { createEmailRestoreInboxProjection } from '@queries/email/trash-visibility';
 import { useFavoritesQuery } from '@queries/favorites/favorites';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import { useSearchSoupQuery } from '@queries/soup/search';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { type Accessor, createMemo, createSignal, indexArray } from 'solid-js';
@@ -49,7 +50,7 @@ import {
   EMPTY_PAGES_LOAD_MORE_LABEL,
 } from './advance-empty-pages';
 import {
-  buildEmailQuery,
+  buildEmailSoupInput,
   type EmailQueryContext,
   type EmailSavedViewScope,
 } from './email-query';
@@ -249,7 +250,7 @@ export function useEmailDataSource(
 
   // Discovery must apply read status before pagination, not scan through
   // pages of read mail to find an unread thread.
-  const queryArgs = createMemo(() => buildEmailQuery(queryContext()));
+  const queryInput = createMemo(() => buildEmailSoupInput(queryContext()));
   const tagsReady = () => tagFacetReady(state.facets, options.tagSetsReady());
   // Soup owns favorite filtering; only the separate search service needs the
   // IDs a Favorites or Focus search is held to.
@@ -294,23 +295,23 @@ export function useEmailDataSource(
     scopeThreadIds: scopeThreadIds(),
     labelNames: labelNames(),
   });
-  const query = useSoupAstItemsQuery(queryArgs, () => ({
+  const query = useSoupItemsQuery(queryInput, () => ({
     enabled: listEnabled(),
     ...folderQueryOptions(state.tab),
   }));
-  const localDrafts = createLocalDraftSource(
-    () => query.transport === 'graphql'
-  );
+  const localDrafts = createLocalDraftSource(() => true);
   const isListPending = () =>
     !filtersReady() || query.isPending || query.isPlaceholderData;
 
+  const keepRestoredInInbox = createEmailRestoreInboxProjection();
   const selectEmails = (entities: EntityData[]): EmailEntity[] => {
     // Rows and their lookups come from search hits while searching.
     const searching = search.isSearching();
     const tab = queryContext().tab;
     const selected: EmailEntity[] = [];
-    for (const entity of entities) {
-      if (!isEmailEntity(entity)) continue;
+    for (const listed of entities) {
+      if (!isEmailEntity(listed)) continue;
+      const entity = keepRestoredInInbox(listed);
       if (searching) {
         if (!emailMatchesSearchScope(entity, state.searchScope, userId()))
           continue;
@@ -350,8 +351,8 @@ export function useEmailDataSource(
       : []
   );
   const aliasSearchQueries = indexArray(aliasSearchBatches, (ids) =>
-    useSoupAstItemsQuery(
-      () => buildEmailQuery(searchQueryContext(), ids()),
+    useSoupItemsQuery(
+      () => buildEmailSoupInput(searchQueryContext(), ids()),
       () => ({
         enabled: searchNeedsMembership() && search.usesServiceSearch(),
         keepPreviousData: false,
@@ -403,7 +404,7 @@ export function useEmailDataSource(
   const scope = createMemo(() =>
     JSON.stringify([
       userId(),
-      queryArgs().body,
+      queryInput(),
       state.facets,
       state.search.trim(),
       state.searchScope,
@@ -457,9 +458,9 @@ export function useEmailDataSource(
     }
   );
   const retainedQueries = indexArray(admissionBatches, (ids) => {
-    const list = useSoupAstItemsQuery(
+    const list = useSoupItemsQuery(
       () =>
-        buildEmailQuery(
+        buildEmailSoupInput(
           search.isSearching() ? searchQueryContext() : queryContext(),
           ids()
         ),
@@ -580,9 +581,9 @@ export function useEmailDataSource(
     emailAdmissionBatches(recoverable())
   );
   const recoveryQueries = indexArray(recoveryBatches, (ids) =>
-    useSoupAstItemsQuery(
+    useSoupItemsQuery(
       () =>
-        buildEmailQuery(
+        buildEmailSoupInput(
           {
             tab: 'all',
             inboxIds: undefined,

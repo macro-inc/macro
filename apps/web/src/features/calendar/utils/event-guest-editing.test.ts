@@ -5,8 +5,6 @@ import {
   addedGuestEmails,
   canForwardInvitation,
   eventGuestEditing,
-  GUEST_INVITES_RESTRICTED,
-  GUEST_LIST_HIDDEN,
   guestInvitesRestricted,
   guestInvitesRestrictedReason,
   guestListChanged,
@@ -219,23 +217,23 @@ describe('guestInvitesRestrictedReason', () => {
 
   it('blames the hidden guest list when the organizer lets guests invite or modify', () => {
     expect(guestInvitesRestrictedReason(hiddenFrom(policy(false, true)))).toBe(
-      GUEST_LIST_HIDDEN
+      'hidden-list'
     );
     expect(
       guestInvitesRestrictedReason(hiddenFrom(policy(false, true, true)))
-    ).toBe(GUEST_LIST_HIDDEN);
+    ).toBe('hidden-list');
   });
 
   it('names the organizer when guests may not invite, hidden list or not', () => {
     expect(guestInvitesRestrictedReason(hiddenFrom(policy(false, false)))).toBe(
-      GUEST_INVITES_RESTRICTED
+      'organizer-only'
     );
     expect(
       guestInvitesRestrictedReason({
         ...invited(GUEST),
         guestPolicy: policy(true, false),
       })
-    ).toBe(GUEST_INVITES_RESTRICTED);
+    ).toBe('organizer-only');
   });
 
   it('says nothing to a guest who may invite', () => {

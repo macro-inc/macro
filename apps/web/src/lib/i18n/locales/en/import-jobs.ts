@@ -1,4 +1,4 @@
-/** The desktop tray listing background imports (Notion, Linear, Jira, Slack). */
+/** The desktop tray listing background imports (Notion, Linear, Jira, Asana, HubSpot, Slack). */
 export default {
   trayLabel: 'Imports',
   summary: { one: '{{count}} import', other: '{{count}} imports' },
@@ -14,9 +14,17 @@ export default {
     one: 'Reading {{count}} issue',
     other: 'Reading {{count}} issues',
   },
+  scanningTasks: {
+    one: 'Reading {{count}} task',
+    other: 'Reading {{count}} tasks',
+  },
   scanningRecords: {
     one: 'Reading {{count}} record',
     other: 'Reading {{count}} records',
+  },
+  scanningFiles: {
+    one: 'Reading {{count}} file',
+    other: 'Reading {{count}} files',
   },
   findingChannels: 'Finding channels',
   deciding: {
@@ -52,6 +60,7 @@ export default {
   failedNotFound: 'Failed: something isn’t shared',
   failedForbidden: 'Failed: no access to part of {{source}}',
   failedRateLimited: 'Failed: {{source}} rate limit',
+  failedProjectQuota: 'Failed: daily {{source}} quota used up',
   failedUnreachable: 'Failed: {{source}} unreachable',
   failedUsageRefused: 'Failed: AI usage refused',
   failedInterrupted: 'Stopped before it finished',

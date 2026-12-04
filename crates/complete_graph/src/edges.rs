@@ -273,6 +273,13 @@ where
         load_entity_permission::<AR>(ctx, self.permission_entity.clone()).await
     }
 
+    async fn resolve_share_provenance(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<graphql_soup::GraphqlShareProvenance>> {
+        graphql_soup::load_share_provenance(ctx, &self.entity).await
+    }
+
     async fn resolve_activity(
         &self,
         ctx: &Context<'_>,
@@ -609,6 +616,18 @@ where
     ) -> async_graphql::Result<Vec<GraphqlActivityEvent>> {
         self.resolve_activity(ctx, limit).await
     }
+
+    /// How this entity reached the authenticated viewer: the most direct of
+    /// their grants on it, by name first (an owner's grant counts), then a
+    /// direct message, a channel, a team. `null` when no grant of the
+    /// viewer's own reaches it. Read only when selected, in one lookup per
+    /// batch of entities.
+    async fn share_provenance(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<graphql_soup::GraphqlShareProvenance>> {
+        self.resolve_share_provenance(ctx).await
+    }
 }
 
 /// default limit of messages if none is provided
@@ -845,6 +864,24 @@ impl SoupInitiativeEdges {
                 .await?
                 .completed_task_count,
         )
+    }
+
+    /// Rows of databases the viewer can read whose cells name this project,
+    /// by database name, then table and row order; at most 200.
+    async fn referencing_database_rows(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Vec<graphql_databases::GraphqlDatabaseRowReference>> {
+        graphql_databases::load_project_row_references(ctx, self.initiative_id).await
+    }
+
+    /// Rows of pipelines the viewer can open whose cells name this project,
+    /// by pipeline name, then row order; at most 200.
+    async fn referencing_pipeline_rows(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Vec<graphql_crm::GraphqlCrmPipelineRowReference>> {
+        graphql_crm::load_project_pipeline_rows(ctx, self.initiative_id).await
     }
 }
 

@@ -194,6 +194,18 @@ export const enableGantt = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
+/**
+ * Redesigned Drive workspace (unified My Drive hierarchy, List/Grid/Columns
+ * views, inline rename and folder creation, Shared with me provenance, Trash,
+ * and undoable moves/deletes). Visible in local previews; deployed apps defer
+ * to PostHog. Override with VITE_ENABLE_DRIVE_REDESIGN.
+ */
+export const enableDriveRedesign = defineFlag({
+  key: 'enable-drive-redesign',
+  env: 'ENABLE_DRIVE_REDESIGN',
+  default: LOCAL_ONLY || undefined,
+});
+
 export const ENABLE_PDF_MODIFICATION_DATA_AUTOSAVE = defineFlag({
   env: 'ENABLE_PDF_MODIFICATION_DATA_AUTOSAVE',
   default: true,
@@ -531,10 +543,41 @@ export const enableTimeTracking = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Google Drive's reviewed import (`ImportFromGoogleDrive`): its Drive row in
+ * the files import dialog runs the Drive importer instead of the agent-led
+ * import. Off everywhere, dev included, until it has been proven on a real
+ * Drive; PostHog decides, and the backend refuses `ImportFromGoogleDrive` and
+ * reports Drive's agent-led import under the same key.
+ */
+export const enableGoogleDriveImport = defineFlag({
+  key: 'enable-google-drive-import',
+  env: 'ENABLE_GOOGLE_DRIVE_IMPORT',
+});
+
+/**
+ * The Attio CRM import: its row in the CRM import dialog and its import
+ * action. Off everywhere, dev included, until the REST reader is proved
+ * against a real Attio workspace; PostHog decides. The rollout gates the
+ * catalog row here and the importer, which refuses `ImportFromAttio` under the
+ * same key; the connectors endpoint's `importAvailable` reports only whether
+ * the user's connection can be imported from, whatever the flag.
+ */
+export const enableAttioImport = defineFlag({
+  key: 'enable-attio-import',
+  env: 'ENABLE_ATTIO_IMPORT',
+});
+
 /** Task-composer template selection, authoring, and saved-draft recovery. */
 export const enableTaskTemplates = defineFlag({
   key: 'enable-task-templates',
   env: 'ENABLE_TASK_TEMPLATES',
+  default: onInDev,
+});
+
+export const enableProjectTemplates = defineFlag({
+  key: 'enable-project-templates',
+  env: 'ENABLE_PROJECT_TEMPLATES',
   default: onInDev,
 });
 
@@ -667,6 +710,16 @@ export const enableCalendarTeamOoo = defineFlag({
   default: onInDev,
 });
 
+// Tasks on the calendar: the side panel's Tasks section (my open tasks, soonest
+// due first) and a flag on each task's due day in the all-day row, month and
+// agenda. Purely additive: when off, the section never mounts and no task
+// query is issued. Read together with enable-task-start-date.
+export const enableCalendarTasks = defineFlag({
+  key: 'enable-calendar-tasks',
+  env: 'ENABLE_CALENDAR_TASKS',
+  default: onInDev,
+});
+
 // Read-only team calendar projections; the server separately controls rollout.
 export const enableCalendarTeamSharing = defineFlag({
   key: 'enable-calendar-team-sharing',
@@ -708,6 +761,18 @@ export const enableCalendarAddSharedEvent = defineFlag({
   default: onInDev,
 });
 
+// A person's default time zone: the Time zone row in Settings › Calendar,
+// the prompt when the device's zone differs, filling an unknown zone from the
+// device once, and new events, routines and reminders defaulting to it. Off
+// keeps every zone on the device's, as before; the server reads a stored zone
+// either way, and nothing stores one while this is off. PostHog-gated with a
+// dev-mode default; override with VITE_ENABLE_CALENDAR_TIME_ZONE_SETTING.
+export const enableCalendarTimeZoneSetting = defineFlag({
+  key: 'enable-calendar-time-zone-setting',
+  env: 'ENABLE_CALENDAR_TIME_ZONE_SETTING',
+  default: onInDev,
+});
+
 // Sharing a personal tag with the team: the "Share with team" action on
 // personal tags in Settings › Tags, and the prompt that merges into an
 // existing team label when the names collide. The backend endpoints ship
@@ -734,6 +799,16 @@ export const enableChatSidebarSections = defineFlag({
 export const enableChannelNotificationSettings = defineFlag({
   key: 'enable-channel-notification-settings',
   env: 'ENABLE_CHANNEL_NOTIFICATION_SETTINGS',
+  default: onInDev,
+});
+
+// Notification settings for one agent session (Everything, Only when it
+// needs me, Custom, Nothing) in its row, title and phone menus. On in
+// development; deployed environments defer to PostHog. Override with
+// VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS.
+export const enableAgentSessionNotificationSettings = defineFlag({
+  key: 'enable-agent-session-notification-settings',
+  env: 'ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS',
   default: onInDev,
 });
 
@@ -835,14 +910,6 @@ export const enableNavigationUnreadCounts = defineFlag({
 // Agents home: pending updates from coding agents shown as a stack under the
 // new-chat composer, and the Open PRs section in the Agents sidebar.
 // Override with VITE_ENABLE_AGENT_UPDATES.
-// Work: what an account registered as its work, in DMs with agent accounts and
-// in calls.
-export const enableAgentWork = defineFlag({
-  key: 'enable-agent-work',
-  env: 'ENABLE_AGENT_WORK',
-  default: onInDev,
-});
-
 export const enableAgentUpdates = defineFlag({
   key: 'enable-agent-updates',
   env: 'ENABLE_AGENT_UPDATES',
@@ -939,6 +1006,15 @@ export const enableEmailLabeledTrigger = defineFlag({
   default: onInDev,
 });
 
+// The "Task is due" and "Task starts" routine triggers. The server checks the
+// same key per routine owner, on save and before each run, and turns it on in
+// development while PostHog has no such flag; so does this default.
+export const enableTaskDateTriggers = defineFlag({
+  key: 'enable-task-date-triggers',
+  env: 'ENABLE_TASK_DATE_TRIGGERS',
+  default: onInDev,
+});
+
 // The Recent view: the touched-by-me feed (everything the viewer mutated,
 // newest own-touch first). Gates the view (the route redirects to the inbox
 // when off) and its sidebar entry. PostHog-gated with a dev-mode default;
@@ -1015,6 +1091,18 @@ export const enableWhatsappLinked = defineFlag({
 });
 
 /**
+ * Asks iOS app users for an App Store rating after a successful action
+ * (`lib/core/mobile/appReview.ts`). Off in dev too, until PostHog turns it
+ * on: Apple shows the prompt at most three times a year, so an ask spent on
+ * a development build is one a real moment can't use. Override locally with
+ * VITE_ENABLE_IOS_APP_REVIEW_PROMPT=true.
+ */
+export const enableIosAppReviewPrompt = defineFlag({
+  key: 'enable-ios-app-review-prompt',
+  env: 'ENABLE_IOS_APP_REVIEW_PROMPT',
+});
+
+/**
  * Passwords v1: the `/passwords` route and its rail and dock entries (which
  * also need a team). The backend evaluates the same key. On only for local
  * stacks; hosted dev and production follow the remote PostHog flag. Override
@@ -1027,6 +1115,17 @@ export const enablePasswords = defineFlag({
 });
 
 /**
+ * The reviewed Asana import (`ImportFromAsana`), still being rolled out. Off
+ * everywhere, dev included, until PostHog turns it on: the backend gates the
+ * same key (`ImportSource::rollout_flag`). While it is off the Tasks import
+ * card keeps handing Asana to the agent.
+ */
+export const enableAsanaImport = defineFlag({
+  key: 'enable-asana-import',
+  env: 'ENABLE_ASANA_IMPORT',
+});
+
+/**
  * The ClickUp import: its row in the tasks import dialog. The backend refuses
  * ImportFromClickup with the same key off. Off everywhere, dev included,
  * until a real ClickUp workspace has been imported; follows PostHog. Override
@@ -1035,4 +1134,16 @@ export const enablePasswords = defineFlag({
 export const enableClickupImport = defineFlag({
   key: 'enable-clickup-import',
   env: 'ENABLE_CLICKUP_IMPORT',
+});
+
+/**
+ * A task or project date without a time, held at 00:00 UTC, is that calendar
+ * day for every viewer: the app reads it as that day, writes whole days that
+ * way, and sends its time zone so lists compare them by the viewer's day. Off
+ * keeps today's instants.
+ */
+export const enableWholeDayDates = defineFlag({
+  key: 'enable-whole-day-dates',
+  env: 'ENABLE_WHOLE_DAY_DATES',
+  default: onInDev,
 });

@@ -70,7 +70,7 @@ pub fn deploy_pulumi_stack() -> Workflow {
 fn setup() -> Job {
     Job::default()
         .name(format!("Check whether {} ships service code", stack()))
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_environment_priority(input("environment")))
         .add_output(
             SETUP.outputs.ships_code.name(),
             CHECK.outputs.ships_code.read(),
@@ -121,7 +121,7 @@ fn deploy() -> Job {
     Job::default()
         .needs(vec![SETUP.to_string(), CHECK_MIGRATIONS.to_string()])
         .cond((!failure()).and(!cancelled()))
-        .runs_on(runners::Runner::Mid.to_string())
+        .runs_on(runners::Runner::Mid.with_environment_priority(input("environment")))
         .add_step(steps::checkout_v4())
         .add_step(steps::mount_nix_cache_volume())
         .add_step(steps::setup_nix())

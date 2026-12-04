@@ -36,6 +36,7 @@ import type { AccessiblePipeline as PipelineResponse } from './generated/schemas
 import type { AccessLevel } from './generated/schemas/accessLevel';
 import type { AccountManagerDecision } from './generated/schemas/accountManagerDecision';
 import type { AccountManagerGrant } from './generated/schemas/accountManagerGrant';
+import type { AccountManagerPair } from './generated/schemas/accountManagerPair';
 import type { AccountManagersList } from './generated/schemas/accountManagersList';
 import type { AddParticipantsRequest } from './generated/schemas/addParticipantsRequest';
 import type { AddPinRequest } from './generated/schemas/addPinRequest';
@@ -113,6 +114,8 @@ import type { GetAttachmentReferencesResponse } from './generated/schemas/getAtt
 import type { GetBatchChannelPreviewRequest } from './generated/schemas/getBatchChannelPreviewRequest';
 import type { GetBatchChannelPreviewResponse } from './generated/schemas/getBatchChannelPreviewResponse';
 import type { GetBatchProjectPreviewResponse } from './generated/schemas/getBatchProjectPreviewResponse';
+import type { GetCompanyByDomainParams } from './generated/schemas/getCompanyByDomainParams';
+import type { GetCompanyByDomainResponse } from './generated/schemas/getCompanyByDomainResponse';
 import type { GetContactByEmailParams } from './generated/schemas/getContactByEmailParams';
 import type { GetContactByEmailResponse } from './generated/schemas/getContactByEmailResponse';
 import type { GetDocumentPermissionsResponseDataV2 } from './generated/schemas/getDocumentPermissionsResponseDataV2';
@@ -131,9 +134,6 @@ import type { GithubPullRequestChangesResponse } from './generated/schemas/githu
 import type { GithubPullRequestFacets } from './generated/schemas/githubPullRequestFacets';
 import type { GithubPullRequestsResponse } from './generated/schemas/githubPullRequestsResponse';
 import type { GithubPullRequestTasksResponse } from './generated/schemas/githubPullRequestTasksResponse';
-import type { GroupedSoupGroupPage } from './generated/schemas/groupedSoupGroupPage';
-import type { GroupedSoupInitialPage } from './generated/schemas/groupedSoupInitialPage';
-import type { GroupedSoupSort } from './generated/schemas/groupedSoupSort';
 import type { HarnessComputerId } from './generated/schemas/harnessComputerId';
 import type { HarnessTeamAgentUserId } from './generated/schemas/harnessTeamAgentUserId';
 import type { ImportPage } from './generated/schemas/importPage';
@@ -155,11 +155,6 @@ import type { PatchHarnessRequest } from './generated/schemas/patchHarnessReques
 import type { PinRequest } from './generated/schemas/pinRequest';
 import type { PipelineRecordPreviews } from './generated/schemas/pipelineRecordPreviews';
 import type { PipelineRecordPreviewsRequest } from './generated/schemas/pipelineRecordPreviewsRequest';
-import type { PostGroupedSoupAstGroupPageRequest } from './generated/schemas/postGroupedSoupAstGroupPageRequest';
-import type { PostGroupedSoupAstInitialRequest } from './generated/schemas/postGroupedSoupAstInitialRequest';
-import type { PostGroupedSoupAstRequest } from './generated/schemas/postGroupedSoupAstRequest';
-import type { PostSoupAstRequest } from './generated/schemas/postSoupAstRequest';
-import type { PostSoupRequest } from './generated/schemas/postSoupRequest';
 import type { RemoveParticipantsRequest } from './generated/schemas/removeParticipantsRequest';
 import type { ReorderPinRequest } from './generated/schemas/reorderPinRequest';
 import type { ReplaceCrmStagesRequest } from './generated/schemas/replaceCrmStagesRequest';
@@ -170,13 +165,13 @@ import type { SearchContactsResponse } from './generated/schemas/searchContactsR
 import type { SetChannelPictureRequest } from './generated/schemas/setChannelPictureRequest';
 import type { SetContactCompanyRequest } from './generated/schemas/setContactCompanyRequest';
 import type { SetContactEmailRequest } from './generated/schemas/setContactEmailRequest';
+import type { SetContactLinkedinRequest } from './generated/schemas/setContactLinkedinRequest';
 import type { SetContactNameRequest } from './generated/schemas/setContactNameRequest';
 import type { SharePermissionV2 } from './generated/schemas/sharePermissionV2';
 import type { SkillDescriptionBody } from './generated/schemas/skillDescriptionBody';
 import type { SlackCompleteRequest } from './generated/schemas/slackCompleteRequest';
 import type { SlackCreateRequest } from './generated/schemas/slackCreateRequest';
 import type { SlackRegisterRequest } from './generated/schemas/slackRegisterRequest';
-import type { SoupPage } from './generated/schemas/soupPage';
 import type { StageRequirement } from './generated/schemas/stageRequirement';
 import type { StorageRows } from './generated/schemas/storageRows';
 import type { StorageRowsQuery } from './generated/schemas/storageRowsQuery';
@@ -767,107 +762,6 @@ export const storageServiceClient = {
     ).map((result) => result);
   },
 
-  async getSoupItems(args: {
-    params: { cursor?: string | null };
-    body: PostSoupRequest;
-  }) {
-    // Could use URLSearchParams?
-    const searchParams = args.params.cursor
-      ? `?cursor=${args.params.cursor}`
-      : '';
-
-    return await dssFetch<SoupPage>(`/items/soup${searchParams}`, {
-      method: 'POST',
-      body: JSON.stringify(args.body),
-    });
-  },
-
-  async getSoupAstItems(args: {
-    params: { cursor?: string | null };
-    body: PostSoupAstRequest;
-    signal?: AbortSignal;
-  }) {
-    const searchParams = args.params.cursor
-      ? `?cursor=${args.params.cursor}`
-      : '';
-
-    const body = JSON.stringify(args.body);
-    const result = await dssFetch<SoupPage>(`/items/soup/ast${searchParams}`, {
-      method: 'POST',
-      body,
-      signal: args.signal,
-    });
-    return result;
-  },
-
-  async getGroupedSoupAstItems(args: {
-    params: {
-      group_by: PostGroupedSoupAstInitialRequest['group_by'];
-      per_group_limit?: number | null;
-      sort_method?: GroupedSoupSort;
-      sort_property_definition_id?: string | null;
-      sort_direction?: PostGroupedSoupAstInitialRequest['sort_direction'];
-    };
-    body: PostSoupAstRequest;
-    signal?: AbortSignal;
-  }) {
-    const { limit: _limit, ...filters } = args.body;
-    const body = {
-      ...filters,
-      mode: 'initial',
-      group_by: args.params.group_by,
-      sort_method: args.params.sort_method,
-      sort_property_definition_id: args.params.sort_property_definition_id,
-      sort_direction: args.params.sort_direction,
-      ...(args.params.per_group_limit != null && {
-        per_group_limit: args.params.per_group_limit,
-      }),
-    } satisfies PostGroupedSoupAstRequest;
-
-    return await dssFetch<GroupedSoupInitialPage>(`/items/soup/ast/grouped`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-      signal: args.signal,
-    });
-  },
-
-  async getGroupedSoupAstGroupPage(args: {
-    params: {
-      cursor?: string | null;
-      group_by: PostGroupedSoupAstGroupPageRequest['group_by'];
-      group_key: string;
-      limit?: number | null;
-      sort_method?: GroupedSoupSort;
-      sort_property_definition_id?: string | null;
-      sort_direction?: PostGroupedSoupAstGroupPageRequest['sort_direction'];
-    };
-    body: PostSoupAstRequest;
-  }) {
-    const params = new URLSearchParams();
-    if (args.params.cursor) params.set('cursor', args.params.cursor);
-    const searchParams = params.toString() ? `?${params.toString()}` : '';
-
-    const { limit: _limit, ...filters } = args.body;
-    const body = {
-      ...filters,
-      mode: 'group_page',
-      group_by: args.params.group_by,
-      sort_method: args.params.sort_method,
-      sort_property_definition_id: args.params.sort_property_definition_id,
-      sort_direction: args.params.sort_direction,
-      group_key: args.params.group_key,
-      ...(args.params.limit != null && { limit: args.params.limit }),
-    } satisfies PostGroupedSoupAstRequest;
-
-    return await dssFetch<GroupedSoupGroupPage>(
-      `/items/soup/ast/grouped${searchParams}`,
-      {
-        method: 'POST',
-        body: JSON.stringify(body),
-      }
-    );
-  },
-
   async createChannel(args: CreateChannelRequest) {
     return (
       await dssFetch<CreateChannelResponse>(`/channels`, {
@@ -1065,6 +959,14 @@ export const storageServiceClient = {
         method: 'GET',
       })
     ).map((result) => result.grants);
+  },
+
+  /** The newest grant between the caller and `counterpartyId`, either way round, in any status. */
+  async getAccountManagerPair(args: { counterpartyId: string }) {
+    return await dssFetch<AccountManagerPair>(
+      `/account-managers/with/${encodeURIComponent(args.counterpartyId)}`,
+      { method: 'GET' }
+    );
   },
 
   async getAccountManagerGrant(args: { id: string }) {
@@ -2728,9 +2630,13 @@ export const storageServiceClient = {
       ).map((result) => result.data);
     },
   },
-  async getDeletedItems() {
+  async getDeletedItems(params) {
+    const query = new URLSearchParams();
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.cursor) query.set('cursor', params.cursor);
+    const suffix = query.size > 0 ? `?${query.toString()}` : '';
     return (
-      await dssFetch<TypedSuccessResponse>('/recents/deleted', {
+      await dssFetch<TypedSuccessResponse>(`/recents/deleted${suffix}`, {
         method: 'GET',
       })
     ).map((result) => result.data);
@@ -2814,6 +2720,16 @@ export const storageServiceClient = {
     return await dssFetch<CrmCompanyResponse>(
       `/crm/companies/${companyId}${query}`,
       { method: 'GET' }
+    );
+  },
+  async getCompanyByDomain({
+    domain,
+    signal,
+  }: GetCompanyByDomainParams & { signal?: AbortSignal }) {
+    const query = new URLSearchParams({ domain });
+    return await dssFetch<GetCompanyByDomainResponse>(
+      `/crm/companies/by-domain?${query.toString()}`,
+      { method: 'GET', signal }
     );
   },
   async listCompanyContactsPage({
@@ -2913,6 +2829,25 @@ export const storageServiceClient = {
       method: 'PUT',
       body: JSON.stringify(body),
     });
+  },
+  async setContactLinkedin({
+    contactId,
+    ...body
+  }: { contactId: string } & SetContactLinkedinRequest) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/linkedin`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        errorResponseHandler: contactEditErrorHandler,
+      }
+    );
+  },
+  async removeContactLinkedin({ contactId }: { contactId: string }) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/linkedin`,
+      { method: 'DELETE', errorResponseHandler: contactEditErrorHandler }
+    );
   },
   async setContactEmail({
     contactId,
@@ -3020,6 +2955,12 @@ export const storageServiceClient = {
     return await dssFetch<CrmTeamSettingsResponse>('/crm/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
+    });
+  },
+  async getCrmTeamStages() {
+    return await dssFetch<CrmStagesResponse>('/crm/stages', {
+      method: 'GET',
+      cache: 'no-store',
     });
   },
   async replaceCrmTeamStages(body: ReplaceCrmStagesRequest) {

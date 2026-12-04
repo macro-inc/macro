@@ -27,19 +27,21 @@ export function createAgendaNavigation(options: AgendaNavigationOptions) {
       interaction.end();
     }
   };
+  const weekRange = () => {
+    const start = startOfWeek(date(), { weekStartsOn: options.weekStartsOn() });
+    return { start, end: addDays(start, 7) };
+  };
   return {
     periodView: () => 'agenda' as const,
     activeDate: date,
     navigationDate: date,
-    displayRange: () => ({ start: date(), end: addDays(date(), 7) }),
-    weekRange: () => {
-      const start = startOfWeek(date(), {
-        weekStartsOn: options.weekStartsOn(),
-      });
-      return { start, end: addDays(start, 7) };
-    },
+    displayRange: weekRange,
+    weekRange,
     visibleRange: () =>
-      clipAgendaWindow(agendaWindow(date(), 0), getCalendarSupportedRange()),
+      clipAgendaWindow(
+        agendaWindow(date(), 0, options.weekStartsOn()),
+        getCalendarSupportedRange()
+      ),
     gotoDate: jump,
     navigateToDate: jump,
     navigateToToday: () => jump(new Date()),

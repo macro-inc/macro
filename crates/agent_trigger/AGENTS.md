@@ -22,6 +22,8 @@ session that results.
   that were not on the mentioning message.
 - `src/domain/task_assignment.rs` / `src/domain/project_assignment.rs`:
   non-message trigger paths.
+- `src/domain/fanout.rs`: fan-out guards for agent teammates' chains: which
+  session an agent acted from, and how deep a chain a teammate started may go.
 - `src/outbound/jev_judge.rs`: the Jev implicit-trigger judge — one yes/no
   question per live agent in the thread; the domain routes to the single
   agent at or above the threshold. The transcript names people and labels
@@ -71,6 +73,29 @@ session that results.
   limit (`messages::domain::agent_hops`) is the loop guard and runs before any
   routing or judge call; a bot's message never targets its own bot's session.
   Unattributed bot posts trigger nothing.
+- A task joining a project inherits the project's agents under the agent
+  invocation that moved it (the envelope's `agent_correlation_id`, scoped with
+  `agent_correlation::context::scope`) only when that invocation is in a
+  teammate's chain (`ProjectAssignmentService::process` asks
+  `FanoutGuard::teammate_invocation`), so the session it starts is counted in
+  that chain. Other moves inherit as a plain write, as before.
+- An assignment an agent made names the session it acted from
+  (`FanoutGuard::attribute`): the event's invocation is resolved through
+  `agent_correlation`'s `CorrelationRepository`, then `SessionLineageRepo`
+  reads that session's chain, and the origin's `Lineage::Unattributed`
+  becomes `Lineage::Session`. An invocation that names no recorded session
+  stays unattributed. The `agent.fanout.lineage` span says which.
+- `FanoutGuard::admit` refuses a task assignment's session (direct or handed
+  down by a project) only in a chain whose root (`TriggerOrigin::chain_root`)
+  is an agent teammate's account, and only past `MAX_FANOUT_DEPTH` (2: the
+  session a teammate's action starts, and the sessions that one starts), the
+  same in every host. A teammate is an agent, so its own action is depth 1,
+  and an agent acting for it from an unrecorded session is 2. Chains a person
+  or a routine started are never refused. Sessions an agent's mention or a
+  dispatch opens are not guarded yet. The refusal is the agent's reply in the
+  task's discussion, under the id the session's discussion would have had; no
+  session starts. Search the `agent.fanout.admit_depth` span:
+  `agent.fanout.outcome` is `not_held`, `start` or `refused_depth`.
 
 ## Related
 

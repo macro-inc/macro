@@ -17,7 +17,11 @@ struct Code {
     readers_break: bool,
     rewrite_fails: bool,
     rewrite_still_fails: bool,
+    /// The rewrite holds U+0000 where the code meant its escape.
+    rewrite_holds_nul: bool,
     dry_run_fails: bool,
+    /// The dry run's error quotes U+0000 that the code made at run time.
+    dry_run_error_holds_nul: bool,
     dry_runs: Mutex<Vec<(Value, bool)>>,
     rewrites: Mutex<Vec<(String, Vec<String>)>>,
 }
@@ -48,6 +52,7 @@ impl RoutineCode for Code {
                         && returns_string(*index))
             })
             .map(|(index, step)| StepProblems {
+                sub_routine: None,
                 index,
                 title: step.title.clone(),
                 problems: vec![
@@ -68,7 +73,9 @@ impl RoutineCode for Code {
             .unwrap()
             .push((run.context.clone(), run.dry_run));
         CodeOutcome {
-            result: if self.dry_run_fails {
+            result: if self.dry_run_error_holds_nul {
+                Err("Error: bad\u{0}value".into())
+            } else if self.dry_run_fails {
                 Err("TypeError: cannot read properties of undefined".into())
             } else {
                 Ok(Value::Null)
@@ -108,6 +115,9 @@ impl RoutineCode for Code {
         }
         if self.rewrite_still_fails {
             return Ok("still broken".into());
+        }
+        if self.rewrite_holds_nul {
+            return Ok("await macro.tasks.add(x.replace(/[\u{0}-\\u001f]/g, ''))".into());
         }
         if self.readers_break {
             return Ok("return String(await macro.tasks.add(x))".into());
@@ -333,6 +343,55 @@ async fn a_rewrite_that_fails_its_checks_pauses_the_routine_with_it() {
         // A rewrite that exists is kept for the owner to review.
         assert_eq!(proposal.is_some(), !code.rewrite_fails);
     }
+}
+
+#[tokio::test]
+async fn a_rewrite_holding_a_nul_pauses_the_routine_without_keeping_it() {
+    let code = Code {
+        rewrite_holds_nul: true,
+        ..Code::default()
+    };
+    let upgrades = Upgrades::default();
+
+    let error = upgrade(&code, &upgrades, &routine("tasks.create", None))
+        .await
+        .unwrap_err();
+
+    let NeedsUpdate(reason) = error.downcast_ref::<NeedsUpdate>().unwrap().clone();
+    assert_eq!(
+        reason,
+        "The routine's code was updated for Macro's current SDK, but the update can't be saved: \
+         the code of step 1 contains a NUL character (U+0000)"
+    );
+    // Neither saved nor kept for review: the store can't hold it.
+    assert_eq!(
+        upgrades.recorded.lock().unwrap()[1..],
+        [Recorded::NeedsUpdate(reason, None)]
+    );
+    assert!(code.dry_runs.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_dry_run_error_holding_a_nul_is_kept_with_it_replaced() {
+    let code = Code {
+        dry_run_error_holds_nul: true,
+        ..Code::default()
+    };
+    let upgrades = Upgrades::default();
+
+    let error = upgrade(&code, &upgrades, &routine("tasks.create", None))
+        .await
+        .unwrap_err();
+
+    let NeedsUpdate(reason) = error.downcast_ref::<NeedsUpdate>().unwrap().clone();
+    assert!(reason.contains("Error: bad\u{FFFD}value"), "{reason}");
+    let recorded = upgrades.recorded.lock().unwrap().clone();
+    let Recorded::NeedsUpdate(recorded_reason, proposal) = &recorded[1] else {
+        panic!("{recorded:?}");
+    };
+    assert_eq!(*recorded_reason, reason);
+    assert!(!recorded_reason.contains('\0'));
+    assert!(proposal.is_some());
 }
 
 #[tokio::test]

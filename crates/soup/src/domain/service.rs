@@ -1238,6 +1238,7 @@ where
                     limit: crm_company_ids.len() as i64,
                     company_ids: crm_company_ids,
                     hidden: None,
+                    search: None,
                     sort: CrmCompanyListSort::UpdatedAt,
                     cursor: None,
                 });
@@ -1482,6 +1483,7 @@ where
             user_id,
             company_ids,
             hidden,
+            search,
             sort,
             cursor,
             limit,
@@ -1494,6 +1496,7 @@ where
                 user_id.as_ref(),
                 &company_ids,
                 hidden,
+                search.as_deref(),
                 sort,
                 cursor,
                 limit,

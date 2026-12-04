@@ -18,7 +18,6 @@ import { type InfiniteData, useMutation } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import type { Accessor } from 'solid-js';
 import { queryClient } from '../client';
-import { refetchSoupEntity } from '../soup/cache';
 import { revalidateMailImportanceLists } from '../soup/graphql/mail-list-revalidation';
 import { invalidateAllSoup } from '../soup/normalized-cache';
 import { type UndoHandle, useUndoableMutation } from '../undo';
@@ -343,10 +342,6 @@ type SendMessageParams = {
   message: ApiDraftInput;
   /** Target inbox for a non-primary inbox; sent as the X-Email-Link-Id header. */
   linkId?: string;
-  /** Skip the post-send soup refresh, e.g. when the thread is about to be
-   *  marked done and removed from soup views — the refetch would race the
-   *  removal and re-insert the row. */
-  skipSoupRefetch?: boolean;
 };
 
 /**
@@ -365,21 +360,13 @@ export function useSendMessageMutation(
       ),
     ...withCallbacks<SendMessageResponse, Error, SendMessageParams>(
       {
-        onSuccess: (data, vars) => {
+        onSuccess: () => {
           try {
             analytics.track('email_message_sent');
           } catch (error) {
             Telemetry.error(error);
           }
           try {
-            const threadID = data.message.thread_db_id;
-            // Refresh the thread's soup item so inbox views stop showing it
-            // as a draft once the message is sent.
-            if (threadID && !vars.skipSoupRefetch) {
-              void refetchSoupEntity(threadID, 'emailThread').catch(
-                Telemetry.error
-              );
-            }
             void queryClient
               .invalidateQueries({
                 queryKey: emailKeys.previews._def,

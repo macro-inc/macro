@@ -9,9 +9,6 @@ import type { PersistedQueryEntry } from './persistence/per-query-idb';
 const fixture = vi.hoisted(() => ({
   entries: new Map<string, PersistedQueryEntry>(),
 }));
-vi.mock('./soup/normalized-cache/normalizer', () => ({
-  initSoupNormalizer: () => {},
-}));
 vi.mock('./persistence-scopes', () => ({
   createQueryPersistenceScopes: () => [
     {

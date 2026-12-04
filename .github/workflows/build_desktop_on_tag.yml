@@ -122,7 +122,7 @@ jobs:
     needs:
       - resolve-ref
     name: Build AppImage
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=desktop-linux
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=desktop-linux;job.priority=10
     steps:
       - name: Checkout Repo
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -1719,7 +1719,7 @@ jobs:
     needs:
       - resolve-ref
     name: Build Windows frontend
-    runs-on: namespace-profile-linux-mid;overrides.cache-tag=desktop-windows-frontend
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=desktop-windows-frontend;job.priority=10
     timeout-minutes: 45
     steps:
       - name: Checkout Repo
@@ -1765,7 +1765,7 @@ jobs:
           # the release identity `desktop-release.mjs prepare` wrote.
 
           # Vite inlines this at build time (see build_appimage.sh). Release builds must
-          # carry it; the pull request smoke build leaves it out, so the app it launches
+          # carry it; the smoke build leaves it out, so the app it launches
           # on the runner never reports to PostHog.
           if [ "${REQUIRE_POSTHOG_API_KEY:-}" = true ]; then
             : "${VITE_POSTHOG_API_KEY:?must be set from the POSTHOG_API_KEY secret so desktop feature flags work}"
@@ -1792,7 +1792,7 @@ jobs:
           jq -er '.version' apps/web/tauri/desktop-release.json > windows-input/version
           nix develop --command bun apps/web/scripts/desktop-release.mjs tauri-config windows-input/tauri.release.json
 
-          # The pull request smoke build opens WebView2's DevTools port, so its launch
+          # The smoke build opens WebView2's DevTools port, so its launch
           # check can read the page. Tauri passes these switches in place of its
           # defaults, so they repeat wry's (`--disable-features=...` and, with autoplay
           # on, `--autoplay-policy=...`). Tauri's --config replaces the windows array
@@ -1888,7 +1888,7 @@ jobs:
           # workload identity this job's GitHub OIDC token stands for, so CI holds no
           # signing secret, only the non-secret ids in repository variables.
           #
-          # The dlib and SignTool are found on every build, so a pull request build
+          # The dlib and SignTool are found on every build, so the smoke build
           # proves they still are; signing (and its .NET check) is configured only on a
           # release tag with every variable set.
           # Outputs: signed (the installer will be signed) and publish (it may reach the
@@ -2041,7 +2041,7 @@ jobs:
 
           signing_config=$(cygpath -u "$TAURI_SIGNING_CONFIG")
           configs=(--config "$(cygpath -w "$PWD/windows-input/tauri.release.json")" --config "$TAURI_SIGNING_CONFIG")
-          # Only the unsigned pull request build opens WebView2's DevTools port (see
+          # Only the unsigned smoke build opens WebView2's DevTools port (see
           # build_windows_frontend.sh). Nothing else that is merged may open it, so a
           # build that can be signed or published never does.
           for config in "$app/tauri.conf.json" "$app/tauri.windows.conf.json" windows-input/tauri.release.json "$signing_config"; do
@@ -2065,7 +2065,22 @@ jobs:
           fi
           (
             cd "$app"
-            cargo tauri build --verbose --bundles nsis "${configs[@]}"
+            cargo tauri build --verbose --no-bundle "${configs[@]}"
+            # The bundler downloads NSIS and its Tauri plugin from GitHub releases on a
+            # fresh runner, and a dropped download fails the bundle. Bundling again
+            # reuses the build above, so retry it before failing the job.
+            attempts=3
+            for attempt in $(seq "$attempts"); do
+              if cargo tauri bundle --verbose --bundles nsis "${configs[@]}"; then
+                break
+              fi
+              if [ "$attempt" -eq "$attempts" ]; then
+                echo "Bundling the installer failed $attempts times" >&2
+                exit 1
+              fi
+              echo "Bundling the installer failed (attempt $attempt of $attempts); retrying" >&2
+              sleep $((attempt * 30))
+            done
           )
 
           version=$(cat windows-input/version)
@@ -2089,11 +2104,14 @@ jobs:
           Set-StrictMode -Version Latest
 
           # Installs the built installer the way a user's machine would run it and
-          # checks what it registered. With LAUNCH=true it then launches Macro, checks
-          # that it and WebView2 start and stay up for 30 seconds, and uninstalls. With
-          # DEVTOOLS_PORT set (the unsigned pull request build, which opens WebView2's
-          # DevTools port) it also checks the page loaded; without it, a build that may
-          # be released, WebView2 must have started without a debugging port. INSTALLER is the
+          # checks what it registered. With LAUNCH=true it then checks the Start menu
+          # shortcut carries the AppUserModelID Macro's notifications use (APP_ID),
+          # launches Macro, checks that it and WebView2 start and stay up for 30 seconds,
+          # and uninstalls. With DEVTOOLS_PORT set (the unsigned smoke build, which
+          # opens WebView2's DevTools port) it also checks the page loaded and that a
+          # notification's launch URI opens that notification, whether Macro was closed
+          # or running; without it, a build that may be released, WebView2 must have
+          # started without a debugging port. INSTALLER is the
           # installer's path, which may be a wildcard matching one file;
           # EXPECT_SIGNED=true also requires a valid Authenticode signature on it and on
           # what it installs.
@@ -2154,13 +2172,117 @@ jobs:
             Write-Output "Could not describe the runner: $_"
           }
 
+          # Windows shows a toast only under an AppUserModelID a Start menu shortcut
+          # carries, and Macro shows its toasts under its identifier (APP_ID).
+          $programs = [Environment]::GetFolderPath('Programs')
+          $wsh = New-Object -ComObject WScript.Shell
+          $shortcuts = @(Get-ChildItem -Path $programs -Filter '*.lnk' -Recurse |
+              Where-Object { $wsh.CreateShortcut($_.FullName).TargetPath -eq $app })
+          if ($shortcuts.Count -eq 0) { throw "No Start menu shortcut opens $app" }
+          $shortcut = $shortcuts[0]
+          $shortcutItem = (New-Object -ComObject Shell.Application).Namespace($shortcut.DirectoryName).ParseName($shortcut.Name)
+          $appId = $shortcutItem.ExtendedProperty('System.AppUserModel.ID')
+          if ($appId -ne $env:APP_ID) { throw "The shortcut $($shortcut.FullName) carries AppUserModelID '$appId', not $($env:APP_ID): Windows would not show Macro's notifications" }
+          # Without a toast activator on the shortcut, Windows drops the notifications
+          # from Action Center once their banner goes (installer-hooks.nsh).
+          $activator = $shortcutItem.ExtendedProperty('System.AppUserModel.ToastActivatorCLSID')
+          if ("$activator".Trim('{}') -ne $env:TOAST_ACTIVATOR_CLSID.Trim('{}')) { throw "The shortcut $($shortcut.FullName) carries toast activator '$activator' ($(if ($null -eq $activator) { 'none' } else { $activator.GetType().FullName })), not $($env:TOAST_ACTIVATOR_CLSID): Action Center would not keep Macro's notifications" }
+          Write-Output "Start menu shortcut $($shortcut.FullName) carries AppUserModelID $appId and toast activator $activator"
+
+          # A click on a notification opens the toast's launch URI through the macro://
+          # handler above. The smoke build therefore starts the way a click starts
+          # a closed Macro: with the URI as its one argument, the handler's command line,
+          # run directly so its log is kept. Once its page loads it is opened again, the
+          # way a click reaches a running Macro (below).
+          $devtools = [bool]$env:DEVTOOLS_PORT
+          $coldId = [guid]::NewGuid().ToString()
+
           $env:RUST_BACKTRACE = '1'
           # The app's log and any panic go to its standard streams; keep them to show
           # when the check fails.
           $stdout = Join-Path $env:RUNNER_TEMP 'macro-stdout.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'macro-stderr.log'
-          $process = Start-Process -FilePath $app -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $start = @{ FilePath = $app; PassThru = $true; RedirectStandardOutput = $stdout; RedirectStandardError = $stderr }
+          if ($devtools) { $start.ArgumentList = "`"macro:///notification?notificationId=$coldId`"" }
+          $process = Start-Process @start
           $exeName = Split-Path $app -Leaf
+
+          # Polls $Condition every 2 seconds until it holds or $Seconds pass; fails as
+          # soon as Macro exits.
+          function Wait-ForCondition([int] $Seconds, [scriptblock] $Condition) {
+            $deadline = (Get-Date).AddSeconds($Seconds)
+            while ((Get-Date) -lt $deadline) {
+              if (& $Condition) { return $true }
+              if ($process.HasExited) { throw "Macro exited with $($process.ExitCode)" }
+              Start-Sleep -Seconds 2
+            }
+            return [bool](& $Condition)
+          }
+
+          # Whether Macro's log says it opened the notification. Macro still writes the
+          # log, so share it while reading. The log is colored, so escape codes may stand
+          # between the message and the id.
+          function Test-OpenedNotification([string] $NotificationId) {
+            if (-not (Test-Path $stderr)) { return $false }
+            $reader = [IO.StreamReader]::new([IO.FileStream]::new($stderr, 'Open', 'Read', 'ReadWrite'))
+            try { $log = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            return $log -match "(?s)Opening notification.{0,300}?$([regex]::Escape($NotificationId))"
+          }
+
+          # Evaluates $Expression in the page over its DevTools socket, awaiting a
+          # promise. Returns its value, or $null when the page answers with an error (it
+          # was navigating or reloading).
+          $devtoolsRequest = 0
+          function Invoke-PageExpression($Socket, [string] $Expression, [Threading.CancellationToken] $Token) {
+            $script:devtoolsRequest++
+            $id = $script:devtoolsRequest
+            $request = @{ id = $id; method = 'Runtime.evaluate'; params = @{ expression = $Expression; returnByValue = $true; awaitPromise = $true } } | ConvertTo-Json -Compress -Depth 4
+            $bytes = [Text.Encoding]::UTF8.GetBytes($request)
+            $Socket.SendAsync([ArraySegment[byte]]::new($bytes), 'Text', $true, $Token).Wait()
+            while ($true) {
+              $message = [IO.MemoryStream]::new()
+              do {
+                $buffer = [byte[]]::new(65536)
+                $receive = $Socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $Token)
+                $receive.Wait()
+                $message.Write($buffer, 0, $receive.Result.Count)
+              } while (-not $receive.Result.EndOfMessage)
+              $frame = [Text.Encoding]::UTF8.GetString($message.ToArray()) | ConvertFrom-Json
+              # Skip events; only our reply carries our id.
+              if ($frame.PSObject.Properties['id'] -and $frame.id -eq $id) { break }
+            }
+            if ($frame.PSObject.Properties['result'] -and $frame.result.result.PSObject.Properties['value']) { return $frame.result.result.value }
+            return $null
+          }
+
+          # Macro's toast for $NotificationId in the notification history, as
+          # "<activationType> <launch URI>", or $null. WinRT is reachable from Windows
+          # PowerShell, not pwsh.
+          $historyOutput = ''
+          function Get-ToastLaunch([string] $NotificationId) {
+            $read = {
+              param($AppId)
+              $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+              foreach ($toast in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($AppId)) {
+                $root = $toast.Content.DocumentElement
+                "$($root.GetAttribute('activationType')) $($root.GetAttribute('launch'))"
+              }
+            }
+            $deadline = (Get-Date).AddSeconds(10)
+            do {
+              try {
+                $launches = @(powershell.exe -NoProfile -NonInteractive -Command $read -args $env:APP_ID 2>&1)
+              } catch {
+                $launches = @("$_")
+              }
+              $script:historyOutput = $launches -join '; '
+              $launch = $launches | Where-Object { "$_" -like "*notificationId=$NotificationId*" } | Select-Object -First 1
+              if ($launch) { return "$launch" }
+              Start-Sleep -Seconds 1
+            } while ((Get-Date) -lt $deadline)
+            return $null
+          }
+
           try {
             # WebView2's browser process for Macro: the one without a --type= switch.
             $browser = $null
@@ -2175,8 +2297,8 @@ jobs:
             if (-not $browser) { throw 'WebView2 did not start for Macro within 120 seconds' }
             Write-Output "WebView2 started: $($browser.CommandLine)"
 
-            if (-not $env:DEVTOOLS_PORT) {
-              if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the pull request build may' }
+            if (-not $devtools) {
+              if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the smoke build may' }
             } else {
               $port = [int]$env:DEVTOOLS_PORT
               if ($browser.CommandLine -notmatch "--remote-debugging-port=$port\b") { throw "WebView2 did not get --remote-debugging-port=$port" }
@@ -2202,52 +2324,94 @@ jobs:
               }
 
               # Wait for the app to render text: an origin the protocol handler rejects,
-              # or a bundle that fails to start, leaves the document empty. Every socket
-              # call shares the deadline, so a page that stops answering fails the check
-              # instead of holding the job.
-              $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(90))
+              # or a bundle that fails to start, leaves the document empty. Socket calls
+              # share a deadline, one for the page load and one, longer than every wait
+              # after it together, for the activation checks, so a page that stops
+              # answering fails the check instead of holding the job.
+              $loadTimeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(90))
+              $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(400))
               $socket = [System.Net.WebSockets.ClientWebSocket]::new()
               try {
-                $expression = 'JSON.stringify({ href: location.href, state: document.readyState, text: (document.body ? document.body.innerText : "").trim().length })'
                 $result = $null
                 $loaded = $false
-                $id = 0
                 try {
-                  $socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $timeout.Token).Wait()
-                  while (-not $loaded -and -not $timeout.IsCancellationRequested) {
+                  $socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $loadTimeout.Token).Wait()
+                  while (-not $loaded -and -not $loadTimeout.IsCancellationRequested) {
                     if ($process.HasExited) { throw "Macro exited with $($process.ExitCode) while its page loaded" }
-                    $id++
-                    $request = @{ id = $id; method = 'Runtime.evaluate'; params = @{ expression = $expression; returnByValue = $true } } | ConvertTo-Json -Compress -Depth 4
-                    $bytes = [Text.Encoding]::UTF8.GetBytes($request)
-                    $socket.SendAsync([ArraySegment[byte]]::new($bytes), 'Text', $true, $timeout.Token).Wait()
-                    $reply = $null
-                    while (-not $reply) {
-                      $message = [IO.MemoryStream]::new()
-                      do {
-                        $buffer = [byte[]]::new(65536)
-                        $receive = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $timeout.Token)
-                        $receive.Wait()
-                        $message.Write($buffer, 0, $receive.Result.Count)
-                      } while (-not $receive.Result.EndOfMessage)
-                      $frame = [Text.Encoding]::UTF8.GetString($message.ToArray()) | ConvertFrom-Json
-                      # Skip events; only our reply carries our id.
-                      if ($frame.PSObject.Properties['id'] -and $frame.id -eq $id) { $reply = $frame }
-                    }
-                    # An error reply (the page navigating or reloading mid-evaluation) has
-                    # no value; try again.
-                    if ($reply.PSObject.Properties['result'] -and $reply.result.result.PSObject.Properties['value']) {
-                      $result = $reply.result.result.value | ConvertFrom-Json
+                    $value = Invoke-PageExpression $socket 'JSON.stringify({ href: location.href, state: document.readyState, text: (document.body ? document.body.innerText : "").trim().length })' $loadTimeout.Token
+                    if ($null -ne $value) {
+                      $result = $value | ConvertFrom-Json
                       $loaded = $result.state -eq 'complete' -and $result.text -gt 0 -and $result.href -like 'https://tauri.localhost/*'
                     }
                     if (-not $loaded) { Start-Sleep -Seconds 2 }
                   }
                 } catch {
-                  if (-not $timeout.IsCancellationRequested) { throw }
+                  if (-not $loadTimeout.IsCancellationRequested) { throw }
                 }
                 if (-not $loaded) { throw "Macro's page did not load at https://tauri.localhost within 90 seconds: $($result | ConvertTo-Json -Compress)" }
                 Write-Output "Page loaded: $($result | ConvertTo-Json -Compress)"
+
+                # Cold: Macro hands the URI it started with to the page once the page
+                # listens for navigation.
+                if (-not (Wait-ForCondition 60 { Test-OpenedNotification $coldId })) { throw "Macro did not open notification $coldId, which it was launched with" }
+                Write-Output "Cold launch opened notification $coldId"
+
+                # Warm: from here on, record what the page's navigation listener receives.
+                $listening = Invoke-PageExpression $socket @'
+          (() => {
+            const tauri = window.__TAURI_INTERNALS__;
+            window.__smokeNavigations = [];
+            return tauri.invoke('plugin:event|listen', {
+              event: 'navigate',
+              target: { kind: 'Any' },
+              handler: tauri.transformCallback((event) => window.__smokeNavigations.push(event.payload)),
+            }).then(() => true);
+          })()
+          '@ $timeout.Token
+                if ($listening -ne $true) { throw 'Could not listen for navigate events in the page' }
+
+                # Best effort: show a real toast and open the launch URI the notification
+                # history holds for it, which is what a click opens. A hosted runner's
+                # session may refuse toasts or keep no history; either leaves the URI the
+                # toast would carry, with a warning for each.
+                $warmId = [guid]::NewGuid().ToString()
+                $warmUri = "macro:///notification?notificationId=$warmId"
+                $shown = Invoke-PageExpression $socket "window.__TAURI_INTERNALS__.invoke('send_windows_notification', { title: 'Macro smoke check', body: 'Notification activation', notificationId: '$warmId', silent: true }).then(() => 'shown', (error) => 'failed: ' + error)" $timeout.Token
+                if ($shown -ne 'shown') {
+                  Write-Output "::warning::Could not show a toast ($shown); opening the URI it would carry"
+                } else {
+                  $toast = Get-ToastLaunch $warmId
+                  if ($toast) {
+                    # Windows opens the launch URI on a click only for protocol activation.
+                    $activationType, $launch = $toast -split ' ', 2
+                    if ($activationType -ne 'protocol') { throw "The toast's activationType is '$activationType', not protocol: a click would not open $launch" }
+                    $warmUri = $launch
+                    Write-Output "Toast launch URI from the notification history: $launch"
+                  } else {
+                    Write-Output "::warning::The toast is not in the notification history ($historyOutput); opening the URI it would carry"
+                  }
+                }
+
+                # Open it through the shell, as a click does. A second Macro must hand it
+                # to this one and exit, and this page must receive it.
+                Start-Process -FilePath $warmUri
+                $received = Wait-ForCondition 60 {
+                  $navigations = Invoke-PageExpression $socket 'JSON.stringify(window.__smokeNavigations ?? [])' $timeout.Token
+                  if ($null -eq $navigations) { return $false }
+                  $opened = @($navigations | ConvertFrom-Json | Where-Object { $_.path -eq '/notification' -and $_.query -like "*notificationId=$warmId*" })
+                  $opened.Count -gt 0 -and (Test-OpenedNotification $warmId)
+                }
+                if (-not $received) { throw "The running Macro did not open notification $warmId from $warmUri" }
+                $null = Wait-ForCondition 30 { @(Get-Process | Where-Object { $_.Path -eq $app }).Count -eq 1 }
+                $running = @(Get-Process | Where-Object { $_.Path -eq $app })
+                if ($running.Count -ne 1 -or $running[0].Id -ne $process.Id) { throw "Expected only the first Macro running, found processes $(($running | ForEach-Object { $_.Id }) -join ', ')" }
+                Write-Output "Warm launch opened notification $warmId in the running Macro"
+              } catch {
+                if ($timeout.IsCancellationRequested) { throw "Macro's page stopped answering DevTools: $_" }
+                throw
               } finally {
                 $socket.Dispose()
+                $loadTimeout.Dispose()
                 $timeout.Dispose()
               }
             }
@@ -2335,11 +2499,14 @@ jobs:
           Set-StrictMode -Version Latest
 
           # Installs the built installer the way a user's machine would run it and
-          # checks what it registered. With LAUNCH=true it then launches Macro, checks
-          # that it and WebView2 start and stay up for 30 seconds, and uninstalls. With
-          # DEVTOOLS_PORT set (the unsigned pull request build, which opens WebView2's
-          # DevTools port) it also checks the page loaded; without it, a build that may
-          # be released, WebView2 must have started without a debugging port. INSTALLER is the
+          # checks what it registered. With LAUNCH=true it then checks the Start menu
+          # shortcut carries the AppUserModelID Macro's notifications use (APP_ID),
+          # launches Macro, checks that it and WebView2 start and stay up for 30 seconds,
+          # and uninstalls. With DEVTOOLS_PORT set (the unsigned smoke build, which
+          # opens WebView2's DevTools port) it also checks the page loaded and that a
+          # notification's launch URI opens that notification, whether Macro was closed
+          # or running; without it, a build that may be released, WebView2 must have
+          # started without a debugging port. INSTALLER is the
           # installer's path, which may be a wildcard matching one file;
           # EXPECT_SIGNED=true also requires a valid Authenticode signature on it and on
           # what it installs.
@@ -2400,13 +2567,117 @@ jobs:
             Write-Output "Could not describe the runner: $_"
           }
 
+          # Windows shows a toast only under an AppUserModelID a Start menu shortcut
+          # carries, and Macro shows its toasts under its identifier (APP_ID).
+          $programs = [Environment]::GetFolderPath('Programs')
+          $wsh = New-Object -ComObject WScript.Shell
+          $shortcuts = @(Get-ChildItem -Path $programs -Filter '*.lnk' -Recurse |
+              Where-Object { $wsh.CreateShortcut($_.FullName).TargetPath -eq $app })
+          if ($shortcuts.Count -eq 0) { throw "No Start menu shortcut opens $app" }
+          $shortcut = $shortcuts[0]
+          $shortcutItem = (New-Object -ComObject Shell.Application).Namespace($shortcut.DirectoryName).ParseName($shortcut.Name)
+          $appId = $shortcutItem.ExtendedProperty('System.AppUserModel.ID')
+          if ($appId -ne $env:APP_ID) { throw "The shortcut $($shortcut.FullName) carries AppUserModelID '$appId', not $($env:APP_ID): Windows would not show Macro's notifications" }
+          # Without a toast activator on the shortcut, Windows drops the notifications
+          # from Action Center once their banner goes (installer-hooks.nsh).
+          $activator = $shortcutItem.ExtendedProperty('System.AppUserModel.ToastActivatorCLSID')
+          if ("$activator".Trim('{}') -ne $env:TOAST_ACTIVATOR_CLSID.Trim('{}')) { throw "The shortcut $($shortcut.FullName) carries toast activator '$activator' ($(if ($null -eq $activator) { 'none' } else { $activator.GetType().FullName })), not $($env:TOAST_ACTIVATOR_CLSID): Action Center would not keep Macro's notifications" }
+          Write-Output "Start menu shortcut $($shortcut.FullName) carries AppUserModelID $appId and toast activator $activator"
+
+          # A click on a notification opens the toast's launch URI through the macro://
+          # handler above. The smoke build therefore starts the way a click starts
+          # a closed Macro: with the URI as its one argument, the handler's command line,
+          # run directly so its log is kept. Once its page loads it is opened again, the
+          # way a click reaches a running Macro (below).
+          $devtools = [bool]$env:DEVTOOLS_PORT
+          $coldId = [guid]::NewGuid().ToString()
+
           $env:RUST_BACKTRACE = '1'
           # The app's log and any panic go to its standard streams; keep them to show
           # when the check fails.
           $stdout = Join-Path $env:RUNNER_TEMP 'macro-stdout.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'macro-stderr.log'
-          $process = Start-Process -FilePath $app -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $start = @{ FilePath = $app; PassThru = $true; RedirectStandardOutput = $stdout; RedirectStandardError = $stderr }
+          if ($devtools) { $start.ArgumentList = "`"macro:///notification?notificationId=$coldId`"" }
+          $process = Start-Process @start
           $exeName = Split-Path $app -Leaf
+
+          # Polls $Condition every 2 seconds until it holds or $Seconds pass; fails as
+          # soon as Macro exits.
+          function Wait-ForCondition([int] $Seconds, [scriptblock] $Condition) {
+            $deadline = (Get-Date).AddSeconds($Seconds)
+            while ((Get-Date) -lt $deadline) {
+              if (& $Condition) { return $true }
+              if ($process.HasExited) { throw "Macro exited with $($process.ExitCode)" }
+              Start-Sleep -Seconds 2
+            }
+            return [bool](& $Condition)
+          }
+
+          # Whether Macro's log says it opened the notification. Macro still writes the
+          # log, so share it while reading. The log is colored, so escape codes may stand
+          # between the message and the id.
+          function Test-OpenedNotification([string] $NotificationId) {
+            if (-not (Test-Path $stderr)) { return $false }
+            $reader = [IO.StreamReader]::new([IO.FileStream]::new($stderr, 'Open', 'Read', 'ReadWrite'))
+            try { $log = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            return $log -match "(?s)Opening notification.{0,300}?$([regex]::Escape($NotificationId))"
+          }
+
+          # Evaluates $Expression in the page over its DevTools socket, awaiting a
+          # promise. Returns its value, or $null when the page answers with an error (it
+          # was navigating or reloading).
+          $devtoolsRequest = 0
+          function Invoke-PageExpression($Socket, [string] $Expression, [Threading.CancellationToken] $Token) {
+            $script:devtoolsRequest++
+            $id = $script:devtoolsRequest
+            $request = @{ id = $id; method = 'Runtime.evaluate'; params = @{ expression = $Expression; returnByValue = $true; awaitPromise = $true } } | ConvertTo-Json -Compress -Depth 4
+            $bytes = [Text.Encoding]::UTF8.GetBytes($request)
+            $Socket.SendAsync([ArraySegment[byte]]::new($bytes), 'Text', $true, $Token).Wait()
+            while ($true) {
+              $message = [IO.MemoryStream]::new()
+              do {
+                $buffer = [byte[]]::new(65536)
+                $receive = $Socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $Token)
+                $receive.Wait()
+                $message.Write($buffer, 0, $receive.Result.Count)
+              } while (-not $receive.Result.EndOfMessage)
+              $frame = [Text.Encoding]::UTF8.GetString($message.ToArray()) | ConvertFrom-Json
+              # Skip events; only our reply carries our id.
+              if ($frame.PSObject.Properties['id'] -and $frame.id -eq $id) { break }
+            }
+            if ($frame.PSObject.Properties['result'] -and $frame.result.result.PSObject.Properties['value']) { return $frame.result.result.value }
+            return $null
+          }
+
+          # Macro's toast for $NotificationId in the notification history, as
+          # "<activationType> <launch URI>", or $null. WinRT is reachable from Windows
+          # PowerShell, not pwsh.
+          $historyOutput = ''
+          function Get-ToastLaunch([string] $NotificationId) {
+            $read = {
+              param($AppId)
+              $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+              foreach ($toast in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($AppId)) {
+                $root = $toast.Content.DocumentElement
+                "$($root.GetAttribute('activationType')) $($root.GetAttribute('launch'))"
+              }
+            }
+            $deadline = (Get-Date).AddSeconds(10)
+            do {
+              try {
+                $launches = @(powershell.exe -NoProfile -NonInteractive -Command $read -args $env:APP_ID 2>&1)
+              } catch {
+                $launches = @("$_")
+              }
+              $script:historyOutput = $launches -join '; '
+              $launch = $launches | Where-Object { "$_" -like "*notificationId=$NotificationId*" } | Select-Object -First 1
+              if ($launch) { return "$launch" }
+              Start-Sleep -Seconds 1
+            } while ((Get-Date) -lt $deadline)
+            return $null
+          }
+
           try {
             # WebView2's browser process for Macro: the one without a --type= switch.
             $browser = $null
@@ -2421,8 +2692,8 @@ jobs:
             if (-not $browser) { throw 'WebView2 did not start for Macro within 120 seconds' }
             Write-Output "WebView2 started: $($browser.CommandLine)"
 
-            if (-not $env:DEVTOOLS_PORT) {
-              if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the pull request build may' }
+            if (-not $devtools) {
+              if ($browser.CommandLine -match '--remote-debugging') { throw 'This build opens the WebView2 DevTools port, which only the smoke build may' }
             } else {
               $port = [int]$env:DEVTOOLS_PORT
               if ($browser.CommandLine -notmatch "--remote-debugging-port=$port\b") { throw "WebView2 did not get --remote-debugging-port=$port" }
@@ -2448,52 +2719,94 @@ jobs:
               }
 
               # Wait for the app to render text: an origin the protocol handler rejects,
-              # or a bundle that fails to start, leaves the document empty. Every socket
-              # call shares the deadline, so a page that stops answering fails the check
-              # instead of holding the job.
-              $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(90))
+              # or a bundle that fails to start, leaves the document empty. Socket calls
+              # share a deadline, one for the page load and one, longer than every wait
+              # after it together, for the activation checks, so a page that stops
+              # answering fails the check instead of holding the job.
+              $loadTimeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(90))
+              $timeout = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(400))
               $socket = [System.Net.WebSockets.ClientWebSocket]::new()
               try {
-                $expression = 'JSON.stringify({ href: location.href, state: document.readyState, text: (document.body ? document.body.innerText : "").trim().length })'
                 $result = $null
                 $loaded = $false
-                $id = 0
                 try {
-                  $socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $timeout.Token).Wait()
-                  while (-not $loaded -and -not $timeout.IsCancellationRequested) {
+                  $socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $loadTimeout.Token).Wait()
+                  while (-not $loaded -and -not $loadTimeout.IsCancellationRequested) {
                     if ($process.HasExited) { throw "Macro exited with $($process.ExitCode) while its page loaded" }
-                    $id++
-                    $request = @{ id = $id; method = 'Runtime.evaluate'; params = @{ expression = $expression; returnByValue = $true } } | ConvertTo-Json -Compress -Depth 4
-                    $bytes = [Text.Encoding]::UTF8.GetBytes($request)
-                    $socket.SendAsync([ArraySegment[byte]]::new($bytes), 'Text', $true, $timeout.Token).Wait()
-                    $reply = $null
-                    while (-not $reply) {
-                      $message = [IO.MemoryStream]::new()
-                      do {
-                        $buffer = [byte[]]::new(65536)
-                        $receive = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $timeout.Token)
-                        $receive.Wait()
-                        $message.Write($buffer, 0, $receive.Result.Count)
-                      } while (-not $receive.Result.EndOfMessage)
-                      $frame = [Text.Encoding]::UTF8.GetString($message.ToArray()) | ConvertFrom-Json
-                      # Skip events; only our reply carries our id.
-                      if ($frame.PSObject.Properties['id'] -and $frame.id -eq $id) { $reply = $frame }
-                    }
-                    # An error reply (the page navigating or reloading mid-evaluation) has
-                    # no value; try again.
-                    if ($reply.PSObject.Properties['result'] -and $reply.result.result.PSObject.Properties['value']) {
-                      $result = $reply.result.result.value | ConvertFrom-Json
+                    $value = Invoke-PageExpression $socket 'JSON.stringify({ href: location.href, state: document.readyState, text: (document.body ? document.body.innerText : "").trim().length })' $loadTimeout.Token
+                    if ($null -ne $value) {
+                      $result = $value | ConvertFrom-Json
                       $loaded = $result.state -eq 'complete' -and $result.text -gt 0 -and $result.href -like 'https://tauri.localhost/*'
                     }
                     if (-not $loaded) { Start-Sleep -Seconds 2 }
                   }
                 } catch {
-                  if (-not $timeout.IsCancellationRequested) { throw }
+                  if (-not $loadTimeout.IsCancellationRequested) { throw }
                 }
                 if (-not $loaded) { throw "Macro's page did not load at https://tauri.localhost within 90 seconds: $($result | ConvertTo-Json -Compress)" }
                 Write-Output "Page loaded: $($result | ConvertTo-Json -Compress)"
+
+                # Cold: Macro hands the URI it started with to the page once the page
+                # listens for navigation.
+                if (-not (Wait-ForCondition 60 { Test-OpenedNotification $coldId })) { throw "Macro did not open notification $coldId, which it was launched with" }
+                Write-Output "Cold launch opened notification $coldId"
+
+                # Warm: from here on, record what the page's navigation listener receives.
+                $listening = Invoke-PageExpression $socket @'
+          (() => {
+            const tauri = window.__TAURI_INTERNALS__;
+            window.__smokeNavigations = [];
+            return tauri.invoke('plugin:event|listen', {
+              event: 'navigate',
+              target: { kind: 'Any' },
+              handler: tauri.transformCallback((event) => window.__smokeNavigations.push(event.payload)),
+            }).then(() => true);
+          })()
+          '@ $timeout.Token
+                if ($listening -ne $true) { throw 'Could not listen for navigate events in the page' }
+
+                # Best effort: show a real toast and open the launch URI the notification
+                # history holds for it, which is what a click opens. A hosted runner's
+                # session may refuse toasts or keep no history; either leaves the URI the
+                # toast would carry, with a warning for each.
+                $warmId = [guid]::NewGuid().ToString()
+                $warmUri = "macro:///notification?notificationId=$warmId"
+                $shown = Invoke-PageExpression $socket "window.__TAURI_INTERNALS__.invoke('send_windows_notification', { title: 'Macro smoke check', body: 'Notification activation', notificationId: '$warmId', silent: true }).then(() => 'shown', (error) => 'failed: ' + error)" $timeout.Token
+                if ($shown -ne 'shown') {
+                  Write-Output "::warning::Could not show a toast ($shown); opening the URI it would carry"
+                } else {
+                  $toast = Get-ToastLaunch $warmId
+                  if ($toast) {
+                    # Windows opens the launch URI on a click only for protocol activation.
+                    $activationType, $launch = $toast -split ' ', 2
+                    if ($activationType -ne 'protocol') { throw "The toast's activationType is '$activationType', not protocol: a click would not open $launch" }
+                    $warmUri = $launch
+                    Write-Output "Toast launch URI from the notification history: $launch"
+                  } else {
+                    Write-Output "::warning::The toast is not in the notification history ($historyOutput); opening the URI it would carry"
+                  }
+                }
+
+                # Open it through the shell, as a click does. A second Macro must hand it
+                # to this one and exit, and this page must receive it.
+                Start-Process -FilePath $warmUri
+                $received = Wait-ForCondition 60 {
+                  $navigations = Invoke-PageExpression $socket 'JSON.stringify(window.__smokeNavigations ?? [])' $timeout.Token
+                  if ($null -eq $navigations) { return $false }
+                  $opened = @($navigations | ConvertFrom-Json | Where-Object { $_.path -eq '/notification' -and $_.query -like "*notificationId=$warmId*" })
+                  $opened.Count -gt 0 -and (Test-OpenedNotification $warmId)
+                }
+                if (-not $received) { throw "The running Macro did not open notification $warmId from $warmUri" }
+                $null = Wait-ForCondition 30 { @(Get-Process | Where-Object { $_.Path -eq $app }).Count -eq 1 }
+                $running = @(Get-Process | Where-Object { $_.Path -eq $app })
+                if ($running.Count -ne 1 -or $running[0].Id -ne $process.Id) { throw "Expected only the first Macro running, found processes $(($running | ForEach-Object { $_.Id }) -join ', ')" }
+                Write-Output "Warm launch opened notification $warmId in the running Macro"
+              } catch {
+                if ($timeout.IsCancellationRequested) { throw "Macro's page stopped answering DevTools: $_" }
+                throw
               } finally {
                 $socket.Dispose()
+                $loadTimeout.Dispose()
                 $timeout.Dispose()
               }
             }
@@ -2543,6 +2856,8 @@ jobs:
           INSTALLER: artifacts/*-windows-setup.exe
           EXPECT_SIGNED: ${{ needs.build-windows.outputs.signed }}
           LAUNCH: 'true'
+          APP_ID: com.macro.app.prod
+          TOAST_ACTIVATOR_CLSID: '{C7ABC977-B71E-4CDD-A731-C11732A64F4C}'
       - name: Upload macro-windows-${{ steps.metadata.outputs.safe_tag }} artifact
         if: needs.build-windows.outputs.publish == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -2551,15 +2866,11 @@ jobs:
           name: macro-windows-${{ steps.metadata.outputs.safe_tag }}
           if-no-files-found: error
           retention-days: '30'
-  publish-installers:
+  publish-linux:
     needs:
       - resolve-ref
       - build-appimage
-      - build-dmg
-      - build-dmg-x86_64
-      - launch-windows
-    if: '!cancelled() && needs.resolve-ref.result == ''success'' && needs.build-appimage.result == ''success'' && needs.build-dmg.result == ''success'''
-    name: Publish desktop installers
+    name: Publish Linux installer
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -2581,7 +2892,117 @@ jobs:
       - name: Download Build Artifacts
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          pattern: macro-*
+          pattern: macro-appimage-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
+          merge-multiple: 'true'
+      - name: Upload Release Artifacts
+        if: startsWith(steps.metadata.outputs.tag, 'v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          tag_name: ${{ steps.metadata.outputs.tag }}
+          files: release-artifacts/*
+          fail_on_unmatched_files: 'true'
+  publish-macos:
+    needs:
+      - resolve-ref
+      - build-dmg
+    name: Publish macOS installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - id: metadata
+        name: Derive artifact metadata
+        run: |
+          set -euo pipefail
+          tag="${RAW_REF#refs/tags/}"
+          if [ -z "$tag" ]; then
+            tag="${GITHUB_REF_NAME:-untagged}"
+          fi
+          safe_tag=$(printf '%s' "$tag" | sed 's#[/\\:*?"<>|]#-#g' | tr -d '\r\n')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "safe_tag=$safe_tag" >> "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: macro-dmg-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
+          merge-multiple: 'true'
+      - name: Upload Release Artifacts
+        if: startsWith(steps.metadata.outputs.tag, 'v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          tag_name: ${{ steps.metadata.outputs.tag }}
+          files: release-artifacts/*
+          fail_on_unmatched_files: 'true'
+  publish-macos-x86_64:
+    needs:
+      - resolve-ref
+      - build-dmg-x86_64
+    name: Publish macOS installer (Intel)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - id: metadata
+        name: Derive artifact metadata
+        run: |
+          set -euo pipefail
+          tag="${RAW_REF#refs/tags/}"
+          if [ -z "$tag" ]; then
+            tag="${GITHUB_REF_NAME:-untagged}"
+          fi
+          safe_tag=$(printf '%s' "$tag" | sed 's#[/\\:*?"<>|]#-#g' | tr -d '\r\n')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "safe_tag=$safe_tag" >> "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: macro-dmg-x86_64-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
+          merge-multiple: 'true'
+      - name: Upload Release Artifacts
+        if: startsWith(steps.metadata.outputs.tag, 'v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          tag_name: ${{ steps.metadata.outputs.tag }}
+          files: release-artifacts/*
+          fail_on_unmatched_files: 'true'
+  publish-windows:
+    needs:
+      - resolve-ref
+      - build-windows
+      - launch-windows
+    if: needs.build-windows.outputs.publish == 'true'
+    name: Publish Windows installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - id: metadata
+        name: Derive artifact metadata
+        run: |
+          set -euo pipefail
+          tag="${RAW_REF#refs/tags/}"
+          if [ -z "$tag" ]; then
+            tag="${GITHUB_REF_NAME:-untagged}"
+          fi
+          safe_tag=$(printf '%s' "$tag" | sed 's#[/\\:*?"<>|]#-#g' | tr -d '\r\n')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "safe_tag=$safe_tag" >> "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: macro-windows-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
           merge-multiple: 'true'
       - name: Upload Release Artifacts
@@ -2802,9 +3223,12 @@ jobs:
   publish-release:
     needs:
       - resolve-ref
-      - publish-installers
       - qa-macos
-    if: '!cancelled() && needs.publish-installers.result == ''success'' && needs.qa-macos.result == ''success'' && startsWith(needs.resolve-ref.outputs.ref, ''refs/tags/v'')'
+      - publish-linux
+      - publish-macos
+      - publish-macos-x86_64
+      - publish-windows
+    if: '!cancelled() && needs.resolve-ref.result == ''success'' && (needs.publish-linux.result == ''success'' || (needs.publish-macos.result == ''success'' && needs.qa-macos.result == ''success'') || (needs.publish-macos-x86_64.result == ''success'' && needs.qa-macos.result == ''success'') || needs.publish-windows.result == ''success'') && startsWith(needs.resolve-ref.outputs.ref, ''refs/tags/v'')'
     name: Sign and publish desktop updates
     runs-on: ubuntu-latest
     permissions:
@@ -2838,12 +3262,30 @@ jobs:
         shell: bash
         env:
           RAW_REF: ${{ needs.resolve-ref.outputs.ref }}
-      - name: Download Build Artifacts
+      - name: Download macro-appimage
+        if: needs.publish-linux.result == 'success'
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          pattern: macro-*
+          name: macro-appimage-${{ steps.metadata.outputs.safe_tag }}
           path: release-artifacts
-          merge-multiple: 'true'
+      - name: Download macro-dmg
+        if: needs.publish-macos.result == 'success' && needs.qa-macos.result == 'success'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: macro-dmg-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
+      - name: Download macro-dmg-x86_64
+        if: needs.publish-macos-x86_64.result == 'success' && needs.qa-macos.result == 'success'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: macro-dmg-x86_64-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
+      - name: Download macro-windows
+        if: needs.publish-windows.result == 'success'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: macro-windows-${{ steps.metadata.outputs.safe_tag }}
+          path: release-artifacts
       - name: Sign updater artifacts
         run: |
           set -euo pipefail
@@ -2863,19 +3305,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(jq -r '.TAURI_SIGNING_PRIVATE_KEY_PASSWORD // ""' "$credentials_dir/secrets.json")
           export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
-          # Verify against the public key compiled into EVERY package before publishing.
-          # The Intel Mac and Windows builds are optional: a failed, skipped or
-          # unreleased one must not hold back the others, so each is checked only when it
-          # arrived.
+          # Verify that EVERY package carries the committed updater public key before
+          # publishing.
+          # Each platform is optional: the job downloads only the builds that may be
+          # published (the Mac apps once QA passed), and it runs only when one did.
           shopt -s nullglob
           release_files=(release-artifacts/*.release.json)
-          for required in darwin-aarch64 linux-x86_64; do
-            if [ ! -f "release-artifacts/$required.release.json" ]; then
-              echo "Missing release-artifacts/$required.release.json" >&2
-              exit 1
-            fi
-          done
-          jq -er '.publicKey | select(length > 0)' release-artifacts/darwin-aarch64.release.json > "$credentials_dir/expected.pub"
+          if [ "${#release_files[@]}" -eq 0 ]; then
+            echo "No desktop build to publish in release-artifacts" >&2
+            exit 1
+          fi
+          jq -er '.publicKey | select(length > 0)' apps/web/tauri/desktop-release.json > "$credentials_dir/expected.pub"
           for release_file in "${release_files[@]}"; do
             jq -er '.publicKey | select(length > 0)' "$release_file" > "$credentials_dir/package.pub"
             if ! cmp -s "$credentials_dir/expected.pub" "$credentials_dir/package.pub"; then
@@ -2970,17 +3410,29 @@ jobs:
                   echo "Desktop release already promoted."
                   exit 0
                 fi
-                # A rerun of an optional build that failed (the Intel Mac or Windows app) adds its
-                # platform to the feed this version already published. Allow only that:
-                # every platform already listed, and everything else, must be unchanged.
+                # Each platform publishes on its own, so a rerun of a failed build or of
+                # the Mac QA adds its platform to the feed this version already
+                # published, and a rerun that did not rebuild a listed platform keeps
+                # it. Allow only that: every platform both feeds list, and everything
+                # else, must be unchanged.
                 if ! jq -en --slurpfile new release-artifacts/latest.json --slurpfile old "$work_dir/latest.json" '
                     $new[0] as $n | $old[0] as $o
                     | ($n | del(.platforms)) == ($o | del(.platforms))
-                      and ($o.platforms | to_entries | all(. as $e | $n.platforms[$e.key] == $e.value))
-                      and ($n.platforms | length) > ($o.platforms | length)' >/dev/null; then
+                      and ($n.platforms | to_entries | all(. as $e | ($o.platforms[$e.key] // $e.value) == $e.value))' >/dev/null; then
                   echo "Desktop update feed already has version $candidate_version with different content" >&2
                   exit 1
                 fi
+                jq --slurpfile old "$work_dir/latest.json" '.platforms = ($old[0].platforms + .platforms)' \
+                  release-artifacts/latest.json > "$work_dir/merged.json"
+                if jq -en --slurpfile merged "$work_dir/merged.json" --slurpfile old "$work_dir/latest.json" \
+                    '$merged[0] == $old[0]' >/dev/null; then
+                  # The download links step compares its feed with the promoted one byte for byte.
+                  cp "$work_dir/latest.json" release-artifacts/latest.json
+                  gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --latest
+                  echo "The promoted feed already lists every platform this run built."
+                  exit 0
+                fi
+                cp "$work_dir/merged.json" release-artifacts/latest.json
                 echo "Adding platforms to the promoted feed of version $candidate_version."
                 result=0
               fi
@@ -3050,29 +3502,21 @@ jobs:
           # apps/marketing/seo/download-redirects.json.
           installers=(
             "Macro-$version-aarch64-darwin.dmg Macro-macos-arm64.dmg"
+            "Macro-$version-x86_64-darwin.dmg Macro-macos-x86_64.dmg"
             "Macro-$version-x86_64-linux.AppImage Macro-linux-x86_64.AppImage"
           )
-          # The Intel Mac build is optional. A release without it leaves the previous
-          # Intel installer in place: it still installs, then updates itself once a
-          # release includes Intel again. The website links to it (/download/mac-intel)
-          # only once a release has published it.
-          intel="Macro-$version-x86_64-darwin.dmg"
-          if [ -f "release-artifacts/$intel" ]; then
-            installers+=("$intel Macro-macos-x86_64.dmg")
-          else
-            echo "This release has no Intel Mac installer; leaving Macro-macos-x86_64.dmg unchanged."
-          fi
-          # Check every installer first, so a missing one changes no link.
-          for installer in "${installers[@]}"; do
-            read -r source _ <<< "$installer"
-            if [ ! -f "release-artifacts/$source" ]; then
-              echo "Missing installer $source" >&2
-              exit 1
-            fi
-          done
+          # Each platform publishes on its own. A release whose build of one failed,
+          # was skipped or (the Mac apps) failed QA has no installer for it here, and
+          # leaves the previous one in place: it still installs, then updates itself
+          # once a release includes that platform again. The website links to the Intel
+          # installer (/download/mac-intel) only once a release has published it.
           for installer in "${installers[@]}"; do
             read -r source link <<< "$installer"
             file="release-artifacts/$source"
+            if [ ! -f "$file" ]; then
+              echo "This release has no $source; leaving $link unchanged."
+              continue
+            fi
             digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
             list_assets
             if [ "$(asset_field "$link" digest)" = "$digest" ]; then

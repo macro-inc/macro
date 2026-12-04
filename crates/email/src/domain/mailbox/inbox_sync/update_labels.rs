@@ -22,10 +22,10 @@ pub(super) async fn update_labels<L, R, G, Q, E>(
 ) -> result::Result<(), ProcessingError>
 where
     L: GmailOpsLinks,
-    R: InboxSyncRepository,
-    G: InboxSyncGmail,
+    R: InboxSyncRepository + InboxSyncCatalog,
+    G: InboxSyncImportGmail,
     Q: InboxSyncQueue,
-    E: MacroEventBroker + InboxSyncRefresher,
+    E: MacroEventBroker + InboxSyncRefresher + InboxSyncCatalogRefresh,
 {
     let provider_message_id = &payload.provider_message_id;
 
@@ -144,6 +144,14 @@ where
 
     let mut gained_label_ids = Vec::new();
     if !labels_to_add.is_empty() {
+        // Only a label the message gains can be one the stored catalog lacks.
+        super::stored_catalog::cover_labels(
+            ctx,
+            link,
+            labels_to_add.iter().map(String::as_str),
+            || InboxSyncOperation::UpdateLabels(payload.clone()),
+        )
+        .await?;
         gained_label_ids = add_message_labels(
             &ctx.repository,
             link,

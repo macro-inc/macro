@@ -295,7 +295,10 @@ async fn a_viewer_cannot_start_a_timer_and_a_discarded_timer_saves_nothing() {
     assert_eq!(refusal["code"], "forbidden");
     assert_eq!(discarded, StatusCode::NO_CONTENT);
     assert_eq!(empty, Value::Null);
-    assert_eq!(late_stop, json!({"logged": null}));
+    assert_eq!(
+        late_stop,
+        json!({"logged": null, "replacedSessionId": null})
+    );
 }
 
 #[tokio::test]

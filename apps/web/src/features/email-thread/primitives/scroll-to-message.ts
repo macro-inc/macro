@@ -4,7 +4,6 @@ import type { NavDirection } from '../core/thread-window';
 export type ScrollAlign = 'start' | 'end' | 'nearest';
 export {
   isTruncatedMiddleMessage,
-  isUnreadMessage,
   type NavDirection,
   truncatedMiddleCount,
 } from '../core/thread-window';
@@ -16,20 +15,21 @@ export function hiddenMessagesControl(
   return el instanceof HTMLButtonElement ? el : undefined;
 }
 
+/**
+ * The newest message is expanded, and so is one that was the newest while the
+ * thread was open, or that it first showed unread or arriving after it
+ * opened, so new mail never folds the one being read; a reply the reader sends
+ * folds those above it. A message unread now, or with a draft, is expanded too.
+ */
 export function threadMessageIsExpanded(args: {
-  chronologicalIndex: number;
-  listLength: number;
+  shownExpanded: boolean;
   expansionOverride?: boolean;
   isUnread: boolean;
   hasDraft: boolean;
 }): boolean {
   if (args.expansionOverride === false) return false;
   if (args.expansionOverride === true) return true;
-  return (
-    args.chronologicalIndex === args.listLength - 1 ||
-    args.isUnread ||
-    args.hasDraft
-  );
+  return args.shownExpanded || args.isUnread || args.hasDraft;
 }
 
 function scrollportRect(container: HTMLElement) {

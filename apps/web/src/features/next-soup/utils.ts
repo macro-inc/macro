@@ -1,4 +1,5 @@
 import { isListViewID } from '@app/constants/list-views';
+import { markdownCommentRoute } from '@app/features/block-md/markdown-route';
 import { getPreferredCalendarPeriodView } from '@app/features/calendar/calendar-preferences';
 import { openCalendarView } from '@app/features/calendar-view/calendar-navigation';
 import {
@@ -106,7 +107,13 @@ import {
   archiveEmailThreads,
   type EmailArchiveDisposition,
 } from '@queries/email/integration';
-import { setEmailMailboxFolderStates } from '@queries/email/mailbox-state';
+import {
+  emailFolderWritesQueued,
+  emailTrashRestorePoint,
+  setEmailMailboxFolderStates,
+  showEmailUndo,
+} from '@queries/email/mailbox-state';
+import { rememberEmailUndo } from '@queries/email/undo-intents';
 import {
   type NotificationEntityRef,
   updateNotificationsForEntities,
@@ -115,7 +122,7 @@ import {
   bulkMarkNotificationsAsDone,
   bulkMarkNotificationsAsUndone,
 } from '@queries/notification/user-notifications';
-import { invalidateSoupEntity, removeSoupEntities } from '@queries/soup/cache';
+import { hideSearchEntities } from '@queries/soup/cache';
 import { isAfter } from 'date-fns';
 import { match } from 'ts-pattern';
 import { applyGraphqlDoneOptimistic } from './actions/graphql-done-optimism';
@@ -365,6 +372,12 @@ interface OpenEntityOptions {
   channelReadScope?: 'top-level' | 'inbox-row';
   /** Names a channel until its directory record loads. */
   channelFallbackName?: string;
+  /**
+   * Open a document or project at the comment the row's notification names on
+   * touch too. Other lists open just the item there (see `commentParams` in
+   * `openEntity`); the notification list opens the comment, its point.
+   */
+  commentOnTouch?: boolean;
 }
 
 /**
@@ -651,19 +664,22 @@ export async function navigateCalendarPreviewToTarget(
 }
 
 /**
- * Location a plain row click falls back to when no explicit location is given.
- * Email rows open like plain soup rows — at the latest message, expanded —
- * so only non-email snippet entities (calls) fall back to their row hit.
+ * Location a plain row click falls back to when no explicit location is given:
+ * the hit the row shows, so the item opens at its match. Email rows open like
+ * plain soup rows — at the latest message, expanded — and a call opens at its
+ * snippet hit; channel messages and threads keep their own message target.
  * Clicking a specific content hit still passes an explicit location.
  */
 export const getRowClickFallbackLocation = (
   entity: EntityData
-): SearchLocation | undefined =>
-  entity.type === 'agent_session' && isSearchEntity(entity)
-    ? entity.search.contentHitData?.[0]?.location
-    : isHitSnippetEntity(entity) && !isEmailEntity(entity)
-      ? getSnippetHit(entity)?.location
-      : undefined;
+): SearchLocation | undefined => {
+  if (!isSearchEntity(entity) || isEmailEntity(entity)) return undefined;
+  if (isHitSnippetEntity(entity)) return getSnippetHit(entity)?.location;
+  if (entity.type === 'channel_message' || entity.type === 'channel_thread') {
+    return undefined;
+  }
+  return entity.search.contentHitData?.[0]?.location;
+};
 
 /**
  * Opens an entity in a split, handling navigation to specific locations within the entity.
@@ -696,10 +712,6 @@ const openEntity = async (
   if (entity.type === 'team') return;
   const { allowDuplicate, openInNewSplit, splitHandle, mergeHistory } = options;
   let { location } = options;
-
-  if (!location) {
-    location = getRowClickFallbackLocation(entity);
-  }
 
   // Get dependencies internally
   const splitManager = globalSplitManager();
@@ -786,7 +798,25 @@ const openEntity = async (
     return;
   }
 
-  const content = getEntitySplitContent(entity);
+  const commentOnTouch = isTouchDevice() && options.commentOnTouch === true;
+  const content = getEntitySplitContent(entity, { commentOnTouch });
+
+  // A row opens at its first hit. A hosted detail opened at a location may
+  // open a second copy (it goes to the router with `allowDuplicate`), so when
+  // a split already shows the result the row opens it without the hit and
+  // that split is reused. Other opens hand the hit to the split holding the
+  // result themselves. Shift asks for a new split either way.
+  if (!location) {
+    const fallback = getRowClickFallbackLocation(entity);
+    const hostedOpenElsewhere = () =>
+      (reviewsHostedContent(content) ??
+        callsHostedContent(content) ??
+        driveHostedContent(content, { allowDocuments: !isTouchDevice() })) !==
+        undefined && splitManager.findOpenView(content) !== undefined;
+    if (fallback && (openInNewSplit || !hostedOpenElsewhere())) {
+      location = fallback;
+    }
+  }
 
   const channelTarget = getChannelEntityTarget(entity, {
     channelNavigation: options.channelNavigation,
@@ -808,11 +838,17 @@ const openEntity = async (
   // done, so on touch — where the thread is a drawer over the whole page, not a
   // margin card beside the text — the row would cover the document with the
   // same comment on every open. A tap on a document row asks for the document;
-  // the notification list still opens the comment itself.
-  const commentParams =
-    !target && entity.type === 'document' && !isTouchDevice()
+  // the notification list still opens the comment itself (`commentOnTouch`),
+  // through the route, which a touch page reads (markdown documents only).
+  const documentComment =
+    !target && entity.type === 'document'
       ? getDocumentCommentTarget(entity)?.params
       : undefined;
+  const touchCommentRoute = commentOnTouch
+    ? markdownCommentRoute({ ...content, params: documentComment })
+    : undefined;
+  const commentParams =
+    !isTouchDevice() || touchCommentRoute ? documentComment : undefined;
   const crmOpen = target ? undefined : crmMessageOpen(entity, content);
 
   const sourceContent =
@@ -901,18 +937,37 @@ const openEntity = async (
       channelReadScope: options.channelReadScope,
     });
   };
+  // Shift opens beside the list, but a result another pane already shows is
+  // brought up there at the hit, as a plain click brings it up: the open goes
+  // from the list's pane without a duplicate, so the router's claim yields to
+  // that pane, keeping its route and carrying the hit. The split the open
+  // starts from (the list's, or the active one) doesn't count: Home's preview
+  // still opens beside. Stacked panes on touch keep opening a new pane.
+  const openedFrom = splitHandle ?? splitManager.activeSplit();
+  const yieldsToShown =
+    openInNewSplit &&
+    !isTouchDevice() &&
+    splitManager.paneShowing(splitContent, openedFrom?.id) !== undefined;
   const result = splitManager.openWithSplit(splitContent, {
     search:
       crmOpen?.search ??
-      (target ? searchLocationUpdates(content.id, target) : undefined),
+      touchCommentRoute ??
+      (target
+        ? searchLocationUpdates(content.id, target)
+        : yieldsToShown
+          ? {}
+          : undefined),
     onApplied: markNotificationsSeen,
     referredFrom,
     activate: true,
-    preferNewSplit: openInNewSplit,
+    preferNewSplit: openInNewSplit && !yieldsToShown,
+    // The clicked row would otherwise take the keyboard back.
+    focusShownPane: yieldsToShown,
     handle: splitHandle,
     mergeHistory,
     // Hosted details have distinct routes even when they share a component identity.
-    allowDuplicate: allowDuplicate || hostedContent !== undefined,
+    allowDuplicate:
+      !yieldsToShown && (allowDuplicate || hostedContent !== undefined),
     reopen:
       entity.type === 'channel' && !location && openChannelAtLatest
         ? 'latest'
@@ -929,7 +984,7 @@ const openEntity = async (
   // The split is already open; a failed in-block navigation leaves it at its
   // default position, so report it rather than rejecting every caller.
   try {
-    if (commentParams && entity.type === 'document') {
+    if (commentParams && entity.type === 'document' && !touchCommentRoute) {
       // An already-open document ignores new split params.
       await navigateDocumentEntityToComment(entity, blockOrchestrator);
     } else if (crmOpen?.revisit && result.status === 'reused') {
@@ -1048,18 +1103,24 @@ export function calendarViewTargetForEntity(
 }
 
 // TODO(dev-rb/github): Map GitHub PRs to { type: 'pr', id }.
-function getEntitySplitContent(entity: Exclude<EntityData, { type: 'team' }>) {
+function getEntitySplitContent(
+  entity: Exclude<EntityData, { type: 'team' }>,
+  options: { commentOnTouch?: boolean } = {}
+) {
   return (
     match(entity)
       // The Tasks-hosted route carries the project's own identity, so an open
       // project split is reused; the legacy component would mount a redirect
       // shim beside it. Like a document row's comment (`commentParams` in
-      // `openEntity`), the discussion message is a desktop target only.
+      // `openEntity`), the discussion message is a desktop target, and a touch
+      // one only for the notification list.
       .with({ type: 'initiative' }, (entity) =>
         projectHostedContent(
           entity.id,
           'overview',
-          isTouchDevice() ? undefined : getProjectDiscussionId(entity)
+          isTouchDevice() && !options.commentOnTouch
+            ? undefined
+            : getProjectDiscussionId(entity)
         )
       )
       .with({ type: 'document' }, (entity) => {
@@ -1103,21 +1164,44 @@ function getEntitySplitContent(entity: Exclude<EntityData, { type: 'team' }>) {
   );
 }
 
-type TrashEmailsHandle = {
+export type TrashEmailsHandle = {
   /** Fire-and-forget promise for the API calls. Rejects on failure (rolls back optimistic update). */
   done: Promise<void>;
-  /** Optimistically restores all entities and asks the API to restore them from trash. */
-  undo: () => Promise<void>;
+  /** Optimistically restores all entities and asks the API to restore them
+   * from trash. Resolves once the restore is answered or queued; a queued
+   * restore the server refuses later calls `onRefused` instead. */
+  undo: (options?: { onRefused?: () => void }) => Promise<void>;
 };
 
 export type TrashEmailTarget = { id: string; linkId?: string };
 
+/** Undoes a Trash and says how it went, once: a restore the queue admitted
+ * can be refused before Undo resolves (one batch of several) or after. */
+export async function undoTrashWithNotice(
+  handle: TrashEmailsHandle,
+  notice: { restored: () => void; failed: () => void }
+): Promise<void> {
+  let failed = false;
+  const fail = () => {
+    if (failed) return;
+    failed = true;
+    notice.failed();
+  };
+  try {
+    await handle.undo({ onRefused: fail });
+  } catch {
+    fail();
+    return;
+  }
+  if (!failed) notice.restored();
+}
+
 /**
  * Trash one or more email threads.
  *
- * Optimistically removes them from the soup and from all email queries,
- * then sends the desired trash state to the API. If anything fails, rolls
- * back the optimistic update.
+ * Optimistically removes them from the soup, from all email queries and from
+ * the cached searches, then sends the desired trash state to the API. If
+ * anything fails, rolls back the optimistic update.
  *
  * Returns synchronously so the caller can show the undo toast immediately.
  */
@@ -1132,7 +1216,9 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   });
 
   const idSet = new Set(ids);
-  const soupTxn = removeSoupEntities(idSet);
+  // The server's deletion reaches the searches only once the local cache has
+  // processed it, which can take long while the cache stalls.
+  const searchResults = hideSearchEntities(idSet, 'email');
 
   // Optimistically remove from email queries
   for (const [key, data] of previousEmail) {
@@ -1147,64 +1233,125 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
   }
 
   const rollback = () => {
-    soupTxn.rollback();
     for (const [key, data] of previousEmail) {
       queryClient.setQueryData(key, data);
     }
   };
 
+  let markDispatched = () => {};
+  const dispatched = new Promise<void>((resolve) => {
+    markDispatched = resolve;
+  });
+  let failed = false;
+  let undone = false;
+  const restorePoint = emailTrashRestorePoint();
+
   const done = (async () => {
     try {
       // Settle every request so a partial failure can be compensated.
-      const outcomes = await setEmailMailboxFolderStates(ids, 'TRASHED', true);
+      const outcomes = await setEmailMailboxFolderStates(ids, 'TRASHED', true, {
+        onDispatched: markDispatched,
+        restorePoint,
+      });
 
       const failure = outcomes.find((o) => o.status === 'rejected');
       if (failure) {
         // Revert the threads that did trash so the server matches the rollback
         // below; best effort, so a failed revert can't mask the original error.
-        await setEmailMailboxFolderStates(
-          ids.filter((_, index) => outcomes[index].status === 'fulfilled'),
-          'TRASHED',
-          false
-        );
+        // An Undo already sent restores every thread.
+        if (!undone)
+          await setEmailMailboxFolderStates(
+            ids.filter((_, index) => outcomes[index].status === 'fulfilled'),
+            'TRASHED',
+            false,
+            { restorePoint }
+          );
         throw failure.reason;
       }
     } catch (err) {
+      failed = true;
       rollback();
+      searchResults.restore();
       throw err;
     } finally {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.all.email }),
-        ...ids.map((id) => invalidateSoupEntity(id)),
-      ]);
+      markDispatched();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.all.email });
     }
   })();
 
   return {
     done,
-    undo: async () => {
-      // Wait for the trash calls to finish before restoring the threads. On any
-      // failure `done` has already rolled back and reverted the server, so
-      // there is nothing left to undo.
-      try {
-        await done;
-      } catch {
+    undo: async (options) => {
+      // A trash that already failed was rolled back and reverted on the
+      // server, so there is nothing left to undo.
+      if (failed) return;
+
+      // The threads show again at once: the restore predicts them back as
+      // they were before the trash (one the cache could not read first shows
+      // once the restore is answered). It only has to queue behind the trash,
+      // not wait for the trash's answer; without the cache's queue it waits
+      // for the answer, which can say the trash failed.
+      rollback();
+      searchResults.restore();
+      const intent = rememberEmailUndo(restorePoint);
+      const stopShowing = showEmailUndo(restorePoint, ids);
+      await dispatched;
+      intent.dispatched();
+      if (!emailFolderWritesQueued()) {
+        // The queue paused since a Trash went in and still holds it: a
+        // restore sent now could reach the server first.
+        if (
+          restorePoint.trashes.some(
+            ({ write }) => write.transactionId() !== undefined
+          )
+        ) {
+          intent.replayWhenQueued();
+          stopShowing();
+          return;
+        }
+        // Sent without the queue, the restore would overtake the trash: wait
+        // for its answer.
+        await Promise.allSettled([done]);
+      }
+      if (failed) {
+        intent.forget();
+        stopShowing();
         return;
       }
+      undone = true;
 
-      rollback();
-
+      let refusalReported = false;
       try {
         const outcomes = await setEmailMailboxFolderStates(
           ids,
           'TRASHED',
-          false
+          false,
+          {
+            restorePoint,
+            replaceTrash: true,
+            // Each batch of a large restore is settled on its own.
+            onRestoreRefused: () => {
+              queryClient.invalidateQueries({ queryKey: queryKeys.all.email });
+              searchResults.refresh();
+              if (refusalReported) return;
+              refusalReported = true;
+              options?.onRefused?.();
+            },
+          }
         );
         const failure = outcomes.find(
           (outcome) => outcome.status === 'rejected'
         );
-        if (failure) throw failure.reason;
+        if (failure) {
+          searchResults.refresh();
+          throw failure.reason;
+        }
+        // The Trash's deletion can reach the searches after Undo put the
+        // threads back in them.
+        searchResults.restore();
       } finally {
+        intent.forget();
+        stopShowing();
         // The legacy lists take their restored rows from the rollback.
         await queryClient.invalidateQueries({
           queryKey: queryKeys.all.email,

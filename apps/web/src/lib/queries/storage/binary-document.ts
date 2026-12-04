@@ -1,4 +1,9 @@
 import type { FetchError } from '@core/service';
+import {
+  failedContentReason,
+  PREVIEW_FAILED,
+  PREVIEW_PENDING,
+} from '@core/util/preview-pending';
 import { catchToResult, type ResultError, throwOnErr } from '@core/util/result';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { Span } from '@macro-inc/observability';
@@ -16,7 +21,12 @@ const BINARY_DOCUMENT_STALE_TIME = 5 * 60 * 1000; // 5 minutes
 const BINARY_DOCUMENT_GC_TIME = 10 * 60 * 1000; // 10 minutes
 
 type BinaryDocumentData = GetDocumentResponseData & { blobUrl: string };
-type BinaryDocumentError = FetchError | 'INVALID_DOCUMENT';
+
+export type BinaryDocumentError =
+  | FetchError
+  | 'INVALID_DOCUMENT'
+  | typeof PREVIEW_PENDING
+  | typeof PREVIEW_FAILED;
 
 /**
  * Runs one phase of a load as a child of the caller's span. Without one it
@@ -74,8 +84,25 @@ export async function fetchBinaryDocumentData(
       'file.location.state',
       location?.content.state ?? 'unavailable'
     );
+    const failure = location && failedContentReason(location.content);
+    if (failure) phase?.setAttr('file.content.failure', failure);
     return location;
   });
+
+  if (location && failedContentReason(location.content)) {
+    return err([
+      { code: PREVIEW_FAILED, message: 'The document can’t be previewed' },
+    ]);
+  }
+
+  if (
+    location?.content.state === 'pending' ||
+    location?.content.state === 'failed'
+  ) {
+    return err([
+      { code: PREVIEW_PENDING, message: 'The document is not ready to view' },
+    ]);
+  }
 
   if (
     !location ||

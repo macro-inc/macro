@@ -59,6 +59,8 @@ Joining an existing team or accepting an invitation keeps its existing behavior.
 
 ## Setup plan step — `/app/onboarding`
 
+A member of someone else's team skips the plan step: only a team's owner buys a
+plan, for the whole team (checkout answers 409 for anyone else on a team).
 The plan step offers Pro with a 30-day trial only after the server confirms
 first-subscription eligibility. Returning customers see `Get more with Pro.`
 and `Get Pro` at the paid monthly price, without trial copy. A loading or failed
@@ -69,7 +71,9 @@ a replacement subscription. The comparison below the offer includes Free,
 Pro, and Max (see [login](login.md#desktop-onboarding)). Customers can also
 purchase plans afterwards in **Settings → Billing**. Max in that comparison
 starts paid checkout with no trial. A later switch from a Pro trial to Max
-ends the trial and charges Max immediately.
+ends the trial and charges Max immediately. In the desktop app checkout opens
+in the system browser and returns to the web app; the plan step stays usable,
+so closing that browser leaves Start trial and Continue with Free available.
 
 ## Routines step — `/app/onboarding`
 

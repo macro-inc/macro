@@ -1,22 +1,9 @@
-// Macro computers: billing and fleet failures that need a person.
+// Macro computers: fleet and agent take-back failures that need a person.
 //
 // New monitors, not adopted. Each reads an error-level log event with a fixed
 // message, written by crates/hosted_runtimes, so these strings are their
 // contract (see crates/hosted_runtimes/AGENTS.md):
 //
-// - `computer billing item removal abandoned`, from authentication-service:
-//   removing a computer's Stripe subscription item failed for its whole
-//   attempt cap and stopped retrying, so the team may still be billed for a
-//   computer it no longer has. Fields: `computer_id`, `effect_id`, `attempts`.
-// - `computer purchase refund abandoned`, from authentication-service: a
-//   computer released after failing its first start twice could not be
-//   refunded within its attempt cap, so the team paid for a computer that
-//   never worked. Fields: `computer_id`, `effect_id`, `attempts`.
-// - `computer purchase refund found no paid purchase`, from
-//   authentication-service: a computer released after two failed first starts
-//   was billed on an item, but no paid invoice carried its purchase (still
-//   open, or older than the invoices searched), so nothing was refunded.
-//   Fields: `computer_id`.
 // - `agent invite undo abandoned`, from authentication-service: a computer
 //   bought for an agent teammate was released after failing its first start,
 //   and taking the agent back failed for its whole attempt cap. Fields:
@@ -24,6 +11,16 @@
 // - `computer needs an operator`, from agent-harness-service: a computer gave
 //   up restarting, a fleet effect failed for good, or its resources drifted.
 //   Fields: `computer_id`, `reason`.
+// - `release channel rollout halted` and `release channel paused`, from
+//   agent-harness-service, each with `rollout.halted = true`: a teammate
+//   runtime release channel stopped rolling out (a rollback, a computer held
+//   for operator recovery, a release
+//   missing from the catalog, or an operator's pause). Logged once per pause.
+//   Fields: `channel`, `reason`, `version`, `paused_at`. The event is logged
+//   once, so the alert looks back a day rather than resolving within the hour
+//   while the channel stays paused. A rollout that stalls without pausing
+//   (updates in flight or waiting, none started, for hours) has no monitor
+//   yet: the channel span's counts are not span metrics today.
 import * as datadog from '@pulumi/datadog';
 import { goalertWebhooks } from '../goalert';
 import { notify, RENOTIFY_MINUTES } from '../notify';
@@ -32,62 +29,18 @@ for (const environment of ['dev', 'prod'] as const) {
   const env = `env:${environment}`;
 
   new datadog.Monitor(
-    `computer-billing-removal-abandoned-${environment}`,
+    `teammate-release-channel-halted-${environment}`,
     {
-      name: `[${environment.toUpperCase()}] Computers: billing item removal abandoned for {{computer_id.name}}`,
+      name: `[${environment.toUpperCase()}] Computers: release channel {{channel.name}} stopped rolling out`,
       type: 'log alert',
-      query: `logs("service:authentication-service status:error \\"computer billing item removal abandoned\\" ${env}").index("*").rollup("count").by("@computer_id").last("1h") > 0`,
-      message: `Removing the Stripe subscription item of computer {{computer_id.name}} failed for its whole retry budget and stopped. The team may still be billed for a computer that was canceled or released.
+      query: `logs("service:agent-harness-service status:error @rollout.halted:true ${env}").index("*").rollup("count").by("@channel").last("1d") > 0`,
+      message: `Release channel {{channel.name}} paused, so no teammate on it gets the release until it is unpaused. The log's reason names the computer that rolled back or is held, or the release missing from the catalog.
 
-Find the item carrying metadata computer_id={{computer_id.name}} on the team subscription and remove it without proration, or confirm it is gone. Search @computer_id:{{computer_id.name}} "billing effect failed" for the errors. See crates/hosted_runtimes/AGENTS.md.
+Fix the cause (for a held computer, its recovery hold), then run \`release-channel unpause {{channel.name}} --yes\`. See the teammate rollout section of docs/runbooks/firecracker-computers-rollout.md.
 
 ${notify({ pages: environment === 'prod', environment })}`,
       monitorThresholds: { critical: '0' },
-      tags: [env, 'service:authentication-service'],
-      priority: environment === 'prod' ? '2' : '3',
-      includeTags: true,
-      requireFullWindow: false,
-      renotifyInterval: RENOTIFY_MINUTES,
-      onMissingData: 'resolve',
-    },
-    { dependsOn: goalertWebhooks }
-  );
-
-  new datadog.Monitor(
-    `computer-purchase-refund-abandoned-${environment}`,
-    {
-      name: `[${environment.toUpperCase()}] Computers: purchase refund abandoned for {{computer_id.name}}`,
-      type: 'log alert',
-      query: `logs("service:authentication-service status:error \\"computer purchase refund abandoned\\" ${env}").index("*").rollup("count").by("@computer_id").last("1h") > 0`,
-      message: `Computer {{computer_id.name}} failed its first start twice and was released, but refunding its purchase failed for its whole retry budget. The team paid for a computer that never worked.
-
-Find the invoice line whose price has metadata computer_id={{computer_id.name}} and credit note it (refund the card part), then remove the item carrying that computer_id without proration. Search @computer_id:{{computer_id.name}} "billing effect failed" for the errors. See crates/hosted_runtimes/AGENTS.md.
-
-${notify({ pages: environment === 'prod', environment })}`,
-      monitorThresholds: { critical: '0' },
-      tags: [env, 'service:authentication-service'],
-      priority: environment === 'prod' ? '2' : '3',
-      includeTags: true,
-      requireFullWindow: false,
-      renotifyInterval: RENOTIFY_MINUTES,
-      onMissingData: 'resolve',
-    },
-    { dependsOn: goalertWebhooks }
-  );
-
-  new datadog.Monitor(
-    `computer-purchase-refund-unmatched-${environment}`,
-    {
-      name: `[${environment.toUpperCase()}] Computers: no purchase found to refund for {{computer_id.name}}`,
-      type: 'log alert',
-      query: `logs("service:authentication-service status:error \\"computer purchase refund found no paid purchase\\" ${env}").index("*").rollup("count").by("@computer_id").last("1h") > 0`,
-      message: `Computer {{computer_id.name}} was released after failing its first start twice and was billed on an item, but no paid invoice carried its purchase, so nothing was refunded.
-
-Find the team's invoice whose line has a price with metadata computer_id={{computer_id.name}} (it may still be open, or older than the 20 most recent paid invoices) and credit note it. See crates/hosted_runtimes/AGENTS.md.
-
-${notify({ pages: environment === 'prod', environment })}`,
-      monitorThresholds: { critical: '0' },
-      tags: [env, 'service:authentication-service'],
+      tags: [env, 'service:agent-harness-service'],
       priority: environment === 'prod' ? '2' : '3',
       includeTags: true,
       requireFullWindow: false,

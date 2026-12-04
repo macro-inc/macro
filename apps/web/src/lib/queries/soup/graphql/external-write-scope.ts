@@ -8,9 +8,19 @@ const NO_TYPES: readonly string[] = [];
 const COMPANY_TYPES = ['GraphqlSoupCrmCompany'] as const;
 const CONTACT_TYPES = ['GraphqlSoupCrmContact'] as const;
 const CRM_TYPES = [...COMPANY_TYPES, ...CONTACT_TYPES] as const;
+const FOREIGN_ENTITY_TYPES = ['GraphqlSoupForeignEntity'] as const;
+const COMPANY_FOREIGN_TYPES = [
+  ...COMPANY_TYPES,
+  ...FOREIGN_ENTITY_TYPES,
+] as const;
+const CONTACT_FOREIGN_TYPES = [
+  ...CONTACT_TYPES,
+  ...FOREIGN_ENTITY_TYPES,
+] as const;
+const SOUP_TYPES = [...CRM_TYPES, ...FOREIGN_ENTITY_TYPES] as const;
 
-/** Contacts: a nil ID on an `and` path, or on both sides of an `or`, matches none. */
-function excludesCrmContacts(filter: unknown): boolean {
+/** A nil ID on an `and` path, or on both sides of an `or`, matches none. */
+function excludesIdFilter(filter: unknown): boolean {
   if (!filter || typeof filter !== 'object') return false;
   if (
     'and' in filter &&
@@ -20,8 +30,7 @@ function excludesCrmContacts(filter: unknown): boolean {
     'right' in filter.and
   )
     return (
-      excludesCrmContacts(filter.and.left) ||
-      excludesCrmContacts(filter.and.right)
+      excludesIdFilter(filter.and.left) || excludesIdFilter(filter.and.right)
     );
   if (
     'or' in filter &&
@@ -31,8 +40,7 @@ function excludesCrmContacts(filter: unknown): boolean {
     'right' in filter.or
   )
     return (
-      excludesCrmContacts(filter.or.left) &&
-      excludesCrmContacts(filter.or.right)
+      excludesIdFilter(filter.or.left) && excludesIdFilter(filter.or.right)
     );
   return (
     'literal' in filter &&
@@ -102,15 +110,29 @@ export function crmExternalWriteTypes(filters: unknown): readonly string[] {
       : undefined;
   const companies = !excludesCrmCompanies(companyFilter);
   // Contacts are opt-in, unlike companies in a general Soup list.
-  const contacts = contactFilter && !excludesCrmContacts(contactFilter);
+  const contacts = contactFilter && !excludesIdFilter(contactFilter);
   if (companies && contacts) return CRM_TYPES;
   if (companies) return COMPANY_TYPES;
   if (contacts) return CONTACT_TYPES;
   return NO_TYPES;
 }
 
+/** Empty pages need the same write fence as pages containing a matching record. */
+export function soupExternalWriteTypes(filters: unknown): readonly string[] {
+  const crmTypes = crmExternalWriteTypes(filters);
+  const foreignFilter =
+    filters && typeof filters === 'object' && 'foreignEntityFilter' in filters
+      ? filters.foreignEntityFilter
+      : undefined;
+  if (excludesIdFilter(foreignFilter)) return crmTypes;
+  if (crmTypes === CRM_TYPES) return SOUP_TYPES;
+  if (crmTypes === COMPANY_TYPES) return COMPANY_FOREIGN_TYPES;
+  if (crmTypes === CONTACT_TYPES) return CONTACT_FOREIGN_TYPES;
+  return FOREIGN_ENTITY_TYPES;
+}
+
 /** Durable descriptors omit page-local context; recover it before urql can share a request. */
-export function resolveCrmExternalWriteTypes(
+export function resolveSoupExternalWriteTypes(
   operation: Pick<Operation, 'query' | 'variables'>
 ): readonly string[] | undefined {
   let found = false;
@@ -134,13 +156,13 @@ export function resolveCrmExternalWriteTypes(
           ? input.initial
           : undefined;
       // An opaque replayed cursor may outlive every mounted reader. Its precise
-      // scope is unavailable, so conservatively protect both CRM record types.
+      // scope is unavailable, so conservatively protect every external-write type.
       const dependencies =
         initial && typeof initial === 'object'
-          ? crmExternalWriteTypes(
+          ? soupExternalWriteTypes(
               'filters' in initial ? initial.filters : undefined
             )
-          : CRM_TYPES;
+          : SOUP_TYPES;
       for (const type of dependencies) types.add(type);
     },
   });

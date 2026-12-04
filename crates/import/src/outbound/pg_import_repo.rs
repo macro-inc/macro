@@ -6,9 +6,9 @@
 
 use crate::domain::models::{
     ImportEntity, ImportKind, ImportRun, ImportSource, ImportStatus, Initiator, RunErrorKind,
-    RunStatus, ScanCounts, TEAMMATE_STOPPED,
+    RunStatus, ScanCounts,
 };
-use crate::domain::ports::{ImportError, ImportRepo, Result};
+use crate::domain::ports::{HeldWrite, ImportError, ImportRepo, Result};
 use agent_session::domain::notifications::NotificationWriter;
 use chrono::{DateTime, Utc};
 use macro_user_id::cowlike::CowLike;
@@ -150,6 +150,8 @@ struct ImportRunDbRow {
     scanned_data_sources: Option<i32>,
     review_id: Option<Uuid>,
     review_session_id: Option<Uuid>,
+    plan_summary: Option<serde_json::Value>,
+    plan_warnings: Option<serde_json::Value>,
 }
 
 /// A stored error kind; one this build does not know (written by a newer
@@ -186,6 +188,11 @@ impl TryFrom<ImportRunDbRow> for ImportRun {
             scanned,
             review_id: row.review_id,
             review_session_id: row.review_session_id,
+            plan_summary: row.plan_summary,
+            plan_warnings: match row.plan_warnings {
+                Some(warnings) => serde_json::from_value(warnings)?,
+                None => Vec::new(),
+            },
         })
     }
 }
@@ -196,27 +203,31 @@ fn run_status_strings(statuses: &[RunStatus]) -> Vec<String> {
 
 /// Send the rows waiting on `holders`, which stopped being written, back to
 /// staged. Run after the update that moved the holders, as its own
-/// statement, so it sees waiters that committed meanwhile.
+/// statement, so it sees waiters that committed meanwhile. Returns the
+/// users whose rows were released.
 async fn release_waiters(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     holders: &[Uuid],
-) -> Result<u64> {
-    let result = sqlx::query!(
+    message: &str,
+) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar!(
         r#"
         UPDATE import_entity
         SET status = 'staged', waiting_on = NULL, last_error = $2, updated_at = NOW()
         WHERE waiting_on = ANY($1::uuid[]) AND status = 'importing'
+        RETURNING user_id
         "#,
         holders,
-        TEAMMATE_STOPPED,
+        message,
     )
-    .execute(&mut **transaction)
-    .await?;
-    Ok(result.rows_affected())
+    .fetch_all(&mut **transaction)
+    .await
 }
 
 impl ImportRepo for PgImportRepo {
-    #[tracing::instrument(skip(self, user), err)]
+    // The source's own id (a Drive file id, say) is not recorded; the span
+    // names the ledger row it found.
+    #[tracing::instrument(skip(self, user, foreign_id), fields(source = source.as_ref(), import_id = tracing::field::Empty), err)]
     async fn get_own_by_foreign_id(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -237,6 +248,9 @@ impl ImportRepo for PgImportRepo {
         )
         .fetch_optional(&self.pool)
         .await?;
+        if let Some(row) = &row {
+            tracing::Span::current().record("import_id", tracing::field::display(row.id));
+        }
         // A row of a source this build does not know (written by a newer
         // binary during a rollout) reads as absent, not as a failure.
         row.filter(|row| known_source(&row.source))
@@ -493,46 +507,15 @@ impl ImportRepo for PgImportRepo {
         entity_type: &str,
         team_id: Option<Uuid>,
     ) -> Result<Option<ImportEntity>> {
-        let mut transaction = self.pool.begin().await?;
-        let row = sqlx::query_as!(
-            ImportEntityDbRow,
-            r#"
-            UPDATE import_entity
-            SET status = 'imported', entity_id = $3, entity_type = $4,
-                team_id = COALESCE($5, team_id), waiting_on = NULL,
-                last_error = NULL, updated_at = NOW()
-            WHERE user_id = $1 AND id = $2 AND status = 'importing'
-            RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
-                      initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,
-                      updated_at
-            "#,
-            user.as_ref(),
-            id,
-            entity_id,
-            entity_type,
-            team_id,
+        Ok(
+            match self
+                .finish_importing(user, id, entity_id, entity_type, team_id, None)
+                .await?
+            {
+                HeldWrite::Done(finish) => Some(finish.row),
+                HeldWrite::Skipped | HeldWrite::LeaseLost => None,
+            },
         )
-        .fetch_optional(&mut *transaction)
-        .await?;
-        if row.is_some() {
-            // Its own statement, so it sees waiters that committed while the
-            // update above waited for their lock on this row.
-            sqlx::query!(
-                r#"
-                UPDATE import_entity
-                SET status = 'imported', entity_id = $2, entity_type = $3, waiting_on = NULL,
-                    last_error = NULL, updated_at = NOW()
-                WHERE waiting_on = $1 AND status = 'importing'
-                "#,
-                id,
-                entity_id,
-                entity_type,
-            )
-            .execute(&mut *transaction)
-            .await?;
-        }
-        transaction.commit().await?;
-        row.map(ImportEntity::try_from).transpose()
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -542,26 +525,10 @@ impl ImportRepo for PgImportRepo {
         id: Uuid,
         error: &str,
     ) -> Result<bool> {
-        let mut transaction = self.pool.begin().await?;
-        let result = sqlx::query!(
-            r#"
-            UPDATE import_entity
-            SET status = 'staged', last_error = $3, team_id = NULL, waiting_on = NULL,
-                updated_at = NOW()
-            WHERE user_id = $1 AND id = $2 AND status = 'importing'
-            "#,
-            user.as_ref(),
-            id,
-            error,
-        )
-        .execute(&mut *transaction)
-        .await?;
-        let moved = result.rows_affected() > 0;
-        if moved {
-            release_waiters(&mut transaction, &[id]).await?;
-        }
-        transaction.commit().await?;
-        Ok(moved)
+        Ok(matches!(
+            self.fail_importing(user, id, error, None).await?,
+            HeldWrite::Done(())
+        ))
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -578,12 +545,13 @@ impl ImportRepo for PgImportRepo {
                 updated_at = NOW()
             WHERE user_id = $1 AND status = 'importing'
               AND source = ANY($3::text[])
-              AND NOT (source IN ('notion', 'linear', 'jira', 'hubspot', 'clickup') AND metadata->'plan' IS NOT NULL)
+              AND NOT (source = ANY($4::text[]) AND metadata->'plan' IS NOT NULL)
               AND updated_at < NOW() - ($2::double precision * interval '1 second')
             "#,
             user.as_ref(),
             older_than_secs as f64,
             &managed_sources(),
+            &workspace_sources(),
         )
         .execute(&self.pool)
         .await?;
@@ -659,7 +627,7 @@ impl ImportRepo for PgImportRepo {
                    CASE WHEN status = 'running' THEN scanned_pages END AS scanned_pages,
                    CASE WHEN status = 'running' THEN scanned_data_sources END
                        AS scanned_data_sources,
-                   review_id, review_session_id
+                   review_id, review_session_id, plan_summary, plan_warnings
             FROM import_run WHERE user_id = $1
             ORDER BY source
             "#,
@@ -691,7 +659,9 @@ impl ImportRepo for PgImportRepo {
             SET status = 'running', error = NULL, error_kind = NULL, updated_at = NOW(),
                 scanned_pages = NULL, scanned_data_sources = NULL,
                 lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
-                review_session_id = NULL, review_id = NULL, write_review_id = NULL
+                review_session_id = NULL, review_id = NULL, write_review_id = NULL,
+                plan_summary = NULL,
+                plan_warnings = NULL
             WHERE import_run.status::text = ANY($3::text[])
             "#,
             user.as_ref(),
@@ -718,12 +688,13 @@ impl ImportRepo for PgImportRepo {
                 updated_at = NOW()
             WHERE user_id = $1 AND status IN ('running', 'importing')
               AND source = ANY($3::text[])
-              AND source NOT IN ('notion', 'linear', 'jira', 'hubspot', 'clickup')
+              AND NOT source = ANY($4::text[])
               AND updated_at < NOW() - ($2::double precision * interval '1 second')
             "#,
             user.as_ref(),
             older_than_secs as f64,
             &managed_sources(),
+            &workspace_sources(),
         )
         .execute(&self.pool)
         .await?;
@@ -765,4 +736,42 @@ impl From<sqlx::Error> for ImportError {
     fn from(e: sqlx::Error) -> Self {
         Self::Db(rootcause::report!(e).into_dynamic())
     }
+}
+
+/// Move the user's `importing` row `id` back to `staged` with `error`,
+/// dropping its team claim, and release the rows waiting on it, in the
+/// caller's transaction. Returns whether it moved.
+async fn fail_importing_in(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user: &MacroUserIdStr<'static>,
+    id: Uuid,
+    error: &str,
+) -> Result<bool> {
+    let result = sqlx::query!(
+        r#"
+        UPDATE import_entity
+        SET status = 'staged', last_error = $3, team_id = NULL, waiting_on = NULL,
+            updated_at = NOW()
+        WHERE user_id = $1 AND id = $2 AND status = 'importing'
+        "#,
+        user.as_ref(),
+        id,
+        error,
+    )
+    .execute(&mut **transaction)
+    .await?;
+    let moved = result.rows_affected() > 0;
+    if moved {
+        release_waiters(transaction, &[id], crate::domain::models::TEAMMATE_STOPPED).await?;
+    }
+    Ok(moved)
+}
+
+/// The sources whose reviewed workspace runs the discovery reapers skip.
+fn workspace_sources() -> Vec<String> {
+    ImportSource::all()
+        .into_iter()
+        .filter(|source| source.imports_workspaces())
+        .map(|source| source.as_ref().to_string())
+        .collect()
 }

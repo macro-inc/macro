@@ -65,7 +65,9 @@ import { actOnCurrentSelection } from './act-on-current-selection';
 import { commandSearchResultKey } from './contact-items';
 import { defaultCommandResultIndex } from './core/default-result-index';
 import { shouldUseUniversalInputForSearch } from './core/universal-input-mode';
+import { destinationTakesKeyboard } from './destination-takes-keyboard';
 import { createCommandResultOpener } from './open-command-result';
+import { useCommandServiceSearch } from './queries/service-search';
 import { trackCommandUsage } from './recency';
 import { CommandState } from './state';
 import type { CategoryFilter } from './types';
@@ -170,7 +172,7 @@ export function CommandMenu() {
             (!isGithubPrEntity(item.data) || USE_MACRO_PR_SUMMARY_BLOCK)))
     );
     if (
-      isSearchItem(item) ||
+      destinationTakesKeyboard(item) ||
       isAskAiItem(item) ||
       isUserItem(item) ||
       item.kind === 'new-project' ||
@@ -183,7 +185,11 @@ export function CommandMenu() {
   return (
     <Dialog
       class="[&>[data-command-menu]>[data-layer]>[data-surface]]:border-0! [&>[data-command-menu]>[data-layer]>[data-surface]]:bg-transparent [&>[data-command-menu]>[data-layer]>[data-surface]]:rounded-[24px]"
-      onOpenChange={CommandState.setIsOpen}
+      // A click outside or Escape the menu's keys left to the dialog keeps
+      // what was typed for the next opening.
+      onOpenChange={(open) =>
+        open ? CommandState.setIsOpen(true) : CommandState.dismiss()
+      }
       onCloseAutoFocus={(e) => {
         if (suppressCloseAutoFocus || CommandState.focusDestinationOnClose()) {
           e.preventDefault();
@@ -234,8 +240,19 @@ type CommandMenuInnerProps = {
 
 export function CommandMenuInner(props: CommandMenuInnerProps) {
   const universalInputEnabled = useUniversalInputEnabled();
-  const [expanded, setExpanded] = createSignal(false);
-  let selection = { start: 0, end: 0 };
+  // A dismissed draft comes back as it was left, its text selected so typing
+  // replaces it.
+  const restoring = CommandState.restoringDraft();
+  const [expanded, setExpanded] = createSignal(
+    restoring?.composer !== undefined
+  );
+  let selection = restoring
+    ? { start: 0, end: restoring.query.length }
+    : { start: 0, end: 0 };
+  // Only the first composer of this opening takes the kept draft, and only for
+  // the text it was kept with: cleared or closed, the composer opens again
+  // afresh, even for the same text.
+  let keptComposer = restoring?.composer;
   let typing = false;
   let composing = false;
   let input: HTMLTextAreaElement | undefined;
@@ -298,9 +315,9 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
   onCleanup(() => {
     disposed = true;
   });
-  const finish = () => {
+  const finish = (result?: { takesKeyboard?: boolean }) => {
     props.onHint?.();
-    CommandState.close();
+    CommandState.close({ returnFocus: !result?.takesKeyboard });
   };
   const searchMenu = () => (
     <CommandSearchMenu
@@ -318,31 +335,59 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
   return (
     <div class="contents" data-command-menu>
       <Show when={expanded() && eligible()} fallback={searchMenu()}>
-        <CommandComposerMenu {...props}>
-          <Suspense
-            fallback={<p class="text-sm text-ink-muted">Opening composer…</p>}
-          >
-            <CommandUniversalInput
-              text={CommandState.query()}
-              selection={selection}
-              layout={CommandComposerLayout}
-              onTextChange={(text) => {
-                CommandState.setQuery(text.trim() ? text : '');
-                if (!text.trim()) setExpanded(false);
-              }}
-              onComplete={finish}
-              onNavigate={finish}
-            />
-          </Suspense>
-        </CommandComposerMenu>
+        {(_shown) => {
+          const draft =
+            keptComposer?.text === CommandState.query()
+              ? keptComposer
+              : undefined;
+          keptComposer = undefined;
+          let closeEditorMenu: ((event: KeyboardEvent) => boolean) | undefined;
+          return (
+            <CommandComposerMenu
+              {...props}
+              closeEditorMenu={(event) => closeEditorMenu?.(event) ?? false}
+            >
+              <Suspense
+                fallback={
+                  <p class="text-sm text-ink-muted">Opening composer…</p>
+                }
+              >
+                <CommandUniversalInput
+                  text={CommandState.query()}
+                  selection={selection}
+                  draft={draft}
+                  onDraftChange={CommandState.setComposerDraft}
+                  onSendingChange={CommandState.setComposerSending}
+                  registerEscape={(close) => (closeEditorMenu = close)}
+                  layout={CommandComposerLayout}
+                  onTextChange={(text, edit) => {
+                    CommandState.setQuery(text.trim() ? text : '');
+                    // An input method starting over the selected text leaves
+                    // only its placeholder, a no-break space on Firefox and
+                    // Safari, until the composition ends.
+                    if (!text.trim() && !edit?.composing) setExpanded(false);
+                  }}
+                  onComplete={finish}
+                  onNavigate={() => finish()}
+                />
+              </Suspense>
+            </CommandComposerMenu>
+          );
+        }}
       </Show>
     </div>
   );
 }
 
 function CommandComposerMenu(
-  props: CommandMenuInnerProps & { children: JSX.Element }
+  props: CommandMenuInnerProps & {
+    children: JSX.Element;
+    /** Closes the composer's open menu, if any, and says whether one closed. */
+    closeEditorMenu: (event: KeyboardEvent) => boolean;
+  }
 ) {
+  // Back in the search field, there is no composer draft to keep.
+  onCleanup(() => CommandState.setComposerDraft(undefined));
   const [attachHotkeys, scopeId] = useHotkeyDOMScope('command-composer');
   registerHotkey({
     scopeId,
@@ -352,7 +397,9 @@ function CommandComposerMenu(
     hide: true,
     keyDownHandler: (event) => {
       if (event?.isComposing) return false;
-      CommandState.close();
+      // This runs before the editor sees the key: its open menu closes first.
+      if (event && props.closeEditorMenu(event)) return true;
+      CommandState.dismiss();
       return true;
     },
   });
@@ -445,6 +492,8 @@ function CommandSearchMenu(
 ) {
   const [commandMenuRef, setCommandMenuRef] = createSignal<HTMLDivElement>();
   let searchInput: HTMLTextAreaElement | undefined;
+  /** The last category interaction began with a pointer, not a key. */
+  let categoryPointer = false;
 
   const analytics = useAnalytics();
   const categories = () => CATEGORIES;
@@ -468,6 +517,7 @@ function CommandSearchMenu(
     : useCommandItems(query, categoryFilter, {
         searchActive: CommandState.isOpen,
         contactDiscovery: useCrmContactDiscovery,
+        serviceSearch: useCommandServiceSearch,
       });
   const filteredItems = props.items ?? defaultCommandItems!.items;
   const pagination = defaultCommandItems?.pagination;
@@ -651,7 +701,7 @@ function CommandSearchMenu(
       if (CommandState.commandScopeCommands().length > 0) {
         setActiveScope(hotkeyScope);
       }
-      CommandState.close();
+      CommandState.close({ returnFocus: !destinationTakesKeyboard(item) });
       CommandState.setQuery('');
       runCommand(command);
       return;
@@ -665,7 +715,7 @@ function CommandSearchMenu(
     }
 
     if (openResult(item, openInNewSplit)) {
-      CommandState.close();
+      CommandState.close({ returnFocus: !destinationTakesKeyboard(item) });
       CommandState.setQuery('');
       return;
     }
@@ -769,7 +819,7 @@ function CommandSearchMenu(
         return true;
       }
       // Entity action mode and normal mode both close the menu
-      CommandState.close();
+      CommandState.dismiss();
       return true;
     },
     runWithInputFocused: true,
@@ -840,6 +890,7 @@ function CommandSearchMenu(
     }
     // Returning from the composer mounts a new input in an already-open dialog.
     searchInput?.focus();
+    if (CommandState.restoringDraft()) searchInput?.select();
   });
 
   const runHint = () => {
@@ -963,13 +1014,30 @@ function CommandSearchMenu(
           <Show
             when={isEntityActionMode()}
             fallback={
-              <Tabs
-                aria-label="Result categories"
-                size="sm"
-                options={categoryTabs()}
-                value={categoryFilter()}
-                onChange={CommandState.setCategoryFilter}
-              />
+              // The categories are radios: a click focuses the one clicked,
+              // picked already or not, so a pointer's clicks hand focus back
+              // to the field and typing goes on there. Arrow keys on a focused
+              // category keep moving between categories.
+              <div
+                class="contents"
+                onPointerDown={() => {
+                  categoryPointer = true;
+                }}
+                onKeyDown={() => {
+                  categoryPointer = false;
+                }}
+                onClick={() => {
+                  if (categoryPointer) searchInput?.focus();
+                }}
+              >
+                <Tabs
+                  aria-label="Result categories"
+                  size="sm"
+                  options={categoryTabs()}
+                  value={categoryFilter()}
+                  onChange={CommandState.setCategoryFilter}
+                />
+              </div>
             }
           >
             <EntityActionPreview
@@ -992,8 +1060,10 @@ function CommandSearchMenu(
         />
       </CommandMenuShell.Body>
 
-      <CommandMenuShell.Footer class="bg-transparent">
-        <span class="flex items-center gap-1">
+      {/* Narrow windows leave out secondary hints, and a hint that still does
+          not fit wraps onto a hidden second row instead of being cut off. */}
+      <CommandMenuShell.Footer class="bg-transparent h-10 py-0 flex-wrap content-start gap-y-0">
+        <span class="flex items-center gap-1 shrink-0 whitespace-nowrap h-full">
           <div class="flex gap-1">
             <div class="flex border border-edge-muted text-xxs rounded-md items-center px-1.5 py-px font-normal">
               <Hotkey shortcut={navUpHotkey.hotkey()} class="space-x-1" />
@@ -1014,6 +1084,7 @@ function CommandSearchMenu(
             <HotkeyHint
               command={backspaceHotkey}
               label={t('commandMenu.hintBack')}
+              class="hidden sm:flex"
             />
           </Match>
           <Match when={selectedIsCommand() || isEntityActionMode()}>
@@ -1031,6 +1102,7 @@ function CommandSearchMenu(
               <HotkeyHint
                 command={confirmSplitHotkey}
                 label={t('commandMenu.hintSearchInNewSplit')}
+                class="hidden md:flex"
               />
             </Show>
           </Match>
@@ -1049,12 +1121,14 @@ function CommandSearchMenu(
               <HotkeyHint
                 command={confirmSplitHotkey}
                 label={t('commandMenu.openInNewSplit')}
+                class="hidden md:flex"
               />
             </Show>
             <Show when={canOpenInNewTab() && selectedOpensInSplit()}>
               <HotkeyHint
                 command={confirmTabHotkey}
                 label={t('commandMenu.openInNewTab')}
+                class="hidden md:flex"
               />
             </Show>
           </Match>
@@ -1064,6 +1138,7 @@ function CommandSearchMenu(
           <HotkeyHint
             command={tabHotkey}
             label={t('commandMenu.hintCategory')}
+            class="hidden sm:flex"
           />
         </Show>
         <Show
@@ -1104,11 +1179,16 @@ function EntityActionPreview(props: { entities: EntityData[] }) {
   );
 }
 
-function HotkeyHint(props: { command: RegisterHotkeyReturn; label: string }) {
+function HotkeyHint(props: {
+  command: RegisterHotkeyReturn;
+  label: string;
+  class?: string;
+}) {
   return (
     <CommandMenuHotkeyHint
       hotkey={<Hotkey shortcut={props.command.hotkey()} class="space-x-1" />}
       label={props.label}
+      class={props.class}
     />
   );
 }

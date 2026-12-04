@@ -13,6 +13,7 @@ fn issue(id: &str, parent: Option<&str>, group: Option<&str>) -> Issue {
         priority: Some("Highest".into()),
         assignee_email: Some("owner@example.com".into()),
         due_date: Some("2026-11-01".into()),
+        due_at: None,
         labels: vec!["bug".into()],
         estimate: Some(3.0),
         parent: parent.map(|id| ObjectId::parse(id).unwrap()),
@@ -22,7 +23,6 @@ fn issue(id: &str, parent: Option<&str>, group: Option<&str>) -> Issue {
         url: format!("https://example.com/{id}"),
         comments: Vec::new(),
         dates: None,
-        due_at: None,
     }
 }
 
@@ -127,8 +127,59 @@ fn target_ids_are_stable_random_uuids() {
     assert_eq!(id.get_version(), Some(uuid::Version::Random));
 }
 
+/// Asana's `completed` flag decides completion; an open task's section maps
+/// like a status name where it can, and is Not Started otherwise.
+#[test]
+fn an_asana_task_status_comes_from_completed_then_its_section() {
+    let status = |section: &str, category: &str| {
+        let mut task = issue("1301", None, None);
+        task.status = section.into();
+        task.status_category = category.into();
+        values::properties(&task).status
+    };
+    assert_eq!(
+        status("Untitled section", "completed").as_deref(),
+        Some("Completed")
+    );
+    assert_eq!(
+        status("In progress", "incomplete").as_deref(),
+        Some("In Progress")
+    );
+    assert_eq!(
+        status("Ideas", "incomplete").as_deref(),
+        Some("Not Started")
+    );
+    assert_eq!(
+        status("Done", "incomplete").as_deref(),
+        Some("Not Started"),
+        "an open task in a Done section is not complete"
+    );
+}
+
+/// A tracker's refusal reads by its status alone: lost access, a refused
+/// part of the workspace (premium-only or legally restricted objects too),
+/// something missing, or a rate limit.
+#[test]
+fn tracker_failures_are_classified_by_status() {
+    use crate::domain::models::RunErrorKind;
+    use crate::domain::ports::ImportError;
+    use import_tracker::domain::model::{TrackerError, UpstreamReason};
+    let kind = |status| {
+        crate::domain::service::failure_kind(&ImportError::Tracker(TrackerError::Upstream {
+            status,
+            reason: UpstreamReason::Other,
+        }))
+    };
+    assert_eq!(kind(401), RunErrorKind::AccessLost);
+    assert_eq!(kind(402), RunErrorKind::Forbidden);
+    assert_eq!(kind(404), RunErrorKind::NotFound);
+    assert_eq!(kind(429), RunErrorKind::RateLimited);
+    assert_eq!(kind(451), RunErrorKind::Forbidden);
+    assert_eq!(kind(500), RunErrorKind::Unreachable);
+}
+
 /// A due date derived from a source instant says it is approximate and keeps
-/// the exact instant, to the millisecond, in the body; an instant no day
+/// the exact instant, to the precision the source gave, in the body; an instant no day
 /// could be derived from is kept alone.
 #[test]
 fn an_approximate_due_date_keeps_its_exact_source_instant_in_the_body() {
@@ -157,4 +208,14 @@ fn an_approximate_due_date_keeps_its_exact_source_instant_in_the_body() {
         "{body}"
     );
     assert_eq!(values::properties(&issue).due_date, None);
+
+    // A finer instant keeps every digit the source gave.
+    issue.due_at = chrono::DateTime::parse_from_rfc3339("2024-03-10T18:00:07.123456Z")
+        .ok()
+        .map(|at| at.to_utc());
+    let body = values::task_body(&issue);
+    assert!(
+        body.contains("Due in the source at 2024-03-10T18:00:07.123456Z"),
+        "{body}"
+    );
 }

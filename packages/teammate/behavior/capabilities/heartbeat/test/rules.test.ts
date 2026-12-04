@@ -10,10 +10,7 @@ const refused = async (name: string, input: unknown): Promise<string> => {
   return called.kind === 'failed' ? called.error : '';
 };
 
-test('commit and land refuse a blank message or branch', async () => {
-  expect(await refused('commit', { message: '  ' })).toContain(
-    'message must not be empty'
-  );
+test('land refuses a blank branch', async () => {
   expect(await refused('land', { branch: ' ' })).toContain(
     'branch must not be empty'
   );

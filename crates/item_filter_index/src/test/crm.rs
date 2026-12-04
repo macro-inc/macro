@@ -129,6 +129,11 @@ fn company_tabs_match_the_server_hidden_and_id_rules() {
             Expr::val(CrmCompanyLiteral::Id(Uuid::from_u128(1))),
             Expr::val(CrmCompanyLiteral::Hidden(false)),
         ),
+        // Text matching the index does not reproduce.
+        Expr::and(
+            Expr::val(CrmCompanyLiteral::Hidden(false)),
+            Expr::val(CrmCompanyLiteral::Search("acme".to_owned())),
+        ),
     ] {
         ast.crm_company_filter = Some(Arc::new(filter));
         assert_eq!(

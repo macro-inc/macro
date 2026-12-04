@@ -2,7 +2,9 @@ use super::*;
 use crate::domain::models::{
     ImportTargetKey, ImportTargetKind, SlackConversationId, SlackWorkspaceId,
 };
-use crate::domain::ports::{CanonicalImportRepo, NotionPlanRepo, PlanRow, UnreviewableRun};
+use crate::domain::ports::{
+    CanonicalImportRepo, NotionPlanRepo, NotionRunRepo, PlanRow, UnreviewableRun,
+};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
 
@@ -1163,7 +1165,8 @@ async fn scan_counts_show_only_while_the_run_is_running_and_reset_on_restart(poo
                 ScanCounts {
                     pages: 1,
                     data_sources: 1
-                }
+                },
+                None
             )
             .await
             .unwrap()
@@ -1180,7 +1183,8 @@ async fn scan_counts_show_only_while_the_run_is_running_and_reset_on_restart(poo
             ScanCounts {
                 pages: 40,
                 data_sources: 12
-            }
+            },
+            None
         )
         .await
         .unwrap()
@@ -1211,7 +1215,8 @@ async fn scan_counts_show_only_while_the_run_is_running_and_reset_on_restart(poo
                 ScanCounts {
                     pages: 41,
                     data_sources: 12
-                }
+                },
+                None
             )
             .await
             .unwrap()
@@ -1903,6 +1908,63 @@ async fn a_second_review_while_planning_is_refused(pool: PgPool) {
     );
 }
 
+/// The discovery reapers leave every reviewed workspace import alone: its
+/// lease and heartbeat keep it alive, and resetting an aged row of a write in
+/// progress would drop its team claim and let a teammate copy it again.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn discovery_reapers_skip_reviewed_workspace_imports(pool: PgPool) {
+    for source in ImportSource::all() {
+        if source == ImportSource::Slack {
+            continue;
+        }
+        let actor = ledger_actor(&pool, &format!("reaper-{}", source.as_ref())).await;
+        let repo = PgImportRepo::new(pool.clone()).for_source(source);
+        assert!(repo.start_run(&actor, source, &[]).await.unwrap());
+        let row = PlanRow {
+            kind: source.default_kind(),
+            foreign_id: "aged".into(),
+            parent_foreign_id: None,
+            metadata: serde_json::json!({"title": "Aged", "plan": {}}),
+        };
+        let staged = repo.replace_plan(&actor, source, &[row]).await.unwrap();
+        repo.claim_importing(&actor, &[staged[0].id], &[], None)
+            .await
+            .unwrap();
+        sqlx::query!(
+            r#"
+            WITH run AS (
+                UPDATE import_run SET updated_at = NOW() - interval '1 hour'
+                WHERE user_id = $1
+            )
+            UPDATE import_entity SET updated_at = NOW() - interval '1 hour'
+            WHERE user_id = $1
+            "#,
+            actor.as_ref(),
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        assert_eq!(
+            repo.fail_stale_importing(&actor, 180).await.unwrap(),
+            0,
+            "{source:?}"
+        );
+        assert_eq!(
+            repo.fail_stale_runs(&actor, 600).await.unwrap(),
+            0,
+            "{source:?}"
+        );
+        let row = repo.get(&actor, staged[0].id).await.unwrap().unwrap();
+        assert_eq!(row.status, ImportStatus::Importing, "{source:?}");
+        assert_eq!(
+            repo.list_runs(&actor).await.unwrap()[0].status,
+            RunStatus::Running,
+            "{source:?}"
+        );
+    }
+}
+
 /// During a rollout an older binary reads rows a newer one wrote for a
 /// source it does not know (as ClickUp rows are to a build before it). They
 /// are skipped, not a failure of the whole tray or of a by-id read.
@@ -2055,4 +2117,38 @@ async fn stale_repair_touches_only_sources_this_build_manages(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(future_run, "running");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_reviewed_lookup_traces_the_ledger_row_never_the_drive_file_id(pool: PgPool) {
+    const FILE: &str = "1DriveFileTraceProbeZq9";
+    let owner = ledger_actor(&pool, "drive-trace-lookup").await;
+    let row = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO import_entity (id, user_id, source, kind, foreign_id, status, initiator, metadata)
+           VALUES ($1, $2, 'google_drive', 'drive_document', $3, 'staged', 'chat', '{}'::jsonb)"#,
+        row,
+        owner.as_ref(),
+        FILE
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgImportRepo::new(pool);
+
+    let (fields, _guard) = crate::span_capture::SpanFields::capture();
+    let found = repo
+        .get_own_by_foreign_id(&owner, ImportSource::GoogleDrive, FILE)
+        .await
+        .unwrap();
+    assert_eq!(found.map(|found| found.id), Some(row));
+    let recorded = fields.recorded();
+    assert!(
+        recorded.contains(&("import_id".to_string(), row.to_string())),
+        "{recorded:?}"
+    );
+    assert!(
+        recorded.iter().all(|(_, value)| !value.contains(FILE)),
+        "{recorded:?}"
+    );
 }

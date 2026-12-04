@@ -301,6 +301,16 @@ where
         }
         Ok(())
     }
+
+    /// Closing is removing: unlinking already fails when GitHub's unlink does,
+    /// so nothing stays linked behind a success.
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), Report> {
+        self.remove(user, key).await
+    }
 }
 
 /// GitHub's MCP server with the link's token.

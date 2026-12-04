@@ -1,12 +1,17 @@
 # The agent teammate's runtime: @macro-inc/teammate's packages, installed from
-# its own bun.lock, with @macro-inc/teammate, @macro-inc/muppet and
-# @macro-inc/observability (TypeScript source) and @macro-inc/sdk (built)
+# its own bun.lock, with @macro-inc/teammate, @macro-inc/muppet,
+# @macro-inc/observability and @macro-inc/agent-portrait (TypeScript source)
+# and @macro-inc/sdk (built)
 # placed beside them. An agent's repository is the rendered starter agent,
 # which imports the teammate package; the launcher links this node_modules
-# into it.
+# into it. `transpiler-cache` is Bun's transpiled output of the large files
+# the runtime's start loads, so a computer's first start reads it instead of
+# transpiling them.
 { pkgs }:
 let
   inherit (pkgs) lib;
+  # The cache is Bun-version-specific: built with the Bun the agent runs on.
+  agentBun = import ./_agent-bun.nix { inherit pkgs; };
   starterAgent = ../../packages/starter-agent;
   teammate = ../../packages/teammate;
   lockSource = lib.fileset.toSource {
@@ -16,15 +21,29 @@ let
       (teammate + "/bun.lock")
     ];
   };
+  # Notes for the people and agents who edit a package, never read at run
+  # time: leaving them out keeps a docs-only change from making a new
+  # runtime. Every other Markdown file (prompts, guidance) is behavior.
+  docNames = [
+    "AGENTS.md"
+    "CLAUDE.md"
+    "README.md"
+    "DESIGN.md"
+    "PROMPTS.md"
+  ];
+  # `root`'s files without its node_modules or its docs.
+  packageFiles =
+    root:
+    lib.fileset.difference
+      (lib.fileset.difference root (lib.fileset.maybeMissing (root + "/node_modules")))
+      (lib.fileset.fileFilter (file: lib.elem file.name docNames) root);
   teammateSource = lib.fileset.toSource {
     root = teammate;
-    fileset = lib.fileset.difference teammate (lib.fileset.maybeMissing (teammate + "/node_modules"));
+    fileset = packageFiles teammate;
   };
   muppetSource = lib.fileset.toSource {
     root = ../../packages/muppet;
-    fileset = lib.fileset.difference ../../packages/muppet (
-      lib.fileset.maybeMissing ../../packages/muppet/node_modules
-    );
+    fileset = packageFiles ../../packages/muppet;
   };
   # Its OpenTelemetry packages are the teammate package's own.
   observabilitySource = lib.fileset.toSource {
@@ -32,6 +51,14 @@ let
     fileset = lib.fileset.unions [
       ../../packages/observability/package.json
       ../../packages/observability/src
+    ];
+  };
+  # The face an agent draws for itself, as the web app draws it.
+  agentPortraitSource = lib.fileset.toSource {
+    root = ../../packages/agent-portrait;
+    fileset = lib.fileset.unions [
+      ../../packages/agent-portrait/package.json
+      (lib.fileset.fileFilter (file: !lib.hasSuffix ".test.ts" file.name) ../../packages/agent-portrait/src)
     ];
   };
   sdkSource = lib.fileset.toSource {
@@ -46,9 +73,8 @@ let
     ];
   };
   # Fixed-output: the network is allowed and the result is pinned by hash.
-  # Lifecycle scripts never run. The Agent SDK's per-platform Claude Code
-  # binaries (~200 MB each) are dropped: the runtime runs the image's
-  # `claude` from PATH.
+  # Lifecycle scripts never run. Any per-platform Claude Code binaries a
+  # package brings (~200 MB each) are dropped: the runtime runs none.
   thirdParty = pkgs.stdenvNoCC.mkDerivation {
     pname = "macro-agent-node-modules";
     version = "0";
@@ -69,7 +95,7 @@ let
     '';
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-mgnD+06wGiXNgFwKrJKv/9GFZoGGxozrMH6IynI/SiU=";
+    outputHash = "sha256-FLyqMIyCTPtmlqU0kAWvqPxHc1fnBpRI/6Z/NER7rTY=";
   };
   # The teammate package must run on the muppet this image ships: one that
   # needs a higher muppet API than it has fails here, at evaluation,
@@ -111,8 +137,30 @@ pkgs.stdenvNoCC.mkDerivation {
     cp -r ${muppetSource} $out/node_modules/@macro-inc/muppet
     cp -r ${teammateSource} $out/node_modules/@macro-inc/teammate
     cp -r ${observabilitySource} $out/node_modules/@macro-inc/observability
+    cp -r ${agentPortraitSource} $out/node_modules/@macro-inc/agent-portrait
     cp ${lockSource}/bun.lock $out/bun.lock
     cp ${starterAgent}/package.json $out/template.json
     runHook postInstall
+  '';
+  # After fixup, which rewrites shebangs: the cache is keyed by the files'
+  # final contents, so it serves them from a computer's workspace link or a
+  # runtime bundle alike. Loading the start's whole module graph fills it:
+  # without a workspace the start stops with the configuration exit (78)
+  # once everything is loaded, and any other exit is a broken runtime.
+  # TypeScript loads later, to check the agent's scripts, so it is loaded on
+  # its own.
+  postFixup = ''
+    cache=$out/transpiler-cache
+    mkdir "$cache"
+    cd "$(mktemp -d)"
+    status=0
+    env -i BUN_RUNTIME_TRANSPILER_CACHE_PATH="$cache" \
+      ${lib.getExe agentBun} "$out/node_modules/@macro-inc/teammate/cli.ts" run || status=$?
+    if [[ $status != 78 ]]; then
+      echo "loading the runtime exited $status, not 78" >&2
+      exit 1
+    fi
+    env -i BUN_RUNTIME_TRANSPILER_CACHE_PATH="$cache" \
+      ${lib.getExe agentBun} -e "await import('$out/node_modules/typescript')"
   '';
 }

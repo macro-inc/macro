@@ -361,7 +361,15 @@ async fn audit_reservations_run_four_sources_at_once_with_a_fixed_bound(pool: Pg
         pending: all.clone(),
         all,
     };
-    let control = JobControl::new(CancellationToken::new());
+    let control = JobControl::new(
+        CancellationToken::new(),
+        crate::domain::ports::RunLease {
+            owner: Uuid::nil(),
+            epoch: 0,
+            review: None,
+            attempt: uuid::Uuid::nil(),
+        },
+    );
     let (result, ()) = tokio::join!(service.try_write_plan(&owner, &set, &control), async {
         // A timeout detects deadlock under the old serial scheduler; no sleep or polling.
         tokio::time::timeout(Duration::from_secs(20), started.acquire_many(4))
@@ -477,13 +485,40 @@ async fn audit_adopted_dependency_cannot_use_another_reviews_inclusion_marker(po
         );
     }
     service.repo.mark_importing(&owner, &ids).await.unwrap();
+    // The write holds its run, so its row failures are fenced on its lease.
+    service
+        .repo
+        .transition_run(
+            &owner,
+            ImportSource::Notion,
+            &[RunStatus::Running],
+            RunStatus::Importing,
+            None,
+        )
+        .await
+        .unwrap();
+    let lease = service
+        .repo
+        .take_run(
+            &owner,
+            Uuid::now_v7(),
+            Duration::from_secs(60),
+            &NotionJob::Write { review_id: review },
+        )
+        .await
+        .unwrap()
+        .unwrap();
     let set = WriteSet {
         review_id: review,
         pending: all.clone(),
         all,
     };
     let failed = service
-        .try_write_plan(&owner, &set, &JobControl::new(CancellationToken::new()))
+        .try_write_plan(
+            &owner,
+            &set,
+            &JobControl::new(CancellationToken::new(), lease),
+        )
         .await
         .unwrap();
     assert_eq!(failed, 1);

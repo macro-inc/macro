@@ -152,6 +152,8 @@ vi.mock('@service-storage/graphql/generated/graphql', () => {
 
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: graphqlMocks.getGraphqlSoupCacheHost,
+}));
+vi.mock('@service-storage/graphql-soup-fetch', () => ({
   hydrateGraphqlSoup: graphqlMocks.hydrateGraphqlSoup,
 }));
 
@@ -220,6 +222,7 @@ const syncCacheHost = {
     start: vi.fn(),
     stop: vi.fn(async () => {}),
     fence: vi.fn(async () => {}),
+    lanes: vi.fn(async () => []),
   },
 };
 

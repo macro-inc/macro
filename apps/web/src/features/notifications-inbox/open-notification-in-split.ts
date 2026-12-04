@@ -109,6 +109,7 @@ async function openStackNotification(
     await openEntityInSplitFromUnifiedList(rowEntity(row, notification), {
       openInNewSplit: options.newSplit,
       splitHandle: options.splitHandle,
+      commentOnTouch: true,
     });
     return;
   }
@@ -155,6 +156,7 @@ export function openNotificationInSplit(
           openInNewSplit: options.newSplit,
           splitHandle: options.splitHandle,
           channelFallbackName: rowChannelName(row),
+          commentOnTouch: true,
         }),
     'notifications-inbox'
   );

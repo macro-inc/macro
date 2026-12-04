@@ -30,7 +30,7 @@ base=$(git merge-base HEAD "$base_ref")
 git diff --name-only "$base" HEAD -- crates/client apps/web/src/lib/graphql-cache apps/web/src/lib/queries \
   'apps/web/src/features/*/queries.ts' 'apps/web/src/features/**/queries/**' 'apps/web/src/**/*.graphql'
 git diff "$base" HEAD -- 'apps/web/src/**/*.ts' 'apps/web/src/**/*.tsx' 'apps/web/src/**/*.graphql' \
-  | grep -nE '^[+-].*(createLiveQuery|createPredicateQuery|createKeyedProjection|useChannelsByIdsQuery|useChannelWindow|channelIdWindow|entityFilter|readRecordsByKeys|useSoupAstItemsQuery|liveQuery|filters?:|limit:|sort(Method|By)?:|channelIds|entityIds)'
+  | grep -nE '^[+-].*(createLiveQuery|createPredicateQuery|createKeyedProjection|useChannelsByIdsQuery|useChannelWindow|channelIdWindow|entityFilter|readRecordsByKeys|useSoupItemsQuery|liveQuery|filters?:|limit:|sort(Method|By)?:|channelIds|entityIds)'
 ```
 
 A cache query changed when any of these did:

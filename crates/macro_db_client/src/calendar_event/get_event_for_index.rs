@@ -24,6 +24,9 @@ pub struct CalendarEventForIndex {
     /// Whether the series carries any recurrence rule.
     pub is_recurring: bool,
     pub organizer_email: Option<String>,
+    /// Who made the event. Google names a group calendar as the organizer of
+    /// every event made on it, so on those events this names the person.
+    pub creator_email: Option<String>,
     /// Attendee addresses, lowercased for the keyword filter.
     pub attendee_emails: Vec<String>,
     pub created_at: DateTime<Utc>,
@@ -52,6 +55,7 @@ pub async fn get_calendar_event_for_index(
             event.end_date,
             (cardinality(event.recurrence_lines) > 0) AS "is_recurring!",
             event.organizer_email,
+            event.creator_email,
             event.created_at AS "created_at!",
             event.updated_at AS "updated_at!",
             COALESCE(
@@ -93,6 +97,7 @@ pub async fn get_calendar_event_for_index(
         end_date: row.end_date,
         is_recurring: row.is_recurring,
         organizer_email: row.organizer_email,
+        creator_email: row.creator_email,
         attendee_emails: row.attendee_emails,
         created_at: row.created_at,
         updated_at: row.updated_at,

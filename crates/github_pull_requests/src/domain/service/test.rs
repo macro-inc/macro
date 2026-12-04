@@ -179,6 +179,13 @@ struct StubPullRequestRows {
     listing_calls: Arc<Mutex<Vec<ListingCall>>>,
     fail_listings: Arc<Mutex<bool>>,
     facet_requests: Arc<Mutex<Vec<Vec<SourceId>>>>,
+    people_requests: Arc<Mutex<Vec<(Vec<String>, SourceId)>>>,
+    stacks: Arc<
+        Mutex<std::collections::BTreeMap<String, Option<crate::domain::models::CodeReviewStack>>>,
+    >,
+    stack_ids: Arc<Mutex<std::collections::BTreeMap<String, Uuid>>>,
+    stack_changes: Arc<Mutex<std::collections::BTreeMap<String, Vec<Uuid>>>>,
+    fail_stack_read: Arc<Mutex<bool>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -204,7 +211,68 @@ impl StubPullRequestRows {
 }
 
 impl GithubPullRequestRepository for StubPullRequestRows {
-    type Err = Infallible;
+    type Err = anyhow::Error;
+
+    async fn lock_stack_sync(&self, _repository: &str) -> Result<Box<dyn Send>, Self::Err> {
+        Ok(Box::new(()))
+    }
+
+    async fn stored_stack(
+        &self,
+        github_key: &str,
+    ) -> Result<Option<crate::domain::models::CodeReviewStack>, Self::Err> {
+        if *self.fail_stack_read.lock().unwrap() {
+            anyhow::bail!("stack read unavailable");
+        }
+        Ok(self
+            .stacks
+            .lock()
+            .unwrap()
+            .get(github_key)
+            .cloned()
+            .flatten())
+    }
+
+    async fn stored_stacks(
+        &self,
+        _repository_id: i64,
+        keys: &[String],
+    ) -> Result<
+        std::collections::BTreeMap<String, Option<crate::domain::models::CodeReviewStack>>,
+        Self::Err,
+    > {
+        let stacks = self.stacks.lock().unwrap();
+        Ok(stacks
+            .iter()
+            .filter(|(key, _)| keys.iter().any(|asked| asked.eq_ignore_ascii_case(key)))
+            .map(|(key, stack)| (key.clone(), stack.clone()))
+            .collect())
+    }
+
+    async fn update_stacks(
+        &self,
+        _repository_id: i64,
+        updates: &[crate::domain::models::GithubPullRequestStackUpdate],
+    ) -> Result<std::collections::BTreeMap<String, Vec<Uuid>>, Self::Err> {
+        let mut stacks = self.stacks.lock().unwrap();
+        for update in updates {
+            stacks.insert(update.github_key.clone(), update.stack.clone());
+        }
+        Ok(self.stack_changes.lock().unwrap().clone())
+    }
+
+    async fn stack_pr_ids(
+        &self,
+        keys: &[String],
+        _source: &foreign_entity::domain::models::SourceId,
+        _viewer: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<std::collections::BTreeMap<String, uuid::Uuid>, Self::Err> {
+        let ids = self.stack_ids.lock().unwrap();
+        Ok(keys
+            .iter()
+            .filter_map(|key| ids.get(key).map(|id| (key.clone(), *id)))
+            .collect())
+    }
 
     async fn github_key_for(
         &self,
@@ -239,6 +307,19 @@ impl GithubPullRequestRepository for StubPullRequestRows {
             row.github_key = to.to_owned();
         }
         Ok(())
+    }
+
+    async fn linked_macro_users(
+        &self,
+        github_user_ids: &[String],
+        source: &SourceId,
+        _viewer: &MacroUserIdStr<'static>,
+    ) -> Result<std::collections::BTreeMap<String, String>, Self::Err> {
+        self.people_requests
+            .lock()
+            .unwrap()
+            .push((github_user_ids.to_vec(), source.clone()));
+        Ok(std::collections::BTreeMap::new())
     }
 
     async fn pull_request_row(
@@ -383,11 +464,18 @@ fn pull_request(status: GithubPullRequestStatus) -> EnrichedGithubPullRequest {
         draft: None,
         requested_reviewer_github_user_ids: None,
         github_updated_at: None,
+        github_created_at: None,
+        requested_reviewers: None,
+        default_branch: None,
         assignees: None,
         labels: None,
         reviews: None,
         base: None,
         head: None,
+        merged_by: None,
+        closed_by: None,
+        closed_at: None,
+        merged_at: None,
     }
 }
 
@@ -661,6 +749,9 @@ async fn upsert_writes_the_row_from_the_merged_metadata() {
             requested_reviewer_github_user_ids: vec!["8".to_string()],
             participant_github_user_ids: vec!["42".to_string()],
             github_updated_at: None,
+            github_created_at: None,
+            requested_reviewers: Vec::new(),
+            default_branch: None,
             assignees: Vec::new(),
             labels: Vec::new(),
             reviews: Vec::new(),

@@ -1,3 +1,4 @@
+import { useUserId } from '@core/context/user';
 import {
   type EntityData,
   ListEntityMetadataProvider,
@@ -38,7 +39,8 @@ export function EmbeddedSearch(props: {
     text: () => props.query,
     bindings: () => props.bindings,
     enabled: () => props.enabled && !paused(),
-    operatorLookup: createSearchOperatorLookup(tags),
+    operatorLookup: createSearchOperatorLookup(tags, () => props.query),
+    viewerId: useUserId(),
   });
   const revision = createMemo(() =>
     JSON.stringify([props.query, props.bindings])
