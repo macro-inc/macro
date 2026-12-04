@@ -8,10 +8,10 @@ use hosted_runtimes_core::agent_redelivery::{
 use hosted_runtimes_core::enrollment::EnrollmentGeneration;
 use hosted_runtimes_core::ids::ComputerId;
 use macro_authorization_core::models::InternalAuthConfig;
+use macro_authorization_core::ports::NoBotAuthorizer;
 use macro_authorization_core::ports::NoUserApiKeyAuthorizer;
 use macro_authorization_core::service::MacroAuthorizationServiceImpl;
 use macro_authorization_inbound::MacroAuthorizationState;
-use macro_authorization_core::ports::NoBotAuthorizer;
 use macro_user_id::user_id::MacroUserIdStr;
 use tower::ServiceExt as _;
 

@@ -85,10 +85,11 @@ impl PgImportRepo {
         F: FnOnce() -> Fut + Send,
         Fut: Future<Output = Result<bool>> + Send,
     {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         // Drive's renewal updates its run (`stale_sweep`), so it locks the
         // run before the ledger row, the order staging and every fenced
         // Drive statement take; with `fence`, only while that attempt still
@@ -106,7 +107,8 @@ impl PgImportRepo {
                 fence.map(|fence| fence.0),
             )
             .fetch_optional(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
             if fence.is_some() && held != Some(true) {
                 return Err(ImportError::Superseded);
             }
@@ -143,13 +145,15 @@ impl PgImportRepo {
             import_id,
         )
         .fetch_all(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         sqlx::query!(
             "UPDATE import_entity SET waiting_on = NULL WHERE waiting_on = $1",
             import_id,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         // Drive only: unresolved stale copies of this row (earlier
         // generations the row no longer links, or copies an earlier renewal
         // carried over) outlive its markers, for stale-copy cleanup.
@@ -166,7 +170,8 @@ impl PgImportRepo {
                     entity_id,
                 )
                 .fetch_all(&mut *transaction)
-                .await?
+                .await
+                .map_err(map_sqlx_error)?
                 .into_iter()
                 .map(|copy| (copy.macro_id, copy.fingerprint))
                 .unzip()
@@ -178,7 +183,8 @@ impl PgImportRepo {
             import_id
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         let generation = Uuid::now_v7();
         sqlx::query!(
             r#"
@@ -196,14 +202,15 @@ impl PgImportRepo {
             reason,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
         sqlx::query!(
             "UPDATE import_entity SET parent_id = $2 WHERE id = ANY($1::uuid[])",
             &children,
             generation,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         let (stale_ids, stale_fingerprints) = stale_copies;
         if !stale_ids.is_empty() {
             sqlx::query!(
@@ -218,15 +225,16 @@ impl PgImportRepo {
                 &stale_fingerprints,
             )
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
             sqlx::query!(
                 "UPDATE import_run SET stale_sweep = TRUE WHERE user_id = $1 AND source = 'google_drive'",
                 user.as_ref(),
             )
             .execute(&mut *transaction)
-            .await?;
+            .await.map_err(map_sqlx_error)?;
         }
-        transaction.commit().await?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(true)
     }
 }

@@ -20,10 +20,6 @@ use macro_auth::middleware::decode_jwt::fusionauth_user_of_access_token_allow_ex
 use shared_types::response::EmptyResponse;
 use tower_cookies::{CookieManagerLayer, Cookies};
 use tracing::field::Empty;
-use {
-    macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::UserOrInternal,
-};
 
 /// How long sign-out waits for FusionAuth before answering anyway. Its client
 /// has no timeout, and the cleared cookies go out only with the response.

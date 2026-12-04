@@ -515,7 +515,8 @@ impl NotionRunRepo for PgImportRepo {
             held.attempt,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(updated.rows_affected() == 1)
     }
 
@@ -541,7 +542,8 @@ impl NotionRunRepo for PgImportRepo {
             attempt.0,
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(updated.rows_affected() == 1)
     }
 
@@ -576,7 +578,8 @@ impl NotionRunRepo for PgImportRepo {
             attempt.0,
         )
         .fetch_one(&self.pool)
-        .await?)
+        .await
+        .map_err(map_sqlx_error)?)
     }
 
     #[tracing::instrument(skip_all, fields(import_id = %row, document_id = %document, outcome = tracing::field::Empty), err)]
@@ -591,7 +594,7 @@ impl NotionRunRepo for PgImportRepo {
         ours: bool,
     ) -> Result<DriveReservation> {
         let fingerprint = serde_json::to_value(fingerprint)?;
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         let outcome = if !lock_attempt(&mut tx, user, attempt).await? {
             DriveReservation::Superseded
         } else if sqlx::query_scalar!(
@@ -604,7 +607,8 @@ impl NotionRunRepo for PgImportRepo {
             row,
         )
         .fetch_optional(&mut *tx)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .is_none()
         {
             DriveReservation::NotImporting
@@ -622,7 +626,8 @@ impl NotionRunRepo for PgImportRepo {
                 fingerprint,
             )
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
             DriveReservation::Reserved
         } else if sqlx::query_scalar!(
             r#"
@@ -637,7 +642,8 @@ impl NotionRunRepo for PgImportRepo {
             fingerprint,
         )
         .fetch_optional(&mut *tx)
-        .await?
+        .await
+        .map_err(map_sqlx_error)?
         .is_some()
         {
             DriveReservation::Reserved
@@ -652,8 +658,8 @@ impl NotionRunRepo for PgImportRepo {
                 user.as_ref(),
             )
             .execute(&mut *tx)
-            .await?;
-            tx.commit().await?;
+            .await.map_err(map_sqlx_error)?;
+            tx.commit().await.map_err(map_sqlx_error)?;
         }
         tracing::Span::current().record("outcome", tracing::field::debug(outcome));
         Ok(outcome)
@@ -667,7 +673,7 @@ impl NotionRunRepo for PgImportRepo {
         row: Uuid,
         error: &str,
     ) -> Result<DriveRowFailure> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         // Run first, then the ledger row: the same order as a publish.
         let outcome = if !lock_attempt(&mut tx, user, attempt).await? {
             DriveRowFailure::Superseded
@@ -677,7 +683,7 @@ impl NotionRunRepo for PgImportRepo {
             DriveRowFailure::NotImporting
         };
         if outcome == DriveRowFailure::Marked {
-            tx.commit().await?;
+            tx.commit().await.map_err(map_sqlx_error)?;
         }
         tracing::Span::current().record("outcome", tracing::field::debug(outcome));
         Ok(outcome)
@@ -690,12 +696,12 @@ impl NotionRunRepo for PgImportRepo {
         attempt: RunAttempt,
         copy: &DriveCopy,
     ) -> Result<bool> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         let settled = self
             .publish_drive_copy_in(&mut tx, user, attempt, copy)
             .await?;
         if settled {
-            tx.commit().await?;
+            tx.commit().await.map_err(map_sqlx_error)?;
         }
         tracing::Span::current().record("settled", settled);
         Ok(settled)
@@ -709,12 +715,12 @@ impl NotionRunRepo for PgImportRepo {
         row: Uuid,
         document: Uuid,
     ) -> Result<StaleCopyOutcome> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         if !lock_attempt(&mut tx, user, attempt).await? {
             return Ok(StaleCopyOutcome::Waiting);
         }
         let outcome = resolve_stale_copy_in(&mut tx, user, row, document).await?;
-        tx.commit().await?;
+        tx.commit().await.map_err(map_sqlx_error)?;
         tracing::Span::current().record("outcome", tracing::field::debug(outcome));
         Ok(outcome)
     }
@@ -726,9 +732,9 @@ impl NotionRunRepo for PgImportRepo {
         row: Uuid,
         document: Uuid,
     ) -> Result<StaleCopyOutcome> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
         let outcome = resolve_stale_copy_in(&mut tx, user, row, document).await?;
-        tx.commit().await?;
+        tx.commit().await.map_err(map_sqlx_error)?;
         tracing::Span::current().record("outcome", tracing::field::debug(outcome));
         Ok(outcome)
     }
@@ -750,7 +756,8 @@ impl NotionRunRepo for PgImportRepo {
             user.as_ref(),
         )
         .execute(&self.pool)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(cleared.rows_affected() == 1)
     }
 
@@ -780,11 +787,11 @@ impl NotionRunRepo for PgImportRepo {
             let Some(last) = page.last() else { break };
             after = Some(last.cursor());
             let ids: Vec<Uuid> = page.iter().map(|candidate| candidate.macro_id).collect();
-            let mut tx = self.pool.begin().await?;
+            let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
             let live = import_copies::existing(&mut tx, &ids)
                 .await
                 .map_err(anyhow::Error::from)?;
-            tx.commit().await?;
+            tx.commit().await.map_err(map_sqlx_error)?;
             let full = page.len() == limit;
             for candidate in page {
                 if found.len() < limit && live.contains(&candidate.macro_id) {
@@ -1421,7 +1428,8 @@ async fn lock_attempt(
         attempt.0,
     )
     .fetch_optional(&mut **tx)
-    .await?;
+    .await
+    .map_err(map_sqlx_error)?;
     Ok(held.is_some())
 }
 
@@ -1464,7 +1472,8 @@ impl PgImportRepo {
             copy.document,
         )
         .fetch_optional(&mut **tx)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if current.is_none() {
             return Ok(false);
         }
@@ -1495,7 +1504,8 @@ impl PgImportRepo {
             copy.entity_type,
         )
         .execute(&mut **tx)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         // The linked copy is never a stale one: its fingerprint goes.
         sqlx::query!(
             r#"
@@ -1506,7 +1516,8 @@ impl PgImportRepo {
             copy.document,
         )
         .execute(&mut **tx)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         Ok(true)
     }
 }
@@ -1559,7 +1570,8 @@ async fn resolve_stale_copy_in(
         document,
     )
     .fetch_optional(&mut **tx)
-    .await?;
+    .await
+    .map_err(map_sqlx_error)?;
     let Some(candidate) = candidate else {
         // Not a candidate (now). When no document has the id, content stored
         // under it is nobody's (no generation reuses an id).
@@ -1625,7 +1637,8 @@ async fn resolve_stale_copy_in(
                 candidate.object,
             )
             .execute(&mut **tx)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
             StaleCopyOutcome::Absent
         }
     })
@@ -1725,7 +1738,8 @@ async fn stale_candidates(
         after.map(|after| after.object.as_str()),
     )
     .fetch_all(pool)
-    .await?)
+    .await
+    .map_err(map_sqlx_error)?)
 }
 
 /// Mark a stale copy resolved: trashed, or `kept` as the owner's. A
@@ -1751,7 +1765,8 @@ async fn settle_stale_marker(
                 object,
             )
             .execute(&mut **tx)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         } else {
             sqlx::query!(
                 "DELETE FROM import_entity_written WHERE import_id = $1 AND kind = 'stale_copy' AND object = $2",
@@ -1759,7 +1774,7 @@ async fn settle_stale_marker(
                 object,
             )
             .execute(&mut **tx)
-            .await?;
+            .await.map_err(map_sqlx_error)?;
         }
         return Ok(());
     }
@@ -1772,7 +1787,8 @@ async fn settle_stale_marker(
         object,
     )
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(map_sqlx_error)?;
     if kept {
         sqlx::query!(
             r#"
@@ -1785,7 +1801,8 @@ async fn settle_stale_marker(
             document,
         )
         .execute(&mut **tx)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
     }
     Ok(())
 }

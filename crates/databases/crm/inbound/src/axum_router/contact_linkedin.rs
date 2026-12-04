@@ -6,7 +6,7 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use crm_core::{model::CrmError, service::CrmService};
+use crm_core::service::CrmService;
 use entity_access_core::{models::ViewAccessLevel, ports::EntityAccessService};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;

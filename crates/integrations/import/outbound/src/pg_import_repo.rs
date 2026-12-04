@@ -769,10 +769,13 @@ async fn fail_importing_in(
         error,
     )
     .execute(&mut **transaction)
-    .await?;
+    .await
+    .map_err(map_sqlx_error)?;
     let moved = result.rows_affected() > 0;
     if moved {
-        release_waiters(transaction, &[id], import_core::models::TEAMMATE_STOPPED).await?;
+        release_waiters(transaction, &[id], import_core::models::TEAMMATE_STOPPED)
+            .await
+            .map_err(map_sqlx_error)?;
     }
     Ok(moved)
 }

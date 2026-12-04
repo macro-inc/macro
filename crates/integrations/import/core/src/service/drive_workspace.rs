@@ -51,7 +51,7 @@ mod test;
 pub(in crate::service) const FILE_LIMIT: u64 = 50 * 1024 * 1024;
 /// Google exports a Doc, Sheet or Slides deck only up to 10 MB; a longer
 /// export is refused as too large.
-pub(in crate::service) const EXPORT_LIMIT: u64 = 10 * 1024 * 1024;
+pub const EXPORT_LIMIT: u64 = 10 * 1024 * 1024;
 /// The folder My Drive's top-level items are filed under.
 const ROOT_TITLE: &str = "Google Drive";
 /// Said once per plan: what a Drive import never brings over.

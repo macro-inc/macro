@@ -54,10 +54,11 @@ impl PgImportRepo {
         fence: Option<(Uuid, import_core::ports::RunAttempt)>,
         rows: &[PlanRow],
     ) -> Result<Option<Vec<ImportEntity>>> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(map_sqlx_error)?;
         // Locked until the plan is staged, so a review attached meanwhile
         // waits and then ties these rows too.
         let run = sqlx::query_scalar!(
@@ -74,7 +75,8 @@ impl PgImportRepo {
             fence.map(|(_, attempt)| attempt.0),
         )
         .fetch_optional(&mut *transaction)
-        .await?;
+        .await
+        .map_err(map_sqlx_error)?;
         if fence.is_some() && run.is_none() {
             return Ok(None);
         }
@@ -111,7 +113,7 @@ impl PgImportRepo {
             source.as_ref(),
         )
         .execute(&mut *transaction)
-        .await?;
+        .await.map_err(map_sqlx_error)?;
 
         let mut ids: HashMap<&str, Uuid> = HashMap::with_capacity(rows.len());
         let mut staged = Vec::with_capacity(rows.len());
@@ -149,7 +151,7 @@ impl PgImportRepo {
                 Uuid::now_v7(),
             )
             .fetch_optional(&mut *transaction)
-            .await?;
+            .await.map_err(map_sqlx_error)?;
             let id = match inserted {
                 Some(inserted) => {
                     let entity = ImportEntity::try_from(inserted)?;
@@ -158,23 +160,22 @@ impl PgImportRepo {
                     id
                 }
                 // Already importing or imported: children still hang under it.
-                None => {
-                    sqlx::query_scalar!(
-                        r#"
+                None => sqlx::query_scalar!(
+                    r#"
                         SELECT id FROM import_entity
                         WHERE user_id = $1 AND source = $2 AND foreign_id = $3
                         "#,
-                        user.as_ref(),
-                        source.as_ref(),
-                        row.foreign_id,
-                    )
-                    .fetch_one(&mut *transaction)
-                    .await?
-                }
+                    user.as_ref(),
+                    source.as_ref(),
+                    row.foreign_id,
+                )
+                .fetch_one(&mut *transaction)
+                .await
+                .map_err(map_sqlx_error)?,
             };
             ids.insert(row.foreign_id.as_str(), id);
         }
-        transaction.commit().await?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         Ok(Some(staged))
     }
 }
@@ -737,10 +738,10 @@ impl NotionPlanRepo for PgImportRepo {
                       AND team_id = (SELECT team_id FROM team_user WHERE user_id = $1)
                 "#,
                 user.as_ref(), foreign_ids, self.workspace_source.as_ref(),
-            ).fetch_all(&mut *transaction).await?,
+            ).fetch_all(&mut *transaction).await.map_err(map_sqlx_error)?,
             ImportSource::Slack | ImportSource::GoogleDrive => return Ok(Vec::new()),
         };
-        transaction.commit().await?;
+        transaction.commit().await.map_err(map_sqlx_error)?;
         rows.into_iter().map(ImportEntity::try_from).collect()
     }
 

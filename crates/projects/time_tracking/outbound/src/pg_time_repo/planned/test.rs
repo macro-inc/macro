@@ -208,7 +208,7 @@ async fn days_list_the_persons_own_entries_on_live_tasks_oldest_first(
                 note: None,
                 span: None,
             },
-            source: TimeEntrySource::Manual,
+            source: time_tracking_core::models::TimeEntrySource::Manual,
         })
         .await?;
     }
@@ -425,7 +425,7 @@ fn timer_row(timer: &RunningTimer, user_id: &str, ended_at: DateTime<Utc>) -> Ne
                 ended_at,
             }),
         },
-        source: TimeEntrySource::Timer,
+        source: time_tracking_core::models::TimeEntrySource::Timer,
     }
 }
 

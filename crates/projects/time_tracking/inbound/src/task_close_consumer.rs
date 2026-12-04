@@ -135,7 +135,7 @@ pub async fn run_task_close_consumer<S: PlannedSessionService>(
                 result.map_err(|_| rootcause::report!("planned session consumer receive failed"))?
             }
         };
-        let span = kafka_util::consumer_span(message.inner(), PlannedSessionsGroup::GROUP_NAME);
+        let span = kafka_util::consumer_span(&**message.inner(), PlannedSessionsGroup::GROUP_NAME);
         let handled = async {
             let closed = match message.decode_payload() {
                 Ok(DeclaredMacroEvent::PropertyMacroEvent(event)) => {

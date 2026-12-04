@@ -11,9 +11,6 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use chrono::NaiveDate;
-use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
-use macro_env_var::env_vars;
-use reqwest::header::{HeaderMap, HeaderValue};
 use serde::Serialize;
 use service_urls::AgentHarnessServiceUrl;
 use zeroize::Zeroizing;
