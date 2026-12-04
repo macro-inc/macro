@@ -15,7 +15,10 @@ paths:
   - "apps/web/src/features/dynamic-ui/browser-test/vite.config.ts"
   - "apps/web/src/features/dynamic-ui/core/message-row.test.ts"
   - "apps/web/src/features/dynamic-ui/core/message-row.ts"
+  - "apps/web/src/features/dynamic-ui/core/preview-entity.test.ts"
+  - "apps/web/src/features/dynamic-ui/core/preview-entity.ts"
   - "apps/web/src/features/dynamic-ui/widgets/ChannelMessageRow.tsx"
+  - "apps/web/src/features/dynamic-ui/widgets/List.test.tsx"
   - "apps/web/src/features/dynamic-ui/widgets/List.tsx"
   - "apps/web/src/features/dynamic-ui/widgets/PlainRow.tsx"
   - "apps/web/src/lib/core/component/ItemPreview.tsx"
@@ -44,11 +47,13 @@ Items lists load message and thread refs through their channel's preview (`previ
 
 ## How it was found
 
-A screenshot of an agent's grouped list of support replies, every row unavailable; the session's `PresentView` call held valid message refs.
+A screenshot of an agent's grouped list of replies, every row unavailable. The session's stored `PresentView` call held six `list` widgets of `channel_message` refs, each with its `channelId`, so the refs were valid and the web dispatch was at fault.
+
+Known limits left as they were: message rows, like every ref Soup does not return, list after Soup's rows and outside `groupBy` groups; each row reads its message separately, as timelines do; a `channel_thread` ref opens the channel at its root, as in timelines.
 
 ## Prevention
 
-`core/message-row.test.ts` covers the row's states; `browser-test/messages.browser.e2e.ts` covers the row's layout and opening on desktop and phone; `crates/dynamic_ui/src/test.rs` covers the list validation. A new ref kind the schema accepts needs a row in every widget that shows refs (List, Timeline, Cards).
+`List.test.tsx` renders an items list of a message ref and fails without the dispatch; `core/preview-entity.test.ts` covers `messageTarget`; `core/message-row.test.ts` covers the row's states; `browser-test/messages.browser.e2e.ts` renders the real `ChannelMessageRowView` in every state on desktop and phone; `crates/dynamic_ui/src/test.rs` covers the list validation. A new ref kind the schema accepts needs a row in every widget that shows refs (List, Timeline, Cards).
 
 ## Prior art
 
