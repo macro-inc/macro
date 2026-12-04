@@ -1436,21 +1436,23 @@ link recipes, then revalidates active queries. The draft journal sees the full
 server result before content is discarded. A confirmed local settlement retry
 keeps its original generation; a new HTTP attempt captures the current one.
 
-Task dependency optimism persists a `TaskDependencyRecipe` containing only the
-edited task ID and replacement Depends On, Blocking, or Status assignment.
-The engine replays recipes in queue order against committed records plus
-surviving earlier layers before normalization. Rejection, replacement, base
-writes and engine reload recompute reciprocal links and Blocked facts instead
-of replaying copied task neighborhoods. Completion evidence comes from explicit
-dependency IDs; an uncached task root never creates reciprocal task records.
+Task dependency optimism persists an optional `TaskDependencyRecipe` containing
+the edited task ID and authored add/remove IDs or a Status assignment. Legacy
+full-set recipes remain decodable. Both hosts register the Soup task adapter
+through cache-core's generic demand-driven replay hook; the generic engine has
+no task UUIDs, GraphQL field paths, typenames, or display names. The adapter
+replays against committed records plus surviving earlier layers before ordinary
+normalization. Teammate links survive delta rebase, rejection, and engine reload.
+Completed and Canceled prerequisites resolve blockers. An uncached task root
+never creates reciprocal records; canonical visibility keeps private facts opaque.
 
 Replay preserves the authored property assignment ID so record-rooted parent
 links and canonical identity bindings address the same normalized record.
 `UpsertByField` prefers its declared assignment ID among response records;
-only an absent ID requires unique-definition discovery. Missing parent records
-or fields skip link application without inventing cached data. The durable
-patch remains available when the parent later hydrates, and explicit targeted
-revalidations repair absent parents after settlement.
+only an absent ID requires unique-definition discovery. The task adapter opts
+its own mutation into missing-parent repair without inventing cached data;
+generic explicit record-rooted patches retain strict missing-parent rejection.
+Durable patches remain available for later hydration and targeted settlement repair.
 
 Generation retirement removes task recipes alongside copied optimism, while
 preserving authored commands, identity bindings, client metadata and fresh

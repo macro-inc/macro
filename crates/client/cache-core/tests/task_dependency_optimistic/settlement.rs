@@ -19,7 +19,7 @@ async fn parent_properties(engine: &mut Engine<InMemoryStorage>) -> Value {
 }
 
 async fn first_assignment() -> (Engine<InMemoryStorage>, u64, QueryRevalidation) {
-    let mut engine = Engine::new(InMemoryStorage::new());
+    let mut engine = application_engine(InMemoryStorage::new());
     seed(
         &mut engine,
         vec![state("a", &[], &[]), state("b", &[], &[])],
@@ -92,7 +92,7 @@ fn first_assignment_without_bindings_settles_states_and_requests_parent_repair()
         let (mut engine, id, repair) = first_assignment().await;
         for reload in [false, true] {
             if reload {
-                engine = Engine::new(engine.into_storage());
+                engine = application_engine(engine.into_storage());
             }
             let queue = engine.storage().load_mutation_queue().await.unwrap();
             assert_eq!(queue.len(), 1);
@@ -146,7 +146,7 @@ fn first_assignment_without_bindings_settles_states_and_requests_parent_repair()
         assert_eq!(result.revalidations, vec![repair]);
         for reload in [false, true] {
             if reload {
-                engine = Engine::new(engine.into_storage());
+                engine = application_engine(engine.into_storage());
             }
             assert!(
                 engine
@@ -192,7 +192,7 @@ fn first_assignment_without_bindings_settles_states_and_requests_parent_repair()
             .unwrap();
         for reload in [false, true] {
             if reload {
-                engine = Engine::new(engine.into_storage());
+                engine = application_engine(engine.into_storage());
             }
             assert_eq!(
                 parent_properties(&mut engine).await,
@@ -242,7 +242,7 @@ fn first_assignment_without_bindings_links_unique_response_directly() {
         assert!(result.revalidations.is_empty());
         for reload in [false, true] {
             if reload {
-                engine = Engine::new(engine.into_storage());
+                engine = application_engine(engine.into_storage());
             }
             assert_eq!(
                 parent_properties(&mut engine).await,

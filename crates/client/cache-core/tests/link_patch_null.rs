@@ -109,7 +109,7 @@ fn strict_patch_still_rejects_scalar_parents_and_null_target_lists() {
 }
 
 #[test]
-fn strict_record_patch_skips_missing_parents_and_fields_without_task_recipes() {
+fn strict_record_patch_rejects_missing_parents_and_fields_without_replay_opt_in() {
     let parent = EntityKey("GraphqlSoupEmailThread:thread".into());
     let patch = OptimisticLinkPatch {
         query: "fragment ThreadMessages on GraphqlSoupEmailThread { messages { id } }".into(),
@@ -138,15 +138,18 @@ fn strict_record_patch_skips_missing_parents_and_fields_without_task_recipes() {
         }
         let before = effective.clone();
         let mut updates = BTreeMap::new();
-        let applied = apply_link_patches(
+        let error = apply_link_patches(
             cache_core::meta::bundled_schema_ref(),
             &mut effective,
             &mut updates,
             std::slice::from_ref(&patch),
             false,
         )
-        .unwrap();
-        assert!(!applied);
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            LinkPatchError::MissingParent(_) | LinkPatchError::MissingField { .. }
+        ));
         assert_eq!(effective, before);
         assert!(updates.is_empty());
     }

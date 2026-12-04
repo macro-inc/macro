@@ -122,7 +122,6 @@
           "description": "Only dependency and completion assignments affect the reciprocal graph.",
           "oneOf": [
             {
-              "additionalProperties": false,
               "description": "Replace the edited task's prerequisites.",
               "properties": {
                 "kind": {
@@ -144,7 +143,6 @@
               "type": "object"
             },
             {
-              "additionalProperties": false,
               "description": "Replace the edited task's dependents.",
               "properties": {
                 "kind": {
@@ -166,7 +164,64 @@
               "type": "object"
             },
             {
-              "additionalProperties": false,
+              "description": "Add and remove prerequisites without replacing concurrent relationships.",
+              "properties": {
+                "addIds": {
+                  "description": "Explicitly selected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "dependsOnDelta",
+                  "type": "string"
+                },
+                "removeIds": {
+                  "description": "Explicitly deselected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "addIds",
+                "removeIds"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Add and remove dependents without replacing concurrent relationships.",
+              "properties": {
+                "addIds": {
+                  "description": "Explicitly selected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "blockingDelta",
+                  "type": "string"
+                },
+                "removeIds": {
+                  "description": "Explicitly deselected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "addIds",
+                "removeIds"
+              ],
+              "type": "object"
+            },
+            {
               "description": "Replace the edited task's status options.",
               "properties": {
                 "kind": {
@@ -191,7 +246,6 @@
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "additionalProperties": false,
       "description": "One task property assignment, without copied neighborhood records.",
       "properties": {
         "change": {

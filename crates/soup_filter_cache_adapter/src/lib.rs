@@ -39,6 +39,7 @@ mod parsed_document;
 pub mod permissions;
 mod projection_inputs;
 pub mod properties;
+pub mod task_dependency;
 mod write_passes;
 mod write_response;
 pub use notifications::{

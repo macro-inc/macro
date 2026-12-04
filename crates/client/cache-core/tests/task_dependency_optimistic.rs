@@ -7,10 +7,14 @@ use cache_core::task_dependency::{TaskDependencyChange, TaskDependencyRecipe};
 use pollster::block_on;
 use serde_json::{Map, Value, json};
 
+fn application_engine(storage: InMemoryStorage) -> Engine<InMemoryStorage> {
+    Engine::new(storage).with_optimistic_replay(soup_filter_cache_adapter::task_dependency::replay)
+}
 const DEPENDS: &str = "00000001-0000-0000-0000-000000000007";
 const BLOCKING: &str = "00000001-0000-0000-0000-000000000017";
 const STATUS: &str = "00000001-0000-0000-0000-000000000002";
 const COMPLETED: &str = "00000001-0000-0000-0002-000000000004";
+const CANCELED: &str = "00000001-0000-0000-0002-000000000005";
 const MUTATION: &str = concat!(
     include_str!(
         "../../../../apps/web/src/lib/service-clients/service-storage/graphql/task-dependencies.graphql"
@@ -142,10 +146,70 @@ fn links(task: &Value, definition: &str) -> Vec<String> {
 }
 
 #[test]
+fn queued_dependency_deltas_preserve_a_teammates_link_across_rebase_and_reload() {
+    block_on(async {
+        let mut engine = application_engine(InMemoryStorage::new());
+        seed(
+            &mut engine,
+            vec![
+                state("a", &["b"], &[]),
+                state("b", &[], &["a"]),
+                state("x", &[], &[]),
+                state("y", &[], &[]),
+            ],
+        )
+        .await;
+        let id = assign(
+            &mut engine,
+            "a",
+            "11111111-1111-4111-8111-111111111111",
+            property("a-depends", DEPENDS, &["b", "x"]),
+            TaskDependencyChange::DependsOnDelta {
+                add_ids: vec!["x".into()],
+                remove_ids: vec![],
+            },
+        )
+        .await;
+        seed(
+            &mut engine,
+            vec![
+                state("a", &["b", "y"], &[]),
+                state("b", &[], &["a"]),
+                state("x", &[], &[]),
+                state("y", &[], &["a"]),
+            ],
+        )
+        .await;
+        for reload in [false, true] {
+            if reload {
+                engine = application_engine(engine.into_storage());
+            }
+            let rows = tasks(&mut engine).await;
+            let a = rows.iter().find(|row| row["id"] == "a").unwrap();
+            assert_eq!(links(a, DEPENDS), vec!["b", "x", "y"]);
+            assert_eq!(
+                links(rows.iter().find(|row| row["id"] == "x").unwrap(), BLOCKING),
+                vec!["a"]
+            );
+        }
+        reject(&mut engine, id).await;
+        let rows = tasks(&mut engine).await;
+        assert_eq!(
+            links(rows.iter().find(|row| row["id"] == "a").unwrap(), DEPENDS),
+            vec!["b", "y"]
+        );
+        assert_eq!(
+            links(rows.iter().find(|row| row["id"] == "x").unwrap(), BLOCKING),
+            Vec::<String>::new()
+        );
+    });
+}
+
+#[test]
 fn overlapping_rejection_rebases_immediately_and_after_engine_replacement() {
     block_on(async {
         for reload in [false, true] {
-            let mut engine = Engine::new(InMemoryStorage::new());
+            let mut engine = application_engine(InMemoryStorage::new());
             seed(
                 &mut engine,
                 vec![
@@ -188,7 +252,7 @@ fn overlapping_rejection_rebases_immediately_and_after_engine_replacement() {
                     .is_none()
             );
             if reload {
-                engine = Engine::new(engine.into_storage());
+                engine = application_engine(engine.into_storage());
             }
             reject(&mut engine, a).await;
             let visible = tasks(&mut engine).await;
@@ -203,7 +267,7 @@ fn overlapping_rejection_rebases_immediately_and_after_engine_replacement() {
 #[test]
 fn committed_base_changes_rebase_pending_reciprocal_assignments() {
     block_on(async {
-        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut engine = application_engine(InMemoryStorage::new());
         seed(
             &mut engine,
             vec![
@@ -251,7 +315,7 @@ fn committed_base_changes_rebase_pending_reciprocal_assignments() {
             links(&tasks(&mut engine).await[1], BLOCKING),
             vec!["d", "c"]
         );
-        let mut engine = Engine::new(engine.into_storage());
+        let mut engine = application_engine(engine.into_storage());
         assert_eq!(
             links(&tasks(&mut engine).await[1], BLOCKING),
             vec!["d", "c"]
@@ -262,7 +326,7 @@ fn committed_base_changes_rebase_pending_reciprocal_assignments() {
 #[test]
 fn removing_a_dependency_reads_old_membership_before_normalizing_the_property() {
     block_on(async {
-        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut engine = application_engine(InMemoryStorage::new());
         seed(
             &mut engine,
             vec![state("a", &["b"], &[]), state("b", &[], &["a"])],
@@ -287,13 +351,18 @@ fn removing_a_dependency_reads_old_membership_before_normalizing_the_property() 
 #[test]
 fn completion_and_reopen_recompute_dependent_blocked_facts() {
     block_on(async {
-        for complete in [true, false] {
-            let mut engine = Engine::new(InMemoryStorage::new());
+        for (closed_id, complete) in [
+            (COMPLETED, true),
+            (COMPLETED, false),
+            (CANCELED, true),
+            (CANCELED, false),
+        ] {
+            let mut engine = application_engine(InMemoryStorage::new());
             let mut blocker = state("b", &[], &["a"]);
             let mut dependent = state("a", &["b"], &[]);
             if !complete {
                 blocker["taskDependencies"]["properties"].as_array_mut().unwrap().push(json!({
-                    "id":"b-status","propertyDefinitionId":STATUS,"value":{"__typename":"GraphqlSelectOptionPropertyValue","optionIds":[COMPLETED]}
+                    "id":"b-status","propertyDefinitionId":STATUS,"value":{"__typename":"GraphqlSelectOptionPropertyValue","optionIds":[closed_id]}
                 }));
                 dependent["taskDependencies"]["isBlocked"] = json!(false);
                 dependent["taskDependencies"]["openBlockerIds"] = json!([]);
@@ -301,7 +370,7 @@ fn completion_and_reopen_recompute_dependent_blocked_facts() {
             let original = vec![dependent, blocker];
             seed(&mut engine, original.clone()).await;
             let options = if complete {
-                vec![COMPLETED.to_owned()]
+                vec![closed_id.to_owned()]
             } else {
                 vec![]
             };
@@ -312,7 +381,7 @@ fn completion_and_reopen_recompute_dependent_blocked_facts() {
                 tasks(&mut engine).await[0]["taskDependencies"]["isBlocked"],
                 !complete
             );
-            let mut engine = Engine::new(engine.into_storage());
+            let mut engine = application_engine(engine.into_storage());
             assert_eq!(
                 tasks(&mut engine).await[0]["taskDependencies"]["isBlocked"],
                 !complete
@@ -326,7 +395,7 @@ fn completion_and_reopen_recompute_dependent_blocked_facts() {
 #[test]
 fn retirement_drops_recipes_durably_without_dropping_commands() {
     block_on(async {
-        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut engine = application_engine(InMemoryStorage::new());
         let original = vec![state("a", &[], &[]), state("b", &[], &[])];
         seed(&mut engine, original.clone()).await;
         assign(
@@ -343,7 +412,7 @@ fn retirement_drops_recipes_durably_without_dropping_commands() {
             .retire_optimistic_snapshots_where(|_, source| source.task_dependency_recipe.is_some())
             .await
             .unwrap();
-        let mut engine = Engine::new(engine.into_storage());
+        let mut engine = application_engine(engine.into_storage());
         assert_eq!(tasks(&mut engine).await, original);
         let queue = engine.storage().load_mutation_queue().await.unwrap();
         assert_eq!(queue.len(), 1);
@@ -383,7 +452,7 @@ fn assignment_link(task: &str, assignment: &str) -> cache_core::link_patch::Opti
 fn missing_task_root_keeps_assignment_link_without_inventing_reciprocals() {
     block_on(async {
         use cache_core::value::EntityKey;
-        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut engine = application_engine(InMemoryStorage::new());
         seed(&mut engine, vec![state("b", &[], &[])]).await;
         let id = engine.begin_optimistic_write(None, BeginOptimisticWrite {
             task_dependency_recipe: Some(&TaskDependencyRecipe {
@@ -401,7 +470,7 @@ fn missing_task_root_keeps_assignment_link_without_inventing_reciprocals() {
             revalidations: &[],
             created_at_ms: 0,
         }).await.unwrap().0;
-        let mut engine = Engine::new(engine.into_storage());
+        let mut engine = application_engine(engine.into_storage());
         assert!(links(&tasks(&mut engine).await[0], BLOCKING).is_empty());
         assert_eq!(
             engine
@@ -444,7 +513,7 @@ fn assignment_links_follow_authored_then_canonical_assignment_ids() {
     block_on(async {
         use cache_core::identity::IdentityBinding;
         use cache_core::value::EntityKey;
-        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut engine = application_engine(InMemoryStorage::new());
         seed(
             &mut engine,
             vec![state("a", &[], &[]), state("b", &[], &[])],
@@ -514,7 +583,7 @@ fn assignment_links_follow_authored_then_canonical_assignment_ids() {
             )
             .await
             .unwrap();
-        let mut engine = Engine::new(engine.into_storage());
+        let mut engine = application_engine(engine.into_storage());
         let ReadResult::Hit { data } = engine
             .read_query(None, parent_query, None, &Map::new())
             .await
@@ -544,7 +613,7 @@ fn generation_retirement_discards_recipes_at_enqueue_and_settlement() {
         use cache_core::engine::{InitialClaimOutcome, NetworkWrite};
         use cache_core::link_patch::QueryRevalidation;
         for stale_enqueue in [false, true] {
-            let mut engine = Engine::new(InMemoryStorage::new());
+            let mut engine = application_engine(InMemoryStorage::new());
             let original = vec![state("a", &[], &[]), state("b", &[], &[])];
             seed(&mut engine, original.clone()).await;
             let authority = engine.current_authority("profile").await.unwrap();
@@ -585,7 +654,7 @@ fn generation_retirement_discards_recipes_at_enqueue_and_settlement() {
                 .await
                 .unwrap();
             engine.complete_authority_transition(next).await.unwrap();
-            let mut engine = Engine::new(engine.into_storage());
+            let mut engine = application_engine(engine.into_storage());
             assert_eq!(tasks(&mut engine).await, original);
             let queue = engine.storage().load_mutation_queue().await.unwrap();
             assert_eq!(queue.len(), 1);
@@ -603,7 +672,7 @@ fn generation_retirement_discards_recipes_at_enqueue_and_settlement() {
                 data: &json!({"setTaskProperty":{"property":property("a-depends", DEPENDS, &["b"]),"tasks":[state("a", &["b"], &[])["taskDependencies"].clone(), state("b", &[], &["a"])["taskDependencies"].clone()]}}),
                 identity: None,
             }, Vec::new(), Some(authority.generation)).await.unwrap();
-            let mut engine = Engine::new(engine.into_storage());
+            let mut engine = application_engine(engine.into_storage());
             assert_eq!(tasks(&mut engine).await, original);
             assert!(
                 engine
@@ -621,7 +690,7 @@ fn generation_retirement_discards_recipes_at_enqueue_and_settlement() {
 fn mixed_private_prerequisites_prevent_optimistic_unblock_despite_cached_private_status() {
     block_on(async {
         for private_completed in [false, true] {
-            let mut engine = Engine::new(InMemoryStorage::new());
+            let mut engine = application_engine(InMemoryStorage::new());
             let mut a = state("a", &["b", "private"], &[]);
             a["taskDependencies"]["visibleBlockerIds"] = json!(["b"]);
             a["taskDependencies"]["openBlockerIds"] = json!(["b"]);
@@ -642,7 +711,7 @@ fn mixed_private_prerequisites_prevent_optimistic_unblock_despite_cached_private
                 TaskDependencyChange::Status { option_ids: vec![COMPLETED.into()] }).await;
             for reload in [false, true] {
                 if reload {
-                    engine = Engine::new(engine.into_storage());
+                    engine = application_engine(engine.into_storage());
                 }
                 let tasks = tasks(&mut engine).await;
                 assert_eq!(tasks[0]["taskDependencies"]["isBlocked"], true);
@@ -661,7 +730,7 @@ fn mixed_private_prerequisites_prevent_optimistic_unblock_despite_cached_private
 #[test]
 fn removing_and_readding_a_denied_blocker_never_turns_cached_presence_into_authorization() {
     block_on(async {
-        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut engine = application_engine(InMemoryStorage::new());
         let mut a = state("a", &["b"], &[]);
         a["taskDependencies"]["visibleBlockerIds"] = json!([]);
         a["taskDependencies"]["openBlockerIds"] = json!([]);
@@ -684,7 +753,7 @@ fn removing_and_readding_a_denied_blocker_never_turns_cached_presence_into_autho
             },
         )
         .await;
-        let mut engine = Engine::new(engine.into_storage());
+        let mut engine = application_engine(engine.into_storage());
         for rollback in [false, true] {
             if rollback {
                 reject(&mut engine, remove).await;
@@ -701,7 +770,7 @@ fn removing_and_readding_a_denied_blocker_never_turns_cached_presence_into_autho
 fn canonical_completion_or_deletion_facts_survive_unrelated_replay_and_stale_blocker_records() {
     block_on(async {
         for visible in [json!([]), json!(["b"])] {
-            let mut engine = Engine::new(InMemoryStorage::new());
+            let mut engine = application_engine(InMemoryStorage::new());
             let mut a = state("a", &["b"], &[]);
             a["taskDependencies"]["visibleBlockerIds"] = visible;
             a["taskDependencies"]["openBlockerIds"] = json!([]);
@@ -711,7 +780,7 @@ fn canonical_completion_or_deletion_facts_survive_unrelated_replay_and_stale_blo
             assign(&mut engine, "a", "11111111-1111-4111-8111-111111111111",
                 json!({"id":"a-status","propertyDefinitionId":STATUS,"value":{"__typename":"GraphqlSelectOptionPropertyValue","optionIds":[]}}),
                 TaskDependencyChange::Status { option_ids: vec![] }).await;
-            let mut engine = Engine::new(engine.into_storage());
+            let mut engine = application_engine(engine.into_storage());
             assert_eq!(
                 tasks(&mut engine).await[0]["taskDependencies"]["isBlocked"],
                 false
@@ -732,7 +801,7 @@ fn canonical_completion_or_deletion_facts_survive_unrelated_replay_and_stale_blo
 #[test]
 fn unreadable_prerequisites_remain_conservative_until_all_are_removed() {
     block_on(async {
-        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut engine = application_engine(InMemoryStorage::new());
         let mut a = state("a", &["private", "other"], &[]);
         a["taskDependencies"]["visibleBlockerIds"] = json!([]);
         a["taskDependencies"]["openBlockerIds"] = json!([]);
@@ -769,7 +838,7 @@ fn unreadable_prerequisites_remain_conservative_until_all_are_removed() {
 #[test]
 fn one_hop_repair_updates_the_same_canonical_states_as_direct_reads() {
     block_on(async {
-        let mut engine = Engine::new(InMemoryStorage::new());
+        let mut engine = application_engine(InMemoryStorage::new());
         seed(
             &mut engine,
             vec![state("a", &[], &["b"]), state("b", &["a"], &[])],

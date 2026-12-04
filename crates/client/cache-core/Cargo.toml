@@ -44,3 +44,4 @@ database_sql = { path = "../../database_sql", features = ["schema"] }
 schemars = { workspace = true }
 pollster = { workspace = true }
 proptest = { workspace = true }
+soup-filter-cache-adapter = { path = "../../soup_filter_cache_adapter" }
