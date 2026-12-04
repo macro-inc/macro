@@ -58,8 +58,10 @@ the listing using the servers the session started with. A third found the
 check matching an MCP server's unsupported sign-in, and the listing using
 servers replaced while a load was out, which an agent that cannot resume never
 took. A fourth found the sign-in error worded so that "unsupported" came right
-after "MCP server"; a clause now counts only when its last words refuse the
-servers.
+after "MCP server"; a clause now counts only when it ends refusing the
+servers. A fifth found that rule missing a refusal that says by whom ("not
+supported by this cloud adapter"); a qualifier opened by "by", "in", "on",
+"for", "via" or "yet" may now follow the refusal.
 
 ## Prevention
 
