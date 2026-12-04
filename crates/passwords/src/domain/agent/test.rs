@@ -36,8 +36,8 @@ fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
 }
 
-/// One composed agent service over fakes, with the agent admitted, both
-/// flags on and the provider configured.
+/// One composed agent service over fakes, with the agent admitted and both
+/// flags on.
 pub(crate) struct Vault {
     pub(crate) service: AgentVaultService,
     pub(crate) items: Arc<FakeRepository>,
@@ -98,7 +98,6 @@ pub(crate) fn vault() -> Vault {
     });
     let availability = Arc::new(FakeAgentAvailability {
         enabled: AtomicBool::new(true),
-        configured: AtomicBool::new(true),
         disabled_for: Mutex::new(vec![]),
         evaluated: Mutex::new(vec![]),
     });
@@ -239,7 +238,6 @@ fn disclose_password() -> Result<DiscloseRequest, AgentError> {
 async fn owner_flags_off_is_not_found_before_provider_or_catalog() {
     let vault = vault();
     vault.availability.enabled.store(false, Ordering::SeqCst);
-    vault.availability.configured.store(false, Ordering::SeqCst);
     let result = vault
         .service
         .disclose(call(), ItemId(Uuid::from_u128(1)), Err(AgentError::Invalid))
@@ -299,7 +297,6 @@ async fn a_failed_owner_flag_load_is_not_found() {
     let mut vault = vault();
     vault.service.availability = Arc::new(crate::outbound::availability::PasswordAvailability {
         flags: FailingFlags,
-        provider_configured: true,
     });
     let result = vault
         .service
@@ -313,7 +310,6 @@ async fn a_failed_owner_flag_load_is_not_found() {
 async fn an_unknown_caller_is_not_found_without_evaluating_any_flags() {
     let vault = vault();
     *vault.directory.agent.lock().unwrap() = None;
-    vault.availability.configured.store(false, Ordering::SeqCst);
     let result = vault
         .service
         .search(call(), SearchQuery::parse(None, None, None))
@@ -365,19 +361,6 @@ async fn wake_must_be_a_recent_uuid_v7() {
             .await;
         assert!(matches!(result, Err(AgentError::InvalidSessionAttribution)));
     }
-}
-
-#[tokio::test]
-async fn admitted_without_provider_configuration_touches_no_catalog() {
-    let vault = vault();
-    vault.availability.configured.store(false, Ordering::SeqCst);
-    let result = vault
-        .service
-        .request_access(call(), ItemId(Uuid::from_u128(1)), Err(AgentError::Invalid))
-        .await;
-    assert!(matches!(result, Err(AgentError::Unavailable)));
-    assert_eq!(vault.agents.calls.load(Ordering::SeqCst), 0);
-    assert_eq!(vault.items.calls.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

@@ -340,13 +340,16 @@ namespace: each new team needs its own run. Its JWT roles allow no clock
 leeway, so DSS and the vault must keep synchronized clocks (Fargate and the
 account vault's Amazon Linux nodes both use Amazon Time Sync).
 
-The document storage service's dev Doppler config holds `OPENBAO_ADDRESS`,
-`PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_SIGNING_KEY` together; it refuses a
-partial set.
+The document storage service reaches the vault through the typed
+`OpenBaoServiceUrl` (`macro_service_urls`), which names this stack's hostname.
+Its `dev` and `prd` Doppler configs must hold `PASSWORDS_JWT_ISSUER` and
+`PASSWORDS_JWT_KMS_KEY_ID`: both are required, so the service does not start
+without them.
 
 ## JWT signing key
 
-The asymmetric KMS key for the document storage service's ES256 login JWTs is
+The document storage service signs its ES256 login JWTs, the scoped
+provisioner's included, with the asymmetric KMS key
 `alias/passwords-jwt-dev` (`ECC_NIST_P256`, `SIGN_VERIFY`;
 `jwt-signing-key.ts`, output `passwordsJwtKmsKeyArn`). It lives in the
 dedicated OpenBao AWS account (`macro-openbao`, 169344408001), which holds dev
@@ -362,10 +365,10 @@ read the public key. Cross-account use also needs the matching IAM statement on
 that role. That statement is a static inline policy, `openbao-passwords-jwt-sign`,
 applied by hand from `infra/stacks/openbao-ci` (scoped by the key's alias). This
 stack writes nothing to the role, so the CI roles that deploy it can't change
-what the document storage service may do. Callers name the key by ARN,
-because aliases don't resolve across accounts. No service signs with it yet;
-the JWT mounts are to trust its public half, the stack output
-`passwordsJwtPublicKeyPem`. Pulumi reads it through the deploy role, because the
+what the document storage service may do. DSS names the key by ARN
+(`PASSWORDS_JWT_KMS_KEY_ID`), because aliases don't resolve across accounts.
+Each JWT mount, the provisioner's included, trusts the key's public half, the
+stack output `passwordsJwtPublicKeyPem`. Pulumi reads it through the deploy role, because the
 operators' view-only access lacks `kms:GetPublicKey`. The key is `protect` +
 `retainOnDelete`: replacing it changes the key every namespace trusts. A main-account administrator can
 still assume or change the DSS role, so CloudTrail `Sign` events in the OpenBao
@@ -425,10 +428,7 @@ environment alike:
   config; the root token revoked after provisioning; recovery keys split across
   operators; a scoped provisioner identity; automatic namespace provisioning on
   team creation.
-- **Key rotation:** roles that trust the old and new signing keys together
-  (`jwt_validation_pubkeys` takes a list), so rotation needs no outage.
 - **Account:** CloudTrail alarms on `Sign` volume and on any other caller of
   the JWT signing key.
-- **Service URL:** `OPENBAO_ADDRESS` becomes a typed `macro_service_urls` entry.
 - **Monitoring:** telemetry to Grafana/Datadog; node certificate expiry; seal, leader, and Raft-commit
   alerts; audit logs retained in immutable storage.

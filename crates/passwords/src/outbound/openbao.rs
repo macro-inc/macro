@@ -3,14 +3,15 @@ use crate::domain::{models::*, ports::SecretProvider};
 use async_trait::async_trait;
 use opentelemetry::trace::TraceContextExt;
 use serde::{Deserialize, Serialize};
-use std::{future::Future, time::Duration};
+use std::{future::Future, sync::Arc, time::Duration};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 use openbao_client::{Cause, OpenBaoClient, Session};
 
-pub(crate) mod jwt;
+pub mod settings;
+pub mod signer;
 mod token_cache;
-use jwt::JwtSigner;
+use signer::LoginSigner;
 use token_cache::TokenCache;
 
 #[derive(Serialize, Deserialize)]
@@ -28,7 +29,7 @@ enum NamespaceAccess {
 /// Namespace-isolated OpenBao KV v2 and TOTP adapter. Each team's short-lived
 /// JWT-login token is reused until shortly before its lease ends.
 pub struct OpenBaoProvider {
-    signer: JwtSigner,
+    signer: Arc<LoginSigner>,
     api: OpenBaoClient,
     tokens: TokenCache,
 }
@@ -62,11 +63,11 @@ impl From<CallError> for Error {
 }
 
 impl OpenBaoProvider {
-    /// Explicit origin, issuer and RSA key; no environment credentials or root token.
-    pub fn new(address: String, issuer: String, signing_key: &str) -> Result<Self, Error> {
+    /// Explicit origin and login signer; no environment credentials or root token.
+    pub fn new(address: String, signer: Arc<LoginSigner>) -> Result<Self, Error> {
         let api = OpenBaoClient::new(&address).map_err(provider_error)?;
         Ok(Self {
-            signer: JwtSigner::new(issuer, signing_key)?,
+            signer,
             api,
             tokens: TokenCache::new(token_cache::CAPACITY),
         })
@@ -126,7 +127,11 @@ impl OpenBaoProvider {
             }
         };
         let audit_id = audit_id();
-        let jwt = self.signer.sign(subject, audience, Some(team), &audit_id)?;
+        let jwt = self
+            .signer
+            .sign(subject, audience, Some(team), &audit_id)
+            .await
+            .map_err(|_| Error::Unavailable)?;
         match access {
             NamespaceAccess::Values => self
                 .api
@@ -471,52 +476,6 @@ impl SecretProvider for OpenBaoProvider {
             code: SecretString(code.expose().into()),
             period: 30,
         })
-    }
-}
-
-/// Explicit unavailable state for installations that have not provisioned a vault.
-pub struct UnavailableProvider;
-#[async_trait]
-impl SecretProvider for UnavailableProvider {
-    async fn purge_namespace(&self, _: TeamId) -> Result<(), Error> {
-        Err(Error::Unavailable)
-    }
-    async fn current_version(&self, _: TeamId, _: ItemId) -> Result<Option<i32>, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn status(&self, _: TeamId, _: ItemId) -> Result<Option<(i32, uuid::Uuid)>, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn write(
-        &self,
-        _: TeamId,
-        _: ItemId,
-        _: i32,
-        _: uuid::Uuid,
-        _: &SecretValues,
-    ) -> Result<i32, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn read(&self, _: TeamId, _: ItemId, _: i32) -> Result<SecretValues, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn username(&self, _: TeamId, _: ItemId, _: i32) -> Result<SecretString, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn delete(&self, _: TeamId, _: ItemId) -> Result<(), Error> {
-        Err(Error::Unavailable)
-    }
-    async fn history(&self, _: TeamId, _: ItemId) -> Result<Vec<Version>, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn set_totp(&self, _: TeamId, _: TotpKeyId, _: &SecretString) -> Result<(), Error> {
-        Err(Error::Unavailable)
-    }
-    async fn delete_totp(&self, _: TeamId, _: TotpKeyId) -> Result<(), Error> {
-        Err(Error::Unavailable)
-    }
-    async fn totp(&self, _: TeamId, _: TotpKeyId) -> Result<TotpCode, Error> {
-        Err(Error::Unavailable)
     }
 }
 

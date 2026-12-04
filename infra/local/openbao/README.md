@@ -24,11 +24,15 @@ items only; this convenience is never suitable for hosted dev or production.
 Hosted environments require an approved KMS auto-unseal, storage, backup, recovery,
 TLS, provisioning identity, and durable audit design.
 
-Environment generation creates a dedicated RSA signing key and verification key
-under `infra/local/generated/<instance>/passwords-jwt.{private,public}.pem`.
-It injects `OPENBAO_ADDRESS`, `PASSWORDS_JWT_SIGNING_KEY`, and
-`PASSWORDS_JWT_ISSUER` into the local service environment. Private keys and generated
-environment files are ignored by git. Applications receive no OpenBao root token.
+LocalStack provisioning creates the asymmetric P-256 KMS key
+`alias/macro-local-passwords-jwt` that the document storage service signs its
+ES256 JWTs with, and writes its public half to
+`infra/local/generated/<instance>/passwords-jwt.public.pem`. The local service
+environment gets `OVERRIDE_OPEN_BAO_SERVICE_URL` (`http://openbao:8200`),
+`PASSWORDS_JWT_KMS_KEY_ID` (that alias), and `PASSWORDS_JWT_ISSUER`; no private
+key leaves LocalStack. Tearing LocalStack
+down replaces the key, so rerun the bootstrap below for each team afterwards.
+Generated environment files are ignored by git. Applications receive no OpenBao root token.
 
 ## Team vaults
 
@@ -63,7 +67,7 @@ python3 infra/local/openbao/bootstrap.py \
   --address http://127.0.0.1:8200 \
   --team-id <team-uuid> \
   --jwt-public-key infra/local/generated/<instance>/passwords-jwt.public.pem \
-  --jwt-issuer macro-local-passwords
+  --jwt-alg ES256 --jwt-issuer macro-local-passwords
 ```
 
 The provisioning logic lives in `infra/openbao/openbao_provisioning.py`, shared with the
@@ -92,7 +96,7 @@ initializing and provisioning the persistent vault. Postgres metadata cannot
 recover secret values. Keep Postgres and every other stack volume intact.
 
 Each `team-<uuid>` namespace contains `passwords` (KV v2, CAS required, 100 versions),
-`totp`, and JWT auth at `macro`. Role `passwords-service` accepts only RS256 JWTs
+`totp`, and JWT auth at `macro`. Role `passwords-service` accepts only JWTs in the `--jwt-alg` algorithms (ES256 for the stack's LocalStack key)
 from the configured issuer with `sub=macro-passwords-service`, `aud=macro-passwords`,
 and a matching `team_id`. It issues 60-second tokens with only `passwords-service`
 policy and no default policy. The values policy grants KV data create/read/update,
@@ -149,8 +153,8 @@ claim (`user_claim=team_id`). The shared templated `passwords-lifecycle` policy
 limits its token to read/delete on `sys/namespaces/team-<team_id claim>`, with a
 60-second maximum TTL and no default policy. `bootstrap.py` sets up these
 root-level pieces with `bootstrap_root` before the teams; pass
-`--provisioner-public-key` and `--provisioner-issuer` (the service's Passwords
-public key and issuer; it trusts `RS256`) to also create the scoped provisioner
+`--provisioner-public-key`, `--provisioner-issuer` and `--provisioner-alg ES256`
+(the service's Passwords public key, issuer and algorithm) to also create the scoped provisioner
 identity (`infra/openbao/README.md`). Services sign short-lived JWTs; the local
 bootstrap token remains local and is never used at runtime. Hosted environments
 require equivalent role provisioning before enabling namespace cleanup.

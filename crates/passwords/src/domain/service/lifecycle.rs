@@ -1,11 +1,10 @@
 //! Team namespace deletion and explicit item/TOTP erasure; membership never erases values.
 use super::*;
 impl PasswordService {
-    /// Trusted internal erasure requires provider readiness, independent of human rollout.
+    /// Trusted internal erasure, independent of human rollout.
     #[tracing::instrument(skip_all,err,name="passwords.team.purge",fields(team_id=%team.0,outcome=tracing::field::Empty))]
     pub async fn purge_team(&self, team: TeamId) -> Result<(), Error> {
         let _lease = self.repository.lock(team, ItemId(Uuid::nil())).await?;
-        self.availability.require_provider()?;
         self.repository.close_team(team).await?;
         // A setup that never finished may not have created the namespace; the
         // lease and the fence above keep it from being created now.
@@ -81,7 +80,6 @@ impl PasswordService {
         if !record.deleting {
             return Ok(false);
         }
-        self.availability.require_provider()?;
         self.repository.retire_totp(team, item, None).await?;
         for key in self.repository.totp_keys(team, item).await? {
             self.provider.delete_totp(team, key).await?;
@@ -101,7 +99,6 @@ impl PasswordService {
             }
             Err(error) => return Err(error),
         };
-        self.availability.require_provider()?;
         if !self.repository.totp_cleanup_ready(cleanup).await? {
             tracing::Span::current().record("outcome", "quarantined");
             return Ok(false);

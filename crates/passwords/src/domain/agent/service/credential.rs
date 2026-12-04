@@ -23,8 +23,7 @@ pub const FETCH_LIMITS: FetchLimits = FetchLimits {
 impl AgentVaultService {
     /// Fetch one field of a usable login or API item and its pinned use.
     /// Admission: directory lookup, rollout, directory admission, a wake or
-    /// run id, provider presence; then
-    /// current use authority, rechecked after the provider read. An item
+    /// run id; then current use authority, rechecked after the provider read. An item
     /// without a pinned use takes the one the fetch supplies (first bind).
     /// Every fetch is audited, within its own rate limit.
     #[tracing::instrument(skip_all, err, name = "passwords.agent.credential", fields(team_id = %call.team.0, item_id = %item.0, attribution = tracing::field::Empty, version = tracing::field::Empty, first_bind = tracing::field::Empty, outcome = tracing::field::Empty))]
@@ -126,8 +125,7 @@ impl AgentVaultService {
         .await
     }
 
-    /// The shared admission steps, then exactly one of a wake or a run id,
-    /// then provider presence.
+    /// The shared admission steps, then exactly one of a wake or a run id.
     async fn admit_credential(
         &self,
         call: &AgentCall,
@@ -145,9 +143,6 @@ impl AgentVaultService {
                 Attribution::Run(_) => "run",
             },
         );
-        if !self.availability.provider_configured() {
-            return Err(AgentError::Unavailable);
-        }
         Ok(AdmittedAgent {
             agent_user_id: call.key_user.clone(),
             team: call.team,

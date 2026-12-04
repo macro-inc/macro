@@ -141,8 +141,12 @@ impl LocalEnv {
         // first backfill, a Soup query) overflows a worker thread's default
         // stack and aborts the process.
         env.insert("RUST_MIN_STACK".into(), "67108864".into());
-        env.insert("OPENBAO_ADDRESS".into(), "http://openbao:8200".into());
         env.insert("PASSWORDS_JWT_ISSUER".into(), PASSWORDS_JWT_ISSUER.into());
+        // LocalStack's signing key, by alias: its key id changes every run.
+        env.insert(
+            "PASSWORDS_JWT_KMS_KEY_ID".into(),
+            resources::PASSWORDS_JWT_KMS_ALIAS.into(),
+        );
         env.insert("COMPOSE_PROJECT_NAME".into(), self.project_name.clone());
         env.insert("PORT".into(), "8080".into());
         env.insert("FRONTEND_PORT".into(), self.frontend_port.to_string());
@@ -328,6 +332,12 @@ impl InfraEnv {
         env.insert(
             "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL".into(),
             "http://document-storage-service:8080".into(),
+        );
+        // The Passwords vault, for the same reason: the local default is the
+        // host port mapping.
+        env.insert(
+            "OVERRIDE_OPEN_BAO_SERVICE_URL".into(),
+            "http://openbao:8200".into(),
         );
         // Shared AI tools call cognition from other service containers.
         env.insert(

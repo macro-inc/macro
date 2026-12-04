@@ -265,8 +265,6 @@ pub trait SecretProvider: Send + Sync {
 /// admission, the closed-team fence check and under the team lease.
 #[async_trait]
 pub trait VaultSetup: Send + Sync {
-    /// Without a provisioner a missing namespace stays `NotProvisioned`.
-    fn configured(&self) -> bool;
     /// Create whatever of the team's vault is missing and verify the rest; never
     /// overwrite an existing piece. Gives up within `deadline`.
     async fn provision(
@@ -304,13 +302,11 @@ pub trait ItemLock: Send + Sync {
     async fn release(self: Box<Self>) -> Result<(), Error>;
 }
 
-/// Human rollout and provider readiness are independent of maintenance.
+/// Human rollout is independent of maintenance.
 #[async_trait]
 pub trait Availability: Send + Sync {
-    /// Fail closed unless this actor's rollout and provider configuration permit access.
+    /// Fail closed unless this actor's rollout permits access.
     async fn require_enabled(&self, actor: &Actor) -> Result<(), Error>;
-    /// Require provider configuration before lifecycle side effects, without evaluating flags.
-    fn require_provider(&self) -> Result<(), Error>;
 }
 
 /// Who published a write intent. Human intents name no publisher, only that no

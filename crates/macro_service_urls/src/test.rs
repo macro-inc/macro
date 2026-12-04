@@ -371,6 +371,29 @@ fn sync_service_url_parses() {
     assert_parses_for_all_environments(SyncServiceUrl::default_for_environment);
 }
 
+#[test]
+fn open_bao_service_url_parses() {
+    assert_parses_for_all_environments(OpenBaoServiceUrl::default_for_environment);
+}
+
+#[test]
+fn open_bao_service_url_honors_the_standard_override() {
+    with_mock_override_env(
+        |name| {
+            assert_eq!(name, "OVERRIDE_OPEN_BAO_SERVICE_URL");
+            Ok("http://openbao:8200".to_string())
+        },
+        || {
+            assert_eq!(
+                OpenBaoServiceUrl::new_for_environment(Environment::Production)
+                    .unwrap()
+                    .as_str(),
+                "http://openbao:8200"
+            );
+        },
+    );
+}
+
 crate::service_url! {
     #[derive(Debug, Clone)]
     pub struct TestServiceUrl {

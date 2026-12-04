@@ -101,20 +101,19 @@ RPC or provider work. The caller rechecks emptiness under the existing vault lea
 and retains its opaque guard in `ClearedTeam` through ordinary team deletion, so a
 first create cannot race the proof. If data appears under that lease, release it
 before DSS takes the same lease for namespace purge. Any retained item or tombstone requires
-the trusted internal team purge, independent of user rollout. Absent provider
-configuration or failed purge blocks ordinary team cleanup. Namespace erasure precedes metadata purge; incomplete
+the trusted internal team purge, independent of user rollout. A failed purge
+blocks ordinary team cleanup. Namespace erasure precedes metadata purge; incomplete
 erasure retains retry identities and the closed-team fence.
 
 Human admission evaluates `enable-passwords-v1` for the authenticated user through
 the shared strict feature_flags transport, matching frontend discovery. Disabled,
-missing or failed evaluations deny the request; provider configuration is still
-required. Local composition explicitly enables the user flag. No service identity
+missing or failed evaluations deny the request. Local composition explicitly
+enables the user flag. No service identity
 is evaluated.
 
 The bounded explicit-item and TOTP cleanup jobs, reconciliation and trusted internal
-team purge run independently of flags. Empty maintenance passes do no provider work
-and need no provider configuration. Retained erasure work checks provider readiness
-and preserves retry journals on failure. No person-erasure queue or per-person fence
+team purge run independently of flags. Empty maintenance passes do no provider
+work. Retained erasure work preserves retry journals on failure. No person-erasure queue or per-person fence
 is used.
 
 ## OpenBao
@@ -127,7 +126,9 @@ the namespace from the authenticated team's identity, never a caller-supplied
 provider path. The bootstrap script provisions mounts and JWT roles idempotently.
 
 Macro-issued JWTs use a dedicated audience, short expiry, and a team claim bound
-by the namespace's JWT role. Value-role policy allows only the required KV/TOTP
+by the namespace's JWT role. They are ES256, signed by an asymmetric KMS key
+only the document storage service's role may use; no private signing key exists
+outside KMS, and the JWT mounts trust only its public key. Value-role policy allows only the required KV/TOTP
 paths; the separate lifecycle role permits exact-team namespace read/delete.
 The service reuses each team's value-role token in memory until 20 seconds before
 its lease ends (never trusting a lease beyond 60 seconds), logging in once per team
@@ -140,7 +141,7 @@ to the browser or use it for hosted runtime requests. That identity's root
 policy (`openbao-provisioner`) may create `team-*` namespaces and their pinned
 mounts, keys, policy and roles, but cannot read values, delete, or write root
 policies. DSS holds it: its provisioner logs in at `macro-provisioner` with a
-JWT from the Passwords signing key. A team's first write asks it to create what
+JWT from the same KMS signing key as its team logins. A team's first write asks it to create what
 is missing; a namespace that existed and vanished is recorded for recovery, never
 recreated (`crates/passwords` AGENTS.md). Agents may become typed
 grantees later, but v1 exposes no agent tool, requests, approvals, or agent UI.
@@ -228,7 +229,7 @@ server mode with single-node integrated Raft on a named Compose volume per insta
 Startup initializes a new vault once and unseals it automatically using a generated
 32-byte static seal key. Raft storage, the seal key, and bootstrap credentials
 live together on the local volume and stay outside git; application services
-receive only their JWT signing identity. Container and stack restarts
+receive only the alias of their LocalStack JWT signing key. Container and stack restarts
 preserve values, history, TOTP seeds, namespaces, and JWT configuration. The
 [local bootstrap](../../infra/local/openbao/README.md) provisions each team
 idempotently without replacing stored values. Keep the vault volume and its seal

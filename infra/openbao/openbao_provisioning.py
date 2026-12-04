@@ -141,7 +141,16 @@ def require_redacting_audit(client):
         raise ValueError("Password audit device must redact sensitive values")
 
 
+JWT_ALGORITHMS = ("ES256", "RS256")
+
+
 def jwt_config(public_keys, issuer, algorithms):
+    """The trusted keys and algorithms. Passing the old and new key together keeps
+    logins working while the document storage service switches signers."""
+    if not public_keys or not algorithms:
+        raise ValueError("at least one JWT public key and algorithm is required")
+    if any(algorithm not in JWT_ALGORITHMS for algorithm in algorithms):
+        raise ValueError("JWT algorithms must be ES256 or RS256")
     return {
         "jwt_validation_pubkeys": [pem(key) for key in public_keys],
         "bound_issuer": issuer,
@@ -418,8 +427,8 @@ def provision_team(client, team_id, public_keys, issuer, algorithms, *, overwrit
     (operators, key rotation) re-applies the JWT config, policy, and roles.
     `deadline` (Unix seconds) is checked right before the namespace is created.
     """
-    require_redacting_audit(client)
     setup = TeamSetup(client, team_id, public_keys, issuer, algorithms)
+    require_redacting_audit(client)
     _, created = setup.run(apply=True, overwrite=overwrite, deadline=deadline)
     return ProvisionResult(setup.namespace, created)
 
@@ -535,12 +544,13 @@ def bootstrap_root(client, public_keys, issuer, algorithms, provisioner_public_k
     Idempotent; re-run it on a key rotation so the lifecycle mount and the
     provisioner policy trust the new keys. Without a provisioner key it skips
     the provisioner mount, role, and policy and returns False. The document
-    storage service signs its provisioner JWTs with its Passwords key (RS256).
+    storage service signs its provisioner JWTs with its Passwords KMS key (ES256).
     """
+    lifecycle_config = jwt_config(public_keys, issuer, algorithms)
     require_redacting_audit(client)
     client.request("POST", "sys/config/auditing/request-headers/x-macro-audit-id", {"hmac": False})
     accessor = ensure_jwt_mount(client, LIFECYCLE_MOUNT)
-    client.request("POST", f"auth/{LIFECYCLE_MOUNT}/config", jwt_config(public_keys, issuer, algorithms))
+    client.request("POST", f"auth/{LIFECYCLE_MOUNT}/config", lifecycle_config)
     client.request("PUT", f"sys/policies/acl/{LIFECYCLE_POLICY}", {
         "policy": f'path "sys/namespaces/team-{{{{identity.entity.aliases.{accessor}.name}}}}" '
                   '{ capabilities = ["read", "delete"] }',

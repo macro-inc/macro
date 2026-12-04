@@ -1,6 +1,6 @@
 //! Agent vault use cases. Every agent call runs under one 30-second deadline and
 //! admits in a fixed order: directory lookup, flags of the agent's responsible
-//! human, directory admission, wake, provider presence, then the catalog,
+//! human, directory admission, wake, then the catalog,
 //! policy, kind and selector checks and provider I/O. Authority is
 //! rechecked after the provider reads of disclosure, verification codes and an
 //! update's own read; writes are authorized when staged and are not retroactive.
@@ -60,7 +60,7 @@ pub struct AgentVaultService {
     pub channels: Arc<dyn AgentChannels>,
     /// Authoritative agent account facts.
     pub directory: Arc<dyn AgentDirectory>,
-    /// Agent rollout and provider presence.
+    /// Agent rollout.
     pub availability: Arc<dyn AgentAvailability>,
     /// Delivery of committed request events.
     pub events: Arc<dyn AccessEventSink>,
@@ -143,8 +143,7 @@ impl AgentVaultService {
             .unwrap_or(Err(AgentError::Unavailable))
     }
 
-    /// Directory lookup, rollout, admission, wake and provider presence, in
-    /// that order, before any catalog read or side effect.
+    /// Directory lookup, rollout, admission and wake, in that order, before any catalog read or side effect.
     ///
     /// Rollout targeting never matches an agent's own account, so the flags are
     /// read on its responsible human's, the way agent teammates roll out. That
@@ -165,9 +164,6 @@ impl AgentVaultService {
         let directory = self.admit_principal(call).await?;
         let wake = self.wake(call.wake.as_deref())?;
         tracing::Span::current().record("wake.id", tracing::field::display(wake.0));
-        if !self.availability.provider_configured() {
-            return Err(AgentError::Unavailable);
-        }
         Ok((
             AdmittedAgent {
                 agent_user_id: call.key_user.clone(),

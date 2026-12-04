@@ -161,9 +161,6 @@ struct GatedSetup {
 }
 #[async_trait]
 impl VaultSetup for GatedSetup {
-    fn configured(&self) -> bool {
-        true
-    }
     async fn provision(
         &self,
         _team: TeamId,
