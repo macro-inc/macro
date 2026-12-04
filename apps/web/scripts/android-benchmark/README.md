@@ -305,6 +305,6 @@ out of the repository and pull requests.
 | `measure.ts` | Turns a step's spans into a sample. |
 | `device.ts` | `adb` calls, always with `-s <serial>`. |
 | `otlp.ts`, `stats.ts` | OTLP JSON parsing and summary statistics (tested in `analysis.test.ts`). |
-| `throttle.ts` | `--cpu-throttle` parsing and the check that the rate is in force (tested in `throttle.test.ts`). |
+| `throttle.ts` | `--cpu-throttle` parsing and the check that the rate is in force (tested in `analysis.test.ts`). |
 | `visual.ts` | Screen-recording check of one step. |
 | `build.sh`, `posthog-key.ts` | Benchmark APK build. |

@@ -27,6 +27,7 @@ fragment EmailTrashRestoreFields on GraphqlSoupEmailThread {
 	isSignal
 	latestInboundMessageTs
 	latestNonSpamMessageTs
+	latestOutboundMessageTs
 	mailAllPreview { __typename id }
 	mailDraftPreview { __typename id }
 	mailSentPreview { __typename id }

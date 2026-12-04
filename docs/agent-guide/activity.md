@@ -39,7 +39,14 @@ updates should keep the page responsive without repeatedly fetching previews.
 Company pages show the same Activity section in their side panel. A company
 merge leaves one entry there on the company that stays ("merged Old Co into
 this"), with the team-visible values it dropped listed under it; each merge
-keeps its own line. Companies are not in the Activity screen's feeds.
+keeps its own line. On the Activity screen, in Most active and in the agent's
+activity card, a row about a CRM person or company names the record and opens
+its page ("changed Stage on Sam Rivera", "merged Old Co into Acme"). In the
+side panel a property change that runs short truncates the property name first
+(down to 3ch), then its values, so the new value stays readable. A change to
+several options there ends its line at the property name and lists the values
+under it, a line each for from and to with every option whole
+(`[data-activity-property-values]`).
 
 Activity refreshes live after recorded actions. With two pages loaded, make an
 action in another tab and verify the feed retains its page-boundary rows while
@@ -66,7 +73,10 @@ connector line (the line stops at day headers) and never wraps: a long entity na
 with an ellipsis, and the full name is in the mention's hover preview. Consecutive same-actor,
 same-entity, same-action events within a day read as one line with a count (`You edited Doc X
 5 times · 2h`; property changes read the net change, `changed Status from A to C on Doc X · 3
-changes · 2h`), so the row count is lower than the event count (`[data-activity-run-size]`
+changes · 2h`; a change to several options shows one option, the one added or removed when
+there is one, and a `+N` count, with a tooltip naming every option that hover or keyboard focus opens; where the feed is narrower
+than 640px (a phone, a narrow split) or on touch, the line ends at the property name and the
+options are listed under it as the side panel does, and the property name gives way first), so the row count is lower than the event count (`[data-activity-run-size]`
 carries the fold size). The whole page is one virtualized list: only rows near the viewport
 are in the DOM, and scrolling near the bottom fetches the next page automatically (a
 `Loading…` tail appears while it lands). If a page fails, the tail reads `Couldn't load more.`
@@ -80,7 +90,8 @@ space between week columns opens up, its cells shrink from 14px to 8px as the pa
 below that (a phone) the week area scrolls sideways with the month letters, opened on the newest
 week and with no visible scrollbar. Under ~672px the four stats read as a two-column grid; under
 ~448px (a phone) the legend drops its `Fewer`/`More` words, each stat stacks its label over its
-value, and chips shorten. Rows stay on one line at every width. On touch devices the list rests
+value, and chips shorten. Each row's line stays on one line at every width (a change to several
+options lists them under it where the feed is narrow). On touch devices the list rests
 below the floating page title and above the bottom toolbar.
 
 With Databases on, databases are activity entities too: creating, renaming, trashing,

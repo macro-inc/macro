@@ -653,7 +653,7 @@ fn hosted_pairing(pairing_id: PairingId, secret: &str) -> NewPairing {
         id: pairing_id,
         code: format!("hosted:{pairing_id}"),
         device_secret_hash: harness_token::hash_token(secret),
-        requested_name: "Standard computer".to_owned(),
+        requested_name: "Team computer".to_owned(),
         host: None,
         // Already past expiry: an approved pairing stays claimable.
         expires_at: Utc::now() - Duration::minutes(1),
@@ -664,7 +664,7 @@ fn hosted_harness(team_id: Uuid, computer_id: ComputerId) -> NewHarness {
     NewHarness {
         allow_permission_bypass: false,
         id: HarnessId::new_from_uuid(Uuid::new_v4()),
-        name: "Standard computer".to_owned(),
+        name: "Team computer".to_owned(),
         owner: HarnessOwner::User {
             user_id: OWNER_ID.to_owned(),
         },
@@ -1465,10 +1465,10 @@ async fn a_computer_harness_belongs_to_its_team_not_its_buyer(pool: PgPool) {
     sqlx::query!(
         r#"
         INSERT INTO hosted_runtime (
-            id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry,
+            id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry,
             purchase_key, host_id, state, harness_id, created_by
         )
-        VALUES ($1, $2, 'Computer', 'standard', 2, 8, 40, 'standard-v1', 'buy-1', $3, '{}', $4, $5)
+        VALUES ($1, $2, 'Computer', 2, 8, 40, 'standard-v1', 'buy-1', $3, '{}', $4, $5)
         "#,
         computer_id.as_uuid(),
         team_id,

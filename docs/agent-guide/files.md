@@ -26,6 +26,19 @@ Folder paths, list filters, and other open splits are not included.
 PDF location links retain the selected page or annotation without unrelated
 query parameters from the surrounding view.
 
+`Cmd+F` (`Ctrl+F` off a Mac) in an open PDF opens its find bar. Closing it
+(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
+when the bar opened, or to what the person clicked while it was open before
+coming back to its field. A page takes it back without the PDF moving from
+where the search left it, so `Cmd+F` and Page Down reach the PDF again; when
+that element is gone, the viewer takes it. This is the channel find
+bar's rule (`createFindBarFocus`). On a phone the bar sits as the channel's
+does: below the floating top bar (`--mobile-content-inset-top`) and no wider
+than the pane, so its close button takes a tap wherever the PDF opened
+(Drive, Home, Search). Both are checked by
+`bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`
+(its `phone` project runs on an iPhone viewport, which finds with `Cmd+F`).
+
 Supported file/folder/chat moves, trash,
 restore, permanent deletion, duplication, and share-policy changes use GraphQL
 mutations. Verify moving into a folder and back to root, opening the returned
@@ -69,14 +82,19 @@ contents for everyone who can open it, inherits the folder's sharing like a
 document, and stays in the file tabs. Verify moving one into a nested folder
 shared with another user, that user opening it from the folder, and moving it
 back to root, by **Remove from folder** or a drop on the sidebar's **Drive**
-row. Each move toasts success once: databases and forms have no Soup record, so
-the move's result carries no cache patch for them. Deleting a folder trashes the
+row. Each move toasts success once. Drive lists databases and forms from the same
+Soup page as files (`databaseFilter` and `formFilter`); a move re-reads that
+page once it settles, so the row changes folder after the write's round trip.
+Other views' database and form lists are refiled at once and re-read. Deleting a folder trashes the
 documents and chats inside it but returns its databases and forms (and those in
 its subfolders) to the root, without the sharing the folder passed down; they show
 no folder chip, even after a reload, and restoring the folder does not file them
 again. Databases have no view history and do not appear in **Recent** or
-**Email attachments**. Creation time orders them when the selected sort has no
-corresponding database timestamp.
+**Email attachments**; they sort by the page's timestamp like files, and last
+under **Last viewed**. Search matches the tab's or folder's databases and
+forms by name, the first 500 A to Z, since search indexes neither. **Shared with me** labels a
+row shared through a channel (`#name`), a team, or a DM; a direct share has no
+label.
 
 An email attachment's Drive copy goes to the Trash within about a minute once
 its email is gone (the message deleted at the provider, a draft sent or
@@ -96,6 +114,20 @@ touch width, this sheet covers floating list controls and app navigation chrome.
 At narrow touch widths, selecting a file opens its standalone view. Router middleware
 preserves explicit Drive detail routes so folding an open preview can keep its
 editor mounted.
+
+On touch, a PDF's toolbar row (page number, markup tools, tabs toggle) starts
+below the floating header, so its tools take taps wherever Drive's PDF view
+opens (Drive, Home, a CRM item, a Word file's PDF preview): `PdfDetailFrame`
+pads by `--mobile-content-inset-top` and zeroes it for the viewer, which would
+pad again. Checked by Drive's browser suite (`pdf-detail-frame`).
+
+On touch, an opened image or video sits between the floating header and the
+bottom bar wherever it opens (Drive, Home, a CRM item, `/app/image`,
+`/app/video`), and the video's comment field takes taps above the bar: the
+pinch-zoom image (`ImageContent`) and the phone video review
+(`MobileVideoReview`) pad by `--mobile-content-inset-top` and `-bottom` and
+zero them inside, so a host never pads for them. Checked by the image block's
+browser suite (`touch-pane`) and the video block's (`phone` project).
 
 On touch devices (phones and tablets), the Drive header holds only **Show
 sidebar** and the filter-drawer button, like Tasks; tabs and folders are picked
@@ -118,8 +150,8 @@ controls lists Folders and each ancestor; choosing one opens it. A docked sideba
 the date-sorted folder list beside the tree. By default the sidebar contains `New file or folder`, `My Files`, `Recent`,
 `Shared with me`, collapsible Favorites, a collapsible Databases section
 listing every database the viewer owns or has been shared, by name (past ten,
-it scrolls within its own height; hidden when there are none or databases are
-disabled), and a searchable folder hierarchy.
+it scrolls within its own height; hidden when there are none), and a
+searchable folder hierarchy.
 Drag the Favorites, Databases, or Folders heading before or after the unnamed
 My Files/Recent/Shared group to change their shared local order. The unnamed group
 has no grip or keyboard move control. Reload to verify persistence independently
@@ -303,7 +335,7 @@ comes from one Soup query over its own entities, so a folder sorted by Name
 lists files, chats, and subfolders without filed email threads; the date sorts
 still show them.
 Recent uses the viewer's own interaction order and does not offer a sort override.
-The New menu and drag/drop uploads target the selected folder. **New → Folder**
+The New menu and drag/drop uploads target the selected folder. Each New choice is one line: the title beside a muted description, in a wider menu that truncates the description only when the window is narrow. **New → Folder**
 and the launcher’s **Folder** action open the folder composer. Enter **Folder name**,
 choose **Add tags**, and stage files or nested folders in the large drop area
 (or use **Add files** / **Add folder**). Staged items can be removed before
@@ -344,7 +376,13 @@ files opened from inside it. Browser
 Back and Forward restore the exact path saved with each entry, and renamed files
 update in mounted ancestor breadcrumbs without rewriting history. Cmd/Ctrl-clicking a
 row toggles selection; Shift-clicking a checkbox selects a range, and Shift+Enter
-opens the focused row in a new split. Cmd/Ctrl-clicking a row's folder link or
+opens the focused row in a new split.
+Enter and Shift+Enter open the focused row unless a button or link outside the
+file rows has focus (the list controller's `element` option): Enter on a tab, a folder, **Filter**,
+**Sort**, **New**, **Search Drive**, a tutorial (the row above the files
+included) or **Try again** does what a click does, while a row's checkbox a click
+left focused still leaves Enter to the list. Moving with the arrows or j/k brings
+the keyboard into the list, so Enter then opens the file the highlight landed on. Cmd/Ctrl-clicking a row's folder link or
 search hit opens a new tab. Short filtered pages load more results automatically;
 a failed page shows a retry action instead of silently stopping. On touch, tabs
 switch from the sidebar sheet; on narrow desktop layouts the header keeps a plain
@@ -436,13 +474,76 @@ the Drive file detail on desktop, and in the document block on touch, where a
 also offers **Download**, which saves the file rebuilt from its stored parts
 (Drive's own DOCX download, so it works in the native apps). While the panel is
 open it keeps checking the location for two minutes and shows the preview once
-it is ready, without a reload.
+it is ready, or the failed panel below once its content fails, without a
+reload.
+
+A file whose content is `failed` (`content.failure` names why:
+`password_protected`, `damaged` or `not_word_document`) shows **Can’t preview
+this file** in the same places, with one line for the reason and, for a Word
+document, **Download** only: no retry would show it, so the location wait stops
+at the first failed answer. A `failed` answer without a `failure` is treated as
+`pending`. The Word editor shows the same panel instead of opening such a
+document. On touch both panels sit under the phone header, with the file's
+name and its menu (Share, Rename, Move, Delete). A block's panel on desktop
+(the Word editor, `/app/write/<id>`, or the PDF block, opened on its own and
+not as a card in a document) puts the same name and
+menu in the split's title, read from the document's metadata and access
+queries, since the block's own header is not rendered. In Drive's and Home's desktop
+file views the header names the file beside either panel, and beside a file
+of any type that failed to load, with the same menu (Rename, Move to folder,
+Delete; `UnavailableFileMenu`) read the same way. A touch view that shows the
+file beside its list (Drive on a tablet) puts the file's icon, name and that
+menu, with Share, in its header there.
+
+A PDF whose bytes pdf.js can't read (a damaged file, or another format named
+`.pdf`) shows **This PDF couldn’t be displayed.** with **Try again** and
+**Download**: in the Drive file view, and in the PDF block (the standalone
+`/app/pdf/<id>` view a phone opens), where the block's load answers
+`UNREADABLE` instead of throwing to the app's error page. On touch the panel
+sits under the phone header. **Download** saves the file as Drive's row menu
+does, since there is no open viewer to bake markup and comments in: a `.docx`
+previewed as a PDF rebuilt from its stored parts, any other file as stored.
+
+The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
+bytes. An encrypted compound file, or a legacy Word file (`.doc`, a compound
+file with a `WordDocument` stream) whose File Information Block is marked
+encrypted, is marked failed as `password_protected`, and a zip or compound
+file that can't be opened as `damaged`; neither is converted. Any other
+legacy Word file goes through the `.doc` upgrade's conversion (Doc to Docx),
+written beside the upload at `{bom}.upgraded[.{trace_id}].docx`: its
+object-created event brings it back to the unzip step, which continues as for
+any `.docx` upload when it is a Word document, so it opens in the Word editor
+and downloads as a `.docx`, and marks it `damaged` otherwise (never another
+upgrade). It stays `pending` meanwhile, and stays so if the conversion itself
+fails: nothing marks a failed conversion yet. Any other upload without Word parts (a legacy `.xls` or `.ppt`,
+a zip without a Word main part, or a PDF, RTF, HTML or text file renamed
+`.docx`) converts as before, since the conversion opens files by their
+content, and stays `pending` until its PDF lands. Every upload without parts,
+legacy Word files included, is kept at
+`{owner}/{document_id}/original.docx` in document storage (the upload bucket
+expires objects after a day), and **Download** (`/documents/{id}/export`)
+serves that copy whenever the document has no parts. Nothing writes
+`not_word_document` yet. The Word editor opens such an upload as its PDF
+preview: when the export's bytes aren't a Word package (a zip with
+`[Content_Types].xml` and `word/` parts, so not a `.doc`, a PDF or a
+spreadsheet), it shows the PDF view under its own header instead of the
+editor, and its **Download** still saves the original.
+
+A Word document uploaded before originals were kept can have neither parts
+nor an original. Once it is more than a day old (the upload bucket's expiry),
+the export answers 404 instead of 409, and Drive's Word download fails at once
+rather than retrying for 30 seconds. The pending panel asks the export once
+for a Word document uploaded more than a day ago (never for a newer one,
+whose export the question would build). On that 404 it shows **Can’t preview this file** with
+**The original file is no longer available. Upload it again.** and no actions.
 
 Verification: dev's conversions finish in seconds, so make a copy look pending
 with a `navigate_page` init script that wraps `fetch` and sets
 `content.state = 'pending'` on `/documents/<id>/location_v3` responses whose
-`metadata.fileType` is `docx`. @macro.com accounts open `.docx` in the Word
-editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
+`metadata.fileType` is `docx`; for the failed panel set `content.state =
+'failed'` and `content.failure` too, or upload a password-protected `.docx`
+for a real failed document. @macro.com accounts open `.docx` in the
+Word editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
 (desktop) or `/app/pdf/<docId>` (390px with touch).
 
 ## Uploading folders
@@ -490,3 +591,71 @@ end toast, and the uploaded tree in Drive. To check resuming, reload during
 **Processing**, open a second tab of the same account, and keep a tab of that
 account open while another sends a folder. Delete the uploaded folders
 afterwards.
+
+## Redesigned Drive workspace (`enable-drive-redesign`)
+
+When the `enable-drive-redesign` feature flag is active (defaults on in local
+development, off in deployed environments), Drive mounts a rebuilt desktop and
+touch workspace via `drive-redesign-entry.tsx` (FE-70) while leaving the
+existing workspace intact when the flag is off.
+
+- **Unified browsing**: **My Drive** defaults to **Browse** mode (top-level
+  owned folders alongside unfiled files, with **Folders first** ordering) and
+  offers a one-click **All files** flat view. **Shared with me** surfaces
+  shared folders alongside shared files, and the sidebar splits **My folders**
+  from **Shared folders** with drag-and-drop spring-loaded auto-expand and
+  hover `+` subfolder creation. While a new subfolder's name saves, its field
+  gives way to the folder's pending row, which stays listed under a folder
+  search; a name that fails to save brings the field back with the draft.
+- **View modes & navigation**: Desktop switches between **List** (with inline
+  folder disclosure up to 3 levels deep and **Recent** time buckets) and
+  two-band **Grid** (**Folders** + **Files** cards). Drop-target breadcrumbs collapse deep
+  trails with an overflow menu and keep **Search** and **Filters** available
+  inside folders, with a **Search all of Drive** escape hatch (it widens the
+  search to **All files**, every owner's files) and dismissible active filter
+  chips. Right-clicking a List row or a Grid card opens the item's actions
+  menu (the same Soup entity menu in both layouts); right-clicking the empty
+  space around them, outside Trash and Starred, opens the **New** menu's
+  choices, creating in the open folder. A desktop pane too narrow for the
+  header's actions hides **List**, **Grid** and **Sort**, then the **Browse** /
+  **All files** tabs, before **New** or **Search Drive** would leave the pane;
+  each comes back once there is room. The sidebar's **My folders** search icon
+  is **Search folders**: it filters the folder tree, while **Search Drive** is
+  the header's.
+- **Filter & Ask AI row**: a second row under the header holds **Ask AI**
+  (opens an agent chat about the open folder, the Drive tab, or the selected
+  items), then **Filter files** (the app's shared filter menu, with **Tags**
+  when tags exist, **Type**, **People**, **Modified** and **Source**
+  submenus) and a chip per active filter, whose value reopens its options and
+  whose × removes it. On **Shared with me** it adds an **All** /
+  **Shared directly** / **Team & Channels** switcher. Soup filters the listed
+  documents, databases and forms on the server; folders and text-search
+  results are sorted into a source once their provenance arrives. **All**
+  lists **Shared directly** and **Team & Channels** as two sections, each
+  read from its own server-filtered page with its own **Load more** (desktop
+  List and Grid, and touch); a search in **All** lists one feed sorted into
+  the same sections. Each row has a badge naming how it reached the viewer.
+- **Inline editing, Trash, & Undo**: There is no Quick Look or inspector
+  pane; open an item to preview it. `Cmd/Ctrl+Shift+N` creates folders
+  inline, `F2` renames inline (selecting only the filename stem before the
+  extension). A rename or new folder that fails to save keeps its field open
+  with the typed name: Enter retries, Escape cancels. One that fails after
+  Drive moved to another tab or folder, or after its field went away, closes. **Move**, **Rename**, and
+  **Move to Trash** record entries in an undo stack (`Cmd/Ctrl+Z` or toast
+  **Undo**). **Starred** (`/app/drive/starred`) lists favorited items. **Trash**
+  (`/app/drive/trash`) supports one-click **Restore**, **Delete forever**, and
+  **Empty Trash**, plus a sidebar Trash drop target. It lists trashed documents,
+  folders and chats; a trashed database or form comes back only through the
+  move's **Undo** for now.
+- **Touch / mobile**: Phone and tablet devices get a dedicated floating header
+  with location title, expandable folder-scoped search, List/Grid toggle,
+  universal Sort & Filter drawer (available inside folders), scrollable touch
+  breadcrumbs, 44px+ rows/cards, and bottom item action sheets with inline
+  rename. While a rename saves, its Cancel and Save are disabled; a save that
+  fails returns to the form with the typed name, and dismissing the sheet drops
+  the rename, so it opens on its actions next time.
+
+Verification: run the backend-free Playwright regression suite with
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
+from `apps/web`, and verify live persistence on a seeded local stack with
+`enable-drive-redesign` on and off.

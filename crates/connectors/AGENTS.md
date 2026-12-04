@@ -14,7 +14,12 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 - `src/domain/service.rs`: the three service traits, the only way in, and
   `Connectors`, their one implementation: `McpConnectionsService` (a user's
   answer, tools for in-process agents, the sandbox proxy's upstream),
-  `ApiConnectionsService` (an app's REST API through the counted connection),
+  `ApiConnectionsService` (an app's REST API through the counted connection;
+  `call` decodes the body as text, `call_bytes` keeps it byte for byte for
+  downloads, served by Pipedream's proxy only, other sources refuse;
+  `ApiHandle::downloads_bytes` and `Surfaces::api_downloads` say which, and
+  an import declared `ImportSurface::DownloadApi`, Google Drive's, is
+  `importAvailable` only through such a connection),
   `ConnectionManagementService` (list, connect, add a server, enable, rename,
   remove, and `remove_all`: every connection of an `AgentAccount`, for
   closing it, answering what went and any failure; served to internal callers
@@ -37,7 +42,16 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 - `src/composition.rs`: `build`/`compose`, the only constructor of adapters.
   Call one once per process; the flag, overlay and Connect catalog caches
   live in what it returns. It re-exports the config types hosts fill in.
-- `src/inbound/`: `axum_router.rs` (`/connectors`), `callbacks.rs` (the
+- `src/inbound/`: `axum_router.rs` (`/connectors`; each connector's
+  `importAvailable` comes from the host's `dto::Importable`, where an import
+  still being rolled out is `with_flagged` and read per user through
+  `with_import_flags`), `managed.rs`
+  (`/teammates/{account}/connectors`: the same routes for an account the
+  caller manages, such as an agent teammate's for its owner; the host says
+  who manages whom through `ConnectorsRouterState::with_managed_accounts`,
+  anyone else's account is 404, only a person in the app manages (never an
+  account manager's or scoped run's credential, or a program), and a managed
+  account gets 403 changing its own connections on `/connectors`), `callbacks.rs` (the
   fixed-path routes vendors call: MCP OAuth callback and client metadata,
   Connect consent, Pipedream webhook), `toolset.rs` (`DiscoverConnectors`,
   `ConnectMcpServer`; `run` keeps refusals and outages apart for hosts that
@@ -110,6 +124,8 @@ Pipedream, Macro Connect) or tell which one holds a connection.
   one whose row shows a dead grant (a sign-in that never finished, an expired
   token with no refresh token) needs reauth, as the proxy would refuse it.
   A refresh token the server revoked is found only when dialing.
+- `FakeConnection::answering_in_turn` takes text and byte answers in one
+  queue; a text call answered with non-UTF-8 bytes fails, as a decode would.
 
 ## Related
 

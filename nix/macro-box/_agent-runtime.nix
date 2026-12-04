@@ -1,6 +1,7 @@
 # The agent teammate's runtime: @macro-inc/teammate's packages, installed from
-# its own bun.lock, with @macro-inc/teammate, @macro-inc/muppet and
-# @macro-inc/observability (TypeScript source) and @macro-inc/sdk (built)
+# its own bun.lock, with @macro-inc/teammate, @macro-inc/muppet,
+# @macro-inc/observability and @macro-inc/agent-portrait (TypeScript source)
+# and @macro-inc/sdk (built)
 # placed beside them. An agent's repository is the rendered starter agent,
 # which imports the teammate package; the launcher links this node_modules
 # into it. `transpiler-cache` is Bun's transpiled output of the large files
@@ -52,6 +53,14 @@ let
       ../../packages/observability/src
     ];
   };
+  # The face an agent draws for itself, as the web app draws it.
+  agentPortraitSource = lib.fileset.toSource {
+    root = ../../packages/agent-portrait;
+    fileset = lib.fileset.unions [
+      ../../packages/agent-portrait/package.json
+      (lib.fileset.fileFilter (file: !lib.hasSuffix ".test.ts" file.name) ../../packages/agent-portrait/src)
+    ];
+  };
   sdkSource = lib.fileset.toSource {
     root = ../../packages/sdk;
     fileset = lib.fileset.unions [
@@ -64,9 +73,8 @@ let
     ];
   };
   # Fixed-output: the network is allowed and the result is pinned by hash.
-  # Lifecycle scripts never run. The Agent SDK's per-platform Claude Code
-  # binaries (~200 MB each) are dropped: the runtime runs the image's
-  # `claude` from PATH.
+  # Lifecycle scripts never run. Any per-platform Claude Code binaries a
+  # package brings (~200 MB each) are dropped: the runtime runs none.
   thirdParty = pkgs.stdenvNoCC.mkDerivation {
     pname = "macro-agent-node-modules";
     version = "0";
@@ -87,7 +95,7 @@ let
     '';
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-LM0RVMivDmo4wm5RDyP4WqtoWfyJsyURaGOxD4OwFiA=";
+    outputHash = "sha256-FLyqMIyCTPtmlqU0kAWvqPxHc1fnBpRI/6Z/NER7rTY=";
   };
   # The teammate package must run on the muppet this image ships: one that
   # needs a higher muppet API than it has fails here, at evaluation,
@@ -129,6 +137,7 @@ pkgs.stdenvNoCC.mkDerivation {
     cp -r ${muppetSource} $out/node_modules/@macro-inc/muppet
     cp -r ${teammateSource} $out/node_modules/@macro-inc/teammate
     cp -r ${observabilitySource} $out/node_modules/@macro-inc/observability
+    cp -r ${agentPortraitSource} $out/node_modules/@macro-inc/agent-portrait
     cp ${lockSource}/bun.lock $out/bun.lock
     cp ${starterAgent}/package.json $out/template.json
     runHook postInstall

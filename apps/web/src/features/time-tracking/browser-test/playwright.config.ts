@@ -13,6 +13,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'retain-on-failure',
+    // Typed times read at the browser's own wall clock and zone.
+    timezoneId: 'America/New_York',
     screenshot: 'only-on-failure',
     launchOptions: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
@@ -29,6 +31,11 @@ export default defineConfig({
     {
       name: 'phone',
       use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' },
+    },
+    {
+      name: 'desktop',
+      testMatch: 'planning.browser.e2e.ts',
+      use: { viewport: { width: 1280, height: 900 } },
     },
   ],
 });

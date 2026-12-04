@@ -10,7 +10,8 @@ use agent_mailbox::domain::service::AgentMailboxService;
 use agent_mailbox::inbound::axum_router::{
     AgentMailboxRouterState, agent_mailbox_router, internal_agent_mailbox_router,
 };
-use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple};
+use agent_mailbox::outbound::broker::NoMailChanges;
+use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
 use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
 use agent_mailbox_fake_vendor::FakeVendor;
 use axum::Router;
@@ -136,9 +137,15 @@ async fn stack(pool: PgPool) -> Stack {
 
     let service = AgentMailboxService::new(
         PgAgentMailboxRepository::new(pool.clone()),
-        DeadSimple::new(&vendor, ApiKey::new(VENDOR_KEY.to_owned())).unwrap(),
+        DeadSimple::new(
+            &vendor,
+            ApiKey::new(VENDOR_KEY.to_owned()),
+            MailboxOwner::of(macro_service_urls::macro_env::Environment::Local),
+        )
+        .unwrap(),
         PgAgentDirectory::new(pool),
         RolloutOn,
+        NoMailChanges,
         VendorMode::Fake,
     );
     let state = AgentMailboxRouterState {
@@ -205,7 +212,8 @@ async fn two_teammates_send_receive_and_reply_and_removal_deletes_the_mailbox(po
         "textBody": "Can you send me the Q3 sheet?",
     });
     let (status, sent) = call(routes, ADA, "POST", "/messages", send.clone()).await;
-    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sent["status"], "sent");
     let (_, resent) = call(routes, ADA, "POST", "/messages", send).await;
     assert_eq!(resent, sent);
 
@@ -233,7 +241,7 @@ async fn two_teammates_send_receive_and_reply_and_removal_deletes_the_mailbox(po
         json!({"idempotencyKey": Uuid::from_u128(2), "textBody": "Attached, see the link."}),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(status, StatusCode::OK);
 
     // Ada sees the reply in the same thread; Ben's message ids are not hers.
     let (_, page) = call(routes, ADA, "GET", "/messages", Value::Null).await;

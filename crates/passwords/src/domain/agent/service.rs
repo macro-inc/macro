@@ -13,6 +13,7 @@ use super::{
 use crate::domain::{
     models::{
         Grant, GranteeKind, ItemId, ItemKind, ItemMetadata, Permission, Record, TeamId, TotpKeyId,
+        VaultChange,
     },
     ports::IntentOrigin,
     service::PasswordService,
@@ -304,8 +305,7 @@ impl AgentVaultService {
             item,
             actor: agent.agent_user_id.clone(),
             agent: agent.agent_user_id.clone(),
-            wake: Some(agent.attribution),
-            run: None,
+            attribution: Some(super::Attribution::Wake(agent.attribution)),
             action,
             permission_revision: None,
             item_version: None,
@@ -499,10 +499,7 @@ impl AgentVaultService {
                 return Err(AgentError::Invalid);
             }
             let name = Self::name(body.name)?;
-            let credential_use = body
-                .credential_use
-                .map(super::credential::CredentialUse::validated)
-                .transpose()?;
+            let credential_use = body.credential_use;
             let kind = body.secret.kind();
             let values = body.secret.into_values()?;
             let id = ItemId(body.operation_id);
@@ -518,7 +515,11 @@ impl AgentVaultService {
             {
                 return Err(AgentError::Conflict);
             }
-            self.vault.reconcile(team, id).await?;
+            // The agent's first write may set the team's vault up; a timed-out
+            // attempt releases the lease before it returns.
+            if let Err(error) = self.vault.reconcile(team, id).await {
+                return Err(PasswordService::settle(_lock, error).await.into());
+            }
             match self.vault.repository.get(team, id).await {
                 Ok(existing) => {
                     tracing::Span::current().record("replayed", true);
@@ -668,10 +669,7 @@ impl AgentVaultService {
             {
                 return Err(AgentError::Invalid);
             }
-            let credential_use = body
-                .credential_use
-                .map(super::credential::CredentialUse::validated)
-                .transpose()?;
+            let credential_use = body.credential_use;
             let team = agent.team;
             let _lock = self.vault.repository.lock(team, item).await?;
             self.load(&agent, item).await?.1.require_update()?;
@@ -847,6 +845,8 @@ impl AgentVaultService {
                 .repository
                 .activate_totp(team, item, key, record.revision)
                 .await?;
+            // Published once activation commits, before its audit can fail.
+            self.vault.changes.publish(VaultChange::item(team, item));
             self.agents.audit(&[audit]).await?;
             Ok(())
         })
@@ -862,6 +862,7 @@ impl AgentVaultService {
         item: ItemId,
         body: Result<AccessRequestBody, AgentError>,
     ) -> Result<Requested, AgentError> {
+        let team = call.team;
         Self::bounded(async {
             let agent = self.admit(&call).await?;
             let body = body?;
@@ -924,6 +925,15 @@ impl AgentVaultService {
             )))
         })
         .await
+        .inspect(|requested| {
+            if let Requested::Pending(state) = requested {
+                self.vault.changes.publish(VaultChange::AgentAccess {
+                    team,
+                    item,
+                    request: state.request_id,
+                });
+            }
+        })
     }
 
     /// This agent's own request state for the item.

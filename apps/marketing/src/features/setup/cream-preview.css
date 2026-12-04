@@ -1,7 +1,7 @@
 /* Cream palette for the public website, /start, and the sample workspace: the
    site's light theme, applied when the visitor picks it (see sitePalette.ts).
    Palette sampled from the cream ad set: page #f3efe8, with brighter, less saturated
-   raised surfaces; body #54524f, labels #6a6762 (4.5:1 on the page), near-black ink.
+   raised surfaces; body #373532, labels #6a6762 (4.5:1 on the page), near-black ink.
    Everything is scoped to html[data-palette=cream]; the dark site is unchanged.
    Components draw from tokens; prefer overriding a token here to restyling a
    component for cream. */
@@ -14,6 +14,7 @@ html:not([data-palette='cream']) .palette-light-only,
 html[data-palette='cream'] .palette-dark-only { display: none !important; }
 
 html[data-palette='cream'] {
+  --site-body-ink: #373532;
   --marketing-mention: oklch(.5 .14 250deg);
   /* Override every surface level: the frozen dark palette defines each one. */
   --color-surface-0: #f3efe8;
@@ -22,7 +23,7 @@ html[data-palette='cream'] {
   --color-surface-3: #fbfafa;
   --color-surface-4: #fcfcfc;
   --color-content-0: oklch(0.2 0.004 70deg);
-  --color-content-1: #54524f;
+  --color-content-1: var(--site-body-ink);
   --color-content-2: #6a6762;
   --color-content-3: #8f8c86;
   --color-content-4: #a29f98;
@@ -57,7 +58,7 @@ html[data-palette='cream'] body { background: #f3efe8; color: var(--color-ink); 
 html[data-palette='cream'] .onboarding-flow {
   --color-surface: #f3efe8 !important;
   --color-ink: oklch(0.2 0.004 70deg) !important;
-  --color-ink-muted: #54524f !important;
+  --color-ink-muted: var(--site-body-ink) !important;
   --color-ink-extra-muted: #6a6762 !important;
   --color-edge: #d7d2ca !important;
   --color-edge-muted: #e4dfd7 !important;
@@ -110,22 +111,10 @@ html[data-palette='cream'] .feature-phone-screens li[data-light] .feature-phone-
   box-shadow: 0 0 0 1px #cfc9be, 0 0 0 7px #ebe6dd, 0 0 0 8px #d6d0c5, 0 26px 40px -26px rgb(29 28 26 / 35%);
 }
 
-/* ---- Pills over the homepage's app windows -------------------------------
-   Light glass with ink text, an ink hairline and a soft shadow, so the pair
-   reads over both the pale window and the colored wallpaper. */
+/* Frosted product label over the homepage wallpaper. */
 html[data-palette='cream'] .homepage-screen {
-  --screen-action-fill: color-mix(in srgb, var(--color-surface-2) 90%, transparent);
-  --screen-action-fill-hover: var(--color-surface-4);
-  --screen-action-fill-solid: var(--color-surface-2);
-  --screen-action-edge: color-mix(in srgb, var(--color-ink) 12%, transparent);
-  --screen-action-edge-hover: color-mix(in srgb, var(--color-ink) 24%, transparent);
-  --screen-action-shadow:
-    inset 0 1px 0 var(--color-surface-4),
-    0 1px 2px color-mix(in srgb, var(--color-ink) 12%, transparent),
-    0 8px 24px color-mix(in srgb, var(--color-ink) 22%, transparent);
-  --screen-action-ink: var(--color-ink);
-  --screen-action-ink-muted: var(--color-ink-muted);
-  --screen-action-icon: var(--color-ink-muted);
+  --screen-label-fill: color-mix(in srgb, var(--color-surface-2) 72%, transparent);
+  --screen-label-ink: var(--color-ink);
 }
 /* Clip the frame as one group. `overflow` clips each layer on its own, so
    along the rounded corners the wallpaper shows as a hairline around a window
@@ -135,13 +124,15 @@ html[data-palette='cream'] .homepage-screen { clip-path: border-box; }
 /* ---- Wall of love ----------------------------------------------------- */
 html[data-palette='cream'] .wall-of-love {
   --love-accent: #a8506b;
-  --love-intro: #54524f;
+  --love-intro: var(--site-body-ink);
   --love-quote: #33312e;
   --love-card-fill: rgb(250 249 248 / 72%);
   --love-rim: 29 28 26;
 }
 /* The monograms keep white initials, so their tints turn opaque and deeper. */
 html[data-palette='cream'] .love-avatar { --initial-top: #857a80; --initial-bottom: #675f65; }
+html[data-palette='cream'] .love-card { box-shadow: 0 4px 12px -8px #0005; }
+html[data-palette='cream'] .love-card::before { content: none; }
 html[data-palette='cream'] .love-card:nth-child(3n + 2) .love-avatar { --initial-top: #76828d; --initial-bottom: #58636f; }
 html[data-palette='cream'] .love-card:nth-child(3n) .love-avatar { --initial-top: #7f8376; --initial-bottom: #5f6659; }
 
@@ -172,7 +163,7 @@ html[data-palette='cream'] .site-header {
   --nav-edge: rgb(29 28 26 / 10%);
 }
 html[data-palette='cream'] .site-nav-demo { color: #1d1c1a; background: linear-gradient(165deg, #f1eee9 35%, #e9e5df 100%); }
-html[data-palette='cream'] :is(.site-nav-demo, .macro-home-demo)::after { background: linear-gradient(135deg, #ffffff60 0%, #ffffff1c 24%, #00000005 60%, #0000001c 100%); }
+html[data-palette='cream'] .site-nav-demo::after { background: linear-gradient(135deg, #ffffff60 0%, #ffffff1c 24%, #00000005 60%, #0000001c 100%); }
 html[data-palette='cream'] .site-menu-panel a:hover { background: #1d1c1a0a; }
 html[data-palette='cream'] .site-header :focus-visible { outline-color: #1d1c1a; }
 html[data-palette='cream'] .site-header[data-menu-open=true]::before { background: #f3efe8; }
@@ -235,7 +226,7 @@ html[data-palette='cream'] .dummy-route {
   --color-surface-3: #fbfafa;
   --color-surface-4: #fcfcfc;
   --color-content-0: oklch(0.2 0.004 70deg);
-  --color-content-1: #54524f;
+  --color-content-1: var(--site-body-ink);
   --color-content-2: #6a6762;
   --color-content-3: #8f8c86;
   --color-content-4: #a29f98;
@@ -279,13 +270,15 @@ html[data-palette='cream'] [data-user-message-bubble]::after {
    selector outranks it. Pages also set OnboardingShell's palette inline on
    hero and heading wrappers, so those need !important. */
 html[data-palette='cream'] :is(.feature-page, .macro-homepage) {
+  --feature-copy-color: var(--site-body-ink);
+  --color-ink-muted: var(--site-body-ink);
   --color-surface-0: #f3efe8;
   --color-surface-1: #f8f6f3;
   --color-surface-2: #faf9f8;
   --color-surface-3: #fbfafa;
   --color-surface-4: #fcfcfc;
   --color-content-0: oklch(0.2 0.004 70deg);
-  --color-content-1: #54524f;
+  --color-content-1: var(--site-body-ink);
   --color-content-2: #6a6762;
   --color-content-3: #8f8c86;
   --color-content-4: #a29f98;
@@ -300,7 +293,7 @@ html[data-palette='cream'] .feature-page :is(h1, h2, h3) { color: #1d1c1a; }
 html[data-palette='cream'] .tour-page :is(.tour-hero, .tour-constellation, .tour-heading) {
   --color-surface: #f3efe8 !important;
   --color-ink: oklch(0.2 0.004 70deg) !important;
-  --color-ink-muted: #54524f !important;
+  --color-ink-muted: var(--site-body-ink) !important;
   --color-ink-extra-muted: #6a6762 !important;
   --color-edge: #d7d2ca !important;
   --color-edge-muted: #e4dfd7 !important;
@@ -455,7 +448,7 @@ html[data-palette='cream'] .dummy-route {
 }
 html[data-palette='cream'] .posts-shell {
   --post-ink: #1d1c1a;
-  --post-muted: #54524f;
+  --post-muted: var(--site-body-ink);
   --post-faint: #6a6762;
   --post-rule: #d7d2ca;
 }
@@ -465,7 +458,7 @@ html[data-palette='cream'] .home-hero-cta {
   color: #1d1c1a !important;
 }
 html[data-palette='cream'] :is(.pricing-savings-note, .partners-terms-link) {
-  color: #54524f;
+  color: var(--site-body-ink);
 }
 html[data-palette='cream'] [data-slot='avatar'] {
   background-color: var(--color-surface-3);
@@ -534,6 +527,8 @@ html[data-palette='cream'] :is(.ob-welcome-logo, .ob-orbit-tile) {
    skins and important flat-button rules, so override that skin here. */
 html[data-palette='cream'] :is(
   .site-nav-start,
+  .site-header-actions .site-nav-demo,
+  .macro-home-demo,
   .feature-page-cta,
   .home-hero-cta:not([href^='mailto:']),
   .base-header-pill-cta,
@@ -563,6 +558,8 @@ html[data-palette='cream'] :is(
 }
 html[data-palette='cream'] :is(
   .site-nav-start,
+  .site-header-actions .site-nav-demo,
+  .macro-home-demo,
   .feature-page-cta,
   .home-hero-cta:not([href^='mailto:']),
   .base-header-pill-cta,
@@ -800,13 +797,18 @@ html[data-palette='cream'] .homepage-tour .homepage-tour-next { color: var(--col
 html[data-palette='cream'] .homepage-tour .homepage-tour-next:hover { background: var(--light-control-fill-hover); }
 html[data-palette='cream'] .homepage-tour :is(button):focus-visible { outline-color: var(--color-ink); }
 
-/* Homepage hero: Book a demo beside Get Macro. */
-html[data-palette='cream'] .macro-home-actions .macro-home-demo {
-  background: var(--light-control-fill);
-  color: var(--color-ink);
-  box-shadow: 0 0 0 1px var(--light-control-edge), var(--light-control-shadow);
+/* Header and homepage hero actions share the same black and white finishes. */
+html[data-palette='cream'] .site-header-actions .site-nav-start,
+html[data-palette='cream'] .macro-home-actions .homepage-hero-cta {
+  background: #000 !important;
+  color: #fff !important;
 }
-html[data-palette='cream'] .macro-home-actions .macro-home-demo::after { display: none; }
+html[data-palette='cream'] :is(.site-header-actions, .macro-home-actions) > :is(.site-nav-start, .site-nav-demo, .macro-home-demo) {
+  box-shadow: inset 0 .75px 0 rgb(255 255 255 / 59.6%), inset 0 -1.5px 1.5px rgb(0 0 0 / 3.6%),
+    0 0 0 1px rgb(29 28 26 / 3.6%), 0 5.25px 12.6px -7.35px rgb(29 28 26 / 20.9%) !important;
+}
+html[data-palette='cream'] :is(.site-header-actions, .macro-home-actions) > :is(.site-nav-start, .site-nav-demo, .macro-home-demo)::after { opacity: .7; }
+html[data-palette='cream'] .macro-home-actions .macro-home-demo:hover { opacity: 1; }
 
 /* Email hero: Continue with Google / Microsoft. */
 html[data-palette='cream'] .feature-page .email-page-provider-button {

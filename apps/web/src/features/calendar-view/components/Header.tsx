@@ -17,16 +17,15 @@ import {
 import { useCalendarHotkeys } from '@app/features/calendar/hooks/use-calendar-hotkeys';
 import { useCalendarSearchUiFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { createLocalToday } from '@app/features/calendar/primitives/create-local-today';
+import type { CalendarPeriodView } from '@app/features/calendar/types';
 import {
+  type CalendarMonthLabelFormat,
   calendarMonthLabel,
-  calendarPeriodLabel,
 } from '@app/features/calendar/utils/calendar-label';
-import { CalendarSchedulingActions } from '@app/features/scheduling/calendar-actions';
-import { formatLocale, t } from '@app/lib/i18n';
+import { type TranslationKey, t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { beginInteraction } from '@app/observability/flow';
 import { calendarSearchRoute } from '@app/routes/routes';
-import { createSizeBreakpoints } from '@app/util/create-size-breakpoints';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
 import {
@@ -36,6 +35,7 @@ import {
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -65,7 +65,38 @@ import {
 } from './CalendarCreateItems';
 import { CalendarCreateMenu } from './CalendarCreateMenu';
 import { CalendarSearch } from './CalendarSearch';
-import './header.css';
+import { MonthTitleWidth, monthTitlesOfYear } from './month-title-width';
+
+const HEADER_COLLAPSE_ORDER = [
+  'search',
+  'views',
+  'new',
+  'title',
+  'gaps',
+  'year',
+  'today',
+];
+
+// Agenda steps a week at a time, like the week view.
+const PERIOD_STEP_LABELS = {
+  dayGridMonth: {
+    previous: 'calendar.previousMonth',
+    next: 'calendar.nextMonth',
+  },
+  timeGridWeek: {
+    previous: 'calendar.previousWeek',
+    next: 'calendar.nextWeek',
+  },
+  timeGridDay: { previous: 'calendar.previousDay', next: 'calendar.nextDay' },
+  timeGridThreeDay: {
+    previous: 'calendar.previousThreeDays',
+    next: 'calendar.nextThreeDays',
+  },
+  agenda: { previous: 'calendar.previousWeek', next: 'calendar.nextWeek' },
+} satisfies Record<
+  CalendarPeriodView,
+  { previous: TranslationKey; next: TranslationKey }
+>;
 
 const TODAY_BUTTON_SIZES = {
   touch: 'icon-md',
@@ -86,30 +117,20 @@ export function Header(props: {
   const navigation = useCalendarNavigation();
   const calendarView = useCalendarView();
   const initialDate = new Date();
-  const [headerElement, setHeaderElement] = createSignal<HTMLElement>();
-  const paneSize = createElementSize(() =>
-    props.presentation === 'preview'
-      ? headerElement()?.parentElement
-      : headerElement()?.closest<HTMLElement>('[data-view-shell-main]')
+  const [periodControls, setPeriodControls] = createSignal<HTMLElement>();
+  // Measure the controls themselves: Home's display:contents host has no box,
+  // and fixed pane breakpoints cannot account for labels or leading actions.
+  const collapsed = createLabelCollapse(
+    periodControls,
+    () => HEADER_COLLAPSE_ORDER,
+    { watchContent: true }
   );
-  // Collapse by pane width, including inline previews with their own shell.
-  const breakpoints = createSizeBreakpoints(
-    () => paneSize.width ?? 0,
-    () => ({
-      fullHeader: { min: 760 },
-      labeledActions: { min: 600 },
-      fullTitle: { min: 420 },
-      titleWithYear: { min: 340 },
-      inlineSearch: { min: 1040 },
-    })
-  );
-  const isCompactHeader = () => !breakpoints.fullHeader();
-  const searchOverlaysControls = () => !breakpoints.inlineSearch();
+  const isCompactHeader = () => collapsed('views');
+  const searchOverlaysControls = () => collapsed('search');
   const today = createLocalToday();
   const [searchExpanded, setSearchExpandedInternal] = createSignal(false);
   // A pane too narrow for one row wraps the actions below the date controls;
   // there an open Search takes a row of its own instead of covering them.
-  const [periodControls, setPeriodControls] = createSignal<HTMLElement>();
   const periodTourTarget = tourTarget(CALENDAR_TOUR.period);
   const [leadingControls, setLeadingControls] = createSignal<HTMLElement>();
   const periodControlsSize = createElementSize(periodControls);
@@ -191,20 +212,22 @@ export function Header(props: {
       pageOptions()
     )
   );
-  const periodLabel = createMemo(() => {
-    const period = calendarView.displaySettings.periodView;
-    return calendarPeriodLabel(
-      period === 'agenda' ? 'timeGridWeek' : period
-    ).toLowerCase();
-  });
+  const periodSteps = createMemo(
+    () => PERIOD_STEP_LABELS[calendarView.displaySettings.periodView]
+  );
   const isNarrow = () => shell?.aside.isCollapsed() ?? true;
-  const title = () => {
-    if (breakpoints.fullTitle()) return calendarMonthLabel(currentDate());
-    return new Intl.DateTimeFormat(formatLocale(), {
-      month: 'short',
-      ...(breakpoints.titleWithYear() ? { year: 'numeric' as const } : {}),
-    }).format(currentDate());
+  const titleFormat = (): CalendarMonthLabelFormat => {
+    if (collapsed('year')) return 'month';
+    if (collapsed('title')) return 'short';
+    return 'full';
   };
+  const title = () => calendarMonthLabel(currentDate(), titleFormat());
+  const titleYear = createMemo(() => currentDate().getFullYear());
+  const titleWidthLabels = createMemo(() =>
+    monthTitlesOfYear(titleYear(), (date) =>
+      calendarMonthLabel(date, titleFormat())
+    )
+  );
   const usesTouchHeader = () => isTouchDevice();
   function TouchHeader(props: ParentProps) {
     return (
@@ -253,6 +276,7 @@ export function Header(props: {
   const headerCreateMenu = () => (
     <CalendarCreateMenu
       presentation="toolbar"
+      iconOnly={collapsed('new')}
       restoreFocus={!composerHost?.sessions.state.session}
     >
       {createItems()}
@@ -262,9 +286,9 @@ export function Header(props: {
   const previous = () => {
     return (
       <ButtonGroup.Button
-        aria-label={`Previous ${periodLabel()}`}
+        aria-label={t(periodSteps().previous)}
         tooltip={{
-          content: `Previous ${periodLabel()}`,
+          content: t(periodSteps().previous),
           hotkey: TOKENS.calendar.period.previous,
         }}
         variant="ghost"
@@ -279,9 +303,9 @@ export function Header(props: {
   const next = () => {
     return (
       <ButtonGroup.Button
-        aria-label={`Next ${periodLabel()}`}
+        aria-label={t(periodSteps().next)}
         tooltip={{
-          content: `Next ${periodLabel()}`,
+          content: t(periodSteps().next),
           hotkey: TOKENS.calendar.period.next,
         }}
         variant="ghost"
@@ -298,9 +322,9 @@ export function Header(props: {
     const dateOnly = presentation === 'date';
     return (
       <Button
-        aria-label="Go to today"
+        aria-label={t('calendar.goToToday')}
         tooltip={{
-          content: 'Go to today',
+          content: t('calendar.goToToday'),
           hotkey: TOKENS.calendar.period.today,
         }}
         variant={touch ? 'ghost' : 'secondary'}
@@ -308,7 +332,10 @@ export function Header(props: {
         finish={touch ? 'island' : undefined}
         onClick={navigation.navigateToToday}
       >
-        <Show when={touch} fallback={dateOnly ? today().getDate() : 'Today'}>
+        <Show
+          when={touch}
+          fallback={dateOnly ? today().getDate() : t('calendar.today')}
+        >
           <span
             class="relative size-6 shrink-0 pointer-events-none"
             aria-hidden="true"
@@ -355,15 +382,17 @@ export function Header(props: {
       </Match>
       <Match when={!usesTouchHeader()}>
         <ViewShell.TopBar
-          ref={setHeaderElement}
           navigation={false}
           class={cn(
             'h-auto min-h-12 gap-2 py-2 [--view-search-height:2rem]',
-            !breakpoints.fullTitle() && 'gap-1'
+            collapsed('title') && 'gap-1'
           )}
         >
           <div
-            class="relative flex min-w-0 flex-1 flex-wrap items-center gap-2 @max-[420px]/split-header:gap-1"
+            class={cn(
+              'relative flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2',
+              collapsed('gaps') && 'gap-1'
+            )}
             data-calendar-period-controls=""
             ref={(element) => {
               setPeriodControls(element);
@@ -373,68 +402,60 @@ export function Header(props: {
           >
             <div
               ref={setLeadingControls}
-              class="flex min-w-0 shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1"
-              classList={{
-                invisible: searchCoversControls(),
-                'pointer-events-none': searchCoversControls(),
-              }}
+              class={cn(
+                'flex min-w-0 shrink-0 items-center gap-2',
+                collapsed('gaps') && 'gap-1',
+                searchCoversControls() && 'pointer-events-none invisible'
+              )}
             >
               <ViewNavigationControls size="icon-md" />
               {props.leading}
-              <HeaderActionGroup label="Calendar navigation" size="md">
+              <HeaderActionGroup label={t('calendar.navigation')} size="md">
                 {previous()}
                 {next()}
               </HeaderActionGroup>
-              {todayButton(breakpoints.labeledActions() ? 'label' : 'date')}
+              {todayButton(collapsed('today') ? 'date' : 'label')}
             </div>
-            {/* The row wraps only once the title can't keep a short label's
-                width; it truncates before then and grows back to fit. */}
             <h1
-              class="min-w-0 max-w-fit shrink grow basis-24 truncate"
+              class="grid min-w-0 max-w-full shrink-0 grid-cols-[minmax(0,max-content)] overflow-hidden"
               classList={{
                 invisible: searchCoversControls(),
                 'pointer-events-none': searchCoversControls(),
               }}
             >
-              <MonthYearPickerPopover
-                value={currentDate()}
-                open={monthPicker.open}
-                focusGoToDate={monthPicker.focusGoToDate}
-                onOpenChange={(open) =>
-                  setMonthPicker({ open, focusGoToDate: false })
-                }
-                onChange={chooseMonth}
-                onGoToDate={selectDate}
-                showGoToDateHotkey
-                triggerSize="md"
-              >
-                <span class="min-w-0 truncate text-xl font-semibold text-ink">
-                  {title()}
-                </span>
-                <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
-              </MonthYearPickerPopover>
+              <MonthTitleWidth labels={titleWidthLabels()} />
+              <span class="col-start-1 row-start-1 flex min-w-0">
+                <MonthYearPickerPopover
+                  value={currentDate()}
+                  open={monthPicker.open}
+                  focusGoToDate={monthPicker.focusGoToDate}
+                  onOpenChange={(open) =>
+                    setMonthPicker({ open, focusGoToDate: false })
+                  }
+                  onChange={chooseMonth}
+                  onGoToDate={selectDate}
+                  showGoToDateHotkey
+                  triggerSize="md"
+                >
+                  <span class="min-w-0 truncate text-xl font-semibold text-ink tabular-nums">
+                    {title()}
+                  </span>
+                  <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
+                </MonthYearPickerPopover>
+              </span>
             </h1>
             <div class="min-w-0 flex-1" />
             <div
-              class="ml-auto flex shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1"
-              classList={{
-                invisible: searchCoversControls(),
-                'pointer-events-none': searchCoversControls(),
-              }}
+              class={cn(
+                'ml-auto flex shrink-0 items-center gap-2',
+                collapsed('gaps') && 'gap-1',
+                searchCoversControls() && 'pointer-events-none invisible'
+              )}
             >
-              <span
-                class="calendar-header-booking"
-                data-compact={!breakpoints.labeledActions()}
-              >
-                <CalendarSchedulingActions
-                  compact
-                  iconOnly={!breakpoints.labeledActions()}
-                />
-              </span>
               <Show
                 when={!isCompactHeader()}
                 fallback={
-                  <HeaderActionGroup label="Calendar view" size="md">
+                  <HeaderActionGroup label={t('calendar.viewLabel')} size="md">
                     <PeriodSelector isNarrow={isNarrow()} compact grouped />
                   </HeaderActionGroup>
                 }
@@ -444,12 +465,7 @@ export function Header(props: {
                   onChange={navigation.changeView}
                 />
               </Show>
-              <span
-                class="calendar-header-create"
-                data-compact={!breakpoints.labeledActions()}
-              >
-                {headerCreateMenu()}
-              </span>
+              {headerCreateMenu()}
             </div>
             <Show when={searchEnabled()}>
               <div

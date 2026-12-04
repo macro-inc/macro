@@ -109,3 +109,65 @@ async fn an_exchange_records_where_it_went_how_big_and_how_it_ended() {
     assert_eq!(custom["app.kind"], "custom");
     assert_eq!(custom["app.key"], "c491e4f2db62532ac6bc94f43fb214cf");
 }
+
+/// The `actor_exchange` span of one sandbox `tools/list` to `slug`, which no
+/// other test names.
+async fn actor_listing(slug: &str, credentials: SpyCredentials, answer: Answer) -> Fields {
+    test_spans::install();
+    let service = gated(prompted_by(Some(owner())), credentials)
+        .with_actor_mcp(Arc::new(AnsweringTransport(answer)));
+    let _ = service
+        .proxy(
+            &SessionToken::new("session"),
+            EgressTarget::McpServer(McpDestination::Connected(
+                McpServerSlug::parse(slug).unwrap(),
+            )),
+            json_request(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#),
+        )
+        .await;
+    let mut spans: Vec<Fields> = test_spans::spans()
+        .into_iter()
+        .filter(|span| {
+            span.name == "actor_exchange"
+                && span.closed
+                && span
+                    .fields
+                    .get("destination")
+                    .is_some_and(|destination| destination.contains(slug))
+        })
+        .map(|span| span.fields)
+        .collect();
+    assert_eq!(spans.len(), 1, "one actor exchange: {spans:?}");
+    spans.remove(0)
+}
+
+/// A listing the owner's connections refuse (the server is gone) is answered
+/// and logged by the proxy; its actor span records no error. One the upstream
+/// fails is a fault, and marks it.
+#[tokio::test]
+async fn an_actor_listing_marks_only_a_fault() {
+    let refused = actor_listing(
+        "telemetry-unknown",
+        SpyCredentials {
+            known: Knowledge::Unknown,
+            ..SpyCredentials::knowing()
+        },
+        Answer::Result(json!({"tools": []})),
+    )
+    .await;
+    assert_eq!(refused.get("error_event"), None, "{refused:?}");
+    assert_eq!(refused.get("otel.status_code"), None, "{refused:?}");
+
+    let failed = actor_listing(
+        "telemetry-failing",
+        SpyCredentials::knowing(),
+        Answer::Fails,
+    )
+    .await;
+    assert_eq!(failed.get("error_event"), None, "{failed:?}");
+    assert_eq!(
+        failed.get("otel.status_code").map(String::as_str),
+        Some("ERROR"),
+        "{failed:?}"
+    );
+}

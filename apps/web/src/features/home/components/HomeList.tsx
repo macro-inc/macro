@@ -462,6 +462,7 @@ export function HomeList(props: HomeListProps) {
     scopeId: panel.splitHotkeyScope,
     scrollHandle: virtualizer,
     enabled: panel.isPanelActive,
+    element: listRoot,
     navigation: {
       onNavigate: (event) => {
         cancelPreviewAfterNavigation();
@@ -904,6 +905,7 @@ export function HomeList(props: HomeListProps) {
           <EntitySelectionToolbar
             selected={selectedEntities()}
             onClear={listInteractions.selection.clear}
+            list={listRoot}
             analyticsSource="home_view_selection_toolbar"
           />
         </Show>

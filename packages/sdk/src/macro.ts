@@ -6,6 +6,7 @@ import { AgentSessionNamespace } from './entities/agent-sessions/namespace';
 import { AgentNamespace } from './entities/agents/namespace';
 import { AiNamespace } from './entities/ai/namespace';
 import { ApiKeyNamespace } from './entities/api-keys/namespace';
+import { AudioNamespace } from './entities/audio/namespace';
 import { BotsNamespace } from './entities/bots/namespace';
 import { CalendarNamespace } from './entities/calendar/namespace';
 import { CallRecordNamespace } from './entities/calls/namespace';
@@ -32,6 +33,7 @@ import { MemoryNamespace } from './entities/memory/namespace';
 import { NotificationNamespace } from './entities/notifications/namespace';
 import { PasswordNamespace } from './entities/passwords/namespace';
 import { PinsNamespace } from './entities/pins/namespace';
+import { ProjectTemplateNamespace } from './entities/project-templates/namespace';
 import { ProjectNamespace } from './entities/projects/namespace';
 import { PropertiesNamespace } from './entities/properties/namespace';
 import { ReferralNamespace } from './entities/referrals/namespace';
@@ -58,6 +60,8 @@ export type {
   AppearanceColor,
   AppearanceIcon,
   EntityAppearance,
+  TemplateDate,
+  TemplateDates,
 } from '../generated/storage/types.gen';
 export type { MacroOpts } from './config';
 export type { AccountManagerGrant } from './entities/account-managers/grant';
@@ -125,6 +129,19 @@ export type {
   CrmEmailRuleSet,
 } from './entities/crm-email-privacy/email-rules';
 export {
+  type CrmMailboxRemoval,
+  type CrmMailboxRemovalOutcome,
+  type CrmMailboxRemovalPreview,
+  type CrmSharedMailbox,
+  CrmSharedMailboxNamespace,
+  type CrmTrashCompany,
+  type CrmTrashContact,
+  type CrmTrashEntry,
+  CrmTrashNamespace,
+  CrmTrashRemoval,
+  type CrmTrashRestoreOutcome,
+} from './entities/crm-mailbox-removal/mailbox-removal';
+export {
   type CrmCompanyMerge,
   type CrmCompanyMergeCommit,
   type CrmContactMerge,
@@ -183,10 +200,24 @@ export { FormSection } from './entities/forms/section';
 export type { ImportEntry } from './entities/imports/entry';
 export type { DiscussionComment } from './entities/messages/discussion';
 export type { Notification } from './entities/notifications/notification';
+export type { CapturedProjectTemplate } from './entities/project-templates/namespace';
+export {
+  type CreateProjectTemplateOptions,
+  type ProjectStarterConfiguration,
+  type ProjectStarterTask,
+  ProjectTemplate,
+  type ProjectTemplateApplication,
+  type ProjectTemplateOptions,
+  type StarterAssignee,
+  type UpdateProjectTemplateOptions,
+} from './entities/project-templates/project-template';
 export type { Project } from './entities/projects/project';
 export type { PropertyDefinition } from './entities/properties/property-definition';
 export type { PropertyOption } from './entities/properties/property-option';
-export type { CreatedEntity } from './entities/routines/namespace';
+export type {
+  CreatedEntity,
+  SpawnOptions,
+} from './entities/routines/namespace';
 export type { RoutineRun, RoutineTemplate } from './entities/routines/routine';
 export type { Task } from './entities/tasks/task';
 export type { Team } from './entities/teams/team';
@@ -213,6 +244,7 @@ export {
   wrapXml,
 } from './mentions';
 export type { RequestActivity } from './utils/activity';
+export { MacroRateLimitedError } from './utils/unwrap';
 /**
  * The authenticated SDK client; every namespace hangs off it.
  *
@@ -298,6 +330,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   /** Generate images with AI and attach them to messages. */
   readonly images: ImagesNamespace;
+
+  /** Upload audio to attach to messages, where it plays inline. */
+  readonly audio: AudioNamespace;
   /** The import ledger: external items proposed for, or copied into, Macro. */
   readonly imports: ImportNamespace;
   /** Search the public web and read web pages. */
@@ -316,6 +351,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
   readonly pins: PinsNamespace;
 
   readonly projects: ProjectNamespace;
+
+  /** Reusable project defaults and starter tasks. */
+  readonly projectTemplates: ProjectTemplateNamespace;
 
   readonly properties: PropertiesNamespace;
 
@@ -338,7 +376,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   readonly teams: TeamNamespace;
 
-  /** Your running timer and your own or your team's time; time is logged and read on the task. */
+  /** Your running timer, planned sessions and your own or your team's time; time is logged, planned and read on the task. */
   readonly time: TimeNamespace;
 
   readonly users: UserNamespace;
@@ -394,6 +432,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.foreignEntities = new ForeignEntityNamespace(client);
     this.forms = new FormNamespace(client);
     this.images = new ImagesNamespace(client);
+    this.audio = new AudioNamespace(client);
     this.imports = new ImportNamespace(client);
     this.web = new WebNamespace(client);
     this.memory = new MemoryNamespace(client);
@@ -401,6 +440,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.notifications = new NotificationNamespace(client);
     this.pins = new PinsNamespace(client);
     this.projects = new ProjectNamespace(client);
+    this.projectTemplates = new ProjectTemplateNamespace(client);
     this.properties = new PropertiesNamespace(client);
     this.referrals = new ReferralNamespace(client);
     this.savedViews = new SavedViewsNamespace(client);
@@ -442,17 +482,27 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 export {
   AgentMailMessage,
   type AgentMailReplyOptions,
+  type AgentMailSendResult,
 } from './entities/agent-mailbox/message';
 export type {
+  AgentMailArrival,
+  AgentMailCapUse,
   AgentMailPage,
+  AgentMailSendCaps,
   AgentMailSendOptions,
 } from './entities/agent-mailbox/namespace';
+export {
+  AgentMailQueued,
+  QueuedSendInProgressError,
+} from './entities/agent-mailbox/queued';
 export {
   type AgentActivity,
   type AgentActivityOptions,
   AgentInvocation,
 } from './entities/agent-sessions/activity';
 export type {
+  AgentSessionNotificationKind,
+  AgentSessionNotificationSettings,
   AgentSessionUpdate,
   AgentSessionUpdates,
   ArchiveCause,
@@ -490,6 +540,11 @@ export {
 } from './entities/agents/agent';
 export type { CodingAgent } from './entities/agents/namespace';
 export { UserApiKey } from './entities/api-keys/api-key';
+export { StaticAudio } from './entities/audio/audio';
+export {
+  AudioNamespace,
+  type UploadAudioOptions,
+} from './entities/audio/namespace';
 export {
   Bot,
   type BotOwner,
@@ -622,6 +677,7 @@ export { GeneratedImage, StaticImage } from './entities/images/image';
 export type {
   GenerateImageAspectRatio,
   GenerateImageOptions,
+  UploadImageOptions,
 } from './entities/images/namespace';
 export {
   Initiative,
@@ -645,7 +701,10 @@ export type {
   ExplicitMemory,
   MemoryEdit,
 } from './entities/memory/namespace';
-export type { TimelineOptions } from './entities/messages/thread';
+export type {
+  TimelineOptions,
+  TimelinePage,
+} from './entities/messages/thread';
 export { type MessageParent, MessageThread } from './entities/messages/thread';
 export type {
   AgentAccessRequest,
@@ -676,6 +735,7 @@ export type {
   RoutineTriggerOptions,
   SingleRoutineTrigger,
   SingleRoutineTriggerDetail,
+  SubRoutineOptions,
 } from './entities/routines/routine';
 export {
   Routine,
@@ -728,12 +788,25 @@ export {
   type TaskTemplateProperty,
   type UpdateTaskTemplateOptions,
 } from './entities/task-templates/task-template';
-export type { TaskStatus, TaskSummary } from './entities/tasks/task';
+export type {
+  TaskPriority,
+  TaskStatus,
+  TaskSummary,
+} from './entities/tasks/task';
 export { TeamInvite } from './entities/teams/invite';
 export {
   NotTimeEntryAuthorError,
   TimerOverLimitError,
 } from './entities/time/errors';
+export {
+  type LogSessionOptions,
+  type MoveSessionOptions,
+  PlannedSession,
+  type PlannedSessionRange,
+  type PlannedSessionRangeOptions,
+  type PlannedSessionsOptions,
+  type PlanTimeOptions,
+} from './entities/time/planned-session';
 export type {
   TimeExport,
   TimeGroup,

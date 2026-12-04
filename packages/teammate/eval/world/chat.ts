@@ -4,6 +4,11 @@
  * (`behavior/capabilities/chat/index.ts`); what it posts is recorded.
  */
 import { module } from '@macro-inc/muppet/core/capability';
+import {
+  type Shrink,
+  type Viewed,
+  viewed,
+} from '../../behavior/capabilities/chat/attachment.ts';
 import type * as real from '../../behavior/capabilities/chat/index.ts';
 import type {
   EmailLine,
@@ -22,11 +27,27 @@ const plain = ({ id, from, sender_id, at, text }: Message): Line => ({
   text,
 });
 
+/** Screenshots a message shows, as the browser's `screenshot` returns them. */
+type Screenshots = readonly {
+  readonly path: string;
+  readonly width: number;
+  readonly height: number;
+}[];
+
+const shown = (screenshots: Screenshots | undefined) =>
+  screenshots === undefined || screenshots.length === 0
+    ? {}
+    : { screenshots: screenshots.length };
+
 const posted = (
   { world }: WorldContext,
   channelId: string,
   text: string,
-  extra: { readonly root?: string; readonly to?: string } = {}
+  extra: {
+    readonly root?: string;
+    readonly to?: string;
+    readonly screenshots?: number;
+  } = {}
 ): Posted => {
   if (text.trim() === '') throw new Error('text: empty');
   if (answered(world, channelId, extra.root)) throw new AlreadyAnswered();
@@ -56,8 +77,16 @@ export const joinChannel = async (
 /** Post a top-level message in a Macro channel or DM. `text` mustn't be empty. */
 export const postMessage = async (
   context: WorldContext,
-  { channelId, text }: { readonly channelId: string; readonly text: string }
-): Promise<Posted> => posted(context, channelId, text);
+  {
+    channelId,
+    text,
+    screenshots,
+  }: {
+    readonly channelId: string;
+    readonly text: string;
+    readonly screenshots?: Screenshots;
+  }
+): Promise<Posted> => posted(context, channelId, text, shown(screenshots));
 
 /**
  * Reply in the thread of a Macro message.
@@ -70,12 +99,15 @@ export const replyInThread = async (
     channelId,
     root,
     text,
+    screenshots,
   }: {
     readonly channelId: string;
     readonly root: string;
     readonly text: string;
+    readonly screenshots?: Screenshots;
   }
-): Promise<Posted> => posted(context, channelId, text, { root });
+): Promise<Posted> =>
+  posted(context, channelId, text, { root, ...shown(screenshots) });
 
 /** React to a message with an emoji, e.g. `👍`; `remove` takes it back. */
 export const react = async (
@@ -105,10 +137,14 @@ export const react = async (
 /** DM your owner. `text` mustn't be empty. */
 export const dmOwner = async (
   context: WorldContext,
-  { text }: { readonly text: string }
+  {
+    text,
+    screenshots,
+  }: { readonly text: string; readonly screenshots?: Screenshots }
 ): Promise<Posted> =>
   posted(context, dmChannel(context.world.seed.owner), text, {
     to: context.world.seed.owner,
+    ...shown(screenshots),
   });
 
 /**
@@ -118,11 +154,22 @@ export const dmOwner = async (
  */
 export const dmPerson = async (
   context: WorldContext,
-  { userId, text }: { readonly userId: string; readonly text: string }
+  {
+    userId,
+    text,
+    screenshots,
+  }: {
+    readonly userId: string;
+    readonly text: string;
+    readonly screenshots?: Screenshots;
+  }
 ): Promise<Posted> => {
   if (!userId.startsWith('macro|'))
     throw new Error('userId: must start with "macro|"');
-  return posted(context, dmChannel(userId), text, { to: userId });
+  return posted(context, dmChannel(userId), text, {
+    to: userId,
+    ...shown(screenshots),
+  });
 };
 
 /**
@@ -153,6 +200,23 @@ export const readEmailThread = async (
   return thread;
 };
 
+/** The fixture has no images: one would be a fixture mistake. */
+const noImages: Shrink = async () => {
+  throw new Error('the eval world has no images');
+};
+
+/** One of a message's `attachments`: an email thread from the fixture; anything else isn't viewable here. */
+export const viewAttachment = async (
+  { world }: WorldContext,
+  { type, id }: { readonly type: string; readonly id: string }
+): Promise<Viewed> => {
+  if (type !== 'email_thread')
+    return (await viewed({ kind: 'unsupported', type }, noImages)).viewed;
+  const thread = world.seed.email[id];
+  if (thread === undefined) throw new Error(`no email thread ${id}`);
+  return (await viewed({ kind: 'email', messages: thread }, noImages)).viewed;
+};
+
 const functions = mirror<typeof real>()({
   listChannels,
   joinChannel,
@@ -163,6 +227,7 @@ const functions = mirror<typeof real>()({
   dmPerson,
   readConversation,
   readEmailThread,
+  viewAttachment,
 });
 
 export const chatModule = module({

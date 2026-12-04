@@ -162,6 +162,45 @@ describe('searchDraftText', () => {
     expect(draft.unresolved).toEqual(['Pat']);
   });
 
+  it('holds a name the extracted words leave out with a minus, until an edit changes it', () => {
+    const extracted = searchDraftText(
+      {
+        query: '-from:Pat budget',
+        searchFilters: filters({}),
+        searchBindings: '',
+      },
+      lookups
+    );
+    expect(extracted.text).toBe('type:channel -from:Pat budget');
+    expect(extracted.unresolved).toEqual(['Pat']);
+    expect(extracted.held).toEqual(['-from:Pat']);
+    const edited = (query: string) =>
+      searchDraftText(
+        {
+          query,
+          searchFilters: '',
+          searchBindings: '',
+          searchHeld: JSON.stringify(searchHeldIn(query, extracted.held)),
+        },
+        lookups
+      ).unresolved;
+    expect(edited('type:channel -from:Pat budget plan')).toEqual(['Pat']);
+    expect(edited('type:channel from:Pat budget')).toEqual([]);
+  });
+
+  it('holds a sender the reader reads beside task operators', () => {
+    const draft = searchDraftText(
+      {
+        query: 'assignee:me from:Pat budget',
+        searchFilters: '',
+        searchBindings: '',
+        searchHeld: JSON.stringify(['from:Pat']),
+      },
+      lookups
+    );
+    expect(draft.held).toEqual(['from:Pat']);
+  });
+
   it('holds a person the model extracted whom the directory matches to no one or several', () => {
     const ambiguous = [JULIA, { ...JULIA, id: 'macro|jules@example.com' }];
     for (const [people, field] of [
@@ -367,6 +406,28 @@ describe('unresolvedSearchPeople', () => {
       "mail reads it as Mail's from:"
     ).toEqual([]);
   });
+
+  it('holds a person a minus leaves out as the operator without it', () => {
+    expect(unresolvedSearchPeople('-from:pat@ budget')).toEqual(['pat@']);
+    expect(unresolvedSearchPeople('-FROM:pat@ budget')).toEqual(['pat@']);
+    expect(unresolvedSearchPeople('-author:pat@ budget')).toEqual(['pat@']);
+    expect(unresolvedSearchPeople('type:task -assignee:pat@')).toEqual([
+      'pat@',
+    ]);
+    expect(unresolvedSearchPeople('-author:pat budget')).toEqual([]);
+    expect(
+      unresolvedSearchPeople('type:email -from:pat@'),
+      "mail reads it as Mail's -from:"
+    ).toEqual([]);
+    expect(
+      unresolvedSearchPeople('type:task -from:pat@'),
+      "tasks read it as Mail's -from:"
+    ).toEqual([]);
+    expect(
+      unresolvedSearchPeople('--from:pat@ budget'),
+      'a doubled minus is part of the word'
+    ).toEqual([]);
+  });
 });
 
 describe('searchNeedsWord', () => {
@@ -376,6 +437,12 @@ describe('searchNeedsWord', () => {
       false
     );
     expect(searchNeedsWord('type:call from:me')).toBe(false);
+    expect(searchNeedsWord('type:channel -from:me')).toBe(false);
     expect(searchNeedsWord('type:task assignee:me')).toBe(false);
+  });
+
+  it('takes operators that share no kind of item without a word', () => {
+    expect(searchNeedsWord('type:task from:me')).toBe(false);
+    expect(searchNeedsWord('from:me assignee:me')).toBe(false);
   });
 });

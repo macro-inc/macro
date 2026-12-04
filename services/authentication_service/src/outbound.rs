@@ -1,15 +1,15 @@
 //! Adapters for authentication service use cases.
 
-pub mod agent_addresses;
 pub mod agent_connections;
 pub mod agent_mailboxes;
-pub mod computer_billing;
+pub mod agent_picture_events;
 pub mod crm_member_access;
 pub mod email_code_signup;
 pub mod google_identity_links;
 mod internal_cleanup;
 pub mod invite_rewards;
 pub mod microsoft;
+pub mod paid_plan;
 pub mod stripe_audit;
 pub mod stripe_consumers;
 pub mod stripe_identity;

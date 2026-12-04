@@ -8,8 +8,13 @@ use uuid::Uuid;
 
 use crate::domain::activity::{Activity, ActivityKind, ActivityLine};
 use crate::domain::admission::AgentAccountFacts;
-use crate::domain::models::{CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentRecord};
-use crate::domain::ports::{AgentAccounts, TeamAgentRepository};
+use crate::domain::browser_network::ProxyCountry;
+use crate::domain::models::{
+    CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentManager, TeamAgentProfileChange,
+    TeamAgentRecord, VoiceModel,
+};
+use crate::domain::ports::{AgentAccounts, TeamAgentManagers, TeamAgentRepository};
+use crate::outbound::pg_browser_proxies::POOL_LOCK;
 
 #[cfg(test)]
 mod test;
@@ -26,6 +31,9 @@ pub enum PgTeamAgentsError {
     /// A stored user id is malformed; the value is not repeated.
     #[error("a stored user id is malformed")]
     MalformedUserId,
+    /// A stored browser proxy country is not one the domain knows.
+    #[error("a stored browser proxy country is malformed")]
+    MalformedBrowserCountry,
     /// A stored status line is malformed; the line is not repeated.
     #[error("a stored agent status line is malformed")]
     MalformedActivity,
@@ -48,6 +56,35 @@ impl PgTeamAgentsRepo {
     }
 }
 
+impl TeamAgentManagers for PgTeamAgentsRepo {
+    type Err = PgTeamAgentsError;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn manager(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> Result<TeamAgentManager, PgTeamAgentsError> {
+        let row = sqlx::query!(
+            r#"SELECT member.user_id AS "manager?"
+               FROM team_agents agent
+               LEFT JOIN team_user member
+                 ON member.team_id = agent.team_id AND member.user_id = agent.created_by
+               WHERE agent.user_id = $1"#,
+            user.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(match row {
+            None => TeamAgentManager::NotATeammate,
+            Some(row) => match row.manager {
+                None => TeamAgentManager::Unmanaged,
+                Some(manager) => TeamAgentManager::ManagedBy(user_id(manager)?),
+            },
+        })
+    }
+}
+
 fn user_id(raw: String) -> Result<MacroUserIdStr<'static>, PgTeamAgentsError> {
     MacroUserIdStr::parse_from_str(&raw)
         .map(MacroUserIdStr::into_owned)
@@ -61,9 +98,11 @@ struct AgentRow {
     persona_seed: sqlx::types::Json<PersonaSeed>,
     created_at: DateTime<Utc>,
     first_online_at: Option<DateTime<Utc>>,
+    browser_proxy_country: String,
     activity_line: Option<String>,
     activity_kind: Option<ActivityKind>,
     activity_at: Option<DateTime<Utc>>,
+    activity_listening_until: Option<DateTime<Utc>>,
 }
 
 /// The agent's stored status line, from the columns of its left-joined
@@ -72,6 +111,7 @@ fn stored_activity(
     line: Option<String>,
     kind: Option<ActivityKind>,
     at: Option<DateTime<Utc>>,
+    listening_until: Option<DateTime<Utc>>,
 ) -> Result<Option<Activity>, PgTeamAgentsError> {
     match (line, kind, at) {
         (None, None, None) => Ok(None),
@@ -79,6 +119,7 @@ fn stored_activity(
             line: ActivityLine::try_new(&line).map_err(|_| PgTeamAgentsError::MalformedActivity)?,
             kind,
             at,
+            listening_until,
         })),
         _ => Err(PgTeamAgentsError::MalformedActivity),
     }
@@ -95,7 +136,16 @@ impl TryFrom<AgentRow> for TeamAgentRecord {
             persona_seed: row.persona_seed.0,
             created_at: row.created_at,
             first_online_at: row.first_online_at,
-            activity: stored_activity(row.activity_line, row.activity_kind, row.activity_at)?,
+            browser_country: row
+                .browser_proxy_country
+                .parse::<ProxyCountry>()
+                .map_err(|_| PgTeamAgentsError::MalformedBrowserCountry)?,
+            activity: stored_activity(
+                row.activity_line,
+                row.activity_kind,
+                row.activity_at,
+                row.activity_listening_until,
+            )?,
         })
     }
 }
@@ -117,6 +167,12 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
     async fn delete_account(&self, user_id: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
         // Deleting macro_user cascades to "User" and everything keyed on it,
         // including the team membership, the team_agents row and agent_repos.
+        // Under the proxy pool's lock: the cascade ends the agent's lease, and
+        // the pool's writers take a proxy's row before its teammate's.
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SELECT pg_advisory_xact_lock($1)", POOL_LOCK)
+            .execute(&mut *transaction)
+            .await?;
         sqlx::query!(
             r#"
             DELETE FROM macro_user
@@ -124,8 +180,9 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             "#,
             user_id.as_ref(),
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await?;
+        transaction.commit().await?;
 
         Ok(())
     }
@@ -133,7 +190,12 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
     #[tracing::instrument(skip_all, err)]
     async fn remove_seat(&self, user_id: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
         // One statement: the seat goes and the account reads as deactivated
-        // together. A repeat keeps the first deactivation time.
+        // together. A repeat keeps the first deactivation time. Under the
+        // proxy pool's lock, as `delete_account`.
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SELECT pg_advisory_xact_lock($1)", POOL_LOCK)
+            .execute(&mut *transaction)
+            .await?;
         sqlx::query!(
             r#"
             WITH seat AS (DELETE FROM team_agents WHERE user_id = $1)
@@ -142,8 +204,9 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             "#,
             user_id.as_ref()
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await?;
+        transaction.commit().await?;
 
         Ok(())
     }
@@ -158,10 +221,11 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             r#"
             SELECT agent.user_id, agent.team_id, agent.created_by,
                    agent.persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
-                   agent.created_at, agent.first_online_at,
+                   agent.created_at, agent.first_online_at, agent.browser_proxy_country,
                    activity.line AS "activity_line?",
                    activity.kind AS "activity_kind?: ActivityKind",
-                   activity.updated_at AS "activity_at?"
+                   activity.updated_at AS "activity_at?",
+                   activity.listening_until AS "activity_listening_until?"
             FROM team_agents agent
             LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
             WHERE agent.user_id = $1
@@ -181,10 +245,11 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             r#"
             SELECT agent.user_id, agent.team_id, agent.created_by,
                    agent.persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
-                   agent.created_at, agent.first_online_at,
+                   agent.created_at, agent.first_online_at, agent.browser_proxy_country,
                    activity.line AS "activity_line?",
                    activity.kind AS "activity_kind?: ActivityKind",
-                   activity.updated_at AS "activity_at?"
+                   activity.updated_at AS "activity_at?",
+                   activity.listening_until AS "activity_listening_until?"
             FROM team_agents agent
             LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
             WHERE agent.team_id = $1
@@ -198,6 +263,89 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
         rows.into_iter().map(TeamAgentRecord::try_from).collect()
     }
 
+    #[tracing::instrument(skip_all, fields(%team_id), err)]
+    async fn update_profile(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: &TeamAgentProfileChange,
+    ) -> Result<bool, Self::Err> {
+        let name = change.name.as_ref().map(|name| name.as_str());
+        let portrait = change
+            .picture
+            .as_ref()
+            .and_then(|picture| picture.portrait)
+            .map(sqlx::types::Json);
+        let mut transaction = self.pool.begin().await?;
+
+        // The seed holds what the agent's repository is created from and
+        // what the list shows; only the keys that change are replaced. A new
+        // picture drops the old portrait, then stores its own if it has one.
+        let seat = sqlx::query_scalar!(
+            r#"
+            UPDATE team_agents
+            SET persona_seed = CASE WHEN $5 THEN persona_seed - 'portrait' ELSE persona_seed END
+                || jsonb_strip_nulls(jsonb_build_object(
+                    'name', $3::text,
+                    'job_description', $4::text,
+                    'portrait', $6::jsonb,
+                    'voice', $7::text
+                ))
+            WHERE user_id = $1 AND team_id = $2
+            RETURNING user_id
+            "#,
+            user_id.as_ref(),
+            team_id,
+            name,
+            change.job_description.as_deref(),
+            change.picture.is_some(),
+            portrait as _,
+            change.voice.as_ref().map(VoiceModel::as_str),
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if seat.is_none() {
+            transaction.rollback().await?;
+            return Ok(false);
+        }
+
+        // Where Macro reads a person's name, as the invite wrote it.
+        if let Some(name) = name {
+            sqlx::query!(
+                r#"
+                WITH account AS (
+                    UPDATE "User" SET name = $2::text, "firstName" = $2::text
+                    WHERE id = $1
+                    RETURNING macro_user_id
+                )
+                UPDATE macro_user_info info SET first_name = $2::text
+                FROM account
+                WHERE info.macro_user_id = account.macro_user_id
+                "#,
+                user_id.as_ref(),
+                name,
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+
+        if let Some(picture) = &change.picture {
+            sqlx::query!(
+                r#"
+                UPDATE macro_user_info SET profile_picture = $2
+                WHERE macro_user_id = (SELECT macro_user_id FROM "User" WHERE id = $1)
+                "#,
+                user_id.as_ref(),
+                picture.url.as_deref(),
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+
+        transaction.commit().await?;
+        Ok(true)
+    }
+
     #[tracing::instrument(skip_all, err)]
     async fn mark_online(&self, user_id: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
         sqlx::query!(
@@ -206,6 +354,40 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             WHERE user_id = $1 AND first_online_at IS NULL
             "#,
             user_id.as_ref(),
+        )
+        .execute(&self.pool)
+        .await?;
+
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(browser_proxy_country = %country), err)]
+    async fn set_browser_country(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        country: ProxyCountry,
+    ) -> Result<(), Self::Err> {
+        sqlx::query!(
+            "UPDATE team_agents SET browser_proxy_country = $2 WHERE user_id = $1",
+            user_id.as_ref(),
+            country.to_string(),
+        )
+        .execute(&self.pool)
+        .await?;
+
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(issued = key_hash.is_some()), err)]
+    async fn set_browser_network_key(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        key_hash: Option<crate::domain::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> Result<(), Self::Err> {
+        sqlx::query!(
+            "UPDATE team_agents SET browser_network_key_hash = $2 WHERE user_id = $1",
+            user_id.as_ref(),
+            key_hash.as_ref().map(|hash| hash.as_slice()),
         )
         .execute(&self.pool)
         .await?;
@@ -352,10 +534,11 @@ impl PgTeamAgentsRepo {
                 r#"
                 SELECT agent.user_id, agent.team_id, agent.created_by,
                        agent.persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
-                       agent.created_at, agent.first_online_at,
+                       agent.created_at, agent.first_online_at, agent.browser_proxy_country,
                        activity.line AS "activity_line?",
                        activity.kind AS "activity_kind?: ActivityKind",
-                       activity.updated_at AS "activity_at?"
+                       activity.updated_at AS "activity_at?",
+                   activity.listening_until AS "activity_listening_until?"
                 FROM team_agents agent
                 LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
                 WHERE agent.team_id = $1 AND agent.purchase_key = $2

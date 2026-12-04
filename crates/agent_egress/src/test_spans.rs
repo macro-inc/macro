@@ -1,5 +1,6 @@
 //! Every span this test binary opens: its name, fields, parent, links, and
-//! whether it has closed.
+//! whether it has closed. A span an ERROR event was recorded on directly also
+//! carries the field `error_event`.
 //!
 //! Installed once as the global subscriber: tests run in parallel and reach
 //! the same span callsites, and a thread-local subscriber can lose that race
@@ -122,6 +123,20 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for &'static Recorder {
             && let Some(record) = self.spans.lock().unwrap().get_mut(&serial)
         {
             record.follows_from.push(follows);
+        }
+    }
+
+    /// Marks a span `error_event` when an ERROR event is recorded on it
+    /// directly, which is what makes an exporter mark the span an error.
+    fn on_event(&self, event: &tracing::Event<'_>, context: Context<'_, S>) {
+        if *event.metadata().level() == tracing::Level::ERROR
+            && let Some(span) = context.event_span(event)
+            && let Some(serial) = span.extensions().get::<Serial>().map(|serial| serial.0)
+            && let Some(record) = self.spans.lock().unwrap().get_mut(&serial)
+        {
+            record
+                .fields
+                .insert("error_event".to_owned(), "true".to_owned());
         }
     }
 

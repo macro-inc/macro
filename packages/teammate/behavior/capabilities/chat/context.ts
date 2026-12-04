@@ -6,6 +6,7 @@ import type { Base } from '../../context/index.ts';
 import { batches } from '../../context/stream.ts';
 import type { Conversation, Queued } from './entry.ts';
 import { history } from './history.ts';
+import { sharpShrink } from './image.ts';
 import { Screen } from './listen.ts';
 import { sdkChat } from './macro.ts';
 import { observeOutgoing, recordOutgoing } from './outgoing.ts';
@@ -75,6 +76,25 @@ const StreamCursor = z.object({
   at: z.string(),
 });
 
+/** The largest picture a message carries. */
+export const mostPictureBytes = 20 * 1024 * 1024;
+
+const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+export const readPicture = async (
+  path: string
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const file = Bun.file(path);
+  if (file.size > mostPictureBytes)
+    throw new Error(
+      `${path} is over ${mostPictureBytes / 1024 / 1024} MB, the most a message carries`
+    );
+  const bytes = await file.bytes();
+  if (pngSignature.some((byte, index) => bytes[index] !== byte))
+    throw new Error(`${path} is not a PNG: send a screenshot you took`);
+  return bytes;
+};
+
 /** What chat adds to the agent's context: Macro, what it remembers of conversations, and who is waiting on it. */
 export const chatContext = (
   { macro, config, state, join, disk, log, trace, clock, effects }: Base,
@@ -107,6 +127,10 @@ export const chatContext = (
   return behavior<Base>().decorate({
     chat,
     typing: typing({ send: chat.typing }),
+    /** Fits an attached image for the model. */
+    shrinkImage: sharpShrink,
+    /** A screenshot's bytes, to send: a PNG no bigger than `mostPictureBytes`. */
+    readPicture: readPicture,
     history: history({
       directory: join(state.private(owner), historyDirectory),
       queue: join(state.run(owner), queueDirectory),

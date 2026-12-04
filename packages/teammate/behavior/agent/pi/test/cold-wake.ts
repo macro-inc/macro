@@ -25,9 +25,20 @@ runtime.registerNativeProvider(faux.provider);
 faux.setResponses([fauxAssistantMessage('cold hello')]);
 
 const agent = agentPi({
-  model: { provider: 'anthropic', id: 'claude-test' },
-  thinking: 'low',
+  roles: {
+    brain: {
+      model: { provider: 'anthropic', id: 'claude-test' },
+      thinking: 'low',
+    },
+    deep: {
+      model: { provider: 'anthropic', id: 'claude-test' },
+      thinking: 'high',
+    },
+  },
   screenDriver: async () => 'agent',
+  // One wake and no job: nothing to steer.
+  notes: async () => undefined,
+  running: { started: async () => {}, ended: async () => {} },
   openSession: piSessions({
     runtime: async () => runtime,
     agentDirectory: join(root, 'pi'),
@@ -52,6 +63,12 @@ const agent = agentPi({
   guards: [],
   record: async () => undefined,
   wakeId: () => '0190e3b0-0000-7000-8000-0000000000d1',
+  status: {
+    started: () => undefined,
+    tool: () => undefined,
+    ended: () => undefined,
+  },
+  billing: { finish: async () => undefined },
 });
 
 const woke = await agent.wake({

@@ -7,6 +7,7 @@ import { expect, test } from 'bun:test';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { bridgeClient, bridgeHandler, saveClient } from '../bridge.ts';
 import { onPage, type Seen, type Step, step } from '../browse.ts';
+import { unmarked } from '../busy.ts';
 import type { BrowserPorts } from '../context.ts';
 import type { Driver } from '../driver.ts';
 import { click } from '../index.ts';
@@ -51,8 +52,12 @@ const scriptNeeds = (send: ReturnType<typeof bridgeClient>) => {
       screenshots: '/state/private/browser/screenshots',
       downloads: '/state/run/browser/downloads',
       snapshots: '/state/run/browser/snapshots',
+      frames: '/state/run/browser/frames',
+      screenGrabber: 'ffmpeg-x11grab',
       screenDriver: '/home/agent/state/screen-driver',
       solverLease: '/state/run/browser/solver-lease.json',
+      network: undefined,
+      busy: undefined,
     },
     step: (action) =>
       send(action, '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'),
@@ -70,6 +75,8 @@ const scriptNeeds = (send: ReturnType<typeof bridgeClient>) => {
       acquire: async () => true,
       release: async () => undefined,
     },
+    busy: unmarked,
+    exit: async () => undefined,
   };
   return {
     browser,
@@ -126,6 +133,7 @@ const pagePorts = (
         cancel: () => undefined,
       }),
       trace: passthrough,
+      hold: unmarked.hold,
     },
     attached,
     closed: () => closed,

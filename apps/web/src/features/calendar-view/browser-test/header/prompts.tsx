@@ -1,0 +1,68 @@
+import '@fontsource-variable/inter';
+import '../../../../index.css';
+import { TurnOffCalendarDialog } from '@app/features/calendar/components/TurnOffCalendarDialog';
+import { CalendarTimeZonePrompt } from '@app/features/calendar-time-zone/views/time-zone-prompt';
+import { NotificationToastTrigger } from '@app/features/notifications/components/BrowserNotificationModal';
+import type { SupportedNotificationSettings } from '@app/features/notifications/notification-settings';
+import { interfaceLanguageReady } from '@app/lib/i18n';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import { Match, Switch } from 'solid-js';
+import { render } from 'solid-js/web';
+import { macroLightTheme } from '../../../theme/themes/macro-light';
+
+for (const [token, value] of Object.entries(macroLightTheme.colorTokens)) {
+  document.documentElement.style.setProperty(`--color-${token}`, value);
+}
+document.documentElement.dataset.themeLight = 'true';
+
+// `?prompt=time-zone` asks to switch to the device's zone; `?prompt=notifications`
+// asks to turn on notifications, which the browser then refuses;
+// `?prompt=turn-off` confirms turning a calendar off, in English with
+// `&english` as Settings shows it. No one is signed in, so turning it off fails.
+const params = new URLSearchParams(location.search);
+const prompt = params.get('prompt');
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+});
+
+const notifications: SupportedNotificationSettings = {
+  isSupported: true,
+  isEnabled: () => false,
+  canPrompt: () => true,
+  toggle: () => Promise.resolve(),
+  shouldPrompt: () => true,
+  dismissPrompt: () => {},
+};
+
+// The app's first render waits for the interface language too (`index.tsx`).
+await interfaceLanguageReady(10_000);
+
+const root = document.getElementById('root');
+if (root)
+  render(
+    () => (
+      <QueryClientProvider client={queryClient}>
+        <Switch>
+          <Match when={prompt === 'time-zone'}>
+            <CalendarTimeZonePrompt />
+          </Match>
+          <Match when={prompt === 'notifications'}>
+            <NotificationToastTrigger settings={notifications} />
+          </Match>
+          <Match when={prompt === 'turn-off'}>
+            <TurnOffCalendarDialog
+              target={{
+                linkId: 'link-viewer',
+                emailAddress: 'viewer@example.com',
+              }}
+              onClose={() => {}}
+              english={params.has('english')}
+            />
+          </Match>
+        </Switch>
+        <ToastRegion />
+      </QueryClientProvider>
+    ),
+    root
+  );

@@ -18,7 +18,7 @@ use requirements::StageRequirement;
 use super::{
     auth::CrmTeamReceipt,
     import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest},
-    stages::StageDefinitionStore,
+    stages::{DefaultStageStore, DefaultStages},
 };
 use bot_id::BotId;
 use chrono::{DateTime, Utc};
@@ -272,6 +272,17 @@ pub enum ImportWriteLock<Guard> {
     Contended,
 }
 
+/// The read lock of an import's resume.
+#[derive(Debug)]
+pub enum ImportReadLock<Guard> {
+    /// The live pipeline, locked.
+    Locked(Guard),
+    /// The pipeline is gone or trashed.
+    Gone,
+    /// A lock wait ran past the timeout, or lost a deadlock.
+    Contended,
+}
+
 /// A member's membership, read under a share lock.
 #[derive(Debug, Clone, Copy)]
 pub enum LockedMember {
@@ -397,6 +408,12 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         &self,
         id: Uuid,
     ) -> impl Future<Output = Result<Option<Self::Guard>, Self::Error>> + Send;
+    /// [`Self::lock_live`] for an import's resume, which reports a lock wait
+    /// past the timeout, or a lost deadlock, as contended.
+    fn lock_live_for_import(
+        &self,
+        id: Uuid,
+    ) -> impl Future<Output = Result<ImportReadLock<Self::Guard>, Self::Error>> + Send;
     /// Acquire one lifecycle guard for reads over several pipelines: those of
     /// `ids` still live, read under it. While held, none of them is trashed,
     /// deleted, renamed or written through its write guard.
@@ -695,6 +712,14 @@ pub trait PipelineService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         query: StorageRowsQuery,
     ) -> impl Future<Output = Result<StorageRows, PipelineError>> + Send;
+    /// [`Self::read_rows`] for an import's resume: a lock wait past the
+    /// timeout, or a lost deadlock, is the retriable
+    /// [`super::model::CrmError::Contended`], not a storage failure.
+    fn read_import_rows(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        rows: &[RowId],
+    ) -> impl Future<Output = Result<Vec<StorageRow>, PipelineError>> + Send;
     /// The cells of those of `rows` that are this pipeline's, in row order.
     fn read_rows(
         &self,
@@ -1083,7 +1108,7 @@ where
     R: PipelineRepo,
     D: DatabaseStorageService,
     A: EntityAccessService + AccessiblePipelines,
-    S: StageDefinitionStore,
+    S: DefaultStageStore,
 {
     /// Check a row or schema batch against `receipt`'s pipeline, take the
     /// pipeline's write lock, and fill the batch's defaults and stage rules:
@@ -1202,7 +1227,7 @@ where
     R: PipelineRepo,
     D: DatabaseStorageTransactions<Transaction = R::Guard>,
     A: EntityAccessService + AccessiblePipelines,
-    S: StageDefinitionStore,
+    S: DefaultStageStore,
 {
     async fn create(
         &self,
@@ -1223,21 +1248,7 @@ where
         // The team's stages describe its sales process, which a generic
         // pipeline makes no assumption about.
         let labels = if input.record_type.is_some() {
-            let stages = self.stages.get_team_stage_set(&team).await?;
-            stages
-                .map(|set| {
-                    set.stages
-                        .into_iter()
-                        .map(|stage| stage.label)
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_else(|| {
-                    use system_properties::StageOption::*;
-                    [Lead, Qualified, Demo, Trial, Negotiation, Customer, Churned]
-                        .into_iter()
-                        .map(|stage| stage.display_value().to_owned())
-                        .collect()
-                })
+            DefaultStages::from_stored(self.stages.default_stages(&team).await?).labels()
         } else {
             Vec::new()
         };
@@ -1934,6 +1945,30 @@ where
         Ok(self
             .databases
             .storage_rows(pipeline.database_id, pipeline.table_id, query)
+            .await?)
+    }
+
+    async fn read_import_rows(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        rows: &[RowId],
+    ) -> Result<Vec<StorageRow>, PipelineError> {
+        let pipeline = self.pipeline(&receipt).await?;
+        let _guard = match self
+            .repo
+            .lock_live_for_import(pipeline.id)
+            .await
+            .map_err(storage)?
+        {
+            ImportReadLock::Locked(guard) => guard,
+            ImportReadLock::Gone => return Err(PipelineError::NotFound),
+            ImportReadLock::Contended => {
+                return Err(super::model::CrmError::Contended.into());
+            }
+        };
+        Ok(self
+            .databases
+            .storage_row_cells(pipeline.database_id, pipeline.table_id, rows)
             .await?)
     }
 

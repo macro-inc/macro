@@ -159,16 +159,6 @@ fn api_router(api_context: ApiContext) -> Router {
                 authorization_state: authorization_state.clone(),
             },
         ))
-        .nest(
-            "/databases",
-            database_syncs::inbound::axum_router::database_syncs_router(
-                database_syncs::inbound::axum_router::DatabaseSyncsRouterState::new(
-                    api_context.database_syncs_service.clone(),
-                    api_context.entity_access_service.clone(),
-                    authorization_state.clone(),
-                ),
-            ),
-        )
         .merge(onboarding::inbound::axum_router::onboarding_router(
             onboarding::inbound::axum_router::OnboardingRouterState {
                 service: onboarding_service,
@@ -190,6 +180,10 @@ fn api_router(api_context: ApiContext) -> Router {
         ))
         .merge(skills::inbound::axum_router::skills_router(skill_state))
         .merge(connectors::inbound::axum_router::connectors_router(
+            api_context.connectors_state.clone(),
+        ))
+        // An agent teammate's owner connects its apps for it.
+        .merge(connectors::inbound::managed::managed_connectors_router(
             api_context.connectors_state.clone(),
         ))
         .with_state(api_context.clone());

@@ -76,8 +76,10 @@ bookkeeping (including success/failure timestamp updates) do not produce them.
 ## Event ingestion and matching
 
 The `webhook-event-ingestion` Kafka consumer reads `macro.documents`,
-`macro.channels`, `macro.messages`, `macro.webhooks`, `macro.agent_sessions`,
-`macro.agent_session_lifecycle`, and `macro.users`. It supports these event names:
+`macro.channels`, `macro.call_notifications`, `macro.messages`,
+`macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
+`macro.users`, `macro.passwords`, and `macro.agent_mail`. It supports these
+event names:
 
 - Documents: `document.created`, `document.updated`, `document.deleted`, and
   `document.copied`.
@@ -103,6 +105,15 @@ The `webhook-event-ingestion` Kafka consumer reads `macro.documents`,
   team workspaces. The live SSE stream also reaches everyone who has the user in
   their contact directory (user scope only) and the team-scoped streams of the
   user's teams.
+- Passwords: `passwords.access_request.resolved` (`entity_type =
+  "password_item"`, entity is the vault item), addressed to the requesting
+  account.
+- Agent mail: `mail.received` (`entity_type = "agent_mail_message"`, entity is
+  the mailbox message id; metadata `messageId`, `receivedAt`, `injectionRisk`,
+  and an optional `traceparent`), addressed to the agent whose mailbox
+  received it. The topic's `mail.changed` hint (index entries changed, for the
+  web app's live mailbox view) reaches no webhook or stream and is not in the
+  published `WebhookEvent` schema.
 - Calls: `call.started`, `call.ended`, `call.participant_joined`,
   `call.participant_left`, `call.recording_ready`, `call.summarized`,
   `call.ringing`, `call.answered`, `call.declined`, and `call.invited`.
@@ -113,6 +124,10 @@ matching personal and team webhooks or streaming to a subscriber. Ringing,
 answered, declined, and invited events address one user: only that user's
 personal webhook workspace and personal event stream may receive them. The
 broker's recipient routing field is removed from delivered metadata.
+
+Password and agent mail events reach only the addressed account's personal
+webhook workspace and personal event stream; the broker's `recipientUserId`
+routing field is removed from delivered metadata.
 
 For document, channel, and message events, ingestion asks `EntityAccessService`
 for the people who currently have access to the entity; a message's entity is

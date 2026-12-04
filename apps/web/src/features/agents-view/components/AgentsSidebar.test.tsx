@@ -1,4 +1,5 @@
 import { HomeListEntity } from '@app/features/home/components/HomeListEntity';
+import { publishSessionActivity } from '@core/agent-session/session-activity';
 import {
   attachGlobalDOMScope,
   useHotKeyRoot,
@@ -14,7 +15,15 @@ import {
   within,
 } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import {
   type ConversationFilters,
   EMPTY_CONVERSATION_FILTERS,
@@ -768,6 +777,28 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  it('grows a second line only while there is something to show on it', () => {
+    const { view, setEntity } = setup();
+    // The activity store outlives the test; leave no line behind on failure.
+    onTestFinished(() => publishSessionActivity('coding-session', null));
+    const row = () =>
+      view.container.querySelector('[data-agent-session-row="coding-session"]');
+    const twoLines = () => row()?.classList.contains('min-h-12');
+    setEntity({ ...conversation, harness: 'in-memory', turnState: 'idle' });
+    expect(row()).toBeTruthy();
+    expect(twoLines()).toBe(false);
+
+    setEntity({ ...conversation, harness: 'in-memory', turnState: 'running' });
+    publishSessionActivity('coding-session', 'Searching your workspace');
+    // The shimmer draws its text in two stacked layers.
+    expect(screen.getAllByText('Searching your workspace')).not.toHaveLength(0);
+    expect(twoLines()).toBe(true);
+
+    publishSessionActivity('coding-session', null);
+    expect(screen.queryAllByText('Searching your workspace')).toHaveLength(0);
+    expect(twoLines()).toBe(false);
+  });
+
   it('keeps Home sparkles stable while Agents reflects persisted activity', () => {
     const { view, setEntity } = setup();
     const icon = () =>
@@ -1055,7 +1086,7 @@ describe('Agents sidebar keyboard list', () => {
     expect(search()).toBe('fix');
 
     press(list(), 'Escape');
-    expect(search()).toBe('');
+    expect(search()).toBe('fix');
   });
 
   it('walks the rows with j, k and the arrows, and opens the focused one with Enter', async () => {

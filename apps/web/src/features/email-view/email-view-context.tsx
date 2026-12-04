@@ -186,6 +186,8 @@ export type EmailViewContext = {
   searchOpen: Accessor<boolean>;
   /** Tells the view whether its search is open, for as long as the field is mounted. */
   registerSearchField: (field: EmailSearchField) => void;
+  /** Closes the mounted search field. */
+  closeSearchField: () => void;
   /** Focus, Signal and Noise show as tabs: in the Inbox, never in a search. */
   showsInboxTabs: Accessor<boolean>;
   setInboxIds: (ids: string[] | undefined) => void;
@@ -231,6 +233,10 @@ export type EmailViewContext = {
       >
     ) => void
   ) => void;
+  /** The mounted list gives this the way to take the keyboard. */
+  registerListFocus: (focus: () => void) => void;
+  /** Gives the mounted list the keyboard; nothing while no list is mounted. */
+  focusList: () => void;
   selectedThread: Accessor<EmailThreadTarget | undefined>;
   /** A new email is open in the view (desktop). */
   composing: Accessor<boolean>;
@@ -638,6 +644,13 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     listActivationHandler = handler;
     onCleanup(() => {
       if (listActivationHandler === handler) listActivationHandler = undefined;
+    });
+  };
+  let listFocus: (() => void) | undefined;
+  const registerListFocus = (focus: () => void) => {
+    listFocus = focus;
+    onCleanup(() => {
+      if (listFocus === focus) listFocus = undefined;
     });
   };
 
@@ -1111,6 +1124,7 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     searchHasText,
     searchOpen,
     registerSearchField,
+    closeSearchField: () => searchField()?.close(),
     showsInboxTabs,
     setInboxIds,
     setAliasFilter,
@@ -1128,6 +1142,8 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     parsedSearch,
     list,
     registerListActivationHandler,
+    registerListFocus,
+    focusList: () => listFocus?.(),
     selectedThread,
     composing,
     openThread,

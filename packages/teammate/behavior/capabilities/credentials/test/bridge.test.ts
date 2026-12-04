@@ -69,6 +69,7 @@ const served = () => {
     speech: 'http://127.0.0.1:1',
     apiKey: 'not-used',
     local: (name) => (name === routeName ? handler : undefined),
+    gate: async () => undefined,
   });
   const script = credentialsClient({
     relay: async () => ({ url: relay.url, token: relay.token }),
@@ -92,10 +93,10 @@ describe('a script using a credential over the relay', () => {
 
       expect(answer.status).toBe(200);
       expect(answer.body).toEqual({
-        authorization: 'Bearer [credential]',
+        authorization: 'Bearer …[redacted credential]',
         body: '{"echo":"me"}',
       });
-      expect(answer.headers['x-seen']).toBe('Bearer [credential]');
+      expect(answer.headers['x-seen']).toBe('Bearer …[redacted credential]');
       expect(JSON.stringify(answer)).not.toContain(token);
       expect(wakes).toEqual(['0198a4cc-e138-7670-a308-a6b766602703']);
     } finally {
@@ -132,7 +133,10 @@ describe('a script using a credential over the relay', () => {
       await socket.close();
       const closed = await frames.next();
 
-      expect(echoed.value).toEqual({ kind: 'message', data: '[credential]' });
+      expect(echoed.value).toEqual({
+        kind: 'message',
+        data: '…[redacted credential]',
+      });
       expect(closed.value).toEqual({
         kind: 'closed',
         code: 1000,

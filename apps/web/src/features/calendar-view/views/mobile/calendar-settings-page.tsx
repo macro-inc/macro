@@ -2,7 +2,6 @@ import { ViewShell } from '@app/components/view-shell';
 import { useAvailabilitySettings } from '@app/features/calendar/availability/settings';
 import { AvailabilityPhoneTime } from '@app/features/calendar/availability/time-controls';
 import { createCalendarSettingsControls } from '@app/features/calendar/components/CalendarSettingsDropdown';
-import { SubscriptionMark } from '@app/features/calendar/components/SourceControls';
 import { TurnOffCalendarDialog } from '@app/features/calendar/components/TurnOffCalendarDialog';
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { useCalendarTeamSettings } from '@app/features/calendar-team/calendar-team';
@@ -10,18 +9,17 @@ import { calendarSharingOptions } from '@app/features/calendar-team/components/t
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
-import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { useAndroidBackNavigation } from '@core/mobile/androidBack';
-import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import Plus from '@icon/system/regular/plus.svg';
 import {
   useAvailabilityCalendarsQuery,
   useSetAvailabilityCalendarMutation,
 } from '@queries/calendar/availability';
-import { Button, Checkbox, Layer } from '@ui';
+import { Button, Layer } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
+import { MobileBusyCalendars } from './busy-calendars';
 import {
   CalendarSettingsGroup,
   CalendarSettingsRow,
@@ -70,75 +68,11 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
             <Show
               when={!busyPage()}
               fallback={
-                <CalendarSettingsGroup title={t('calendar.busyCalendarsTitle')}>
-                  <Show when={busy.isError}>
-                    <p role="alert" class="p-4">
-                      {t('calendar.busyCalendarsError')}
-                      <Button
-                        variant="ghost"
-                        onClick={() =>
-                          fireAndForget(busy.refetch(), 'calendar-settings')
-                        }
-                      >
-                        {t('common.retry')}
-                      </Button>
-                    </p>
-                  </Show>
-                  <Show when={busy.isLoading}>
-                    <p role="status" class="p-4">
-                      {t('calendar.loadingCalendars')}
-                    </p>
-                  </Show>
-                  <For
-                    each={view.sources().filter((source) => source.emailLinkId)}
-                  >
-                    {(source) => {
-                      const value = () =>
-                        busyCalendars().find(
-                          (item) => item.calendarId === source.id
-                        )?.contributesToAvailability;
-                      return (
-                        <CalendarSettingsRow>
-                          <Checkbox
-                            checked={value() === true}
-                            indeterminate={value() === undefined}
-                            disabled={
-                              value() === undefined || setBusy.isPending
-                            }
-                            class="min-h-10 w-full gap-3"
-                            onChange={(checked) => {
-                              const userId = user();
-                              if (!userId) return;
-                              setBusy.mutate(
-                                {
-                                  userId,
-                                  calendarIds: [source.id],
-                                  contributesToAvailability: checked,
-                                },
-                                {
-                                  onError: () =>
-                                    toast.failure(
-                                      t('calendar.busyCalendarsSaveError')
-                                    ),
-                                }
-                              );
-                            }}
-                          >
-                            <Checkbox.Control />
-                            <Checkbox.Label class="flex min-w-0 flex-1 items-center gap-2">
-                              <span class="min-w-0 flex-1 wrap-anywhere">
-                                {source.name}
-                              </span>
-                              <Show when={source.isSubscription}>
-                                <SubscriptionMark />
-                              </Show>
-                            </Checkbox.Label>
-                          </Checkbox>
-                        </CalendarSettingsRow>
-                      );
-                    }}
-                  </For>
-                </CalendarSettingsGroup>
+                <MobileBusyCalendars
+                  sources={view.sources()}
+                  busy={busy}
+                  setBusy={setBusy}
+                />
               }
             >
               <div class="flex flex-col gap-5 py-2">
@@ -339,6 +273,7 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
         <TurnOffCalendarDialog
           target={controls.turnOffTarget()}
           onClose={controls.clearTurnOffTarget}
+          english
         />
       </ViewShell.Main>
     </ViewShell.Root>

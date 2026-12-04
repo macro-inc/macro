@@ -281,7 +281,8 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 .calendar-view .fc .fc-event,
 .calendar-agenda-event,
 .phone-month-bar {
-	--calendar-event-fill: oklch(from var(--event-calendar-color, var(--color-calendar)) clamp(0.67, l, 0.72) min(calc(c * 1.65), 0.2) h);
+	--calendar-event-provider-fill: oklch(from var(--event-calendar-color, var(--color-calendar)) clamp(0.67, l, 0.72) min(calc(c * 1.65), 0.2) h);
+	--calendar-event-fill: var(--calendar-event-provider-fill);
 	--calendar-event-ink: oklch(0.2 0 0);
 	--fc-event-bg-color: var(--calendar-event-fill);
 	--fc-event-border-color: var(--color-panel);
@@ -293,6 +294,22 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	color: var(--fc-event-text-color);
 	box-shadow: var(--calendar-event-ring);
 	transition: filter 120ms ease-out, opacity 120ms ease-out;
+}
+
+/* A color the person picked fills the event as picked, so it matches their
+   swatch. The ink then follows the final fill of each response state: white
+   below a relative luminance of 0.1968, where white and the dark ink (0.008)
+   have equal contrast with it, (0.1968 + 0.05)² = 1.05 × 0.058. The ink is
+   built in xyz-d65 to read that luminance, scaled to the D65 white point so
+   it stays neutral. A browser without math on color channels keeps the
+   evened-out fill and dark ink. */
+@supports (color: oklch(from color(from red xyz-d65 x clamp(0, (0.2 - y) * 2, 1) z) l 0 0)) {
+	.calendar-view .fc .fc-event,
+	.calendar-agenda-event,
+	.phone-month-bar {
+		--calendar-event-fill: var(--event-calendar-picked-color, var(--calendar-event-provider-fill));
+		--calendar-event-ink: oklch(from color(from var(--fc-event-bg-color) xyz-d65 calc(0.95047 * clamp(0.008, (0.1968 - y) * 100000, 1)) clamp(0.008, (0.1968 - y) * 100000, 1) calc(1.08883 * clamp(0.008, (0.1968 - y) * 100000, 1))) l 0 0);
+	}
 }
 
 .calendar-view .fc .fc-event.fc-event-draggable {
@@ -461,8 +478,10 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	background-color: currentColor;
 }
 
+/* On a filled chip the badge's glyph takes the fill, which contrasts with the
+   ink that draws the badge; a month dot chip has no fill and keeps the surface. */
 .calendar-view .fc .calendar-event-everyone-declined-indicator svg {
-	color: var(--color-surface);
+	color: var(--calendar-event-declined-glyph, var(--fc-event-bg-color));
 }
 
 .calendar-view
@@ -520,6 +539,7 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 
 /* The same compact Month treatment applies inside the native more popover. */
 .calendar-view .fc .calendar-month-event:has(.calendar-event-response-dot):not(.calendar-event-out-of-office):not(:has(.calendar-event-content-selected)) {
+	--calendar-event-declined-glyph: var(--color-surface);
 	border: 0;
 	background-color: transparent;
 	color: var(--color-ink-muted);
@@ -817,8 +837,12 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	font-size: var(--text-xxs);
 }
 
+/* The all-day row's label is hidden: the hour labels alone set the gutter's width, whatever the label says in the interface language. */
 .calendar-view .fc .fc-timegrid-axis-cushion {
 	opacity: 0;
+	max-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
 }
 
 .calendar-view .fc .fc-timegrid-axis,
@@ -1062,5 +1086,170 @@ html[data-touch-device="true"] .calendar-view-content {
 	html[data-touch-device="true"] .fc-timeGridDay-view .fc-event-mirror:has(.calendar-event-selection-preview)::after {
 		bottom: -5px;
 		left: 18px;
+	}
+}
+
+/* A task's due flag reads as a task, not an event: the surface with a
+   hairline, whatever calendar colors the events around it. */
+.calendar-view .fc .fc-event.calendar-task-due,
+.phone-month-bar.calendar-task-due,
+.calendar-task-due-chip {
+	--fc-event-bg-color: var(--color-surface);
+	--fc-event-border-color: var(--color-edge-button);
+	--fc-event-text-color: var(--color-ink);
+}
+
+.calendar-view .fc .fc-event.calendar-task-due {
+	font-size: var(--text-xs);
+	line-height: var(--text-xs--line-height);
+}
+
+@media (hover: hover) {
+	.calendar-view .fc .fc-event.calendar-task-due:hover {
+		filter: none;
+		background-image: linear-gradient(var(--color-hover), var(--color-hover));
+	}
+}
+
+.calendar-view .fc .fc-event.calendar-task-due > .fc-event-main {
+	width: 100%;
+	min-width: 0;
+	color: var(--fc-event-text-color);
+}
+
+/* A task's time on the grid. Planned time is set aside, not taken: the
+   surface with a thin outline. Logged time is the same shape in a quiet
+   tint, and a planned block that passed unlogged fades to a dashed outline
+   with no fill. The timer's red edges a block while it times it. */
+.calendar-view .fc .fc-event.calendar-task-session,
+.calendar-agenda-session {
+	--fc-event-bg-color: var(--color-surface);
+	--fc-event-border-color: var(--color-ink-extra-muted);
+	--fc-event-text-color: var(--color-ink);
+	font-size: var(--text-xs);
+	line-height: var(--text-xs--line-height);
+}
+
+.calendar-agenda-session {
+	border-color: var(--fc-event-border-color);
+	background-color: var(--fc-event-bg-color);
+	color: var(--fc-event-text-color);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session-logged,
+.calendar-agenda-session[data-session-kind="logged"] {
+	--fc-event-bg-color: var(--color-accent-bg);
+	--fc-event-border-color: var(--color-accent-bg);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session-missed,
+.calendar-agenda-session[data-session-kind="missed"] {
+	--fc-event-bg-color: transparent;
+	--fc-event-text-color: var(--color-ink-muted);
+	border-style: dashed;
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-timing]),
+.calendar-agenda-session[data-timing] {
+	--fc-event-border-color: var(--color-failure);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-completed]),
+.calendar-agenda-session[data-completed] {
+	--fc-event-text-color: var(--color-ink-muted);
+}
+
+@media (hover: hover) {
+	.calendar-view .fc .fc-event.calendar-task-session:hover {
+		filter: none;
+		background-image: linear-gradient(var(--color-hover), var(--color-hover));
+	}
+}
+
+.calendar-view .fc .fc-event.calendar-task-session > .fc-event-main {
+	width: 100%;
+	min-width: 0;
+	color: var(--fc-event-text-color);
+}
+
+.calendar-view .fc .calendar-more-link-content {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+/* "+N more" carries the due flag while it folds a task's due flag away, the
+   overdue one when any of those tasks is overdue. FullCalendar keeps folded
+   items in their day cell, invisible, so the cell knows what its link hides. */
+.calendar-view .fc .calendar-more-due-flag,
+.calendar-view .fc .calendar-more-overdue-flag {
+	display: none;
+}
+
+.calendar-view
+	.fc
+	.fc-daygrid-day:has(
+		.fc-daygrid-event-harness[style*="visibility: hidden"]
+			[data-calendar-task-due]
+	)
+	.calendar-more-due-flag {
+	display: flex;
+}
+
+.calendar-view
+	.fc
+	.fc-daygrid-day:has(
+		.fc-daygrid-event-harness[style*="visibility: hidden"]
+			[data-calendar-task-due][data-overdue]
+	)
+	.calendar-more-due-flag {
+	display: none;
+}
+
+.calendar-view
+	.fc
+	.fc-daygrid-day:has(
+		.fc-daygrid-event-harness[style*="visibility: hidden"]
+			[data-calendar-task-due][data-overdue]
+	)
+	.calendar-more-overdue-flag {
+	display: flex;
+}
+
+/* A day too narrow for "+NN more" and the flag (a phone's week, a narrow
+   month) shows "+N" beside the flag; screen readers still read "+N more".
+   8em is Month's link, the widest, at two digits. */
+.calendar-view .fc .fc-daygrid-day-bottom {
+	container-type: inline-size;
+}
+
+.calendar-view .fc .calendar-more-short-text {
+	display: none;
+}
+
+@container (width < 8em) {
+	.calendar-view
+		.fc
+		.fc-daygrid-day:has(
+			.fc-daygrid-event-harness[style*="visibility: hidden"]
+				[data-calendar-task-due]
+		)
+		.calendar-more-text {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.calendar-view
+		.fc
+		.fc-daygrid-day:has(
+			.fc-daygrid-event-harness[style*="visibility: hidden"]
+				[data-calendar-task-due]
+		)
+		.calendar-more-short-text {
+		display: inline;
 	}
 }

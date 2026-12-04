@@ -42,6 +42,20 @@ const namesTool = (text: string, names: Iterable<string>): boolean => {
   return false;
 };
 
+/** Why `text` reads as the agent's internals (an SDK call, a tool's name, a raw error), by category; none for plain prose. */
+export const internalWordingIn = (
+  text: string,
+  /** The agent's own function names, from its capability catalog. */
+  toolNames: Iterable<string>
+): readonly string[] => {
+  const found = internalWording
+    .filter(({ pattern }) => pattern.test(text))
+    .map(({ reason }) => reason);
+  return !found.includes('tool-name') && namesTool(text, toolNames)
+    ? [...found, 'tool-name']
+    : found;
+};
+
 /** Observe internal wording without making delivery depend on the warning. */
 export const observeOutgoing = (
   chat: Outgoing,
@@ -50,13 +64,7 @@ export const observeOutgoing = (
   toolNames: () => Iterable<string>
 ): Outgoing => {
   const warn = async (text: string) => {
-    const found = internalWording
-      .filter(({ pattern }) => pattern.test(text))
-      .map(({ reason }) => reason);
-    const reasons =
-      !found.includes('tool-name') && namesTool(text, toolNames())
-        ? [...found, 'tool-name']
-        : found;
+    const reasons = internalWordingIn(text, toolNames());
     if (reasons.length === 0) return;
     // Keep only categories: messages can contain private information. This
     // is advisory because a heuristic must not suppress someone's reply.
@@ -65,17 +73,17 @@ export const observeOutgoing = (
       .catch(() => undefined);
   };
   return {
-    send: async (channelId, text) => {
+    send: async (channelId, text, pictures) => {
       await warn(text);
-      return chat.send(channelId, text);
+      return chat.send(channelId, text, pictures);
     },
-    reply: async (channelId, root, text) => {
+    reply: async (channelId, root, text, pictures) => {
       await warn(text);
-      return chat.reply(channelId, root, text);
+      return chat.reply(channelId, root, text, pictures);
     },
-    dm: async (userId, text) => {
+    dm: async (userId, text, pictures) => {
       await warn(text);
-      return chat.dm(userId, text);
+      return chat.dm(userId, text, pictures);
     },
   };
 };
@@ -110,13 +118,15 @@ export const recordOutgoing = (chat: Outgoing, effects: Effects): Outgoing => {
       again: postedOf,
     });
   return {
-    send: (channelId, text) =>
-      recorded('chat.send', channelId, () => chat.send(channelId, text)),
-    reply: (channelId, root, text) =>
-      recorded('chat.reply', `${channelId}/${root}`, () =>
-        chat.reply(channelId, root, text)
+    send: (channelId, text, pictures) =>
+      recorded('chat.send', channelId, () =>
+        chat.send(channelId, text, pictures)
       ),
-    dm: (userId, text) =>
-      recorded('chat.dm', userId, () => chat.dm(userId, text)),
+    reply: (channelId, root, text, pictures) =>
+      recorded('chat.reply', `${channelId}/${root}`, () =>
+        chat.reply(channelId, root, text, pictures)
+      ),
+    dm: (userId, text, pictures) =>
+      recorded('chat.dm', userId, () => chat.dm(userId, text, pictures)),
   };
 };

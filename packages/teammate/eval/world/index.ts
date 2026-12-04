@@ -20,12 +20,14 @@ import { checker, loader } from '@macro-inc/muppet/utilities/scripts';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import typescript from 'typescript';
 import type { Trace } from '../../behavior/agent/trace.ts';
+import { aboutModule as realAbout } from '../../behavior/capabilities/about/index.ts';
 import {
   bridgeClient,
   bridgeHandler,
   saveClient,
 } from '../../behavior/capabilities/browser/bridge.ts';
 import { step } from '../../behavior/capabilities/browser/browse.ts';
+import { unmarked } from '../../behavior/capabilities/browser/busy.ts';
 import type { BrowserConfig } from '../../behavior/capabilities/browser/config.ts';
 import { connectTo } from '../../behavior/capabilities/browser/context.ts';
 import {
@@ -42,7 +44,9 @@ import { identityModule as realIdentity } from '../../behavior/capabilities/iden
 import { laterModule as realLater } from '../../behavior/capabilities/later/index.ts';
 import { mailboxModule as realMailbox } from '../../behavior/capabilities/mailbox/index.ts';
 import { peopleModule as realPeople } from '../../behavior/capabilities/people/index.ts';
+import { defaultSettings } from '../../behavior/capabilities/settings/registry.ts';
 import { keyHeader } from '../../behavior/context/relay.ts';
+import { aboutModule } from './about.ts';
 import { captchaModule } from './captcha.ts';
 import { chatModule } from './chat.ts';
 import { mailboxModule } from './mailbox.ts';
@@ -59,7 +63,11 @@ import {
 const packageRoot = join(import.meta.dir, '..', '..');
 /** Scripts are written inside the package, so they resolve its packages. */
 const scriptsDirectory = join(packageRoot, 'eval', '.scripts');
-const scriptFile = join(import.meta.dir, 'script.ts');
+/** The world's `Script` type, which every script's `main` is held to. */
+export const script = {
+  file: join(import.meta.dir, 'script.ts'),
+  name: 'Script',
+};
 const execFile = join(import.meta.dir, 'exec.ts');
 
 /** Each stand-in with the real module it stands in for. */
@@ -72,6 +80,7 @@ const standIns: readonly (readonly [Module, Module])[] = [
   [gitModule, realGit],
   [captchaModule, realCaptcha],
   [mailboxModule, realMailbox],
+  [aboutModule, realAbout],
 ];
 
 /** Which capabilities are stand-ins and which are the teammate's own code, for the results doc. */
@@ -155,8 +164,12 @@ const browserConfigOf = (
   screenshots: join(runDirectory, 'screenshots'),
   downloads: join(runDirectory, 'downloads'),
   snapshots: join(runDirectory, 'snapshots'),
+  frames: join(runDirectory, 'frames'),
+  screenGrabber: 'ffmpeg-x11grab',
   screenDriver: join(runDirectory, 'screen-driver'),
   solverLease: join(runDirectory, 'solver-lease.json'),
+  busy: undefined,
+  network: undefined,
 });
 
 const drivingOf = (config: BrowserConfig) =>
@@ -198,6 +211,10 @@ export const browserBridge = ({
     snapshots: config.snapshots,
     join,
     places,
+    // An eval's browser is headless: there is no screen to capture.
+    captureScreen: () =>
+      Promise.reject(new Error('an eval has no screen to capture')),
+    keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
   });
   const handle = bridgeHandler(async (action, parent) => {
     // Macro is the SDK's, never the browser's: an eval never reaches it.
@@ -268,6 +285,8 @@ export const worldContext = (
       withTab: (use) => withTab(endpoint, use),
       driving,
       save: (input) => save(input),
+      busy: unmarked,
+      exit: async () => undefined,
     },
     trace: noTrace,
     join: (...parts) => join(...parts),
@@ -278,7 +297,7 @@ export const worldContext = (
 /** Checks, writes and imports a script, as the agent's own loader does. */
 export const load = loader({
   directory: scriptsDirectory,
-  script: { file: scriptFile, name: 'Script' },
+  script,
   check: async (files) => check().check(files),
   id: () => crypto.randomUUID(),
   write: async (path, text) => {
@@ -374,7 +393,7 @@ export const world = ({
     code: codeMode(catalog, context, {
       load,
       signatures,
-      script: { file: scriptFile, name: 'Script' },
+      script,
       run: subprocess({
         runDirectory,
         endpoint,

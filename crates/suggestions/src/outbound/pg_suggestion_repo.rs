@@ -330,6 +330,7 @@ impl PgSuggestionRepo {
                         draft: of(TargetRole::Draft).into_iter().next().map(|target| SuggestionDraft {
                             target,
                             preview: row.draft_preview,
+                            unsent: None,
                         }),
                         waiting_since: row.waiting_since,
                         from: row.waiting_from,

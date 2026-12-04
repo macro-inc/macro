@@ -153,6 +153,7 @@ pub struct Surfaces {
     mcp: bool,
     api: bool,
     api_names_account: bool,
+    api_downloads: bool,
 }
 
 impl Surfaces {
@@ -162,6 +163,7 @@ impl Surfaces {
             mcp,
             api,
             api_names_account: false,
+            api_downloads: false,
         }
     }
 
@@ -169,6 +171,14 @@ impl Surfaces {
     /// reads when `names` (Pipedream's does; Macro Connect's does not).
     pub(crate) const fn naming_account(mut self, names: bool) -> Self {
         self.api_names_account = self.api && names;
+        self
+    }
+
+    /// The same surfaces, their API connection downloading file contents
+    /// byte for byte when `downloads` (Pipedream's does; Macro Connect's
+    /// does not).
+    pub(crate) const fn downloading(mut self, downloads: bool) -> Self {
+        self.api_downloads = self.api && downloads;
         self
     }
 
@@ -188,6 +198,12 @@ impl Surfaces {
     pub fn api_names_account(&self) -> bool {
         self.api_names_account
     }
+
+    /// Whether its REST API downloads file contents byte for byte
+    /// ([`ApiConnectionsService::call_bytes`](crate::ApiConnectionsService::call_bytes)).
+    pub fn api_downloads(&self) -> bool {
+        self.api_downloads
+    }
 }
 
 /// What the user must do next to connect.
@@ -204,6 +220,16 @@ pub enum ConnectStep {
         /// A page that opens the same flow in a browser tab.
         link: Url,
     },
+}
+
+/// Whose connection is being made: the signed-in account's own, or a managed
+/// account's (an owner connecting for their agent teammate).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectingFor {
+    /// The signed-in account's own connection.
+    Themselves,
+    /// An account the signed-in person manages.
+    ManagedAccount,
 }
 
 /// Who is adding a server by URL, which decides the destinations allowed.
@@ -394,6 +420,13 @@ impl ApiHandle {
     /// not: two resolutions of one Connect grant never compare equal.
     pub fn has_credential_identity(&self) -> bool {
         self.connection.credential_identity().is_some()
+    }
+
+    /// Whether the connection downloads file contents byte for byte
+    /// ([`ApiConnectionsService::call_bytes`](crate::ApiConnectionsService::call_bytes));
+    /// Macro Connect's does not.
+    pub fn downloads_bytes(&self) -> bool {
+        self.connection.downloads_bytes()
     }
 
     /// Whether both resolutions identify the same vendor credential.
@@ -703,23 +736,65 @@ impl ApiResponse {
     /// in seconds or as an HTTP date (RFC 9110 §10.2.3); a date already past
     /// is no wait.
     pub fn retry_after(&self) -> Option<std::time::Duration> {
-        self.retry_after_from(std::time::SystemTime::now())
+        retry_after(&self.headers, std::time::SystemTime::now())
     }
 
+    #[cfg(test)]
     fn retry_after_from(&self, now: std::time::SystemTime) -> Option<std::time::Duration> {
-        let value = self
-            .headers
-            .get(http::header::RETRY_AFTER)?
-            .to_str()
-            .ok()?
-            .trim();
-        if let Ok(seconds) = value.parse() {
-            return Some(std::time::Duration::from_secs(seconds));
-        }
-        // Any HTTP-date form RFC 9110 has recipients accept.
-        let at = httpdate::parse_http_date(value).ok()?;
-        Some(at.duration_since(now).unwrap_or_default())
+        retry_after(&self.headers, now)
     }
+}
+
+/// A connected app's answer with its body exactly as sent, for downloads
+/// (file contents, exports) that are not text. Never log the body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApiBytesResponse {
+    /// The HTTP status.
+    pub status: http::StatusCode,
+    /// The app's response headers.
+    pub headers: http::HeaderMap,
+    /// The response body, byte for byte. Empty when `over_limit`.
+    pub body: Vec<u8>,
+    /// The body was longer than the caller's limit, so it was not read to
+    /// the end and is dropped.
+    pub over_limit: bool,
+}
+
+impl ApiBytesResponse {
+    /// How long the app asked callers to wait, as [`ApiResponse::retry_after`]
+    /// reads it.
+    pub fn retry_after(&self) -> Option<std::time::Duration> {
+        retry_after(&self.headers, std::time::SystemTime::now())
+    }
+}
+
+impl From<ApiResponse> for ApiBytesResponse {
+    fn from(response: ApiResponse) -> Self {
+        Self {
+            status: response.status,
+            headers: response.headers,
+            body: response.body.into_bytes(),
+            over_limit: false,
+        }
+    }
+}
+
+/// A `Retry-After` header's wait, in seconds or as an HTTP date (any form
+/// RFC 9110 has recipients accept); a date already past is no wait.
+fn retry_after(
+    headers: &http::HeaderMap,
+    now: std::time::SystemTime,
+) -> Option<std::time::Duration> {
+    let value = headers
+        .get(http::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim();
+    if let Ok(seconds) = value.parse() {
+        return Some(std::time::Duration::from_secs(seconds));
+    }
+    let at = httpdate::parse_http_date(value).ok()?;
+    Some(at.duration_since(now).unwrap_or_default())
 }
 
 /// The email domain of an agent teammate's account
@@ -735,10 +810,7 @@ pub struct AgentAccount(MacroUserIdStr<'static>);
 impl AgentAccount {
     /// `user`, when it is an agent teammate's account.
     pub fn new(user: MacroUserIdStr<'static>) -> Option<Self> {
-        let (_, domain) = user.as_ref().rsplit_once('@')?;
-        domain
-            .eq_ignore_ascii_case(AGENT_EMAIL_DOMAIN)
-            .then_some(Self(user))
+        is_agent_account(&user).then_some(Self(user))
     }
 
     /// The account's user id.
@@ -758,6 +830,14 @@ pub struct ClosedConnections {
     pub failure: Option<ConnectorsError>,
 }
 
+/// Whether `user` is an agent teammate's account, the only kind someone
+/// else can manage. A person's account never is.
+pub(crate) fn is_agent_account(user: &MacroUserIdStr<'_>) -> bool {
+    user.as_ref()
+        .rsplit_once('@')
+        .is_some_and(|(_, domain)| domain.eq_ignore_ascii_case(AGENT_EMAIL_DOMAIN))
+}
+
 /// Why a connectors service call failed.
 #[derive(Debug, thiserror::Error)]
 pub enum ConnectorsError {
@@ -773,6 +853,15 @@ pub enum ConnectorsError {
     /// An agent tried to add a server that is not public `https`.
     #[error("`{0}` is not a public https URL")]
     NonPublicServer(ServerUrl),
+    /// A server an owner adds for their agent teammate must be `https`:
+    /// the teammate's calls carry its credentials, which Macro never sends in
+    /// cleartext, so a plain `http` server could never be called.
+    #[error("`{0}` is not an https URL; MCP servers are reached over https only")]
+    NotHttps(ServerUrl),
+    /// This connection can only be made by the account signed in to the
+    /// browser (the GitHub account link), so nobody makes it for another.
+    #[error("{0} can only be connected by the signed-in account itself")]
+    SignedInAccountOnly(ConnectorKey),
     /// The display name is empty.
     #[error("the name is empty")]
     EmptyName,

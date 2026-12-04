@@ -16,6 +16,21 @@ export type BundleLocation =
 /**  Anywhere else, such as `~/Applications` or Downloads. */
 "elsewhere";
 
+/**  What started an update check. */
+export type CheckTrigger =
+/**  The app started. */
+"launch" |
+/**  Six hours passed, by the wall clock, since the last check. */
+"timer" |
+/**  Six hours passed while the computer slept, and it woke. */
+"wake" |
+/**  The app's window came to the front six hours or more after the last check. */
+"focus" |
+/**  A failed check is tried again. */
+"retry" |
+/**  The web bundle updater found a bundle that needs a newer app. */
+"bundle_required";
+
 export type Failure = {
 	kind: FailureKind,
 	/**  `std::io::ErrorKind` by name, such as `PermissionDenied`, for an IO failure. */
@@ -55,6 +70,11 @@ export type FailureKind =
 export type Outcome =
 /**  The feed offers nothing newer. */
 { kind: "up_to_date" } |
+/**
+ *  The feed has no build for this platform, so it offers nothing and the
+ *  app stays on its version.
+ */
+{ kind: "platform_missing" } |
 /**  The feed offers a newer version; its download starts now. */
 { kind: "update_found"; target_version: string } |
 /**
@@ -101,6 +121,8 @@ export type Report = {
 	currentVersion: string,
 	/**  Where the running macOS app bundle lives; null on other platforms. */
 	bundleLocation: BundleLocation | null,
+	/**  What started the check; null for an install. */
+	checkTrigger: CheckTrigger | null,
 	outcome: Outcome,
 };
 

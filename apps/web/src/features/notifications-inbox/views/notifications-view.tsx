@@ -321,17 +321,24 @@ export function NotificationsView(props: NotificationsViewProps) {
     }
     const target = previewTargetFor(row, notification);
     if (!target) {
+      markSeen(row);
       props.onOpen(row, { newSplit: false, notification });
       return;
     }
     const holder = projectHeldElsewhere(target);
     if (holder) {
       guard.bringForward(holder.activate, yieldOptions);
-      toast.alert(t('nav.contentAlreadyOpen'));
+      if (!guard.locateElsewhere(target))
+        toast.alert(t('nav.contentAlreadyOpen'));
       return;
     }
     if (!guard.canSelect(target, 'navigate', yieldOptions)) return;
-    selection.select(row, notification?.id, history);
+    // Only a click or Enter locates the shown row again; the keyboard
+    // following onto it leaves the preview as it is.
+    selection.select(row, notification?.id, {
+      ...history,
+      followsKeyboard: yieldOptions.focus !== true,
+    });
     guard(target);
     markSeen(row);
   };
@@ -692,7 +699,8 @@ export function NotificationsView(props: NotificationsViewProps) {
   useListInteractions({
     controller: list,
     scopeId: panel.splitHotkeyScope,
-    enabled: panel.isPanelActive,
+    // Let the open filter menu own arrows, Home/End, and selection keys.
+    enabled: () => panel.isPanelActive() && !filterOpen(),
     scrollHandle: virtualizer,
     navigation: {
       onNavigate: (event) => {
@@ -1033,7 +1041,17 @@ export function NotificationsView(props: NotificationsViewProps) {
   );
 
   const filterControls = {
+    get open() {
+      return filterOpen();
+    },
+    onOpenChange: setFilterOpen,
     isSelected: filters.isSelected,
+    isOnly: filters.isOnly,
+    onOnly: filters.toggleOnly,
+    onNone: filters.selectNone,
+    get hasTypeFilter() {
+      return filters.hasTypeFilter();
+    },
     get activeCount() {
       return filters.activeCount();
     },
@@ -1045,15 +1063,14 @@ export function NotificationsView(props: NotificationsViewProps) {
   const listActions = () => (
     <>
       <div class="relative">
-        <InboxFilterMenu
-          open={filterOpen()}
-          onOpenChange={setFilterOpen}
-          {...filterControls}
-        />
+        <InboxFilterMenu {...filterControls} />
       </div>
       <InboxClearMenu
         unreadOnly={filters.filters().status === 'unread'}
-        isShown={filters.isShown}
+        filteredKinds={
+          filters.hasTypeFilter() ? filters.selectedCategories() : []
+        }
+        disabled={filters.rowTypes().length === 0}
         onClear={clear}
       />
     </>
@@ -1079,7 +1096,12 @@ export function NotificationsView(props: NotificationsViewProps) {
                   <InboxFilterDrawer {...filterControls} />
                   <InboxClearDrawer
                     unreadOnly={filters.filters().status === 'unread'}
-                    isShown={filters.isShown}
+                    filteredKinds={
+                      filters.hasTypeFilter()
+                        ? filters.selectedCategories()
+                        : []
+                    }
+                    disabled={filters.rowTypes().length === 0}
                     onClear={clear}
                   />
                 </>

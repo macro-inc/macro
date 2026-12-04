@@ -132,6 +132,10 @@ const SENDS: &[(&str, &str)] = &[
         "POST",
         "/agent-sessions/{id}/code-executions/{id}/connected-apps/servers",
     ),
+    // An agent teammate's own app calls.
+    ("POST", "/teammates/me/connected-apps/{id}/{id}/calls"),
+    // A server added to a teammate's connections, which it then calls.
+    ("POST", "/teammates/{id}/connectors"),
     ("POST", "/call/{id}"),
     ("POST", "/call/meetings"),
     ("PATCH", "/call/meetings/{id}"),
@@ -172,6 +176,7 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/mobile-welcome-email"),
     ("POST", "/gtm-invite/links"),
     ("POST", "/scheduled-actions"),
+    ("POST", "/scheduled-actions/spawn"),
     ("PUT", "/scheduled-actions/{id}"),
     ("PUT", "/scheduled-actions/{id}/enabled"),
     ("POST", "/scheduled-actions/{id}/execute"),

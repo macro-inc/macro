@@ -15,6 +15,8 @@ import type {
   SecretTarget,
   StoredSecret,
 } from '../../contracts.ts';
+import { newPassword } from '../tools/secrets.ts';
+import { logSeen } from '../work-log/index.ts';
 import { addPending } from './access.ts';
 import {
   clipboard as clipboardLimits,
@@ -72,8 +74,15 @@ export type SecretItem = Pick<
 > &
   Partial<Omit<SecretHit, 'teamId' | 'itemId' | 'name' | 'kind'>>;
 
-/** A secret to write: the text itself, which you then see, or what is on the clipboard, which you never do. */
-export type SecretInput = string | { readonly fromClipboard: true };
+/**
+ * A secret to write: the text itself, which you then see; what is on the
+ * clipboard, which you never do; or a new strong password made in your
+ * running process, which you never see either.
+ */
+export type SecretInput =
+  | string
+  | { readonly fromClipboard: true }
+  | { readonly generated: true };
 
 const kindNames: Record<ItemKind, string> = {
   login: 'a login',
@@ -130,6 +139,12 @@ export const refusal = (
     vault_unavailable: 'the vault is unavailable right now: try again later',
     vault_not_provisioned:
       "your team's vault isn't set up yet: ask your owner to set it up, retrying won't help",
+    vault_setting_up:
+      "your team's vault is being set up: try again in a minute",
+    vault_setup_failed:
+      "your team's vault couldn't be set up: tell your owner, retrying won't help",
+    vault_needs_recovery:
+      "your team's vault needs repair: tell your owner, retrying won't help",
     unexpected: "the vault answered in a way this agent doesn't understand",
     unreachable: "the vault couldn't be reached",
   };
@@ -168,24 +183,34 @@ const noSuchField = (kind: AgentKind, field: string): string =>
   `${kindNames[kind]} has no ${field}: its fields are ${kindFields[kind].join(', ')}`;
 
 /**
- * The text of each field given, the clipboard's for the one that asks for it.
- * The clipboard holds one value, so at most one field can come from it.
+ * The text of each field given, the clipboard's for the one that asks for
+ * it, and a new password (`newPassword`, the one generator) for one that
+ * asks to be generated. The clipboard holds one value, so at most one field
+ * can come from it.
  */
 const resolved = async <Field extends string>(
-  { clipboard }: SecretsPorts,
+  { clipboard, random }: SecretsPorts,
   given: Readonly<Partial<Record<Field, SecretInput>>>,
   empty: (field: Field) => string
 ): Promise<Partial<Record<Field, string>>> => {
   const entries = Object.entries(given).filter(
     (entry): entry is [Field, SecretInput] => entry[1] !== undefined
   );
-  if (entries.filter(([, input]) => typeof input !== 'string').length > 1)
+  const fromClipboard = entries.filter(
+    ([, input]) => typeof input !== 'string' && 'fromClipboard' in input
+  );
+  if (fromClipboard.length > 1)
     throw new Error(
       'only one field can come from the clipboard: it holds one value'
     );
   const texts: Partial<Record<Field, string>> = {};
   for (const [field, input] of entries) {
-    const text = typeof input === 'string' ? input : await clipboard.take();
+    const text =
+      typeof input === 'string'
+        ? input
+        : 'generated' in input
+          ? newPassword(random)
+          : await clipboard.take();
     if (text === '') throw new Error(empty(field));
     texts[field] = text;
   }
@@ -272,6 +297,14 @@ export const copySecret = async (
   }
   await clipboard.put(answer.value.value);
   await record(context, { ...entry, wake: answer.wake, outcome: 'copied' });
+  // A login's password copied for a sign-in: the work log shows it, written
+  // by this code, never the model. A failed write is logged by the work log.
+  if (kind === 'login' && field === 'password')
+    await logSeen(context.secrets.workLog, {
+      kind: 'signIn',
+      summary: `Used the saved login for ${item.name}`,
+      detail: { item: item.itemId },
+    });
   return `Copied ${item.name} ${field}`;
 };
 
@@ -337,10 +370,13 @@ export type NewSecret =
  *
  * `kind` is `login` (a `password`, and a `username` if it has one) or `api`
  * (a `secret`, and a `key` if it has one). Each is the text itself, which
- * is then visible to you and in your transcript, or `{ fromClipboard: true }`
- * for what is on the clipboard (a generated password you copied from a
- * page), which never passes through you; one field at most can come from
- * the clipboard. Returns the new item and its version, never a value.
+ * is then visible to you and in your transcript; `{ generated: true }` for
+ * a new strong password made for you (signing up somewhere: create the
+ * login first, then copySecret its password and paste it into the form);
+ * or `{ fromClipboard: true }` for what is on the clipboard (a password a
+ * page generated, copied there), one field at most. Neither of the last
+ * two passes through you. Returns the new item and its version, never a
+ * value.
  */
 export const createSecret = async (
   context: Needs,
@@ -627,7 +663,7 @@ export const secretsModule = module({
   docs: [
     'Search first, and pass a hit as `item`. Only logins (username, password) and API credentials (key, secret) can be copied or written; other kinds show in search only. Nothing returns a value: copySecret and copySecretCode put it on the computer clipboard for one paste or 20 seconds (a code for less, as it says), so copy right before you paste, and paste with ctrl+v into the field that needs it.',
     "Items you create are usable at once. Anything else needs your owner's approval once: requestSecretAccess, and you are woken when they decide.",
-    'To store a secret a page showed or generated, copy it there and give that field as { fromClipboard: true }, so it never passes through you.',
+    'A new login (signing up somewhere) gets its password as { generated: true }: made for you, never seen, and never improvised by you or a page of yours. Create the login first, then copySecret its password into the form. To store a secret a page showed or generated, copy it there and give that field as { fromClipboard: true }, so it never passes through you.',
   ].join('\n\n'),
   file: import.meta.path,
   functions: {

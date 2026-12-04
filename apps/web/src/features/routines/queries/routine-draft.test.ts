@@ -579,6 +579,81 @@ describe('routines with steps', () => {
     expect(isUnchangedUpdate(archivedOnly, program)).toBe(false);
   });
 
+  it('keeps the sub-routines its program defines across edits and copies', () => {
+    const checkReplies = {
+      id: 'check_replies',
+      name: 'Check for replies',
+      trigger: { type: 'once' as const, after_minutes: 60 },
+      inputs: [{ name: 'threadId', type: 'text' as const }],
+      steps: [
+        {
+          type: 'code' as const,
+          id: 'look',
+          title: 'Look for replies',
+          source: 'export async function main() {}',
+        },
+      ],
+    };
+    const parent: ScheduledAction = {
+      ...program,
+      task: { ...program.task, sub_routines: [checkReplies] },
+    };
+    const parsed = draftFromSchedule(parent)!;
+    expect(parsed.subRoutines).toEqual([checkReplies]);
+    // Unchanged, it writes back what is stored.
+    expect(isUnchangedUpdate(draftToUpdateBody(parsed, parent)!, parent)).toBe(
+      true
+    );
+    // An edit to the routine's steps sends its definitions with them: an
+    // update without them would delete them.
+    const edited = draftToUpdateBody(
+      { ...parsed, steps: parsed.steps!.slice(0, 1) },
+      parent
+    )!;
+    expect(edited.task).toMatchObject({ sub_routines: [checkReplies] });
+    // An edit to a definition alone is a change.
+    const renamed = {
+      ...parsed,
+      subRoutines: [{ ...checkReplies, name: 'Look again' }],
+    };
+    const body = draftToUpdateBody(renamed, parent)!;
+    expect(isUnchangedUpdate(body, parent)).toBe(false);
+    expect(body.task).toMatchObject({
+      sub_routines: [{ id: 'check_replies', name: 'Look again' }],
+    });
+    expect(draftToCreateBody(parsed).task).toMatchObject({
+      sub_routines: [checkReplies],
+    });
+    // Removing the last one says so, or the scheduler refuses the update.
+    expect(
+      draftToUpdateBody({ ...parsed, subRoutines: [] }, parent)!.task
+    ).toMatchObject({ sub_routines: [] });
+    // A lone Ask AI step with definitions stays a program.
+    const agentOnly = parsed.steps!.filter((step) => step.kind === 'agent');
+    expect(
+      draftToCreateBody({ ...parsed, steps: agentOnly.slice(0, 1) }).task
+    ).toMatchObject({ sub_routines: [checkReplies] });
+  });
+
+  it('sends back the inputs a spawned routine was started with', () => {
+    const inputs = [
+      { name: 'threadId', type: 'text' as const, value: 'thread-1' },
+    ];
+    const spawned: ScheduledAction = {
+      ...program,
+      task: { ...program.task, inputs },
+    };
+    const parsed = draftFromSchedule(spawned)!;
+    expect(
+      isUnchangedUpdate(draftToUpdateBody(parsed, spawned)!, spawned)
+    ).toBe(true);
+    const edited = draftToUpdateBody(
+      { ...parsed, steps: parsed.steps!.slice(0, 1) },
+      spawned
+    )!;
+    expect(edited.task).toMatchObject({ inputs });
+  });
+
   it('creates programs with steps and single agents as before', () => {
     const parsed = draftFromSchedule(program)!;
     expect(draftToCreateBody({ ...parsed, name: '' }).task).toEqual(

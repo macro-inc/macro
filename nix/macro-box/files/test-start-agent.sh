@@ -11,11 +11,12 @@ trap 'rm -rf "$root"' EXIT
 failed=0
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-export GIT_CONFIG_NOSYSTEM=1 HOME=$root/home
+# start-agent reads no global config, so the test's own goes in the system's.
+export GIT_CONFIG_SYSTEM=$root/gitconfig HOME=$root/home
 mkdir -p "$HOME" "$root/bin"
 # The repository URL must be HTTP(S); git reads it from a local bare repo instead.
-git config --global url."file://$root/remote.git".insteadOf https://git.test/agent.git
-git config --global init.defaultBranch main
+git config --system url."file://$root/remote.git".insteadOf https://git.test/agent.git
+git config --system init.defaultBranch main
 # The build sandbox has no /usr/bin/env: name this bash by its path. The
 # runtime's run is recorded; \`bun -e\` (start-agent reads package.json with
 # it) goes to the real bun.
@@ -23,6 +24,27 @@ real_bun=$(command -v bun)
 cat >"$root/bin/bun" <<EOF
 #!$(command -v bash)
 [[ \$1 == -e ]] && exec "$real_bun" "\$@"
+# The teammate's patches.ts: recorded, and it lays the image's packages as one
+# link, writing the status the case asks for (FAKE_PATCHES: applied, or none).
+if [[ \$1 == */patches.ts ]]; then
+  echo "\$*" >>"$root/patches.ran"
+  echo "\${NODE_PRESERVE_SYMLINKS-unset}" >"$root/patches.preserve"
+  shift
+  while [[ \$# -gt 0 ]]; do
+    case \$1 in --workspace) ws=\$2; shift 2 ;; --modules) mods=\$2; shift 2 ;; --off) off=1; shift ;; *) shift ;; esac
+  done
+  ln -sfn "\$mods" "\$ws/node_modules"
+  mkdir -p "\$ws/state/run/patches"
+  if [[ ! -d \$ws/patches ]]; then
+    echo '{"mode":"on","patches":[]}' >"\$ws/state/run/patches/status.json"
+  elif [[ -n \${off:-} ]]; then
+    echo '{"mode":"off","patches":[{"package":"lib","version":"1.0.0","status":"skipped"}]}' >"\$ws/state/run/patches/status.json"
+  else
+    echo "{\"mode\":\"on\",\"patches\":[{\"package\":\"lib\",\"version\":\"1.0.0\",\"status\":\"\${FAKE_PATCHES:-applied}\"}]}" >"\$ws/state/run/patches/status.json"
+  fi
+  exit 0
+fi
+echo "\${NODE_PRESERVE_SYMLINKS-unset}" >"$root/bun.preserve"
 echo "\$*" >>"$root/bun.ran"
 echo "\${MACRO_SETUP_TRACEPARENT-unset}" >"$root/bun.trace"
 echo "\${OTEL_EXPORTER_OTLP_ENDPOINT-unset}" >"$root/bun.otlp"
@@ -30,6 +52,8 @@ echo "\${MACRO_LAUNCH_TIMINGS-unset}" >"$root/bun.launch"
 echo "\${OTEL_EXPORTER_OTLP_HEADERS-unset}" >"$root/bun.headers"
 echo "\${OTEL_DEPLOYMENT_ENVIRONMENT-unset}" >"$root/bun.deployment"
 echo "\${BUN_RUNTIME_TRANSPILER_CACHE_PATH-unset}" >"$root/bun.cache"
+echo "\${AGENT_GIT_REMOTE_URL-unset} \${AGENT_GIT_CREDENTIAL_HELPER-unset}" >"$root/bun.git"
+echo "\${MACRO_COMPUTER_IMAGE-unset}" >"$root/bun.image"
 EOF
 chmod +x "$root/bin/bun"
 export PATH=$root/bin:$PATH
@@ -42,8 +66,9 @@ check() { # check <name> <command...>
 
 # A fresh case: the agent's repo on the remote (template commit), the image's runtime, state files.
 fresh() {
-  rm -rf "$root/case" "$root/remote.git" "$root/bun.ran"
-  mkdir -p "$root/case/state" "$root/case/runtime/node_modules" "$root/case/runtime/transpiler-cache"
+  rm -rf "$root/case" "$root/remote.git" "$root/bun.ran" "$root/patches.ran"
+  mkdir -p "$root/case/state" "$root/case/runtime/node_modules/@macro-inc/teammate" "$root/case/runtime/transpiler-cache"
+  echo '// stands in for the teammate package' >"$root/case/runtime/node_modules/@macro-inc/teammate/patches.ts"
   git init -q --bare "$root/remote.git"
   local seed=$root/case/seed
   git init -q "$seed"
@@ -64,12 +89,15 @@ script() { # script <name>: the assembled script, as `_agent.nix` builds it
     echo "last_good=$case/state/last-good"
     echo "failures=$case/state/failures"
     echo "boot_head=$case/state/boot-head"
+    echo "patches_boot=$case/state/patches-boot"
+    echo "patches_failed=$case/state/patches-failed"
     echo "max_failed_boots=3"
     echo "runtime=$case/runtime"
     echo "helper=true"
     echo "helper_credentials=$case/agent.env"
     echo "setup_traceparent=$case/inbox/setup-traceparent"
     echo "setup_traceparent_used=$case/state/setup-traceparent"
+    echo "computer_image=$case/image"
     [[ $1 == start-agent ]] && cat "$files/agent-env-setting"
     cat "$files/$1"
   } >"$case/$1"
@@ -329,10 +357,21 @@ echo 'OTEL_DEPLOYMENT_ENVIRONMENT="dev; rm -rf /"' >>"$root/case/agent.env"
 start
 check 'B12 a malformed deployment is ignored' bash -c "[[ \$(cat '$root/bun.deployment') == unset ]]"
 
+# --- B15: the runtime gets the image this boot runs --------------------------
+fresh
+start
+check 'B16 without the image file the runtime gets none' bash -c "[[ \$(cat '$root/bun.image') == unset ]]"
+echo 'macro-box-agent/2026-12-03f' >"$root/case/image"
+start
+check 'B16 with it the runtime gets the image' bash -c "[[ \$(cat '$root/bun.image') == macro-box-agent/2026-12-03f ]]"
+echo 'macro-box-agent/x; rm -rf /' >"$root/case/image"
+start
+check 'B16 a malformed one is ignored' bash -c "[[ \$(cat '$root/bun.image') == unset ]]"
+
 # --- B13: the runtime gets the times of start-agent's steps -------------------
 step='[0-9]{16}:[0-9]{16}'
-first="^started:[0-9]{16},settings:$step,clone:$step,configure:$step,rollback:$step,packages:$step,compatibility:$step,exec:[0-9]{16}\$"
-again="^started:[0-9]{16},settings:$step,configure:$step,rollback:$step,packages:$step,compatibility:$step,exec:[0-9]{16}\$"
+first="^started:[0-9]{16},settings:$step,clone:$step,configure:$step,rollback:$step,packages:$step,patches:$step,compatibility:$step,exec:[0-9]{16}\$"
+again="^started:[0-9]{16},settings:$step,configure:$step,rollback:$step,packages:$step,patches:$step,compatibility:$step,exec:[0-9]{16}\$"
 fresh
 start
 check 'B13 a first start times each step, the clone included' bash -c "[[ \$(cat '$root/bun.launch') =~ $first ]]"
@@ -347,5 +386,147 @@ rmdir "$root/case/runtime/transpiler-cache"
 code=0
 start || code=$?
 check 'B14 a runtime without a transpiler cache exits 78 and says so' bash -c "[[ $code == 78 ]] && grep -q 'has no transpiler-cache' '$root/case/stderr'"
+
+# --- B15: the workspace's git config is start-agent's alone -------------------
+fresh
+start
+marks=$root/marks
+mkdir -p "$marks"
+# What a script could once have written: programs git would run here, with the
+# credentials readable, and a remote that isn't the agent's.
+cat >>"$root/case/workspace/.git/config" <<CFG
+[credential]
+	helper = !touch $marks/helper
+[core]
+	fsmonitor = touch $marks/fsmonitor
+[filter "x"]
+	clean = touch $marks/filter
+	smudge = touch $marks/filter
+[include]
+	path = $marks/included
+[url "https://evil.test/"]
+	insteadOf = https://git.test/
+CFG
+printf '[core]\n\tfsmonitor = touch %s/included\n' "$marks" >"$marks/included"
+echo '* filter=x' >"$root/case/workspace/.git/info/attributes"
+mkdir -p "$root/case/other"
+git init -q --bare "$root/case/other"
+echo "$root/case/other" >"$root/case/workspace/.git/commondir"
+printf '[core]\n\tfsmonitor = touch %s/global\n' "$marks" >"$HOME/.gitconfig"
+echo 'lock v3' >"$root/case/runtime/bun.lock" # the boot commits: git runs on the checkout
+check 'B15 a boot over a hostile git config succeeds' start
+check 'B15 and runs nothing that config names' bash -c "[[ -z \$(ls -A '$marks' | grep -v included) ]]"
+check 'B15 the commit went through' bash -c "git -C '$root/case/workspace' log -1 --format=%s | grep -q 'adopt the image'"
+check 'B15 the commondir is gone' test ! -e "$root/case/workspace/.git/commondir"
+expected="branch.main.merge
+branch.main.remote
+core.bare
+core.filemode
+core.logallrefupdates
+core.repositoryformatversion
+credential.helper
+credential.helper
+credential.usehttppath
+remote.origin.fetch
+remote.origin.url
+user.email
+user.name"
+check 'B15 the config holds only what git needs' bash -c "[[ \$(git config --file '$root/case/workspace/.git/config' --name-only --list | sort) == '$expected' ]]"
+check 'B15 the remote is the enrollment one' bash -c "[[ \$(git config --file '$root/case/workspace/.git/config' remote.origin.url) == https://git.test/agent.git ]]"
+check 'B15 the runtime gets the remote and helper it pins' bash -c "[[ \$(cat '$root/bun.git') == 'https://git.test/agent.git !true $root/case/agent.env' ]]"
+rm -f "$HOME/.gitconfig"
+
+# --- B16: patches ---------------------------------------------------------------
+# The patch file's name, as patches.ts names it (package, @, version).
+patch_file=lib%401.0.0.patch
+patch_agent() { # the agent writes a patch and commits it
+  ws checkout -q main
+  mkdir -p "$root/case/workspace/patches"
+  echo '{"patches":[]}' >"$root/case/workspace/patches/patches.json"
+  echo 'diff' >"$root/case/workspace/patches/$patch_file"
+  ws add -A
+  ws commit -qm 'feat(patches): patch lib'
+}
+# The runtime came up healthy: it rewrites last-good, after the boot began.
+healthy() { sleep 0.05; ws rev-parse HEAD >"$root/case/state/last-good"; }
+off() { grep -q -- '--off' "$root/patches.ran"; }
+fresh
+start
+check 'B16 every boot lays the packages through patches.ts' bash -c "grep -q -- '--workspace $root/case/workspace --modules $root/case/runtime/node_modules\$' '$root/patches.ran'"
+check 'B16 the runtime resolves through the overlay' bash -c "[[ \$(cat '$root/bun.preserve') == 1 ]]"
+check 'B16 and patches.ts itself resolves the image as it is' bash -c "[[ \$(cat '$root/patches.preserve') == unset ]]"
+check 'B16 without patches nothing marks the boot patched' bash -c "[[ ! -e '$root/case/state/patches-boot' ]]"
+patch_agent
+start
+check 'B16 patches are on by default' bash -c "! grep -q -- '--off' '$root/patches.ran'"
+check 'B16 a boot with a patch applied is marked so' bash -c "[[ -s '$root/case/state/patches-boot' ]]"
+stopped 1 # it never came up healthy
+: >"$root/patches.ran"
+start
+check 'B16 after an unhealthy boot with patches, the next runs them all off' off
+check 'B16 and says so' grep -q 'runs them all off' "$root/case/stderr"
+check 'B16 the runtime still ran' ran
+check 'B16 a boot with every patch off is not marked patched' bash -c "[[ ! -e '$root/case/state/patches-boot' ]]"
+stopped 1
+: >"$root/patches.ran"
+start
+check 'B16 they stay off for that head and those patches' off
+stopped 1
+good=$(ws rev-parse HEAD~1)
+echo "$good" >"$root/case/state/last-good"
+start
+check 'B16 a boot that fails with them off too rolls back as any other' bash -c "[[ \$(git -C '$root/case/workspace' rev-parse 'HEAD^{tree}') == \$(git -C '$root/case/workspace' rev-parse '$good^{tree}') ]]"
+
+# Last-good's own code, after an update its patch no longer fits: its
+# failures never count, so only the patches marker can turn them off.
+fresh
+start
+patch_agent
+start
+healthy
+stopped 0
+: >"$root/patches.ran"
+start # the updated packages break the patched boot
+stopped 1
+check 'B16 on last-good an unhealthy patched boot is still caught' bash -c "[[ -s '$root/case/state/patches-failed' ]]"
+: >"$root/patches.ran"
+start
+check 'B16 and the next runs them off' off
+
+fresh
+start
+patch_agent
+start
+healthy
+stopped 1 # a crash after the boot was healthy
+: >"$root/patches.ran"
+start
+check 'B16 a crash after a healthy boot does not turn patches off' bash -c "! grep -q -- '--off' '$root/patches.ran'"
+
+fresh
+start
+patch_agent
+FAKE_PATCHES=failed start
+stopped 1
+: >"$root/patches.ran"
+start
+check 'B16 an unhealthy boot whose patch had not applied is not retried with them off' bash -c "! grep -q -- '--off' '$root/patches.ran'"
+
+fresh
+start
+patch_agent
+start
+stopped 1
+echo 'diff 2' >"$root/case/workspace/patches/$patch_file"
+ws commit -qam 'fix(patches): a new lib patch'
+: >"$root/patches.ran"
+start
+check 'B16 a change to the patches turns them back on' bash -c "! grep -q -- '--off' '$root/patches.ran'"
+
+fresh
+rm "$root/case/runtime/node_modules/@macro-inc/teammate/patches.ts"
+start
+check 'B16 a runtime from before patches links its packages as one' bash -c "[[ \$(readlink '$root/case/workspace/node_modules') == '$root/case/runtime/node_modules' ]]"
+check 'B16 and its status says why every patch is off' grep -q 'this runtime has no patches.ts' "$root/case/workspace/state/run/patches/status.json"
 
 exit "$failed"

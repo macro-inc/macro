@@ -8,7 +8,6 @@ import {
 } from 'solid-js';
 import {
   FIT_VIEWPORT,
-  fillViewport,
   frameTransform,
   keepInView,
   type Rotation,
@@ -58,6 +57,11 @@ export type ScreenInputOptions = {
   onPasteRefused?: () => void;
   /** A Mac's Cmd drives the guest's Ctrl (a Linux guest copies with Ctrl+C). */
   isMac?: boolean;
+  /**
+   * The driver pressed Ctrl/Cmd+C or X, in the key event: the guest's
+   * clipboard that comes back goes to this computer's (`createGuestClipboard`).
+   */
+  onCopy?: () => void;
   /** Nobody drives and this viewer may take over (`offersTakeOver`). */
   offersTakeOver?: Accessor<boolean>;
   /**
@@ -148,6 +152,14 @@ function isPasteShortcut(event: KeyboardEvent): boolean {
   return (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v';
 }
 
+function isCopyShortcut(event: KeyboardEvent): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    ['c', 'x'].includes(event.key.toLowerCase())
+  );
+}
+
 /**
  * The viewer's local viewport (zoom, pan) and everything that turns the
  * person's pointer, wheel and keyboard into guest input. The view binds the
@@ -215,7 +227,6 @@ export function createScreenInput(options: ScreenInputOptions) {
       if (effect.type === 'viewport') {
         // A double tap zooms, a drag pans: not a request to take over.
         clearTimeout(watcherTapTimer);
-        setFillsStage(false);
         setViewport(effect.viewport);
       }
       if (effect.type === 'cancelLongPress') clearTimeout(longPressTimer);
@@ -329,32 +340,9 @@ export function createScreenInput(options: ScreenInputOptions) {
       options.send({ kind: 'key', keysym: KEYSYM_CONTROL, down: false });
   };
 
-  // The phone view's start: a stage taller than wide is filled, a wider one
-  // fitted, checked again each time the stage (or the frame) resizes, until
-  // the person zooms, pans or picks Fit themselves.
-  const [fillsStage, setFillsStage] = createSignal(false);
-  createEffect(
-    on(
-      () => {
-        const current = geometry();
-        if (!fillsStage() || !current) return undefined;
-        const { container, frame } = current;
-        if (container.width === 0 || container.height === 0) return undefined;
-        return [container.width, container.height, frame.width, frame.height];
-      },
-      (size) => {
-        const current = geometry();
-        if (!size || !current) return;
-        const portrait = current.container.height > current.container.width;
-        setViewport(portrait ? fillViewport(current) : FIT_VIEWPORT);
-      }
-    )
-  );
-
   const zoomBy = (factor: number) => {
     const current = geometry();
     if (!current) return;
-    setFillsStage(false);
     const center = {
       x: current.container.width / 2,
       y: current.container.height / 2,
@@ -443,14 +431,8 @@ export function createScreenInput(options: ScreenInputOptions) {
     loupePoint: () => touchPoint(gestures()),
     zoomBy,
     fit: () => {
-      setFillsStage(false);
       setViewport(FIT_VIEWPORT);
     },
-    /**
-     * Fill a portrait stage (`fillViewport`) and fit a landscape one, again
-     * on every resize or rotation, until the person sets the view.
-     */
-    fillStage: () => setFillsStage(true),
 
     onPointerDown(event: PointerEvent) {
       const target = event.currentTarget;
@@ -495,6 +477,9 @@ export function createScreenInput(options: ScreenInputOptions) {
       if (composingKey(event)) return;
       if (event.key === 'Escape') return holdEscape(event);
       if (isPasteShortcut(event)) return armPasteFallback();
+      // Copies in the guest as typed; what it copied comes back to this
+      // computer's clipboard.
+      if (isCopyShortcut(event) && !event.repeat) options.onCopy?.();
       event.preventDefault();
 
       const keysym = keysymFor(event);

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"Document\" (id, name, owner, \"fileType\", \"contentState\", \"projectId\") VALUES ($1, $2, $3, $4, 'pending', $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7a89c84434f8fa93c5d0264eb72f57e7a512469d54cc1ee68b71cdd0f6c8a392"
+}

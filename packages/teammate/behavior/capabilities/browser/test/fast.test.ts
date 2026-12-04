@@ -17,9 +17,30 @@ import {
 } from '../fast/decision.ts';
 import { type Answers, runSubgoal, shortGoal } from '../fast/loop.ts';
 import { type Observed, observe } from '../fast/observe.ts';
+import { writeField } from '../fast/platform.ts';
 import { parseText } from '../fast/text.ts';
 
 const viewport = { width: 1280, height: 800 };
+
+test('field text uses a tool-free quick call and validates the response', async () => {
+  const write = writeField(async (call) => {
+    expect(call).toMatchObject({
+      role: 'quick',
+      purpose: 'browser.fast.field_text',
+    });
+    return '{"text":"Ada"}';
+  });
+  expect(
+    parseText(
+      await write({
+        goal: 'Enter Ada',
+        field: { role: 'textbox', name: 'Name', value: '' },
+        page: { title: 'Profile', text: 'Enter your name' },
+        recent: [],
+      })
+    )
+  ).toBe('Ada');
+});
 
 const snapshot = `- generic [ref=e1] [box=0,0,1280,2000]:
   - heading "Create your account" [level=1] [ref=e2] [box=10,10,400,40]
@@ -376,6 +397,40 @@ test('a password field hands back before any model writes', async () => {
   expect(outcome.reason).toBe('secret_field');
   expect(outcome.textCalls).toBe(0);
   expect(steps.some((each) => each.kind === 'act')).toBe(false);
+});
+
+test('a sign-up form with its password still empty is never done: it hands back for the password', async () => {
+  // As on a live sign-up: name and email typed, then DONE with the password empty.
+  const typed = page(
+    `- textbox "Full name" [ref=e1] [box=0,0,100,20]: Timmy
+- textbox "Email" [ref=e2] [box=0,30,100,20]: timmy@agents.test
+- textbox "Password" [ref=e3] [box=0,60,100,20]
+- button "Create account" [ref=e4] [box=0,90,100,20]`,
+    ['e3']
+  );
+  const { ports, steps } = scripted({
+    pages: [typed],
+    answers: [{ 'op:DONE': 0.77, 'op:CLICK': 0.1 }],
+  });
+  const outcome = await runSubgoal(ports, {
+    goal: 'Sign up for Fastmail; stop when it asks for a password',
+  });
+  expect(outcome).toMatchObject({
+    status: 'handed_back',
+    reason: 'secret_field',
+  });
+  expect(outcome.detail).toContain('ref e3');
+  expect(steps.some((each) => each.kind === 'act')).toBe(false);
+
+  // Once the password is pasted, DONE is done.
+  const pasted = page(
+    `- textbox "Full name" [ref=e1] [box=0,0,100,20]: Timmy
+- textbox "Password" [ref=e3] [box=0,60,100,20]: secret-value
+- button "Create account" [ref=e4] [box=0,90,100,20]`,
+    ['e3']
+  );
+  const after = scripted({ pages: [pasted], answers: [{ 'op:DONE': 0.9 }] });
+  expect((await runSubgoal(after.ports, { goal: 'x' })).reason).toBe('done');
 });
 
 test('an unsure decision, BLOCKED and a human check hand back', async () => {

@@ -347,19 +347,19 @@ describe('pull request preview card', () => {
     expect(link.getAttribute('target')).toBe('_blank');
   });
 
-  it('copies the GitHub link and confirms it', async () => {
+  it('copies the GitHub link and confirms it in place', async () => {
     mocks.writeText.mockResolvedValue(undefined);
     setResolved(pullRequest);
     render(() => <PullRequestPreviewCard id={pullRequest.id} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy GitHub Link' }));
+    const copy = screen.getByRole('button', { name: 'Copy GitHub Link' });
+    fireEvent.click(copy);
 
     await waitFor(() =>
-      expect(mocks.toastSuccess).toHaveBeenCalledWith(
-        'GitHub link copied to clipboard'
-      )
+      expect(copy.querySelector('[data-copy-feedback]')).not.toBeNull()
     );
     expect(mocks.writeText).toHaveBeenCalledWith(url);
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.toastFailure).not.toHaveBeenCalled();
   });
 

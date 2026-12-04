@@ -1,3 +1,4 @@
+import { markdownToSearchText } from '@macro-inc/lexical-core/utils/parsers';
 import { z } from 'zod';
 import { searchFiltersSchema } from '../../next-soup/core/search-filters';
 import { formatRecipientTerms } from './recipients';
@@ -135,8 +136,19 @@ export function applySuggestions(
   const next = { ...fields };
   for (const key of Object.keys(suggestions) as (keyof Suggestions)[]) {
     if (edited.includes(key)) continue;
+    const suggested = suggestions[key];
     const value =
-      key === 'body' ? suggestions[key] : plainText(suggestions[key]);
+      key === 'body'
+        ? suggested
+        : plainText(
+            // Search for holds words, so a link or mention the editor wrote
+            // as markup (a typed address is an `<m-link>`) is its text, in
+            // the source shown while extraction runs and in what the model
+            // copies from it.
+            key === 'query' && typeof suggested === 'string'
+              ? markdownToSearchText(suggested)
+              : suggested
+          );
     if (key === 'recurrence') next[key] = value ? JSON.stringify(value) : '';
     else if (key === 'properties' || key === 'searchFilters')
       next[key] = JSON.stringify(value ?? []);
@@ -200,7 +212,12 @@ export type Submission = {
   fields: InputFields;
   id: string;
 };
-export type SubmissionResult = { message: string; open?: () => void };
+export type SubmissionResult = {
+  message: string;
+  open?: () => void;
+  /** What `open` shows takes the keyboard, which can be in another split. */
+  takesKeyboard?: boolean;
+};
 
 export function missingFields(input: Submission): string | undefined {
   const f = input.fields;

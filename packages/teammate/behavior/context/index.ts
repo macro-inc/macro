@@ -31,7 +31,35 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
+import { guards } from '../agent/guards/index.ts';
+import { roles, rolesOverrideFile } from '../agent/roles.ts';
 import type { Trace } from '../agent/trace.ts';
+import {
+  ledgerDirectory,
+  limits as mcpLimits,
+  owner as mcpOwner,
+  routes as mcpRoutes,
+  outsideWake,
+  ownConfigDirectory,
+  ownConfigFile,
+  ownLocalRoute,
+} from '../capabilities/mcp/config.ts';
+import { gate } from '../capabilities/mcp/gate.ts';
+import type { ServerKind } from '../capabilities/mcp/guarded.ts';
+import { Apps, answer, harness } from '../capabilities/mcp/harness.ts';
+import { type ServerHost, serverHost } from '../capabilities/mcp/host.ts';
+import { heldCallLedger } from '../capabilities/mcp/ledger.ts';
+import {
+  authValue,
+  type OwnServer,
+  parseOwnServers,
+} from '../capabilities/mcp/own.ts';
+import { agentVault } from '../capabilities/secrets/context.ts';
+import {
+  headerPurpose,
+  ItemKind,
+  selectorFor,
+} from '../capabilities/secrets/wire.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
@@ -39,10 +67,9 @@ import {
   type ServiceName,
 } from './addresses.ts';
 import {
+  anthropicKeys,
   anthropicUpstream,
   childEnvironment,
-  claudeAccess,
-  claudeKeys,
 } from './children.ts';
 import { type Config, config as makeConfig, settingsFile } from './config.ts';
 import type { Credentials } from './credentials.ts';
@@ -57,15 +84,24 @@ import {
 import { agentEnvironment } from './identity.ts';
 import { failuresLog, type Log, log as makeLog } from './log.ts';
 import { startRelay } from './relay.ts';
+import { startRemote } from './remote.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
-import { timedOut } from './shell.ts';
-import { type Configured, type Startup, variables } from './startup.ts';
+import { stopGraceMs, timedOut } from './shell.ts';
+import {
+  type Configured,
+  type Startup,
+  type TrustedRemote,
+  variables,
+} from './startup.ts';
 import { state as makeState, type State } from './state.ts';
 import { trace, type WatchedRing, watchedRing } from './telemetry.ts';
 
 /** The credential holding the key of the agent's own Macro account. */
 export const macroKey = 'MACRO_API_KEY';
+
+/** The most items one vault search lists (`SEARCH_MAX_LIMIT` in crates/passwords). */
+const vaultSearchMax = 100;
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -104,18 +140,35 @@ export type Base = {
   readonly effects: Effects;
   /** What a child is started under so it can't read the enrollment's secrets: `Startup.sandbox`. */
   readonly sandbox: readonly string[];
+  /** The agent's remote as its launcher set it up (`Startup.gitRemote`): only on a computer, in the agent's own process. */
+  readonly gitRemote?: TrustedRemote;
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
   readonly browserEndpoint: string;
+  /** Where a use of the browser marks it busy (`Startup.browserBusy`). */
+  readonly browserBusy?: string;
+  /** The image's snapshot of the browser's network (`Startup.browserNetwork`). */
+  readonly browserNetwork?: string;
+  /**
+   * Which process this is: the agent's own, which owns the relay and holds
+   * the Macro key, or a script's (or a call's), which reaches both through
+   * `relay()`.
+   */
+  readonly side: AgentSide | { readonly kind: 'script' };
+};
+
+/** What only the agent's own process has. */
+export type AgentSide = {
+  readonly kind: 'agent';
   /**
    * Serves `handler` to this agent's scripts at `/local/<name>/...` on its
-   * relay, behind the relay's capability. Only the process that owns the
-   * relay (the agent's) has it; a script's or a call's process reaches those
-   * routes through `relay()` instead.
+   * relay, behind the relay's capability.
    */
-  readonly serve?: (
+  readonly serve: (
     name: string,
     handler: (request: Request) => Promise<Response>
   ) => void;
+  /** The harness's brain routes (`Addresses.brain`), which take the agent's Macro key. */
+  readonly brain: () => Promise<string>;
 };
 
 /** A relay's address and the capability it takes. */
@@ -131,8 +184,10 @@ export type Wiring = {
    * relay, never its key. The relay starts on first use.
    */
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
-  /** What Claude Code needs to reach Anthropic, if enrollment gave it (Macro-credits mode); nothing otherwise. */
-  readonly claudeAccess: () => Promise<Readonly<Record<string, string>>>;
+  /** A wake began: its scripts' connected-app calls count as its own. */
+  readonly wakeStarted: (wakeId: string) => void;
+  /** A wake is over: its id counts as no wake's. */
+  readonly wakeEnded: (wakeId: string) => void;
   /** The sessions of the runs in flight, which scripts' side effects are recorded in. */
   readonly effects: Pick<ReturnType<typeof effectLedger>, 'attach' | 'detach'>;
 };
@@ -211,29 +266,51 @@ export const clock: Clock = {
 const environmentWith = (overrides: Environment = {}): Record<string, string> =>
   childEnvironment(process.env, overrides);
 
+/** Sends `signal` to a process group; one that already ended is no error. */
+const signalGroup = (pid: number, signal: NodeJS.Signals) => {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    // Every process in it has exited.
+  }
+};
+
 export const shell: Shell = {
   run: async (argv, options = {}) => {
+    const timeoutMs = options.timeoutMs;
     const child = Bun.spawn([...argv], {
       cwd: options.cwd,
       env: environmentWith(options.env),
       stdin: options.stdin === undefined ? 'ignore' : new Blob([options.stdin]),
       stdout: 'pipe',
       stderr: 'pipe',
+      // A group of its own, so its time limit reaches what it started: a
+      // script runs under bwrap, which passes on no signal and leaves its
+      // child running (holding the output open) when it is killed itself.
+      detached: timeoutMs !== undefined,
     });
     let late = false;
+    let kill: ReturnType<typeof setTimeout> | undefined;
+    // Asked to stop first, so a script's process can flush its spans, then
+    // killed if it hasn't.
     const timer =
-      options.timeoutMs === undefined
+      timeoutMs === undefined
         ? undefined
         : setTimeout(() => {
             late = true;
-            child.kill('SIGKILL');
-          }, options.timeoutMs);
+            signalGroup(child.pid, 'SIGTERM');
+            kill = setTimeout(
+              () => signalGroup(child.pid, 'SIGKILL'),
+              stopGraceMs
+            );
+          }, timeoutMs);
     const [stdout, stderr, code] = await Promise.all([
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
       child.exited,
     ]);
     clearTimeout(timer);
+    clearTimeout(kill);
     return { code: late ? timedOut : code, stdout, stderr };
   },
   start: (argv, options = {}) => {
@@ -264,6 +341,9 @@ export const shell: Shell = {
 };
 
 const logOwner = 'agent';
+
+/** How long the harness has to name a connected server for the relay's gate. */
+const serverNameTimeoutMs = 10_000;
 
 /** Every service the SDK knows, so a script's client sends none of them past the relay. */
 const allServices: readonly ServiceName[] = [
@@ -299,6 +379,15 @@ const readText = (file: string): string | undefined => {
   }
 };
 
+/** Settings use defaults only when their file is absent. */
+const readSettings = (file: string): string | undefined => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    return orMissing(undefined)(error);
+  }
+};
+
 /** Values the credentials hold, by name, leaving out the ones they don't. */
 const held = async (
   credentials: Credentials,
@@ -326,7 +415,6 @@ const source = (
   readonly relay?: {
     readonly url: string;
     readonly token: string;
-    readonly claude: Readonly<Record<string, string>>;
     readonly webApp?: string;
   };
 }> => {
@@ -342,7 +430,6 @@ const source = (
       relay: {
         url: from.url,
         token: from.token,
-        claude: from.claude,
         ...(from.webApp === undefined ? {} : { webApp: from.webApp }),
       },
     });
@@ -373,14 +460,19 @@ const source = (
 
 /** Builds the real context for the agent its startup configuration describes. */
 export const base = (
-  startup: Startup
+  startup: Startup,
+  reportLegacySettings?: (keys: readonly string[]) => void
 ): Configured<{ readonly base: Base; readonly wiring: Wiring }> => {
   const root = startup.workspace;
   // The settings are read once, as the process starts: a change takes a restart.
   const file = join(root, settingsFile);
+  const rolesFile = join(root, ...rolesOverrideFile);
   const settings = (() => {
     try {
-      return configured(parseSettings(readText(file), file));
+      return configured({
+        ...parseSettings(readSettings(file), file, reportLegacySettings),
+        roles: roles(readSettings(rolesFile), rolesFile),
+      });
     } catch (error) {
       return {
         kind: 'invalid' as const,
@@ -397,8 +489,10 @@ export const base = (
     behavior: join(import.meta.dir, '..'),
     home: homedir(),
     join,
-    settings: settings.value,
-    owner: () => owners?.owner() ?? settings.value.owner,
+    settings: settings.value.settings,
+    roles: settings.value.roles,
+    unknownSettings: settings.value.unknownKeys,
+    owner: () => owners?.owner() ?? settings.value.settings.owner,
   });
   const found = source(startup);
   if (found.kind === 'invalid') return found;
@@ -410,27 +504,155 @@ export const base = (
   const served = new Map<string, (request: Request) => Promise<Response>>([
     [effectsRoute, ledger.serve],
   ]);
+  let ownHosted: ServerHost | undefined;
+  /**
+   * Hosts the agent's own remote MCP servers (`config/mcp.json`, read on
+   * every request) at the relay's /local/mcp-own/<name>/<rest>. A key one
+   * needs is disclosed from the vault into its header here, in the agent's
+   * process, when it connects.
+   */
+  const hostOwnServers = () => {
+    const ownPath = join(config.root, ownConfigDirectory, ownConfigFile);
+    const host = serverHost<OwnServer>({
+      kind: 'own',
+      catalog: async () =>
+        parseOwnServers(await disk.read(ownPath), ownPath).servers,
+      // The description is the agent's note: editing it keeps the session.
+      identity: ({ url, auth }) => ({ url, auth }),
+      start: startRemote((auth, serverUrl, wake) => {
+        // The disclosure is the wake's, so the vault's audit names it.
+        const vaulted = agentVault({ macro: macroClient, clock }, () => wake);
+        return authValue(
+          {
+            team: vaulted.team,
+            find: async (teamId, name) => {
+              const answer = await vaulted.search(teamId, {
+                query: name,
+                limit: vaultSearchMax,
+              });
+              if (answer.kind === 'refused')
+                throw new Error(`the vault refused: ${answer.code}`);
+              // An exact name beyond the first page would be missed: say so, never guess.
+              if (
+                answer.value.nextCursor !== null &&
+                !answer.value.items.some((hit) => hit.name === name)
+              )
+                throw new Error(
+                  `more than ${vaultSearchMax} vault items match "${name}": give the item a more distinct name`
+                );
+              return answer.value.items.map((hit) => ({
+                id: hit.id,
+                name: hit.name,
+                kind: hit.kind,
+                url: hit.url,
+                usable: hit.access.status === 'usable',
+              }));
+            },
+            disclose: async (teamId, itemId, kind, field) => {
+              const parsed = ItemKind.safeParse(kind);
+              const selector = parsed.success
+                ? selectorFor(parsed.data, field)
+                : undefined;
+              if (selector === undefined)
+                throw new Error(`a ${kind} item has no ${field}`);
+              const answer = await vaulted.disclose(teamId, itemId, {
+                selector,
+                why: headerPurpose,
+              });
+              if (answer.kind === 'refused')
+                throw new Error(`the vault refused: ${answer.code}`);
+              return answer.value.value;
+            },
+          },
+          auth,
+          serverUrl
+        );
+      }),
+      trace,
+    });
+    for (const wake of live) host.startWake(wake);
+    ownHosted = host;
+    served.set(ownLocalRoute, (request) => {
+      const [, , name = '', ...rest] = new URL(request.url).pathname
+        .split('/')
+        .filter((segment) => segment !== '');
+      return host.handle(request, name, rest.join('/'));
+    });
+  };
+  // The wakes running now: only their ids count as a wake's for the caps.
+  const live = new Set<string>();
+  // The connected server's name, as the harness lists it, for the guards:
+  // the same client as a script's, so the same answer limit and failures.
+  const serverName =
+    (origin: string | undefined, key: string) =>
+    (kind: ServerKind, serverKey: string): Promise<string | undefined> =>
+      // A child of the gate's span, which joined the script's call.
+      trace('agent.mcp.server_name', async (span) => {
+        const sent = await harness({
+          fetch,
+          endpoint: async () => {
+            if (origin === undefined)
+              throw new Error('no agent harness address');
+            return { origin, key };
+          },
+          deadline: (ms) => AbortSignal.timeout(ms),
+          answerBytes: mcpLimits.answerBytes,
+        }).send({
+          method: 'GET',
+          path: mcpRoutes.apps,
+          timeoutMs: serverNameTimeoutMs,
+          traceparent: span.traceparent(),
+        });
+        if (sent.kind === 'answered')
+          span.set('http.response.status_code', sent.status);
+        const apps = answer(sent, Apps);
+        // Not knowing is a throw: the gate refuses rather than guess.
+        if (apps.kind !== 'ok') {
+          span.fail?.(apps.kind);
+          throw new Error(
+            `the harness didn't list the connected apps (${apps.kind})`
+          );
+        }
+        const found = apps.value.find(
+          (app) => app.kind === kind && app.key === serverKey
+        );
+        span.set('mcp.server.listed', found !== undefined);
+        return found?.name;
+      });
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
-        held(credentials, claudeKeys).then((claude) =>
-          startRelay({
+        held(credentials, anthropicKeys).then((keys) => {
+          hostOwnServers();
+          return startRelay({
             targets: hosts,
             speech,
             brain,
             apiKey,
-            anthropic: anthropicUpstream(claude),
+            anthropic: anthropicUpstream(keys),
             local: (name) => served.get(name),
-          })
-        )
+            // Guards and caps on connected-app calls hold here, where a script can't reach around them.
+            gate: gate({
+              guards,
+              cwd: config.root,
+              ledger: heldCallLedger({
+                disk,
+                join,
+                directory: join(state.run(mcpOwner), ledgerDirectory),
+              }),
+              caps: config.mcpCalls,
+              timeZone: config.timeZone,
+              clock,
+              wakeKey: (wake) =>
+                wake !== undefined && live.has(wake) ? wake : outsideWake,
+              serverName: serverName(hosts['agent-harness'], apiKey),
+              trace,
+            }),
+          });
+        })
     );
     return relay;
   };
-  // Claude Code, wherever it is started, reaches Anthropic through the relay.
-  const claude = async (): Promise<Readonly<Record<string, string>>> =>
-    given === undefined
-      ? claudeAccess(await held(credentials, claudeKeys), await ownRelay())
-      : given.claude;
   // A script's links to people open where the agent's do.
   const webApp = async (): Promise<string | undefined> =>
     given === undefined ? (await addresses()).webApp : given.webApp;
@@ -443,7 +665,6 @@ export const base = (
       [variables.relayToken]: token,
       [variables.credentialNames]: (await credentials.names()).join(','),
       ...(app === undefined ? {} : { [variables.webAppUrl]: app }),
-      ...(await claude()),
     };
   };
   const macroClient = () => {
@@ -473,7 +694,7 @@ export const base = (
   // A script's process reads what the agent's process last decided.
   const files = authorityFiles(state, join);
   owners = authority({
-    configured: settings.value.owner,
+    configured: settings.value.settings.owner,
     initial: readText(files.current)?.trim() || undefined,
     team: async () => {
       const team = await (await macroClient()).teams.current();
@@ -525,22 +746,39 @@ export const base = (
               fetch: (request) => fetch(request),
             }),
       sandbox: startup.sandbox,
+      ...(startup.gitRemote === undefined
+        ? {}
+        : { gitRemote: startup.gitRemote }),
       browserEndpoint: startup.browserEndpoint,
-      ...(given === undefined
-        ? {
-            serve: (
-              name: string,
-              handler: (request: Request) => Promise<Response>
-            ) => {
-              served.set(name, handler);
-            },
-          }
-        : {}),
+      ...(startup.browserBusy === undefined
+        ? {}
+        : { browserBusy: startup.browserBusy }),
+      ...(startup.browserNetwork === undefined
+        ? {}
+        : { browserNetwork: startup.browserNetwork }),
+      side:
+        given === undefined
+          ? {
+              kind: 'agent',
+              serve: (name, handler) => {
+                served.set(name, handler);
+              },
+              brain: async () => (await addresses()).brain,
+            }
+          : { kind: 'script' },
     },
     wiring: {
       addresses,
       relayed,
-      claudeAccess: claude,
+      wakeStarted: (wakeId) => {
+        live.add(wakeId);
+        ownHosted?.startWake(wakeId);
+      },
+      wakeEnded: (wakeId) => {
+        live.delete(wakeId);
+        // Closing the wake's sessions never throws (endWake catches each close).
+        void ownHosted?.endWake(wakeId);
+      },
       effects: ledger,
     },
   });

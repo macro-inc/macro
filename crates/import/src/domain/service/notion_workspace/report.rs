@@ -51,7 +51,10 @@ pub(in crate::domain::service) fn report(
         error: run
             .filter(|run| {
                 run.error_kind.is_some()
-                    || (run.source == ImportSource::Hubspot && run.status == RunStatus::Completed)
+                    || (matches!(
+                        run.source,
+                        ImportSource::Hubspot | ImportSource::GoogleDrive
+                    ) && run.status == RunStatus::Completed)
             })
             .and_then(|run| run.error.clone()),
         error_kind: run.and_then(|run| run.error_kind),
@@ -235,12 +238,20 @@ pub(in crate::domain::service) fn report(
             | ImportKind::HubspotCompany
             | ImportKind::HubspotContact
             | ImportKind::HubspotDeal
+            | ImportKind::DriveFolder
+            | ImportKind::DriveDocument
+            | ImportKind::DriveFile
             | ImportKind::AttioPipeline
             | ImportKind::AttioCompany
             | ImportKind::AttioPerson
             | ImportKind::AttioDeal => report.pages += 1,
         }
-        if let Some(copy) = &plan.already_imported {
+        // A row planned to link a teammate's copy whose own write then failed
+        // (its link was refused) is a failure of this review, not a copy.
+        let failed = row.status == ImportStatus::Staged && row.last_error.is_some();
+        if let Some(copy) = &plan.already_imported
+            && !failed
+        {
             report.already_in_macro += 1;
             *importers.entry(copy.by.as_str()).or_insert(0) += 1;
             continue;
@@ -387,7 +398,10 @@ pub(in crate::domain::service) fn report(
     report.details = details.map(details::Details::finish);
     // A settled run can still carry the completion summary from an older writer.
     if run.is_some_and(|run| {
-        run.source != ImportSource::Hubspot && run.status == RunStatus::Completed
+        !matches!(
+            run.source,
+            ImportSource::Hubspot | ImportSource::GoogleDrive
+        ) && run.status == RunStatus::Completed
     }) && let Some(error) = run.and_then(|run| run.error.as_deref())
         && let Some((count, summary)) = error.split_once(' ')
         && let Ok(count) = count.parse::<usize>()
@@ -405,6 +419,10 @@ pub(in crate::domain::service) fn report(
     }
     report.hubspot =
         super::super::hubspot_workspace::report(review_id, current.iter().map(|(row, _)| *row));
+    report.drive = super::super::drive_workspace::report(
+        current.iter().map(|(row, _)| *row),
+        run.and_then(|run| run.plan_summary.as_ref()),
+    );
     report.attio =
         super::super::attio_workspace::report(review_id, current.iter().map(|(row, _)| *row));
     Ok(report)

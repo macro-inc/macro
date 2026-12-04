@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import type { Pipeline } from './pipeline';
 
 /** The record types the CRM sidebar lists; ids are workspace tabs. */
 export const CRM_RECORDS = [
@@ -63,6 +64,16 @@ export function pipelineIdOfTab(tab: string | undefined): string | undefined {
     : undefined;
 }
 
+/** The pipeline Customers opens on without CRM access: the last opened, else the first listed. */
+export function landingPipeline(
+  pipelines: readonly Pipeline[],
+  lastOpened: string | undefined
+): Pipeline | undefined {
+  return (
+    pipelines.find((pipeline) => pipeline.id === lastOpened) ?? pipelines[0]
+  );
+}
+
 export type CrmListConfig = {
   kind: 'crm-list';
   teamId: string;
@@ -82,29 +93,14 @@ export function isCrmListConfig(value: unknown): value is CrmListConfig {
   );
 }
 
-export function matchesInteractionWindow(
+/** Whether a company's last interaction falls within the past week. */
+export function isRecentlyActive(
   updatedAt: string | Date | null | undefined,
-  view: 'needs-follow-up' | 'recently-active',
   now = Date.now()
 ) {
-  if (!updatedAt) return view === 'needs-follow-up';
+  if (!updatedAt) return false;
   const timestamp = new Date(updatedAt).getTime();
   if (!Number.isFinite(timestamp)) return false;
   const age = now - timestamp;
-  return view === 'needs-follow-up'
-    ? age >= 14 * 86400000
-    : age >= 0 && age <= 7 * 86400000;
-}
-
-export function needsCompanyFollowUp(
-  updatedAt: string | Date | null | undefined,
-  stageLabel: string | undefined,
-  now = Date.now()
-) {
-  const stage = stageLabel?.trim().toLowerCase();
-  return (
-    !!stage &&
-    stage !== 'churned' &&
-    matchesInteractionWindow(updatedAt, 'needs-follow-up', now)
-  );
+  return age >= 0 && age <= 7 * 86400000;
 }

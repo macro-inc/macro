@@ -57,7 +57,10 @@ export function FindBar(props: FindBarProps) {
     <FindBarContext.Provider
       value={{ controller: props.controller, direction }}
     >
-      <div class={cn('menu-surface flex items-center gap-1 p-1', props.class)}>
+      <div
+        data-find-bar
+        class={cn('menu-surface flex items-center gap-1 p-1', props.class)}
+      >
         <FindBarLayout
           placeholder={props.placeholder}
           autofocus={props.autofocus}

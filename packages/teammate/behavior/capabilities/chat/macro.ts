@@ -6,6 +6,8 @@
 import type { Macro } from '@macro-inc/sdk';
 import { passthrough, type Trace } from '../../agent/trace.ts';
 import { pushed } from '../../context/stream.ts';
+import type { Fetched } from './attachment.ts';
+import { fetchAttachment } from './attachment-fetch.ts';
 import { type Attachment, type Incoming, Traceparent } from './entry.ts';
 import type { Probabilities } from './listen.ts';
 
@@ -28,6 +30,13 @@ export type EmailLine = {
 
 export type Posted = { readonly channelId: string; readonly messageId: string };
 
+/** A PNG to show below a message: a screenshot the agent took. */
+export type Picture = {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly width: number;
+  readonly height: number;
+};
+
 export type Chat = {
   /** The agent's own Macro id. */
   readonly me: () => Promise<string>;
@@ -38,16 +47,26 @@ export type Chat = {
   /** Joins a team channel, which the agent must do before posting in it. */
   readonly join: (channelId: string) => Promise<void>;
   readonly leave: (channelId: string) => Promise<void>;
-  readonly send: (channelId: string, text: string) => Promise<Posted>;
+  /** Posts in a channel, with `pictures` shown below the text. */
+  readonly send: (
+    channelId: string,
+    text: string,
+    pictures?: readonly Picture[]
+  ) => Promise<Posted>;
   /** Posts in the DM with a user, opening it if needed. */
-  readonly dm: (userId: string, text: string) => Promise<Posted>;
+  readonly dm: (
+    userId: string,
+    text: string,
+    pictures?: readonly Picture[]
+  ) => Promise<Posted>;
   /** The DM channel with a user, opened if needed. */
   readonly dmChannel: (userId: string) => Promise<string>;
   /** Replies in the thread of the message `root`. */
   readonly reply: (
     channelId: string,
     root: string,
-    text: string
+    text: string,
+    pictures?: readonly Picture[]
   ) => Promise<Posted>;
   readonly react: (
     channelId: string,
@@ -67,6 +86,8 @@ export type Chat = {
   ) => Promise<readonly Line[]>;
   /** An email thread attached to a message. */
   readonly email: (threadId: string) => Promise<readonly EmailLine[]>;
+  /** What a message's attachment holds, read as the agent (`attachment-fetch.ts`). */
+  readonly attachment: (attachment: Attachment) => Promise<Fetched>;
   readonly typing: (
     channelId: string,
     action: 'start' | 'stop',
@@ -159,6 +180,19 @@ export const attachmentsOf = (
 export const nameFromId = (id: string): string =>
   id.replace(/^macro\|/, '').replace(/@.*/, '');
 
+/** Each picture stored as a static image, in order, to attach to a message. */
+const uploaded = (macro: Macro, pictures: readonly Picture[]) =>
+  Promise.all(
+    pictures.map(({ bytes, width, height }) =>
+      macro.images.upload(bytes, {
+        fileName: 'screenshot.png',
+        contentType: 'image/png',
+        width,
+        height,
+      })
+    )
+  );
+
 export const sdkChat = ({
   macro: connect,
   myName,
@@ -247,6 +281,18 @@ export const sdkChat = ({
       text: await message.content(),
     };
   };
+  const email = async (threadId: string): Promise<readonly EmailLine[]> => {
+    const macro = await connect();
+    const thread = macro.email.byId(threadId);
+    // Reading a field loads the thread's detail, which holds its messages.
+    await thread.createdAt();
+    return (thread.toJSON().detail?.messages ?? []).map((message) => ({
+      from: message.from?.email ?? undefined,
+      at: message.sent_at ?? undefined,
+      subject: message.subject ?? undefined,
+      text: message.body_text ?? undefined,
+    }));
+  };
   return {
     me: myId,
     channels: async () => {
@@ -267,27 +313,33 @@ export const sdkChat = ({
       const macro = await connect();
       await macro.channels.byId(channelId).leave();
     },
-    send: async (channelId, text) => {
+    send: async (channelId, text, pictures = []) => {
       const macro = await connect();
-      const message = await macro.channels.byId(channelId).send(text);
+      const images = await uploaded(macro, pictures);
+      const message = await macro.channels
+        .byId(channelId)
+        .send(text, { images });
       return { channelId, messageId: message.id };
     },
-    dm: async (userId, text) => {
+    dm: async (userId, text, pictures = []) => {
       const macro = await connect();
+      const images = await uploaded(macro, pictures);
       const channel = await macro.channels.dm(macro.users.byId(userId));
-      const message = await channel.send(text);
+      const message = await channel.send(text, { images });
       return { channelId: channel.id, messageId: message.id };
     },
     dmChannel: async (userId) => {
       const macro = await connect();
       return (await macro.channels.dm(macro.users.byId(userId))).id;
     },
-    reply: async (channelId, root, text) => {
+    reply: async (channelId, root, text, pictures = []) => {
       const macro = await connect();
+      const images = await uploaded(macro, pictures);
       const message = await macro.channels
         .byId(channelId)
         .message(root)
-        .reply(text);
+        .thread()
+        .reply(text, { images });
       return { channelId, messageId: message.id };
     },
     react: async (channelId, messageId, emoji, on) => {
@@ -320,18 +372,9 @@ export const sdkChat = ({
         found.push(message);
       return Promise.all(found.reverse().map(line));
     },
-    email: async (threadId) => {
-      const macro = await connect();
-      const thread = macro.email.byId(threadId);
-      // Reading a field loads the thread's detail, which holds its messages.
-      await thread.createdAt();
-      return (thread.toJSON().detail?.messages ?? []).map((message) => ({
-        from: message.from?.email ?? undefined,
-        at: message.sent_at ?? undefined,
-        subject: message.subject ?? undefined,
-        text: message.body_text ?? undefined,
-      }));
-    },
+    email,
+    attachment: async (attachment) =>
+      fetchAttachment(await connect(), attachment, email),
     typing: async (channelId, action, root) => {
       const macro = await connect();
       const channel = macro.channels.byId(channelId);

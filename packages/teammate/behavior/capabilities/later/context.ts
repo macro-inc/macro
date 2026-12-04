@@ -2,14 +2,30 @@ import { mkdirSync, watch } from 'node:fs';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { source } from '@macro-inc/muppet/core/event';
 import { BootRecord } from '@macro-inc/muppet/utilities/boot';
+import { agentLedger, capHold } from '../../agent/budget.ts';
+import { currentWake } from '../../agent/wakes.ts';
 import { readJson } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
+import { keyHeader } from '../../context/relay.ts';
 import { maintenanceSource } from '../../context/runtime-maintenance.ts';
+import { pool } from '../../events/handlers/later.ts';
 import type { Chat } from '../chat/macro.ts';
 import { answerOnce, type Receipts } from '../chat/receipts.ts';
+import type { Digest } from '../jobs/digest.ts';
 import type { Lock } from '../jobs/store.ts';
 import { jobStore } from '../jobs/store.ts';
 import type { JobTasks, Synced } from '../jobs/tasks.ts';
+import type { SteerPorts } from '../steer/context.ts';
+import { workLogPorts } from '../work-log/context.ts';
+import { writeWorkLog } from '../work-log/wire.ts';
+import {
+  type CancelJob,
+  cancelHandler,
+  cancelHere,
+  cancelledLine,
+  relayedCancel,
+  routeName,
+} from './cancel.ts';
 import { later, type Post } from './index.ts';
 
 /**
@@ -86,14 +102,24 @@ export const laterContext = (
     join,
     state,
     macro,
-  }: Pick<Base, 'clock' | 'trace' | 'disk' | 'join' | 'macro'> & {
+    config,
+    relay,
+    log,
+    side,
+  }: Pick<
+    Base,
+    'clock' | 'trace' | 'disk' | 'join' | 'macro' | 'relay' | 'log' | 'side'
+  > & {
+    readonly config: Pick<Base['config'], 'jobPool' | 'budget' | 'timeZone'>;
     readonly state: Pick<Base['state'], 'run' | 'jobs' | 'jobFiles'>;
   },
   chat: Pick<Chat, 'send' | 'reply'>,
   receipts: Pick<Receipts, 'record' | 'claim' | 'unclaim'>,
   lock: Lock,
   /** The running agent's boot record, which a script's process reads to know whose runs are live. */
-  bootRecord: string
+  bootRecord: string,
+  /** Which wakes run which jobs, and the wake this process runs in: a cancel from a job's own wake doesn't wait for itself. */
+  steer: Pick<SteerPorts, 'running' | 'wakeId' | 'stops'>
 ) => {
   const jobs = jobStore({
     disk,
@@ -110,11 +136,83 @@ export const laterContext = (
       (await (await macro()).tasks.create({ name, markdown })).id,
     setStatus: async (taskId, status) =>
       (await macro()).tasks.byId(taskId).setStatus(status),
+    setPriority: async (taskId, priority) =>
+      (await macro()).tasks.byId(taskId).setPriority(priority),
+    priority: async (taskId) => (await macro()).tasks.byId(taskId).priority(),
     comment: async (taskId, text) => {
       await (await macro()).tasks.byId(taskId).comment(text);
     },
+    startTimer: async (taskId) => {
+      await (await macro()).tasks.byId(taskId).startTimer();
+    },
+    stopTimer: async (taskId) => {
+      const timer = await (await macro()).time.timer();
+      if (timer === undefined) return 'none';
+      if (taskId !== undefined && (await timer.task()).id !== taskId)
+        return 'other';
+      try {
+        await timer.stop();
+        return 'stopped';
+      } catch (error) {
+        // By name: the error may cross the relay from a script's process.
+        if (!(error instanceof Error && error.name === 'TimerOverLimitError'))
+          throw error;
+        await timer.discard();
+        return 'discarded';
+      }
+    },
   };
   const startup: { pending?: { readonly bootId: string } } = {};
+  const jobPool = pool(config.jobPool);
+  // The work log's line for a job called off, with no wake of its own: the
+  // cancel's, or the run's end. A write that fails is logged by the wire.
+  const logCancelled = async (job: Digest): Promise<void> => {
+    if (job.cancel === undefined) return;
+    const ports = workLogPorts({ relay, trace, log });
+    await writeWorkLog(
+      ports,
+      {
+        id: ports.id(),
+        kind: 'note',
+        summary: cancelledLine(job.label, job.cancel),
+        ...(job.macroTaskId === undefined ? {} : { taskId: job.macroTaskId }),
+        entities: [],
+      },
+      undefined
+    ).catch(() => undefined);
+  };
+  const cancelPorts = {
+    jobs,
+    running: jobPool.running,
+    clock,
+    trace,
+    wakes: steer.running,
+    stops: steer.stops,
+    logCancelled,
+  };
+  // The agent's process owns every job's run and cancels it; any other
+  // sends its cancel there.
+  const cancels: CancelJob =
+    side.kind === 'agent'
+      ? (ask) => {
+          const wakeId = currentWake();
+          return cancelHere(cancelPorts, {
+            ...ask,
+            ...(wakeId === undefined ? {} : { wakeId }),
+          });
+        }
+      : relayedCancel({
+          relay,
+          keyHeader,
+          send: (request) => fetch(request),
+          trace,
+          wakeId: steer.wakeId,
+        });
+  if (side.kind === 'agent')
+    side.serve(
+      routeName,
+      cancelHandler((ask, parent) => cancelHere(cancelPorts, ask, parent))
+    );
   return (
     behavior()
       .decorate({
@@ -125,7 +223,19 @@ export const laterContext = (
         tasks,
         /** What was done to each job's Macro task, so it follows the job once per change. */
         synced: new Map<string, Synced>(),
-        slot: { busy: false },
+        /** The running jobs whose Macro task is timed, oldest start first: job id to task id. */
+        timing: new Map<string, string>(),
+        pool: jobPool,
+        cancels,
+        logCancelled,
+        /** Why no new job may start: the day's spending cap. Running jobs go on. */
+        holds: () =>
+          capHold({
+            ledger: agentLedger({ disk, join, state }),
+            caps: config.budget,
+            clock,
+            timeZone: config.timeZone,
+          }),
         /** A boot whose start-up work hasn't all worked yet: the scan tries again. */
         startup,
         /** Each digest's last change as the runner saw it, to tell what changed. */

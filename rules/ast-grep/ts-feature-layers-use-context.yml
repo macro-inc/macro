@@ -15,6 +15,9 @@ note: |-
   `files` in each ts-/tsx-feature-* rule. Block-agent uses `ui/` for
   presentation and `component/` for composition.
 files:
+  - apps/web/src/features/agent-creator/primitives/**
+  - apps/web/src/features/agent-creator/components/**
+  - apps/web/src/features/agent-creator/views/**
   - apps/web/src/features/time-tracking/queries/**
   - apps/web/src/features/time-tracking/primitives/**
   - apps/web/src/features/time-tracking/components/**
@@ -35,6 +38,11 @@ files:
   - apps/web/src/features/passwords/components/**
   - apps/web/src/features/passwords/views/**
   - apps/web/src/features/passwords/context/**
+  - apps/web/src/features/agent-requests/queries/**
+  - apps/web/src/features/agent-requests/primitives/**
+  - apps/web/src/features/agent-requests/components/**
+  - apps/web/src/features/agent-requests/views/**
+  - apps/web/src/features/agent-requests/context/**
   - apps/web/src/features/notifications-inbox/queries/**
   - apps/web/src/features/notifications-inbox/primitives/**
   - apps/web/src/features/channel-notification-stacks/primitives/**

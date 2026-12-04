@@ -12,6 +12,7 @@ import {
 } from '@app/features/next-soup/core/search-operators';
 import { createTagOptions } from '@app/features/next-soup/soup-view/filters-bar/tag-filter-state';
 import {
+  apartSearchMessage,
   createSearchEmptyReading,
   unmatchedSearchMessage,
   useOpenMailFolder,
@@ -34,7 +35,6 @@ import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import { isTransientRequestError } from '@core/util/request-error';
-import { createSteadyFlag } from '@core/util/steady-flag';
 import {
   type EntityData,
   ListEntity,
@@ -76,6 +76,7 @@ import {
   createMobileFullTextSearch,
 } from '../queries/mobile-full-text-search';
 import { useCommandServiceSearch } from '../queries/service-search';
+import { createSearchingLine } from '../views/searching-line';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
 import { createSearchResultWindow } from './create-search-result-window';
@@ -86,7 +87,7 @@ import {
   MobileSearchStarters,
   MobileSearchSuggestionRows,
 } from './MobileSearchStarters';
-import type { MobileSearchSession } from './mobileSearchState';
+import { type MobileSearchSession, SearchState } from './mobileSearchState';
 import { useTypedSearch } from './use-typed-search';
 
 /** The name a channel result shows, which names the channel it opens until
@@ -126,7 +127,8 @@ export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
       : only && searchIndexCategory(only);
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
-  const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
+  const query =
+    parts.read.operators === 0 ? parts.nameServiceText : parts.nameText;
   const leaveOut = only && searchIndexLeavesOut(only);
   return channelNameSearch(
     leaveOut ? { query, category, leaveOut } : { query, category }
@@ -159,7 +161,6 @@ function MobileNameResults(props: {
     serviceSearch: useCommandServiceSearch,
   });
   usePending('search.names', source.isLoadingEntities);
-  const searchingShown = createSteadyFlag(source.isSearchingEntities);
   usePending('search.rank', source.isSettling);
   let previousWindow: string | undefined;
   let previousWindowQuery = '';
@@ -199,6 +200,10 @@ function MobileNameResults(props: {
     discard: source.hasAuthoritativeError,
   });
   const items = results.items;
+  const searchingLine = createSearchingLine(
+    source.isSearchingEntities,
+    () => items().length > 0
+  );
   // The rows loaded so far can all be ones the typed `type:` leaves out while
   // the search still answers.
   const stillLoading = () => source.isLoadingEntities() || source.isSettling();
@@ -337,8 +342,12 @@ function MobileNameResults(props: {
           )}
         </VList>
       </Show>
-      <Show when={searchingShown() && items().length > 0}>
-        <p role="status" class="px-2 py-2 text-sm text-ink-muted">
+      <Show when={searchingLine.present()}>
+        <p
+          ref={searchingLine.fadeIn}
+          role="status"
+          class="px-2 py-2 text-sm text-ink-muted"
+        >
           {t('commandMenu.searching')}
         </p>
       </Show>
@@ -378,8 +387,8 @@ function MobileFullTextResults(props: {
     return reason ? searchWaitMessage(reason) : undefined;
   };
   // Why a search found nothing, read as the Search view reads it: an
-  // operator that names nothing, with a fix, or a Mail folder search never
-  // holds, which Mail opens.
+  // operator that names nothing, with a fix, two that share no kind of item,
+  // or a Mail folder search never holds, which Mail opens.
   const empty = createSearchEmptyReading({
     text: state.query,
     bindings: state.bindings,
@@ -389,7 +398,9 @@ function MobileFullTextResults(props: {
   const openFolder = useOpenMailFolder();
   const emptyMessage = () => {
     const operator = empty.unmatched();
-    return operator ? unmatchedSearchMessage(operator) : waitMessage();
+    if (operator) return unmatchedSearchMessage(operator);
+    const operators = empty.apart();
+    return operators ? apartSearchMessage(operators) : waitMessage();
   };
   const hasAuthoritativeError = () =>
     !!search.error() && !isTransientRequestError(search.error());
@@ -668,7 +679,12 @@ export function MobileSearchResults() {
               <Show
                 when={!typedSearch() || !suggestions.showing()}
                 fallback={
-                  <MobileSearchSuggestionRows suggestions={suggestions} />
+                  <MobileSearchSuggestionRows
+                    suggestions={suggestions}
+                    front={() =>
+                      SearchState.isOpen() && SearchState.session() === session
+                    }
+                  />
                 }
               >
                 <Switch>

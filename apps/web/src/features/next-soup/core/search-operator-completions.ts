@@ -9,6 +9,7 @@ import {
   peopleNamedBy,
 } from '@app/components/view-shell/trailing-name';
 import { namesMailView } from '@app/features/email-view/search/email-search-operators';
+import { memberAddressMatch } from '@core/util/member-address-match';
 import { match } from 'ts-pattern';
 import {
   readSearchOperators,
@@ -23,7 +24,7 @@ import {
   type SearchOperatorType,
   searchOperatorTypeNamed,
   searchOperatorTypeNames,
-  splitSearchTerms,
+  splitOperatorTerms,
 } from './search-operators';
 
 /**
@@ -54,6 +55,9 @@ export type SearchOperatorChannel = {
    * other members, or its team), given only when one shares its name.
    */
   detail?: string;
+  /** The addresses of its members other than the viewer, which `in:#`
+   * finds it by too; given only for a channel the viewer is in. */
+  memberAddresses?: readonly string[];
 };
 
 /** What the field can offer as values, from data the app already holds. */
@@ -62,6 +66,9 @@ export type SearchOperatorValues = {
   people: readonly SearchOperatorPerson[];
   tags: readonly string[];
   inboxes: readonly string[];
+  /** The addresses of the inboxes the person owns, which `from:me` reads:
+   * an inbox someone shared with them is that person's mail. */
+  ownInboxes: readonly string[];
   channels: readonly SearchOperatorChannel[];
   /** The caller's mail labels' names, where a search's fix can offer one. */
   labels?: readonly string[];
@@ -138,6 +145,21 @@ export function searchNameBeingTyped(text: string): string | undefined {
 const PERSON_OPERATORS = ['assignee', 'author', 'from'] as const;
 
 /**
+ * `token` without the minus before a person operator (`-from:an`), which
+ * leaves out the people it names, and the minus itself: rows write it back.
+ */
+function personMinus(token: string): { minus: '' | '-'; token: string } {
+  const colon = token.indexOf(':');
+  const minus =
+    token.startsWith('-') &&
+    !token.startsWith('--') &&
+    PERSON_OPERATORS.some(
+      (name) => name === token.slice(1, colon).toLowerCase()
+    );
+  return minus ? { minus: '-', token: token.slice(1) } : { minus: '', token };
+}
+
+/**
  * An `assignee:`, `author:` or `from:` whose value goes on past a space, as a
  * full name does (`assignee:Pine Martin`): its own value, which people are
  * looked up by, the name words typed after it, and the text from the
@@ -146,6 +168,7 @@ const PERSON_OPERATORS = ['assignee', 'author', 'from'] as const;
 export function searchPersonValueContinued(text: string):
   | {
       name: (typeof PERSON_OPERATORS)[number];
+      minus: '' | '-';
       value: string;
       words: string[];
       typed: string;
@@ -156,9 +179,11 @@ export function searchPersonValueContinued(text: string):
   const before = text
     .slice(0, text.length - nameTextAtEnd(text, words.length).length)
     .trimEnd();
-  const operator = searchTokenAtEnd(before);
-  const colon = operator?.indexOf(':') ?? -1;
-  if (!operator || colon < 0) return undefined;
+  const token = searchTokenAtEnd(before);
+  if (!token) return undefined;
+  const { minus, token: operator } = personMinus(token);
+  const colon = operator.indexOf(':');
+  if (colon < 0) return undefined;
   const name = PERSON_OPERATORS.find(
     (candidate) => candidate === operator.slice(0, colon).toLowerCase()
   );
@@ -169,9 +194,10 @@ export function searchPersonValueContinued(text: string):
   }
   return {
     name,
+    minus,
     value,
     words,
-    typed: text.slice(before.length - operator.length),
+    typed: text.slice(before.length - token.length),
   };
 }
 
@@ -182,15 +208,19 @@ export const asSearchValue = (value: string) =>
 const startsWith = (candidate: string, typed: string) =>
   candidate.toLowerCase().startsWith(typed.toLowerCase());
 
-/** The operator being typed at the end of the field, if one is. */
+/**
+ * The operator being typed at the end of the field, if one is, with the
+ * minus before a person operator that leaves out who it names.
+ */
 export function searchOperatorBeingTyped(
   text: string
 ):
-  | { name: SearchOperatorName; value: string }
+  | { name: SearchOperatorName; value: string; minus: '' | '-' }
   | { prefix: string }
   | undefined {
-  const token = searchTokenAtEnd(text);
-  if (!token) return undefined;
+  const typed = searchTokenAtEnd(text);
+  if (!typed) return undefined;
+  const { minus, token } = personMinus(typed);
   const colon = token.indexOf(':');
   if (colon < 0) {
     return token.length >= MIN_NAME_PREFIX ? { prefix: token } : undefined;
@@ -203,6 +233,7 @@ export function searchOperatorBeingTyped(
     value: [...token.slice(colon + 1)]
       .filter((char) => !isPhraseQuote(char))
       .join(''),
+    minus,
   };
 }
 
@@ -247,7 +278,7 @@ function textBeforeToken(text: string): string {
 /** The `type:` operators written before the token being typed. */
 function typeGroupsBefore(text: string) {
   return readSearchOperators(
-    splitSearchTerms(textBeforeToken(text))
+    splitOperatorTerms(textBeforeToken(text))
   ).groups.filter((group) => group.name === 'type');
 }
 
@@ -265,7 +296,7 @@ function operatorTerm(term: string): string | undefined {
  */
 function operatorTermsBefore(text: string): ReadonlySet<string> {
   return new Set(
-    splitSearchTerms(textBeforeToken(text)).flatMap((term) => {
+    splitOperatorTerms(textBeforeToken(text)).flatMap((term) => {
       const read = operatorTerm(term);
       return read ? [read] : [];
     })
@@ -274,19 +305,19 @@ function operatorTermsBefore(text: string): ReadonlySet<string> {
 
 /**
  * Whether the text already has the operator a person or tag row writes.
- * `from:me` is mail from any of the person's own inboxes, so as a sender it
- * and those addresses name the same person.
+ * `from:me` is mail from any of the inboxes the person owns, so as a sender
+ * it and those addresses name the same person.
  */
 function alreadyWritten(
   insert: string,
   written: ReadonlySet<string>,
-  inboxes: readonly string[]
+  ownInboxes: readonly string[]
 ): boolean {
   const term = operatorTerm(insert);
   if (!term) return false;
   if (written.has(term)) return true;
   if (!term.startsWith('from:')) return false;
-  const own = inboxes.map((inbox) => `from:${inbox.toLowerCase()}`);
+  const own = ownInboxes.map((inbox) => `from:${inbox.toLowerCase()}`);
   if (term === 'from:me') return own.some((address) => written.has(address));
   return own.includes(term) && written.has('from:me');
 }
@@ -344,7 +375,7 @@ function offeredRows(
       return people.map((person) => ({
         kind: 'person',
         person,
-        insert: `${continued.name}:${person.email}`,
+        insert: `${continued.minus}${continued.name}:${person.email}`,
         replaces: continued.typed,
       }));
     }
@@ -389,7 +420,7 @@ function offeredRows(
         ),
       ];
     }
-    const { name, value } = typing;
+    const { name, value, minus } = typing;
     // Statuses and priorities apply to some kinds only: those the search is
     // narrowed to by `type:`, or all of them.
     const kinds = kindsNamed(text);
@@ -405,7 +436,7 @@ function offeredRows(
                   {
                     kind: 'person' as const,
                     person: 'me' as const,
-                    insert: `${name}:me`,
+                    insert: `${minus}${name}:me`,
                   },
                 ]
               : []),
@@ -413,7 +444,7 @@ function offeredRows(
               (person): SearchOperatorCompletion => ({
                 kind: 'person',
                 person,
-                insert: `${name}:${person.email}`,
+                insert: `${minus}${name}:${person.email}`,
               })
             ),
           ];
@@ -471,22 +502,33 @@ function offeredRows(
         const whole = (channel: string) =>
           asSearchValue(nameAsTyped(channel)).toLowerCase() ===
           typedName.toLowerCase();
-        return values.channels
+        const named = values.channels
           .filter((channel) => startsWith(nameAsTyped(channel.name), typedName))
           .filter(
             (channel) =>
               hashed ||
               !whole(channel.name) ||
               namesMailView(typedName.toLowerCase())
-          )
-          .map(
-            (channel): SearchOperatorCompletion => ({
-              kind: 'channel',
-              text: channel.name,
-              insert: `in:#${asSearchValue(nameAsTyped(channel.name))}`,
-              channel,
-            })
           );
+        // A value holding `@` also names the channels of the member whose
+        // address holds it, as a name search finds them.
+        const byAddress = values.channels.filter(
+          (channel) =>
+            !named.includes(channel) &&
+            memberAddressMatch(
+              channel.name,
+              channel.memberAddresses ?? [],
+              typedName
+            ) !== undefined
+        );
+        return [...named, ...byAddress].map(
+          (channel): SearchOperatorCompletion => ({
+            kind: 'channel',
+            text: channel.name,
+            insert: `in:#${asSearchValue(nameAsTyped(channel.name))}`,
+            channel,
+          })
+        );
       })
       .exhaustive();
   })();
@@ -559,7 +601,7 @@ export function searchOperatorCompletions(
           types.has(searchOperatorTypeNamed(value) ?? value)
       )
       .with({ kind: 'person' }, { kind: 'named' }, { kind: 'tag' }, (picked) =>
-        alreadyWritten(picked.insert, written, values.inboxes)
+        alreadyWritten(picked.insert, written, values.ownInboxes)
       )
       .otherwise(() => false);
   return rows

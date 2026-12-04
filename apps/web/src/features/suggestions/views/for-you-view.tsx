@@ -1,7 +1,10 @@
 import { ViewShell, ViewSidebar } from '@app/components/view-shell';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { formatLocale, t } from '@app/lib/i18n';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
+import { splitContainerSelector } from '@core/dom-selectors';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { onElementConnect } from '@core/util/onElementConnect';
 import UndoIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
@@ -245,6 +248,46 @@ export function ForYouView(props: {
   createEffect(() => {
     if (props.focusedId !== scrolledTo) scrolledTo = undefined;
   });
+
+  // A link to a suggestion gives its row the keyboard, as a list opened on an
+  // item focuses that item, so the arrow keys go on from there. It does once
+  // For you's split is active and the row is shown, unless the person put
+  // focus inside the split meanwhile; the split itself holding it doesn't
+  // count. Focus outside every split (a palette, a menu) waits.
+  const panel = useSplitPanel();
+  let keyboardAskedFor: string | undefined;
+  const giveRowTheKeyboard = () => {
+    const id = keyboardAskedFor;
+    if (!id || isTouchDevice() || panel?.isPanelActive() === false) return;
+
+    const split = panel?.panelRef();
+    const active = document.activeElement;
+    const held = active && active !== document.body && active !== split;
+    if (held && split?.contains(active)) {
+      keyboardAskedFor = undefined;
+      return;
+    }
+    if (held && !active.closest(splitContainerSelector)) return;
+    const press = scroller?.querySelector<HTMLElement>(
+      `[data-suggestion="${CSS.escape(id)}"] [data-suggestion-press]`
+    );
+    if (!press?.isConnected) return;
+
+    press.focus({ preventScroll: true });
+    if (document.activeElement === press) keyboardAskedFor = undefined;
+  };
+  createEffect(
+    on(
+      () => props.focusedId,
+      (id) => {
+        keyboardAskedFor = id;
+        giveRowTheKeyboard();
+      }
+    )
+  );
+  createEffect(
+    on(() => panel?.isPanelActive(), giveRowTheKeyboard, { defer: true })
+  );
   const row = (entry: Accessor<FeedEntry>) => (
     <li
       class="scroll-mt-4"
@@ -257,6 +300,7 @@ export function ForYouView(props: {
 
           scrolledTo = id;
           element.scrollIntoView({ block: 'start' });
+          giveRowTheKeyboard();
         });
       }}
     >
@@ -335,6 +379,26 @@ export function ForYouView(props: {
       [() => props.list, shownTopicKey],
       () => {
         if (!props.focusedId) scroller?.scrollTo({ top: 0 });
+      },
+      { defer: true }
+    )
+  );
+  // A link to a suggestion whose row is already on screen (For you open in
+  // another split) makes no new row to scroll itself there, so scroll here.
+  createEffect(
+    on(
+      () => props.focusedId,
+      (id) => {
+        if (!id || id === scrolledTo) return;
+
+        const shown = scroller
+          ?.querySelector(`[data-suggestion="${CSS.escape(id)}"]`)
+          ?.closest('li');
+        if (!shown) return;
+
+        scrolledTo = id;
+        shown.scrollIntoView({ block: 'start' });
+        giveRowTheKeyboard();
       },
       { defer: true }
     )

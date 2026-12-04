@@ -6,7 +6,6 @@
  *   bin/agent describe <name>...      full docs of capabilities, or of single functions
  *   bin/agent <function> [json|-]     call a function of a capability; its output is printed as JSON
  *   bin/agent exec <file|->           type-check and run a code-mode script, as RunCapabilityScript does
- *   bin/agent guard                   a Claude Code PreToolUse hook: hold a tool call to the agent's guards
  *
  * A function called here runs in its own process, with the same context and
  * state as the running agent, so anything it can do in a wake, or a
@@ -21,6 +20,7 @@
 // Bun before 1.4.2 has no Temporal: drop the polyfill once the repo's Bun has it.
 import { Telemetry } from '@macro-inc/observability/core';
 import {
+  exitFlushLimitMs,
   startTelemetry,
   trace,
   traceStart,
@@ -32,22 +32,29 @@ import {
   moduleOf,
   summarize,
 } from '@macro-inc/muppet/core/capability';
-import { calling, execute, resultLine } from '@macro-inc/muppet/core/code';
+import {
+  calling,
+  type Executed,
+  execute,
+  resultLine,
+} from '@macro-inc/muppet/core/code';
+import { describeError } from '@macro-inc/muppet/core/error';
 import { parallel } from '@macro-inc/muppet/runtimes/parallel';
 import { sourceHash } from '@macro-inc/muppet/utilities/scripts';
-import { z } from 'zod';
 import { checkDesktop } from './behavior/agent/desktop-doctor.ts';
-import { refusal } from './behavior/agent/guard.ts';
-import { guards } from './behavior/agent/guards/index.ts';
 import {
   onlineRoute,
   reportsOnline,
 } from './behavior/capabilities/chat/online.ts';
 import { stayOnline } from './behavior/capabilities/chat/presence.ts';
-import { gitCommand } from './behavior/capabilities/heartbeat/repository.ts';
+import {
+  gitCommand,
+  gitTrustOf,
+} from './behavior/capabilities/heartbeat/repository.ts';
 import { markHealthy } from './behavior/capabilities/heartbeat/restart.ts';
 import { ensureSchedules } from './behavior/capabilities/heartbeat/schedules.ts';
 import { readPrinciples } from './behavior/capabilities/identity/principles.ts';
+import { resetSteer } from './behavior/capabilities/steer/context.ts';
 import { macroKey } from './behavior/context/index.ts';
 import { reportRuntimeReady } from './behavior/context/runtime-maintenance.ts';
 import {
@@ -64,13 +71,13 @@ import {
   checkedVariable,
   checkScriptsOnThread,
   childSandbox,
-  claude,
   launcherFiles,
   loadScript,
   mcpServers,
   resultFlag,
   sandboxProgram,
   scripts,
+  steer,
   warmScripts,
   wiring,
 } from './index.ts';
@@ -78,8 +85,7 @@ import {
 // Imports are evaluated before this line runs: loading the code ends here.
 const loadedAt = Date.now();
 
-const usage =
-  'usage: bin/agent <run|list|describe|exec|guard|function> [input]';
+const usage = 'usage: bin/agent <run|list|describe|exec|function> [input]';
 const presenceLog = 'presence';
 /** How long a boot may take to hear Macro before it counts as failed. */
 const listeningDeadlineMs = 3 * 60_000;
@@ -113,11 +119,36 @@ const fail = (message: string): never => {
   process.exit(1);
 };
 
-const Hook = z.object({
-  tool_name: z.string(),
-  tool_input: z.unknown(),
-  cwd: z.string(),
-});
+/**
+ * Exports this process's spans before it exits, waiting at most
+ * `exitFlushLimitMs`: within `stopGraceMs` of a SIGTERM, and an unreachable
+ * collector never holds a command up for long.
+ */
+const flushBeforeExit = (): Promise<void> =>
+  Promise.race([Telemetry.flush(), Bun.sleep(exitFlushLimitMs)]);
+
+/** Why a script's process is ending before its script returned. */
+type Interruption =
+  | { readonly kind: 'stopped' }
+  | {
+      readonly kind: 'unhandled_rejection' | 'uncaught_exception';
+      readonly error: unknown;
+    };
+
+/** What a script that was interrupted gave: a failure, saying why. */
+const interruptedScript = (interruption: Interruption): Executed =>
+  interruption.kind === 'stopped'
+    ? {
+        kind: 'failed',
+        error: 'the script was stopped at its time limit',
+        logs: '',
+      }
+    : {
+        kind: 'failed',
+        error: `an error nothing caught (often a promise not awaited) ended the script's process: ${describeError(interruption.error)}`,
+        logs: '',
+        reason: 'threw',
+      };
 
 const run = async (): Promise<void> => {
   // This process lives long: its script checks go on a thread of their own.
@@ -125,10 +156,17 @@ const run = async (): Promise<void> => {
   // Everything the agent needs to run is checked before anything starts,
   // including the files it tells its launcher through (`launcherFiles`): a
   // healthy boot, or a restart onto code it landed.
-  const files = launcherFiles();
+  const files = await launcherFiles();
   // Wakes are traces of their own: the event loop starts in this context,
   // outside the start's span.
   const outsideStart = Telemetry.captureContext();
+  // The script checker, built and warmed on its own thread in a trace of
+  // its own, so the first wake's first script (a new agent's hello) is
+  // checked warm. It starts once the online report is answered, so it
+  // never takes the computer's few CPUs from that report (the rest of the
+  // start and the first wake overlap it); after a healthy boot if presence
+  // never opened. Nothing waits for it.
+  const warm = () => void outsideStart.run(() => warmScripts());
   const { running } = await startOrExit(
     () =>
       traceStart(
@@ -138,7 +176,6 @@ const run = async (): Promise<void> => {
           // belongs to the start, so Macro's side joins the setup trace.
           const startContext = Telemetry.captureContext();
           await phase('agent.start.checks', async () => {
-            await configured(claude);
             await configured(sandboxProgram);
           });
           // The desktop server's readiness, beside the start rather than in
@@ -173,9 +210,12 @@ const run = async (): Promise<void> => {
           process.on('SIGTERM', () => {
             // An orderly stop is on record first, so the next boot is a
             // restart, not a crash, and work it cuts off is told apart.
-            void assistant.decorations.boot
-              .stopping()
-              .catch(() => undefined)
+            // The status line says idle too, a few seconds at most, so a
+            // "working" line doesn't outlive the process.
+            void Promise.all([
+              assistant.decorations.boot.stopping().catch(() => undefined),
+              assistant.decorations.status.stopping().catch(() => undefined),
+            ])
               .then(() => Telemetry.flush())
               .finally(() => process.exit(exitCodes.stopped));
           });
@@ -183,8 +223,8 @@ const run = async (): Promise<void> => {
           // Running and its inviter hears it is ready.
           const online = reportsOnline({
             post: () =>
-              startContext.run(() =>
-                Telemetry.span(
+              startContext.run(async () => {
+                const status = await Telemetry.span(
                   'agent.online.report',
                   { kind: 'client' },
                   async (span) => {
@@ -199,8 +239,11 @@ const run = async (): Promise<void> => {
                     span.setAttr('http.response.status_code', status);
                     return status;
                   }
-                )
-              ),
+                );
+                // Answered, taken or not: the checker no longer competes with it.
+                warm();
+                return status;
+              }),
             log: (entry) => void base.log.event(presenceLog, entry),
           });
           // The agent shows online in Macro for as long as it runs.
@@ -230,6 +273,8 @@ const run = async (): Promise<void> => {
           await phase('agent.start.introduction', () =>
             ensureIntroduction(base, assistant.decorations.schedules)
           );
+          // No wake of an earlier process runs any more: its records go (a job's notes stay for its next run), before any wake starts.
+          await phase('agent.start.steer', () => resetSteer(steer));
           const systemPrompt = await phase('agent.start.charter', async () =>
             charter({
               principles: await readPrinciples(base),
@@ -244,8 +289,15 @@ const run = async (): Promise<void> => {
           // from this HEAD. One that can't hear in time exits, as a failed boot.
           await phase('agent.start.healthy', async () => {
             await markHealthy({
-              git: (args) =>
-                base.shell.run(gitCommand('git', base.config.root, args)),
+              git: (args) => {
+                const { argv, env } = gitCommand(
+                  'git',
+                  base.config.root,
+                  args,
+                  gitTrustOf(base)
+                );
+                return base.shell.run(argv, { env });
+              },
               disk: base.disk,
               file: files.lastGood,
               listening: assistant.decorations.chat.listening,
@@ -253,17 +305,19 @@ const run = async (): Promise<void> => {
             });
             await reportRuntimeReady();
           });
-          // The script checker, built and warmed on its own thread after the
-          // start, in a trace of its own: so the agent's first script is
-          // checked warm, and nothing waits for it.
-          void outsideStart.run(() => warmScripts());
+          // Warmed by now if presence opened; if not, from here.
+          warm();
           // Wrapped, so the start's span ends here instead of awaiting the loop.
           return { running: started };
         },
         [
           { name: 'agent.start.load', end: loadedAt },
           { name: 'agent.start.telemetry', start: loadedAt, end: telemetryAt },
-        ]
+        ],
+        // Keys of agent.json this runtime ignores: a newer template's, or a typo.
+        base.config.unknownSettings.length === 0
+          ? {}
+          : { 'settings.unknown_keys': base.config.unknownSettings.join(',') }
       ),
     {
       flush: () => Telemetry.flush(),
@@ -308,55 +362,69 @@ switch (command) {
       file === undefined || file === '-'
         ? await Bun.stdin.text()
         : await Bun.file(file).text();
+    // What ends this process before its script returns: its time limit (the
+    // agent's process sends SIGTERM, then SIGKILL after `stopGraceMs`), or a
+    // promise the script left rejected or an exception nothing caught (each
+    // ends a Bun process at once). Its span then ends with the reason and is
+    // flushed like any other, so the steps the agent's process ran for it
+    // (`browser.step`) keep their parents.
+    // Only while the script runs: a failure of this command's own after it
+    // ends the process as it always did.
+    let interrupt: (interruption: Interruption) => void = () => undefined;
+    const interrupted = new Promise<Interruption>((resolve) => {
+      interrupt = resolve;
+    });
+    const stopped = () => interrupt({ kind: 'stopped' });
+    const rejected = (error: unknown) =>
+      interrupt({ kind: 'unhandled_rejection', error });
+    const thrown = (error: unknown) =>
+      interrupt({ kind: 'uncaught_exception', error });
+    process.once('SIGTERM', stopped);
+    process.on('unhandledRejection', rejected);
+    process.on('uncaughtException', thrown);
+    const stopListening = () => {
+      process.off('unhandledRejection', rejected);
+      process.off('uncaughtException', thrown);
+    };
     // Under the agent process's script span, so the run is one trace.
     const executed = await underParent(process.env, () =>
       trace('agent.capability_script.exec', async (span) => {
-        // Building the context is the same work for every script: its own
-        // span, so a slow start shows apart from the script's own calls.
-        const { decorations } = await trace(
-          'agent.capability_script.context',
-          () => built()
-        );
-        // The agent's process checked this script already, if it says so
-        // and the hash is this text's: then it isn't checked again here.
-        const checked = process.env[checkedVariable];
-        span.set(
-          'agent.script_checked_before',
-          checked !== undefined && sourceHash(source) === checked
-        );
-        const ran = await execute(decorations, loadScript(checked))(source);
+        const run = async (): Promise<Executed> => {
+          // Building the context is the same work for every script: its own
+          // span, so a slow start shows apart from the script's own calls.
+          const { decorations } = await trace(
+            'agent.capability_script.context',
+            () => built()
+          );
+          // The agent's process checked this script already, if it says so
+          // and the hash is this text's: then it isn't checked again here.
+          const checked = process.env[checkedVariable];
+          span.set(
+            'agent.script_checked_before',
+            checked !== undefined && sourceHash(source) === checked
+          );
+          return execute(decorations, loadScript(checked))(source);
+        };
+        const ran = await Promise.race([
+          run(),
+          interrupted.then((interruption): Executed => {
+            span.set('agent.script_interrupted', interruption.kind);
+            return interruptedScript(interruption);
+          }),
+        ]);
         span.set('agent.script_outcome', ran.kind);
         // Why it failed, as a class: the error's text went to the agent.
         if (ran.kind === 'failed' && ran.reason !== undefined)
           span.set('agent.script_failure', ran.reason);
         return ran;
       })
-    );
-    await Telemetry.flush();
+    ).finally(() => {
+      stopListening();
+      return flushBeforeExit();
+    });
     if (marked) process.stdout.write(resultLine(executed));
     else printMasked(executed);
     process.exit(executed.kind === 'succeeded' ? 0 : 1);
-    break;
-  }
-  case 'guard': {
-    const hook = Hook.safeParse(JSON.parse(await Bun.stdin.text()));
-    const reason = hook.success
-      ? refusal(guards, {
-          tool: hook.data.tool_name,
-          input: hook.data.tool_input,
-          cwd: hook.data.cwd,
-          environment: process.env,
-        })
-      : undefined;
-    if (reason !== undefined)
-      print({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'deny',
-          permissionDecisionReason: reason,
-        },
-      });
-    process.exit(0);
     break;
   }
   default: {
@@ -382,6 +450,7 @@ switch (command) {
         text === '' ? undefined : JSON.parse(text)
       )
     );
+    await flushBeforeExit();
     if (executed.kind === 'failed')
       fail(`${command} failed: ${maskSecrets(executed.error).value}`);
     else printMasked(executed.output);

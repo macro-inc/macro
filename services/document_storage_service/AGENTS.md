@@ -17,7 +17,8 @@ threads, pins, recents, notifications, folders, activity.
   `folders_query`, `graphql_soup`, `threads`, `annotations`, `history`,
   `pins`, `recents`, `notification`, `instructions`, `internal`.
 - `/databases/query` mounts the `databases_sql` HTTP adapter, sharing the database/access services and the primary Soup reader; SQL authorization stays in its domain service. Browser people SQL executes separately in local Turso; there is no dedicated `/databases/read` endpoint or deployment prerequisite for browser execution.
-- `src/service/task_templates.rs`: composes task-template policy with primary-backed Teams roles; `src/api/task_templates.rs` exposes versioned REST routes, including replay-safe client creation IDs. See `docs/guides/task-templates.md`.
+- `src/service/task_templates.rs`: composes task templates with shared `entity_templates` policy and primary-backed Teams roles; `src/api/task_templates.rs` exposes versioned REST routes, including replay-safe client creation IDs. See `docs/guides/task-templates.md`.
+- `POST /project_templates/apply` uses the project-template application ledger, the shared initiative service, and replay-safe task creation; template access and task-reference fallback stay in the domain services. Preserve untagged starter date defaults as their exact instants and original time precision.
 - `/channel-labels` retains legacy participant-only label semantics; additive `/channel-sections` mounts `channel_labels` with `for_sections` services for exclusive manual or name-rule membership and visible unjoined team channels.
 - `src/service/saved_views.rs`: composes saved-view storage with the primary-backed Teams repository, reusing `get_user_teams` and `get_all_team_members`. REST and GraphQL share its owner-only domain policy. `PUT /saved_views/definitions/{id}/appearance` changes shared icon/color metadata without advancing the filter revision or timestamp, and creation accepts optional initial appearance. `src/api/saved_views/definitions.rs` is the SDK's REST adapter over the same `SavedViewApi` as GraphQL (kinds, revisions, sharing, order); the legacy `/saved_views` routes beside it share the CRM configuration-kind permission gate. All three use the one `ApiContext::saved_views` service built in `server.rs`, whose `outbound/saved_view_changes.rs` notifier pushes `saved_views_changed` through the gateway on `event_broker_tracker`, resolving team members off the request path.
 - Personal contact pages use `graphql_contacts` and the contacts directory service;
@@ -29,6 +30,10 @@ threads, pins, recents, notifications, folders, activity.
   `no_scope_reaches_graphql_where_it_is_mounted` holds `agent_correlation`'s
   `ANY_WRITE` to that mount) GraphQL API — the frontend's main read path for Home/Recent/
   search ("Soup" items); see `crates/graphql_soup` for resolvers/loaders.
+  The websocket upgrade's `graphql.websocket.upgrade` span records the
+  socket's opaque `viewer.id` (never the email-bearing Macro user id); the web
+  checks each socket's account with `query SocketViewer { user { id } }`.
+- PR detail stack reads use the neutral provider port with the repository-scoped GitHub App adapter; related Macro record IDs remain source-authorized and optional.
 - `src/api/graphql_soup/stream.rs`: `POST /soup/graphql/stream` (streamed
   cache sync): plans a pass's lanes from the client's saved lane state, runs
   their paged Soup and calendar queries with the `/soup/graphql` request
@@ -92,7 +97,8 @@ threads, pins, recents, notifications, folders, activity.
   authenticated thread owner. The read checks current membership in each
   returned channel and sends the channel metadata needed by the roster.
 - `src/outbound/docx_export.rs`: primary-database parts and immutable DOCX export
-  objects keyed by part paths/hashes. The export route maps the documents domain's
+  objects keyed by part paths/hashes, and the signed URL of the kept
+  `original.docx` of an upload without parts. The export route maps the documents domain's
   pending result to 409 with `Retry-After`; never reuse document-id-only archives.
   Location and export URLs share signing helpers in `src/service/cloudfront.rs`.
 - The `refresh_calendar` nudge for a new request to join a calendar event,
@@ -113,7 +119,12 @@ threads, pins, recents, notifications, folders, activity.
   `connection_gateway` (feature-gated: `connection_gateway`).
 - `src/server.rs` also runs `bots::inbound::profile_consumer`, which pushes a
   changed bot's current profile to the people who see it (see
-  `crates/bots/README.md`).
+  `crates/bots/README.md`), and `time_tracking`'s `task_close_consumer`,
+  which releases the planned sessions of a task set to Completed or Canceled.
+- `src/server.rs` runs one ungrouped `macro.agent_mail` consumer per process
+  (`agent_mail_realtime`, from the latest offset, restarted on the consumer
+  tracker, never failing startup) and puts its fan-out in GraphQL request
+  data as `TeamAgentMailHints`, for `teamAgentMailUpdates`.
 - `README.md`: local setup (`just run_dbs`, `.env` from `.env.sample`).
 
 ## Scope
@@ -141,6 +152,8 @@ threads, pins, recents, notifications, folders, activity.
   MacroDB + Redis — `just run_dbs` from repo root; DynamoDB local via
   `just ensure::ensure_dynamodb` from `services/document_storage_service`,
   whose `justfile` declares the `ensure` module).
+- Project-template composition has no retained unit-test file; use `cargo check -p document_storage_service` with migrated local MacroDB or current SQLx metadata.
+- Task and project template names share the 120-Unicode-character `entity_templates::MAX_NAME_CHARACTERS` limit.
 - After query changes: `nix develop --command just prepare_db` from the repo root.
 
 ## Gotchas
@@ -267,6 +280,17 @@ Agent routes admit agent teammates through `src/outbound/agent_directory.rs`, th
 vault's `AgentDirectory` over `team_agents` admission (agent account, membership,
 human creator or, once it is deleted, the team owner; live computer), read from
 the primary pool on every call.
+`src/outbound/passwords_vault_changes.rs` is the vault's `VaultChangeSink`: it
+publishes committed metadata changes to `macro.password_vault` (key = vault id,
+ids only, at most 500 per event) without awaiting delivery; a failed publish is
+logged and dropped, never failing the change.
+GraphQL serves the vault's metadata through `graphql_passwords` with the same
+domain services (`ApiContext::graphql_passwords_context`).
+`api/graphql_soup.rs` `passwords_viewer` gives HTTP and websocket requests a
+vault actor only for a person's own session (`CredentialOrigin::Session`, the
+`User` variant), so API keys, programs, bots and internal callers read no vault.
+`password_realtime`'s consumer runs on `consumer_tracker` with a restart loop and
+feeds `passwordVaultUpdates` (`ApiContext::graphql_password_vault_hints`).
 
 `src/passwords_cleanup.rs` retries explicit item deletion and TOTP generation erasure
 every minute. Empty passes require no provider configuration; retained work checks

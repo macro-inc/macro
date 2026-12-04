@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT sp.\"linkShare\" IS NOT NULL OR sp.team_share_access_level IS NOT NULL AS \"shared!\"\n        FROM \"ProjectPermission\" pp\n        JOIN \"SharePermission\" sp ON sp.id = pp.\"sharePermissionId\"\n        WHERE pp.\"projectId\" = ANY($1)\n        FOR SHARE OF sp\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shared!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "56dc6032711d3972cbca34f4d5aa385dc3534c01eba87561fe07253a76b2931e"
+}

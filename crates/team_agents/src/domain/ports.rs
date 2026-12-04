@@ -11,10 +11,12 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::admission::AgentAccountFacts;
+use super::browser_network::{BrowserCountry, ProxyCountry};
 use super::models::{
     AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerId, ComputerPurchase,
     ComputerState, CreateTeamAgent, CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgent,
-    TeamAgentError, TeamAgentRecord, TeamAgents, VoiceModel,
+    TeamAgentError, TeamAgentManager, TeamAgentProfileChange, TeamAgentRecord, TeamAgents,
+    UpdateTeamAgent, VoiceModel,
 };
 use super::voice::AgentVoice;
 
@@ -61,11 +63,40 @@ pub trait TeamAgentRepository: Send + Sync + 'static {
         team_id: Uuid,
     ) -> impl Future<Output = Result<Vec<TeamAgentRecord>, Self::Err>> + Send;
 
+    /// Apply an admin's edit to the `team_agents` row of `team_id`'s agent
+    /// (its persona seed's name and job description) and to its account
+    /// (`"User"` and `macro_user_info` names and picture), in one
+    /// transaction. `false`, changing nothing, when the team has no such
+    /// agent (one removed meanwhile).
+    fn update_profile(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: &TeamAgentProfileChange,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Stamp the agent's first report of being online; a later report
     /// keeps the first time.
     fn mark_online(
         &self,
         user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Store the country the agent's browser exits in.
+    fn set_browser_country(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        country: ProxyCountry,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Store the hash of the computer's browser network key
+    /// ([`BrowserNetworkKey`](crate::domain::browser_network::key::BrowserNetworkKey)),
+    /// replacing the last one, or clear it (`None`): the old key stops
+    /// working either way.
+    fn set_browser_network_key(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        key_hash: Option<crate::domain::browser_network::key::BrowserNetworkKeyHash>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
@@ -79,6 +110,20 @@ pub trait AgentAccounts: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<AgentAccountFacts>, Self::Err>> + Send;
+}
+
+/// Who manages an agent teammate: the person who invited it, while they
+/// are on its team. Services that let a teammate's owner change what it may
+/// use (its connections) ask here.
+pub trait TeamAgentManagers: Send + Sync + 'static {
+    /// Storage failure.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Who manages `user`, if it is a teammate.
+    fn manager(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<TeamAgentManager, Self::Err>> + Send;
 }
 
 /// Team membership through the teams domain.
@@ -130,10 +175,34 @@ pub trait AgentApiKeys: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<AgentApiKey, TeamAgentError>> + Send;
+
+    /// Mint a new key beside the agent's current ones, which keep working
+    /// until the agent presents the new one ([`Self::retire_superseded`]),
+    /// so an environment that never reaches the agent locks nothing out.
+    fn mint_alongside(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<AgentApiKey, TeamAgentError>> + Send;
+
+    /// The agent presented `key`: revoke its keys minted before it, which
+    /// `key` replaced. A key the agent doesn't hold revokes nothing. How
+    /// many were revoked.
+    fn retire_superseded(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        key: &AgentApiKey,
+    ) -> impl Future<Output = Result<u64, TeamAgentError>> + Send;
 }
 
 /// The agent's own email mailbox, hosted by email_service.
 pub trait AgentMailboxes: Send + Sync + 'static {
+    /// Make the agent's mailbox now. A failure is recorded and retried in
+    /// the background by the mailbox's owner; the caller only logs it.
+    fn provision(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+
     /// Delete the agent's mailbox and its mail; an agent without one is
     /// success, and so is a repeat.
     fn release(
@@ -195,6 +264,26 @@ pub trait AgentRepos: Send + Sync + 'static {
         team_id: Uuid,
         voice: &VoiceModel,
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+
+    /// Commit an admin's rename or job description change to the agent's
+    /// repository as Macro, keeping everything else the agent wrote there.
+    /// An agent with no repository yet is success: its repository is created
+    /// from the persona seed, which already carries the change.
+    fn set_profile(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        name: Option<&str>,
+        job_description: Option<&str>,
+    ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+}
+
+/// Telling other people's clients that an agent's picture changed, as a
+/// person's own picture change does. Fire and forget: the picture is already
+/// saved, so a failure is logged, never returned.
+pub trait AgentPictureEvents: Send + Sync + 'static {
+    /// The agent's picture is now `url`, or was removed.
+    fn picture_changed(&self, agent: &MacroUserIdStr<'_>, url: Option<&str>);
 }
 
 /// The agent's Macro computer, through hosted_runtimes.
@@ -291,7 +380,7 @@ pub trait TeamAgentService: Send + Sync + 'static {
     /// (deactivated). Every step is idempotent; a failed one but the
     /// mailbox (best effort) fails the removal with the agent still listed,
     /// so removing it again finishes.
-    /// Not gated by the rollout, so an admin can always stop billing.
+    /// Not gated by the rollout, so an admin can always take an agent back.
     fn delete(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,
@@ -325,18 +414,68 @@ pub trait TeamAgentService: Send + Sync + 'static {
         voice: AgentVoice,
     ) -> impl Future<Output = Result<AgentVoice, TeamAgentError>> + Send;
 
+    /// Change the name, picture or job description of an agent on the
+    /// receipt's team, where every client and the agent itself see them, and
+    /// answer with the agent as the list shows it. Safe to repeat.
+    fn update(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        request: UpdateTeamAgent,
+    ) -> impl Future<Output = Result<TeamAgent, TeamAgentError>> + Send;
+
+    /// The calling agent changes its own name, picture or job description,
+    /// as [`Self::update`] does for an admin, and gets itself back as the
+    /// list shows it. Only its own record: refused (not found) for an
+    /// account that isn't an agent of the receipt's team. Safe to repeat.
+    fn update_own(
+        &self,
+        receipt: EntityAccessReceipt<MemberTeamRole>,
+        request: UpdateTeamAgent,
+    ) -> impl Future<Output = Result<TeamAgent, TeamAgentError>> + Send;
+
     /// The calling agent reports that it is online. The first report makes
     /// it `running` and tells its inviter it is ready; later ones change
-    /// nothing. Refused for an account that isn't an agent of the receipt's
-    /// team.
+    /// nothing. The API key it reported with, if any, retires the agent's
+    /// keys minted before it (a redelivered environment's predecessors).
+    /// Refused for an account that isn't an agent of the receipt's team.
     fn agent_online(
         &self,
         receipt: EntityAccessReceipt<MemberTeamRole>,
+        presented_key: Option<AgentApiKey>,
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+
+    /// The country the browser of an agent on the receipt's team exits in.
+    fn browser_country(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<BrowserCountry, TeamAgentError>> + Send;
+
+    /// Change the country the browser of an agent on the receipt's team
+    /// exits in; its computer reads it again when its agent environment
+    /// changes, it boots, or its browser is restarted on purpose.
+    fn set_browser_country(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        country: BrowserCountry,
+    ) -> impl Future<Output = Result<BrowserCountry, TeamAgentError>> + Send;
 
     /// The agent part of a computer's enrollment: fresh credentials and its
     /// environment, or `None` when the computer runs no agent.
     fn issue_enrollment(
+        &self,
+        computer_id: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> impl Future<Output = Result<Option<AgentEnrollment>, AgentEnrollmentError>> + Send;
+
+    /// [`Self::issue_enrollment`] again for the computer's running guest
+    /// (the same `generation`), to hand the agent a changed environment: the
+    /// agent's current API key keeps working until the agent reports online
+    /// with the new one. Its repository token and the computer's browser
+    /// network key are single and replaced at once, as at a new guest.
+    fn redeliver_enrollment(
         &self,
         computer_id: ComputerId,
         generation: EnrollmentGeneration,

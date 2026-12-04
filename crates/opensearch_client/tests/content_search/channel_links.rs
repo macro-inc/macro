@@ -1,14 +1,15 @@
 //! A link a channel message shares is found by the words a person remembers
 //! about it: the site's name inside its host, the domain, the words of its
-//! path, and its label. The message is the result, with the matched part of
-//! the link as its snippet when its text did not match.
+//! path, each word of a name joined by underscores, and its label. The
+//! message is the result, with the matched part of the link as its snippet
+//! when its text did not match.
 
 use std::collections::BTreeSet;
 
 use anyhow::bail;
 use models_opensearch::OpenSearchEntityType;
 use models_search_cursor::SearchCursorOption;
-use opensearch::{DeleteByQueryParts, OpenSearch};
+use opensearch::{DeleteByQueryParts, IndexParts, OpenSearch};
 use opensearch_client::{
     OpensearchClient,
     date_format::EpochMillis,
@@ -37,7 +38,7 @@ struct Message {
     links: &'static [&'static str],
 }
 
-const MESSAGES: [Message; 4] = [
+const MESSAGES: [Message; 6] = [
     // A link whose label is its URL, on a host with a subdomain.
     Message {
         n: 1,
@@ -60,7 +61,27 @@ const MESSAGES: [Message; 4] = [
         content: "Merged https://github.com/example/repo/pull/12",
         links: &["https://github.com/example/repo/pull/12"],
     },
+    // Words joined by underscores, in a link that is the whole text and in
+    // one behind a label.
+    Message {
+        n: 5,
+        content: "https://en.wikipedia.org/wiki/Solar_System",
+        links: &["https://en.wikipedia.org/wiki/Solar_System"],
+    },
+    Message {
+        n: 6,
+        content: "Slides for Thursday",
+        links: &["https://drive.example/files/board_deck_q3.docx"],
+    },
 ];
+
+/// A message indexed before `links` split words at `_`, which holds
+/// `old_plan_v2` as one word until it is written again.
+const INDEXED_BEFORE: Message = Message {
+    n: 7,
+    content: "The older plan",
+    links: &["https://drive.example/files/old_plan_v2.pdf"],
+};
 
 struct Case {
     terms: &'static [&'static str],
@@ -68,7 +89,7 @@ struct Case {
     expected: &'static [u128],
 }
 
-const CASES: [Case; 12] = [
+const CASES: [Case; 23] = [
     // The site's name inside the host, which `content` keeps as one token.
     Case {
         terms: &["sketchpad"],
@@ -121,7 +142,7 @@ const CASES: [Case; 12] = [
     Case {
         terms: &["https"],
         match_type: "partial",
-        expected: &[1, 4],
+        expected: &[1, 4, 5],
     },
     Case {
         terms: &["www"],
@@ -133,6 +154,64 @@ const CASES: [Case; 12] = [
         terms: &["com"],
         match_type: "partial",
         expected: &[],
+    },
+    // Each word joined by underscores, alone, beside the others, as a prefix,
+    // and the joined words whole.
+    Case {
+        terms: &["system"],
+        match_type: "partial",
+        expected: &[5],
+    },
+    Case {
+        terms: &["solar", "system"],
+        match_type: "partial",
+        expected: &[5],
+    },
+    Case {
+        terms: &["solar system"],
+        match_type: "exact",
+        expected: &[5],
+    },
+    Case {
+        terms: &["solar_system"],
+        match_type: "partial",
+        expected: &[5],
+    },
+    Case {
+        terms: &["sys"],
+        match_type: "partial",
+        expected: &[5],
+    },
+    Case {
+        terms: &["deck"],
+        match_type: "partial",
+        expected: &[6],
+    },
+    Case {
+        terms: &["q3"],
+        match_type: "partial",
+        expected: &[6],
+    },
+    Case {
+        terms: &["board_deck"],
+        match_type: "partial",
+        expected: &[6],
+    },
+    Case {
+        terms: &["deck_q3.docx"],
+        match_type: "partial",
+        expected: &[6],
+    },
+    Case {
+        terms: &["https://drive.example/files/board_deck_q3.docx"],
+        match_type: "partial",
+        expected: &[6],
+    },
+    // A link indexed before is still found by its words joined whole.
+    Case {
+        terms: &["old_plan"],
+        match_type: "partial",
+        expected: &[7],
     },
 ];
 
@@ -175,6 +254,20 @@ async fn seed_and_search(
             .upsert_channel_message(&upsert_args(message)?, None)
             .await?;
     }
+    let indexed_before = upsert_args(&INDEXED_BEFORE)?;
+    let mut document = serde_json::to_value(&indexed_before)?;
+    document["links"] = serde_json::json!(INDEXED_BEFORE.links);
+    raw.index(IndexParts::IndexId(
+        CHANNELS,
+        &format!(
+            "{}:{}",
+            indexed_before.channel_id, indexed_before.message_id
+        ),
+    ))
+    .body(document)
+    .send()
+    .await?
+    .error_for_status_code()?;
     refresh(raw, CHANNELS).await?;
 
     let mut failures = Vec::new();
@@ -206,50 +299,68 @@ async fn seed_and_search(
     }
 
     // A message found through its link shows the link with the match in it,
-    // in unified search and in the channel's own search alike.
-    let (unified, _) = client
-        .search_unified(UnifiedSearchArgs {
-            user_id: VIEWER.to_string(),
-            page_size: 50,
-            match_type: "partial".to_string(),
-            cursor: SearchCursorOption::default(),
-            search_indices: [OpenSearchEntityType::Channels].into(),
-            channel_message_search_args: UnifiedChannelMessageSearchArgs {
-                terms: vec!["sketchpad".to_string()],
-                channel_ids: vec![CHANNEL.to_string()],
+    // and its underscores as written, in unified search and in the channel's
+    // own search alike.
+    for (term, n, snippet) in [
+        (
+            "sketchpad",
+            1,
+            "https://app.<macro_em>sketchpad</macro_em>.example/file/0ABC",
+        ),
+        (
+            "sketchpad",
+            3,
+            "The <macro_em>sketchpad</macro_em> review moved to Friday",
+        ),
+        (
+            "system",
+            5,
+            "https://en.wikipedia.org/wiki/Solar_<macro_em>System</macro_em>",
+        ),
+        (
+            "deck",
+            6,
+            "https://drive.example/files/board_<macro_em>deck</macro_em>_q3.docx",
+        ),
+        (
+            "old_plan",
+            7,
+            "https://drive.example/files/<macro_em>old_plan_v2</macro_em>.pdf",
+        ),
+    ] {
+        let (unified, _) = client
+            .search_unified(UnifiedSearchArgs {
+                user_id: VIEWER.to_string(),
+                page_size: 50,
+                match_type: "partial".to_string(),
+                cursor: SearchCursorOption::default(),
+                search_indices: [OpenSearchEntityType::Channels].into(),
+                channel_message_search_args: UnifiedChannelMessageSearchArgs {
+                    terms: vec![term.to_string()],
+                    channel_ids: vec![CHANNEL.to_string()],
+                    ..Default::default()
+                },
                 ..Default::default()
-            },
-            ..Default::default()
-        })
-        .await?;
-    let in_channel = client
-        .search_channel(ChannelSearchArgs {
-            user_id: VIEWER.to_string(),
-            page_size: 50,
-            match_type: "partial".to_string(),
-            cursor: SearchCursorOption::default(),
-            terms: vec!["sketchpad".to_string()],
-            channel_ids: vec![CHANNEL.to_string()],
-            sort_mode: ChannelSortMode::Message,
-            ..Default::default()
-        })
-        .await?
-        .hits;
-    for (search, hits) in [("unified", &unified), ("channel", &in_channel)] {
-        for (n, snippet) in [
-            (
-                1,
-                "https://app.<macro_em>sketchpad</macro_em>.example/file/0ABC",
-            ),
-            (
-                3,
-                "The <macro_em>sketchpad</macro_em> review moved to Friday",
-            ),
-        ] {
+            })
+            .await?;
+        let in_channel = client
+            .search_channel(ChannelSearchArgs {
+                user_id: VIEWER.to_string(),
+                page_size: 50,
+                match_type: "partial".to_string(),
+                cursor: SearchCursorOption::default(),
+                terms: vec![term.to_string()],
+                channel_ids: vec![CHANNEL.to_string()],
+                sort_mode: ChannelSortMode::Message,
+                ..Default::default()
+            })
+            .await?
+            .hits;
+        for (search, hits) in [("unified", &unified), ("channel", &in_channel)] {
             let snippets = snippets_of(hits, message(n));
             if snippets != [snippet] {
                 failures.push(format!(
-                    "{search} search: message {n} expected snippet {snippet:?}, found {snippets:?}"
+                    "{search} search for {term:?}: message {n} expected snippet {snippet:?}, found {snippets:?}"
                 ));
             }
         }

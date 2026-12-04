@@ -38,7 +38,7 @@ test("a message's traceparent continues into the run, which hands its own on", a
     'chat.turn',
     async () =>
       trace('agent.wake', async (wake) => {
-        // What a wake gives the gateway (ANTHROPIC_CUSTOM_HEADERS) and a script (TRACEPARENT).
+        // What a wake gives the gateway (a `traceparent` header) and a script (TRACEPARENT).
         handedOn = wake.traceparent();
         const carrier: Record<string, string> = {};
         propagation.inject(context.active(), carrier);

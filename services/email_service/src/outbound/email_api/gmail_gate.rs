@@ -6,7 +6,8 @@ mod test;
 use std::time::Duration;
 
 use email_api_client::domain::models::{
-    ApiOperationKind, EmailApiError, MailboxLoad, RateLimitOrigin, RateLimitRefusal, RequestPermit,
+    ApiOperationKind, EmailApiError, GateLimit, MailboxLoad, RateLimitOrigin, RateLimitRefusal,
+    RequestPermit,
 };
 use email_api_client::domain::ports::ProviderRequestGate;
 use models_email::gmail::operations::GmailApiOperation;
@@ -23,6 +24,10 @@ const LIVE_RESERVED_REQUESTS: u32 = 2;
 // to live work that is refused at once rather than waiting, such as sends and
 // sync, so a burst of them can't hold every slot for its whole wait.
 const QUEUED_RESERVED_REQUESTS: u32 = 1;
+// Inbox sync and link maintenance leave the last slot to the owner's own
+// writes (labels, sends, settings), which would otherwise be refused behind
+// them and wait in the retry queue.
+const SYNC_RESERVED_REQUESTS: u32 = 1;
 // Gmail's real limit may be lower, and other clients of the mailbox use it
 // too. After that 429, the mailbox's cap drops to three quarters, at most once
 // a second so requests already in flight don't count twice, then rises by one
@@ -73,15 +78,16 @@ const BACKFILL_COOLDOWN: Duration = Duration::from_secs(10);
 const MAX_COOLDOWN: Duration = Duration::from_secs(60);
 const UNAVAILABLE_RETRY_AFTER: Duration = Duration::from_secs(5);
 
-// Returns {delay, waiting, in_flight, cap}: {0, 0, in_flight, cap} admits the
-// request, reporting the mailbox's requests in flight counting this one and the
-// cap it was admitted under; {delay, 1, 0, 0} keeps it waiting for room and
-// {delay, 0, 0, 0} refuses it.
+// Returns {delay, waiting, in_flight, cap, limit}: {0, 0, in_flight, cap, 0}
+// admits the request, reporting the mailbox's requests in flight counting this
+// one and the cap it was admitted under; {delay, 1, 0, 0, limit} keeps it
+// waiting for room and {delay, 0, 0, 0, limit} refuses it. `limit` names what
+// refused it: 1 the cooldown, 2 the slots in flight, 3 the window's units.
 const ACQUIRE: &str = r#"
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
 local waiters = tonumber(ARGV[8])
-local function refuse(delay, busy)
+local function refuse(delay, busy, limit)
     local wait = delay
     if busy then wait = tonumber(ARGV[9]) end
     if waiters > 0 then
@@ -91,15 +97,15 @@ local function refuse(delay, busy)
             local lease = wait + tonumber(ARGV[11])
             redis.call('ZADD', KEYS[4], now + lease, ARGV[1])
             if redis.call('PTTL', KEYS[4]) < lease then redis.call('PEXPIRE', KEYS[4], lease) end
-            return {wait, 1, 0, 0}
+            return {wait, 1, 0, 0, limit}
         end
         redis.call('ZREM', KEYS[4], ARGV[1])
     end
-    return {delay, 0, 0, 0}
+    return {delay, 0, 0, 0, limit}
 end
 local cooldown = redis.call('PTTL', KEYS[3])
 if ARGV[12] == '1' then cooldown = math.max(cooldown, redis.call('PTTL', KEYS[5])) end
-if cooldown > 0 then return refuse(cooldown, false) end
+if cooldown > 0 then return refuse(cooldown, false, 1) end
 local cap = tonumber(ARGV[2])
 local learned = redis.call('HMGET', KEYS[6], 'cap', 'at')
 if learned[1] then
@@ -110,7 +116,7 @@ local in_flight = redis.call('ZCARD', KEYS[1])
 local reserved = tonumber(ARGV[14])
 -- Backfill stops at a learned cap of two or less; live work always keeps room for one.
 if ARGV[12] ~= '1' then reserved = math.min(reserved, cap - 1) end
-if in_flight >= cap - reserved then return refuse(tonumber(ARGV[7]), true) end
+if in_flight >= cap - reserved then return refuse(tonumber(ARGV[7]), true, 2) end
 local second = tonumber(clock[1])
 local window = tonumber(ARGV[5])
 local limit = tonumber(ARGV[3])
@@ -133,17 +139,17 @@ if used + cost > limit then
     for _, entry in ipairs(live) do
         used = used - entry[2]
         if used + cost <= limit then
-            return refuse(math.max(1, (entry[1] + window) * 1000 - now), false)
+            return refuse(math.max(1, (entry[1] + window) * 1000 - now), false, 3)
         end
     end
-    return refuse(window * 1000, false)
+    return refuse(window * 1000, false, 3)
 end
 redis.call('ZADD', KEYS[1], now + tonumber(ARGV[6]), ARGV[1])
 redis.call('PEXPIRE', KEYS[1], ARGV[6])
 redis.call('HINCRBY', KEYS[2], clock[1], cost)
 redis.call('EXPIRE', KEYS[2], window + 1)
 if waiters > 0 then redis.call('ZREM', KEYS[4], ARGV[1]) end
-return {0, 0, in_flight + 1, cap}
+return {0, 0, in_flight + 1, cap, 0}
 "#;
 
 const FINISH: &str = r#"
@@ -183,9 +189,13 @@ return 1
 /// together exceed Gmail's per-user limits. Don't "fix" the key sharing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateBudget {
-    /// Interactive, incremental, and user-initiated work, which may use the
-    /// mailbox's whole allowance.
+    /// Interactive and user-initiated work, which may use the mailbox's whole
+    /// allowance.
     Live,
+    /// Background work that follows the mailbox as it changes (inbox sync,
+    /// link maintenance): the live window, refused at once like live work,
+    /// but one slot fewer, so the owner's own writes always find room.
+    Sync,
     /// Mailbox backfills and other bulk reads (a window of a user's mail),
     /// held below the full allowance so live work keeps room while they run.
     Backfill,
@@ -200,6 +210,7 @@ impl RateBudget {
     fn limits(self) -> (u32, u32) {
         match self {
             Self::Live => (0, UNITS_PER_WINDOW),
+            Self::Sync => (SYNC_RESERVED_REQUESTS, UNITS_PER_WINDOW),
             Self::LiveQueued => (QUEUED_RESERVED_REQUESTS, UNITS_PER_WINDOW),
             Self::Backfill => (LIVE_RESERVED_REQUESTS, BACKFILL_UNITS_PER_WINDOW),
         }
@@ -209,16 +220,23 @@ impl RateBudget {
     /// handle their own retries, so they don't wait.
     fn wait(self) -> Duration {
         match self {
-            Self::Live => Duration::ZERO,
+            Self::Live | Self::Sync => Duration::ZERO,
             Self::Backfill => BACKFILL_WAIT,
             Self::LiveQueued => LIVE_QUEUED_WAIT,
         }
     }
 
+    /// Whether a refusal is logged at INFO: refused live and sync work is
+    /// what delays a mailbox's own changes. Backfill and queued attachment
+    /// reads are refused as routine pacing, so theirs stay at DEBUG.
+    fn reports_refusals(self) -> bool {
+        matches!(self, Self::Live | Self::Sync)
+    }
+
     /// How many refused requests may wait for room at once, per mailbox.
     fn waiters(self) -> u32 {
         match self {
-            Self::Live => 0,
+            Self::Live | Self::Sync => 0,
             Self::Backfill => BACKFILL_WAITERS,
             Self::LiveQueued => LIVE_QUEUED_WAITERS,
         }
@@ -228,8 +246,8 @@ impl RateBudget {
 #[derive(Debug, PartialEq, Eq)]
 enum Admission {
     Admitted(MailboxLoad),
-    Wait(Duration),
-    Refused(Duration),
+    Wait(Duration, GateLimit),
+    Refused(Duration, GateLimit),
 }
 
 /// Caps in-flight Gmail requests and quota units per mailbox, and pauses the
@@ -309,7 +327,7 @@ impl ProviderRequestGate for RedisGmailRequestGate {
         let permit = Uuid::now_v7();
         let cost = gmail_operation(operation).cost();
         let admission = match self.admit(link_id, permit, cost, self.wait).await {
-            Ok(Admission::Wait(delay)) => self.wait_for_room(link_id, permit, cost, delay).await,
+            Ok(Admission::Wait(delay, _)) => self.wait_for_room(link_id, permit, cost, delay).await,
             admission => admission,
         };
         match admission {
@@ -325,8 +343,15 @@ impl ProviderRequestGate for RedisGmailRequestGate {
                 })
                 .with_load(load))
             }
-            Ok(Admission::Wait(delay) | Admission::Refused(delay)) => {
-                Err(RateLimitRefusal::new(Some(delay)))
+            Ok(Admission::Wait(delay, limit) | Admission::Refused(delay, limit)) => {
+                let origin = RateLimitOrigin::Gate(limit);
+                let retry_after_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+                if self.budget.reports_refusals() {
+                    tracing::info!(%link_id, origin = ?origin, retry_after_ms, "Gmail request gate refused a request");
+                } else {
+                    tracing::debug!(%link_id, origin = ?origin, retry_after_ms, "Gmail request gate refused a request");
+                }
+                Err(RateLimitRefusal::by(limit, Some(delay)))
             }
             Err(error) => {
                 tracing::warn!(%link_id, %error, "Gmail request admission is unavailable");
@@ -362,38 +387,44 @@ impl RedisGmailRequestGate {
         ] = keys(link_id);
         let waiting = match self.budget {
             RateBudget::LiveQueued => live_waiting,
-            RateBudget::Live | RateBudget::Backfill => backfill_waiting,
+            RateBudget::Live | RateBudget::Sync | RateBudget::Backfill => backfill_waiting,
         };
         let (reserved_requests, units_per_window) = self.budget.limits();
         let waiters = self.budget.waiters();
-        let (delay, waits, in_flight, cap): (u64, u8, u32, u32) = redis::Script::new(ACQUIRE)
-            .key(inflight)
-            .key(window)
-            .key(cooldown)
-            .key(waiting)
-            .key(backfill_cooldown)
-            .key(limit)
-            .arg(permit.to_string())
-            .arg(CONCURRENT_REQUESTS)
-            .arg(units_per_window)
-            .arg(cost)
-            .arg(WINDOW_SECONDS)
-            .arg(PERMIT_MS)
-            .arg(BUSY_RETRY_MS)
-            .arg(waiters)
-            .arg(WAIT_POLL_MS)
-            .arg(wait.as_millis().to_string())
-            .arg(WAITER_LEASE_MARGIN_MS)
-            .arg(u8::from(self.budget == RateBudget::Backfill))
-            .arg(LEARNED_CAP_INCREASE_MS)
-            .arg(reserved_requests)
-            .invoke_async(&mut self.connection.clone())
-            .await?;
+        let (delay, waits, in_flight, cap, limit): (u64, u8, u32, u32, u8) =
+            redis::Script::new(ACQUIRE)
+                .key(inflight)
+                .key(window)
+                .key(cooldown)
+                .key(waiting)
+                .key(backfill_cooldown)
+                .key(limit)
+                .arg(permit.to_string())
+                .arg(CONCURRENT_REQUESTS)
+                .arg(units_per_window)
+                .arg(cost)
+                .arg(WINDOW_SECONDS)
+                .arg(PERMIT_MS)
+                .arg(BUSY_RETRY_MS)
+                .arg(waiters)
+                .arg(WAIT_POLL_MS)
+                .arg(wait.as_millis().to_string())
+                .arg(WAITER_LEASE_MARGIN_MS)
+                .arg(u8::from(self.budget == RateBudget::Backfill))
+                .arg(LEARNED_CAP_INCREASE_MS)
+                .arg(reserved_requests)
+                .invoke_async(&mut self.connection.clone())
+                .await?;
         let delay = Duration::from_millis(delay);
+        let limit = match limit {
+            1 => GateLimit::Cooldown,
+            2 => GateLimit::Concurrency,
+            _ => GateLimit::Window,
+        };
         Ok(match (delay.is_zero(), waits == 1) {
             (true, _) => Admission::Admitted(MailboxLoad { in_flight, cap }),
-            (false, true) => Admission::Wait(delay),
-            (false, false) => Admission::Refused(delay),
+            (false, true) => Admission::Wait(delay, limit),
+            (false, false) => Admission::Refused(delay, limit),
         })
     }
 
@@ -416,7 +447,7 @@ impl RedisGmailRequestGate {
             tokio::time::sleep(delay).await;
             let wait = deadline.saturating_duration_since(tokio::time::Instant::now());
             match self.admit(link_id, permit, cost, wait).await? {
-                Admission::Wait(next) => delay = next,
+                Admission::Wait(next, _) => delay = next,
                 admission => {
                     tracing::Span::current()
                         .record("admitted", matches!(admission, Admission::Admitted(_)));

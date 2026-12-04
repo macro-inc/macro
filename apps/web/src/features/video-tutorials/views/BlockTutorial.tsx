@@ -14,6 +14,10 @@ import {
   createTutorialState,
   type TutorialState,
 } from '../primitives/create-tutorial-state';
+import {
+  keyboardAfterDismiss,
+  TUTORIAL_ENTRY,
+} from '../primitives/tutorial-keyboard';
 
 /**
  * "Have questions about Macro CRM? Talk to us in your support channel." under
@@ -38,12 +42,24 @@ function SupportLip(props: { block: string; onFollow: () => void }) {
   );
 }
 
+/**
+ * A translated view's own words for its sidebar entry. The tutorials aren't
+ * translated yet, so a view in the interface language brings its messages
+ * for the parts it shows.
+ */
+export type TutorialEntryWording = {
+  label: () => string;
+  description: (length: string) => string;
+  dismiss: () => string;
+};
+
 function Entry(props: {
   tutorial: Tutorial;
   variant: 'row' | 'pill' | 'sidebar';
   class?: string;
   /** Label the entry with the block's name, among other tutorials. */
   named?: boolean;
+  wording?: TutorialEntryWording;
 }) {
   const state: TutorialState = createTutorialState(props.tutorial.id);
   const shown = () => TUTORIALS[state.shown()] ?? props.tutorial;
@@ -53,12 +69,46 @@ function Entry(props: {
       const tutorial = TUTORIALS[id];
       return tutorial && id !== state.shown() ? [tutorial] : [];
     });
+  // The dialog has no trigger, so closing it hands the keyboard back to the
+  // control that opened it, unless the support link took the person away or
+  // focus already moved to something outside the dialog.
+  let opener: HTMLElement | undefined;
+  let followedSupport = false;
+  const open = (event: MouseEvent) => {
+    opener =
+      event.currentTarget instanceof HTMLElement
+        ? event.currentTarget
+        : undefined;
+    followedSupport = false;
+    state.openVideo();
+  };
+  const returnKeyboard = (event: Event) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    if (!followedSupport && opener?.isConnected)
+      opener.focus({ preventScroll: true });
+  };
+  // While the keyboard is on the entry, removing it would leave the keyboard
+  // on nothing, so it moves to a neighbour picked before the entry goes. A
+  // mouse press from elsewhere keeps focus where it was (Dismiss cancels its
+  // mousedown), so it stays there.
+  const dismiss = (event: MouseEvent) => {
+    const root =
+      event.currentTarget instanceof Element
+        ? event.currentTarget.closest(TUTORIAL_ENTRY)
+        : null;
+    const next = root?.contains(document.activeElement)
+      ? keyboardAfterDismiss(root)
+      : undefined;
+    state.dismiss();
+    next?.focus({ preventScroll: true });
+  };
   const entry = () => ({
     title: props.tutorial.title,
     snippet: props.tutorial.snippet,
     length: props.tutorial.length,
-    onOpen: state.openVideo,
-    onDismiss: state.dismiss,
+    onOpen: open,
+    onDismiss: dismiss,
   });
   return (
     <Show when={!state.dismissed()}>
@@ -72,7 +122,12 @@ function Entry(props: {
         <Match when={props.variant === 'sidebar'}>
           <TutorialSidebarItemView
             {...entry()}
-            label={props.named ? props.tutorial.block : undefined}
+            label={
+              props.wording?.label() ??
+              (props.named ? props.tutorial.block : undefined)
+            }
+            description={props.wording?.description(props.tutorial.length)}
+            dismissLabel={props.wording?.dismiss()}
           />
         </Match>
       </Switch>
@@ -86,11 +141,13 @@ function Entry(props: {
         onPlayStarted={state.recordPlay}
         more={more()}
         onSelectTutorial={state.show}
+        onCloseAutoFocus={returnKeyboard}
         footer={(close) => (
           <SupportLip
             block={shown().block}
             onFollow={() => {
               state.recordSupportClick();
+              followedSupport = true;
               close();
             }}
           />
@@ -141,11 +198,17 @@ export function TutorialPill(props: { tutorial: TutorialId; class?: string }) {
 export function TutorialSidebarItem(props: {
   tutorial: TutorialId;
   named?: boolean;
+  wording?: TutorialEntryWording;
 }) {
   return (
     <Show when={availableTutorial(props.tutorial)}>
       {(tutorial) => (
-        <Entry tutorial={tutorial()} variant="sidebar" named={props.named} />
+        <Entry
+          tutorial={tutorial()}
+          variant="sidebar"
+          named={props.named}
+          wording={props.wording}
+        />
       )}
     </Show>
   );

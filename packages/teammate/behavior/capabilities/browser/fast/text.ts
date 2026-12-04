@@ -22,26 +22,8 @@ export type TextContext = {
 /** The instructions the text model gets. */
 export const textInstructions: string = prompt;
 
-/** The longest value it may write. */
-const mostValue = 2_000;
-
-/** The JSON Schema its answer fills. */
-export const textSchema = {
-  type: 'object',
-  properties: {
-    text: {
-      type: ['string', 'null'],
-      maxLength: mostValue,
-      description:
-        'The exact text to enter in the field, or null when the goal does not give it.',
-    },
-  },
-  required: ['text'],
-  additionalProperties: false,
-} as const;
-
 const TextAnswer = z
-  .object({ text: z.string().max(mostValue).nullable() })
+  .object({ text: z.string().max(2_000).nullable() })
   .strict();
 
 /** The value to type, or undefined when the model said the goal doesn't give one. Throws on anything else. */
