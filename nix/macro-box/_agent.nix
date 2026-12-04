@@ -687,7 +687,7 @@ in
         RemainAfterExit = true;
         Restart = "no";
         TimeoutStartSec = 120;
-        ExecStart = "${./files/home-activate}";
+        ExecStart = pkgs.writeShellScript "home-activate" (builtins.readFile ./files/home-activate);
       };
     };
     systemd.services.macro-agent-runtime-recover = {
