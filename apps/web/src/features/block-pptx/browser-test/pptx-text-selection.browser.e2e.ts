@@ -9,23 +9,31 @@ async function open(page: Page) {
   await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
 }
 
+function outline(page: Page) {
+  return page.evaluate(() => {
+    const engine = window.pptxFixture.engine();
+    if (!engine) throw new Error('No presentation is open.');
+    return engine.outline();
+  });
+}
+
 /** Screen position of a slide point. */
 async function screen(page: Page, x: number, y: number) {
   const box = await page.getByTestId('pptx-stage').boundingBox();
   if (!box) throw new Error('The stage is not visible.');
-  const deck = await page.evaluate(() =>
-    window.pptxFixture.engine()!.outline()
-  );
+  const deck = await outline(page);
   const scale = box.width / deck.width;
   return { x: box.x + x * scale, y: box.y + y * scale };
 }
 
 /** Screen position of the caret stop before character `offset` of a title paragraph. */
 async function at(page: Page, paragraph: number, offset: number) {
-  const layout = await page.evaluate(
-    (shape) => window.pptxFixture.engine()!.textLayout(0, shape),
-    TITLE.shape
-  );
+  const layout = await page.evaluate((shape) => {
+    const engine = window.pptxFixture.engine();
+    if (!engine) throw new Error('No presentation is open.');
+    return engine.textLayout(0, shape);
+  }, TITLE.shape);
+  if (!layout) throw new Error('The title has no text layout.');
   const line = layout.lines.find(
     (l) => l.paragraph === paragraph && l.stops.some((s) => s.index === offset)
   );
@@ -53,9 +61,7 @@ function selected(page: Page) {
 }
 
 async function titleText(page: Page) {
-  const deck = await page.evaluate(() =>
-    window.pptxFixture.engine()!.outline()
-  );
+  const deck = await outline(page);
   return deck.slides[0].shapes
     .find((s) => s.id === TITLE.shape)
     ?.paragraphs?.map((p) => p.text);
