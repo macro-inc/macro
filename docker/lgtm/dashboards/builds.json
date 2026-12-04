@@ -799,7 +799,7 @@
       "type": "timeseries",
       "title": "Wall time per day by name",
       "id": 16,
-      "description": "",
+      "description": "Each bar is one UTC day, today included so far.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -816,7 +816,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (name) (sum_over_time(mj_command_duration_seconds_sum{name=~\"$name\", user=~\"$user\", host=~\"$host\", agent=~\"$agent\"}[1d]))",
+          "expr": "sum by (name) (sum_over_time(mj_command_duration_seconds_sum{name=~\"$name\", user=~\"$user\", host=~\"$host\", agent=~\"$agent\"}[1d] offset -1d))",
           "legendFormat": "{{name}}",
           "refId": "A",
           "range": true,
@@ -879,7 +879,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (user, agent) (sum_over_time(mj_command_duration_seconds_sum{name=~\"$name\", user=~\"$user\", host=~\"$host\", agent=~\"$agent\"}[1d]))",
+          "expr": "sum by (user, agent) (sum_over_time(mj_command_duration_seconds_sum{name=~\"$name\", user=~\"$user\", host=~\"$host\", agent=~\"$agent\"}[1d] offset -1d))",
           "legendFormat": "{{user}} ({{agent}})",
           "refId": "A",
           "range": true,
@@ -1230,7 +1230,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (name) (sum_over_time(mj_kache_hits_total{name=~\"$name\", user=~\"$user\", host=~\"$host\", agent=~\"$agent\"}[$__range])) / (sum by (name) (sum_over_time(mj_kache_hits_total{name=~\"$name\", user=~\"$user\", host=~\"$host\", agent=~\"$agent\"}[$__range])) + sum by (name) (sum_over_time(mj_kache_misses_total{name=~\"$name\", user=~\"$user\", host=~\"$host\", agent=~\"$agent\"}[$__range])))",
+          "expr": "sum by (name) (sum_over_time(mj_kache_hits_total{name=~\"$name\", user=~\"$user\", host=~\"$host\", agent=~\"$agent\"}[$__range])) / (sum by (name) (sum_over_time(mj_kache_hits_total{name=~\"$name\", user=~\"$user\", host=~\"$host\", agent=~\"$agent\"}[$__range])) + sum by (name) (sum_over_time(mj_kache_misses_total{name=~\"$name\", user=~\"$user\", host=~\"$host\", agent=~\"$agent\"}[$__range])) > 0)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -1434,7 +1434,16 @@
         "showHeader": true,
         "cellHeight": "sm"
       },
-      "transformations": []
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Trace Service": true
+            }
+          }
+        }
+      ]
     },
     {
       "type": "row",
