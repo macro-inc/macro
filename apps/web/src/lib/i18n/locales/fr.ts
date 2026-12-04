@@ -1310,7 +1310,8 @@ export default {
       'Macro vérifie les conflits en arrière-plan tant que cet agenda est connecté. Modifier cet événement n’annule pas les réponses déjà envoyées.',
     declineReply: 'Réponse de refus automatique : « {{message}} »',
     discardTitle: 'Vous avez des modifications non enregistrées',
-    discardBody: 'Si vous fermez cet événement, vos modifications seront perdues.',
+    discardBody:
+      'Si vous fermez cet événement, vos modifications seront perdues.',
     discard: 'Abandonner',
     keepEditing: 'Continuer la modification',
     composerBack: 'Retour',
