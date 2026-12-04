@@ -44,6 +44,6 @@ the conventions below are what schema review must check. Walkthrough:
 - `directMessageChannelId` never creates a DM.
 - Password vault fields are metadata only: `src/sdl_test/passwords.rs` pins
   allowlists and rejects secret-like names on `Password*` types.
-- Channel messages flatten `graphql_channel` onto `GraphqlUser` through `ChannelGraphqlContext` (the primary-backed REST message and access services; DSS inserts it with `insert_graphql_context_data` for HTTP and websockets). Parity and change-replay tests: `schema/test/channel_messages*`.
+- Channel messages flatten `graphql_channel` onto `GraphqlUser` via `ChannelGraphqlContext` (primary-backed REST message and access services, inserted by DSS). `schema/test/channel_messages*` covers reads, change replay and the four mutations: replays, returned `seq` and thread summaries, and the personal-session gate (only the HTTP handler inserts `ChannelWriteActor`).
 
 `apps/web/docs/graphql-normalized-cache-plan.md`, `crates/client/cache-core/AGENTS.md`
