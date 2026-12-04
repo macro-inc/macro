@@ -219,6 +219,19 @@ for (const { locale, messages } of LANGUAGES) {
       await expect(
         main.getByText(words.shareWithTeammates, { exact: true })
       ).toBeVisible();
+      // A long translation puts the row's value under its label instead of
+      // cutting either one short.
+      const share = main.getByRole('button', {
+        name: words.shareWithTeammates,
+        exact: true,
+      });
+      expect(
+        await share.evaluate((row) =>
+          [...row.querySelectorAll('span')].every(
+            (part) => part.scrollWidth <= part.clientWidth
+          )
+        )
+      ).toBe(true);
       await expect(
         main.getByText(words.yourTimeZone, { exact: true })
       ).toBeVisible();
