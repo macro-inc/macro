@@ -1,25 +1,29 @@
 ---
-pr: 0
+pr: 13759
 title: "fix(projects): leave a project's page after deleting it from its title menu"
 date: 2026-12-04
 area: "projects"
 crates:
+  - "docs"
   - "web"
 paths:
   - "apps/web/src/components/app/split-layout/project-back-navigation.ts"
   - "apps/web/src/components/app/split-layout/tests/project-back-navigation.test.ts"
+  - "apps/web/src/features/projects/AGENTS.md"
   - "apps/web/src/features/projects/primitives/delete-shown-project.test.ts"
   - "apps/web/src/features/projects/primitives/delete-shown-project.ts"
   - "apps/web/src/features/projects/project-detail.tsx"
   - "apps/web/src/features/projects/project-title-menu.tsx"
   - "apps/web/src/features/tasks-view/route-views.tsx"
+  - "docs/agent-guide/tasks.md"
+  - "postmortems/2026/2026-12-04-pr13759-leave-a-project-s-page-after-deleting-it.md"
 severity: user-facing
 source: written
 ---
 
 # fix(projects): leave a project's page after deleting it from its title menu
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13759](https://github.com/macro-inc/macro/pull/13759), merged 2026-12-04.
 
 ## Symptom
 
