@@ -168,21 +168,30 @@ in-call chat.
   list, downloads without `part`) keep working; recorder webhooks update both
   by egress id. Archive closes an open part at the session's end.
 - Discarding a recording stores the stop and, in the same transaction, stamps
-  `calls.recording_discarded_at`, marks every part `discarded_at`, clears the
-  call's own (part 0's) recorder, file and preview, and deletes its
-  `call_transcripts`; it runs as a `RecordingChange` like a stop, announcing
-  the discard (never a plain stop) beside the media stop, then deleting the
-  parts' files. Discarded parts keep their rows and file keys: a recorder that
-  finishes later finds its part discarded and its file is deleted, never
-  attached, and a resume numbers its part after them. A part's files stay
-  pending (`files_deleted_at` unset) until their delete succeeds; storing a
-  key on a discarded part (a late recorder, the preview handler) makes it
-  pending again, and the stale call sweeper deletes pending files
-  (`sweep_discarded_recording_files`). Readers of the record skip discarded
-  parts (`read_recording_parts`). Transcript ingest takes the call's row
-  `FOR KEY SHARE` and refuses a segment that began before the discard, so a
-  segment in flight never outlives it; a new writer of live transcript or
-  recording rows must respect `recording_discarded_at` the same way.
+  `calls.recording_discarded_at`, marks the live session's parts
+  `discarded_at`, clears the call's own (the session's first part's)
+  recorder, file and preview, and deletes its `call_transcripts`; it runs as
+  a `RecordingChange` like a stop, announcing the discard (never a plain stop)
+  beside the media stop, then deleting the parts' files. A discard reaches
+  only the live session: parts that started at or after its
+  `calls.created_at`. An earlier session of a resumed meeting is an ended
+  record (part 0 is its recording, copied from `call_records`), so its parts,
+  record columns, transcript and summary stay. Discarded parts keep their
+  rows and file keys: a recorder that finishes later finds its part
+  discarded and its file is deleted, never attached, and a resume numbers its
+  part after them. A start-up recorder whose attach a discard refused goes on
+  the session's first part (`attach_meeting_recording`), so its file is
+  deleted the same way. A part's files stay pending (`files_deleted_at`
+  unset) until their delete succeeds; storing a key on a discarded part (a
+  late recorder, the preview handler) makes it pending again, and the stale
+  call sweeper deletes pending files (`sweep_discarded_recording_files`);
+  `delete_call` keeps pending parts for it. Readers of the record skip
+  discarded parts (`read_recording_parts`). Transcript ingest takes the call's
+  row `FOR KEY SHARE` and refuses a segment that began before the discard, so
+  a segment in flight never outlives it; a new writer of live transcript or
+  recording rows must respect `recording_discarded_at` the same way. Voice
+  embeddings made from discarded speech stay in `voice`: they are shared and
+  deduplicated across calls, so a discard doesn't remove them.
 - Stop, discard and resume each hold the call's recording
   (`recording_change_until`, a 30 s lease) for their whole run, and a second
   one gets 409: a stop lists and

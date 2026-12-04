@@ -717,9 +717,17 @@ async fn a_discard_keeps_nothing_recorded_before_it_and_a_resume_records_afresh(
 ) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
     let id = recorded_call(&repo).await?;
-    assert!(repo.attach_meeting_recording(&id, "egress-0").await?);
-    repo.create_transcript_segment(&id, &segment("s1", "before the stop"), None)
-        .await?;
+    assert!(
+        repo.attach_meeting_recording(&id, &id.to_string(), "egress-0")
+            .await?
+    );
+    repo.create_transcript_segment(
+        &id,
+        &id.to_string(),
+        &segment("s1", "before the stop"),
+        None,
+    )
+    .await?;
     repo.mark_recording_stopped(&id).await?.expect("live call");
     assert!(
         repo.set_active_call_recording_key("egress-0", "room/part-0.mp4")
@@ -727,8 +735,13 @@ async fn a_discard_keeps_nothing_recorded_before_it_and_a_resume_records_afresh(
     );
     started(repo.resume_recording(&id).await?);
     assert!(repo.attach_recording_part(&id, 1, "egress-1").await?);
-    repo.create_transcript_segment(&id, &segment("s2", "after the resume"), None)
-        .await?;
+    repo.create_transcript_segment(
+        &id,
+        &id.to_string(),
+        &segment("s2", "after the resume"),
+        None,
+    )
+    .await?;
 
     let discarded = repo.discard_recording(&id).await?.expect("live call");
     assert!(discarded.newly_discarded);
@@ -790,10 +803,15 @@ async fn a_discard_keeps_nothing_recorded_before_it_and_a_resume_records_afresh(
     let recording = repo.get_call_recording(&id).await?.expect("live call");
     assert!(recording.is_recording());
     assert!(!recording.is_discarded());
-    repo.create_transcript_segment(&id, &segment("s3", "after the discard"), None)
-        .await?;
+    repo.create_transcript_segment(
+        &id,
+        &id.to_string(),
+        &segment("s3", "after the discard"),
+        None,
+    )
+    .await?;
 
-    repo.archive_call(&id).await?;
+    repo.archive_call(&id, &id.to_string()).await?;
     repo.set_recording_part_key("egress-2", "room/part-2.mp4")
         .await?
         .expect("part 2");
@@ -830,7 +848,10 @@ async fn a_recorder_that_finishes_after_the_discard_finds_its_part_discarded(
 ) -> anyhow::Result<()> {
     let repo = repo(pool.clone());
     let id = recorded_call(&repo).await?;
-    assert!(repo.attach_meeting_recording(&id, "egress-0").await?);
+    assert!(
+        repo.attach_meeting_recording(&id, &id.to_string(), "egress-0")
+            .await?
+    );
     let discarded = repo.discard_recording(&id).await?.expect("live call");
     let [nothing_yet] = discarded.files.as_slice() else {
         panic!("expected part 0, got {:?}", discarded.files)
@@ -840,7 +861,7 @@ async fn a_recorder_that_finishes_after_the_discard_finds_its_part_discarded(
 
     // Its file lands after the discard, once the call is archived too, and
     // is pending deletion again.
-    repo.archive_call(&id).await?;
+    repo.archive_call(&id, &id.to_string()).await?;
     let late = DiscardedPartFiles {
         call_id: id,
         part_index: 0,
@@ -865,8 +886,17 @@ async fn a_recorder_that_finishes_after_the_discard_finds_its_part_discarded(
             .set_active_call_recording_key("egress-0", "room/part-0.mp4")
             .await?
     );
-    assert_eq!(repo.get_call_record_by_egress_id("egress-0").await?, None);
-    assert!(!repo.attach_meeting_recording(&id, "egress-0").await?);
+    assert_eq!(
+        repo.set_recording_key_by_egress_id("egress-0", "room/part-0.mp4")
+            .await?,
+        None,
+        "the record never names the discarded recorder"
+    );
+    assert!(
+        !repo
+            .attach_meeting_recording(&id, &id.to_string(), "egress-0")
+            .await?
+    );
     let record = repo
         .get_call_record_by_call_id(&id)
         .await?
@@ -899,13 +929,19 @@ async fn a_transcript_segment_said_before_the_discard_is_refused_however_late_it
     // Its ingest checked the recording before the discard and writes after.
     repo.create_transcript_segment(
         &id,
+        &id.to_string(),
         &segment_said_at("late", "said before", said_before),
         None,
     )
     .await?;
     let after = discarded.discarded_at + chrono::Duration::seconds(1);
-    repo.create_transcript_segment(&id, &segment_said_at("next", "said after", after), None)
-        .await?;
+    repo.create_transcript_segment(
+        &id,
+        &id.to_string(),
+        &segment_said_at("next", "said after", after),
+        None,
+    )
+    .await?;
 
     let record = repo
         .get_call_record_by_call_id(&id)
@@ -917,5 +953,44 @@ async fn a_transcript_segment_said_before_the_discard_is_refused_however_late_it
         .map(|segment| segment.content.as_str())
         .collect();
     assert_eq!(transcript, vec!["said after"]);
+    Ok(())
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_start_up_recorder_refused_by_a_discard_goes_on_its_discarded_part(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    let id = recorded_call(&repo).await?;
+    let room = id.to_string();
+    // The discard lands between the recorder starting and its attach.
+    repo.discard_recording(&id).await?.expect("live call");
+    assert!(
+        !repo
+            .attach_meeting_recording(&id, &room, "start-up-egress")
+            .await?,
+        "refused, so the caller stops it"
+    );
+    assert_eq!(
+        repo.get_call_by_id(&id).await?.expect("live").egress_id,
+        None
+    );
+
+    // Its file, uploaded once it stopped, is the discarded part's to delete.
+    let file = repo
+        .set_recording_part_key("start-up-egress", "room/start-up.mp4")
+        .await?
+        .and_then(|file| file.discarded);
+    let pending = DiscardedPartFiles {
+        call_id: id,
+        part_index: 0,
+        recording_key: Some("room/start-up.mp4".to_string()),
+        preview_key: None,
+    };
+    assert_eq!(file, Some(pending.clone()));
+    assert_eq!(repo.list_discarded_files(10).await?, vec![pending]);
     Ok(())
 }

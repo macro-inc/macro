@@ -18,7 +18,7 @@ use super::super::test::{
 use crate::domain::meetings::{Meeting, MeetingCallAllocation, MeetingToken};
 use crate::domain::models::{
     ArchivedCall, Call, CallError, CallRecordPage, CallRecordingSettings,
-    DeletedCallRecordStorageKeys, TranscriptSegmentRequest,
+    DeletedCallRecordStorageKeys, DiscardedPartFiles, TranscriptSegmentRequest,
 };
 use crate::domain::ports::CallRepository;
 use crate::outbound::pg_call_repo::PgCallRepo;
@@ -858,5 +858,91 @@ async fn a_resumed_session_keeps_the_calls_recording_choices(
             .attach_meeting_recording(&third.id, &third.room_name, "third-egress")
             .await?
     );
+    Ok(())
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn a_discard_in_a_resumed_session_keeps_the_earlier_sessions_recording(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    let (_, first, second) = resumed_meeting(&pool, &repo).await?;
+    // The first session's recording, on its record and on part 0.
+    sqlx::query!(
+        "UPDATE call_records SET recording_key = 'first.mp4', preview_url = 'first.jpg' WHERE id = $1",
+        first.id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE call_recording_parts SET recording_key = 'first.mp4', preview_key = 'first.jpg' WHERE call_id = $1 AND part_index = 0",
+        first.id
+    )
+    .execute(&pool)
+    .await?;
+    let first_transcript = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM call_record_transcripts WHERE call_record_id = $1"#,
+        first.id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(first_transcript > 0);
+    assert!(
+        repo.attach_meeting_recording(&first.id, &second.room_name, "second-egress")
+            .await?
+    );
+    repo.set_recording_part_key("second-egress", "second.mp4")
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("part 1"))?;
+
+    let discarded = repo
+        .discard_recording(&first.id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("live call"))?;
+
+    // Only the live session's part is discarded, and only its file deleted.
+    assert_eq!(discarded.parts, 1);
+    assert_eq!(
+        discarded.files,
+        vec![DiscardedPartFiles {
+            call_id: first.id,
+            part_index: 1,
+            recording_key: Some("second.mp4".to_string()),
+            preview_key: None,
+        }]
+    );
+    let part_0 = sqlx::query!(
+        "SELECT discarded_at, recording_key, preview_key FROM call_recording_parts WHERE call_id = $1 AND part_index = 0",
+        first.id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(part_0.discarded_at, None);
+    assert_eq!(part_0.recording_key.as_deref(), Some("first.mp4"));
+    assert_eq!(part_0.preview_key.as_deref(), Some("first.jpg"));
+    let record = sqlx::query!(
+        "SELECT recording_key, preview_url FROM call_records WHERE id = $1",
+        first.id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(record.recording_key.as_deref(), Some("first.mp4"));
+    assert_eq!(record.preview_url.as_deref(), Some("first.jpg"));
+    let transcript_after = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM call_record_transcripts WHERE call_record_id = $1"#,
+        first.id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(transcript_after, first_transcript);
+    let kept: Vec<_> = super::super::recording::read_recording_parts(&pool, &first.id)
+        .await?
+        .into_iter()
+        .map(|part| part.index)
+        .collect();
+    assert_eq!(kept, vec![0], "the earlier session's part still plays");
     Ok(())
 }

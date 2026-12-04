@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM call_recording_parts\n             WHERE call_id = $1\n               AND NOT (discarded_at IS NOT NULL AND files_deleted_at IS NULL)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "80f4739b380fa299dfe2637f23a1e77030669c7ba3457a0892c78efc5cbb1d28"
+}

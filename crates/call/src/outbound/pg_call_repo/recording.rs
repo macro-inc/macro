@@ -104,9 +104,11 @@ impl PgCallRepo {
     }
 
     /// Stops the recording like [`Self::write_recording_stopped`] and, under
-    /// the same row lock, discards everything recorded before now. Every
-    /// part started before now, so every part is discarded; one discarded
-    /// earlier keeps its time. Transcript ingest takes the call's row lock
+    /// the same row lock, discards everything the live session recorded
+    /// before now: the parts that started with it or after (at or after the
+    /// session's `calls.created_at`); one discarded earlier keeps its time.
+    /// An earlier session of a resumed meeting is an ended record others may
+    /// have seen: its parts, record columns, transcript and summary stay. Transcript ingest takes the call's row lock
     /// too (`FOR KEY SHARE`), so a segment written while this ran is
     /// committed before the delete below reads, and one written after sees
     /// the discard. The parts keep their files' keys, pending, until their
@@ -146,25 +148,27 @@ impl PgCallRepo {
         )
         .fetch_one(tx.as_mut())
         .await?;
-        // Part 0 takes the call's file and preview when it lacks them, so a
-        // retry still finds them once the call forgot them.
+        // The session's first part (part 0, or the part a resumed meeting's
+        // session opened) takes the call's file and preview when it lacks
+        // them, so a retry still finds them once the call forgot them.
         let parts = sqlx::query!(
             r#"
             UPDATE call_recording_parts
                SET discarded_at = COALESCE(discarded_at, $2),
-                   recording_key = CASE WHEN part_index = 0
+                   recording_key = CASE WHEN started_at = $5
                                         THEN COALESCE(recording_key, $3)
                                         ELSE recording_key END,
-                   preview_key = CASE WHEN part_index = 0
+                   preview_key = CASE WHEN started_at = $5
                                       THEN COALESCE(preview_key, $4)
                                       ELSE preview_key END
-             WHERE call_id = $1
+             WHERE call_id = $1 AND started_at >= $5
             RETURNING part_index, recording_key, preview_key, files_deleted_at
             "#,
             call_id,
             discarded_at,
             call.recording_key,
             call.preview_url,
+            call.created_at,
         )
         .fetch_all(tx.as_mut())
         .await?;

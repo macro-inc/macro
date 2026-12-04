@@ -1,10 +1,15 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT recording_discarded_at FROM calls WHERE id = $1 FOR KEY SHARE",
+  "query": "SELECT room_name, recording_discarded_at FROM calls WHERE id = $1 FOR KEY SHARE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "room_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
         "name": "recording_discarded_at",
         "type_info": "Timestamptz"
       }
@@ -15,8 +20,9 @@
       ]
     },
     "nullable": [
+      false,
       true
     ]
   },
-  "hash": "1a8156dcc37ea1170f2c26c11c9b0b3793ec61c9a869b3fd9ad074d20b743017"
+  "hash": "0f5be262257d16ccb31db799895d7543beee1bd7c7b94fbb4550d8e8bb8f8faf"
 }
