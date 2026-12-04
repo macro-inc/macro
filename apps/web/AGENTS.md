@@ -850,6 +850,10 @@ phone, and a link that names no page says it is unavailable without Try again.
 A day whose times can't be read offers Try again where the times go, which the
 keyboard reaches after Refresh, on desktop and phone; it reads that day again
 and leaves the keyboard on Refresh.
+The month is one Tab stop that the arrows, Home/End and Page Up/Down move
+through (at a fixed clock), never before today, on desktop and phone, that a
+new time zone brings back to today, and the keyboard follows a chosen time to
+the details heading and back.
 Its receipt cases: one that can't be
 read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
