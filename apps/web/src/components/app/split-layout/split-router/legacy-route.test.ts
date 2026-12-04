@@ -147,6 +147,20 @@ describe('legacy link mentions', () => {
     });
   });
 
+  it.each(['task', 'md'])(
+    'keeps the comment a %s comment link names',
+    (type) => {
+      const documentId = '01a15f1b-5b91-7aa3-885d-7d31fcc5a777';
+      expect(
+        resolveMention(appUrl(`/${type}/${documentId}?comment_id=comment-1`))
+      ).toEqual({
+        id: documentId,
+        block: type,
+        params: { comment_id: 'comment-1' },
+      });
+    }
+  );
+
   it('keeps the table and view of a database link opened in the app', () => {
     const databaseId = '01a1d6aa-3b54-72fc-8a19-2f097c4ba71e';
     expect(
@@ -274,6 +288,18 @@ describe('opening an app URL', () => {
       expect(solid.landed()).toBe(`/app/${destination.path}`);
     }
   );
+  it.each([
+    '/app/task/task-1?comment_id=comment-1',
+    '/app/md/document-1?comment_id=comment-1',
+    '/app/md/document-1?node_id=node-1',
+  ])('keeps the place a document link names on touch: %s', async (url) => {
+    vi.useFakeTimers();
+    const { solid, router } = openApp(url, true);
+    await router.settled();
+    vi.runAllTimers();
+
+    expect(solid.landed()).toBe(url);
+  });
   it.each([
     '/drive/md/document',
     '/drive/recent/pdf/document',

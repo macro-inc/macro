@@ -148,6 +148,29 @@ it('picks a listed view from a hardware keyboard and keeps the keyboard up', () 
   expect(document.activeElement).toBe(field);
 });
 
+it('takes ArrowUp from the field to the last listed row, not to the field start', () => {
+  const { field, search } = renderPage();
+  field.focus();
+  fireEvent.input(field, { target: { value: 'invoice in:s' } });
+  expect(screen.queryByRole('option', { selected: true })).toBeNull();
+
+  // Shift+ArrowUp still selects the field's text.
+  expect(fireEvent.keyDown(field, { key: 'ArrowUp', shiftKey: true })).toBe(
+    true
+  );
+  expect(screen.queryByRole('option', { selected: true })).toBeNull();
+
+  // Signal, Sent, Shared: ArrowUp from the field lands on Shared.
+  expect(fireEvent.keyDown(field, { key: 'ArrowUp' })).toBe(false);
+  expect(screen.getByRole('option', { selected: true }).textContent).toBe(
+    'in:shared'
+  );
+  expect(fireEvent.keyDown(field, { key: 'ArrowUp' })).toBe(false);
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(search()).toBe('invoice in:sent ');
+  expect(document.activeElement).toBe(field);
+});
+
 it('remembers the search it is left with', async () => {
   const { field } = renderPage();
   field.focus();

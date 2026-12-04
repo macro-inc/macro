@@ -433,6 +433,9 @@ impl GraphqlTeamAgentMailMessage {
     }
 }
 
+/// The GraphQL type of a message, as a normalized cache names it.
+pub(crate) const MESSAGE_TYPE: &str = "TeamAgentMailMessage";
+
 /// A message's global id: the agent and its provider id, opaque.
 pub(crate) fn message_key(agent: &MacroUserIdStr<'_>, message_id: &str) -> ID {
     let pair = serde_json::json!([agent.as_ref(), message_id]).to_string();

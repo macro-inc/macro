@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
@@ -28,7 +29,10 @@ import {
   Switch,
 } from 'solid-js';
 import type { DocxBlockData } from './definition';
-import { createDocxDownload } from './primitives/create-docx-download';
+import {
+  createDocxDownload,
+  type DocxDownloadFailure,
+} from './primitives/create-docx-download';
 import {
   buildDocxSeed,
   connectDocxSync,
@@ -41,6 +45,12 @@ import { DocxCommentMargin, DocxDetachedComments } from './views/DocxComments';
 import { DocxEditorView } from './views/DocxEditorView';
 import { DocxHeader } from './views/docx-header';
 import { MobileDocxHeader } from './views/mobile/docx-header';
+
+const DOWNLOAD_FAILURE_SUBTEXT = {
+  unavailable: 'common.previewOriginalUnavailable',
+  processing: 'entityActions.downloadStillProcessing',
+  failed: 'entityActions.downloadFailedTryAgain',
+} as const satisfies Record<DocxDownloadFailure, string>;
 
 // PDF.js and its viewer load only for a file the editor can't read.
 const PdfDetail = lazyNamed(
@@ -99,7 +109,10 @@ export default function DocxBlock(props: { share?: string }) {
   const docxDownload = createDocxDownload({
     documentId,
     fileName,
-    onError: reportError,
+    onFailure: (failure) =>
+      toast.failure(t('entityActions.downloadFailed'), {
+        subtext: t(DOWNLOAD_FAILURE_SUBTEXT[failure]),
+      }),
   });
 
   return (

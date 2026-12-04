@@ -29,6 +29,12 @@ async function openEditor(page: Page, link: 'new' | 'existing') {
       .getByRole('button', { name: 'New booking link' })
       .first()
       .click();
+  } else if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+    // A phone has no Options button: a long press opens the link's sheet.
+    await page
+      .getByRole('button', { name: '30 minute meeting', exact: true })
+      .dispatchEvent('contextmenu');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
   } else {
     await page
       .getByRole('button', { name: 'Options for 30 minute meeting' })

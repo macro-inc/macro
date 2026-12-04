@@ -11,7 +11,7 @@ ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars", "dep:anyhow"]
 postgres = ["dep:sqlx"]
 inbound = ["dep:axum", "dep:macro_authorization", "dep:agent_correlation", "dep:tokio", "schema"]
 schema = ["dep:utoipa"]
-calendar = ["dep:calendar_events", "dep:teams", "dep:macro_user_id", "dep:reqwest"]
+calendar = ["dep:calendar_events", "dep:teams", "dep:macro_user_id", "dep:reqwest", "dep:strum"]
 
 [dependencies]
 reqwest = { workspace = true, optional = true }
@@ -20,6 +20,7 @@ async-trait = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
 email_validator = { path = "../email_validator" }
+model_user = { path = "../model_user" }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
@@ -29,6 +30,7 @@ uuid = { workspace = true }
 thiserror = { workspace = true }
 rootcause = { workspace = true }
 tracing = { workspace = true }
+strum = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true }
@@ -40,7 +42,6 @@ agent_correlation = { path = "../agent_correlation", optional = true }
 tokio = { workspace = true, optional = true, features = ["rt"] }
 
 [dev-dependencies]
-model_user = { path = "../model_user" }
 reqwest = { workspace = true }
 tokio = { workspace = true }
 wiremock = { workspace = true }
