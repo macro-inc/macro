@@ -1,4 +1,5 @@
 import { createTaskWithProperties } from '@block-md/util/taskComposerProperties';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
@@ -167,6 +168,15 @@ export function createProjectSources(
         }),
         () => cache
       );
+      const settleDeletes = async (
+        ids: readonly string[],
+        deleted: Set<string>
+      ) => {
+        await refresh(ids);
+        // Search reads an index that catches up asynchronously, so its
+        // refetch can still return the deleted projects.
+        removeSearchEntities(deleted, (item) => item.type === 'project');
+      };
       // Deletes resolve with their failures so a batch refreshes the list once.
       const remove = useMutation(
         () => ({
@@ -185,15 +195,23 @@ export function createProjectSources(
           },
           onSuccess: async (failures, ids) => {
             if (failures.length === ids.length) return;
-            await refresh(ids);
-            // Search reads an index that catches up asynchronously, so its
-            // refetch can still return the deleted projects.
             const failed = new Set(failures.map(({ id }) => id));
-            removeSearchEntities(
-              new Set(ids.filter((id) => !failed.has(id))),
-              (item) => item.type === 'project'
+            await settleDeletes(
+              ids,
+              new Set(ids.filter((id) => !failed.has(id)))
             );
           },
+        }),
+        () => cache
+      );
+      // A project's page answers its own delete when the server does, as a
+      // document's page does, so it toasts and leaves without waiting for the
+      // refresh, which can take seconds.
+      const removeOne = useMutation(
+        () => ({
+          mutationFn: (id: string) => throwOnErr(() => client.delete(id)),
+          onSuccess: (_result, id) =>
+            fireAndForget(settleDeletes([id], new Set([id])), 'projects'),
         }),
         () => cache
       );
@@ -279,6 +297,7 @@ export function createProjectSources(
           create.isPending ||
           update.isPending ||
           remove.isPending ||
+          removeOne.isPending ||
           property.isPending ||
           assign.isPending,
         create: (input) => create.mutateAsync(input),
@@ -289,8 +308,7 @@ export function createProjectSources(
           await update.mutateAsync({ id, memberIds });
         },
         delete: async (id) => {
-          const [failure] = await remove.mutateAsync([id]);
-          if (failure) throw failure.error;
+          await removeOne.mutateAsync(id);
         },
         deleteMany: async (ids) =>
           (await remove.mutateAsync(ids)).map(({ id }) => id),

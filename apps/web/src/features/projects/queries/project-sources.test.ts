@@ -205,6 +205,50 @@ it('drops deleted projects from cached Search pages after the refetch', async ()
   dispose();
 });
 
+it("answers a project page's own delete before its refresh lands", async () => {
+  let land = () => {};
+  vi.mocked(revalidateActivityQueries).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        land = resolve;
+      })
+  );
+  const cache = new QueryClient();
+  const { remove, dispose } = createRoot((dispose) => ({
+    remove: createProjectSources(
+      {
+        delete: async (id: string) =>
+          id === 'refused' ? err([{ code: 'denied' }]) : ok(undefined),
+      } as never,
+      { client: () => ({}) as never, cacheHost: () => undefined },
+      cache,
+      () => 'viewer'
+    ).createCommands().delete,
+    dispose,
+  }));
+
+  let answered = false;
+  const removal = (async () => {
+    await remove('launch');
+    answered = true;
+  })();
+  await vi.waitFor(() => expect(answered).toBe(true));
+  await removal;
+  expect(removeSearchEntities).not.toHaveBeenCalled();
+
+  land();
+  await vi.waitFor(() =>
+    expect(removeSearchEntities).toHaveBeenCalledWith(
+      new Set(['launch']),
+      expect.any(Function)
+    )
+  );
+
+  await expect(remove('refused')).rejects.toThrow();
+  expect(revalidateActivityQueries).toHaveBeenCalledOnce();
+  dispose();
+});
+
 it('reads again only the projects a write names, and only unmaintained lists', async () => {
   mock.saveProperty.mockResolvedValue({});
   const client = {};

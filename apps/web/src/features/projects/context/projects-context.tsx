@@ -126,6 +126,8 @@ export type ProjectsContext = {
       projectId: string | undefined,
       taskIds: readonly string[]
     ): Promise<ProjectAssignmentResult[]>;
+    /** Resolves once the server deletes the project; the refresh it starts
+     * runs on behind it. */
     delete(id: string): Promise<void>;
     /** Deletes each project and refreshes once; resolves with the ids that failed. */
     deleteMany(ids: readonly string[]): Promise<string[]>;

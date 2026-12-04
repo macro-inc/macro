@@ -9,8 +9,8 @@ type ShownProjectDeleteOptions = {
 };
 
 /**
- * Deletes the project a page shows. The refresh that follows a delete drops
- * the project, which can dispose the page's header (and this owner) before
+ * Deletes the project a page shows. The delete's Soup update can drop the
+ * project, which can dispose the page's header (and this owner) before
  * `remove` resolves, so nothing reads the project once the delete is sent.
  */
 export function createShownProjectDelete(options: ShownProjectDeleteOptions) {
@@ -55,12 +55,12 @@ type HeldProject = {
 };
 
 /**
- * Keeps the page's project on screen while the page's own delete of it is out,
- * as a document's page does: the delete resolves only after the refresh that
- * drops the project, which would otherwise empty the page to its skeleton or
- * "Project unavailable" before the delete returns and the page leaves. A
- * refused delete lets the project go back to what the source reads; a finished
- * one holds it until the page releases it after leaving.
+ * Keeps the page's project on screen from its own delete until the page has
+ * left it: the delete's Soup update and the refresh behind it read the project
+ * as pending, then gone, which would otherwise empty the page to its skeleton
+ * or "Project unavailable" while it leaves. A refused delete lets the project
+ * go back to what the source reads; a finished one holds it until the page
+ * releases it after leaving.
  */
 export function createShownProjectDeleteHold(options: ShownProjectHoldOptions) {
   const [held, setHeld] = createSignal<HeldProject>();
