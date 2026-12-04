@@ -223,12 +223,15 @@ impl DocxLiveCopy for ApiContext {
         err
     )]
     async fn build(&self, document_id: &str) -> Result<LiveBuild, Self::Err> {
-        let Ok(permit) = tokio::time::timeout(BUILD_WAIT, self.docx_live.builds.acquire()).await
+        // The slot is held until the build itself ends: a caller that gives
+        // up (and retries) must not free it while the build still runs.
+        let Ok(permit) =
+            tokio::time::timeout(BUILD_WAIT, self.docx_live.builds.clone().acquire_owned()).await
         else {
             tracing::warn!("live DOCX export waited too long for a build slot");
             return Ok(LiveBuild::Busy);
         };
-        let _permit = permit.map_err(anyhow::Error::new)?;
+        let permit = permit.map_err(anyhow::Error::new)?;
 
         let state = match self
             .sync_service_client
@@ -246,18 +249,25 @@ impl DocxLiveCopy for ApiContext {
 
         let build_span = tracing::info_span!(parent: &span, "docx.build");
         let started = std::time::Instant::now();
-        let built =
-            tokio::task::spawn_blocking(move || build_span.in_scope(|| room_docx(&state.snapshot)))
-                .await
-                .map_err(anyhow::Error::new)??;
+        let snapshot = state.snapshot;
+        let built = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            build_span.in_scope(|| room_docx(&snapshot))
+        })
+        .await
+        .map_err(anyhow::Error::new)??;
         let Some(built) = built else {
             return Ok(LiveBuild::Unseeded);
         };
+        // Stored under the version as sync-service names it, the name
+        // `cached` looks up; the version read from the snapshot only stands
+        // in for a sync-service that predates the header.
+        let version = state.version.unwrap_or(built.version);
         span.record("build_ms", started.elapsed().as_millis() as u64);
         span.record("export_bytes", built.docx.len());
-        span.record("version", built.version.as_str());
+        span.record("version", version.as_str());
 
-        let key = live_export_key(document_id, &built.version);
+        let key = live_export_key(document_id, &version);
         self.s3_client
             .upload_document(&key, built.docx)
             .instrument(tracing::info_span!("export.store"))

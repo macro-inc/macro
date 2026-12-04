@@ -196,7 +196,8 @@ async fn bounded_body(
     {
         return Err(DocumentStateError::TooLarge);
     }
-    let mut body = Vec::new();
+    let expected = response.content_length().unwrap_or(0) as usize;
+    let mut body = Vec::with_capacity(expected.min(bound));
     while let Some(chunk) = response
         .chunk()
         .await
