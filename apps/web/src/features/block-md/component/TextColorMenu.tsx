@@ -8,6 +8,7 @@ import {
 import {
   $applyTextColor,
   choiceColors,
+  type SelectedTextColor,
   type TextColorChoice,
 } from '@core/component/LexicalMarkdown/plugins/text-color/textColor';
 import { textColorLabel } from '@core/component/LexicalMarkdown/plugins/text-color/textColorLabels';
@@ -23,9 +24,14 @@ const COLORS: Array<TextColor | null> = [null, ...TEXT_COLORS];
 function selectedColor(
   selection: SelectionData | undefined,
   kind: TextColorChoice['kind']
-): TextColor | null {
+): SelectedTextColor {
   if (!selection) return null;
   return kind === 'text' ? selection.textColor : selection.backgroundColor;
+}
+
+/** A palette color to preview on the menu button, if the selection has one. */
+function previewColor(color: SelectedTextColor): TextColor | undefined {
+  return color === null || color === 'mixed' ? undefined : color;
 }
 
 /**
@@ -92,8 +98,10 @@ export function TextColorMenu(props: {
       >
         <TextColorSwatch
           colors={{
-            text: props.selection?.textColor ?? undefined,
-            background: props.selection?.backgroundColor ?? undefined,
+            text: previewColor(selectedColor(props.selection, 'text')),
+            background: previewColor(
+              selectedColor(props.selection, 'background')
+            ),
           }}
         />
       </Dropdown.Trigger>

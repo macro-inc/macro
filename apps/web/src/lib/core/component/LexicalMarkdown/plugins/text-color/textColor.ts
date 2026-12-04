@@ -26,6 +26,7 @@ import {
   $isRootNode,
   $setSelection,
   type BaseSelection,
+  getStyleObjectFromCSS,
 } from 'lexical';
 
 /** A color to apply; `null` is Default, which removes that kind of color. */
@@ -49,19 +50,27 @@ function $colorableSelection(): BaseSelection | null {
 }
 
 /**
- * The palette color of one kind on all the selected text, or null when it has
- * none or mixes several.
+ * The color of one kind on the selected text: a palette color, `null` for
+ * Default (none), or `'mixed'` when the text differs or holds a color outside
+ * the palette. At a caret it is the color the next typed text gets.
  */
+export type SelectedTextColor = TextColor | null | 'mixed';
+
+const DEFAULT_VALUE = 'default';
+
 export function $selectedTextColor(
   selection: BaseSelection,
   kind: TextColorKind
-): TextColor | null {
-  const value = $getSelectionStyleValueForProperty(
-    selection,
-    TEXT_COLOR_CSS_PROPERTY[kind],
-    ''
-  );
-  return textColorFromCssValue(kind, value) ?? null;
+): SelectedTextColor {
+  const property = TEXT_COLOR_CSS_PROPERTY[kind];
+  // A caret's own style is what typing uses; Lexical's reader falls back to
+  // the text around it once that style no longer names the property.
+  const value =
+    $isRangeSelection(selection) && selection.isCollapsed()
+      ? (getStyleObjectFromCSS(selection.style)[property] ?? DEFAULT_VALUE)
+      : $getSelectionStyleValueForProperty(selection, property, DEFAULT_VALUE);
+  if (value === DEFAULT_VALUE) return null;
+  return textColorFromCssValue(kind, value) ?? 'mixed';
 }
 
 /**

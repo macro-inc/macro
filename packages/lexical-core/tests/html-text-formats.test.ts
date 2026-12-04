@@ -248,6 +248,24 @@ describe('text color Markdown transformers', () => {
     ]);
   });
 
+  it('keeps escaped delimiters inside the color span', () => {
+    const editor = createEditorFromText([
+      { formats: [], style: RED, text: 'wow*' },
+      { formats: ['bold'], style: RED, text: 'a_' },
+    ]);
+    const serialized = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+
+    expect(serialized).toBe(
+      '<span color="red">wow\\*</span>**<span color="red">a\\_</span>**'
+    );
+    expect(readTextStyles(importMarkdown(serialized, ALL_TRANSFORMERS))).toEqual(
+      [
+        { bold: false, style: RED, text: 'wow*', underline: false },
+        { bold: true, style: RED, text: 'a_', underline: false },
+      ]
+    );
+  });
+
   it('drops colors from external Markdown and keeps the text', () => {
     const editor = createEditorFromText([
       { formats: ['underline'], style: RED, text: 'red' },

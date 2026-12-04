@@ -36,6 +36,13 @@ const MARKDOWN_TEXT_TAGS = [
   ),
 ].sort((left, right) => right.length - left.length);
 
+/** Whether an odd run of backslashes precedes `index`. */
+function isEscaped(text: string, index: number): boolean {
+  let backslashes = 0;
+  while (text[index - backslashes - 1] === '\\') backslashes++;
+  return backslashes % 2 === 1;
+}
+
 function wrapInsideMarkdownTags(
   content: string,
   openingTags: string,
@@ -58,8 +65,11 @@ function wrapInsideMarkdownTags(
 
   while (inner !== '') {
     const whitespace = inner.match(/\s+$/)?.[0];
-    const tag = MARKDOWN_TEXT_TAGS.find((candidate) =>
-      inner.endsWith(candidate)
+    // An escaped `*` or `_` at the end is text, not a closing delimiter.
+    const tag = MARKDOWN_TEXT_TAGS.find(
+      (candidate) =>
+        inner.endsWith(candidate) &&
+        !isEscaped(inner, inner.length - candidate.length)
     );
     const boundary = whitespace ?? tag;
     if (!boundary) break;

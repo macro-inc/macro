@@ -11,7 +11,7 @@ import {
   $isTableCellNode,
   $isTableSelection,
 } from '@lexical/table';
-import type { ElementName, TextColor } from '@macro-inc/lexical-core';
+import type { ElementName } from '@macro-inc/lexical-core';
 import {
   $getSelection,
   $isNodeSelection,
@@ -24,7 +24,10 @@ import {
 } from 'lexical';
 import { createStore, type SetStoreFunction } from 'solid-js/store';
 import type { LexicalWrapper } from '../../context/LexicalWrapperContext';
-import { $selectedTextColor } from '../text-color/textColor';
+import {
+  $selectedTextColor,
+  type SelectedTextColor,
+} from '../text-color/textColor';
 
 /**
  * Useful data about Lexical's current selection. If the selection is Lexical
@@ -44,9 +47,9 @@ export type SelectionData = {
   superscript: boolean;
   subscript: boolean;
   highlight: boolean;
-  /** The palette colors on all the selected text, null when none or mixed. */
-  textColor: TextColor | null;
-  backgroundColor: TextColor | null;
+  /** The colors on the selected text; null is Default. */
+  textColor: SelectedTextColor;
+  backgroundColor: SelectedTextColor;
   elementsInRange: Set<ElementName>;
   nodeKeys: Set<NodeKey>;
   hasLinks: boolean;
