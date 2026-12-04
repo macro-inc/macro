@@ -114,11 +114,11 @@ export function DraftEditor(props: {
           );
           const selection = props.initialSelection;
           if (selection) {
-            editor.dispatchCommand(SELECTION_FROM_CODE_COMMAND, undefined);
             editor.update(
               () => {
                 const nodes = $getRoot().getAllTextNodes();
                 if (!nodes.length) return;
+                editor.dispatchCommand(SELECTION_FROM_CODE_COMMAND, undefined);
                 const range = $createRangeSelection();
                 const pointAt = (offset: number) => {
                   for (const node of nodes) {

@@ -183,10 +183,10 @@ function $updateDomRectInSelction(
 }
 
 /**
- * A range selection's ends as offsets into the editor's text, which stay put
- * when formatting splits or merges its text nodes.
+ * A range selection's ends as offsets into the editor's text, and the text it
+ * covers, which stay put when formatting splits or merges its text nodes.
  */
-function $textOffsets(selection: BaseSelection | null) {
+function $textRange(selection: BaseSelection | null) {
   if (!$isRangeSelection(selection)) return null;
   const nodes = $getRoot().getAllTextNodes();
   const offsets: number[] = [];
@@ -201,7 +201,11 @@ function $textOffsets(selection: BaseSelection | null) {
     if (!node) return null;
     offsets.push(offset + point.offset);
   }
-  return offsets;
+  return {
+    anchor: offsets[0],
+    focus: offsets[1],
+    text: selection.getTextContent(),
+  };
 }
 
 function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
@@ -209,7 +213,7 @@ function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
   // `held` from a selection made by code until the person presses a key or
   // the pointer in the editor, then `released` until the selection changes.
   let selectionFromCode: 'held' | 'released' | undefined;
-  let codeSelection: number[] | null = null;
+  let codeSelection: ReturnType<typeof $textRange> = null;
   const release = () => {
     if (selectionFromCode === 'held') selectionFromCode = 'released';
   };
@@ -223,17 +227,19 @@ function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
     if (selectionFromCode === undefined) return false;
     if (selectionFromCode === 'held') {
       // Lexical reads the selection back from the DOM; keep its reading.
-      codeSelection = $textOffsets(selection);
+      codeSelection = $textRange(selection);
       return true;
     }
-    const offsets = $textOffsets(selection);
-    if (
-      codeSelection &&
-      offsets &&
-      offsets[0] === codeSelection[0] &&
-      offsets[1] === codeSelection[1]
-    ) {
-      return true;
+    if (codeSelection) {
+      const range = $textRange(selection);
+      if (
+        range &&
+        range.anchor === codeSelection.anchor &&
+        range.focus === codeSelection.focus &&
+        range.text === codeSelection.text
+      ) {
+        return true;
+      }
     }
     forgetCodeSelection();
     return false;

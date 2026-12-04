@@ -314,6 +314,9 @@ test('keeps the format bar closed when a restored composer with mixed formatting
   );
   await page.waitForTimeout(500);
   await expect(formatBar(page)).toBeHidden();
+
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect(formatBar(page)).toBeVisible();
 });
 
 test('opens a cleared restored composer afresh when the same text comes back', async ({
