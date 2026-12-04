@@ -1069,6 +1069,11 @@ async function createCalendarEvent(
                 live: () =>
                   isCalendarEventCreating(event.id) ||
                   createdCalendarEventId(event.id) !== undefined,
+                sent: {
+                  title: event.title,
+                  calendarId: event.calendarId,
+                  time: event.time,
+                },
               });
               args.onAccepted?.(event);
             },

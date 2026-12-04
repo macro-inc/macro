@@ -620,6 +620,11 @@ type ShownCreate = {
   ids: () => readonly string[];
   /** Whether the create is still out or has landed; false once it is refused. */
   live: () => boolean;
+  /**
+   * What the create sent, which the server's copy carries until the create
+   * is answered, whatever later writes do to the local copy meanwhile.
+   */
+  sent: Pick<CalendarOccurrenceItem['event'], 'title' | 'calendarId' | 'time'>;
 };
 
 /**
@@ -628,14 +633,16 @@ type ShownCreate = {
  * can still be answered by the server meanwhile (a cache busy past the read
  * deadline races it), or by one that began before the commit and lands after
  * it. The server's copy can reach a viewport before its id is known, so a
- * copy that arrives at the time the viewport shows the local one stands for
- * it. `drop`, for a create that failed, also takes the local copy off.
+ * copy that arrives where the local one is shown, with the title, calendar
+ * and time the create sent, stands for it. `drop`, for a create that failed,
+ * also takes the local copy off.
  */
 export function holdShownEvent(
   client: QueryClient,
   create: ShownCreate,
   session = queryAccountSession()
 ) {
+  /** Server ids of copies that arrived where a local copy is shown. */
   const arrived = new Set<string>();
   const held = holdOccurrencePatch((items, shown) => {
     if (!create.live()) return items;
@@ -647,10 +654,7 @@ export function holdShownEvent(
     const before = new Set(shown.map(occurrenceIdentity));
     const serverCopy = items.find(
       (item) =>
-        !before.has(occurrenceIdentity(item)) &&
-        kept.some((local) =>
-          sameEventTime(local.occurrence.time, item.occurrence.time)
-        )
+        !before.has(occurrenceIdentity(item)) && isSentCopy(create.sent, item)
     );
     if (!serverCopy) return [...items, ...kept];
     arrived.add(serverCopy.event.id);
@@ -663,6 +667,14 @@ export function holdShownEvent(
       removeShownEvent(client, create.ids());
     },
   };
+}
+
+function isSentCopy(sent: ShownCreate['sent'], item: CalendarOccurrenceItem) {
+  return (
+    item.event.title === sent.title &&
+    (sent.calendarId == null || item.event.calendarId === sent.calendarId) &&
+    sameEventTime(sent.time, item.event.time)
+  );
 }
 
 function sameEventTime(a: EventTime, b: EventTime) {

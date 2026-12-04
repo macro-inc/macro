@@ -38,6 +38,7 @@ import {
 import {
   holdShownEvent,
   invalidateCalendarOccurrences,
+  patchOccurrenceViewports,
   useCalendarOccurrencesQuery,
 } from '../occurrences';
 
@@ -720,6 +721,33 @@ describe('calendar week after an event is deleted elsewhere', () => {
 });
 
 describe('calendar week while a new event’s create is out', () => {
+  const holds: Array<ReturnType<typeof holdShownEvent>> = [];
+  /**
+   * Holds the new event as its create would, with what it sent; each test's
+   * holds end after it.
+   */
+  const holdNewEvent = (
+    query: ReturnType<typeof useCalendarOccurrencesQuery>,
+    live = () => true
+  ) => {
+    const local = query.data?.items.find((item) => item.event.id === 'event-2');
+    if (!local) throw new Error('the week does not show the new event');
+    const hold = holdShownEvent(client, {
+      ids: () => ['event-2'],
+      live,
+      sent: {
+        title: local.event.title,
+        calendarId: local.event.calendarId,
+        time: local.event.time,
+      },
+    });
+    holds.push(hold);
+    return hold;
+  };
+  afterEach(() => {
+    for (const hold of holds.splice(0)) hold.release();
+  });
+
   /** Answers the next read from the server: the cache refuses it. */
   async function readFromServer(
     cache: ReturnType<typeof fakeCalendarCache>,
@@ -760,10 +788,7 @@ describe('calendar week while a new event’s create is out', () => {
 
   it('keeps the new event on the week when the server answers before the create lands', async () => {
     const { cache, query } = await weekWithNewEvent();
-    const shown = holdShownEvent(client, {
-      ids: () => ['event-2'],
-      live: () => true,
-    });
+    const shown = holdNewEvent(query);
 
     await readFromServer(cache, query, [existing]);
     expect(mocks.directPage).toHaveBeenCalledOnce();
@@ -780,10 +805,7 @@ describe('calendar week while a new event’s create is out', () => {
 
   it('shows the event once when the server’s copy arrives before its id is known', async () => {
     const { cache, query } = await weekWithNewEvent();
-    const shown = holdShownEvent(client, {
-      ids: () => ['event-2'],
-      live: () => true,
-    });
+    const shown = holdNewEvent(query);
 
     await readFromServer(cache, query, [existing, landed]);
     expect(eventIds(query.data)).toEqual(['event-1', 'event-3']);
@@ -795,13 +817,99 @@ describe('calendar week while a new event’s create is out', () => {
     cache.controller.dispose();
   });
 
+  const series = (eventId: string, title: string, day: string) =>
+    graphqlOccurrence({
+      id: `${eventId}:2026-10-${day}T09:00:00+00:00`,
+      eventId,
+      occurrenceKey: `2026-10-${day}T09:00:00+00:00`,
+      time: {
+        __typename: 'GraphqlTimedEventTime',
+        startsAt: `2026-10-${day}T09:00:00Z`,
+        endsAt: `2026-10-${day}T09:30:00Z`,
+        timeZone: null,
+      },
+      event: graphqlEvent({ id: eventId, title }),
+    });
+  const occurrencesOf = (
+    query: ReturnType<typeof useCalendarOccurrencesQuery>
+  ) =>
+    query.data?.items.map(
+      (item) => `${item.event.id} ${item.occurrence.occurrenceKey}`
+    );
+
+  it('keeps every occurrence of a new series the server answered before its id is known', async () => {
+    const { cache, query } = await weekWithNewEvent();
+    const shown = holdNewEvent(query);
+    const landedSeries = ['07', '08'].map((day) =>
+      series('event-3', '[dev-verify] created', day)
+    );
+
+    await readFromServer(cache, query, [existing, ...landedSeries]);
+    await readFromServer(cache, query, [existing]);
+    expect(occurrencesOf(query)).toEqual([
+      `event-1 ${existing.occurrenceKey}`,
+      'event-3 2026-10-07T09:00:00+00:00',
+      'event-3 2026-10-08T09:00:00+00:00',
+    ]);
+    shown.release();
+    cache.controller.dispose();
+  });
+
+  it('does not take an unrelated event in the new event’s slot for it', async () => {
+    const { cache, query } = await weekWithNewEvent();
+    holdNewEvent(query);
+    const other = ['07', '08'].map((day) =>
+      series('event-r', '[dev-verify] series', day)
+    );
+    const elsewhere = graphqlOccurrence({
+      ...series('event-c', '[dev-verify] created', '07'),
+      event: graphqlEvent({
+        id: 'event-c',
+        title: '[dev-verify] created',
+        calendarId: 'calendar-2',
+      }),
+    });
+
+    await readFromServer(cache, query, [existing, ...other, elsewhere]);
+    expect(occurrencesOf(query)).toEqual([
+      `event-1 ${existing.occurrenceKey}`,
+      'event-r 2026-10-07T09:00:00+00:00',
+      'event-r 2026-10-08T09:00:00+00:00',
+      'event-c 2026-10-07T09:00:00+00:00',
+      `event-2 ${created.occurrenceKey}`,
+    ]);
+
+    await readFromServer(cache, query, [existing]);
+    expect(occurrencesOf(query)).toEqual([
+      `event-1 ${existing.occurrenceKey}`,
+      `event-2 ${created.occurrenceKey}`,
+    ]);
+    cache.controller.dispose();
+  });
+
+  it('shows a new event renamed while its create is out once when the server’s copy arrives', async () => {
+    const { cache, query } = await weekWithNewEvent();
+    holdNewEvent(query);
+    // The rename waits in the queue behind the create, so the server's copy
+    // keeps the title the create sent.
+    const rename = patchOccurrenceViewports(client, (items) =>
+      items.map((item) =>
+        item.event.id === 'event-2'
+          ? { ...item, event: { ...item.event, title: '[dev-verify] renamed' } }
+          : item
+      )
+    );
+    holds.push(rename);
+
+    await readFromServer(cache, query, [existing, landed]);
+    expect(eventIds(query.data)).toEqual(['event-1', 'event-3']);
+    cache.controller.dispose();
+  });
+
   it('keeps nothing once the create is refused where it was not heard', async () => {
     const { cache, query } = await weekWithNewEvent();
     let live = true;
-    const shown = holdShownEvent(client, {
-      ids: () => ['event-2'],
-      live: () => live,
-    });
+    const shown = holdNewEvent(query, () => live);
 
     // Another cache host took over and the server refused the create there.
     live = false;
