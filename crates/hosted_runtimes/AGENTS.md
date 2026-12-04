@@ -164,6 +164,22 @@ read it before changing behaviour.
   `[100]`, no pause on rollback). `Update` and `Status` are one computer's
   update, its `confirm` the typed computer id.
 
+- `src/domain/image_admin.rs` (`ImageAdmin`, `ImagesCommand`, port
+  `ImageCatalog`, adapter `outbound/pg/image_catalog.rs`): the control
+  plane's `images` area. `Publish` records an `image_release` (version,
+  source commit, files; the same files again is a no-op, other files or
+  files an earlier upgrade of the version rolled out differ: refused);
+  `SetDesired` sets one family's (`regular`, `agent`: `agent_user_id` on
+  the computer) `desired_image` only while it is the `expected` one read.
+  Files live at `image_file_key` in `TEAMMATE_RUNTIME_BUCKET`, presigned
+  by `S3RuntimeReleaseCatalog` (`ImageFileUrls`).
+  `src/domain/operator/image_convergence.rs` (`ImageConvergence::pass`,
+  span `computer.image_convergence.pass`): while no upgrade is open, starts
+  one image upgrade of up to 50 due computers of the first family off its
+  desired image (running, awake, on a Firecracker host, not failed toward
+  it within `RETRY_DELAY`); runs where the upgrade pass runs. New
+  computers still boot `COMPUTERS_IMAGE`/`COMPUTERS_AGENT_IMAGE`.
+
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
   `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
   `services/agent_harness_service/src/computers.rs`): the release rollout.
