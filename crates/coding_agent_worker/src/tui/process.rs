@@ -18,10 +18,10 @@ pub(crate) fn harness_child(harness_command: &str) -> Option<Child> {
     pick(own_children()?, harness_command)
 }
 
-/// This process's direct children, as `ps` lists them.
+/// This process's live direct children, as `ps` lists them.
 fn own_children() -> Option<Vec<Child>> {
     let ps = std::process::Command::new("ps")
-        .args(["-axo", "pid=,ppid=,comm="])
+        .args(["-axo", "pid=,ppid=,stat=,comm="])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -33,10 +33,11 @@ fn own_children() -> Option<Vec<Child>> {
     Some(children(&table, std::process::id(), lister))
 }
 
-/// Direct children of `parent` in a `ps -axo pid=,ppid=,comm=` table, without
-/// `lister`: the `ps` that printed the table is itself one of them, and left
-/// in, a harness running under another name (`python`, `node`) is never the
-/// only child.
+/// Live direct children of `parent` in a `ps -axo pid=,ppid=,stat=,comm=`
+/// table. Left out, since either would keep a harness running under another
+/// name (`python`, `node`) from being the only child: `lister`, the `ps` that
+/// printed the table, and exited children not yet reaped (state `Z`), such as
+/// the browser helper the panel starts and never waits for.
 fn children(table: &str, parent: u32, lister: u32) -> Vec<Child> {
     table
         .lines()
@@ -44,9 +45,10 @@ fn children(table: &str, parent: u32, lister: u32) -> Vec<Child> {
             let mut fields = line.split_whitespace();
             let pid: u32 = fields.next()?.parse().ok()?;
             let ppid: u32 = fields.next()?.parse().ok()?;
+            let exited = fields.next()?.starts_with('Z');
             // The command may itself contain spaces; the rest of the row is it.
             let command = fields.collect::<Vec<_>>().join(" ");
-            (ppid == parent && pid != lister && !command.is_empty())
+            (ppid == parent && pid != lister && !exited && !command.is_empty())
                 .then(|| (pid, basename(&command)))
         })
         .collect()

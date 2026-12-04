@@ -2,13 +2,13 @@ use super::*;
 
 /// `ps` run by macrod (600) lists itself (700) among macrod's children.
 const TABLE: &str = "\
-    1     0 /sbin/launchd
-  400     1 /usr/sbin/sshd
-  500   400 /opt/homebrew/bin/fish
-  600   500 /Users/eric/.cargo/bin/macrod
-  601   600 /usr/local/bin/claude
-  602   600 pbcopy
-  700   600 ps
+    1     0 Ss   /sbin/launchd
+  400     1 Ss   /usr/sbin/sshd
+  500   400 S    /opt/homebrew/bin/fish
+  600   500 S+   /Users/eric/.cargo/bin/macrod
+  601   600 S+   /usr/local/bin/claude
+  602   600 S    pbcopy
+  700   600 R+   ps
 ";
 
 #[test]
@@ -29,9 +29,22 @@ fn pick_finds_the_child_named_like_the_command() {
 fn a_harness_running_under_another_name_is_found_beside_the_ps_that_listed_it() {
     // An agent installed as a script runs as its interpreter.
     let table = "\
-  600   500 /Users/me/.local/bin/macrod
-  601   600 /opt/homebrew/bin/python3.11
-  700   600 ps
+  600   500 S+   /Users/me/.local/bin/macrod
+  601   600 S+   /opt/homebrew/bin/python3.11
+  700   600 R+   ps
+";
+    let found = pick(children(table, 600, 700), "hermes");
+    assert_eq!(found, Some((601, "python3.11".to_owned())));
+}
+
+#[test]
+fn a_harness_running_under_another_name_is_found_beside_an_exited_child() {
+    // The browser helper the panel started has exited but was never reaped.
+    let table = "\
+  600   500 S+   /Users/me/.local/bin/macrod
+  601   600 S+   /opt/homebrew/bin/python3.11
+  650   600 Z+   (macrod)
+  700   600 R+   ps
 ";
     let found = pick(children(table, 600, 700), "hermes");
     assert_eq!(found, Some((601, "python3.11".to_owned())));
@@ -66,4 +79,28 @@ fn own_children_lists_a_child_and_leaves_out_the_ps_that_listed_them() {
         "{listed:?}"
     );
     assert!(!listed.iter().any(|(_, name)| name == "ps"), "{listed:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn own_children_leaves_out_a_child_that_exited_unreaped() {
+    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+
+    let mut exited = std::process::Command::new("true")
+        .spawn()
+        .expect("spawn true");
+    // Block until it has exited, leaving it unreaped (a zombie).
+    waitid(
+        WaitId::Pid(Pid::from_child(&exited)),
+        WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+    )
+    .expect("wait for true to exit");
+    let listed = own_children();
+    exited.wait().expect("reap true");
+
+    let listed = listed.expect("ps lists this process's children");
+    assert!(
+        !listed.iter().any(|(pid, _)| *pid == exited.id()),
+        "{listed:?}"
+    );
 }
