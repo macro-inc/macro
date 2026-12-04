@@ -228,8 +228,7 @@ const SHARE_LINK_SUBTEXT =
 
 type ChannelPermissionSetter = (
   channelId: string,
-  accessLevel: AccessLevel,
-  hideSuccessToast?: boolean
+  accessLevel: AccessLevel
 ) => Promise<boolean | undefined>;
 
 /**
@@ -249,8 +248,7 @@ function forwardTarget(
     accessLevel: AccessLevel | null
   ) => {
     const granted =
-      accessLevel &&
-      (await setChannelPermissions(channelId, accessLevel, true));
+      accessLevel && (await setChannelPermissions(channelId, accessLevel));
     if (!granted)
       throw new Error(
         `Could not share this ${blockAlias === 'pipeline' ? 'pipeline' : 'project'}`
@@ -803,7 +801,7 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                   ref={(handle) => setForwardRef(handle)}
                   submitPermissionInfo={{
                     setChannelPermissions: (id, accessLevel) =>
-                      props.setChannelPermissions(id, accessLevel, true),
+                      props.setChannelPermissions(id, accessLevel),
                     userPermissions: props.userPermissions,
                     channelSharePermissions: props.recipients,
                   }}
@@ -1179,7 +1177,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        toast.success('Removed channel access');
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1191,11 +1188,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        toast.success(
-          props.itemType === 'project'
-            ? 'Removed folder access'
-            : 'Removed channel access'
-        );
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1207,7 +1199,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        toast.success('Removed channel access');
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1219,7 +1210,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        toast.success('Removed channel access');
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1231,9 +1221,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        toast.success('Removed channel access', {
-          subtext: 'Channel no longer has access to this project',
-        });
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1247,7 +1234,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         await refetch();
-        toast.success('Removed channel access');
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1260,9 +1246,6 @@ export function ShareModal(props: ShareModalProps) {
       });
       if (result.isOk()) {
         await refetch();
-        toast.success('Removed channel access', {
-          subtext: 'Its members can no longer respond',
-        });
       } else {
         toast.alert('Failed to remove channel access', {
           subtext: 'Please try again',
@@ -1272,11 +1255,7 @@ export function ShareModal(props: ShareModalProps) {
   });
 
   const setChannelPermissions = createCallback(
-    async (
-      channelId: string,
-      accessLevel: AccessLevel,
-      hideSuccessToast?: boolean
-    ) => {
+    async (channelId: string, accessLevel: AccessLevel) => {
       if (
         recipientPermissions() !== Permissions.OWNER ||
         props.itemType === 'external_chat'
@@ -1329,11 +1308,6 @@ export function ShareModal(props: ShareModalProps) {
 
       if (result && result.isOk()) {
         fireAndForget(refetch(), 'share-modal');
-        if (!hideSuccessToast) {
-          toast.success('Changed channel access level', {
-            subtext: accessLevelText(accessLevel),
-          });
-        }
 
         analytics.track('share_entity', {
           entityType: props.itemType,
@@ -1373,7 +1347,6 @@ export function ShareModal(props: ShareModalProps) {
       if (userPermissions() !== Permissions.OWNER || !canShareWithTeam()) {
         return;
       }
-      const itemNoun = getShareItemNoun(props.itemType);
       const shared =
         getTeamShareScope(sharePermission.teamShareAccessLevel) !== 'NONE';
 
@@ -1424,14 +1397,8 @@ export function ShareModal(props: ShareModalProps) {
       if (props.itemType === 'call') {
         setCallRecordTeamShareCache(props.id, shared);
       }
-      if (scope === 'NONE') {
-        toast.success(`Removed team access for this ${itemNoun}`);
-        return;
-      }
+      if (scope === 'NONE') return;
 
-      toast.success('Updated team access', {
-        subtext: `The owner's team can ${scope} this ${itemNoun}`,
-      });
       analytics.track('share_entity', {
         entityType: props.itemType,
         entityId: props.id,
@@ -1505,22 +1472,10 @@ export function ShareModal(props: ShareModalProps) {
       }
 
       fireAndForget(refetch(), 'share-modal');
-      if (scope === 'NONE') {
-        toast.success(`Disabled link sharing for this ${entityLabel}`, {
-          subtext: getLinkShareScopeCopy('NONE').description,
-        });
-        return;
-      }
+      if (scope === 'NONE') return;
 
       const effectiveAccessLevel =
         sharePermission.linkShareAccessLevel ?? 'view';
-      const audience =
-        scope === 'PUBLIC'
-          ? 'Anyone with the link'
-          : "Members of the owner's team with the link";
-      toast.success(`Updated ${getLinkShareScopeCopy(scope).title} sharing`, {
-        subtext: `${audience} can ${accessLevelText(effectiveAccessLevel).toLowerCase()} this ${entityLabel}`,
-      });
 
       analytics.track('share_entity', {
         entityType: props.itemType,
@@ -1636,7 +1591,7 @@ export function ShareModal(props: ShareModalProps) {
                   editPermissionEnabled={editPermissionEnabled()}
                   submitPermissionInfo={{
                     setChannelPermissions: (id, accessLevel) =>
-                      setChannelPermissions(id, accessLevel, true),
+                      setChannelPermissions(id, accessLevel),
                     userPermissions: recipientPermissions(),
                     channelSharePermissions: recipients(),
                   }}
