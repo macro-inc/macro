@@ -1,0 +1,23 @@
+packages/sdk/src/entities/calls/call-record.ts
+  s_bcb5d5fe5057f6::t_bfef43b4ec5461 74-76
+crates/call/src/domain/service.rs
+  s_bcb5d5fe5057f6::t_bfef43b4ec5461 631-633
+postmortems/2026/2026-12-04-pr0-stop-an-iphone-ringing-after-the-ring-window.md
+  s_bcb5d5fe5057f6::t_b9d422c058f8d1 9,18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7b8484b0db255004429b44f47f5a47c4a364f500",
+  "prompts": {},
+  "sessions": {
+    "s_bcb5d5fe5057f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f22ed130-7df8-4967-a813-4635e8d798d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
