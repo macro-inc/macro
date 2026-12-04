@@ -1,0 +1,184 @@
+/**
+ * The owner's view of who the agent knows: what the People pane shows, read
+ * on the computer by `people-view.ts` and answered to Macro for the agent's
+ * owner alone. Feelings are worked out here as everywhere, from the events,
+ * by the rules. Pure. What it shows and leaves out: DESIGN.md, "The owner's
+ * view".
+ */
+import { createHash } from 'node:crypto';
+import { current } from './card.ts';
+import {
+  actOf,
+  byTime,
+  type Channel,
+  type Event,
+  type Feeling,
+  feel,
+  type Importance,
+  isInert,
+  maxEvents,
+  type Stance,
+  stance,
+} from './rules.ts';
+import type { Person } from './store.ts';
+
+/** Rows in a list at most: the most recently seen first. */
+export const maxRows = 500;
+/** Interactions on a card at most: the newest. */
+export const maxInteractions = maxEvents;
+/** Days the feeling is drawn over: one point a day, today's included. */
+export const seriesDays = 90;
+
+// A record is the agent's own file: text from it is cut to size, so no
+// record can make an answer too large.
+const maxName = 200;
+const maxSummary = 500;
+const maxReflection = 600;
+
+const keyLength = 16;
+const dayMs = 24 * 60 * 60 * 1000;
+
+const hash = (text: string): string =>
+  createHash('sha256').update(text).digest('hex').slice(0, keyLength);
+
+/** The opaque key a person goes by outside the computer: the first 16 hex of their id's sha256. */
+export const personKey = (id: string): string => hash(id);
+
+export type PersonRow = {
+  readonly key: string;
+  /** Their Macro id, `macro|…`. */
+  readonly userId: string;
+  readonly name: string;
+  readonly feeling: Feeling;
+  readonly stance: Stance;
+  /** Something they did still counts: a remembered event that moves a feeling. */
+  readonly known: boolean;
+  readonly lastContact: string | null;
+  readonly forgotten: boolean;
+};
+
+export type Interaction = {
+  /** Opaque: never the message's id. */
+  readonly id: string;
+  readonly at: string;
+  readonly channel: Channel | null;
+  /** The agent's note; empty when forgotten or said in private. */
+  readonly summary: string;
+  readonly act: string;
+  readonly importance: Importance;
+  readonly private: boolean;
+  /** What the act moves, from the rules' table. */
+  readonly moved: Feeling;
+};
+
+export type SeriesPoint = Feeling & { readonly at: string };
+
+export type PersonView = PersonRow & {
+  readonly firstMet: string | null;
+  readonly interactionCount: number | null;
+  /** Not counted by channel yet. */
+  readonly byChannel: null;
+  readonly forgottenAt: string | null;
+  readonly reflection: { readonly at: string; readonly text: string } | null;
+  /** Newest first. */
+  readonly interactions: readonly Interaction[];
+  /** One point a day, oldest first, ending now. */
+  readonly series: readonly SeriesPoint[];
+};
+
+const cut = (text: string, length: number): string => text.slice(0, length);
+
+const newest = (events: readonly Event[]): Event | undefined =>
+  [...events].sort(byTime).at(-1);
+
+export const row = (person: Person, now: Temporal.Instant): PersonRow => {
+  const feeling = feel(person.events, now);
+  return {
+    key: personKey(person.id),
+    userId: person.id,
+    name: cut(person.name, maxName),
+    feeling,
+    stance: stance(feeling),
+    known: person.events.some(
+      ({ act, forgotten }) => forgotten !== true && !isInert(act)
+    ),
+    lastContact: person.seen?.last ?? newest(person.events)?.at ?? null,
+    forgotten:
+      person.forgottenAt !== undefined ||
+      person.events.some(({ forgotten }) => forgotten === true),
+  };
+};
+
+/** The rows for a list: the most recently seen first, at most `maxRows`. */
+export const rows = (
+  people: readonly Person[],
+  now: Temporal.Instant
+): readonly PersonRow[] =>
+  people
+    .map((person) => row(person, now))
+    .sort(
+      (a, b) =>
+        (b.lastContact === null ? 0 : Date.parse(b.lastContact)) -
+          (a.lastContact === null ? 0 : Date.parse(a.lastContact)) ||
+        a.name.localeCompare(b.name) ||
+        a.key.localeCompare(b.key)
+    )
+    .slice(0, maxRows);
+
+const interaction = (event: Event): Interaction => {
+  const { like, trust, respect } = actOf(event.act);
+  // A private note is theirs and the agent's alone, and a forgotten one is gone.
+  const hidden = event.private || event.forgotten === true;
+  return {
+    id: hash(`${event.source}\n${event.act}\n${event.at}`),
+    at: event.at,
+    channel: event.channel ?? null,
+    summary: hidden ? '' : cut(event.note, maxSummary),
+    act: event.act,
+    importance: event.importance,
+    private: event.private,
+    moved: { like, trust, respect },
+  };
+};
+
+/** The feeling each day over the last `seriesDays`, from the events made by then. */
+const series = (
+  events: readonly Event[],
+  now: Temporal.Instant
+): readonly SeriesPoint[] => {
+  const dated = events.map((event) => ({
+    event,
+    ms: Temporal.Instant.from(event.at).epochMilliseconds,
+  }));
+  return Array.from({ length: seriesDays + 1 }, (_, index) => {
+    const ms = now.epochMilliseconds - (seriesDays - index) * dayMs;
+    const at = Temporal.Instant.fromEpochMilliseconds(ms);
+    const then = dated.flatMap(({ event, ms: made }) =>
+      made <= ms ? [event] : []
+    );
+    return { at: at.toString(), ...feel(then, at) };
+  });
+};
+
+export const view = (person: Person, now: Temporal.Instant): PersonView => {
+  const base = row(person, now);
+  // The shared reflection only: the private one is written from what they said to the agent alone.
+  const reflection = current(person, base.feeling);
+  return {
+    ...base,
+    firstMet: person.seen?.first ?? null,
+    interactionCount: person.seen?.count ?? null,
+    byChannel: null,
+    forgottenAt: person.forgottenAt ?? null,
+    reflection:
+      reflection === undefined || reflection.shared === ''
+        ? null
+        : { at: reflection.at, text: cut(reflection.shared, maxReflection) },
+    interactions: [...person.events]
+      .sort(byTime)
+      .reverse()
+      .slice(0, maxInteractions)
+      .map(interaction),
+    series: series(person.events, now),
+  };
+};

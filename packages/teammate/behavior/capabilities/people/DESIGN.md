@@ -18,6 +18,8 @@ never numbers.
   instant could race it. Ignored by git, enforced by `test/ignored.test.ts`, because history
   can't be purged from a repository. Not backed up, on purpose: people's details are not copied
   anywhere else. A file that doesn't parse is no record: it costs the card, never the reply.
+  The owner reads a summary of the records from the computer, never a copy (below, "The owner's
+  view").
 - **Card** (`card.ts`): what a run reads. Words, a reflection, three memories, what they told
   the agent, and how it should show. Never a number. Only people present, at most four. Scope is
   private only when the conversation is the agent and them alone; shared scope leaves out
@@ -78,6 +80,34 @@ know, do what was agreed, never lie, sabotage or retaliate, and the owner's orde
 ## Forgetting
 
 `forgetPerson` removes details, reflection and every note, keeping only content-free dated
-events, which still count and fade. Otherwise "forget me" would wipe any grudge. The agent says
-this when it does it. `purgePerson`, on the owner's order, removes the file. Chat's history is
+events, which still count and fade, and `seen` (dates and a count). Otherwise "forget me" would
+wipe any grudge. It stamps `forgottenAt`. The agent says this when it does it. `purgePerson`, on the owner's order, removes the file. Chat's history is
 separate: `forgetPerson` doesn't touch it.
+
+## The owner's view
+
+The agent's owner (its creator while they are on the team, else the team's owner) sees who it
+knows in the People pane: `GET /teammates/{agent}/people` and `/people/{key}` on the agent
+harness service, for the owner alone (everyone else gets 404). The harness runs the image's
+`macro-agent-people` on the computer (as `macro`, outside the agent's sandbox), which runs the
+selected runtime's `people-view.ts` on this directory: one request line in, one answer line out.
+The answer is computed there (`view.ts`) and held by Macro only for the request: nothing of it is
+stored, logged or put on a span.
+
+- **What it shows**: per person, an opaque key (the first 16 hex of the id's sha256, so no email
+  is in a URL), their Macro id and name, the feeling and stance the rules give now, whether
+  anything they did still counts, first met, last contact and how many interactions (`seen`, or
+  the newest event when there is none), when they were forgotten, the shared reflection unless
+  it was written from another stance, every event newest first (date, channel, act, importance,
+  what the act moves, the note) under an opaque id, never a message id, and the feeling each day
+  for 90 days.
+- **What it leaves out**: a private event's note (its date, act and importance show), the private
+  reflection, every detail, and anything forgotten (notes are gone; dates stay). At most 500
+  people and 120 events each; long text is cut.
+- **Never wakes the computer**: an asleep or stopped computer answers so, and the pane says it.
+  A computer whose image or runtime has no reader answers outdated.
+- **Trusts nothing in the directory**: the agent can write anything there, and the reader runs
+  outside its sandbox. Each entry is opened without following a link, only a regular file under
+  256 KiB is read, a directory reached through a link isn't read, and a record that is skipped or
+  doesn't parse is counted (`unreadable`), never echoed. The reader imports nothing of the
+  agent's context: no Macro client, no credentials.
