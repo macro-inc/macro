@@ -388,8 +388,9 @@ try {
     'PASS: Tasks header fits 520px to 400px windows and restores its controls'
   );
 
-  // Drive's header gives up Sort, then Filter, never New or Search, as the
-  // window narrows, and shows them again once there is room.
+  // Drive's header gives up its view options, then Filter (or, redesigned,
+  // the Browse and All files tabs), never New or Search, as the window
+  // narrows, and shows them again once there is room.
   await browser.$('[data-sidebar-next-item="documents"]').click();
   await browser
     .$('[aria-label="Search Drive"]')

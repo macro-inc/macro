@@ -55,6 +55,7 @@ Feature Playwright fixtures live at `src/features/<name>/browser-test/playwright
 - Set `data-touch-device` on the root and call `applyTheme` (setting `data-theme-light` alone does not apply theme tokens).
 - Include the app's viewport `<meta>` tag and assert CSS viewport width when verifying phone layouts (emulation can otherwise keep a desktop layout viewport).
 - Keep fixture Vite caches separate from the native preview when running servers simultaneously.
+- Anchor Vite `resolve.alias` entries for stubs with regexes (`^name$`) rather than bare strings (which also match subpaths and fail with `Not a directory`), and stub `@service-storage` clients by name so `./graphql-soup` imports do not pull every block into the fixture bundle.
 - Cache fixtures must mount `useSyncLoginCookie`, serve fresh identity and CRM access-proof responses, preserve the source generation on direct cache writes, and include `cacheSessionExchange` in controlled urql clients.
 
 ## Instrumenting a flash, blank, or remount
