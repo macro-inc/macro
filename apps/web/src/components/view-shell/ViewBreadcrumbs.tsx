@@ -1,5 +1,4 @@
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import { mergeRefs } from '@solid-primitives/refs';
 import { cn, Tooltip } from '@ui';
 import {
   type Accessor,
@@ -128,7 +127,10 @@ function BreadcrumbButton(props: ViewBreadcrumbsButtonProps) {
   const button = () => (
     <button
       {...rest}
-      ref={mergeRefs((element) => (target = element), local.ref)}
+      ref={(element) => {
+        target = element;
+        if (typeof local.ref === 'function') local.ref(element);
+      }}
       type={local.type ?? 'button'}
       aria-current={local.isActive ? 'page' : undefined}
       class={cn(
