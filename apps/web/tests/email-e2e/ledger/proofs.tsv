@@ -702,12 +702,12 @@ STC-061	not shown as the row says (toast: That send time has passed. Choose a fu
 STC-062	not shown as the row says (toast: Failed to schedule email): its rendering is switched off or changed in src/features/email-compose/primitives/email-send-schedule.ts
 STC-063	not shown as the row says (toast: Failed to schedule email (or Failed to update schedule) — Draft is not ready to schedule. Resolve any save or connection errors and try again): its rendering is switched off or changed in src/features/email-compose/primitives/email-send-schedule.ts
 STC-064	not shown as the row says (toast: Email scheduled, but unable to mark thread done): its rendering is switched off or changed in src/features/email-compose/primitives/email-send-schedule.ts
-STC-065	Undo of an initial schedule shows Schedule cancelled. The reply test also checks that attempted typing while locked leaves the original text, and Undo makes that text editable without a kept-reply notice.
+STC-065	The composer stays locked after Undo of an initial schedule or a Cancel from the composer: the editing state is not applied in email-send-schedule.ts, so the body and Subject stay read-only. Not yet run against this assertion: its success notice was removed.
 STC-066	not shown as the row says (toast: Schedule cancelled, but the draft could not be reopened. Check Drafts.): its rendering is switched off or changed in src/features/email-compose/primitives/email-send-schedule.ts
 STC-067	not shown as the row says (toast: This email was already sent and can no longer be unscheduled.): its rendering is switched off or changed in src/features/email-compose/primitives/email-send-schedule.ts
 STC-068	not shown as the row says (toast: Failed to undo scheduled send): its rendering is switched off or changed in src/features/email-compose/primitives/email-send-schedule.ts
 STC-069	not shown as the row says (toast: Failed to cancel schedule): its rendering is switched off or changed in src/features/email-compose/primitives/email-send-schedule.ts
-STC-070	The toast after cancelling a schedule in the composer reads "Schedule updated." instead of "Schedule cancelled. This email is editable again." in email-send-schedule.ts.
+STC-070	The notice a composer raises when it sees its schedule cancelled from another tab reads "Schedule updated." instead of "Schedule cancelled. This email is editable again." in email-composer.ts. Not yet run against this assertion: its success notice was removed.
 STC-071	not shown as the row says (toast: Could not check delivery status. Try again when you have service.): its rendering is switched off or changed in src/features/email-compose/primitives/email-send-schedule.ts
 STC-072	not shown as the row says (toast: Email scheduled for <time>. Cancel the schedule to edit.): its rendering is switched off or changed in src/features/email-compose/primitives/email-composer.ts
 STC-073	not shown as the row says (toast: Cancel the schedule before deleting this draft.): its rendering is switched off or changed in src/features/email-compose/primitives/email-composer.ts
@@ -863,18 +863,17 @@ STL-038	not shown as the row says (restore button label "Not spam" (Spam) / "Res
 STL-039	The mark-done toast (with its Undo) reads "Done" instead of "Marked N items as done" in make-mark-done-action.ts.
 STL-040	not shown as the row says (toast "Failed to mark as done"): its rendering is switched off or changed in src/features/next-soup/actions/make-mark-done-action.ts
 STL-041	not shown as the row says (alert "Some changes could not be saved. Undo will reverse the accepted changes."): its rendering is switched off or changed in src/features/next-soup/actions/make-mark-done-action.ts
-STL-042	The single-thread "Marked as not done" toast reads "Unarchived" instead, on both of its paths in make-mark-not-done-action.ts.
-STL-043	The single-thread "Marked as unread" toast reads "Unread" instead in make-mark-unread-action.ts.
-STL-044	The single-thread "Marked as read" toast reads "Read" instead in make-mark-unread-action.ts.
+STL-042	The row of a thread marked not done stays in Archived: the optimistic not-done write in make-mark-not-done-action.ts is skipped. Not yet run against this assertion: its success notice was removed.
+STL-043	The row of a thread marked unread from the list shows no unread mark: UnreadIndicator.tsx renders it without its role and label. Not yet run against this assertion: its success notice was removed.
+STL-044	The row of a thread marked read again from the list keeps its unread mark: the optimistic read write in make-mark-unread-action.ts is skipped. Not yet run against this assertion: its success notice was removed.
 STL-045	The single-thread "Moved to Trash" toast reads "Trashed" instead in make-delete-action.ts.
 STL-046	not shown as the row says (toast "Failed to move to Trash"): its rendering is switched off or changed in src/features/next-soup/actions/make-delete-action.ts
 STL-047	The Trash/Spam folder restore toast reads "Restoring" instead of "Restore requested" in EmailList.tsx.
-STL-048	The star/unstar toast reads "Starred" instead of "Added to favorites" / "Removed from favorites" in make-favorite-action.ts.
-STL-049	The mute/unmute success toast reads "Notifications changed" instead of "Muted notifications" / "Unmuted notifications" in make-mute-action.ts.
+STL-049	The row's menu keeps offering "Mute notifications" after a mute: NotificationMuteMenu.tsx ignores muted. Not yet run against this assertion: its success notice was removed.
 STL-050	The block-sender toast in thread.ts is titled "Sender blocked" instead of "Sender block queued".
 STL-051	The sender-filter toast in thread.ts reads "Sender moved to <label>" instead of "Sender marked as <label>".
 STL-052	The copy-link toast for an entity reads "Copied" instead of "Link copied to clipboard" in make-copy-link-action.ts.
-STL-053	not shown as the row says (toast "Draft discarded" / "Failed to discard draft"): its rendering is switched off or changed in src/features/next-soup/actions/make-discard-draft-action.ts
+STL-053	not shown as the row says (toast "Failed to discard draft"): its rendering is switched off or changed in src/features/next-soup/actions/make-discard-draft-action.ts Not yet run against this assertion: its success notice was removed.
 STL-054	not shown as the row says (toast "Failed to undo"): its rendering is switched off or changed in src/features/email-view/use-email-view-hotkeys.ts
 STL-055	not shown as the row says (status "Loading views…"): its rendering is switched off or changed in src/features/email-view/views/email-saved-views.tsx
 STL-056	not shown as the row says (empty state "Your go-to views", "Save a set of senders, subjects, or filters to triage first." + "Create view"): its rendering is switched off or changed in src/features/email-view/views/email-saved-views.tsx
@@ -896,9 +895,9 @@ STL-072	not shown as the row says (unread toggle label "Mark as read" (accent cl
 STL-073	not shown as the row says (done toggle label "Mark as not done" / "Mark done"): its rendering is switched off or changed in src/features/block-email/views/email-thread-parts.tsx
 STL-074	not shown as the row says (toast "Marked as done" / "Marked as not done" with Undo; "Failed to undo"): its rendering is switched off or changed in src/features/email-thread/thread-completion-adapter.tsx
 STL-075	not shown as the row says (toast "Failed to mark as done" / "Failed to mark as not done"): its rendering is switched off or changed in src/features/email-thread/thread-completion-adapter.tsx
-STL-076	switching off the unread notices in thread-read-adapter.ts leaves the reading pane silent. Per-call callbacks leave Mail silent after the thread closes. Treating admission as success shows a notice while the unread write is held behind the opening read and misses an eventual refusal.
-STL-077	suppressing either mark-as-read notice in thread-read-adapter.ts leaves the reading pane silent after successfully marking read or after the write is refused
-STL-078	not shown as the row says (toast "Moved to Trash" + Undo; Undo shows "Restored from Trash" or "Failed to restore from Trash"): its rendering is switched off or changed in src/features/block-email/component/useEmailThreadTools.tsx
+STL-076	switching off the refusal notice in thread-read-adapter.ts leaves a refused unread silent, in the reading pane and after the inline thread closes, including a write held behind the opening read. Not yet run against this assertion: its success notice was removed.
+STL-077	suppressing the refusal notice of mark as read in thread-read-adapter.ts leaves the reading pane silent after the write is refused. Not yet run against this assertion: its success notice was removed.
+STL-078	not shown as the row says (toast "Moved to Trash" + Undo; Undo brings the thread back to the list beside it, or says "Restored from Trash" where none is; "Failed to restore from Trash"): its rendering is switched off or changed in src/features/block-email/component/useEmailThreadTools.tsx Not yet run against this assertion: its success notice was removed.
 STL-080	The pending-operation notice above an Outlook thread loses "Waiting for mailbox confirmation.": that text in MailboxOperationsNotice in email-thread-operations.tsx is emptied.
 STL-081	not shown as the row says ("<action>: Could not apply this change. Try the action again."): its rendering is switched off or changed in src/features/email-thread/email-thread-operations.tsx
 STL-082	The pending-operation notice names a pending unread mark "Unread" instead of "Mark as unread": actionDescription in email-thread-operations.tsx returns the wrong operation name.
@@ -937,7 +936,7 @@ STL-403	The row shown in the reading pane is no longer passed `current` (so lose
 STL-404	not shown as the row says (queued-send status above the Drafts list): its rendering is switched off or changed in src/features/email-view/components/EmailList.tsx
 STL-405	not shown as the row says (active filter count on the drawer trigger): its rendering is switched off or changed in src/features/email-view/components/EmailFilterDrawer.tsx
 STL-406	All mail's title no longer names the selected tags and labels (`filterViewTitle` returns nothing) in email-view-context.tsx, so the header keeps the tab's title.
-STL-408	The toast after Undo in the "Moved to Trash" notice reads "Restored" instead of "Restored from Trash" in make-delete-action.ts.
+STL-408	The row trashed from the list stays out of it after Undo: the restore's prediction in make-delete-action.ts is not sent. Not yet run against this assertion: its success notice was removed.
 STL-500	The short date in an open message's header row is emptied in email-message-top-bar.tsx.
 STL-501	The snippet of a collapsed message row is squeezed into a zero-height box so it does not show, in collapsed-message.tsx.
 STL-503	The "Unable to copy subject" notice is not shown when the clipboard refuses the write, in email-thread.tsx.
@@ -1070,9 +1069,9 @@ STX-010	not shown as the row says (Toast "Inbox removed" / "Failed to remove inb
 STX-011	The notice after Force sync reads "Re-sync queued" instead of "Re-sync started" in handleResyncInbox in Email.tsx.
 STX-012	not shown as the row says (Toast "New Outlook connections are temporarily unavailable."): its rendering is switched off or changed in src/features/settings/Email.tsx
 STX-013	not shown as the row says (Toast "Failed to update read receipts."): its rendering is switched off or changed in src/features/settings/email-settings.tsx
-STX-014	The notice after turning a calendar off reads "Calendar off" instead of "Calendar turned off" in TurnOffCalendarDialog.tsx.
+STX-014	The inbox keeps offering Turn off after the calendar is turned off: TurnOffCalendarDialog.tsx does not close or refresh the inbox list. Not yet run against this assertion: its success notice was removed.
 STX-015	The signature save and clear toasts ("Signature saved" / "Signature removed") both read "Signature updated" in SignatureSection.tsx.
-STX-016	The import toast "Signature imported from Gmail" reads "Gmail signature copied" in SignatureSection.tsx.
+STX-016	The imported signature is saved but not shown: SignatureSection.tsx does not put it into the editor. Not yet run against this assertion: its success notice was removed.
 STX-018	not shown as the row says (Touch layout: preview only ("No signature saved." when empty) with "Update your signature on desktop."; no tabs, Save or Import): its rendering is switched off or changed in src/features/settings/components/signature-workspace.tsx
 STX-019	The Settings › Email operation line's "Waiting for mailbox confirmation." is shortened to "Pending." in InboxSettingsOperations.tsx.
 STX-020	The success toast "Account connected" reads "Inbox added" in link-outcome.ts.

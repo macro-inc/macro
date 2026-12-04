@@ -62,8 +62,8 @@ test.describe('the title menu of a thread on a desktop', () => {
 
   // When this fails, Delete from the title menu leaves the thread open, or
   // says nothing (or offers no Undo) when it moves the thread to Trash,
-  // nothing when the move is refused, or nothing when its Undo restores
-  // the thread or is refused.
+  // nothing when the move is refused, or its Undo does not bring the thread
+  // back to the list, or says nothing when it is refused.
   test('Delete closes the thread with an Undo; a refused move and a refused Undo say so', async ({
     page,
     mailbox,
@@ -101,7 +101,8 @@ test.describe('the title menu of a thread on a desktop', () => {
     // A notice under the pointer stays until it is done with.
     await moved.hover();
     await undo.click();
-    await expect(notice(page, 'Restored from Trash')).toBeVisible();
+    // Beside the list the row coming back is the answer; no notice says so.
+    await expect.poll(() => rowIds(page)).toContain(ids.Agenda);
     saw('STL-078', 'F-083');
 
     await noticesGone(page);
@@ -249,6 +250,8 @@ test.describe('the title menu of a thread on a phone', () => {
     await expect(undo).toBeVisible();
     saw('STL-078', 'F-075');
     await undo.tap();
+    // A thread opened on its own has no list to come back to, so the
+    // restore is announced.
     await expect(notice(page, 'Restored from Trash')).toBeVisible();
     saw('STL-078', 'F-083');
 

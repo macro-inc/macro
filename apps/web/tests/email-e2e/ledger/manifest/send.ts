@@ -1056,9 +1056,15 @@ export const send = {
       id: 'STC-065',
       surface: 'SC-18',
       fn: ['F-144'],
-      state: 'toast: Schedule cancelled.',
-      trigger: 'Undo of initial schedule',
-      source: ['src/features/email-compose/primitives/email-send-schedule.ts'],
+      state:
+        'the message is an editable draft again, with what was written (no notice)',
+      trigger:
+        'Undo of initial schedule, or Cancel of a held schedule from this composer',
+      source: [
+        'src/features/email-compose/primitives/email-send-schedule.ts',
+        'src/features/email-compose/primitives/email-composer.ts',
+        'src/features/email-compose/primitives/reply-composer.ts',
+      ],
       flag: SCHEDULE_FLAG,
     },
     {
@@ -1105,12 +1111,12 @@ export const send = {
       fn: ['F-144'],
       state: 'toast: Schedule cancelled. This email is editable again.',
       trigger:
-        'cancel confirmed, here or from another tab or device while the composer is open',
+        'schedule cancelled from another tab or device while the composer is open',
       source: [
-        'src/features/email-compose/primitives/email-send-schedule.ts',
         'src/features/email-compose/primitives/email-composer.ts',
         'src/features/email-compose/primitives/reply-composer.ts',
       ],
+      note: 'a cancel from this composer raises no notice: the editor unlocking confirms it (STC-065)',
       flag: SCHEDULE_FLAG,
     },
     {

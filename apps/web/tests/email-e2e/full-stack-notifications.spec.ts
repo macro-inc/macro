@@ -11,7 +11,7 @@ import { streamedSyncFinished } from './harness/front';
 import { focusRow } from './harness/list';
 import { localStackAddresses } from './harness/local-stack';
 import { anInbox, PROVIDERS } from './harness/providers';
-import { notice } from './harness/send';
+import { row } from './harness/ways-organise';
 import { confirmed, did, saw } from './ledger/record';
 
 type UserNotification = {
@@ -107,6 +107,21 @@ async function decided(mailbox: Mailbox, threadId: string): Promise<boolean> {
   }
   const ingress = await queued(NOTIFICATION_INGRESS_QUEUE);
   return !ingress.some((body) => body.includes(threadId));
+}
+
+/**
+ * Opens a row's menu and answers its Mute or Unmute notifications item:
+ * which one it offers says whether the thread is muted.
+ */
+async function muteItem(
+  page: Page,
+  threadId: string,
+  item: 'Mute' | 'Unmute'
+): Promise<Locator> {
+  await row(page, threadId).click({ button: 'right' });
+  return page
+    .getByRole('menu')
+    .getByRole('menuitem', { name: new RegExp(`^${item} notifications`) });
 }
 
 /** The ids of what the user muted, as the notification service keeps them. */
@@ -413,18 +428,21 @@ for (const provider of PROVIDERS) {
 
       await page.keyboard.press('Shift+KeyM');
       did('AL-070');
-      await expect(notice(page, 'Muted notifications')).toBeVisible();
-      saw('STL-049');
       await expect.poll(() => muted(mailbox)).toContain(thread.id);
       confirmed('F-079');
+      // No notice: the row's menu offers to unmute once the mute went through.
+      await expect(await muteItem(page, thread.id, 'Unmute')).toBeVisible();
+      saw('STL-049');
+      await page.keyboard.press('Escape');
 
       await focusRow(page, thread.id);
       await page.keyboard.press('Shift+KeyM');
       did('AL-070');
-      await expect(notice(page, 'Unmuted notifications')).toBeVisible();
-      saw('STL-049');
       await expect.poll(() => muted(mailbox)).not.toContain(thread.id);
       confirmed('F-079');
+      await expect(await muteItem(page, thread.id, 'Mute')).toBeVisible();
+      saw('STL-049');
+      await page.keyboard.press('Escape');
     });
   });
 }

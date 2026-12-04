@@ -5,7 +5,6 @@
 
 import { composeNew, loadAppSteadily, routeDraftId } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
-import { notice } from './harness/send';
 import {
   chooseFileToAttach,
   holdRequests,
@@ -93,9 +92,11 @@ test('a send time turns Send into Schedule send, says why it waits while the sch
   await expect(tooltip(page, 'Cancelling schedule…')).toBeVisible();
   await page.mouse.move(0, 0);
   await cancelling.release();
+  // No notice: the composer unlocking under the user's own click says it.
+  await expect(page.getByRole('textbox', { name: 'Subject' })).toBeEnabled();
   await expect(
-    notice(page, 'Schedule cancelled. This email is editable again.')
-  ).toBeVisible();
+    page.getByRole('button', { name: /^Choose send time/ })
+  ).toBeEnabled();
 });
 
 // When this fails, Send can be pressed, or is blocked without saying why,

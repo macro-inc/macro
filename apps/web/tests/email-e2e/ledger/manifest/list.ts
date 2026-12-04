@@ -1658,9 +1658,13 @@ export const list = {
       id: 'STL-042',
       surface: 'SL-23',
       fn: ['F-072'],
-      state: 'toast "Marked as not done" / "Failed to mark as not done"',
+      state:
+        'the row leaves Archived (no notice); toast "Failed to mark as not done" when the write fails',
       trigger: 'mark not done',
-      source: ['src/features/next-soup/actions/make-mark-not-done-action.ts'],
+      source: [
+        'src/features/next-soup/actions/make-mark-not-done-action.ts',
+        'src/features/email-view/queries/use-email-query.ts',
+      ],
     },
     {
       id: 'STL-409',
@@ -1675,17 +1679,25 @@ export const list = {
       id: 'STL-043',
       surface: 'SL-23',
       fn: ['F-069'],
-      state: 'toast "Marked as unread" / "Failed to mark as unread"',
+      state:
+        'the row shows its unread mark (no notice); toast "Failed to mark as unread" when the write fails',
       trigger: 'u',
-      source: ['src/features/next-soup/actions/make-mark-unread-action.ts'],
+      source: [
+        'src/features/next-soup/actions/make-mark-unread-action.ts',
+        'src/features/entity/components/UnreadIndicator.tsx',
+      ],
     },
     {
       id: 'STL-044',
       surface: 'SL-23',
       fn: ['F-068'],
-      state: 'toast "Marked as read" / "Failed to mark as read"',
+      state:
+        'the row loses its unread mark (no notice); toast "Failed to mark as read" when the write fails',
       trigger: 'Shift+U',
-      source: ['src/features/next-soup/actions/make-mark-unread-action.ts'],
+      source: [
+        'src/features/next-soup/actions/make-mark-unread-action.ts',
+        'src/features/entity/components/UnreadIndicator.tsx',
+      ],
     },
     {
       id: 'STL-045',
@@ -1699,9 +1711,11 @@ export const list = {
       id: 'STL-408',
       surface: 'SL-23',
       fn: ['F-083'],
-      state: 'toast "Restored from Trash" / "Failed to restore from Trash"',
+      state:
+        'the row is back in the list (no notice); toast "Failed to restore from Trash" when the restore is refused',
       trigger: 'Undo in the "Moved to Trash" toast',
       source: ['src/features/next-soup/actions/make-delete-action.ts'],
+      note: 'a Trash from the list or an open thread beside it comes back to the list; only a Trash with no list to come back to (a thread opened on its own) says "Restored from Trash"',
     },
     {
       id: 'STL-046',
@@ -1729,19 +1743,22 @@ export const list = {
       id: 'STL-048',
       surface: 'SL-23',
       fn: ['F-073', 'F-074'],
-      state:
-        'toast "Added to favorites" / "Removed from favorites"; alert "<message>, waiting to sync"; "Failed to update favorites"',
-      trigger: 'star (success, offline, failure)',
+      state: 'alert "<message>, waiting to sync"; "Failed to update favorites"',
+      trigger: 'star (offline, failure)',
       source: ['src/features/next-soup/actions/make-favorite-action.ts'],
+      note: "a star that goes through raises no notice: the row's star shows it (STL-036)",
     },
     {
       id: 'STL-049',
       surface: 'SL-23',
       fn: ['F-079'],
       state:
-        'toast "Muted notifications" / "Unmuted notifications" / "Failed to mute notifications" / "Failed to unmute notifications"',
+        'the row\'s menu offers "Unmute notifications" once muted and "Mute notifications" once unmuted (no notice); toast "Failed to mute notifications" / "Failed to unmute notifications" when the write fails',
       trigger: 'Shift+M',
-      source: ['src/features/next-soup/actions/make-mute-action.ts'],
+      source: [
+        'src/features/next-soup/actions/make-mute-action.ts',
+        'src/features/notifications/components/NotificationMuteMenu.tsx',
+      ],
       needs: 'the notification service',
     },
     {
@@ -1784,9 +1801,10 @@ export const list = {
       id: 'STL-053',
       surface: 'SL-06',
       fn: ['F-119'],
-      state: 'toast "Draft discarded" / "Failed to discard draft"',
-      trigger: 'discard draft from list',
+      state: 'toast "Failed to discard draft"',
+      trigger: 'discard draft from list fails',
       source: ['src/features/next-soup/actions/make-discard-draft-action.ts'],
+      note: 'a discard that goes through raises no notice: the row leaves Drafts',
     },
     {
       id: 'STL-054',

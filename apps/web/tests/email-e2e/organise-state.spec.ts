@@ -218,7 +218,8 @@ for (const provider of PROVIDERS) {
         .getByRole('button', { name: 'Unarchive email' })
         .click();
       did('AL-063');
-      await expect(notice(page, 'Marked as not done')).toBeVisible();
+      // No notice: the row leaving Archived shows it went through.
+      await expect(row(page, agenda.id)).toHaveCount(0);
       saw('STL-042');
 
       await tabs.getByRole('button', { name: 'Inbox' }).click();
@@ -245,7 +246,6 @@ for (const provider of PROVIDERS) {
       await mailbox.open();
       await focusRow(page, agenda.id);
       await page.keyboard.press('s');
-      await expect(notice(page, 'Added to favorites')).toBeVisible();
       await expect.poll(() => favorites(mailbox)).toEqual([agenda.id]);
 
       const star = row(page, agenda.id).getByRole('button', {
@@ -255,8 +255,6 @@ for (const provider of PROVIDERS) {
       await expect(star).toBeEnabled();
       await star.click();
       did('AL-060', 'F-074');
-      await expect(notice(page, 'Removed from favorites')).toBeVisible();
-      saw('STL-048', 'F-074');
       await expect(
         row(page, agenda.id).getByRole('button', { name: 'Star email' })
       ).toBeVisible();
@@ -294,9 +292,9 @@ for (const provider of PROVIDERS) {
 
       await moved.getByRole('button', { name: 'Undo' }).click();
       did('AL-414');
-      await expect(notice(page, 'Restored from Trash')).toBeVisible();
-      saw('STL-408');
+      // No notice: the row coming back shows the Undo went through.
       await expect.poll(() => rowIds(page)).toContain(agenda.id);
+      saw('STL-408');
       await expect
         .poll(async () => (await held(mailbox, 'Agenda'))?.labels)
         .not.toContain(trashFolder(provider));
@@ -430,13 +428,13 @@ for (const provider of PROVIDERS) {
       await moved.getByRole('button', { name: 'Undo' }).click();
       did('AL-414');
       await expect.poll(() => rowIds(page)).toContain(agenda.id);
-      await expect(notice(page, 'Restored from Trash')).toBeVisible();
       saw('STL-408');
       expect(trash.count()).toBe(1);
 
       // The restore goes out after the Trash, and the service refuses it.
       await trash.release();
       await expect(notice(page, 'Failed to restore from Trash')).toBeVisible();
+      saw('STL-408');
       await expect.poll(() => rowIds(page)).not.toContain(agenda.id);
     });
 

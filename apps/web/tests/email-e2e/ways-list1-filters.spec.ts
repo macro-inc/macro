@@ -9,7 +9,6 @@ import { expect, test } from './harness/fixtures';
 import { deliverNoise, focusRow } from './harness/list';
 import { createTag, tagThread } from './harness/organise';
 import { anInbox, PROVIDERS } from './harness/providers';
-import { notice } from './harness/send';
 import { deliverAt } from './harness/sync';
 import { threadMessages } from './harness/thread';
 import { inFocus, replyAtGmail } from './harness/ways-list-more';
@@ -72,7 +71,9 @@ for (const provider of PROVIDERS) {
       // One thread starred and one marked done, as their keys do.
       await focusRow(page, kept);
       await page.keyboard.press('s');
-      await expect(notice(page, 'Added to favorites')).toBeVisible();
+      await expect(
+        row(page, kept).getByRole('button', { name: 'Unstar email' })
+      ).toBeVisible();
       await focusRow(page, finished);
       await page.keyboard.press('e');
       await expect(row(page, finished)).toHaveCount(0);
