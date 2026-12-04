@@ -10,6 +10,7 @@ import type {
   CellRef,
   ClipboardPayload,
   DeckOutline,
+  EditOp,
   EditResult,
   EntryChange,
   FindOptions,
@@ -47,6 +48,14 @@ export type PptxRequest =
       width: number;
       mode: 'without' | 'only';
       shape: number;
+    })
+  /** The shape alone as it would look after `ops`, without applying them. */
+  | (Base & {
+      kind: 'renderLayerAfter';
+      index: number;
+      width: number;
+      shape: number;
+      ops: EditOp[];
     })
   /** Top-level shapes at z-order positions `start..end` (slide show layers). */
   | (Base & {

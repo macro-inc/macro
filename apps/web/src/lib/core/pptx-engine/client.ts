@@ -183,6 +183,31 @@ export async function renderSlide(
 }
 
 /**
+ * Renders a shape alone as it would look after `ops`, which are not applied:
+ * a resize preview with its text reflowed.
+ */
+export async function renderSlideLayerAfter(
+  docKey: string,
+  index: number,
+  width: number,
+  shape: number,
+  ops: EditOp[]
+): Promise<ImageBitmap> {
+  const r = await request(
+    {
+      kind: 'renderLayerAfter',
+      docKey,
+      index,
+      width: Math.round(width),
+      shape,
+      ops,
+    },
+    'render'
+  );
+  return r.bitmap;
+}
+
+/**
  * Renders one layer of a slide: everything `without` a shape (the backdrop
  * while it is dragged or typed into) or `only` that shape.
  */

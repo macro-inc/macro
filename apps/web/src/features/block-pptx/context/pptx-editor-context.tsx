@@ -50,6 +50,16 @@ export interface PresentationEngine {
     shape: number
   ) => Promise<ImageBitmap>;
   /**
+   * The shape alone as it would look after `ops`, which stay unapplied (a
+   * resize preview with its text reflowed).
+   */
+  renderLayerAfter?: (
+    index: number,
+    width: number,
+    shape: number,
+    ops: EditOp[]
+  ) => Promise<ImageBitmap>;
+  /**
    * The top-level shapes at z-order positions `start..end`, over the
    * background and inherited shapes when `backdrop` (slide show layers).
    */

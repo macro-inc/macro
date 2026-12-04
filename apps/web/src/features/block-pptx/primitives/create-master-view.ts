@@ -37,6 +37,10 @@ export function pageAddressedEngine(
     render: (index, width) => engine.render(at(index), width),
     renderLayer: (index, width, mode, shape) =>
       engine.renderLayer(at(index), width, mode, shape),
+    renderLayerAfter:
+      engine.renderLayerAfter &&
+      ((index, width, shape, ops) =>
+        engine.renderLayerAfter!(at(index), width, shape, ops)),
     textLayout: (index, shape, cell) =>
       engine.textLayout(at(index), shape, cell),
     copyShapes: (index, shapes) => engine.copyShapes(at(index), shapes),

@@ -30,6 +30,13 @@ export interface WasmPptxDocument {
     mode: 'without' | 'only',
     shape: number
   ) => Uint8Array;
+  /** The shape alone after the `EditOp[]` JSON `ops`, which stay unapplied. */
+  renderLayerAfter: (
+    index: number,
+    width: number,
+    shape: number,
+    ops: string
+  ) => Uint8Array;
   renderSpan: (
     index: number,
     width: number,

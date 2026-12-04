@@ -275,6 +275,24 @@ async function serve(
       }
     )
     .with(
+      { kind: 'renderLayerAfter' },
+      async ({ docKey, index, width, shape, ops }) => {
+        const started = performance.now();
+        const pixels = documentFor(docKey).renderLayerAfter(
+          index,
+          width,
+          shape,
+          JSON.stringify(ops)
+        );
+        const bitmap = await toBitmap(pixels, width);
+        const millis = performance.now() - started;
+        return [{ id, ok: true, kind: 'render', bitmap, millis }, [bitmap]] as [
+          PptxResponse,
+          Transferable[],
+        ];
+      }
+    )
+    .with(
       { kind: 'renderSpan' },
       async ({ docKey, index, width, start, end, backdrop }) => {
         const started = performance.now();
