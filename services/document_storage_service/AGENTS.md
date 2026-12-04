@@ -304,4 +304,14 @@ service credentials and provider readiness, independently of user rollout. Team 
 RPC only on authoritative empty metadata rechecked under the existing team lease;
 the returned guard stays in the deletion proof through team-row deletion. Retained
 state requires acknowledged purge before ordinary cleanup; release the guard before RPC.
+
+## Agent approvals
+
+`agent_approvals` routes: `/agent-approvals/agent` takes only an agent
+teammate's own user API key, the card routes at `/agent-requests/approvals`
+only a person's session. `src/outbound/agent_approvals.rs` admits agents through `team_agents`
+admission and reads current `comms_channel_participants`;
+`agent_approvals_delivery::run` publishes the outbox to `macro.agent_approvals`
+every 2 seconds, and `service/activity.rs` turns `created` into the channel's
+request row.
 - The Soup GraphQL request context supplies session activity subscriptions with the realtime activity consumer and a primary-backed correlation repository; GraphQL checks session visibility before streaming.
