@@ -1,8 +1,8 @@
 //! SDK discovery and one awaited code execution exposed as ordinary tools.
 use crate::domain::{
-    CodeModeError, ExecutionId, ExecutionReceipt, SessionCodeMode, SymbolReferences,
-    TaskDocumentation, UserCodeMode, UserExecutionReceipt, documentation_for_task, read_symbols,
-    with_attached_skill,
+    CodeModeError, ExecutionId, ExecutionReceipt, Program, ProgramRequest, Revision,
+    SessionCodeMode, SymbolReferences, TaskDocumentation, UserCodeMode, UserExecutionReceipt,
+    documentation_for_task, read_symbols, with_attached_skill,
 };
 use agent_session::domain::model::AgentSession;
 use ai_toolset::{
@@ -10,7 +10,6 @@ use ai_toolset::{
     ToolCallError, ToolResult,
 };
 use async_trait::async_trait;
-use code_execution::domain::ExecuteRequest;
 use cognition::domain::Cognition;
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;
@@ -121,10 +120,17 @@ pub struct ExecuteCode {
     /// Never reuse an ID from another turn or discover a replacement for a stale call.
     pub turn_id: macro_uuid::Uuid,
     /// A TypeScript ES module, with imports and an exported async main function.
+    #[serde(default)]
     #[schemars(
-        description = "TypeScript module, at most 64 KiB, type-checked against the SDK before it runs. Import { Macro } from '@macro-inc/sdk' and Handlebars from 'handlebars'. Export async function main({token, hosts, webAppUrl}: CodeContext) { const macro = new Macro({token, hosts, webAppUrl}); return {data: ...}; }. The optional reviews array defaults to empty. Dependencies are preinstalled; no package downloads. The token, hosts and webAppUrl are supplied by the runner; never return or log the token."
+        description = "TypeScript module, at most 64 KiB, type-checked against the SDK before it runs. Import { Macro } from '@macro-inc/sdk' and Handlebars from 'handlebars'. Export async function main({token, hosts, webAppUrl}: CodeContext) { const macro = new Macro({token, hosts, webAppUrl}); return {data: ...}; }. The optional reviews array defaults to empty. Dependencies are preinstalled; no package downloads. The token, hosts and webAppUrl are supplied by the runner; never return or log the token. Omit it when you send revise."
     )]
-    pub source: String,
+    pub source: Option<String>,
+    /// Edits to an earlier execution's module, in place of `source`.
+    #[serde(default)]
+    #[schemars(
+        description = "Instead of source: run the module an earlier ExecuteCode of this session ran (execution_id is the executionId it reported, whether it succeeded, failed or never type-checked), changed by edits. Each edit's old_text must occur exactly once in that module. Use it to fix or change a program, so a small fix never resends a long one."
+    )]
+    pub revise: Option<Revision>,
     /// Deadline including queueing and API calls.
     #[serde(default = "default_timeout")]
     #[schemars(
@@ -135,6 +141,25 @@ pub struct ExecuteCode {
 
 fn default_timeout() -> u64 {
     30_000
+}
+
+impl ExecuteCode {
+    /// The module this call names: a whole one, or edits to an earlier one.
+    fn program(&self) -> Result<Program, CodeModeError> {
+        program(&self.source, &self.revise)
+    }
+}
+
+/// The module an ExecuteCode call names: exactly one of a whole `source` or
+/// a `revise` of an earlier execution's module.
+fn program(source: &Option<String>, revise: &Option<Revision>) -> Result<Program, CodeModeError> {
+    match (source, revise) {
+        (Some(source), None) => Ok(Program::Source(source.clone())),
+        (None, Some(revision)) => Ok(Program::Revision(revision.clone())),
+        _ => Err(CodeModeError::Invalid(
+            "Send exactly one of source, a whole program, or revise, edits to an earlier execution's program; nothing ran.".into(),
+        )),
+    }
 }
 
 impl ToolAnnotated for ExecuteCode {
@@ -158,8 +183,8 @@ impl AsyncTool<CodeModeToolContext> for ExecuteCode {
                 self.execution_id.unwrap_or_else(ExecutionId::mint),
                 self.acting_as,
                 self.turn_id,
-                ExecuteRequest {
-                    source: self.source.clone(),
+                ProgramRequest {
+                    program: self.program().map_err(tool_error)?,
                     timeout_ms: self.timeout_ms,
                 },
                 request.cancel,
@@ -186,10 +211,17 @@ impl AsyncTool<CodeModeToolContext> for ExecuteCode {
 )]
 pub struct UserExecuteCode {
     /// A TypeScript ES module, with imports and an exported async main function.
+    #[serde(default)]
     #[schemars(
-        description = "TypeScript module, at most 64 KiB, type-checked against the SDK before it runs. Export async function main({macro}: CodeContext) { return {data: ...}; }. Optional imports: {Macro} from '@macro-inc/sdk' and Handlebars from 'handlebars'. Dependencies are preinstalled; no package downloads. Never return or log the token main receives."
+        description = "TypeScript module, at most 64 KiB, type-checked against the SDK before it runs. Export async function main({macro}: CodeContext) { return {data: ...}; }. Optional imports: {Macro} from '@macro-inc/sdk' and Handlebars from 'handlebars'. Dependencies are preinstalled; no package downloads. Never return or log the token main receives. Omit it when you send revise."
     )]
-    pub source: String,
+    pub source: Option<String>,
+    /// Edits to an earlier execution's module, in place of `source`.
+    #[serde(default)]
+    #[schemars(
+        description = "Instead of source: run the module an earlier ExecuteCode call of yours ran in the last day (execution_id is the executionId it reported, whether it succeeded, failed or never type-checked), changed by edits. Each edit's old_text must occur exactly once in that module. Use it to fix or change a program, so a small fix never resends a long one."
+    )]
+    pub revise: Option<Revision>,
     /// Deadline including queueing and API calls.
     #[serde(default = "default_timeout")]
     #[schemars(
@@ -218,8 +250,8 @@ impl AsyncTool<UserCodeModeToolContext> for UserExecuteCode {
                 &request.user_id,
                 &context.caller,
                 context.session,
-                ExecuteRequest {
-                    source: self.source.clone(),
+                ProgramRequest {
+                    program: program(&self.source, &self.revise).map_err(tool_error)?,
                     timeout_ms: self.timeout_ms,
                 },
                 request.cancel,

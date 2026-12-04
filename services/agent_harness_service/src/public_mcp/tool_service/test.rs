@@ -277,14 +277,14 @@ fn a_call_without_a_caller_is_refused() {
 mod code_mode {
     use super::*;
     use agent_code_mode::domain::{
-        CodeModeError, ExecutionStatus, UserCodeMode, UserExecutionReceipt,
+        CodeModeError, ExecutionId, ExecutionStatus, Program, ProgramRequest, UserCodeMode,
+        UserExecutionReceipt,
     };
     use ai_toolset::{ToolAnnotated, ToolAnnotations};
     use axum::{
         body::{Body, to_bytes},
         http::Request,
     };
-    use code_execution::domain::ExecuteRequest;
     use rmcp::model::ProtocolVersion;
     use rmcp::transport::streamable_http_server::{
         StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
@@ -311,20 +311,24 @@ mod code_mode {
             user: &MacroUserIdStr<'static>,
             caller: &ToolCaller,
             session: Option<uuid::Uuid>,
-            request: ExecuteRequest,
+            request: ProgramRequest,
             _: CancellationToken,
         ) -> Result<UserExecutionReceipt, CodeModeError> {
+            let Program::Source(source) = request.program else {
+                return Err(CodeModeError::Invalid("this fake runs only sources".into()));
+            };
             self.1.lock().unwrap().push(caller.clone());
             self.2.lock().unwrap().push(session);
             self.0
                 .lock()
                 .unwrap()
-                .push((user.to_string(), request.source.clone()));
+                .push((user.to_string(), source.clone()));
             Ok(UserExecutionReceipt {
+                execution_id: ExecutionId::mint(),
                 status: ExecutionStatus::Succeeded,
                 activity: vec![],
                 activity_truncated: false,
-                result: Some(serde_json::json!({"data": request.source.len()})),
+                result: Some(serde_json::json!({"data": source.len()})),
                 error: None,
             })
         }
@@ -1098,6 +1102,38 @@ mod code_mode {
         }
     }
 
+    /// Modules kept in memory, by user and execution.
+    #[derive(Default)]
+    struct Programs(Mutex<Vec<(String, ExecutionId, String)>>);
+    #[async_trait::async_trait]
+    impl agent_code_mode::domain::UserPrograms for Programs {
+        async fn save(
+            &self,
+            user: &MacroUserIdStr<'static>,
+            execution: ExecutionId,
+            module: &str,
+        ) -> Result<(), CodeModeError> {
+            self.0
+                .lock()
+                .unwrap()
+                .push((user.to_string(), execution, module.to_owned()));
+            Ok(())
+        }
+        async fn get(
+            &self,
+            user: &MacroUserIdStr<'static>,
+            execution: ExecutionId,
+        ) -> Result<Option<String>, CodeModeError> {
+            Ok(self
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(owner, id, _)| owner == user.as_ref() && *id == execution)
+                .map(|(_, _, module)| module.clone()))
+        }
+    }
+
     #[tokio::test]
     #[ignore = "requires pinned Deno runtime"]
     async fn a_user_runs_a_checked_program_over_mcp() {
@@ -1134,6 +1170,7 @@ mod code_mode {
         let app = app(Arc::new(agent_code_mode::domain::UserCodeModeService::new(
             Arc::new(runner),
             Arc::new(NoCredentials),
+            Arc::new(Programs::default()),
         )));
 
         let succeeded = rpc(
@@ -1154,7 +1191,7 @@ mod code_mode {
         );
 
         let failed = rpc(
-            app,
+            app.clone(),
             USER,
             "tools/call",
             serde_json::json!({
@@ -1173,5 +1210,23 @@ mod code_mode {
             "{failed}"
         );
         assert!(error.contains("at main.ts:1:"), "{failed}");
+
+        // The fix sends only the changed text against the failed run's id.
+        let revised = rpc(
+            app,
+            USER,
+            "tools/call",
+            serde_json::json!({
+                "name": "ExecuteCode",
+                "arguments": {"revise": {
+                    "execution_id": receipt["executionId"],
+                    "edits": [{"old_text": "macro.noSuchEntity.list()", "new_text": "Promise.resolve(7)"}],
+                }},
+            }),
+        )
+        .await;
+        let receipt = &revised["result"]["structuredContent"];
+        assert_eq!(receipt["status"], "succeeded", "{revised}");
+        assert_eq!(receipt["result"], serde_json::json!({"data": 7}));
     }
 }
