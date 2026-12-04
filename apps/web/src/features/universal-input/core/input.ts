@@ -128,6 +128,18 @@ export function emptyDraft(): Draft {
   return draftSchema.parse({ text: '', locked: false });
 }
 
+/**
+ * Whether the first edit of a draft given back with its text selected types
+ * over that text, so the draft starts over instead of keeping its type and
+ * fields. Adding to the end or deleting from it keeps them, as in a draft
+ * never closed; a first typed letter that matches the text's first one is
+ * still typing over it.
+ */
+export function typesOverKeptText(kept: string, text: string) {
+  if (text.startsWith(kept)) return false;
+  return !(kept.startsWith(text) && text.length > 1);
+}
+
 export function applySuggestions(
   fields: Partial<InputFields>,
   edited: Field[],

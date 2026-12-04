@@ -18,7 +18,7 @@ import { openEntityInSplitFromUnifiedList } from '../next-soup/utils';
 import { createInputActions } from './actions';
 import { DraftEditor } from './components/draft-editor';
 import type { InputSession } from './context/input-session';
-import { emptyDraft, fieldsSchema } from './core/input';
+import { emptyDraft, fieldsSchema, typesOverKeptText } from './core/input';
 import { createInferenceSource } from './inference';
 import {
   createUniversalInput,
@@ -71,6 +71,7 @@ function InputContent(props: {
     telemetry.parent
   );
   onCleanup(inference.dispose);
+  let keptText = session.draft?.text;
   const controller = createUniversalInput({
     ...inference,
     initialDraft: session.draft ?? { ...emptyDraft(), text: session.text },
@@ -133,6 +134,10 @@ function InputContent(props: {
             disabled={controller.sending()}
             onChange={(text) => {
               if (controller.sending()) return;
+              if (keptText !== undefined) {
+                if (typesOverKeptText(keptText, text)) controller.setText('');
+                keptText = undefined;
+              }
               controller.setText(text);
               session.onTextChange(text);
             }}

@@ -346,6 +346,7 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
                   : undefined
               }
               onDraftChange={CommandState.setComposerDraft}
+              onSendingChange={CommandState.setComposerSending}
               layout={CommandComposerLayout}
               onTextChange={(text) => {
                 CommandState.setQuery(text.trim() ? text : '');

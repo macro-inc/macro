@@ -136,6 +136,32 @@ test('brings an edited Search for back after Escape closes its suggestions, then
   );
 });
 
+test('reads a restored draft afresh once typing replaces its selected text', async ({
+  page,
+}) => {
+  const { dialog, search } = await commandK(page, '');
+  await search.fill('search messages from julia about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await query.fill('type:channel budget from:');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  const again = await reopen(page);
+  const input = again.getByRole('textbox', { name: 'Your input', exact: true });
+  await expect(input).toBeFocused();
+  await page.keyboard.type('search all recent messages from julia');
+
+  await expect(input).toHaveText('search all recent messages from julia');
+  await expect(
+    again.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel from:julia@macro.com');
+});
+
 test('opens empty after a search was acted on', async ({ page }) => {
   const { dialog, search } = await commandK(page, '');
   await search.fill('Scope');
