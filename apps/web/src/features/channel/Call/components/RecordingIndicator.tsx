@@ -105,72 +105,76 @@ export function RecordingIndicator(props: {
   return (
     <Show when={recorded()}>
       {(status) => (
-        // An opaque backing the chip's own size: the owner's button face is
-        // see-through in dark mode, and a tile's border or speaking ring
-        // must never show through it.
-        <div
-          data-call-recording-backing
-          class={cn('flex items-center rounded-full bg-panel', props.class)}
-        >
-          <Show
-            when={owner()}
-            fallback={
-              <Tooltip label={description()}>
-                <span
-                  data-call-recording-indicator={props.status}
-                  role="status"
-                  aria-label={description()}
-                  class="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink"
-                >
-                  <RecordingStatusLabel
-                    status={status()}
-                    resumed={resumed()}
-                    notice={notice()}
-                  />
-                </span>
-              </Tooltip>
-            }
+        <div class={cn('flex items-center gap-1', props.class)}>
+          {/* An opaque backing the chip's own size: the owner's button face
+              is see-through in dark mode, and a tile's border or speaking
+              ring must never show through it. */}
+          <div
+            data-call-recording-backing
+            class="flex items-center rounded-full bg-panel"
           >
-            <Button
-              data-call-recording-indicator={props.status}
-              variant="secondary"
-              size="xs"
-              tooltip={
-                props.status === 'recording'
-                  ? t('calls.stopRecording')
-                  : resumeTooltip()
+            <Show
+              when={owner()}
+              fallback={
+                <Tooltip label={description()}>
+                  <span
+                    data-call-recording-indicator={props.status}
+                    role="status"
+                    aria-label={description()}
+                    class="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink"
+                  >
+                    <RecordingStatusLabel
+                      status={status()}
+                      resumed={resumed()}
+                      notice={notice()}
+                    />
+                  </span>
+                </Tooltip>
               }
-              aria-label={
-                props.status === 'recording'
-                  ? t('calls.recordingStopAction')
-                  : resumeLabel()
-              }
-              aria-busy={props.pending}
-              // Not `disabled`: the waiting chip keeps its full ink, with a
-              // spinner for its dot, and only ignores presses.
-              aria-disabled={props.pending}
-              onClick={run}
             >
-              <RecordingStatusLabel
-                status={status()}
-                resumed={resumed()}
-                pending={props.pending}
-                notice={notice()}
-              />
-            </Button>
-          </Show>
+              <Button
+                data-call-recording-indicator={props.status}
+                variant="secondary"
+                size="xs"
+                tooltip={
+                  props.status === 'recording'
+                    ? t('calls.stopRecording')
+                    : resumeTooltip()
+                }
+                aria-label={
+                  props.status === 'recording'
+                    ? t('calls.recordingStopAction')
+                    : resumeLabel()
+                }
+                aria-busy={props.pending}
+                // Not `disabled`: the waiting chip keeps its full ink, with a
+                // spinner for its dot, and only ignores presses.
+                aria-disabled={props.pending}
+                onClick={run}
+              >
+                <RecordingStatusLabel
+                  status={status()}
+                  resumed={resumed()}
+                  pending={props.pending}
+                  notice={notice()}
+                />
+              </Button>
+            </Show>
+          </div>
           <Show when={props.onDiscard && props.status !== 'discarded'}>
-            <Button
-              data-call-recording-discard
-              class="ml-1"
-              variant="danger-ghost"
-              size="icon-xs"
-              tooltip={t('calls.deleteRecordingAction')}
-              aria-label={t('calls.deleteRecordingAction')}
-              onClick={() => props.onDiscard?.()}
-            >
-              <Trash class="size-3.5" />
-            </Button>
+            {/* Its own backing, for the same reason as the chip's. */}
+            <div class="flex rounded-full bg-panel">
+              <Button
+                data-call-recording-discard
+                variant="danger-ghost"
+                size="icon-xs"
+                tooltip={t('calls.deleteRecordingAction')}
+                aria-label={t('calls.deleteRecordingAction')}
+                onClick={() => props.onDiscard?.()}
+              >
+                <Trash class="size-3.5" />
+              </Button>
+            </div>
           </Show>
         </div>
       )}
