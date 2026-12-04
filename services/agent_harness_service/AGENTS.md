@@ -15,9 +15,6 @@ tables here.
 - Public MCP calls act as the `ToolCaller` that `mcp_auth_proxy` attached;
   never read a bot id or client name from the request. Spans carry opaque ids
   and tool name/outcome only, never the Macro user id (an email) or arguments.
-- Public MCP results with transient tool images (`ai_toolset::transient_media`)
-  send them as image blocks and keep only `imagesShownOnce` in the JSON
-  (`src/public_mcp/tool_response.rs`).
 - Before raising `NEWEST_PROTOCOL_VERSION`, teach
   `every_handshake_describes_the_listed_tools` the new handshake. A new SDK
   host must say how it holds a scoped session's credential. `user_programs.rs`
