@@ -1184,6 +1184,7 @@ export default {
     taskOverdue: 'Te laat',
     taskPlanned: 'Ingepland',
     teamOutOfOffice: 'Afwezigheid in het team',
+    teamOutOfOfficeUntitled: 'Afwezig',
     expandGroup: '{{name}} uitvouwen',
     collapseGroup: '{{name}} samenvouwen',
     configureTeam: 'Configureren',

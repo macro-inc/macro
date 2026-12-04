@@ -1105,6 +1105,7 @@ export default {
     taskOverdue: '已逾期',
     taskPlanned: '已排定',
     teamOutOfOffice: '團隊外出',
+    teamOutOfOfficeUntitled: '外出',
     expandGroup: '展開{{name}}',
     collapseGroup: '收合{{name}}',
     configureTeam: '設定',

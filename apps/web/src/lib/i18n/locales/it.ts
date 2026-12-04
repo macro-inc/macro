@@ -1224,6 +1224,7 @@ export default {
     taskOverdue: 'Scaduta',
     taskPlanned: 'Pianificata',
     teamOutOfOffice: 'Assenze del team',
+    teamOutOfOfficeUntitled: 'Fuori sede',
     expandGroup: 'Espandi {{name}}',
     collapseGroup: 'Comprimi {{name}}',
     configureTeam: 'Configura',

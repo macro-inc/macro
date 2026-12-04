@@ -1131,6 +1131,7 @@ export default {
     taskOverdue: '기한 지남',
     taskPlanned: '계획됨',
     teamOutOfOffice: '팀 부재',
+    teamOutOfOfficeUntitled: '부재중',
     expandGroup: '{{name}} 펼치기',
     collapseGroup: '{{name}} 접기',
     configureTeam: '구성',

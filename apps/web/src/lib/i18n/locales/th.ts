@@ -1110,6 +1110,7 @@ export default {
     taskOverdue: 'เลยกำหนด',
     taskPlanned: 'วางแผนแล้ว',
     teamOutOfOffice: 'ทีมที่ไม่อยู่ที่ทำงาน',
+    teamOutOfOfficeUntitled: 'ไม่อยู่ที่ทำงาน',
     expandGroup: 'ขยาย {{name}}',
     collapseGroup: 'ยุบ {{name}}',
     configureTeam: 'กำหนดค่า',

@@ -1182,6 +1182,7 @@ export default {
     taskOverdue: 'Försenad',
     taskPlanned: 'Planerad',
     teamOutOfOffice: 'Teamets frånvaro',
+    teamOutOfOfficeUntitled: 'Frånvarande',
     expandGroup: 'Expandera {{name}}',
     collapseGroup: 'Komprimera {{name}}',
     configureTeam: 'Konfigurera',

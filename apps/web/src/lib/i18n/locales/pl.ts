@@ -1253,6 +1253,7 @@ export default {
     taskOverdue: 'Po terminie',
     taskPlanned: 'Zaplanowane',
     teamOutOfOffice: 'Nieobecności zespołu',
+    teamOutOfOfficeUntitled: 'Poza biurem',
     expandGroup: 'Rozwiń {{name}}',
     collapseGroup: 'Zwiń {{name}}',
     configureTeam: 'Konfiguruj',

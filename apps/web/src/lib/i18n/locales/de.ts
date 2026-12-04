@@ -1193,6 +1193,7 @@ export default {
     taskOverdue: 'Überfällig',
     taskPlanned: 'Eingeplant',
     teamOutOfOffice: 'Abwesenheiten im Team',
+    teamOutOfOfficeUntitled: 'Abwesend',
     expandGroup: '{{name}} aufklappen',
     collapseGroup: '{{name}} zuklappen',
     configureTeam: 'Konfigurieren',

@@ -1229,6 +1229,7 @@ export default {
     taskOverdue: 'En retard',
     taskPlanned: 'Planifiée',
     teamOutOfOffice: 'Absences de l’équipe',
+    teamOutOfOfficeUntitled: 'Absent du bureau',
     expandGroup: 'Développer {{name}}',
     collapseGroup: 'Réduire {{name}}',
     configureTeam: 'Configurer',

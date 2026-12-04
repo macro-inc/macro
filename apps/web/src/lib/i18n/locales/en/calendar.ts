@@ -385,6 +385,8 @@ export default {
   // The same flag, red, while one of the hidden tasks is overdue.
   moreIncludesOverdueTasks: 'Includes overdue tasks',
   teamOutOfOffice: 'Team out of office',
+  // The title of a teammate's time off that has none of its own.
+  teamOutOfOfficeUntitled: 'Out of office',
   expandGroup: 'Expand {{name}}',
   collapseGroup: 'Collapse {{name}}',
   configureTeam: 'Configure',

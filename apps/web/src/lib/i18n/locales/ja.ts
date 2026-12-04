@@ -1135,6 +1135,7 @@ export default {
     taskOverdue: '期限切れ',
     taskPlanned: '予定済み',
     teamOutOfOffice: 'チームの不在',
+    teamOutOfOfficeUntitled: '不在',
     expandGroup: '{{name}}を展開',
     collapseGroup: '{{name}}を折りたたむ',
     configureTeam: '設定',

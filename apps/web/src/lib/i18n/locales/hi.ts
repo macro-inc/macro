@@ -1165,6 +1165,7 @@ export default {
     taskOverdue: 'ओवरड्यू',
     taskPlanned: 'प्लान किया गया',
     teamOutOfOffice: 'टीम की अनुपस्थिति',
+    teamOutOfOfficeUntitled: 'ऑफ़िस से बाहर',
     expandGroup: '{{name}} को विस्तृत करें',
     collapseGroup: '{{name}} को संक्षिप्त करें',
     configureTeam: 'कॉन्फ़िगर करें',

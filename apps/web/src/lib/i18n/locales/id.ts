@@ -1145,6 +1145,7 @@ export default {
     taskOverdue: 'Terlambat',
     taskPlanned: 'Direncanakan',
     teamOutOfOffice: 'Ketidakhadiran tim',
+    teamOutOfOfficeUntitled: 'Di luar kantor',
     expandGroup: 'Luaskan {{name}}',
     collapseGroup: 'Ciutkan {{name}}',
     configureTeam: 'Konfigurasi',

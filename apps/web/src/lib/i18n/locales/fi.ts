@@ -1184,6 +1184,7 @@ export default {
     taskOverdue: 'Myöhässä',
     taskPlanned: 'Suunniteltu',
     teamOutOfOffice: 'Tiimin poissaolot',
+    teamOutOfOfficeUntitled: 'Poissa toimistolta',
     expandGroup: 'Laajenna {{name}}',
     collapseGroup: 'Tiivistä {{name}}',
     configureTeam: 'Määritä',

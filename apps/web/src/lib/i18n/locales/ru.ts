@@ -1257,6 +1257,7 @@ export default {
     taskOverdue: 'Просрочена',
     taskPlanned: 'Запланирована',
     teamOutOfOffice: 'Отсутствия в команде',
+    teamOutOfOfficeUntitled: 'Не в офисе',
     expandGroup: 'Развернуть {{name}}',
     collapseGroup: 'Свернуть {{name}}',
     configureTeam: 'Настроить',

@@ -1136,6 +1136,7 @@ export default {
     taskOverdue: 'Quá hạn',
     taskPlanned: 'Đã lên kế hoạch',
     teamOutOfOffice: 'Lịch vắng mặt của nhóm',
+    teamOutOfOfficeUntitled: 'Vắng mặt',
     expandGroup: 'Mở rộng {{name}}',
     collapseGroup: 'Thu gọn {{name}}',
     configureTeam: 'Cấu hình',
