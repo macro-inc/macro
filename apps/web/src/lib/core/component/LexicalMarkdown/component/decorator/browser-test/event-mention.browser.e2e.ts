@@ -1,4 +1,10 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from '@playwright/test';
 import {
   expectNoEnglish,
   LANGUAGES,
@@ -452,6 +458,31 @@ test.describe("a mentioned meeting's card from the keyboard", () => {
     // Add to calendar goes too while the request is open.
     await expect(
       card.getByRole('button', { name: en.calendar.downloadIcs, exact: true })
+    ).toBeFocused();
+  });
+
+  // Class web-hover-card-keyboard: when this fails, a card button that turns
+  // disabled while its request is out leaves the keyboard nowhere.
+  test('a card button busy after Enter hands the keyboard on', async ({
+    page,
+  }) => {
+    await stubServices(page);
+    const held: Route[] = [];
+    await page.route('**/calendar-events/*/join-requests', (route) => {
+      held.push(route);
+    });
+    const { card } = await tabOntoSharedSeries(page);
+    const askToJoin = card.getByRole('button', {
+      name: en.calendar.askToJoin,
+      exact: true,
+    });
+    await tabTo(page, card, askToJoin);
+
+    await page.keyboard.press('Enter');
+    await expect(askToJoin).toBeDisabled();
+    await expect.poll(() => held.length).toBe(1);
+    await expect(
+      card.getByRole('button', { name: en.calendar.addToCalendar, exact: true })
     ).toBeFocused();
   });
 

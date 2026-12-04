@@ -128,12 +128,14 @@ export function createHoverCardKeyboard(options: HoverCardKeyboardOptions) {
 
   // A control can go away under the keyboard (Ask to join becomes
   // "Requested") or turn disabled while it works, which leaves the keyboard
-  // nowhere: give it the control now in its place, or the trigger.
+  // nowhere: give it the control now in its place, or the trigger. A disabled
+  // control can stay the active element until the next frame (Safari,
+  // Firefox), and nothing calls this again when it then loses focus.
   const keepKeyboardInCard = () => {
     const content = options.content();
     if (!content || !focusedControl) return;
     const active = document.activeElement;
-    if (active && active !== document.body) return;
+    if (active && active !== document.body && active !== focusedControl) return;
     if (focusedControl.isConnected && isFocusable(focusedControl)) return;
     const controls = tabbable(content);
     focusedControl = undefined;

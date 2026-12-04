@@ -75,7 +75,8 @@ focuses the chip before closing the card. Whatever else closes the card (a
 scroll, the pointer leaving, another card opening), HoverCard moves the
 keyboard to the chip first, while the card still reads open, so Kobalte's
 open-on-focus doesn't open it again; a control that goes away or turns
-disabled under the keyboard hands it to the control now in its place. The
+disabled under the keyboard hands it to the control now in its place, also
+while Safari and Firefox still report the disabled control as focused. The
 chip reads the current day from `useCurrentDay`, so its label moves on past
 midnight. Mouse and touch behavior are unchanged.
 
@@ -96,9 +97,10 @@ it walks the card by keyboard over the app's hotkey engine, in a stand-in
 message list whose Escape returns to the list as a channel's does: Tab into
 each button and on to the next chip, Shift+Tab back, Enter on Ask to join,
 Escape in the card and on the chip, the keyboard staying in the card when
-Ask to join turns into Requested, a scroll closing the card around the
-keyboard, and the card mounting once per open. Each fails on the code before
-this fix.
+Ask to join turns disabled and then into Requested, a scroll closing the
+card around the keyboard, and the card mounting once per open; the keyboard
+tests run in WebKit too, where a control that turns disabled stays focused
+until the next frame, as in Firefox. Each fails on the code before this fix.
 
 ## Prior art
 
