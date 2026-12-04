@@ -1,7 +1,8 @@
 # block-canvas — drawing, rich text, media and document cards
 
 Canvas Next is the default editor for saved canvases, drive details, and embeds.
-No rollout flag or local override is required.
+The canvas needs no rollout flag or local override; decks (the Slides view,
+**New deck** and deck imports) are behind `enable-slides`, described below.
 
 Both the Drive detail and block hosts use `queries/document.ts` to authorize and
 select shared content before fetching a legacy file seed. Native canvases never
@@ -63,7 +64,12 @@ document in `views/artifact-frame.tsx`. The frame's sandbox is `allow-scripts`
 only, so the document has an opaque origin with no access to Macro's cookies,
 storage or DOM. Never add `allow-same-origin`. `core/artifact-document.ts` writes
 a content security policy ahead of the artifact's own markup, which blocks network
-requests, nested frames and form posts. Images and fonts must be inline.
+requests, nested frames and form posts, with two exceptions: web fonts from the
+Google Fonts catalog (stylesheets from `fonts.googleapis.com`, files from
+`fonts.gstatic.com`), and images under the static file service's `/file/` path,
+which the host names through `ArtifactLibraryContext.images`. Everything else must
+be inline. Both exceptions are GET requests an artifact can aim with what it holds,
+so they are more ways out for that, never ways in to Macro's data.
 
 A policy cannot follow a navigation, and a sandbox does not stop a frame navigating
 itself. Each composed document therefore announces its load to the host with a token, from
@@ -87,6 +93,146 @@ downloaded canvas loses its library.
 
 AI can create and edit artifacts and the library for users with the flag. See
 [Canvas architecture](../../../../../docs/architecture/canvas.md#artifacts).
+
+### Slides, design components and Claude projects
+
+`artifactKind` sorts a source into one of three kinds, each composed its own way:
+
+- **slide** (`core/slide-document.ts`): one `<section>` laid out at the deck's
+  size (1920×1080, or 1440×1080 for 4:3) under the format's base CSS and its
+  deck's library style: `deck`, or the name in the section's `data-deck-style`
+  when a second deck brought its own. `core/artifact-runtime/slide-runtime.js` reveals
+  `.fragment`s a step at a time, draws `<x-icon>` and `<x-connector>`, and
+  holds speaker notes in `<aside>`, which never shows.
+- **component** (`core/design-component.ts`): a `.dc.html` design component with
+  `<x-dc>`, `<helmet>`, `{{holes}}`, `<dc-import>` of other boards by name, and a
+  `DCLogic` class whose `renderVals()` fills the holes from its props. An import
+  resolves through `ArtifactLibraryContext.component`, the canvas's artifact
+  whose `dc-file` name matches. A link to another artboard stays put: the frame
+  cannot load it.
+- **page**: any other HTML, with the `<macro-style>`/`<macro-component>` library.
+
+Every kind keeps a `<meta http-equiv="refresh">` in place but inert, so editing
+still finds its siblings by position.
+
+**Import** (`views/claude-import-button.tsx`, `primitives/create-artifact-import.ts`)
+reads a Claude project folder or its zip: `deck.json` with `slides/*.html` becomes
+a row of slide artifacts plus the deck's style (only Google Fonts imports
+kept), and `canvas.json` with `*.dc.html` boards becomes artboards at their
+positions. Its notes come as a design canvas draws them (`core/design-notes.ts`):
+a `title*` note is bold text in its named size (`s`–`xxl`, or pixels; 72 by
+default) and colour, set smaller when it runs past `maxW`; a note without a
+kind is a sticky note, a rectangle in its paper colour with its text as a
+left-aligned label at its width; hand-drawn notes are left out. A deck whose style differs from one the canvas
+already holds, or that its slides name, gets the next free name (`deck-2`, …),
+written on each of its slides. The artifacts and the style commit as one history step, so one undo
+removes the import. Uploaded images (`/_blob/<id>`) are stored
+with the static file service and rewritten to `macro-static:<id>`, which composing
+turns into this environment's address. Files and archive entries are capped at
+25 MB each and 200 MB in all, one that does not fit what is left being skipped;
+an archive entry counts at the larger of its stored and declared sizes, and again
+at what came out. An artifact over the canvas's 256,000-character source limit is
+left out and named in an alert. `core/artifact-import.ts` is pure and unit-tested.
+
+**Slides** (`views/slides-view.tsx`, desktop only; touch keeps the canvas) is a
+second view of the same canvas, chosen by the Canvas/Slides tabs: a canvas that
+holds slides opens on it. The `slides` block alias (`definition.ts`, **New deck**
+in the create menus) is a canvas opened as a deck (`deck` on the editor): it
+opens on Slides, an empty deck gets a 16:9 title slide, Add slide offers the
+layouts in `core/slide-layouts.ts`, and a desktop viewer gets
+`views/read-only-deck-view.tsx`. It shows the slide artifacts in `presentOrder` with a
+filmstrip, a stage (`views/artifact-stage.tsx`), speaker notes, transitions, and
+add, duplicate, delete and present; every change is a canvas edit, so undo and
+collaboration are the canvas's own. The stage is not keyed by item: an edit
+replaces the item, and a remount would reload the frame. Artboards on the canvas
+mount as frames only when wider than 120 screen pixels (or active); smaller ones
+draw a tile, so a board of a hundred artifacts stays light. A canvas of 24
+artifacts or fewer runs them all however small (`primitives/create-few-artifacts.ts`),
+as a design canvas does.
+
+Decks are behind the `enable-slides` flag (`useDecksOffered`, passed to
+`CanvasDocument` as `decks`). Off, **New deck** leaves every create menu, the
+Canvas/Slides tabs go, a canvas (the `slides` alias included) opens on its board
+for editors and viewers, and Import refuses a deck (`deck-not-offered`); design
+canvases still import. A canvas that would open on its slides renders nothing
+until PostHog answers (the `canvas.decks_flag` phase of its load), and a deck
+picked before then waits for the answer. Hosts other than the block pass the
+flag themselves.
+
+**Editing inside an artifact** (`primitives/create-artifact-editing.ts`): with an
+edit token, `core/artifact-runtime/edit-bridge.js` runs before the artifact's
+scripts and removes itself from the page first, so their code cannot read the
+token. It picks, retypes and moves only on clicks, keys and pointer moves the
+person made, and takes commands only from the host window: an artifact can
+dispatch events and messages itself. It picks the element under the
+pointer, retypes text, and applies styles live. Each change is then written to the
+source by element path (`core/artifact-source-edit.ts`), as one undoable step, and
+the frame keeps what it shows instead of reloading. Any other change to the
+source, an undo of its own edit included, or a refused edit loads the frame again
+(`inPlace` and `reloads`). On the canvas and the stage a slide is composed
+still, with every fragment shown and nothing animating, so what is picked is what
+the slide ends on. Messages without the token are ignored, text a
+component's logic writes cannot be retyped, event-handler attributes are refused,
+and a page built from library components is not editable. A slide's or page's
+scripts can add or move elements, so a frame composed for editing marks every
+element below the slide or the body with its place in the source
+(`stampSourcePaths`, `data-macro-at`): the bridge reports that place for what
+was picked wherever it now sits. A mark belongs to the element the parser made
+with it: the bridge, which runs before the artifact's scripts, takes each
+element as the parser inserts it, until the document is parsed, and the first
+seen with a mark holds it. An element a script added has no mark, and a copy
+of one, even one a script put in its original's place, shares the mark without
+holding it: each stands for the nearest element around it that holds its own,
+so Delete, a style or a duplicate picked through the copy acts on that element,
+never on the copy's original. Markup a script writes again (`innerHTML +=`, a
+re-render) is edited the same way, through the element around it.
+Text holding such an element cannot be retyped (that would write the script's
+work into the source), and the mark never reaches the source. A script can
+also change an element's words, before or while the person types. Retyped text is written only when what the
+element showed before the typing is what its source holds there, each style
+compared by the declarations it makes (`showsSourceContent`), and when
+nothing but the person's typing, pastes and formatting changed it meanwhile
+(the bridge's `scriptWatch`, which takes the changes of each trusted input
+event). Text naming an uploaded image fails that test too, since the frame
+shows the image's address in place of its id. A slide's fragments are revealed
+again on every load, so the classes that reveal them are neither compared nor
+written. Typed markup that the parser reads back otherwise (a block typed into
+a paragraph closes it) is written, and the frame loads it again. The host
+picks again what it holds picked once a page has loaded, for a page that
+loaded again and forgot it; once the person has picked on that page, the
+bridge keeps their pick, and their typing, instead. On a page an edit, retyped text included, still stops when the source no
+longer holds an element of the picked tag at that place. An image replacement
+that ends after an upload (`start`, `target` and `setAttributeAt`) goes only
+into the image held when it was asked for: the same tag, the same elements
+around it on the way to it, and the same attributes but its style, its
+description and the one being written. Of two replacements for one image, the
+one asked for last goes in, whichever upload ends first. An image the source
+does not hold, such as one a script drew, cannot be replaced. `components/element-properties.tsx` and
+`components/text-format-toolbar.tsx` are the properties panel and the floating
+text toolbar. An artboard's Edit dialog (`views/artifact-editor.tsx`) has its own
+detached hotkey scope, so undo, Delete and duplicate act on its element, never on
+the canvas behind it. `InspectorSelect` writes only a value that differs from the one
+shown and keeps its options' identity while their contents hold (FE-58).
+
+The fixture's `?decks=off` turns decks off and `?decks=pending` leaves the flag
+unanswered until `window.slidesFixture.offerDecks` sets it.
+`browser-test/slides.browser.e2e.ts` imports a generated 24-slide deck and a
+120-board design (`browser-test/claude-projects.ts`) into `slides.html` and drives
+navigation, element restyling and undo, the hidden edit token, a second deck in
+its own style undone in one step, notes, slide add/copy/delete, a copied 4:3
+slide keeping its size and the rules that name its id, Opacity, Radius and Border
+resets over the deck stylesheet's values, presenting with fragments, component
+logic and imports on the canvas, and Delete inside the Edit dialog. Its slide
+pictures open `slides.html?hold`, where each upload waits until the test
+releases it: a picture the slide's script drew in front of its own picks the
+slide, a heading the script added to is picked but not retyped, a note it
+copied picks the slide while its original is retyped, even when the page
+finishes loading during the typing, a copy it put in a note's place offers
+nothing to delete, words typed into a note whose words the
+script rewrote, or into a note the script changes as it takes the keyboard,
+are refused, the later of
+two replacements stays whichever ends first, and a
+replacement for a picture deleted while it uploads goes into no other picture.
 
 **Present** on a node opens `views/artifact-presentation.tsx`, full screen where the
 browser allows and otherwise covering the window. It steps through artifacts only,
@@ -320,6 +466,8 @@ Connection, Typography; unavailable sections are omitted without reordering the
 others. Position and Layout remain visible but disabled for fully bound connectors.
 Compact fields share a two-column grid, opacity and corner radius share Appearance,
 and label typography appears only for existing labels or during label editing.
+Typography's Align sets every block of the text or label left, centre or right
+as one undo step (`withRichTextAlign`); its buttons are named "Align text …".
 The inspector supports mixed values, fill/stroke palettes, width, opacity and
 rectangle radius. Width/height edits and scrubs resize geometry through the canvas
 shape definitions, preserving label proportions and remeasuring wrapping. Text

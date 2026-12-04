@@ -47,8 +47,21 @@ const settingsOn = (disk: MemoryDisk) => ({
   voiceSetting: voiceSettingPorts({ disk, root: '/agent', join }),
   profile: macroProfile(disk).profile,
   trace: passthrough,
-  commit,
+  locked: lockOf(commit),
 });
+
+/** The git lock in memory: one change at a time, each committing with `commitWith`. */
+const lockOf =
+  <Commit>(commitWith: Commit) =>
+  <Value>(work: (commit: Commit) => Promise<Value>): Promise<Value> => {
+    const run = held.then(() => work(commitWith));
+    held = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  };
+let held: Promise<void> = Promise.resolve();
 
 /** The commits a change asked for, by subject: git's own commit is tested with git. */
 const subjects: string[] = [];
@@ -265,40 +278,20 @@ test('a file that is not valid reads as defaults, keeping the values that are, a
   });
 });
 
-test('greetOnJoin set with the old callPreferences is kept until behavior.json sets it, and the first change moves it there', async () => {
-  const disk = memoryDisk({
-    '/agent/config/calls.json': '{\n  "greetOnJoin": false\n}\n',
-  });
-  const ports = behaviorSettingsPorts({ disk, root: '/agent', join });
-  expect((await ports.read()).settings.greetOnJoin).toBe(false);
-
-  await changeSetting(
-    { ...settingsOn(disk), behaviorSettings: ports },
-    { key: 'reportUnansweredMail', value: false }
-  );
-  expect(disk.files.get('/agent/config/behavior.json')).toBe(
-    '{\n  "greetOnJoin": false,\n  "showTyping": true,\n  "reportUnansweredMail": false,\n  "typingKeyDelayMs": 30\n}\n'
-  );
-
-  // behavior.json wins once it says.
-  disk.files.set('/agent/config/behavior.json', '{ "greetOnJoin": true }\n');
-  expect((await ports.read()).settings.greetOnJoin).toBe(true);
-});
-
 test('a change is committed on its own; a refused one commits nothing', async () => {
   const disk = memoryDisk();
   const asked: string[] = [];
   const context = {
     ...settingsOn(disk),
-    commit: async (subject: string) => {
+    locked: lockOf(async (subject: string) => {
       asked.push(subject);
-      return { result: 'locked' } as const;
-    },
+      return { result: 'failed', reason: 'index.lock exists' } as const;
+    }),
   };
-  // A commit that couldn't run is said, not thrown: the value is in force.
+  // A commit that failed is said, not thrown: the value is in force.
   expect(
     await changeSetting(context, { key: 'greetOnJoin', value: false })
-  ).toMatchObject({ value: false, commit: { result: 'locked' } });
+  ).toMatchObject({ value: false, commit: { result: 'failed' } });
   await expect(
     changeSetting(context, { key: 'greetOnJoin', value: 'no' as never })
   ).rejects.toThrow('greetOnJoin takes boolean');
@@ -314,10 +307,10 @@ test('voice is a setting: set through Macro as setVoice sets it, confirmed, and 
   const context = {
     ...settingsOn(disk),
     profile: macro.profile,
-    commit: async (subject: string) => {
+    locked: lockOf(async (subject: string) => {
       asked.push(subject);
       return committed;
-    },
+    }),
   };
 
   expect(
@@ -372,4 +365,34 @@ test('a voice file that is not a voice is said, and the voice can still be set',
     await changeSetting(context, { key: 'voice', value: 'aura-2-orion-en' })
   ).toEqual({ key: 'voice', value: 'aura-2-orion-en', previous: undefined });
   expect((await mySettings(context)).problem).toBeUndefined();
+});
+
+test('two changes at once both hold: each reads the file under the lock the other wrote under', async () => {
+  const disk = memoryDisk();
+  const context = settingsOn(disk);
+  await Promise.all([
+    changeSetting(context, { key: 'showTyping', value: false }),
+    changeSetting(context, { key: 'greetOnJoin', value: false }),
+  ]);
+  expect((await mySettings(context)).settings).toMatchObject([
+    { key: 'greetOnJoin', value: false },
+    { key: 'showTyping', value: false },
+    { key: 'reportUnansweredMail', value: true },
+    { key: 'typingKeyDelayMs', value: 30 },
+    { key: 'voice' },
+  ]);
+});
+
+test('a lock that stays busy changes nothing', async () => {
+  const disk = memoryDisk();
+  const context = {
+    ...settingsOn(disk),
+    locked: async () => {
+      throw new Error('the git lock stayed busy');
+    },
+  };
+  await expect(
+    changeSetting(context, { key: 'showTyping', value: false })
+  ).rejects.toThrow('the git lock stayed busy');
+  expect(disk.files.has('/agent/config/behavior.json')).toBe(false);
 });

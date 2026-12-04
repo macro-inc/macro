@@ -25,7 +25,6 @@ pub mod runtime_release;
 pub mod runtime_update;
 pub mod service;
 pub mod setup;
-pub mod size;
 pub mod spec;
 pub mod usage;
 

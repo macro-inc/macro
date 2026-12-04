@@ -611,8 +611,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   computer where it can't refuses the take-over): the guest's
   display gate (`nix/macro-box/files/macro-agent-xgate.py`), which every X
   client of the agent goes through, drops their input while it exists, so
-  not even a Bash `xdotool` reaches the display. That gate is the
-  enforcement; nothing freezes the agent. A tell
+  not even a Bash `xdotool` reaches the display, and the browser's DevTools
+  gate (`macro-agent-cdpgate.py`) refuses DevTools input calls while it
+  exists. Those gates are the enforcement; nothing freezes the agent. A tell
   that fails or takes over 15 s refuses the take-over with
   `agentNotPausable`; a guest without the agent's state directory (not an
   agent's computer) has nothing to tell. A take-over whose access check fails
@@ -650,6 +651,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   supported protocol revisions are capped at `NEWEST_PROTOCOL_VERSION`;
   raising it requires teaching `every_handshake_describes_the_listed_tools`
   the new revision's handshake.
+  Public `ExecuteCode` keeps each run's module for a day in the shared
+  Redis (`src/code_mode/user_programs.rs`, keyed by execution, the user
+  checked on read), so a later call can `revise` it.
   `src/code_mode/ui_commands.rs` carries `macro.ui.open`: turn facts from
   the session repo, Redis budgets and
   the gateway `ui_command` send.
@@ -848,6 +852,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - The agent approves a presented review after its account holder says yes in chat by submitting it with `DecideReview`: `Actions::session` reports the turn's prompter from `agent_session.turn_prompter`, and `approvable` refuses an import whose plan is not `ready` for that review.
 - Presenting an import review ties its plan to the review and the session (`attach_workspace_review`); the import then produces `import.planned` and `review.settled` for that session itself, in the run's transaction (`crates/import`). A run that is not planning or ready is refused before the review is saved (`ReviewActions::presentable`, from the run's report) and again when it is attached (`ImportError::RunNotReviewable`, answered as `CodeModeError::Unpresentable`, which dismisses the saved review); the agent is told why instead of an empty card being shown. `start_import` maps the write fence's refusal (`start_reviewed_write`) and a start that failed before anything changed (`ImportError::NotStarted`) to `CodeModeError::NotApprovable`; any later failure may have started the write, so it stays an unknown outcome.
 - The owner connecting an app a session asked for produces an `app.connected` event (`agent_harness::domain::app_connections`).
+- `src/code_mode/review_origins.rs` (`StoredReviewOrigins`, wired with `with_review_origins`) tells the harness which turn was running when a review was created (`ReviewRecord::turn_id`, from `ReviewSession::active_turn`), who decided it, and whose account it uses, so a wake the owner's own review decision or import plan caused can act for them (`agent_harness::domain::owner_wakes`).
 
 The composition root wires `PgExternalReplyStore` into the harness and recovers
 unfinished external chat replies alongside conversation recovery every ten seconds.

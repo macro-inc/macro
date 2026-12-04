@@ -1,9 +1,15 @@
 import '@app/index.css';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
-import { setInterfaceLanguage } from '@app/lib/i18n';
+import { isLanguage, setInterfaceLanguage } from '@app/lib/i18n';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { UserContextProvider } from '@core/context/user';
+import {
+  attachGlobalDOMScope,
+  registerHotkey,
+  useHotKeyRoot,
+  useHotkeyDOMScope,
+} from '@core/hotkey/hotkeys';
 import { DocumentMentionNode } from '@macro-inc/lexical-core';
 import { setDecorator } from '@macro-inc/lexical-core/decoratorRegistry';
 import { authKeys } from '@queries/auth/keys';
@@ -25,9 +31,10 @@ setDecorator(DocumentMentionNode, DocumentMention);
 
 const VIEWER = 'macro|viewer@example.com';
 
-// `?language=de` shows the card in German under a browser in another language.
-if (new URLSearchParams(location.search).get('language') === 'de')
-  setInterfaceLanguage('de');
+// `?language=de` shows the chips and cards in German under a browser in
+// another language.
+const language = new URLSearchParams(location.search).get('language');
+if (isLanguage(language)) setInterfaceLanguage(language);
 
 for (const { id, event } of MENTIONED_EVENTS) {
   queryClient.setQueryData(previewKeys.item(id).queryKey, {
@@ -80,9 +87,34 @@ queryClient.setQueryData(calendarKeys.visibleCalendars(VIEWER).queryKey, [
   },
 ]);
 
+/**
+ * The mentions in a stand-in message list, over the app's hotkey engine:
+ * Escape there returns the keyboard to the list, as a channel's does.
+ */
 function Fixture() {
+  useHotKeyRoot();
+  attachGlobalDOMScope(document.body);
+  const [attachList, listScope] = useHotkeyDOMScope('messages');
+  let list: HTMLElement | undefined;
+  registerHotkey({
+    hotkey: 'escape',
+    scopeId: listScope,
+    description: 'Return to list',
+    keyDownHandler: () => {
+      list?.focus();
+      return true;
+    },
+  });
   return (
-    <main class="p-4 text-ink bg-page space-y-2">
+    <main
+      ref={(element) => {
+        list = element;
+        attachList(element);
+      }}
+      aria-label="Messages"
+      tabIndex={-1}
+      class="p-4 text-ink bg-page space-y-2"
+    >
       <For each={MENTIONED_EVENTS}>
         {({ label, id, event }) => (
           <p>
