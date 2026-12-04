@@ -158,7 +158,7 @@ test('the appraisal starts after the reply and nothing waits for it', async () =
   registry.started(reply.wake.event, '0190e3b0-0000-7000-8000-0000000000c1');
   // The model hasn't answered, and the hook has already returned.
   await appraiseAfter(reply, { people, wakes: registry });
-  expect(await store.load(ada)).toBeUndefined();
+  expect((await store.load(ada))?.events ?? []).toEqual([]);
   await appraiseAfter(wake('schedules', conversation(false)), {
     people,
     wakes: registry,
@@ -178,7 +178,9 @@ test('the appraisal starts after the reply and nothing waits for it', async () =
       ],
     })
   );
-  while ((await store.load(ada)) === undefined) await Promise.resolve();
+  while ((await store.load(ada))?.events.length !== 1) await Promise.resolve();
+  // Seen with no model, as well as appraised.
+  expect((await store.load(ada))?.seen?.count).toBe(1);
   expect((await store.load(ada))?.events[0]).toMatchObject({
     act: 'helped',
     private: false,
@@ -190,7 +192,7 @@ test('a failing appraisal never hurts the reply path', async () => {
   const people = peoplePort(
     {
       section: async () => '',
-      appraiseExchange: async () => {
+      observe: async () => {
         throw new Error('boom');
       },
     },
