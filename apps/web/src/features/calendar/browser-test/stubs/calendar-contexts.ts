@@ -1,10 +1,51 @@
-import { createSignal } from 'solid-js';
+import {
+  subscribeToTeamCalendarReset,
+  subscribeToTeamOutOfOfficeAnswers,
+} from '@queries/calendar/team-cache';
+import { createRoot, createSignal } from 'solid-js';
+import type {
+  CalendarFocusOccurrence,
+  CalendarFocusTarget,
+} from '../../../calendar-view/calendar-focus-target';
+import { createTeamCardReopen } from '../../primitives/create-team-card-reopen';
 import type { CalendarEvent } from '../../types';
 
 // One mounted calendar's contexts, reduced to what a sidebar list drives:
-// the page it asks for and the event it opens.
+// the page it asks for, the event it opens, and the occurrence a reopened
+// card asks to open, with the view context's own reopening of a teammate's
+// card the team data lease closed.
 const [selectedEvent, setSelectedEvent] = createSignal<CalendarEvent>();
 const [selectedAnchor, setSelectedAnchor] = createSignal<HTMLElement>();
+const [pendingTarget, setPendingTarget] = createSignal<CalendarFocusTarget>();
+let nextRequestId = -1;
+const focus = {
+  pendingTarget,
+  consume: (requestId: number) => {
+    if (pendingTarget()?.requestId === requestId) setPendingTarget(undefined);
+  },
+  cancelOccurrence: () => setPendingTarget(undefined),
+  focusOccurrence: (occurrence: CalendarFocusOccurrence) =>
+    setPendingTarget({
+      ...occurrence,
+      requestId: nextRequestId--,
+      requestedAt: Date.now(),
+    }),
+};
+const close = () => {
+  setSelectedEvent(undefined);
+  setSelectedAnchor(undefined);
+};
+const teamCards = createRoot(() =>
+  createTeamCardReopen({
+    selected: selectedEvent,
+    close,
+    focus,
+    sources: {
+      subscribeToReset: subscribeToTeamCalendarReset,
+      subscribeToAnswers: subscribeToTeamOutOfOfficeAnswers,
+    },
+  })
+);
 
 export function useCalendarPager() {
   return { gotoDate: () => {}, activeDateInfo: () => undefined };
@@ -27,10 +68,15 @@ export function useCalendarView() {
     selectedEvent,
     selectedEventAnchor: selectedAnchor,
     selectEvent: (event: CalendarEvent, anchor: HTMLElement) => {
+      focus.cancelOccurrence();
+      teamCards.forget();
       setSelectedEvent(event);
       setSelectedAnchor(anchor);
     },
-    closeEventDetails: () => setSelectedEvent(undefined),
+    closeEventDetails: () => {
+      teamCards.forget();
+      close();
+    },
     isSourceVisible: () => false,
     setSourceVisibility: () => {},
     setSourcesVisibility: () => {},
@@ -40,5 +86,5 @@ export function useCalendarView() {
   };
 }
 export function useCalendarFocus() {
-  return { focusOccurrence: () => {}, cancelOccurrence: () => {} };
+  return focus;
 }
