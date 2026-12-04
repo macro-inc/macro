@@ -1,8 +1,8 @@
 /**
- * One artifact on the Artifacts page: its name, its owner, when it was last
- * saved and, for one in the team's gallery, how often it was remixed.
- * Desktop shows a card, touch a row; both open it and remix it. Also the
- * page's empty state.
+ * One artifact on the Artifacts page: a picture of its page, its name,
+ * its owner, when it was last saved and, for one in the team's gallery, how
+ * often it was remixed. Desktop shows a card, touch a row; both open it and
+ * remix it. Also the page's empty state.
  */
 
 import { formatLocale, t } from '@app/lib/i18n';
@@ -11,6 +11,7 @@ import SquaresFour from '@icon/system/regular/squares-four.svg';
 import { Button, Card } from '@ui';
 import { Show } from 'solid-js';
 import type { ArtifactItem } from '../core/gallery';
+import { ArtifactThumbnail } from './artifact-thumbnail';
 
 function updatedLabel(updatedAt: string): string {
   const date = new Intl.DateTimeFormat(formatLocale(), {
@@ -58,7 +59,7 @@ function RemixButton(props: {
   );
 }
 
-/** An artifact as a card, for desktop. */
+/** An artifact as a card, for desktop: its preview over its details. */
 export function GalleryCard(props: {
   item: ArtifactItem;
   remixing: boolean;
@@ -67,6 +68,13 @@ export function GalleryCard(props: {
 }) {
   return (
     <Card variant="raised" role="article" aria-label={props.item.name}>
+      <Card.Media class="border-b border-edge-divider">
+        <ArtifactThumbnail
+          documentId={props.item.documentId}
+          class="w-full"
+          onOpen={() => props.onOpen(false)}
+        />
+      </Card.Media>
       <Card.Header>
         <Card.Title class="truncate">{props.item.name}</Card.Title>
         <Card.Metadata class="gap-x-1.5">
@@ -102,7 +110,7 @@ export function GalleryCard(props: {
   );
 }
 
-/** An artifact as a row, for touch: a tap opens it. */
+/** An artifact as a row, for touch: its preview, then its details; a tap opens it. */
 export function GalleryRow(props: {
   item: ArtifactItem;
   remixing: boolean;
@@ -110,7 +118,12 @@ export function GalleryRow(props: {
   onRemix(): void;
 }) {
   return (
-    <li class="flex min-h-[44px] items-center gap-2 border-b border-edge-muted px-4 py-2">
+    <li class="flex min-h-[44px] items-center gap-3 border-b border-edge-muted px-4 py-2">
+      <ArtifactThumbnail
+        documentId={props.item.documentId}
+        class="w-16 rounded-md bg-hover"
+        onOpen={() => props.onOpen()}
+      />
       <button
         type="button"
         data-press-surface=""

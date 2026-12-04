@@ -257,6 +257,17 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
         { method: 'POST', body: JSON.stringify(request) }
       );
     },
+    /**
+     * The stored picture of the artifact's page for its card on the
+     * Artifacts page: WebP bytes. `NOT_FOUND` until one is rendered, and
+     * `FORBIDDEN` for a person who may not see it, including one whom only
+     * the artifact's public link lets in.
+     */
+    async preview(documentId: string) {
+      return await fetch<Uint8Array<ArrayBuffer>>(
+        `${base(documentId)}/preview`
+      );
+    },
     /** Every read the artifact declares or shares, for its side panel. */
     async sharedReads(documentId: string) {
       return await fetch<SharedReadsResponse>(`${base(documentId)}/shared`);

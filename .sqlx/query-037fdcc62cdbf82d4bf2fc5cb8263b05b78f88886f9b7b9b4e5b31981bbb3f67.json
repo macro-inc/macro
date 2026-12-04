@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE artifacts AS a\n            SET preview_due_at = $2, preview_attempts = a.preview_attempts + 1\n            FROM (\n                SELECT document_id FROM artifacts\n                WHERE preview_due_at <= $1\n                ORDER BY preview_due_at\n                LIMIT $3\n                FOR UPDATE SKIP LOCKED\n            ) AS due\n            WHERE a.document_id = due.document_id\n            RETURNING a.document_id, a.preview_due_at AS \"lease_until!\", a.preview_attempts,\n                a.database_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "lease_until!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "preview_attempts",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "database_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "037fdcc62cdbf82d4bf2fc5cb8263b05b78f88886f9b7b9b4e5b31981bbb3f67"
+}

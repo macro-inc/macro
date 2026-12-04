@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE artifacts\n            SET preview_version = GREATEST(preview_version, $2),\n                preview_checked_at = $3,\n                preview_rendered_at = $3,\n                preview_attempts = 0,\n                preview_due_at = CASE WHEN preview_due_at = $4 THEN NULL ELSE preview_due_at END\n            WHERE document_id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1a9354e38c63624ed658aad0ff12dcb30f7a24c554bc8aee570a432245eca2e3"
+}

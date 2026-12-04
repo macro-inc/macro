@@ -1111,7 +1111,8 @@ Each step is useful by itself and ships behind the artifacts feature flag.
    when opened.
 7. **Public links,** once the requirements under [Outside the
    organization](#outside-the-organization) are met.
-8. **Gallery and remix** (built), **sends through a review, and agent
+8. **Gallery and remix** (built, with a server-rendered preview on each
+   card of the Artifacts page), **sends through a review, and agent
    sessions started from a page.**
 
 ## Open questions

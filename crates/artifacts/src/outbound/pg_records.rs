@@ -1,6 +1,7 @@
 //! `artifacts`, `team_artifact_settings` and `artifact_reports` in Postgres.
 
 mod gallery;
+mod previews;
 #[cfg(test)]
 mod test;
 

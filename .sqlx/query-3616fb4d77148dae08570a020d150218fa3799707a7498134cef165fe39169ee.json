@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT a.preview_version\n            FROM artifacts a\n            WHERE a.document_id = $1\n              AND NOT EXISTS (\n                SELECT 1 FROM artifact_grants g\n                WHERE g.document_id = a.document_id\n                  AND g.kind = 'shared_read'\n                  AND g.revoked_at >= COALESCE(a.preview_rendered_at, a.preview_checked_at)\n                    - make_interval(secs => $2)\n              )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "preview_version",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "3616fb4d77148dae08570a020d150218fa3799707a7498134cef165fe39169ee"
+}

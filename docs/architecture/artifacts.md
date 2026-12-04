@@ -91,9 +91,10 @@ Bytes live once per artifact under their hash, at
 SHA-256 on every put. A save may reuse a file of the version it was based on
 by naming its `sha256` instead of sending bytes; any other hash is refused, so
 one artifact can never reach another's files, and the check reads only the
-base version it already loaded. Permanent deletion goes through the delete document
-worker: version rows cascade with the `Document` row, and the worker deletes
-the whole prefix.
+base version it already loaded. Preview images sit beside them, at
+`artifacts/<document_id>/previews/<version>.webp`. Permanent deletion goes
+through the delete document worker: version rows cascade with the `Document`
+row, and the worker deletes the whole prefix.
 
 ## Its own database
 
@@ -180,6 +181,7 @@ public link's routes take no credential.
 | `GET /artifacts/pins` | a person in the app | The caller's rail pins to artifacts they can still open, oldest first. |
 | `PUT`, `DELETE /artifacts/{id}/pin` | view to pin; none to unpin | Pin to or remove from the caller's rail; at most 12, 409 past it. |
 | `POST /artifacts/{id}/remix` | view, not a visitor | A new artifact the caller owns from the current version; see [Remix](#remix). 201. |
+| `GET /artifacts/{id}/preview` | view, not a visitor | The newest stored picture of its page, `image/webp`; 404 before the first render. See [Previews](#previews). |
 | `GET /artifacts/gallery` | team member | The team's gallery: listed artifacts the caller can open, newest saved first. |
 | `GET`, `PUT /artifacts/{id}/gallery` | recorded owner, a person in the app | Read or set whether it is listed; see [Team gallery](#team-gallery). |
 
@@ -871,6 +873,83 @@ The gallery is where a team finds artifacts to open and remix
   artifact. The owner on a team lists one from the Team gallery card of its
   share dialog, which says what the team will see; every viewer finds Remix
   in its title menu.
+- **Previews.** Each card (on touch, each row) leads with a picture of
+  its artifact's page, rendered on the server; see [Previews](#previews).
+
+## Previews
+
+A picture of an artifact's current page for its card on the Artifacts page
+(`domain/preview/`, `outbound/pg_records/previews.rs`,
+`inbound/preview_router.rs`, `inbound/preview_renderer.rs`), rendered in the
+AI editing worker's headless browser (`services/ai-editing-worker`,
+`POST /artifact-preview`) and stored once per version.
+
+```text
+save ──VersionSaved──▶ artifacts.preview_due_at (30 s later; a burst renders once)
+                              │ renderer loop on each DSS process, every 15 s
+                              ▼ claim (lease 2 min, FOR UPDATE SKIP LOCKED)
+DSS ──POST /artifact-preview (internal key)──▶ worker: Chromium at 1280×800, scale 0.5
+   frame URL + content token (owner, current version)      │ opens artifact-render.html
+   read credential (owner, artifact_view, 2 min)           ▼ (app origin) → frame → page
+   own database id                         page ready, requests settled ──▶ WebP 640×400
+                              ◀───────────────────────────────────────────────┘
+S3 artifacts/<id>/previews/<version>.webp, artifacts.preview_version
+card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a visitor)
+```
+
+- **What the picture shows.** The page is rendered as its owner, but the
+  render host (`apps/web/artifact-render.html`,
+  `block-artifact/views/render-entry.tsx`) performs its requests with the
+  bridge held to reads and refuses consent: only the page's own database and
+  its shared reads go out, which everyone the picture is served to reads
+  through it. Anything the page would read as a person is refused
+  (`consent_required`), so it shows its own empty or signed-out state there.
+  The owner's credential reads more of the database than a reader's, and
+  anyone with Edit can publish the page that runs under it, so the render
+  host allows only the own-database reads every reader can make
+  (`isViewerOwnRead` in `bridge/routing.ts`: the database, a table's
+  changes, a row's history, a view's positions, a column's casts) and
+  refuses the rest (its permissions, at Owner) as `not_allowed`.
+  The page is told the viewer is signed in at Can view and has not
+  consented. An artifact no person owns renders with no credential: its
+  files only.
+- **Who sees it.** `GET /artifacts/{id}/preview` takes the document access
+  extractor at view and refuses a visitor (403 `link_only`, by
+  `ArtifactsApi::audience`): someone here only by the public link sees
+  neither the own database nor anything else through the page. It also
+  refuses anyone who doesn't read the own database through the artifact
+  (`ArtifactsApi::sees_own_database`, a grant to them, a channel or a team;
+  a link is none), when it keeps one. 404 until a render has stored one,
+  and while a shared read was withdrawn since the last render: the picture
+  may show its rows, so it is not served, and the reader's request asks for
+  a new render. The answer is the image (`image/webp`,
+  `etag: "v<version>"`, `cache-control: private, max-age=300`); the web app
+  shows it from a blob URL, so any auth mode works.
+- **When it renders.** A saved version asks for a render 30 seconds later
+  (`SAVE_DEBOUNCE`), at the version current then; a reader asks again when
+  the last render finished a day ago or never came (`STALE_AFTER`), since
+  the page's data changes without a save. Each DSS process runs one render
+  at a time, claiming each just before it renders (every 15 seconds while
+  none are due), so a render never outlasts its two-minute lease; claims push
+  `preview_due_at` out by the lease, so a render that dies is retried, and
+  finishing clears it only while it still holds that lease, so a save made
+  during a render asks for another. Three failed attempts give up until a
+  save or the next day. A slower render of an older version never replaces
+  a newer picture (`GREATEST`).
+- **Storage.** `artifacts.preview_version`, `preview_checked_at`,
+  `preview_rendered_at` (the last render that stored a picture, which a
+  withdrawn shared read is compared with, less the lease), `preview_due_at`
+  and `preview_attempts`; the queue reads
+  `artifacts_preview_due_idx` (rows with a render due only). Images live
+  under the artifact's prefix, which permanent deletion already removes. The
+  renderer refuses an image over 512 KiB, and so does DSS, which also checks
+  it is WebP.
+- **Cost.** One browser render per saved burst and per day an artifact's
+  card is looked at; reading the page costs a database row and an S3 read
+  per card, with no frames, tokens or credentials in the reader's browser.
+- **Secrets.** The frame URL (its fragment carries the content token) and
+  the credential are never logged by DSS or the worker; `RenderRequest`'s
+  `Debug` redacts both.
 
 ## Agent surface
 
@@ -950,7 +1029,7 @@ over the conversation.
   (`CHAT_MAX_HEIGHT`), 320px until reported; taller content scrolls inside.
 - **Live frames.** A card's frame mounts only while the card is within one
   transcript height of the visible part of the transcript
-  (`agent-cards/primitives/near-viewport.ts`, observed against the
+  (`createNearViewport` in `@core/util/nearViewport`, observed against the
   transcript's scroller), and unmounts beyond it, keeping its height, so a
   long conversation runs a few pages at most. A page scrolled back to loads
   again. The agent transcript is virtualized and unmounts far rows too, so it
@@ -989,6 +1068,15 @@ flow (artifact id, `artifact.chat.mount` counting remounts) over its
 `artifact.view` and `artifact.frame` phases, and the view request joins it;
 **Open beside the conversation** is an `artifact.chat.open` interaction that
 the opened artifact view joins. Tokens and credentials are never recorded.
+
+Previews: `artifact.preview.render_round` per renderer round (claimed)
+around `artifact.preview.render_due`, then `artifact.preview.render` per
+artifact (document id, attempt, version, outcome `rendered`, `gone`,
+`failed` or `gave_up`, failure, bytes) over `artifact.preview.worker` (HTTP
+status), whose call carries the trace to the worker's own
+`artifact.preview.render` span (outcome, bytes, with `ready` and
+`screenshot` phases); `artifact.preview.read` per card (version, whether it
+asked for a new render).
 
 Gallery: `artifact.gallery.{listing,set_listed,list}` (document or team id;
 `set_listed` records whether listing made the team share or unlisting

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isRead,
+  isViewerOwnRead,
   type RouteContext,
   refusedEntity,
   routeRequest,
@@ -174,6 +175,22 @@ describe('isRead', () => {
     expect(isRead('POST', '/crm/pipelines/p1/rows/r1')).toBe(false);
     expect(isRead('POST', '/documents')).toBe(false);
     expect(isRead('DELETE', '/items/soup')).toBe(false);
+  });
+});
+
+describe('isViewerOwnRead', () => {
+  it('allows the reads every reader can make, and nothing only the owner sees', () => {
+    const own = `/databases/${OWN_DB}`;
+    expect(isViewerOwnRead(own, OWN_DB)).toBe(true);
+    expect(isViewerOwnRead(`${own}/tables/t1/changes`, OWN_DB)).toBe(true);
+    expect(isViewerOwnRead(`${own}/tables/t1/rows/r1/history`, OWN_DB)).toBe(
+      true
+    );
+    expect(isViewerOwnRead(`${own}/views/v1/positions`, OWN_DB)).toBe(true);
+    expect(isViewerOwnRead(`${own}/permissions`, OWN_DB)).toBe(false);
+    expect(isViewerOwnRead(`${own}/awareness`, OWN_DB)).toBe(false);
+    expect(isViewerOwnRead(`${own}x`, OWN_DB)).toBe(false);
+    expect(isViewerOwnRead(`${own}/tables/t1/changes/x`, OWN_DB)).toBe(false);
   });
 });
 

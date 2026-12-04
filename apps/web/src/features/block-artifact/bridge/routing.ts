@@ -124,6 +124,32 @@ function isSharedReadPath(path: string, context: RouteContext): boolean {
   return name !== '' && !name.includes('/');
 }
 
+/**
+ * The reads of the artifact's own database that every reader's page can
+ * make at Can view: the database, a table's changes, a row's history, a
+ * view's positions and a column's casts. A render holds the owner's
+ * credential, so it allows only these: anything else under the database
+ * (its permissions, at Owner) would show readers what only the owner sees.
+ */
+const VIEWER_OWN_READS: readonly RegExp[] = [
+  /^$/,
+  /^\/tables\/[^/]+\/changes$/,
+  /^\/tables\/[^/]+\/rows\/[^/]+\/history$/,
+  /^\/views\/[^/]+\/positions$/,
+  /^\/tables\/[^/]+\/columns\/[^/]+\/casts$/,
+];
+
+/**
+ * Whether `path`, under the artifact's own database `ownDatabaseId`, is a
+ * read every reader's page can make (`VIEWER_OWN_READS`).
+ */
+export function isViewerOwnRead(path: string, ownDatabaseId: string): boolean {
+  const prefix = `/databases/${ownDatabaseId}`;
+  if (!path.startsWith(prefix)) return false;
+  const rest = path.slice(prefix.length);
+  return VIEWER_OWN_READS.some((pattern) => pattern.test(rest));
+}
+
 /** Where a "Can use" viewer's own-database write goes. */
 export function ownDatabaseOpsPath(documentId: string): string {
   return `/artifacts/${encodeURIComponent(documentId)}/database/ops`;

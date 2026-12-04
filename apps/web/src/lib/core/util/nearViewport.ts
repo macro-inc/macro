@@ -4,8 +4,7 @@ import { type Accessor, createSignal, onCleanup } from 'solid-js';
 
 /**
  * How far outside the visible part of its scroller an element still counts
- * as near: one scroller height above and below. A page mounts a little
- * before it scrolls into view, and one just scrolled past stays live.
+ * as near by default: one scroller height above and below.
  */
 const NEAR_MARGIN = '100% 0px';
 
@@ -13,12 +12,13 @@ const NEAR_MARGIN = '100% 0px';
  * Whether an element is in or near the visible part of the scroller it sits
  * in, such as a conversation's transcript. Observed against that scroller,
  * not the window: the window would clip at the scroller's edges, where a
- * margin no longer reaches. `false` until the element is in the document.
+ * margin no longer reaches. `margin` is an `IntersectionObserver`
+ * `rootMargin`; one scroller height above and below by default. `false`
+ * until the element is in the document.
  */
-export function createNearViewport(): [
-  ref: (element: HTMLElement) => void,
-  near: Accessor<boolean>,
-] {
+export function createNearViewport(
+  margin: string = NEAR_MARGIN
+): [ref: (element: HTMLElement) => void, near: Accessor<boolean>] {
   const [near, setNear] = createSignal(false);
   let observer: IntersectionObserver | undefined;
   onCleanup(() => observer?.disconnect());
@@ -34,7 +34,7 @@ export function createNearViewport(): [
         },
         {
           root: getScrollParentElement(element.parentElement),
-          rootMargin: NEAR_MARGIN,
+          rootMargin: margin,
         }
       );
       observer.observe(element);

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE artifacts\n            SET preview_checked_at = $2,\n                preview_due_at = CASE WHEN preview_due_at = $3 THEN NULL ELSE preview_due_at END\n            WHERE document_id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "876c41fd48cb7143608c6b3b4cf0ea5125a8d8080fb6941949a6163dc3e6b513"
+}

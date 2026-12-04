@@ -22,10 +22,17 @@ artifact the person can open, newest saved first. Its tabs are **All**,
 artifacts come from the Soup listing narrowed to `artifact` documents (the 200
 newest); the team gallery from `GET /artifacts/gallery`. Desktop shows the list
 header (title, tabs, New, Search; Tab and the number keys move between tabs)
-over cards (name, owner or "You", updated date, and for a gallery listing its
-remix count and version) with **Remix** and **Open**; Shift+Open opens a new
+over cards (a picture of the page, name, owner or "You", updated date, and
+for a gallery listing its remix count and version) with **Remix** and
+**Open**; a click on the picture opens it too, and Shift+Open opens a new
 split. Touch shows the **Artifacts** header, the tabs, a search field and
-rows: a tap opens one, its **Remix** button remixes it. New and the empty
+rows, each led by a small picture: a tap opens one, its **Remix** button
+remixes it. The picture is rendered on the server about 30 seconds after
+each save, and again once a day while people look at it: the page with its
+own database and shared reads, nothing read as a person. Until the first
+render, and for someone here only by its public link, the card shows a
+placeholder (the artifacts icon). A local stack renders only when the AI
+editing worker runs with a browser (`services/ai-editing-worker/AGENTS.md`). New and the empty
 state's **Ask an agent** open a new agent conversation. With no artifacts at
 all the page says what an artifact is and to ask an agent for one; an empty
 tab says what belongs there. It is closed to agents (`macro.ui.open`).

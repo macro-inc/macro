@@ -3,6 +3,7 @@
 pub mod access_requests;
 pub mod agent_directory;
 pub mod agent_dm_authorizer;
+pub mod artifact_previews;
 pub mod artifact_refresh;
 pub mod artifact_shared_reads;
 pub mod artifacts;

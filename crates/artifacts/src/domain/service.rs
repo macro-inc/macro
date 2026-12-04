@@ -730,6 +730,33 @@ where
     }
 
     #[tracing::instrument(
+        name = "artifact.sees_own_database",
+        skip_all,
+        fields(document_id = %receipt.entity().entity_id, sees = tracing::field::Empty),
+        err
+    )]
+    async fn sees_own_database(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<bool, ArtifactError> {
+        let document_id = &receipt.entity().entity_id;
+        let sees = if self.records.database(document_id).await?.is_none() {
+            true
+        } else {
+            match receipt.acting_user_id() {
+                Some(user) => self
+                    .documents
+                    .granted_level(document_id, user)
+                    .await?
+                    .is_some(),
+                None => false,
+            }
+        };
+        tracing::Span::current().record("sees", sees);
+        Ok(sees)
+    }
+
+    #[tracing::instrument(
         name = "artifact.database_rows",
         skip_all,
         fields(document_id = %receipt.entity().entity_id, database_id = tracing::field::Empty, ops = batch.ops.len()),
