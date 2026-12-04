@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter';
 import '@app/index.css';
 import { EntityIcon } from '@core/component/EntityIcon';
 import type { PropertyDefinitionDomain } from '@property/types';

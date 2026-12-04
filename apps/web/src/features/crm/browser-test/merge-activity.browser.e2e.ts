@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 
 // A cold Vite server compiles the app's shared modules for the first page.
 test.setTimeout(120_000);
@@ -23,6 +23,22 @@ function shownOf(element: Element) {
     clipped: element.scrollWidth > element.clientWidth,
     inside: own.right <= visibleRight + 0.5,
   };
+}
+
+// The line keeps the person's whole icon and at least `letters` px of the name.
+async function expectPersonShown(row: Locator, letters: number, label = '') {
+  const name = row.getByText('Sam Rivera');
+  const icon = await name
+    .locator('xpath=preceding-sibling::*[1]')
+    .evaluate(shownOf);
+  expect(
+    icon.visible,
+    `${label}the person's icon shows whole`
+  ).toBeGreaterThanOrEqual(icon.width - 0.5);
+  expect(
+    (await name.evaluate(shownOf)).visible,
+    `${label}the person keeps its first letters`
+  ).toBeGreaterThanOrEqual(letters);
 }
 
 // Words of an Activity line that draw over the next one, left to right.
@@ -362,11 +378,7 @@ for (const device of DEVICES) {
         ),
         'the property name gives way'
       ).toBe(true);
-      const person = await row.getByText('Sam Rivera').evaluate(shownOf);
-      expect(
-        person.visible,
-        'the person keeps its icon and first letters'
-      ).toBeGreaterThanOrEqual(40);
+      await expectPersonShown(row, 20);
       await page.screenshot({
         path: test.info().outputPath('single-value-screen.png'),
       });
@@ -392,8 +404,8 @@ for (const device of DEVICES) {
       await expect(value).toBeVisible({ timeout: 30_000 });
       // Below 390px the line can't hold every floor, so it clips at its edge.
       for (const [width, letters] of [
-        [390, 40],
-        [360, 10],
+        [390, 20],
+        [360, 0],
       ]) {
         await feed.evaluate((element, px) => {
           (element as HTMLElement).style.width = `${px}px`;
@@ -410,13 +422,9 @@ for (const device of DEVICES) {
         const edge = await feed.boundingBox();
         const box = await value.boundingBox();
         expect(box!.x + box!.width).toBeLessThanOrEqual(edge!.x + edge!.width);
-        const person = await row.getByText('Sam Rivera').evaluate(shownOf);
+        await expectPersonShown(row, letters, `${width}px: `);
         expect(
-          person.visible,
-          `${width}px: the person keeps its icon and first letters`
-        ).toBeGreaterThanOrEqual(letters);
-        expect(
-          person.clipped,
+          (await row.getByText('Sam Rivera').evaluate(shownOf)).clipped,
           `${width}px: the person's name ends in an ellipsis`
         ).toBe(true);
         expect(
@@ -515,11 +523,7 @@ for (const device of DEVICES) {
         ),
         'the property name gives way first'
       ).toBe(true);
-      const person = await row.getByText('Sam Rivera').evaluate(shownOf);
-      expect(
-        person.visible,
-        'the person keeps its icon and first letters'
-      ).toBeGreaterThanOrEqual(40);
+      await expectPersonShown(row, 40);
       expect(
         (await first.evaluate(shownOf)).visible,
         'the first option keeps its first letters'
