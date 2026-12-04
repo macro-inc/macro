@@ -436,7 +436,6 @@ message Host {
   repeated string images = 11;
   repeated GoldenImage goldens = 12;
   optional string move_address = 13;
-  optional uint32 grpc_port = 14;
 }
 
 message ImageFileSource {

@@ -13,24 +13,17 @@
 //!   meet.
 //!
 //! What every service shares (error model, deadlines, server, client
-//! plumbing) is `macro_rpc`'s; this crate is the host API's part. With
-//! feature `rest`, `rest::RestHost` implements the traits over the REST
-//! client too, and [`Either`] picks one of two implementations, so a caller
-//! written against the traits runs on either transport.
+//! plumbing) is `macro_rpc`'s; this crate is the host API's part.
 
 pub mod client;
 mod convert;
-mod either;
 mod errors;
-#[cfg(feature = "rest")]
-pub mod rest;
 pub mod server;
 mod service;
 
 #[cfg(test)]
 mod test;
 
-pub use either::{Either, EitherError};
 pub use errors::{CallError, HostErrors, HostRpcError};
 pub use service::{
     ExecInput, ExecInputStream, ExecOutput, ExecOutputStream, HostControl, HostMoves, until_last,

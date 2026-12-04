@@ -1,10 +1,10 @@
 //! Guest images on a host: `images_dir/<image>/{vmlinux,rootfs.ext4,boot_args}`.
 //!
-//! `POST /v1/images` stages one: the agent downloads each file (served
+//! `StageImage` stages one: the agent downloads each file (served
 //! zstd-compressed), checks its SHA-256 against the request, and only then
 //! puts the image in place. An image version is immutable: one already on
 //! the host with other contents ends [`ImageState::Conflict`], never replaced.
-//! `GET /v1/images` answers every image and where its staging stands.
+//! `ListImages` answers every image and where its staging stands.
 
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +26,6 @@ use crate::GuestImage;
     strum::EnumIter,
     strum::IntoStaticStr,
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum ImageFileName {
     /// The kernel a cold boot starts.
     #[serde(rename = "vmlinux")]
@@ -44,7 +43,6 @@ pub enum ImageFileName {
 
 /// A SHA-256 as 64 lowercase hex digits.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema), schema(value_type = String))]
 #[serde(try_from = "String", into = "String")]
 pub struct Sha256Digest(String);
 
@@ -107,7 +105,6 @@ impl std::fmt::Display for Sha256Digest {
 /// A download URL. It may be presigned (a bearer credential until it
 /// expires), so it is never logged.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema), schema(value_type = String))]
 #[serde(transparent)]
 pub struct SourceUrl(pub String);
 
@@ -119,7 +116,6 @@ impl std::fmt::Debug for SourceUrl {
 
 /// What one file of an image is and where to fetch it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ImageFileSource {
     /// Which file.
@@ -132,10 +128,9 @@ pub struct ImageFileSource {
     pub bytes: u64,
 }
 
-/// `POST /v1/images`: stage `image` from `files` (each of the three exactly
+/// `StageImage`: stage `image` from `files` (each of the three exactly
 /// once), unless it is already in place with these contents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StageImage {
     /// Image version, e.g. `macro-box/2026-11-24a`.
@@ -146,7 +141,6 @@ pub struct StageImage {
 
 /// What a file of an image on the host holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ImageFileDigest {
     /// Which file.
@@ -159,7 +153,6 @@ pub struct ImageFileDigest {
 
 /// Where an image stands on the host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ImageState {
     /// In place. `files` is what it holds when the agent staged or checked
@@ -185,7 +178,6 @@ pub enum ImageState {
 
 /// An image on the host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StagedImage {
     /// Image version.

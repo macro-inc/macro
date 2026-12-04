@@ -23,6 +23,8 @@ use macro_rpc::client::{
 use macro_rpc::convert::{ConversionError, required};
 use tokio::time::Instant;
 use tonic::transport::Channel;
+use tonic_health::pb::health_check_response::ServingStatus;
+use tonic_health::pb::health_client::HealthClient;
 
 use crate::convert;
 use crate::errors::HostRpcError;
@@ -78,6 +80,7 @@ fn moves(method: &'static str) -> Method {
 pub struct HostRpcClient {
     control: HostControlClient<TracedChannel>,
     moves: HostMovesClient<TracedChannel>,
+    health: HealthClient<TracedChannel>,
     timeout: Duration,
 }
 
@@ -100,6 +103,7 @@ impl HostRpcClient {
             .max_decoding_message_size(MAX_MESSAGE_BYTES)
             .max_encoding_message_size(MAX_MESSAGE_BYTES)
             .send_compressed(macro_rpc::COMPRESSION[0]);
+        let health = HealthClient::new(channel.clone());
         let mut moves = HostMovesClient::new(channel)
             .max_decoding_message_size(MAX_MESSAGE_BYTES)
             .max_encoding_message_size(MAX_MESSAGE_BYTES)
@@ -111,8 +115,32 @@ impl HostRpcClient {
         Self {
             control,
             moves,
+            health,
             timeout,
         }
+    }
+
+    /// Whether the host can take computers now: `grpc.health.v1`'s answer
+    /// for `HostControl`, which the agent keeps in step with its health
+    /// checks.
+    pub async fn ready(&self) -> Result<bool, HostRpcError> {
+        let answer = unary(
+            Method {
+                service: "grpc.health.v1.Health",
+                method: "Check",
+            },
+            Idempotency::Idempotent,
+            self.timeout,
+            tonic_health::pb::HealthCheckRequest {
+                service: CONTROL.to_owned(),
+            },
+            |request| {
+                let mut client = self.health.clone();
+                async move { client.check(request).await }
+            },
+        )
+        .await?;
+        Ok(answer.status == ServingStatus::Serving as i32)
     }
 
     /// The same client with another timeout for each call.

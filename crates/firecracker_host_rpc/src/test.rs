@@ -124,7 +124,6 @@ impl HostControl for FakeHost {
             images: vec![image()],
             goldens: vec![],
             move_address: None,
-            grpc_port: Some(8445),
         })
     }
 
@@ -695,6 +694,46 @@ async fn health_reports_both_services_serving() {
             "{service}"
         );
     }
+}
+
+#[tokio::test]
+async fn the_client_reads_the_readiness_the_agent_reports() {
+    let server = crate::server::add_control(
+        ServerBuilder::new(ServerSettings::default()),
+        Arc::new(FakeHost::default()),
+    )
+    .build()
+    .await
+    .unwrap();
+    let (client_io, server_io) = tokio::io::duplex(1024 * 1024);
+    let tasks = TaskTracker::new();
+    tasks.spawn({
+        let server = server.clone();
+        let tasks = tasks.clone();
+        async move {
+            server
+                .serve_connection(server_io, tasks, CancellationToken::new())
+                .await
+        }
+    });
+    let mut client_io = Some(client_io);
+    let channel = tonic::transport::Endpoint::from_static("http://in-process")
+        .connect_with_connector(tower::service_fn(move |_| {
+            let io = client_io.take();
+            async move {
+                io.map(TokioIo::new)
+                    .ok_or(std::io::Error::other("one connection"))
+            }
+        }))
+        .await
+        .unwrap();
+    let client = HostRpcClient::over_channel(channel, Duration::from_secs(5));
+
+    assert!(client.ready().await.unwrap());
+    crate::server::report_ready(&server, false).await;
+    assert!(!client.ready().await.unwrap());
+    crate::server::report_ready(&server, true).await;
+    assert!(client.ready().await.unwrap());
 }
 
 #[tokio::test]

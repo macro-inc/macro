@@ -10,8 +10,8 @@ certificates.
 
 ## Boundaries
 
-- Used by: `firecracker_host_api` (`HostClient`), `macro_rpc` (gRPC
-  channels), `firecracker_host` (the agent's listeners).
+- Used by: `macro_rpc` (gRPC channels), `firecracker_host` (the agent's
+  listener).
 
 ## Checks
 

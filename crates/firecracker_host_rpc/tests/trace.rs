@@ -58,7 +58,6 @@ impl HostControl for TracedHost {
             images: vec![],
             goldens: vec![],
             move_address: None,
-            grpc_port: None,
         })
     }
 

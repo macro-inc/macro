@@ -5,13 +5,12 @@
 //!
 //! Two legs:
 //!
-//! - control plane → agents, over the agents' mTLS API: [`ExpectMove`]
-//!   (`PUT /v1/moves/{id}`) on the target, then [`Replicate`]
-//!   (`POST /v1/computers/{id}/replication`) on the source, polled with `GET`
-//!   until [`ReplicationState::Done`], `POST /v1/computers/{id}/release` on
-//!   the source before the final round, [`AdoptComputer`]
-//!   (`POST /v1/moves/{id}/adopt`) on the target, and
-//!   `DELETE /v1/moves/{id}` to drop a staged copy.
+//! - control plane → agents, over the agents' mTLS gRPC API (`HostMoves`):
+//!   [`ExpectMove`] (`ExpectMove`) on the target, then [`Replicate`]
+//!   (`Replicate`) on the source, polled with `GetReplication` until
+//!   [`ReplicationState::Done`], `Release` on the source before the final
+//!   round, [`AdoptComputer`] (`Adopt`) on the target, and `DropStaged` to
+//!   drop a staged copy.
 //! - source agent → target agent, over the WireGuard mesh between hosts on
 //!   the target's move listener: one TCP connection per request, a
 //!   [`PeerRequest`] JSON line, then (for [`PeerOperation::Receive`] and
@@ -38,7 +37,6 @@ use crate::{ComputerId, ControlPlaneId, EnrollmentGeneration};
 /// printed (`Debug` is redacted), compared in constant time, and wiped
 /// from memory when dropped.
 #[derive(Clone, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema), schema(value_type = String))]
 #[serde(transparent)]
 pub struct MoveTicket(String);
 
@@ -79,7 +77,6 @@ impl Drop for MoveTicket {
 /// ticket until it expires. Replaces an earlier expectation for the
 /// computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ExpectMove {
     /// The secret the source presents; random, at least 32 bytes of entropy.
@@ -91,7 +88,6 @@ pub struct ExpectMove {
 /// `POST` on the source: start (or join) a replication round of the
 /// computer to the target. Answers its [`Replication`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Replicate {
     /// The target's move listener, e.g. `10.88.0.2:8446` (its
@@ -103,7 +99,6 @@ pub struct Replicate {
 
 /// Where a computer's replication stands on its source host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Replication {
     /// The round.
@@ -126,7 +121,6 @@ pub struct Replication {
 
 /// A replication round's state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum ReplicationState {
     /// No round since the agent started.
@@ -146,7 +140,6 @@ pub enum ReplicationState {
 /// source. Answers the [`crate::Computer`], stopped: its first start cold
 /// boots its own rootfs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct AdoptComputer {
     /// The control plane that owns it; the received record must match.
@@ -157,7 +150,6 @@ pub struct AdoptComputer {
 
 /// What a host holds of a moving computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MoveHolding {
     /// The computer.
@@ -172,7 +164,6 @@ pub struct MoveHolding {
 
 /// One request on the move listener.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PeerRequest {
     /// The computer.
@@ -182,14 +173,13 @@ pub struct PeerRequest {
     /// What to do.
     pub operation: PeerOperation,
     /// The source's W3C `traceparent`, so the target's work joins the
-    /// move's trace (the hop is not HTTP, so no header carries it).
+    /// move's trace (the hop is not gRPC, so no metadata carries it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trace_context: Option<String>,
 }
 
 /// What the source asks the target.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(
     tag = "operation",
     rename_all = "camelCase",
@@ -214,7 +204,6 @@ pub enum PeerOperation {
 
 /// The target's answer line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(
     tag = "answer",
     rename_all = "camelCase",
@@ -245,7 +234,6 @@ pub enum PeerAnswer {
 /// A snapshot, by name and guid (names can repeat across hosts; guids
 /// identify the same snapshot on both).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct PeerSnapshot {
     /// The part after `@`.

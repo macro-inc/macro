@@ -526,7 +526,6 @@ impl From<HostInfo> for proto::Host {
                 .collect(),
             goldens: host.goldens.into_iter().map(Into::into).collect(),
             move_address: host.move_address,
-            grpc_port: host.grpc_port.map(u32::from),
         }
     }
 }
@@ -561,10 +560,6 @@ impl TryFrom<proto::Host> for HostInfo {
                 .map(TryInto::try_into)
                 .collect::<Result<_, _>>()?,
             move_address: host.move_address,
-            grpc_port: host
-                .grpc_port
-                .map(|port| narrow(port, "grpc_port"))
-                .transpose()?,
         })
     }
 }

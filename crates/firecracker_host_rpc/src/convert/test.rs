@@ -182,7 +182,6 @@ fn host() -> HostInfo {
             },
         ],
         move_address: Some("10.88.0.2:8446".to_owned()),
-        grpc_port: Some(8445),
     }
 }
 
@@ -194,10 +193,9 @@ fn a_host_survives_the_round_trip() {
 }
 
 #[test]
-fn a_host_without_grpc_or_limits_survives_the_round_trip() {
+fn a_host_without_limits_survives_the_round_trip() {
     let host = HostInfo {
         limits: None,
-        grpc_port: None,
         move_address: None,
         agent_version: None,
         ..host()
@@ -235,10 +233,6 @@ fn a_host_with_inverted_limits_or_no_slots_is_refused() {
         }],
         ..host().into()
     };
-    let port_out_of_range = proto::Host {
-        grpc_port: Some(70_000),
-        ..host().into()
-    };
 
     assert!(matches!(
         HostInfo::try_from(inverted),
@@ -259,13 +253,6 @@ fn a_host_with_inverted_limits_or_no_slots_is_refused() {
             field: "golden.state"
         })
     );
-    assert!(matches!(
-        HostInfo::try_from(port_out_of_range),
-        Err(ConversionError::Invalid {
-            field: "grpc_port",
-            ..
-        })
-    ));
 }
 
 fn create() -> CreateComputer {

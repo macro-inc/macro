@@ -14,7 +14,7 @@ use macro_rpc::convert::ConversionError;
 use macro_rpc::convert::invalid;
 use macro_rpc::deadline::{bounded, caller_deadline};
 use macro_rpc::error::{error_status, invalid_argument};
-use macro_rpc::server::{Draining, ServerBuilder, end_on_drain};
+use macro_rpc::server::{Draining, RpcServer, ServerBuilder, end_on_drain};
 use tonic::{Request, Response, Status, Streaming};
 
 use crate::convert::{self, ExecMessage};
@@ -57,6 +57,14 @@ where
             control
         })))
         .descriptor_set(crate::generated::FILE_DESCRIPTOR_SET)
+}
+
+/// Report on `server`'s `grpc.health.v1` whether the host can take
+/// computers now: `HostControl` is serving while `ready`.
+pub async fn report_ready(server: &RpcServer, ready: bool) {
+    server
+        .set_serving(crate::generated::host_control_server::SERVICE_NAME, ready)
+        .await;
 }
 
 /// Serve `moves` on `server`, beside [`add_control`]'s service.
@@ -283,8 +291,8 @@ where
 
         // Input passes through until the caller's half-close or a
         // transport error. A message out of protocol (malformed, a second
-        // start, stdin over one frame) refuses the whole call, as the
-        // WebSocket bridge ends the exec: the refusal joins the answer.
+        // start, stdin over one frame) refuses the whole call: the refusal
+        // joins the answer.
         let (refuse, refused) = tokio::sync::oneshot::channel::<ErrorResponse>();
         let input = futures::stream::unfold(
             (incoming, Some(refuse)),

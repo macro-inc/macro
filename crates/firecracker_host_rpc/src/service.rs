@@ -1,8 +1,8 @@
 //! The host API as Rust traits, in `firecracker_host_api` types: what the
 //! agent implements (served by [`crate::server`]) and what every client
-//! implements ([`crate::client::HostRpcClient`], and
-//! `crate::rest::RestHost`). Each method is one request of the contract;
-//! see its route's documentation in `firecracker_host_api`.
+//! implements ([`crate::client::HostRpcClient`]). Each method is one
+//! request of the contract; see its type's documentation in
+//! `firecracker_host_api`.
 
 use std::future::Future;
 
