@@ -7,6 +7,7 @@ import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { isMobile } from '@core/mobile/isMobile';
 import { agentInitial } from '@core/user/agent-initial';
+import { createBefore } from '@core/util/before';
 import { lazyNamed } from '@core/util/lazyNamed';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
@@ -52,11 +53,16 @@ function paneLabel(pane: TeammatePane): string {
     .exhaustive();
 }
 
-function statusOf(agent: TeamAgent): { text: string; tone: TeammateTone } {
+function statusOf(
+  agent: TeamAgent,
+  listening: boolean
+): { text: string; tone: TeammateTone } {
   return match(teamAgentRunState(agent))
     .returnType<{ text: string; tone: TeammateTone }>()
     .with('running', () => ({
-      text: t('teammateSidebar.statusOnline'),
+      text: listening
+        ? t('teammateSidebar.statusListening')
+        : t('teammateSidebar.statusOnline'),
       tone: 'live',
     }))
     .with('setting_up', () => ({
@@ -158,7 +164,10 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
   // Removing it ends the sidebar (the teammate is no longer the team's);
   // the conversation stays, read only.
   const [removing, setRemoving] = createSignal(false);
-  const status = () => statusOf(props.agent);
+  const listening = createBefore(
+    () => props.agent.activity?.listeningUntil ?? undefined
+  );
+  const status = () => statusOf(props.agent, listening());
   const options = () =>
     TEAMMATE_PANES.map((pane) => ({ value: pane, label: paneLabel(pane) }));
 

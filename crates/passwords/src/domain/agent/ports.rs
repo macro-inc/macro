@@ -415,6 +415,8 @@ pub struct CredentialRequestEvent {
     pub kind: CredentialRequestEventKind,
     /// The request as it is now (its settled state is final).
     pub request: StoredCredentialRequest,
+    /// The trace context of the request that enqueued it.
+    pub traceparent: Option<String>,
 }
 
 /// Credential request persistence. Values never cross it.
@@ -458,6 +460,9 @@ pub trait AgentChannels: Send + Sync {
         channel: Uuid,
         users: &[MacroUserIdStr<'static>],
     ) -> Result<Vec<MacroUserIdStr<'static>>, Error>;
+    /// The team a team channel belongs to; `None` for any other channel
+    /// (a DM or a private channel), or one that doesn't exist.
+    async fn team(&self, channel: Uuid) -> Result<Option<TeamId>, Error>;
 }
 
 /// Delivers committed request events: resolution hints to the agent and

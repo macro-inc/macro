@@ -9,7 +9,7 @@ use crate::domain::agent::{
     credential::{CredentialFetch, FetchedCredential},
     ports::{AgentAudit, FetchAdmission, FetchLimits},
 };
-use crate::domain::models::ItemId;
+use crate::domain::models::{ItemId, VaultChange};
 use chrono::TimeDelta;
 use uuid::Uuid;
 
@@ -63,6 +63,7 @@ impl AgentVaultService {
                         .repository
                         .save(&record, Some(record.metadata.version))
                         .await?;
+                    self.vault.changes.publish(VaultChange::item(team, item));
                     record = self.load(&agent, item).await?.0;
                     supplied
                 }

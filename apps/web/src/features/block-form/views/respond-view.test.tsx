@@ -776,7 +776,7 @@ describe('RespondView', () => {
       ).toBeTruthy();
       expect(calls.submitted).toEqual([]);
       expect(calls.booked).toEqual([]);
-      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
       expect(screen.getByLabelText(/^Name/)).toBeTruthy();
     });
   });

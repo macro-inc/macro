@@ -544,6 +544,18 @@ export const enableTimeTracking = defineFlag({
 });
 
 /**
+ * Google Drive's reviewed import (`ImportFromGoogleDrive`): its Drive row in
+ * the files import dialog runs the Drive importer instead of the agent-led
+ * import. Off everywhere, dev included, until it has been proven on a real
+ * Drive; PostHog decides, and the backend refuses `ImportFromGoogleDrive` and
+ * reports Drive's agent-led import under the same key.
+ */
+export const enableGoogleDriveImport = defineFlag({
+  key: 'enable-google-drive-import',
+  env: 'ENABLE_GOOGLE_DRIVE_IMPORT',
+});
+
+/**
  * The Attio CRM import: its row in the CRM import dialog and its import
  * action. Off everywhere, dev included, until the REST reader is proved
  * against a real Attio workspace; PostHog decides. The rollout gates the
@@ -695,6 +707,16 @@ export function isCalendarSearchUiEnabled(): boolean {
 export const enableCalendarTeamOoo = defineFlag({
   key: 'enable-calendar-team-ooo',
   env: 'ENABLE_CALENDAR_TEAM_OOO',
+  default: onInDev,
+});
+
+// Tasks on the calendar: the side panel's Tasks section (my open tasks, soonest
+// due first) and a flag on each task's due day in the all-day row, month and
+// agenda. Purely additive: when off, the section never mounts and no task
+// query is issued. Read together with enable-task-start-date.
+export const enableCalendarTasks = defineFlag({
+  key: 'enable-calendar-tasks',
+  env: 'ENABLE_CALENDAR_TASKS',
   default: onInDev,
 });
 
@@ -1112,4 +1134,16 @@ export const enableAsanaImport = defineFlag({
 export const enableClickupImport = defineFlag({
   key: 'enable-clickup-import',
   env: 'ENABLE_CLICKUP_IMPORT',
+});
+
+/**
+ * A task or project date without a time, held at 00:00 UTC, is that calendar
+ * day for every viewer: the app reads it as that day, writes whole days that
+ * way, and sends its time zone so lists compare them by the viewer's day. Off
+ * keeps today's instants.
+ */
+export const enableWholeDayDates = defineFlag({
+  key: 'enable-whole-day-dates',
+  env: 'ENABLE_WHOLE_DAY_DATES',
+  default: onInDev,
 });

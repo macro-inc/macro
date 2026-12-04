@@ -17,12 +17,12 @@ import {
 import { useCalendarHotkeys } from '@app/features/calendar/hooks/use-calendar-hotkeys';
 import { useCalendarSearchUiFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { createLocalToday } from '@app/features/calendar/primitives/create-local-today';
+import type { CalendarPeriodView } from '@app/features/calendar/types';
 import {
   type CalendarMonthLabelFormat,
   calendarMonthLabel,
-  calendarPeriodLabel,
 } from '@app/features/calendar/utils/calendar-label';
-import { t } from '@app/lib/i18n';
+import { type TranslationKey, t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
 import { beginInteraction } from '@app/observability/flow';
 import { calendarSearchRoute } from '@app/routes/routes';
@@ -76,6 +76,27 @@ const HEADER_COLLAPSE_ORDER = [
   'year',
   'today',
 ];
+
+// Agenda steps a week at a time, like the week view.
+const PERIOD_STEP_LABELS = {
+  dayGridMonth: {
+    previous: 'calendar.previousMonth',
+    next: 'calendar.nextMonth',
+  },
+  timeGridWeek: {
+    previous: 'calendar.previousWeek',
+    next: 'calendar.nextWeek',
+  },
+  timeGridDay: { previous: 'calendar.previousDay', next: 'calendar.nextDay' },
+  timeGridThreeDay: {
+    previous: 'calendar.previousThreeDays',
+    next: 'calendar.nextThreeDays',
+  },
+  agenda: { previous: 'calendar.previousWeek', next: 'calendar.nextWeek' },
+} satisfies Record<
+  CalendarPeriodView,
+  { previous: TranslationKey; next: TranslationKey }
+>;
 
 const TODAY_BUTTON_SIZES = {
   touch: 'icon-md',
@@ -191,12 +212,9 @@ export function Header(props: {
       pageOptions()
     )
   );
-  const periodLabel = createMemo(() => {
-    const period = calendarView.displaySettings.periodView;
-    return calendarPeriodLabel(
-      period === 'agenda' ? 'timeGridWeek' : period
-    ).toLowerCase();
-  });
+  const periodSteps = createMemo(
+    () => PERIOD_STEP_LABELS[calendarView.displaySettings.periodView]
+  );
   const isNarrow = () => shell?.aside.isCollapsed() ?? true;
   const titleFormat = (): CalendarMonthLabelFormat => {
     if (collapsed('year')) return 'month';
@@ -268,9 +286,9 @@ export function Header(props: {
   const previous = () => {
     return (
       <ButtonGroup.Button
-        aria-label={`Previous ${periodLabel()}`}
+        aria-label={t(periodSteps().previous)}
         tooltip={{
-          content: `Previous ${periodLabel()}`,
+          content: t(periodSteps().previous),
           hotkey: TOKENS.calendar.period.previous,
         }}
         variant="ghost"
@@ -285,9 +303,9 @@ export function Header(props: {
   const next = () => {
     return (
       <ButtonGroup.Button
-        aria-label={`Next ${periodLabel()}`}
+        aria-label={t(periodSteps().next)}
         tooltip={{
-          content: `Next ${periodLabel()}`,
+          content: t(periodSteps().next),
           hotkey: TOKENS.calendar.period.next,
         }}
         variant="ghost"
@@ -304,9 +322,9 @@ export function Header(props: {
     const dateOnly = presentation === 'date';
     return (
       <Button
-        aria-label="Go to today"
+        aria-label={t('calendar.goToToday')}
         tooltip={{
-          content: 'Go to today',
+          content: t('calendar.goToToday'),
           hotkey: TOKENS.calendar.period.today,
         }}
         variant={touch ? 'ghost' : 'secondary'}
@@ -314,7 +332,10 @@ export function Header(props: {
         finish={touch ? 'island' : undefined}
         onClick={navigation.navigateToToday}
       >
-        <Show when={touch} fallback={dateOnly ? today().getDate() : 'Today'}>
+        <Show
+          when={touch}
+          fallback={dateOnly ? today().getDate() : t('calendar.today')}
+        >
           <span
             class="relative size-6 shrink-0 pointer-events-none"
             aria-hidden="true"
@@ -389,7 +410,7 @@ export function Header(props: {
             >
               <ViewNavigationControls size="icon-md" />
               {props.leading}
-              <HeaderActionGroup label="Calendar navigation" size="md">
+              <HeaderActionGroup label={t('calendar.navigation')} size="md">
                 {previous()}
                 {next()}
               </HeaderActionGroup>
@@ -434,7 +455,7 @@ export function Header(props: {
               <Show
                 when={!isCompactHeader()}
                 fallback={
-                  <HeaderActionGroup label="Calendar view" size="md">
+                  <HeaderActionGroup label={t('calendar.viewLabel')} size="md">
                     <PeriodSelector isNarrow={isNarrow()} compact grouped />
                   </HeaderActionGroup>
                 }

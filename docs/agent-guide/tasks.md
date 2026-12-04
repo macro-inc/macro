@@ -70,6 +70,11 @@ The Tasks dock button stays selected while browsing projects. The project list's
 floating **Project** action opens the initiative composer, not the Drive folder
 dialog. Search and filters sit on the right of the header, with navigation on the
 left; the Search projects hotkey focuses the same expandable field.
+On desktop, Enter on a focused button beside the project rows (the header's
+Sort, Group, Filter, layout and Search buttons, the selection toolbar's
+**Clear**) or on **Load more projects** does what a click does instead of
+opening the highlighted project, and the arrow keys bring the keyboard back
+into the list (the list controller's `element` option).
 The filter button
 opens Sort, Group, Status, Priority, Assignee, and Due date controls. Project rows
 keep Status, Priority, Assignees, Due date, and Updated columns on desktop/tablet.
@@ -483,15 +488,37 @@ start's day is held at the end of that day. Times follow the calendar's
 list cells, board cards and project rows write times compactly, as calendar
 events do (`Nov 26, 2–4pm`), and across days show the days alone (`Nov 26 → Nov
 28`); a range with one timed date reads the other as a day (`Nov 20 → Nov 30,
-3pm`). A due date with a time is overdue from that moment. A date without a time
-is read and written exactly as before. Agents set a time with `date_has_time` on
-SetEntityProperty; the SDK with `tasks.create({ dueDate, startDate, withTimes:
-true })` or `setProperty` with `has_time: true`.
+3pm`). A due date with a time is overdue from that moment. Agents set a time
+with `date_has_time` on SetEntityProperty; the SDK with `tasks.create({ dueDate,
+startDate, withTimes: true })` or `setProperty` with `has_time: true`.
+
+A date without a time held at 00:00 UTC names that date for every viewer.
+SetEntityProperty asks agents for midnight in the user's zone, and the SDK
+sends `tasks.create({ dueDate: '2026-12-05' })` as `2026-12-05T00:00:00Z`.
+With `enable-whole-day-dates` (on in dev and on a local stack), the server
+applies the rule for the acting user and the task's owner: SetEntityProperty
+stores a whole day at 00:00 UTC of the date as written, a Notion import stores
+a bare date that way, applying a project template writes the project's and its
+starter tasks' dates that way, and **Task is due** fires at 9:00 on that date. Without
+the flag, whole days are read and written as before. Verify across zones with
+`Emulation.setTimezoneOverride`.
 
 Writers other than the picker (agents, the SDK, quick input, routines, the
 board's deadline move) go through one server rule: the start never lands after
 the due date. A start set after it is saved as the due date, a due date set
 before the start moves the start to it, and neither write is refused.
+
+With `enable-whole-day-dates`, the web app reads a date without a time held at
+00:00 UTC as that local day, and writes every whole day there (pickers, quick
+input, board moves, Gantt drags, task template defaults). Task and project lists send the
+viewer's zone as `timeZone` on their Soup input, continuations included, so the
+server's filters, sorts, date groups and project due filters compare a whole
+day by the viewer's calendar day; the board's local sort and the cache's date
+groups use the same zone. Date saves send the writer's zone with
+`setEntityProperty`, so a timed start on a whole-day due date's day is kept.
+Without the flag, dates are read, written and compared by instant as before.
+To verify, use `Emulation.setTimezoneOverride` with zones west and east of
+UTC: a whole day shows, sorts and groups as the same date in each.
 
 A date arriving starts routines with **Task is due** or **Task starts**
 (`task.due`, `task.starting`; see the Routines section of
@@ -541,15 +568,19 @@ shows in the desktop rail (a card with Stop and log, Open task, Discard) and
 above the phone dock (`timer` float region; the name opens the task, the square
 stops it), on every screen, and its count shows beside the task on its row,
 board card and pill. Stopping saves an entry rounded to the nearest minute and
-toasts "Logged 42m on …" with Edit; a timer stopped under half a minute saves
-nothing (as a discard does) and toasts "Nothing logged on …: under 30
-seconds", and a switch away from one drops it without a toast; starting on another task stops and saves the first and toasts what it
+toasts "Logged 42m" with Edit; a timer stopped under half a minute saves
+nothing (as a discard does) and toasts "Nothing logged: under 30s", and a
+switch away from one drops it without a toast; starting on another task stops
+and saves the first and toasts what it
 saved with Undo (discard the new timer, restart the first from its original
-start, then delete the entry it saved; if that delete fails, the restarted
-timer is discarded so the entry stays the one record). A timer past eight
-hours is refused on stop:
-the dialog sets when you stopped, logs all of it (up to 24 hours) or discards
-it. Timer changes are refused offline, and one that gets no answer (the
+start, planning the session that entry replaced again when the first timer was
+started from one, then delete the entry it saved; if that delete fails, the
+restarted timer is discarded and the restored session removed, so the entry
+stays the one record). Edit and Undo close
+their toast before they act, so it never covers the entry dialog or sheet. On a phone the Time sheet closes when its Start timer or Stop and log is pressed, as the title menu does, so the toast that follows takes the first tap. A timer past eight
+hours is refused on stop, and on a start that would stop it: the dialog sets
+when you stopped, logs all of it (up to 24 hours) or discards it, and a start
+then goes on, its "Logged 9h on …" toast naming the task it stopped. Timer changes are refused offline, and one that gets no answer (the
 request failed, so it may still have landed) re-reads the running timer before
 the next press; the change is never resent. When the server shows it landed,
 the app says nothing (no failure, and no saved-entry toast or Undo, since the
@@ -578,6 +609,42 @@ and a view-only teammate (a task shared with the team at view level, its edit
 link turned off): log each accepted form, a one-tap length and a custom entry
 on another day; edit and delete one's own; the teammate sees entries and no
 input; a log made offline lands once after reconnecting.
+
+### Planned time
+
+With `enable-calendar-tasks`, `enable-task-start-date` and `enable-time-tracking`
+(all read by `useCalendarSessionsFlag`, as the calendar's blocks are; the server
+refuses planning writes without time tracking), a person plans when they will work on a task: sessions of their own, each a start and an end
+(`features/time-tracking`, over the shared planned-session queries and writes in
+`queries/planned-sessions.ts` and `primitives/create-planned-sessions.ts`). **B**
+on one task focused in a list, an open task, or a row of the calendar's Tasks
+section opens **Plan time** (`openPlanTime`, `views/plan-time-dialog.tsx`), a
+one-line command menu like email's Remind me: `tue 2pm 1h`, `fri 10am 90m` or
+`tue 2-4pm` is read by the natural_time reader (`core/plan-phrase.ts`); a time
+without a length plans one hour (marked "default length"), a guessed AM/PM
+offers both readings, and a day alone (`tue`), a length alone (`30m`), a passed
+span, more than 24 hours or more than a year ahead each say why instead. B does
+nothing in a text field. The desktop Time popover's field reads **Log or plan
+time…**: a length logs as before, anything else is read the same way and offers
+**Plan …** rows (Enter takes the first). The viewer's planned sessions on the
+task from the start of today (`taskPlannedSessions(from:)`, so the next one is
+there however many older ones the task has) list above the logged entries, by
+day and earliest first, each with a ⋯
+menu (**Log it** once it has started, for whoever can edit the task, and
+**Remove**). The pill reads `1h 40m · Fri
+10am` with the next session that has not ended, `Fri 10am` beside a calendar mark
+with only plans, and stays exactly `Time` with neither; an open panel keeps the
+place it opened at when the pill's width changes, and moves with the pill when
+the row's width changes (a resized window). On touch the Time sheet
+adds a **Plan time…** row that opens a page in place (Back, the typed line and
+its readings, Day, Start and Length fields, which show what the line reads as
+until one is changed by hand, Cancel and Plan, off while the line can't be
+planned until it reads again or a field changes); planned rows have the same ⋯
+menu and swipe left to remove and right to log. A server that cannot answer the
+planned-session read leaves the pill and panel as they are without plans; a
+refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
+with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
+With the flag off nothing about plans shows and no planned-session query runs.
 
 ### Time on a project
 
@@ -718,9 +785,12 @@ a bar starts at the task's Start Date, or at Created at for a task without one,
 and a task whose dates have times draws at those times, with the hours zoom
 available. Bars without a due date fade to transparent at the right edge.
 The fade affects only the bar fill; labels remain visible.
-Their displayed tail is a visual placeholder, not a saved deadline. Invalid or
-missing start dates and due dates before creation are identified rather than
-silently displayed as valid intervals.
+Their displayed tail is a visual placeholder, not a saved deadline. A task or
+project without a Start Date that was due before it was created (before the day
+it was created, for a due date without a time) starts at its due date, as if
+created then: a one-day bar on that day, or, with start dates on, a short mark
+at a due date's time, with no hint. Invalid dates, and a Start Date after the
+due date, are identified rather than silently displayed as valid intervals.
 The calendar fills the available pane width and height, including empty space
 below loaded rows. Zooming, pane resizing, and loading earlier items preserve the
 visible calendar position. On first load, the chart centers on today after its
@@ -807,10 +877,11 @@ groups does not shift its dates. With the flag on, a bar with a due date can be
 dragged across to move both dates, or by either edge to move one; a drag that
 starts mostly up or down still moves it to another group. Only the ends that
 moved are saved, the due date first when the new start passes the saved one. A
-task without a Start Date gains one only when its start edge moves. Whole days
-move by days; a bar with times moves by the zoom's step (days at week and month
-zoom), keeping each end's time of day, and an end saved without a time stays a
-whole day.
+task or project without a Start Date gains one only when its start edge moves,
+or, for a bar drawn from its due date, when its due date moves, so its start
+stays where it was drawn. Whole days move by days; a bar with times moves by
+the zoom's step (days at week and month zoom), keeping each end's time of day,
+and an end saved without a time stays a whole day.
 
 When grouped by Status, Priority, Assignee, or Project, drag a task's list item or
 bar into another visible group to change that property. Projects support Status,
@@ -1463,7 +1534,8 @@ filters and search, not the selected built-in scope; scope-only empty views do n
 show a no-op Clear Filters action.
 
 On desktop, **Project layout** offers **List** and **Gantt**. Gantt shows one
-bar per visible project from Created at to Due date, using the same search,
+bar per visible project from Created at to Due date, or from its due date when
+that came first, as task Gantt does, using the same search,
 filters, sort, grouping, and pagination as the project list. Click a project
 label or bar to open its overview. Right-click either for its project list menu.
 The same timeline settings apply as in task Gantt, and with the start-date flag
@@ -1537,7 +1609,8 @@ Copy Link, Share, and permission-aware project actions. On desktop/tablet Overvi
 offers the project's Copy link and Copy ID commands; the task list retains its
 own row commands. In Tasks, an outlined circular search button expands into a
 focused `Search in <project name>` field.
-Close or Escape clears the query and restores focus to the button. The desktop
+Escape leaves the field with the query kept; Close clears the query and
+restores focus to the button. The desktop
 task toolbar keeps one 32px Add task dropdown with New task (C) and Add existing
 tasks; opening the menu alone never creates a task. On phones, the One page
 Tasks heading has Filters and the floating Task control uses MobileCreateMenu.
@@ -1552,7 +1625,10 @@ groups, and scroll position. Project URLs retain identity and section:
 in the project title and Projects row menus, copy `/app/initiative/<project-id>`,
 which opens the project in Tasks; pasting it, or an older
 `/app/component/initiative-view~<project-id>~overview` link, into a markdown
-editor inserts a project mention. A link to a project discussion stays a link.
+editor inserts a project mention. A link to a comment in a project's discussion
+(a comment's Copy link, `initiative-view~<project-id>~overview~<message-id>`,
+or a Tasks project URL with `s<n>.project.discussionId`) inserts a project
+mention carrying `comment_id`, which opens the project at that comment.
 Project properties live in the shared floating information panel and honor
 project access. People who can use CRM (the task panel's audience) also see
 empty **Companies** and **Contacts** rows there, desktop and phone, as on a
@@ -1560,7 +1636,14 @@ task: **Add** opens the company or contact picker, the first pick saves, and
 the panel's **Add property** doesn't offer them; the record's **Projects** tab
 then lists the project (see the CRM guide). Everyone else sees neither row,
 set or not, as on a task. Editors can rename the project; its owner can delete it.
-Deleting a project leaves its tasks in the workspace.
+Deleting a project leaves its tasks in the workspace. Deleted from its own
+title menu, the page keeps showing the project, with the dialog's Delete
+pending, until the server answers; then it toasts `Deleted` at once and its
+pane goes back to what was open before the project (the Projects list when
+nothing was, which no longer lists it), and the app's Back and Forward no
+longer reach it in any split;
+the browser's own Back can still reach a section visited before the delete,
+which shows `Project unavailable`.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
 reviews it under Share's `Permission requests`, and once granted the open

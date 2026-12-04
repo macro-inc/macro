@@ -461,6 +461,7 @@ export default function GlobalShortcuts() {
     scopeId: 'global',
     description: () => t('commands.logout'),
     icon: LogoutIcon,
+    keywords: ['sign out', 'log out', 'sign off', 'log off'],
     keyDownHandler: () => {
       logout().catch((error) => {
         Telemetry.error(error, { surface: 'logout' });

@@ -12,12 +12,14 @@ import { type SimilarTask, Task, type TaskSummary } from './task';
  * Creating a task needs only what the request states; don't research what it
  * describes unless asked.
  *
- * @routing Use when creating, assigning or updating tasks, logging time on a task or running a timer, reporting on open or overdue tasks, or managing reusable task templates; not reminders, which are routines.
+ * @routing Use when creating, assigning or updating tasks, logging or planning time on a task (blocking or setting aside time for one) or running a timer, reporting on open or overdue tasks, or managing reusable task templates; not reminders, which are routines.
  *
  * @agent
  * Never edit, merge or delete the tasks `findSimilar` matches unless the user asks.
  * When changing both of a task's dates, set the Due Date before the Start Date:
  * a start after the current due date is saved as that due date.
+ * Give a day without a time as a `'YYYY-MM-DD'` string (`dueDate: '2026-12-05'`);
+ * a whole-day date value is that date at 00:00 UTC (`2026-12-05T00:00:00Z`).
  * A time of day a person gives for a task's dates is in their time zone (the
  * one your context's current time names) unless they name another: write it
  * with that zone's UTC offset on that date, which daylight saving time can
@@ -48,13 +50,17 @@ export class TaskNamespace {
     initiative?: Initiative;
     /** Assignees; defaults to the creator. Pass `[]` to leave it unassigned. */
     assignees?: User[];
-    /** The day the task is due, kept as a whole day. */
-    dueDate?: Date;
     /**
-     * The day work on the task starts, kept as a whole day. A start after
-     * `dueDate` is saved as the due date.
+     * The day the task is due, kept as a whole day: a `'YYYY-MM-DD'` day
+     * (`'2026-12-05'`), sent as that date at 00:00 UTC, or a Date, sent as
+     * its instant (so `new Date('2026-12-05')` for that whole day).
      */
-    startDate?: Date;
+    dueDate?: Date | string;
+    /**
+     * The day work on the task starts, kept as a whole day, given like
+     * `dueDate`. A start after `dueDate` is saved as the due date.
+     */
+    startDate?: Date | string;
     /**
      * Keeps the time of day of `startDate` and `dueDate`, making each an
      * exact moment (a 2 to 4 PM block) instead of a whole day. A time the

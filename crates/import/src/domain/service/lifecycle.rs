@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::domain::models::{ImportEntity, ImportSource, ImportStatus, TeamClaim};
 use crate::domain::ports::{
     ImportError, ImportRepo, ImportedTarget, ImportedTargetReader, NotionPlanRepo, PlanRow, Result,
+    RunAttempt,
 };
 
 /// Limit pool pressure during large inventories. Renewals stay sequential so
@@ -37,6 +38,7 @@ async fn keep_or_renew<R: NotionPlanRepo, T: ImportedTargetReader>(
     row: &ImportEntity,
     live: bool,
     reason: Option<&str>,
+    fence: Option<RunAttempt>,
 ) -> Result<bool> {
     if live {
         return Ok(true);
@@ -45,7 +47,7 @@ async fn keep_or_renew<R: NotionPlanRepo, T: ImportedTargetReader>(
         return Ok(true);
     };
     let renewed = repo
-        .renew_deleted_copy(user, row.id, entity_id, reason, || async {
+        .renew_deleted_copy(user, row.id, entity_id, reason, fence, || async {
             Ok(!reader.target_exists(target).await?)
         })
         .await?;
@@ -67,7 +69,16 @@ pub(crate) async fn live<R: NotionPlanRepo, T: ImportedTargetReader>(
     user: &MacroUserIdStr<'static>,
     row: &ImportEntity,
 ) -> Result<bool> {
-    keep_or_renew(repo, reader, user, row, read_live(reader, row).await?, None).await
+    keep_or_renew(
+        repo,
+        reader,
+        user,
+        row,
+        read_live(reader, row).await?,
+        None,
+        None,
+    )
+    .await
 }
 
 /// A deleted finished object is staged with a reported failure, not a run error.
@@ -85,6 +96,7 @@ pub(crate) async fn live_for_write<R: NotionPlanRepo, T: ImportedTargetReader>(
         row,
         read_live(reader, row).await?,
         Some(DELETED_DURING_WRITE),
+        None,
     )
     .await
 }
@@ -99,21 +111,23 @@ pub(crate) async fn replace_plan<R: ImportRepo + NotionPlanRepo, T: ImportedTarg
     source: ImportSource,
     rows: &[PlanRow],
 ) -> Result<Vec<ImportEntity>> {
-    prepare_replace(repo, reader, user, source, rows).await?;
+    prepare_replace(repo, reader, user, source, rows, None).await?;
     repo.replace_plan(user, source, rows).await
 }
 
 /// What [`replace_plan`] does before staging: the owner's own copies of
 /// `rows` are read, and deleted generations renewed. A caller that checks
 /// something as the last step before staging runs this, then its check, then
-/// the repository's `replace_plan`.
-#[tracing::instrument(skip(repo, reader, user, rows), fields(objects = rows.len()), err)]
+/// the repository's `replace_plan`. With `fence` (a Drive plan's attempt),
+/// each renewal is fenced on it ([`NotionPlanRepo::renew_deleted_copy`]).
+#[tracing::instrument(skip(repo, reader, user, rows, fence), fields(objects = rows.len()), err)]
 pub(crate) async fn prepare_replace<R: ImportRepo + NotionPlanRepo, T: ImportedTargetReader>(
     repo: &R,
     reader: &T,
     user: &MacroUserIdStr<'static>,
     source: ImportSource,
     rows: &[PlanRow],
+    fence: Option<RunAttempt>,
 ) -> Result<()> {
     let foreign_ids: Vec<_> = rows.iter().map(|row| row.foreign_id.clone()).collect();
     let checks: Vec<_> = stream::iter(foreign_ids)
@@ -134,7 +148,7 @@ pub(crate) async fn prepare_replace<R: ImportRepo + NotionPlanRepo, T: ImportedT
         .try_collect()
         .await?;
     for (own, live) in checks.into_iter().flatten() {
-        keep_or_renew(repo, reader, user, &own, live, None).await?;
+        keep_or_renew(repo, reader, user, &own, live, None, fence).await?;
     }
     Ok(())
 }
@@ -158,7 +172,7 @@ pub(crate) async fn team_copies<R: NotionPlanRepo, T: ImportedTargetReader>(
         .await?;
     let mut copies = Vec::new();
     for (row, live) in checks {
-        if keep_or_renew(repo, reader, user, &row, live, None).await? {
+        if keep_or_renew(repo, reader, user, &row, live, None, None).await? {
             copies.push(row);
         }
     }

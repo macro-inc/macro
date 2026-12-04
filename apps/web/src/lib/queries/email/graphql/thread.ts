@@ -34,6 +34,7 @@ import {
   untrack,
 } from 'solid-js';
 import { mapGraphqlEmailThreadPage } from './mapper';
+import { emailThreadPageVariables } from './thread-page-variables';
 
 /** REST-compatible pages exposed to the email query facade. */
 export type GraphqlEmailThreadPages = {
@@ -197,11 +198,7 @@ export async function fetchGraphqlEmailThread(
       },
     ]);
   }
-  const variables: EmailThreadPageQueryVariables = {
-    threadId: identity.canonical,
-    offset,
-    limit: DEFAULT_THREAD_MESSAGES_LIMIT,
-  };
+  const variables = emailThreadPageVariables(identity.canonical, offset);
   const result = await client
     .query<EmailThreadPageQuery, EmailThreadPageQueryVariables>(
       EmailThreadPageDocument,
@@ -356,11 +353,7 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
     query: EmailThreadPageDocument,
     client: getGraphqlSoupClient(),
     initialPageParam: 0,
-    variables: (offset) => ({
-      threadId: queryThreadId(),
-      offset,
-      limit: DEFAULT_THREAD_MESSAGES_LIMIT,
-    }),
+    variables: (offset) => emailThreadPageVariables(queryThreadId(), offset),
     getNextPageParam: (lastPage, _pages, lastPageParam) => {
       const thread = lastPage.user.emailThread;
       if (!thread || thread.messages.length < DEFAULT_THREAD_MESSAGES_LIMIT) {

@@ -357,7 +357,7 @@ export type AppEvents = {
       | 'left'
       | 'screen_share_toggled'
       | 'recording_consented'
-      | 'recording_declined'
+      | 'recording_disconnected'
       | 'recording_consent_asked_again';
     channelId: string;
     callId?: string;

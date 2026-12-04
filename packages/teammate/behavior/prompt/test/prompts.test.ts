@@ -8,6 +8,7 @@ import {
   uninvitedNote,
 } from '../../capabilities/calls/brain.ts';
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
+import { summaryPrompt } from '../../capabilities/calls/record.ts';
 import {
   passedOnNote,
   replyPrompt,
@@ -120,6 +121,13 @@ test('what you are', () => {
       team: 'Launch',
       computer: true,
       email: 'ada@example.net',
+      voice: 'aura-2-orion-en',
+      settings: {
+        greetOnJoin: false,
+        showTyping: true,
+        reportUnansweredMail: true,
+        typingKeyDelayMs: 30,
+      },
     })
   ).toMatchSnapshot('everything known');
   expect(
@@ -129,6 +137,13 @@ test('what you are', () => {
       team: undefined,
       computer: false,
       email: undefined,
+      voice: undefined,
+      settings: {
+        greetOnJoin: true,
+        showTyping: true,
+        reportUnansweredMail: true,
+        typingKeyDelayMs: 30,
+      },
     })
   ).toMatchSnapshot('nothing known');
 });
@@ -362,6 +377,12 @@ test('side models', () => {
       []
     )
   ).toMatchSnapshot('status line, facts');
+  expect(
+    summaryPrompt('Timmy', [
+      { name: 'Tod', text: 'I will post the password after the call.' },
+      { name: 'Timmy', text: 'Thanks. I will rotate it Friday.' },
+    ])
+  ).toMatchSnapshot('call summary');
   expect(
     judgePrompt(
       {

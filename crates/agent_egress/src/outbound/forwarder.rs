@@ -66,7 +66,10 @@ impl Forwarder for ReqwestForwarder {
         guarded_http::check_url(self.policy, request.url())
             .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
         let response = self.client.execute(request).await.map_err(|error| {
-            EgressError::Upstream(rootcause::report!("upstream did not answer: {error}"))
+            EgressError::Upstream(rootcause::report!(
+                "upstream did not answer: {}",
+                with_causes(&error.without_url())
+            ))
         })?;
         tracing::Span::current().record("status", response.status().as_u16());
 
@@ -79,6 +82,29 @@ impl Forwarder for ReqwestForwarder {
             body.map_err(|error| Box::new(error) as BoxError)
                 .boxed_unsync()
         }))
+    }
+}
+
+/// Why a send failed, as fixed words: reqwest's own `Display` stops at
+/// "error sending request" and leaves out why (refused, reset, timed out),
+/// which is the part anyone debugging needs. The causes' own text is left
+/// out: it can quote what the peer sent (a TLS certificate's names, an HTTP/2
+/// GOAWAY's debug data). Callers drop the URL first: a custom server's
+/// URL is whatever its owner typed, query credentials included, and the span
+/// already names its host.
+fn with_causes(error: &reqwest::Error) -> String {
+    let stage = if error.is_timeout() {
+        "timed out"
+    } else if error.is_connect() {
+        "could not connect"
+    } else {
+        "failed"
+    };
+    let io = std::iter::successors(std::error::Error::source(error), |cause| cause.source())
+        .find_map(|cause| cause.downcast_ref::<std::io::Error>());
+    match io {
+        Some(io) => format!("{error}: {stage}: {}", io.kind()),
+        None => format!("{error}: {stage}"),
     }
 }
 

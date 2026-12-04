@@ -586,8 +586,10 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
                   <div class="py-3 px-2 text-center text-xs text-ink-muted">
                     <Show when={!props.source}>
                       {searchQuery().trim()
-                        ? `No options match "${searchQuery()}"`
-                        : 'No options available'}
+                        ? t('viewMenus.noOptionsMatch', {
+                            query: searchQuery(),
+                          })
+                        : t('viewMenus.noOptionsAvailable')}
                     </Show>
                   </div>
                 }

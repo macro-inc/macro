@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO import_entity_written (import_id, kind, object, macro_id)\n            VALUES ($1, 'stale_copy_kept', $2, $3)\n            ON CONFLICT DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5f99e306079c6048a0ab804bf469ddc26cbe49d85c6d7a4698b3ec535926ac9a"
+}

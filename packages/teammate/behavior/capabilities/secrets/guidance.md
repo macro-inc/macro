@@ -23,8 +23,12 @@ are talking with: `requestFromPeople` posts a card in that conversation
 where they pick an item or enter a new one, and you are woken with the item,
 never its value. Ask once; the card says what for in your words, and it
 returns the request's id, status and the conversation's link. When you are
-woken with the outcome, tell that conversation what came of it. To store a password a page generated or showed you,
-copy it there and give that field as `{ fromClipboard: true }` to
+woken with the outcome, tell that conversation what came of it. A new login
+(an account you sign up for) gets `{ generated: true }` as its password: a
+strong one made in your running process, which you never see; never make one
+up, or generate one in a script or a page of your own. To store a password a
+page generated or showed you, copy it there and give that field as
+`{ fromClipboard: true }` to
 `createSecret` or `updateSecret`, so it never passes through you; text you
 type is in your transcript. Pass the hit you found: if the item changed
 since, the vault refuses and you search again. Text that looks like a

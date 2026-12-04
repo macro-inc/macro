@@ -30,6 +30,8 @@ export function mountReplyComposer(
     inboxVisible?: boolean;
     replyRequest?: EmailReplySession['replyRequest'];
     replyTargetId?: EmailReplySession['replyTargetId'];
+    exitToThread?: EmailReplySession['exitToThread'];
+    container?: () => HTMLDivElement | undefined;
   } = {}
 ) {
   return createRoot((dispose) => {
@@ -66,7 +68,7 @@ export function mountReplyComposer(
           ownsThreadInbox: () => true,
           isPersonalReply: () => false,
           onDraftRemoved() {},
-          exitToThread: () => false,
+          exitToThread: thread.exitToThread ?? (() => false),
           replyRequest: thread.replyRequest ?? {
             replyType: () => undefined,
             clear() {},
@@ -74,7 +76,10 @@ export function mountReplyComposer(
         },
       },
       () => editor,
-      { container: () => undefined, footer: () => undefined },
+      {
+        container: thread.container ?? (() => undefined),
+        footer: () => undefined,
+      },
       () => form
     );
     state.handleEditorConnect();

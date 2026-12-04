@@ -1,5 +1,6 @@
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { ensureInternal } from '../heartbeat/schedules.ts';
+import type { Random } from '../tools/secrets.ts';
 import type { WorkLogPorts } from '../work-log/context.ts';
 import type { Clipboard } from './clipboard.ts';
 import { pollEvery, pollSchedule } from './config.ts';
@@ -11,6 +12,8 @@ export type SecretsPorts = {
   readonly clipboard: Clipboard;
   /** Milliseconds on a clock that only goes forward (performance.now), for timing a code's round trip. */
   readonly monotonic: () => number;
+  /** Randomness for a password made for a new item (`{ generated: true }`). */
+  readonly random: Random;
   /** The schedule that checks pending access requests: on while any is pending. */
   readonly polling: {
     readonly ensure: () => Promise<void>;

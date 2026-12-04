@@ -379,3 +379,160 @@ async fn a_reviewed_answer_records_the_access_request_and_expired_cards_refuse(p
     assert!(matches!(declined, Err(Error::Conflict)));
     assert_eq!(status(&pool, lapsing.id).await, "open");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_card_awaiting_review_settles_with_the_review(pool: PgPool) {
+    let (repository, owner, record) = folder_fixture(pool.clone()).await;
+    let team = record.metadata.team_id;
+    let agent = agent_account(&pool).await;
+    for (host, approve) in [
+        ("approved.example.test", true),
+        ("denied.example.test", false),
+    ] {
+        let CredentialRequestOpened::Created(request) = repository
+            .open_credential_request(ask(team, &agent, Some(host)))
+            .await
+            .expect("open")
+        else {
+            panic!("expected a new request");
+        };
+        let current = repository
+            .get(team, record.metadata.id)
+            .await
+            .expect("item");
+        let RequestOutcome::Created(row) = repository
+            .request(NewRequest {
+                team,
+                item: record.metadata.id,
+                agent: agent.clone(),
+                wake: request.wake,
+                permission: Permission::View,
+                human_creator: Some(owner.user_id.clone()),
+                request_id: Uuid::now_v7(),
+                item_name: current.metadata.name.clone(),
+                limits: LIMITS,
+                card: Some(CardSettlement {
+                    team,
+                    request: request.id,
+                    channel: CHANNEL,
+                    settlement: Settlement::PendingReview,
+                    item: Some(record.metadata.id),
+                    answered_by: owner.user_id.clone(),
+                }),
+            })
+            .await
+            .expect("request")
+        else {
+            panic!("expected a new access request");
+        };
+        let pending = row.request.expect("pending");
+        let mut reviewed = current.clone();
+        if approve {
+            reviewed.grants.push(Grant {
+                kind: GranteeKind::Agent,
+                id: agent.to_string(),
+                permission: Permission::View,
+            });
+        }
+        repository
+            .transition(AccessTransition {
+                record: reviewed,
+                agent: agent.clone(),
+                approved: approve,
+                expected: Expected::Request {
+                    id: pending.id,
+                    revision: pending.revision,
+                },
+                request_status: Some(if approve {
+                    StoredRequestStatus::Approved
+                } else {
+                    StoredRequestStatus::Denied
+                }),
+                permission_changed: approve,
+                reviewer: owner.user_id.clone(),
+                action: if approve {
+                    AgentAction::AgentAccessApprove
+                } else {
+                    AgentAction::AgentAccessDeny
+                },
+                card: None,
+            })
+            .await
+            .expect("review");
+        let settled = repository
+            .credential_request(team, request.id)
+            .await
+            .expect("read")
+            .expect("present");
+        assert_eq!(settled.access_request, None);
+        if approve {
+            assert_eq!(settled.status, CredentialRequestStatus::Answered);
+            assert_eq!(settled.item, Some(record.metadata.id));
+        } else {
+            assert_eq!(settled.status, CredentialRequestStatus::Declined);
+            assert_eq!(settled.item, None);
+        }
+        let answered = repository
+            .undelivered_credential_request_events()
+            .await
+            .expect("events")
+            .into_iter()
+            .filter(|event| {
+                event.request.id == request.id && event.kind == CredentialRequestEventKind::Answered
+            })
+            .count();
+        // Once when it went to review, once when the review settled it.
+        assert_eq!(answered, 2);
+        // A denied agent's next request waits out the cooldown; clear it.
+        sqlx::query!(
+            "DELETE FROM password_agent_access WHERE team_id=$1 AND agent_user_id=$2",
+            team.0,
+            agent.as_ref()
+        )
+        .execute(&pool)
+        .await
+        .expect("reset");
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn concurrent_answers_settle_a_card_once(pool: PgPool) {
+    let (repository, owner, record) = folder_fixture(pool.clone()).await;
+    let team = record.metadata.team_id;
+    let agent = agent_account(&pool).await;
+    let CredentialRequestOpened::Created(request) = repository
+        .open_credential_request(ask(team, &agent, None))
+        .await
+        .expect("open")
+    else {
+        panic!("expected a new request");
+    };
+    let settle = |settlement, item| CardSettlement {
+        team,
+        request: request.id,
+        channel: CHANNEL,
+        settlement,
+        item,
+        answered_by: owner.user_id.clone(),
+    };
+    let answering = settle(Settlement::Answered, Some(record.metadata.id));
+    let declining = settle(Settlement::Declined, None);
+    let (answered, declined) = tokio::join!(
+        repository.settle_credential_request(&answering),
+        repository.settle_credential_request(&declining)
+    );
+    assert!(
+        answered.is_ok() != declined.is_ok(),
+        "exactly one settles: {answered:?} / {declined:?}"
+    );
+    let loser = if answered.is_ok() { declined } else { answered };
+    assert!(matches!(loser, Err(Error::Conflict)));
+    let events = repository
+        .undelivered_credential_request_events()
+        .await
+        .expect("events")
+        .into_iter()
+        .filter(|event| event.kind == CredentialRequestEventKind::Answered)
+        .count();
+    assert_eq!(events, 1);
+}

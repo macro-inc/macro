@@ -107,6 +107,33 @@ pub(super) async fn settle(
     row.decode()
 }
 
+/// Settle the cards awaiting vault request `access_request`'s review, inside
+/// the caller's transaction: answered when it was approved, declined (without
+/// the item) when denied, each with its `answered` event.
+pub(super) async fn settle_reviewed(
+    connection: &mut PgConnection,
+    access_request: Uuid,
+    approved: bool,
+) -> Result<(), Error> {
+    let settled = sqlx::query_scalar!(
+        r#"UPDATE password_agent_credential_requests
+        SET status=CASE WHEN $2 THEN 'answered' ELSE 'declined' END,
+            item_id=CASE WHEN $2 THEN item_id END,
+            access_request_id=NULL
+        WHERE access_request_id=$1 AND status='pending_review'
+        RETURNING id"#,
+        access_request,
+        approved
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(database_error)?;
+    for request in settled {
+        enqueue(connection, request, CredentialRequestEventKind::Answered).await?;
+    }
+    Ok(())
+}
+
 async fn enqueue(
     connection: &mut PgConnection,
     request: Uuid,
@@ -117,10 +144,11 @@ async fn enqueue(
         CredentialRequestEventKind::Answered => "answered",
     };
     sqlx::query!(
-        "INSERT INTO password_agent_credential_request_events(id,request_id,kind) VALUES($1,$2,$3)",
+        "INSERT INTO password_agent_credential_request_events(id,request_id,kind,traceparent) VALUES($1,$2,$3,$4)",
         Uuid::now_v7(),
         request,
-        kind
+        kind,
+        crate::trace_context::current()
     )
     .execute(connection)
     .await
@@ -269,7 +297,7 @@ impl CredentialRequestRepository for PgRepository {
         &self,
     ) -> Result<Vec<CredentialRequestEvent>, Error> {
         let rows = sqlx::query!(
-            r#"SELECT event.id AS event_id,event.kind,request.id,request.team_id,request.agent_user_id,request.channel_id,request.need,request.host,request.purpose,request.addressed_to,request.status,request.item_id,request.access_request_id,request.answered_by,request.answered_at,request.wake_id,request.created_at,request.expires_at
+            r#"SELECT event.id AS event_id,event.kind,event.traceparent,request.id,request.team_id,request.agent_user_id,request.channel_id,request.need,request.host,request.purpose,request.addressed_to,request.status,request.item_id,request.access_request_id,request.answered_by,request.answered_at,request.wake_id,request.created_at,request.expires_at
             FROM password_agent_credential_request_events event
             JOIN password_agent_credential_requests request ON request.id=event.request_id
             WHERE event.delivered_at IS NULL AND event.retry_after<=now()
@@ -282,6 +310,7 @@ impl CredentialRequestRepository for PgRepository {
         let mut events = Vec::with_capacity(rows.len());
         for stored in rows {
             let event_id = stored.event_id;
+            let traceparent = stored.traceparent;
             let kind = match stored.kind.as_str() {
                 "created" => Some(CredentialRequestEventKind::Created),
                 "answered" => Some(CredentialRequestEventKind::Answered),
@@ -311,6 +340,7 @@ impl CredentialRequestRepository for PgRepository {
                     id: event_id,
                     kind,
                     request,
+                    traceparent,
                 }),
                 // An undecodable row backs off instead of holding the batch's head.
                 _ => {

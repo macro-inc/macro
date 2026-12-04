@@ -61,7 +61,7 @@ export const productIntroductions: Partial<Record<string, readonly string[]>> =
     ],
     Calendar: [
       'Coordinating across work, personal, and teammate calendars on Google and Microsoft usually turns a simple meeting into five back-and-forth messages.',
-      '[[Macro Calendar]] puts all your accounts into one fast view right beside [[Macro Chat]]. You can ask [[Macro Agents]] in a channel to find an open slot and send the invite while everyone still controls whether teammates see full event details or just busy blocks.',
+      '[[Macro Calendar]] puts all your accounts into one fast view right beside [[Macro Chat]]. You can ask [[Macro Agents]] in a channel to find an open slot and send the invite while everyone still chooses what teammates can see.',
     ],
     Drive: [
       'Half the time the file you’re looking for is already somewhere in your company, you just can’t remember if it came in an email, a Slack upload, or a Google Drive folder.',

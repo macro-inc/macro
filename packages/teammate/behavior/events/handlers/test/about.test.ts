@@ -31,6 +31,7 @@ const ports = (browser: () => Promise<boolean>) => {
     spentToday: never,
     pausedForCredits: never,
     skills: never,
+    voice: async () => 'aura-2-orion-en',
   };
   return { about, asked };
 };
@@ -42,7 +43,21 @@ const shown = async (about: AboutPorts): Promise<string> => {
       wake: { event: { name: 'conversations', payload: {} }, request: '' },
       add: (text: string) => texts.push(text),
     },
-    { about, trace: passthrough, config: { identity: { name: 'Ada' } } }
+    {
+      about,
+      behaviorSettings: {
+        read: async () => ({
+          settings: {
+            greetOnJoin: true,
+            showTyping: false,
+            reportUnansweredMail: true,
+            typingKeyDelayMs: 30,
+          },
+        }),
+      },
+      trace: passthrough,
+      config: { identity: { name: 'Ada' } },
+    }
   );
   return texts.join('\n');
 };
@@ -54,6 +69,10 @@ test('each wake says what the agent is; a name that answered is kept, one that f
   expect(first).toContain('working for your owner in the Launch team');
   expect(first).toContain('ada@mail.example');
   expect(first).toContain('your own computer');
+  expect(first).toContain(
+    'Now: greetOnJoin true, showTyping false, reportUnansweredMail true, typingKeyDelayMs 30, voice aura-2-orion-en.'
+  );
+  expect(first.match(/aura-2-orion-en/g)).toHaveLength(1);
   const second = await shown(about);
   expect(second).toContain('working for Olive in the Launch team');
   await shown(about);

@@ -1,9 +1,11 @@
 import accountManager from './en/account-manager';
 import agentAutoArchive from './en/agent-auto-archive';
+import agentCards from './en/agent-cards';
 import agentControls from './en/agent-controls';
 import agentCreator from './en/agent-creator';
 import agentNavigation from './en/agent-navigation';
 import agentNotificationSettings from './en/agent-notification-settings';
+import agentRequests from './en/agent-requests';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
@@ -78,11 +80,13 @@ export default {
   agentCreator,
   agentAutoArchive,
   agentNotificationSettings,
+  agentCards,
   appearance,
   bookingPage,
   agentControls,
   aiUsage,
   agentNavigation,
+  agentRequests,
   agentScreen,
   accountManager,
   agentSetup,

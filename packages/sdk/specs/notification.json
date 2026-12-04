@@ -2158,6 +2158,10 @@
             "type": "object",
             "required": ["messageId", "messageContent"],
             "properties": {
+              "hasAttachments": {
+                "type": "boolean",
+                "description": "Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview."
+              },
               "messageContent": {
                 "type": "string",
                 "description": "The message content"
@@ -2224,6 +2228,10 @@
             "type": "object",
             "required": ["messageId"],
             "properties": {
+              "hasAttachments": {
+                "type": "boolean",
+                "description": "Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview."
+              },
               "messageContent": {
                 "type": "string",
                 "description": "The content of the message"
@@ -2291,6 +2299,10 @@
             "type": "object",
             "required": ["threadId", "messageId", "messageContent"],
             "properties": {
+              "hasAttachments": {
+                "type": "boolean",
+                "description": "Whether the message includes attachments. Stored with the notification\nso a message that is only an attachment still has a preview."
+              },
               "messageContent": {
                 "type": "string",
                 "description": "The message content"

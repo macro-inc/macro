@@ -443,7 +443,10 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   aligns still hear it from the mutation, since no relay announces them.
   Outlook discovery refreshes viewers only when a calendar was added, removed
   or changed, and raises the hint for the calendar changes Google's calendar
-  list raises it for (`upsert_calendar_tx`).
+  list raises it for (`upsert_calendar_tx`). Each of those changes is also in
+  the change log, since a refresh only makes calendar caches read it: a
+  removed calendar logs `DeleteCalendar`, and a change to its Teams meetings
+  (`online_meeting_providers`) logs `UpsertCalendar`.
 - Postgres text and `jsonb` cannot hold U+0000, and the Outlook sync retries
   the same event first, so a write that fails on every retry holds back its
   whole calendar. `upsert_event`, which every Google, Outlook and mutation
@@ -558,6 +561,20 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   Outlook logged none before November 2026;
   `20261105002046_log_outlook_calendars_for_their_sync_error.sql` logs every
   visible Outlook calendar once so caches that missed a change refetch it.
+- An Outlook calendar also shows an issue while an automatic invitation reply
+  stays unconfirmed past five minutes. Readers show it from
+  `calendar_outlook_declines.unconfirmed_at`, never from the clock, so the
+  change log can carry it: the observation that finds the reply still
+  unconfirmed past its timeout sets the mark and logs `UpsertCalendar`, and so
+  does the confirmation that clears it (`observe_away_submission`, true for
+  either). The round's finish then nudges the inbox's viewers, with no
+  out-of-office hint, and its `calendar.outlook_sync` span records
+  `reply_issue_changed`. The issue appears at the first observation after the
+  five minutes (checks run every two minutes), and only while the calendar's
+  sync runs. `20261203221633_log_outlook_calendars_for_discovery_and_reply_changes.sql`
+  marked the replies already overdue and logged every visible Outlook
+  calendar once, for caches that missed a reply issue, a removed calendar or
+  a Teams change before December 2026.
 - A person's own color for a calendar lives in `calendar_color_preferences`
   (user, calendar), never in `calendars.color`, which every Google and
   Outlook sync overwrites; `upsert_calendar_tx` is that column's only writer.

@@ -130,8 +130,36 @@ impl FakeAgents {
                 id: Uuid::now_v7(),
                 kind: CredentialRequestEventKind::Answered,
                 request: settled.clone(),
+                traceparent: None,
             });
         Ok(settled)
+    }
+
+    /// Settle the cards awaiting vault request `access_request`'s review, as
+    /// the transition that resolves it does.
+    fn settle_reviewed(&self, access_request: Uuid, approved: bool) {
+        let mut requests = self.credential_requests.lock().unwrap();
+        for stored in requests.values_mut().filter(|stored| {
+            stored.status == CredentialRequestStatus::PendingReview
+                && stored.access_request == Some(access_request)
+        }) {
+            stored.status = if approved {
+                CredentialRequestStatus::Answered
+            } else {
+                stored.item = None;
+                CredentialRequestStatus::Declined
+            };
+            stored.access_request = None;
+            self.request_events
+                .lock()
+                .unwrap()
+                .push(CredentialRequestEvent {
+                    id: Uuid::now_v7(),
+                    kind: CredentialRequestEventKind::Answered,
+                    request: stored.clone(),
+                    traceparent: None,
+                });
+        }
     }
 
     /// Whether `id` already names an audit entry of the item other than this
@@ -488,6 +516,13 @@ impl AgentRepository for FakeAgents {
         if let Some(card) = &transition.card {
             self.settle_card(card, None)?;
         }
+        if let (
+            Expected::Request { id, .. },
+            Some(status @ (StoredRequestStatus::Approved | StoredRequestStatus::Denied)),
+        ) = (transition.expected, transition.request_status)
+        {
+            self.settle_reviewed(id, status == StoredRequestStatus::Approved);
+        }
         if transition.permission_changed {
             current.grants = transition.record.grants.clone();
             current.revision += 1;
@@ -725,6 +760,7 @@ impl CredentialRequestRepository for FakeAgents {
                 id: Uuid::now_v7(),
                 kind: CredentialRequestEventKind::Created,
                 request: stored.clone(),
+                traceparent: None,
             });
         Ok(CredentialRequestOpened::Created(stored))
     }
@@ -774,6 +810,8 @@ impl CredentialRequestRepository for FakeAgents {
 /// Channel membership fake: participants per channel.
 pub struct FakeChannels {
     pub participants: Mutex<HashMap<Uuid, Vec<String>>>,
+    /// The team of each team channel; others have none.
+    pub teams: Mutex<HashMap<Uuid, TeamId>>,
 }
 #[async_trait]
 impl AgentChannels for FakeChannels {
@@ -789,6 +827,9 @@ impl AgentChannels for FakeChannels {
             .filter(|user| members.iter().any(|member| member == user.as_ref()))
             .cloned()
             .collect())
+    }
+    async fn team(&self, channel: Uuid) -> Result<Option<TeamId>, Error> {
+        Ok(self.teams.lock().unwrap().get(&channel).copied())
     }
 }
 
@@ -824,5 +865,14 @@ impl AccessEventSink for FakeSink {
         }
         self.request_facts.lock().unwrap().push(event.clone());
         Ok(())
+    }
+}
+
+/// Records the vault change hints the service publishes.
+#[derive(Default)]
+pub struct FakeChanges(pub Mutex<Vec<crate::domain::models::VaultChange>>);
+impl crate::domain::ports::VaultChangeSink for FakeChanges {
+    fn publish(&self, change: crate::domain::models::VaultChange) {
+        self.0.lock().unwrap().push(change);
     }
 }

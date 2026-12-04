@@ -185,6 +185,16 @@ pub trait AgentEnrollmentSource: Send + Sync + 'static {
         computer: ComputerId,
         generation: EnrollmentGeneration,
     ) -> AgentEnrollmentFuture<'_>;
+
+    /// [`Self::issue`] again for the running guest of `generation`, to hand
+    /// the agent a changed environment
+    /// ([`agent_redelivery`](crate::domain::agent_redelivery)): the agent's
+    /// current API key keeps working until it reports online with the new one.
+    fn redeliver(
+        &self,
+        computer: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> AgentEnrollmentFuture<'_>;
 }
 
 /// For deployments without agent teammates: every computer enrolls without
@@ -194,6 +204,10 @@ pub struct NoAgentEnrollment;
 
 impl AgentEnrollmentSource for NoAgentEnrollment {
     fn issue(&self, _: ComputerId, _: EnrollmentGeneration) -> AgentEnrollmentFuture<'_> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn redeliver(&self, _: ComputerId, _: EnrollmentGeneration) -> AgentEnrollmentFuture<'_> {
         Box::pin(async { Ok(None) })
     }
 }

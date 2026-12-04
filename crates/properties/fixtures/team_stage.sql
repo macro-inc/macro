@@ -1,5 +1,5 @@
--- One Deal Stage definition per team, shaped like the CRM stage service creates them.
--- company1 has a value on both, so a viewer must only see their own team's.
+-- One Deal Stage definition per team, shaped like the CRM stage service created them.
+-- company1 has a value on both; neither reaches a viewer.
 INSERT INTO property_definitions (id, team_id, user_id, display_name, data_type, is_multi_select, specific_entity_type)
 VALUES
     ('dd111111-1111-1111-1111-111111111111', '0e000000-0000-0000-0000-000000000001', NULL, 'Deal Stage', 'SELECT_STRING', false, NULL),

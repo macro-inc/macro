@@ -630,6 +630,14 @@ impl AgentRepository for PgRepository {
             return Err(Error::Conflict);
         }
         let existing = locked_row(&mut transaction, team, item, agent).await?;
+        // The vault request this transition settles, if it settles one.
+        let reviewed = match (transition.expected, transition.request_status) {
+            (
+                Expected::Request { id, .. },
+                Some(status @ (StoredRequestStatus::Approved | StoredRequestStatus::Denied)),
+            ) => Some((id, status == StoredRequestStatus::Approved)),
+            _ => None,
+        };
         let matches = match transition.expected {
             Expected::Request { id, revision } => existing
                 .as_ref()
@@ -707,6 +715,10 @@ impl AgentRepository for PgRepository {
         .await?;
         if let Some(card) = &transition.card {
             super::credential_request::settle(&mut transaction, card, None).await?;
+        }
+        // A card that awaited this review follows it.
+        if let Some((request, approved)) = reviewed {
+            super::credential_request::settle_reviewed(&mut transaction, request, approved).await?;
         }
         // A revoked agent drops any value of the item its runtime cached.
         if transition.action == AgentAction::AgentAccessRevoke {

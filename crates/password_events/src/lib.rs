@@ -1,11 +1,14 @@
 #![deny(missing_docs)]
-//! Kafka event models for the `macro.passwords` topic: committed vault facts
-//! addressed to one account. Events carry opaque ids only and grant nothing;
-//! the one exception is [`CredentialRequestedMetadata`], whose need, host and
-//! purpose an agent wrote to be shown to people, never a value.
+//! Kafka event models for the `macro.passwords` topic (committed vault facts
+//! addressed to one account) and, in [`vault`], the `macro.password_vault`
+//! topic (metadata change hints keyed by vault). Events carry opaque ids only
+//! and grant nothing; the one exception is [`CredentialRequestedMetadata`],
+//! whose need, host and purpose an agent wrote to be shown to people, never a
+//! value.
 
 #[cfg(test)]
 mod test;
+pub mod vault;
 
 use chrono::{DateTime, Utc};
 use macro_event_broker::{Event, MacroEvent, TopicEvent};

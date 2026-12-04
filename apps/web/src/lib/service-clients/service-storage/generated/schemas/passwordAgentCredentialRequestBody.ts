@@ -12,7 +12,9 @@ import type { PasswordCredentialNeed } from './passwordCredentialNeed';
  * Agent request body.
  */
 export interface PasswordAgentCredentialRequestBody {
-  /** People to ask, each in the channel; default the agent's responsible human. */
+  /** People to ask, each in the channel; default the agent's responsible
+human. The announcement mentions them; it does not limit who may
+answer: any participant who may manage an item can. */
   addressedTo?: PasswordAgentCredentialRequestBodyAddressedTo;
   /** Channel or DM to ask in; the agent must be in it. */
   channelId: string;

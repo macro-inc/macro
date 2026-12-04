@@ -6037,6 +6037,54 @@ async fn team_out_of_office_shows_busy_only_status_without_its_title(pool: PgPoo
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn team_out_of_office_carries_how_a_series_repeats(pool: PgPool) {
+    let viewer = "macro|repeat-viewer@example.com";
+    let teammate = "macro|repeat-teammate@example.com";
+    insert_team(&pool, viewer, &[viewer, teammate]).await;
+    let link = insert_link(&pool, teammate).await;
+    let repo = PgCalendarRepository::new(pool);
+    let provider = provider_ids(&repo, link).await;
+    let mut weekly = ooo_upsert(teammate, link, provider, "weekly-ooo@example.com", "Weekly");
+    weekly.event.recurrence_lines = vec!["RRULE:FREQ=WEEKLY;BYDAY=FR".to_string()];
+    repo.upsert_event_fixture(weekly).await.unwrap();
+    repo.upsert_event_fixture(ooo_upsert(
+        teammate,
+        link,
+        provider,
+        "one-off-ooo@example.com",
+        "One off",
+    ))
+    .await
+    .unwrap();
+    // Busy-only sharing withholds titles, not when the absence repeats,
+    // which every occurrence shows anyway.
+    mark_team_sources_verified(&repo, &[teammate]).await;
+
+    let rows = repo
+        .list_team_out_of_office(viewer, july_2026_range(), 100)
+        .await
+        .unwrap();
+
+    let lines_of = |uid: &str| -> Vec<Vec<String>> {
+        rows.iter()
+            .filter(|row| row.ical_uid == uid)
+            .map(|row| row.recurrence_lines.clone())
+            .collect()
+    };
+    let weekly_rows = lines_of("weekly-ooo@example.com");
+    assert!(!weekly_rows.is_empty());
+    assert!(
+        weekly_rows
+            .iter()
+            .all(|lines| lines == &["RRULE:FREQ=WEEKLY;BYDAY=FR"])
+    );
+    let one_off_rows = lines_of("one-off-ooo@example.com");
+    assert!(!one_off_rows.is_empty());
+    assert!(one_off_rows.iter().all(Vec::is_empty));
+    assert!(rows.iter().all(|row| row.title.is_none()));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn team_out_of_office_reads_each_sources_own_event_type(pool: PgPool) {
     let viewer = "macro|type-viewer@example.com";
     let teammate = "macro|type-teammate@example.com";

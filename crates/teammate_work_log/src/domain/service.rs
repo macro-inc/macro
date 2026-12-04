@@ -9,8 +9,8 @@ use uuid::Uuid;
 
 use super::{
     models::{
-        EntityLink, MAX_PAGE, NewWorkLog, RevertRequest, WorkLogCursor, WorkLogError, WorkLogEvent,
-        WorkLogKind, WorkLogPage, WriteOutcome,
+        EntityLink, MAX_PAGE, NewWorkLog, RefusedLink, RevertRequest, WorkLogCursor, WorkLogError,
+        WorkLogEvent, WorkLogKind, WorkLogPage, WriteOutcome,
     },
     ports::{EntityVisibility, TeamMembership, WorkLogRepo},
 };
@@ -43,7 +43,12 @@ impl<R: WorkLogRepo, V: EntityVisibility, T: TeamMembership> WorkLogService<R, V
     #[tracing::instrument(
         name = "teammate.work_log.write",
         skip_all,
-        fields(kind = ?row.event.kind(), links = row.links.len(), outcome = Empty),
+        fields(
+            kind = ?row.event.kind(),
+            links = row.links.len(),
+            outcome = Empty,
+            refused_type = Empty
+        ),
         err(level = Level::INFO)
     )]
     pub async fn write_from_runtime(&self, row: NewWorkLog) -> Result<WriteOutcome, WorkLogError> {
@@ -54,10 +59,18 @@ impl<R: WorkLogRepo, V: EntityVisibility, T: TeamMembership> WorkLogService<R, V
             ));
         }
         let row = row.validated()?;
-        for link in row.links.iter().chain(task_link(&row).as_ref()) {
+        let task = task_link(&row);
+        let links = row
+            .links
+            .iter()
+            .map(|link| (RefusedLink::Entity(link.entity_type), link))
+            .chain(task.as_ref().map(|link| (RefusedLink::Task, link)));
+        for (refused, link) in links {
             if !self.visibility.can_view(&row.agent, link).await? {
-                tracing::Span::current().record("outcome", "not_visible");
-                return Err(WorkLogError::NotFound("linked entity"));
+                let span = tracing::Span::current();
+                span.record("outcome", "not_visible");
+                span.record("refused_type", refused.name());
+                return Err(WorkLogError::NotVisible(refused));
             }
         }
         self.store(&row).await

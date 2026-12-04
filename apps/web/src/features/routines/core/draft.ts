@@ -1,3 +1,7 @@
+import type {
+  RoutineSubRoutine,
+  StepProblem,
+} from '@service-scheduled-action/generated/schemas';
 import type { EntityAppearance } from '../../entity-appearance/core/appearance';
 import type { StepDraft } from './routine-steps';
 import type { RoutineTarget } from './routine-target';
@@ -74,6 +78,17 @@ export type ScheduleDraft = {
    * instructions in `prompt` and its model or agent in `target`.
    */
   steps?: StepDraft[];
+  /**
+   * The routines its runs spawn, defined on its program. Saving sends them
+   * back as they are: an update that leaves them out deletes them.
+   */
+  subRoutines?: RoutineSubRoutine[];
+  /**
+   * Type-checker problems drafting left on sub-routines' code steps, by
+   * definition id and step index, until the routine is drafted again. Never
+   * saved.
+   */
+  subRoutineProblems?: StepProblem[];
   onceAt?: string;
   timezone?: string;
 };

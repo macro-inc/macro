@@ -22,6 +22,7 @@ export const baseline = [
   'ACCESSIBILITY_ENABLED',
   'MUPPET_BROWSER_CDP_URL',
   'MUPPET_BROWSER_BUSY_DIRECTORY',
+  'MUPPET_BROWSER_NETWORK_FILE',
 ] as const;
 
 /** A child's environment: the baseline of `own`, then `added`, where an undefined value unsets one. */

@@ -2726,7 +2726,12 @@ project's icon and current name, like a channel mention. Clicking it or
 pressing Enter on it opens the project the way a task mention opens a task:
 in Tasks, under **Projects** › the project (on touch devices, as the project
 view on its own). A project you cannot read shows **No Access**. Pasting
-`/app/initiative/<id>` or a Tasks project link inserts the same mention.
+`/app/initiative/<id>` or a Tasks project link inserts the same mention. A
+link to a comment in the project's discussion keeps it as `comment_id`: the
+mention reads **Comment** and opens the project's Overview at that comment, as
+a notification does. Shift-click opens it in a new split, and a project already
+open in a split moves to the comment there. Its hover card opens the project at
+the comment too, and its Copy link copies the comment's own link.
 
 The mention is stored as
 `<m-document-mention>{"documentId":"<initiative id>","blockName":"initiative",…}</m-document-mention>`
@@ -3035,8 +3040,8 @@ bottom clearance above the drawer's curve, including while the keyboard is open,
 and accounts for the home-indicator safe area when the keyboard is closed.
 
 An inline-comment notification or `/app/md/<id>?comment_id=<comment-id>` link
-should scroll to the anchor and open its thread on the first click, including
-when the document has not loaded yet. Verify both comments arriving before the
+should jump to the anchor, without an animated scroll, and open its thread on
+the first click, including when the document has not loaded yet. Verify both comments arriving before the
 editor and comments arriving after it. Once loaded, click elsewhere in the
 document, then click the same notification again: it should revisit the comment,
 while background comment refreshes should leave the user's position alone.
@@ -3045,9 +3050,14 @@ Verify bottom Discussion links from Home too:
 `/app/home/md/<id>?s0.drive.commentId=<comment-id>`. Open a long document from
 another Home item with its caches cold. The first click should reach the comment
 even when its messages arrive before the editor or loading content interrupts
-the initial scroll. Repeat the click after scrolling away. Wheel, touch,
+the initial scroll. A link jumps to its comment without animating, leaves a
+comment that is already in view where it is, and holds it in place for about a
+second while the content above it settles (an image loading in the body), since
+WebKit has no CSS scroll anchoring. Repeat the click after scrolling away. Wheel, touch,
 keyboard input, or dragging the scrollbar during navigation should take control
-immediately; later background refreshes must not pull the reader back. A
+immediately, from the moment the link opens, even before the page has found the
+comment (a document's Discussion, a project's, and an anchored comment alike);
+later background refreshes must not pull the reader back. A
 comment jump waits for the editor and its messages however long they take: if
 the reader has not scrolled, typed or pressed meanwhile, the page still lands on
 the comment when it renders.
@@ -3058,8 +3068,20 @@ On touch the thread is a drawer over the whole page rather than a margin card,
 so a row tap opens the document itself: no drawer, with the comment's highlight
 still in the text. Verify this from Home, Inbox, and Files with a comment
 notification that has already been read — the drawer must not reappear on every
-open. Tapping the highlighted text still offers `Show comment`, and opening the
-notification itself still opens the thread.
+open. Tapping the highlighted text still offers `Show comment`.
+
+Opening the notification itself on touch (its row in Notifications, one of its
+unfolded notifications), tapping a comment link's chip in a message, or opening
+a comment link such as `/app/task/<id>?comment_id=<comment-id>` opens the comment: a task's Discussion
+sheet scrolled to it, a document's Discussion at it, an anchored comment's
+thread at its highlight, and a project's Discussion at its message. Back closes
+the sheet or thread first, then leaves the page. A touch page mounts the
+document as a full block that can mount twice while it opens, so the comment
+travels in the pane's `markdown-detail` route search (`commentId`), which every
+mount reads, rather than through the block's handle. The route keeps it, so
+coming back to the page through history opens the comment again, as a desktop
+page lands on it again. Check a task, a document with an unanchored comment, an
+anchored comment and a project at 390px touch.
 
 When checking desktop margin placement, scroll a long document while an embed
 or image above the highlighted text changes height. Scroll anchoring may keep
@@ -3189,6 +3211,23 @@ updates live and shows each collaborator's caret with their name
   A first-open sync `/exists` 404 is expected: the editor seeds collaboration
   from the stored upload. The export endpoint returns 409 while parts are
   missing and never publishes an empty archive.
+- A request of the open that gets no response at all (a dropped connection):
+  the original export, its download, or the sync `/exists` check is tried
+  twice more, a second apart, before the view says **Unable to open this
+  document.** Any other error answer, such as a 500, fails the open at once.
+  The `docx.original.wait` span counts dropped attempts
+  (`docx.export.dropped_count`) and `docx.sync.exists` its retries.
+- A Word document whose original is gone (the export answers 404, as for one
+  uploaded before originals were kept once the upload bucket has expired it)
+  says **The original file is no longer available. Upload it again.**, as its
+  **Download** does.
+- Once a DOCX's content is `failed` with a reason (a password-protected or
+  damaged upload), the editor no longer opens it: the `write` block's load
+  reads the location fresh, past its caches, beside its open context and
+  returns `FAILED`, so the view shows the preview's **Can’t preview this
+  file** panel with the reason and **Download** (see "Previews that aren't
+  ready" in `files.md`). An open while the content is still `pending` gets the
+  editor.
 - Pages are `[data-docx-page="<index>"]` elements. Click a page to place the
   caret, drag to select, double-click for a word and triple-click for a
   paragraph. On a touch screen a swipe scrolls, a tap places the caret, and
@@ -3197,8 +3236,9 @@ updates live and shows each collaborator's caret with their name
   gives it. Read text back from another tab or after a download, not from
   the page.
 - Editors get a toolbar labelled `Document formatting`, docked full width
-  under the header (like the spreadsheet toolbar): `Undo`, `Redo`, the
-  `Paragraph style`, `Font` and `Font size` selects, `Bold`, `Italic`,
+  under the header (like the spreadsheet toolbar; on touch below the floating
+  header, as are the open error and the `.docx` PDF preview): `Undo`, `Redo`,
+  the `Paragraph style`, `Font` and `Font size` selects, `Bold`, `Italic`,
   `Underline`, `Strikethrough`, `Superscript`, `Subscript`, the `Text color`
   and `Highlight` menus (`[data-docx-menu="color"]`,
   `[data-docx-menu="highlight"]`), `Clear formatting`, `Bulleted list`,

@@ -17,23 +17,30 @@ inbound = [
 ]
 outbound = [
   "agent_git/client",
+  "dep:agent_mailbox",
+  "dep:ai_billing",
   "dep:aws-sdk-kms",
-  "dep:macro_tower_layers",
-  "dep:reqwest",
+  "dep:macro_authorization",
   "dep:macro_service_urls",
+  "dep:macro_tower_layers",
   "dep:model-entity",
   "dep:model_notifications",
   "dep:notification",
+  "dep:reqwest",
   "dep:serde_json",
   "dep:sqlx",
   "dep:teams",
   "dep:tokio-util",
+  "dep:urlencoding",
   "dep:user_api_key",
 ]
 
 [dependencies]
 agent_credentials = { path = "../agent_credentials" }
+agent_mail_events = { path = "../agent_mail_events" }
 agent_git = { path = "../agent_git", default-features = false }
+agent_mailbox = { path = "../agent_mailbox", optional = true, features = ["wire"] }
+ai_billing = { path = "../ai_billing", optional = true }
 aws-sdk-kms = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
@@ -68,6 +75,7 @@ tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tokio-util = { workspace = true, optional = true, features = ["rt"] }
 tracing = { workspace = true }
 url = { workspace = true }
+urlencoding = { workspace = true, optional = true }
 user_api_key = { path = "../user_api_key", optional = true, features = ["ports"] }
 utoipa = { workspace = true, optional = true, features = ["chrono", "uuid"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
@@ -75,6 +83,7 @@ zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+wiremock = { workspace = true }
 model_user = { path = "../model_user" }
 bot_id = { path = "../bot_id" }
 team_agents = { path = ".", features = ["inbound"] }
