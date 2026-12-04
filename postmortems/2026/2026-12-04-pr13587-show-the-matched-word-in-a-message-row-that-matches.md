@@ -53,8 +53,8 @@ capped at half the row, as the email sender is.
 
 ## How it was found
 
-A user report of phone Search rows, reproduced on dev by measuring the
-match's offset against its row's clipping box.
+Using Search on a phone; reproduced on dev by measuring the match's
+offset against its row's clipping box.
 
 ## Prevention
 
