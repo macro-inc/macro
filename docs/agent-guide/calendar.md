@@ -1208,7 +1208,9 @@ meeting countdown, and flag-gated team sharing. The Settings page places its car
 at Layer depth 2 over the page surface in both themes, including the busy-calendar subpage.
 Its Back action uses the shared circular mobile-header control. Cards use the
 32px radius token and consistent 8px vertical row padding, including account
-connection actions and the Busy calendars drill-in.
+connection actions and the Busy calendars drill-in. While a persistent prompt
+such as Enable notifications shows, both pages leave room under their last row
+for it, so that row scrolls above the prompt instead of sitting under it.
 
 On desktop, clicking or dragging empty grid time opens the event composer.
 While an event's details are open, a press on empty grid time closes them and

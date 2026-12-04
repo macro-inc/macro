@@ -23,6 +23,7 @@ import { MobileBusyCalendars } from './busy-calendars';
 import {
   CalendarSettingsGroup,
   CalendarSettingsRow,
+  CalendarSettingsScroll,
   CalendarSettingsSelect,
   CalendarSettingsSwitch,
 } from './calendar-settings-parts';
@@ -64,7 +65,7 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
           </ViewShell.TopBarTitle>
         </ViewShell.TopBar>
         <Layer depth={2}>
-          <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-[var(--mobile-content-inset-top,0px)] pb-[calc(var(--mobile-content-inset-bottom,0px)+2rem)]">
+          <CalendarSettingsScroll>
             <Show
               when={!busyPage()}
               fallback={
@@ -268,7 +269,7 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
                 </CalendarSettingsGroup>
               </div>
             </Show>
-          </div>
+          </CalendarSettingsScroll>
         </Layer>
         <TurnOffCalendarDialog
           target={controls.turnOffTarget()}
