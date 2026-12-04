@@ -119,6 +119,14 @@ pub trait ArtifactsApi: Send + Sync + 'static {
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<Audience, ArtifactError>> + Send;
 
+    /// Whether the receipt's caller reads the artifact's own database through
+    /// it: a grant on the artifact (to them, a channel or a team) lets them,
+    /// its link does not. True when the artifact keeps no database.
+    fn sees_own_database(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<bool, ArtifactError>> + Send;
+
     /// Apply row inserts, updates and deletes to the artifact's own database
     /// for someone who can use it ("Can use", stored as Comment).
     fn apply_database_rows(
