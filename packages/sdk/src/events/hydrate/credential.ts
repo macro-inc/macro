@@ -22,3 +22,24 @@ export function hydrateCredentialChangedEvent(
     team: Team.byId(client, metadata.teamId),
   };
 }
+
+export type CredentialRequestAnsweredEvent = Extract<
+  MacroEvent,
+  { event_type: 'passwords.credential_request.answered' }
+>;
+
+/**
+ * Attach the team handle to the hint that a person answered or declined an
+ * agent's credential request. Sent only to the asking agent; it is a hint,
+ * so read the request's state before acting on it.
+ */
+export function hydrateCredentialRequestAnsweredEvent(
+  client: MacroClient,
+  { metadata }: CredentialRequestAnsweredEvent,
+) {
+  return {
+    event_type: 'passwords.credential_request.answered' as const,
+    metadata,
+    team: Team.byId(client, metadata.teamId),
+  };
+}

@@ -1,5 +1,5 @@
-People answered requests you posted for them:
+Requests you posted for people have ended:
 
 {{requests}}
 
-Pick up whatever you needed it for, and tell whoever was waiting on it. You never see a value: use the item through your vault functions.
+Pick up the work you asked for each one for, and tell whoever was waiting on it: with an item, carry on; declined or expired, say what you will do instead. You never see a value: use the item through your vault functions.

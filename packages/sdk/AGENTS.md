@@ -251,7 +251,8 @@ enforced by the ordinary backend APIs.
   and `AgentVault` are typed by their attribution, so a run-attributed handle
   has no wake-only method. `macro.events` delivers `passwords.credential.changed`
   (sent only to the agent that may use the item, for its runtime's cache) and
-  no other vault event. `VaultRefusalCode` and `VaultItemKind` are exported for
+  `passwords.credential_request.answered` (sent only to the asking agent, a
+  hint to read its request), and no other vault event. `VaultRefusalCode` and `VaultItemKind` are exported for
   the runtime's own parsing. Its classes are
   `@mcp-exclude` and stay out of the code-mode catalog: disclosed values,
   codes and credentials go to the agent's own runtime, never to model context.

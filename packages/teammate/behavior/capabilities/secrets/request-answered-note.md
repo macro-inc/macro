@@ -1,3 +1,0 @@
-## Requests you posted
-
-{{requests}}

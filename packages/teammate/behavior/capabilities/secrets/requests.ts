@@ -1,16 +1,17 @@
 /**
  * Requests the agent posted as cards for people to answer
  * (`requestFromPeople`). The vault's hint that one was answered grants
- * nothing, so the agent asks, as it does about access requests: on each wake,
- * and on the same schedule while any is open. An answer is an item's handle
- * (team, id, kind, version), never its value.
+ * nothing, so the agent asks the vault: when the hint arrives, and on the
+ * same schedule as access requests while any is open (an expiry sends no
+ * hint). Each one that ended wakes the agent on its own, never as a side note
+ * of a wake about something else. An answer is an item's handle (team, id,
+ * kind, version), never its value.
  */
 import { z } from 'zod';
 import type { Base } from '../../context/index.ts';
 import { fill } from '../../prompt/fill.ts';
 import { logStream, owner, requestsFile } from './config.ts';
 import type { SecretsPorts } from './ports.ts';
-import answeredNoteText from './request-answered-note.md' with { type: 'text' };
 import answeredWakeText from './request-answered-wake.md' with { type: 'text' };
 import type { Answer } from './vault.ts';
 import { CredentialNeed, type CredentialRequestState } from './wire.ts';
@@ -22,6 +23,8 @@ const Asked = z.array(
     channelId: z.string(),
     need: CredentialNeed,
     host: z.string().nullable(),
+    /** What the agent said it needed it for, in its own words. */
+    purpose: z.string(),
   })
 );
 export type Asked = z.infer<typeof Asked>[number];
@@ -59,14 +62,18 @@ export const readAsked = async (context: Files): Promise<Asked[]> => {
 const writeAsked = (context: Files, asked: readonly Asked[]): Promise<void> =>
   context.disk.write(file(context), `${JSON.stringify(asked, null, 2)}\n`);
 
-/** Records an open request, replacing an earlier record of the same one. */
-export const addAsked = async (context: Files, request: Asked): Promise<void> =>
-  writeAsked(context, [
-    ...(await readAsked(context)).filter(
-      ({ requestId }) => requestId !== request.requestId
-    ),
-    request,
-  ]);
+/**
+ * Records an open request. Asking again for the same one keeps the first
+ * record: the card people see still says what the first ask said.
+ */
+export const addAsked = async (
+  context: Files,
+  request: Asked
+): Promise<void> => {
+  const asked = await readAsked(context);
+  if (asked.some(({ requestId }) => requestId === request.requestId)) return;
+  await writeAsked(context, [...asked, request]);
+};
 
 /**
  * What the vault's answers mean for the open requests. One it couldn't be
@@ -108,7 +115,7 @@ const needNames: Record<CredentialNeed, string> = {
 };
 
 const line = (ended: Ended): string => {
-  const what = `${needNames[ended.asked.need]}${ended.asked.host === null ? '' : ` for ${ended.asked.host}`}`;
+  const what = `${needNames[ended.asked.need]}${ended.asked.host === null ? '' : ` for ${ended.asked.host}`} (you asked: "${ended.asked.purpose}")`;
   if (ended.outcome === 'answered')
     return `- ${what}: answered with the vault item \`${ended.item.itemId}\` (team \`${ended.item.teamId}\`, kind \`${ended.item.kind}\`, version ${ended.item.version}). It is usable now through your vault functions; pass it as \`item\` with that team, id and kind.`;
   if (ended.outcome === 'declined') return `- ${what}: declined.`;
@@ -119,20 +126,37 @@ const line = (ended: Ended): string => {
 
 const lines = (ended: readonly Ended[]): string => ended.map(line).join('\n');
 
-/** The request an answer wakes the agent with. */
+/** The wake that requests which ended give the agent. */
 export const answeredWake = (ended: readonly Ended[]): string =>
   fill(answeredWakeText, { requests: lines(ended) });
-
-/** What a wake is told of answers it came across. */
-export const answeredNote = (ended: readonly Ended[]): string =>
-  fill(answeredNoteText, { requests: lines(ended) });
 
 /**
  * Asks the vault about every open request and keeps the ones still waiting.
  * Returns the ones that ended. Polling is the caller's: it runs while this
  * or an access request waits (`keepPolling`).
  */
-export const checkCredentialRequests = async (
+export const checkCredentialRequests = (
+  context: Files & Pick<Base, 'log'> & { readonly secrets: SecretsPorts }
+): Promise<Ended[]> => {
+  // A hint and the schedule may ask at once: one at a time per state file,
+  // so a request that ended is reported once.
+  const key = file(context);
+  const turn = (checking.get(key) ?? Promise.resolve()).then(() =>
+    check(context)
+  );
+  checking.set(
+    key,
+    turn.then(
+      () => undefined,
+      () => undefined
+    )
+  );
+  return turn;
+};
+
+const checking = new Map<string, Promise<void>>();
+
+const check = async (
   context: Files & Pick<Base, 'log'> & { readonly secrets: SecretsPorts }
 ): Promise<Ended[]> => {
   const { vault } = context.secrets;

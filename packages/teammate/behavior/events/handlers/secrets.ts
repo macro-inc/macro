@@ -11,11 +11,11 @@ import {
 import { logStream, pollSchedule } from '../../capabilities/secrets/config.ts';
 import type { Needs } from '../../capabilities/secrets/index.ts';
 import {
-  answeredNote,
   answeredWake,
   checkCredentialRequests,
 } from '../../capabilities/secrets/requests.ts';
 import { errorClass } from '../../context/log.ts';
+import type { secretsSources } from '../sources/secrets.ts';
 import type { Hook } from './prompt.ts';
 
 /** Logs a check the vault couldn't answer; it never throws. */
@@ -61,25 +61,54 @@ export const pollAccess = async (
   void context.wake(request);
 };
 
-/** Every wake asks too, and is told what was decided or answered since. */
+/**
+ * The vault's hint that a person answered or declined a request card: ask
+ * the vault, and wake the agent with what came of it, at once rather than at
+ * the next poll.
+ */
+export const answeredHint = async (
+  _requestId: string,
+  context: Needs & { readonly wake: Wake }
+): Promise<void> => {
+  const answered = await checkCredentialRequests(context).catch(
+    failed(context, 'credential_request')
+  );
+  await keepPolling(context).catch(failed(context, 'polling'));
+  if (answered.length === 0) return;
+  void context.wake(answeredWake(answered));
+};
+
+/**
+ * Every wake asks about access requests too, and is told what was decided
+ * since. Request cards are left to their own wakes: a note in a wake about
+ * something else is easily passed over, and nobody hears back.
+ */
 export const noteAccess = async (
   { add }: Pick<Hook, 'add'>,
   context: Needs
 ): Promise<void> => {
-  const { decided, answered } = await checked(context);
+  const decided = await checkAccessRequests(context).catch(
+    failed(context, 'access')
+  );
+  await keepPolling(context).catch(failed(context, 'polling'));
   if (decided.length > 0) add(decidedNote(decided));
-  if (answered.length > 0) add(answeredNote(answered));
 };
 
 /**
- * Learning that the owner decided on an access request. The vault's event
- * is a hint at best, so the agent asks: on every wake, and on the
- * `secrets-access` schedule while anything is pending. It needs the
- * scheduler's `schedules` source.
+ * Learning that the owner decided on an access request, or that people
+ * answered a request card. The vault's events are hints at best, so the
+ * agent asks: on the `secrets-access` schedule while anything is pending,
+ * on every wake for access requests, and when a card's hint arrives. It
+ * needs the scheduler's `schedules` source and the area's own.
  */
-export const secretsHandlers = (clock: {
-  readonly sources: { readonly schedules: Source<Fired> };
-}) =>
+export const secretsHandlers = (
+  clock: {
+    readonly sources: { readonly schedules: Source<Fired> };
+  },
+  events: ReturnType<typeof secretsSources>
+) =>
   behavior<Needs>()
+    .use(events)
     .source({ schedules: clock.sources.schedules })
-    .on((sources) => sources.schedules, pollAccess);
+    .on((sources) => sources.schedules, pollAccess)
+    .on((sources) => sources.answers, answeredHint);

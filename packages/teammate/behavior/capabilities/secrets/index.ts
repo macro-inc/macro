@@ -694,7 +694,14 @@ export const requestFromPeople = async (
   }
   const { requestId, status, item, expiresAt } = answer.value;
   if (status === 'open' || status === 'pending_review') {
-    await addAsked(context, { teamId, requestId, channelId, need, host });
+    await addAsked(context, {
+      teamId,
+      requestId,
+      channelId,
+      need,
+      host,
+      purpose: said,
+    });
     await polling.ensure();
   }
   await record(context, {

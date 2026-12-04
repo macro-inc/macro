@@ -139,6 +139,7 @@ import { chatSources } from './events/sources/chat.ts';
 import { credentialsSources } from './events/sources/credentials.ts';
 import { mailboxSources } from './events/sources/mailbox.ts';
 import { screenSources } from './events/sources/screen.ts';
+import { secretsSources } from './events/sources/secrets.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -261,6 +262,7 @@ export const assistant = (
     clock: base.clock,
   });
   const secrets = secretsContext(base, scheduled.decorations.schedules);
+  const secretsEvents = secretsSources(secrets.decorations);
   // A value the browser reads in this process (saveToVault) is stored here.
   const browser = browserContext(base, side, (input) =>
     storeSecret({ ...base, ...secrets.decorations }, input)
@@ -435,7 +437,8 @@ export const assistant = (
     .use(screenHandlers(screenEvents))
     .use(secrets)
     .use(secretsCapabilities)
-    .use(secretsHandlers(scheduled))
+    .use(secretsEvents)
+    .use(secretsHandlers(scheduled, secretsEvents))
     .use(credentials)
     .use(credentialsEvents)
     .use(credentialsCapabilities)

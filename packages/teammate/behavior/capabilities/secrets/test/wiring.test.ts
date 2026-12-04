@@ -9,6 +9,7 @@ import {
 import type { Base } from '../../../context/index.ts';
 import { fixedClock } from '../../../context/test/fakes.ts';
 import { secretsHandlers } from '../../../events/handlers/secrets.ts';
+import { secretsSources } from '../../../events/sources/secrets.ts';
 import { pollEvery, pollSchedule } from '../config.ts';
 import { secretsContext } from '../context.ts';
 import { secretsCapabilities } from '../index.ts';
@@ -18,13 +19,17 @@ import { polling } from '../ports.ts';
 export const composed = (
   base: Base,
   scheduled: ReturnType<typeof scheduling>
-) =>
-  behavior()
+) => {
+  const secrets = secretsContext(base, scheduled.decorations.schedules);
+  const events = secretsSources(secrets.decorations);
+  return behavior()
     .decorate(base)
     .use(scheduled)
-    .use(secretsContext(base, scheduled.decorations.schedules))
+    .use(secrets)
     .use(secretsCapabilities)
-    .use(secretsHandlers(scheduled));
+    .use(events)
+    .use(secretsHandlers(scheduled, events));
+};
 
 test('polling is one schedule, set once while anything is pending and removed after', async () => {
   const schedules = scheduler({

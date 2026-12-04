@@ -1,7 +1,11 @@
 // Asking people for a credential with a card, and learning what they gave:
 // an item's handle, never its value, by asking the vault as access requests do.
 import { expect, test } from 'bun:test';
-import { noteAccess, pollAccess } from '../../../events/handlers/secrets.ts';
+import {
+  answeredHint,
+  noteAccess,
+  pollAccess,
+} from '../../../events/handlers/secrets.ts';
 import { pollSchedule } from '../config.ts';
 import { requestFromPeople } from '../index.ts';
 import { readAsked } from '../requests.ts';
@@ -71,35 +75,82 @@ test('a card is posted in the conversation for a site, once, and polled until so
   stub.answerCard(asked.requestId, itemId);
   await pollAccess(firing, handling);
   expect(woken).toEqual([
-    `People answered requests you posted for them:
+    `Requests you posted for people have ended:
 
-- a login for app.example.com: answered with the vault item \`${itemId}\` (team \`${teamId}\`, kind \`login\`, version 1). It is usable now through your vault functions; pass it as \`item\` with that team, id and kind.
+- a login for app.example.com (you asked: "Signing in to Example to export the Q4 report."): answered with the vault item \`${itemId}\` (team \`${teamId}\`, kind \`login\`, version 1). It is usable now through your vault functions; pass it as \`item\` with that team, id and kind.
 
-Pick up whatever you needed it for, and tell whoever was waiting on it. You never see a value: use the item through your vault functions.`,
+Pick up the work you asked for each one for, and tell whoever was waiting on it: with an item, carry on; declined or expired, say what you will do instead. You never see a value: use the item through your vault functions.`,
   ]);
   expect(woken.join('')).not.toContain(password);
   expect(await readAsked(context)).toEqual([]);
   expect(polling.on).toBe(false);
 });
 
-test('a declined or expired card is said once on the next wake, and stops the polling', async () => {
-  const { context, stub } = setup();
-  const card = await requestFromPeople(context, {
-    kind: 'credential',
-    need: 'card',
-    site: 'shop.example.com',
-    purpose: 'Paying for the team plan.',
-    channelId: 'c-1',
+test('cards answered and declined in quick succession during a wake about something else each wake the agent, once, when the hint arrives', async () => {
+  const { context, stub, woken, handling, polling } = setup();
+  const ask = (need: 'card' | 'login', channelId: string, purpose: string) =>
+    requestFromPeople(context, {
+      kind: 'credential',
+      need,
+      site: 'shop.example.com',
+      purpose,
+      channelId,
+    });
+  const card = await ask('card', 'c-1', 'Paying for the team plan.');
+  const login = await ask('login', 'c-1', 'Signing in to the shop.');
+  const other = await ask('login', 'c-2', 'Signing in for the other team.');
+  const itemId = stub.add({
+    name: 'Shop',
+    kind: 'login',
+    slots: { username: 'ada', password },
   });
-  stub.endCard(card.requestId, 'declined');
+  stub.answerCard(card.requestId, itemId);
+  stub.answerCard(login.requestId, itemId);
+  stub.endCard(other.requestId, 'declined');
+
+  // A wake about a new message comes first: it is told nothing of the
+  // cards, and leaves them for their own wake.
   const added: string[] = [];
   await noteAccess({ add: (text) => added.push(text) }, context);
-  expect(added).toEqual([
-    '## Requests you posted\n\n- a payment card for shop.example.com: declined.',
-  ]);
-  added.length = 0;
-  await noteAccess({ add: (text) => added.push(text) }, context);
   expect(added).toEqual([]);
+  expect(await readAsked(context)).toHaveLength(3);
+
+  // The three hints, and the schedule, arrive together: one wake says all.
+  await Promise.all([
+    answeredHint(card.requestId, handling),
+    answeredHint(login.requestId, handling),
+    answeredHint(other.requestId, handling),
+    pollAccess(firing, handling),
+  ]);
+  expect(woken).toHaveLength(1);
+  expect(woken[0]).toContain(
+    '- a payment card for shop.example.com (you asked: "Paying for the team plan."): answered with the vault item'
+  );
+  expect(woken[0]).toContain(
+    '- a login for shop.example.com (you asked: "Signing in to the shop."): answered with the vault item'
+  );
+  expect(woken[0]).toContain(
+    '- a login for shop.example.com (you asked: "Signing in for the other team."): declined.'
+  );
+  expect(woken.join('')).not.toContain(password);
+  expect(await readAsked(context)).toEqual([]);
+  expect(polling.on).toBe(false);
+});
+
+test('an expired card, which sends no hint, wakes the agent from the schedule', async () => {
+  const { context, stub, woken, handling } = setup();
+  const card = await requestFromPeople(context, {
+    kind: 'credential',
+    need: 'code',
+    purpose: 'The code your bank sent.',
+    channelId: 'c-1',
+  });
+  stub.endCard(card.requestId, 'expired');
+  await pollAccess(firing, handling);
+  expect(woken).toHaveLength(1);
+  expect(woken[0]).toContain(
+    '- a one-time code (you asked: "The code your bank sent."): nobody answered in time, so the card expired.'
+  );
 });
 
 test('a card says what it is for and where, or it is refused before anything is posted', async () => {

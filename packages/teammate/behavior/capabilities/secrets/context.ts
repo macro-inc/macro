@@ -6,6 +6,7 @@ import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { waitForDisplay } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
+import { pushed } from '../../context/stream.ts';
 import { workLogPorts } from '../work-log/context.ts';
 import { attributionProblem, mintWakeId } from './attribution.ts';
 import { xClipboard } from './clipboard.ts';
@@ -67,6 +68,34 @@ export const agentVault = (
   });
 };
 
+const nothing: AsyncIterable<string> = {
+  [Symbol.asyncIterator]: () => ({
+    next: async () => ({ done: true, value: undefined }),
+  }),
+};
+
+const answeredEvent = 'passwords.credential_request.answered';
+
+/**
+ * The vault's hints that a request card was answered, on a stream of their
+ * own: a stream's filters are fixed when it opens. Opened when the running
+ * agent first reads it; a script's process never opens one.
+ */
+const answerHints =
+  ({ macro, side }: Pick<Base, 'macro' | 'side'>) =>
+  (): AsyncIterable<string> =>
+    side.kind === 'script'
+      ? nothing
+      : pushed<string>(async (emit) => {
+          const connected = await macro();
+          connected.events.on(answeredEvent, (event) =>
+            emit(event.metadata.requestId)
+          );
+          await connected.events.listen({
+            filters: [{ events: [answeredEvent] }],
+          });
+        });
+
 export const secretsContext = (
   {
     macro,
@@ -75,7 +104,11 @@ export const secretsContext = (
     relay,
     trace,
     log,
-  }: Pick<Base, 'macro' | 'shell' | 'clock' | 'relay' | 'trace' | 'log'>,
+    side,
+  }: Pick<
+    Base,
+    'macro' | 'shell' | 'clock' | 'relay' | 'trace' | 'log' | 'side'
+  >,
   schedules: Pick<Schedules, 'set' | 'list' | 'remove' | 'pause'>
 ) => {
   const secrets: SecretsPorts = {
@@ -91,6 +124,7 @@ export const secretsContext = (
     }),
     monotonic: () => performance.now(),
     polling: polling(schedules),
+    answers: answerHints({ macro, side }),
   };
   return behavior<Base>().decorate({ secrets });
 };

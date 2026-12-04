@@ -18,6 +18,11 @@ export type SecretsPorts = {
   };
   /** Where a sign-in is logged for people. */
   readonly workLog: WorkLogPorts;
+  /**
+   * The ids of the agent's request cards the vault says a person answered
+   * or declined, as the hints arrive. Empty in a script's process.
+   */
+  readonly answers: () => AsyncIterable<string>;
 };
 
 /** Polling as a standing schedule: set while anything is pending, removed when nothing is. */
