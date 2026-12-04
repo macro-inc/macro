@@ -178,6 +178,21 @@ other_adapter = { package = "other_outbound", version = "1" }
                 '[dependencies]\nwidget_inbound = "1"\n')
         self.assertFlags(self.hex(), "outbound depends on widget_inbound")
 
+    def test_an_outbound_depending_on_its_own_inbound_in_tests_passes(self) -> None:
+        package(self.root, "crates/things/widget/outbound", "widget_outbound",
+                '[dev-dependencies]\nwidget_inbound = { path = "../inbound" }\n')
+        self.assertEqual(self.hex(), [])
+
+    def test_an_outbound_depending_on_another_inbound_in_tests_fails(self) -> None:
+        with open(self.root / "Cargo.toml", "a") as manifest:
+            manifest.write("""\
+[workspace.dependencies]
+other_adapter = { package = "other_inbound", version = "1" }
+""")
+        package(self.root, "crates/things/widget/outbound", "widget_outbound",
+                '[target.\'cfg(unix)\'.dev-dependencies]\nother_adapter = { workspace = true }\n')
+        self.assertFlags(self.hex(), "outbound depends on other_inbound (dev-dependencies)")
+
     def test_composition_allowance_must_match_a_real_composition(self) -> None:
         package(self.root, "crates/things/gizmo", "gizmo",
                 '[dependencies]\nwidget_core = "1"\nwidget_inbound = "1"\nwidget_outbound = "1"\n')

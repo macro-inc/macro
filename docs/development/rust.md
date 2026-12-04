@@ -144,7 +144,8 @@ why a family has only one adapter side. See the
 
 Core crates use ports and fakes in tests. Inbound and outbound crates from
 any family are forbidden as core dependencies, including dev-dependencies.
-An inbound crate may use its own family's outbound crate as a dev-dependency.
+Inbound and outbound crates may use the opposite adapter as a dev-dependency
+within the same family.
 Put integration tests that compose adapters across families in the package
 that owns the wiring.
 

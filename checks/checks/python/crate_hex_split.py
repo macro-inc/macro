@@ -480,9 +480,10 @@ def dependency_problems(member: str, layer: str, family: str, dep: Dependency,
         if not dev or name != f"{family}_outbound":
             found.append(f"{member}: inbound depends on {name} ({kind}); "
                          "tests may only use their own family's outbound")
-    if layer == "outbound" and name.endswith("_inbound") and not dev:
-        found.append(f"{member}: outbound depends on {name} ({kind}); "
-                     "inbound belongs at the composition root")
+    if layer == "outbound" and name.endswith("_inbound"):
+        if not dev or name != f"{family}_inbound":
+            found.append(f"{member}: outbound depends on {name} ({kind}); "
+                         "tests may only use their own family's inbound")
     return found
 
 
