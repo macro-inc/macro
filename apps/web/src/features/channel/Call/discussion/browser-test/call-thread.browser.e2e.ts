@@ -62,6 +62,11 @@ const earlier = message(
   'Earlier in the channel',
   { created_at: new Date(Date.parse(STARTED_AT) - 60_000).toISOString() }
 );
+const oldest = message(
+  '00000000-0000-7000-8000-000000000e00',
+  'Oldest in the channel',
+  { created_at: new Date(Date.parse(STARTED_AT) - 60 * 60_000).toISOString() }
+);
 const after = () =>
   message('00000000-0000-7000-8000-000000000a01', 'Posted outside the call', {
     created_at: new Date(Date.now() + 60 * 60_000).toISOString(),
@@ -81,6 +86,8 @@ type Scenario = {
   headerWidth?: number;
   /** The channel loads before the call starts: its row is not there yet. */
   startsLater?: boolean;
+  /** The channel has a page of history older than the first one read. */
+  olderPage?: boolean;
 };
 
 async function open(
@@ -131,8 +138,25 @@ async function open(
     const request = route.request();
     const url = new URL(request.url());
     if (url.pathname.endsWith('/timeline')) {
+      const selection = JSON.parse(url.searchParams.get('selection') ?? '{}');
+      if (scenario.olderPage && selection.cursor) {
+        await route.fulfill({
+          json: {
+            entries: [{ type: 'message', message: listItem(oldest, []) }],
+            next_cursor: null,
+            previous_cursor: null,
+          },
+        });
+        return;
+      }
       await route.fulfill({
-        json: { entries: entries(), next_cursor: null, previous_cursor: null },
+        json: {
+          entries: entries(),
+          next_cursor: scenario.olderPage
+            ? { created_at: earlier.created_at, id: earlier.id }
+            : null,
+          previous_cursor: null,
+        },
       });
     } else if (url.pathname.includes(`/threads/${CALL_ID}`)) {
       await route.fulfill({
@@ -301,41 +325,50 @@ test('sending from the panel replies in the call thread, never to the channel', 
   await expect(composer).toHaveText('');
 });
 
-test('a call started after the channel loaded shows its thread without its live event', async ({
-  page,
-}, testInfo) => {
-  // The fixture's sockets are closed, so the call's live event never comes.
-  const { posted, startCall } = await open(page, 'messages', {
-    status: { state: 'live' },
-    startsLater: true,
-  });
-  await expect(page.getByText('Earlier in the channel')).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(callRow(page)).toHaveCount(0);
+for (const olderPage of [false, true]) {
+  test(`a call started after the channel loaded shows its thread without its live event: olderPage=${olderPage}`, async ({
+    page,
+  }, testInfo) => {
+    // The fixture's sockets are closed, so the call's live event never comes.
+    const { posted, startCall } = await open(page, 'messages', {
+      status: { state: 'live' },
+      startsLater: true,
+      olderPage,
+    });
+    await expect(page.getByText('Earlier in the channel')).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(callRow(page)).toHaveCount(0);
 
-  startCall();
-  await page.getByRole('button', { name: 'Open the call' }).click();
+    startCall();
+    await page.getByRole('button', { name: 'Open the call' }).click();
+    if (process.env.CALL_REPRO_DIR) {
+      await page.waitForTimeout(3_000);
+      await page.screenshot({
+        path: `${process.env.CALL_REPRO_DIR}/missed-live-event-${olderPage ? 'older-' : ''}${testInfo.project.name}-${process.env.CALL_REPRO_PHASE ?? 'after'}.png`,
+      });
+    }
 
-  await expect(callRow(page)).toContainText('started a call', {
-    timeout: 30_000,
+    const panel = page.getByTestId('call-panel');
+    await expect(
+      panel.locator(`[data-message-id="${CALL_ID}"]`).first()
+    ).toContainText('started a call', { timeout: 30_000 });
+    await expect(
+      panel.getByText('Start the conversation.', { exact: true })
+    ).toBeVisible();
+
+    // The touch composer starts collapsed; its own suite covers opening it.
+    if (testInfo.project.name === 'phone') return;
+    await panel.locator('[data-markdown-editable]').click();
+    await page.keyboard.type('Said while alone');
+    await panel.getByRole('button', { name: /send/i }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toMatchObject({ thread_id: CALL_ID });
+    await expect(
+      panel.getByText('Said while alone', { exact: true })
+    ).toBeVisible();
   });
-  await expect(
-    page.getByText('Start the conversation.', { exact: true })
-  ).toBeVisible();
-
-  // The touch composer starts collapsed; its own suite covers opening it.
-  if (testInfo.project.name === 'phone') return;
-  const panel = page.getByTestId('call-panel');
-  await panel.locator('[data-markdown-editable]').click();
-  await page.keyboard.type('Said while alone');
-  await panel.getByRole('button', { name: /send/i }).click();
-  await expect.poll(() => posted.length).toBe(1);
-  expect(posted[0]).toMatchObject({ thread_id: CALL_ID });
-  await expect(
-    panel.getByText('Said while alone', { exact: true })
-  ).toBeVisible();
-});
+}
 
 test('a thread with messages opens at the newest, and a reply quotes in place', async ({
   page,

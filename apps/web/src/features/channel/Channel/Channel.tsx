@@ -437,21 +437,32 @@ export function Channel(props: ChannelProps) {
   // read again as the panel opens. Without the row the panel shows nothing of
   // the call, so read the newest page once; a long-running call's row can
   // instead be further back, which only older pages reach.
-  const panelOpenedAt = Date.now();
-  const [newestReread, setNewestReread] = createSignal(false);
+  // Whether the panel opened on a timeline already loaded (read once, at
+  // mount), which can predate the call; one it loads itself cannot.
+  const [newestPage, setNewestPage] = createSignal<
+    'stale' | 'reading' | 'read'
+  >(messagesQuery.isSuccess ? 'stale' : 'read');
+  const rereadNewestPage = async () => {
+    setNewestPage('reading');
+    try {
+      await messagesQuery.refetch();
+    } finally {
+      setNewestPage('read');
+    }
+  };
   const callRootSearch = (): 'newest' | 'older' | undefined => {
     if (!callPanel || !messagesQuery.isSuccess || messagesQuery.isFetching)
       return;
     if (messageById().has(callPanel.rootId)) return;
-    if (!newestReread() && messagesQuery.dataUpdatedAt < panelOpenedAt)
-      return 'newest';
+    // Paging older while the newest page is read again would cancel it.
+    if (newestPage() === 'reading') return;
+    if (newestPage() === 'stale') return 'newest';
     return messagesQuery.hasNextPage ? 'older' : undefined;
   };
   createEffect(
     on(callRootSearch, (search) => {
       if (search === 'newest') {
-        setNewestReread(true);
-        fireAndForget(messagesQuery.refetch(), 'channel-call');
+        fireAndForget(rereadNewestPage(), 'channel-call');
       } else if (search === 'older') {
         fireAndForget(messagesQuery.fetchNextPage(), 'channel-call');
       }
