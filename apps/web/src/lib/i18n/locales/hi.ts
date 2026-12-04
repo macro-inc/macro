@@ -936,7 +936,6 @@ export default {
     findATime: 'मिलने का समय ढूंढें',
     chooseMeeting: 'मीटिंग चुनें',
     noEvents: 'अभी बुक करने के लिए कोई इवेंट नहीं है।',
-    minutes: { one: '{{count}} मिनट', other: '{{count}} मिनट' },
     macroCall: 'Macro कॉल',
     videoMeeting: 'वीडियो मीटिंग',
     meeting: 'मीटिंग',

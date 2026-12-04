@@ -982,11 +982,6 @@ export default {
     findATime: 'Trouvez un créneau pour échanger',
     chooseMeeting: 'Choisissez une réunion',
     noEvents: 'Aucun événement réservable pour le moment.',
-    minutes: {
-      one: '{{count}} minute',
-      many: '{{count}} de minutes',
-      other: '{{count}} minutes',
-    },
     macroCall: 'Appel Macro',
     videoMeeting: 'Visioconférence',
     meeting: 'Réunion',

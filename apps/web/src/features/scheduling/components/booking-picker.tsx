@@ -1,4 +1,5 @@
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
+import { formatDuration } from '@core/util/duration';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CorvuCalendar from '@corvu/calendar';
 import { Button, cn, Spinner } from '@ui';
@@ -229,9 +230,7 @@ export function BookingPicker(props: {
           </Show>
           <h2 class="text-2xl font-semibold tracking-tight">{event().title}</h2>
           <div class="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-xs text-ink-muted @3xl:flex-col">
-            <p>
-              {t('bookingPage.minutes', { count: event().durationMinutes })}
-            </p>
+            <p>{formatDuration(event().durationMinutes, formatLocale())}</p>
             <p>{guestMeetingPlace(event())}</p>
           </div>
           <Show when={event().description}>

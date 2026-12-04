@@ -977,11 +977,6 @@ export default {
     findATime: 'Trova un momento per sentirci',
     chooseMeeting: 'Scegli una riunione',
     noEvents: 'Al momento non ci sono eventi prenotabili.',
-    minutes: {
-      one: '{{count}} minuto',
-      many: '{{count}} di minuti',
-      other: '{{count}} minuti',
-    },
     macroCall: 'Chiamata Macro',
     videoMeeting: 'Videochiamata',
     meeting: 'Riunione',

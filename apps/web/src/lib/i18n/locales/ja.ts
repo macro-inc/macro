@@ -916,7 +916,6 @@ export default {
     findATime: '都合のよい時間を探す',
     chooseMeeting: '会議を選択',
     noEvents: '現在予約できる予定はありません。',
-    minutes: { other: '{{count}}分' },
     macroCall: 'Macro通話',
     videoMeeting: 'ビデオ会議',
     meeting: '会議',

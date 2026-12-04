@@ -922,7 +922,6 @@ export default {
     findATime: 'Cari waktu untuk bertemu',
     chooseMeeting: 'Pilih rapat',
     noEvents: 'Tidak ada acara yang dapat dipesan saat ini.',
-    minutes: { other: '{{count}} menit' },
     macroCall: 'Panggilan Macro',
     videoMeeting: 'Rapat video',
     meeting: 'Rapat',

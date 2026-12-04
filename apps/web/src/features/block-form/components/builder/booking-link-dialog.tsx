@@ -1,3 +1,5 @@
+import { DEFAULT_LANGUAGE } from '@app/lib/i18n';
+import { formatDuration } from '@core/util/duration';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import CalendarCheck from '@icon/system/regular/calendar-check.svg';
 import { Button, Dialog, Panel } from '@ui';
@@ -62,7 +64,11 @@ export function BookingLinkDialog(props: {
                           <span class="flex min-w-0 flex-col">
                             <span class="truncate">{link.title}</span>
                             <span class="truncate text-xs font-normal text-ink-muted">
-                              {link.durationMinutes} min · {link.owner}
+                              {formatDuration(
+                                link.durationMinutes,
+                                DEFAULT_LANGUAGE
+                              )}{' '}
+                              · {link.owner}
                             </span>
                           </span>
                         </Button>

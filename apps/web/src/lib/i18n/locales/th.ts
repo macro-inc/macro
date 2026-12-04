@@ -908,7 +908,6 @@ export default {
     findATime: 'หาเวลานัดพบกัน',
     chooseMeeting: 'เลือกการประชุม',
     noEvents: 'ขณะนี้ไม่มีกิจกรรมที่เปิดให้จอง',
-    minutes: { other: '{{count}} นาที' },
     macroCall: 'การโทรผ่าน Macro',
     videoMeeting: 'การประชุมทางวิดีโอ',
     meeting: 'การประชุม',

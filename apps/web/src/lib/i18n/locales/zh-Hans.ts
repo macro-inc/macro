@@ -895,7 +895,6 @@ export default {
     findATime: '找个时间交流',
     chooseMeeting: '选择会议',
     noEvents: '目前没有可预约的日程。',
-    minutes: { other: '{{count}} 分钟' },
     macroCall: 'Macro 通话',
     videoMeeting: '视频会议',
     meeting: '会议',

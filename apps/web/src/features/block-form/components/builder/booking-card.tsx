@@ -1,3 +1,5 @@
+import { DEFAULT_LANGUAGE } from '@app/lib/i18n';
+import { formatDuration } from '@core/util/duration';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import CalendarCheck from '@icon/system/regular/calendar-check.svg';
 import Check from '@icon/system/regular/check.svg';
@@ -105,7 +107,10 @@ function BookingLinkItems(props: {
                             {link.title}
                           </Dropdown.ItemLabel>
                           <Dropdown.ItemDescription class="text-xs text-ink-muted">
-                            {link.durationMinutes} min
+                            {formatDuration(
+                              link.durationMinutes,
+                              DEFAULT_LANGUAGE
+                            )}
                           </Dropdown.ItemDescription>
                         </span>
                         <Show when={sameTarget(props.selected, link.target)}>
@@ -228,7 +233,11 @@ export function BookingCard(props: {
                         {ready().title}
                       </span>
                       <span class="truncate text-xs text-ink-muted">
-                        {ready().durationMinutes} min · {ready().host}
+                        {formatDuration(
+                          ready().durationMinutes,
+                          DEFAULT_LANGUAGE
+                        )}{' '}
+                        · {ready().host}
                       </span>
                     </span>
                   </>

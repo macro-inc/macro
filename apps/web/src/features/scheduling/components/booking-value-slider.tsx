@@ -20,6 +20,8 @@ export function BookingValueSlider(props: {
   sliderStep?: number;
   unit: string;
   units?: readonly BookingValueUnit[];
+  /** Writes a value for its labels, in place of the units' wording. */
+  format?: (value: number) => string;
   minLabel?: string;
   maxLabel?: string;
   zeroLabel?: string;
@@ -64,22 +66,14 @@ export function BookingValueSlider(props: {
     props.units ?? [
       { id: props.unit, label: props.unit, short: props.unit, factor: 1 },
     ];
-  const describe = (value: number) => describeBookingValue(value, units());
+  const describe = (value: number) =>
+    props.format?.(value) ?? describeBookingValue(value, units());
   const overflow = () => props.value > max();
   const maxLabel = () =>
     props.maxLabel ?? `${describe(max())}${max() < props.max ? '+' : ''}`;
   const valueLabel = () => {
     if (overflow()) return `${describe(max())}+`;
     if (props.value === 0 && props.minLabel) return props.minLabel;
-    if (
-      props.unit === 'min' &&
-      props.value >= 60 &&
-      units().some((unit) => unit.factor === 60)
-    ) {
-      const hours = Math.floor(props.value / 60);
-      const minutes = props.value % 60;
-      return `${hours} ${hours === 1 ? 'hour' : 'hours'}${minutes ? ` ${minutes} ${minutes === 1 ? 'min' : 'mins'}` : ''}`;
-    }
     return describe(props.value);
   };
   const sliderMinimum = () =>

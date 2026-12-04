@@ -982,11 +982,6 @@ export default {
     findATime: 'Encontre um horário para conversarmos',
     chooseMeeting: 'Escolha uma reunião',
     noEvents: 'De momento, não há eventos para marcar.',
-    minutes: {
-      one: '{{count}} minuto',
-      many: '{{count}} de minutos',
-      other: '{{count}} minutos',
-    },
     macroCall: 'Chamada Macro',
     videoMeeting: 'Videochamada',
     meeting: 'Reunião',

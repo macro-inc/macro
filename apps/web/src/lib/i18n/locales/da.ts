@@ -947,7 +947,6 @@ export default {
     findATime: 'Find et tidspunkt at mødes',
     chooseMeeting: 'Vælg et møde',
     noEvents: 'Der er ingen begivenheder, der kan bookes lige nu.',
-    minutes: { one: '{{count}} minut', other: '{{count}} minutter' },
     macroCall: 'Macro-opkald',
     videoMeeting: 'Videomøde',
     meeting: 'Møde',
