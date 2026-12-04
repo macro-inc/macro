@@ -23,9 +23,12 @@ import {
 } from '../../heartbeat/repository.ts';
 import { readIdentity } from '../../identity/index.ts';
 import { readPrinciples } from '../../identity/principles.ts';
+import type { Digest } from '../../jobs/digest.ts';
+import type { BehaviorFiles } from '../../settings/registry.ts';
 import {
   type Brain,
   type BrainNeeds,
+  type BrainPorts,
   brainEnvironment,
   briefing,
   type CallSessions,
@@ -62,9 +65,17 @@ export type VoiceNeeds = {
   readonly hungUp: IdList;
   /** Placing a call: the arbiter decides, and allowed means queued. */
   readonly place: (input: PlaceInput) => Promise<PlaceOutcome>;
+  /** The agent's checkout, where its behavior settings are read. */
+  readonly behavior: BehaviorFiles;
   /** The share part's tools for one call. Without it, the brain has no screen. */
   readonly makeShare?: MakeShare;
   readonly work: Work;
+  /** The jobs a call starts: read, steered and stopped from the call. */
+  /** Its voices, and changing its own. */
+  readonly voices: BrainPorts['voices'];
+  readonly jobs: BrainPorts['jobs'] & {
+    readonly digest: (id: string) => Promise<Digest | undefined>;
+  };
   readonly people: CallPeople;
   /** What a call's Pi session is opened on. */
   readonly sessions: CallSessions;
@@ -97,6 +108,8 @@ const programsDirectory = 'bin';
 const agentFile = 'agent';
 /** The people area's capability that reads a finished call. */
 const appraiseCapability = 'appraiseCall';
+/** This area's capability that keeps a finished call's transcript and summary. */
+const recordCapability = 'recordCall';
 /** `bin/agent` reads its input from stdin only when told to. */
 const stdinArgument = '-';
 
@@ -179,6 +192,7 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
           }),
         guards,
         work: needs.work,
+        jobs: needs.jobs,
         toolSpan: (tool) => {
           const span = Telemetry.span('call.brain.tool', {
             attributes: { 'gen_ai.tool.name': tool },
@@ -192,6 +206,7 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
         },
         place: needs.place,
         postChat: needs.api.postChat,
+        voices: needs.voices,
         elapsed: monotonic,
       },
       brainNeeds
@@ -229,6 +244,10 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
       hungUp: needs.hungUp,
       makeShare: needs.makeShare,
       people: needs.people,
+      behavior: needs.behavior,
+      jobDigest: needs.jobs.digest,
+      calledByAgent: () =>
+        disk.write(paths.calledByAgent, clock.now().toString()),
       screen: async (input) =>
         (
           await (
@@ -243,6 +262,13 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
       // Its own process, detached, so it outlives the join. The events go in on stdin.
       appraise: (call) => {
         shell.start([agentProgram, appraiseCapability, stdinArgument], {
+          cwd: config.root,
+          stdin: JSON.stringify(call),
+          detached: true,
+        });
+      },
+      record: (call) => {
+        shell.start([agentProgram, recordCapability, stdinArgument], {
           cwd: config.root,
           stdin: JSON.stringify(call),
           detached: true,

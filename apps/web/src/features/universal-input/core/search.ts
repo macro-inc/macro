@@ -177,24 +177,26 @@ const WHOLE_ADDRESS = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
  */
 function searchPeopleOperators(text: string): SearchPersonNamed[] {
   const terms = splitSearchTerms(text);
-  const types = readSearchOperators(terms)
-    .groups.filter((group) => group.name === 'type')
+  const read = readSearchOperators(terms);
+  const types = read.groups
+    .filter((group) => group.name === 'type')
     .flatMap((group) =>
       group.values.flatMap((value): SearchOperatorType[] => {
         if (value.kind === 'type') return [value.type];
         return value.kind === 'file-type' ? ['doc'] : [];
       })
     );
-  // As the reader decides, `from:` names a sender or organizer while the
-  // other operators leave channels, calls or calendar events to search, with
-  // or without a `type:`; a `type:` naming email keeps it Mail's, which takes
-  // a name.
+  // As the reader decides, `from:` names a sender or organizer once it reads
+  // it, or while the other operators leave channels, calls or calendar events
+  // to search, with or without a `type:`; a `type:` naming email keeps it
+  // Mail's, which takes a name.
   const reached = searchOperatorIndexes(
     readSearchOperators(terms.filter((term) => !/^-?from:/i.test(term)))
   );
   const senders =
     !types.includes('email') &&
-    (reached.includes('channels') ||
+    (read.groups.some((group) => group.name === 'from') ||
+      reached.includes('channels') ||
       reached.includes('calls') ||
       reached.includes('calendar'));
   return terms.flatMap((term) => {

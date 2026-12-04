@@ -80,9 +80,9 @@ function InputContent(props: {
     saveEmailDraft: (input) =>
       telemetry.run(() => actions.saveEmailDraft(input)),
     onSubmitted: () => {
-      const open = state()?.result()?.open;
-      session.onComplete();
-      open?.();
+      const result = state()?.result();
+      session.onComplete({ takesKeyboard: result?.takesKeyboard === true });
+      result?.open?.();
     },
   });
   setState(controller);

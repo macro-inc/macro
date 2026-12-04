@@ -131,3 +131,25 @@ fn an_answer_hint_is_keyed_by_its_agent() {
         "00000000-0000-0000-0000-000000000002"
     );
 }
+
+#[test]
+fn a_vault_hint_is_keyed_by_vault_and_carries_only_ids() {
+    let event = vault::PasswordVaultMacroEvent::new(vault::PasswordVaultTopicEvent::ItemsChanged(
+        vault::ItemsChangedMetadata {
+            vault_id: Uuid::from_u128(1),
+            item_ids: vec![Uuid::from_u128(2)],
+        },
+    ));
+
+    assert_eq!(event.key(), "00000000-0000-0000-0000-000000000001");
+    assert_eq!(
+        serde_json::to_value(&event.event().event).unwrap(),
+        serde_json::json!({
+            "event_type": "password_vault.items.changed",
+            "metadata": {
+                "vaultId": "00000000-0000-0000-0000-000000000001",
+                "itemIds": ["00000000-0000-0000-0000-000000000002"],
+            },
+        })
+    );
+}

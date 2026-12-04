@@ -2722,11 +2722,14 @@ export const storageServiceClient = {
       { method: 'GET' }
     );
   },
-  async getCompanyByDomain({ domain }: GetCompanyByDomainParams) {
+  async getCompanyByDomain({
+    domain,
+    signal,
+  }: GetCompanyByDomainParams & { signal?: AbortSignal }) {
     const query = new URLSearchParams({ domain });
     return await dssFetch<GetCompanyByDomainResponse>(
       `/crm/companies/by-domain?${query.toString()}`,
-      { method: 'GET' }
+      { method: 'GET', signal }
     );
   },
   async listCompanyContactsPage({
@@ -2952,6 +2955,12 @@ export const storageServiceClient = {
     return await dssFetch<CrmTeamSettingsResponse>('/crm/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
+    });
+  },
+  async getCrmTeamStages() {
+    return await dssFetch<CrmStagesResponse>('/crm/stages', {
+      method: 'GET',
+      cache: 'no-store',
     });
   },
   async replaceCrmTeamStages(body: ReplaceCrmStagesRequest) {

@@ -99,6 +99,8 @@ export default {
     focusSplitLeft: '聚焦左侧分屏',
   },
   common: {
+    showMore: '展开',
+    showLess: '收起',
     cancel: '取消',
     close: '关闭',
     loading: '正在加载…',
@@ -975,5 +977,25 @@ export default {
     rescheduling: '正在改期…',
     confirmNewTime: '确认新时间',
     keepCurrentTime: '保留当前时间',
+  },
+  calendar: {
+    moreEvents: {
+      other: '另外 {{count}} 项',
+    },
+    showMoreEvents: {
+      other: '显示其余 {{count}} 个日程',
+    },
+    newEvent: '新日程',
+    teamOutOfOffice: '团队外出',
+    expandGroup: '展开{{name}}',
+    collapseGroup: '收起{{name}}',
+    configureTeam: '配置',
+    configureTeamCalendars: '配置团队日历',
+    searchTeammates: '搜索团队成员',
+    teamUpcoming: '即将到来的日程',
+    noSharedTimeOff: '未来 90 天内没有共享的外出安排',
+    timeOffLoadFailed: '无法加载外出安排',
+    selectAll: '全选',
+    reset: '重置',
   },
 } satisfies PartialDictionary;

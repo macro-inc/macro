@@ -35,7 +35,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function open(page: Page, query: string) {
-  await page.goto(`${PATH}?count=3&chat=off&work=off&${query}`);
+  // `CALL_OVERLAY_THEME=light` takes the screenshots in the light theme.
+  const theme = process.env.CALL_OVERLAY_THEME ?? 'dark';
+  await page.goto(`${PATH}?count=3&chat=off&work=off&theme=${theme}&${query}`);
   // By element, not role: an open consent notice hides `main` from the tree.
   await page.locator('main').waitFor({ state: 'attached', timeout: 60_000 });
   // The fixture's own Refresh discussion button sits over the pill.
@@ -104,6 +106,8 @@ test('resume recording: the owner resumes recording from the stopped pill', asyn
   // It says so briefly, then goes back to the plain Recording pill.
   await expect(pill(page)).toHaveText('Recording resumed');
   await expect(stopPill(page)).toBeVisible();
+  // The closed confirm hands focus back to the pill that opened it.
+  if (!phone) await expect(pill(page)).toBeFocused();
   await shot(page, 'pill-after', project);
   await expect(pill(page)).toHaveText('Recording', { timeout: 10_000 });
 });
@@ -125,6 +129,8 @@ test('resume recording: the owner resumes recording from the More menu', async (
   await confirmResume(page);
 
   await expect(pill(page)).toHaveText('Recording resumed');
+  // The menu closed with the confirm's opening: focus goes back to its button.
+  await expect(moreButton(page)).toBeFocused();
   await moreButton(page).click();
   await expect(
     page.getByRole('menuitem', { name: 'Stop recording' })
@@ -207,6 +213,50 @@ test('resume recording: a resume the room heard of that fails leaves the owner o
   ).toBeVisible();
 });
 
+test('resume recording: the confirm closes at once and the pill says Recording while the server answers', async ({
+  page,
+}, testInfo) => {
+  const project = testInfo.project.name;
+  const phone = project === 'phone';
+  await openStoppedAsOwner(page, 'recordingLatency=3000');
+  if (phone) await resumePill(page).tap();
+  else await resumePill(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Resume recording?' });
+  await expect(dialog).toBeVisible();
+  const confirmedAt = Date.now();
+  await dialog.getByRole('button', { name: 'Resume', exact: true }).click();
+
+  await expect(dialog).toBeHidden({ timeout: 1_000 });
+  await expect(pill(page)).toHaveText('Recording resumed', { timeout: 1_000 });
+  expect(Date.now() - confirmedAt).toBeLessThan(2_000);
+  await expect(pill(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(pill(page)).toBeDisabled();
+  await shot(page, 'pending', project);
+
+  await expect(stopPill(page)).toBeEnabled({ timeout: 10_000 });
+  await shot(page, 'flipped', project);
+});
+
+test('resume recording: a resume whose recorder never starts goes back to stopped and says so', async ({
+  page,
+}, testInfo) => {
+  const project = testInfo.project.name;
+  const phone = project === 'phone';
+  await openStoppedAsOwner(page, 'recordingResume=late-fail');
+  if (phone) await resumePill(page).tap();
+  else await resumePill(page).click();
+  await confirmResume(page);
+  await expect(stopPill(page)).toBeEnabled({ timeout: 10_000 });
+
+  // The server answered, then its recorder would not start.
+  await expect(
+    page.getByText('The recording couldn’t be resumed. Try again.')
+  ).toBeVisible({ timeout: 10_000 });
+  await expect(pill(page)).toHaveText('Recording stopped');
+  await expect(resumePill(page)).toBeEnabled();
+  await shot(page, 'late-fail', project);
+});
+
 test('resume recording: other participants get the Recording pill back when it resumes, and no resume', async ({
   page,
 }, testInfo) => {
@@ -215,8 +265,9 @@ test('resume recording: other participants get the Recording pill back when it r
   await expect(page.locator('[data-call-participant-stage]')).toBeVisible({
     timeout: 30_000,
   });
-  // Joined while stopped: no pill, and nothing to resume.
-  await expect(pill(page)).toHaveCount(0);
+  // Joined while stopped: the pill says so, and offers nothing to resume.
+  await expect(pill(page)).toHaveText('Recording stopped');
+  await expect(pill(page)).toHaveRole('status');
   await expect(resumePill(page)).toHaveCount(0);
 
   // The owner resumes it elsewhere, without asking consent.
@@ -260,13 +311,15 @@ test('resume recording asks a participant who never agreed again, before anythin
 
   const notice = page.getByRole('dialog', NOTICE);
   await expect(notice).toBeVisible();
+  // The same Join or Disconnect choice as on joining.
+  await expect(notice.getByRole('button')).toHaveText(['Disconnect', 'Join']);
   // Their microphone went off before the recorder could hear it.
   await expect(micButton('Unmute microphone')).toBeAttached();
   await expect(micButton('Mute microphone')).toHaveCount(0);
   await shot(page, 'consent-again', project);
 
-  // Agreeing turns back on what they had on.
-  await notice.getByRole('button', { name: 'Agree' }).click();
+  // Joining turns back on what they had on.
+  await notice.getByRole('button', { name: 'Join' }).click();
   await expect(notice).toBeHidden();
   await expect(micButton('Mute microphone')).toBeAttached();
   await expect(pill(page)).toHaveText('Recording', { timeout: 10_000 });
@@ -278,7 +331,7 @@ test('resume recording does not ask a participant who agreed earlier', async ({
   await open(page, 'recording=participant&consent=ask');
   const notice = page.getByRole('dialog', NOTICE);
   await expect(notice).toBeVisible({ timeout: 30_000 });
-  await notice.getByRole('button', { name: 'Agree' }).click();
+  await notice.getByRole('button', { name: 'Join' }).click();
   await expect(notice).toBeHidden();
   const mute = page.getByRole('button', {
     name: 'Mute microphone',
@@ -299,3 +352,302 @@ test('resume recording does not ask a participant who agreed earlier', async ({
   await expect(notice).toHaveCount(0);
   await expect(mute.first()).toBeAttached();
 });
+
+/** The chip's box, frame and dot, as drawn, with the pointer away from it. */
+async function chip(page: Page) {
+  await page.mouse.move(600, 500);
+  await page.waitForTimeout(300);
+  return pill(page).evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const dot = element.querySelector('[data-call-recording-dot]');
+    if (!dot) throw new Error('the chip has no dot');
+    const dotBox = dot.getBoundingClientRect();
+    return {
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      frame: {
+        padding: style.padding,
+        border: style.border,
+        radius: style.borderRadius,
+        background: style.backgroundColor,
+        boxShadow: style.boxShadow,
+        outline: style.outlineStyle,
+        font: style.font,
+        opacity: style.opacity,
+      },
+      dot: {
+        x: dotBox.x - box.x,
+        y: dotBox.y - box.y,
+        width: dotBox.width,
+        height: dotBox.height,
+      },
+      dotColor: getComputedStyle(dot).backgroundColor,
+    };
+  });
+}
+
+/** Whether the chip is what a pointer reaches across its face: nothing covers it. */
+async function chipOnTop(page: Page) {
+  // A closing confirm sheet still covers the page while it slides away.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  return pill(page).evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return [
+      [0.5, 0.5],
+      [0.1, 0.5],
+      [0.9, 0.5],
+      [0.5, 0.15],
+      [0.5, 0.85],
+    ]
+      .map(([fx, fy]) => {
+        const hit = document.elementFromPoint(
+          box.x + box.width * fx,
+          box.y + box.height * fy
+        );
+        return hit && element.contains(hit) ? 'chip' : (hit?.outerHTML ?? '');
+      })
+      .filter((hit) => hit !== 'chip');
+  });
+}
+
+for (const role of ['owner', 'participant'] as const) {
+  test(`recording pill: the ${role}'s chip keeps its box and frame from Recording to Recording stopped, and stays`, async ({
+    page,
+  }, testInfo) => {
+    const phone = testInfo.project.name === 'phone';
+    await open(page, `recording=${role}`);
+    await expect(pill(page)).toHaveText('Recording', { timeout: 30_000 });
+    const recording = await chip(page);
+
+    if (role === 'owner') {
+      if (phone) await stopPill(page).tap();
+      else await stopPill(page).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Stop recording' })
+        .click();
+    } else {
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event('fixture-recording-stopped'))
+      );
+    }
+    await expect(pill(page)).toHaveText('Recording stopped');
+    const stopped = await chip(page);
+
+    // Same place, height and frame: only the text and the dot's color change.
+    expect({ x: stopped.x, y: stopped.y, height: stopped.height }).toEqual({
+      x: recording.x,
+      y: recording.y,
+      height: recording.height,
+    });
+    expect(stopped.frame).toEqual(recording.frame);
+    expect(stopped.dot).toEqual(recording.dot);
+    expect(stopped.dotColor).not.toEqual(recording.dotColor);
+
+    // It stays while the recording is stopped.
+    await page.waitForTimeout(5_000);
+    await expect(pill(page)).toHaveText('Recording stopped');
+    expect(await chip(page)).toEqual(stopped);
+  });
+}
+
+for (const panel of [false, true]) {
+  test(`recording pill: after a resume from the pill the chip is the one from before the stop, on top${panel ? ', with the discussion panel open' : ''}`, async ({
+    page,
+  }, testInfo) => {
+    const phone = testInfo.project.name === 'phone';
+    test.skip(phone && panel, 'The phone opens its discussion as a sheet.');
+    await page.goto(
+      `${PATH}?count=3&work=off&refresh=off&recording=owner${panel ? '&view=panel' : '&chat=off'}`
+    );
+    await page.locator('main').waitFor({ state: 'attached', timeout: 60_000 });
+    await expect(pill(page)).toHaveText('Recording', { timeout: 30_000 });
+    const before = await chip(page);
+    expect(await chipOnTop(page)).toEqual([]);
+
+    if (phone) await stopPill(page).tap();
+    else await stopPill(page).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Stop recording' })
+      .click();
+    await expect(resumePill(page)).toBeVisible();
+    expect(await chipOnTop(page)).toEqual([]);
+    // Resumed from the pill, so the closing confirm hands focus back to it.
+    if (phone) await resumePill(page).tap();
+    else await resumePill(page).click();
+    await confirmResume(page);
+
+    await expect(pill(page)).toHaveText('Recording resumed');
+    const resumed = await chip(page);
+    expect({ x: resumed.x, y: resumed.y, height: resumed.height }).toEqual({
+      x: before.x,
+      y: before.y,
+      height: before.height,
+    });
+    expect(resumed.frame).toEqual(before.frame);
+    expect(await chipOnTop(page)).toEqual([]);
+    await shot(
+      page,
+      `chip-resumed${panel ? '-panel' : ''}`,
+      testInfo.project.name
+    );
+
+    await expect(pill(page)).toHaveText('Recording', { timeout: 10_000 });
+    expect(await chip(page)).toEqual(before);
+    expect(await chipOnTop(page)).toEqual([]);
+  });
+}
+
+test('recording pill: the owner’s chip keeps its box while its stop and resume wait for the server', async ({
+  page,
+}, testInfo) => {
+  const project = testInfo.project.name;
+  const phone = project === 'phone';
+  await open(page, 'recording=owner&recordingLatency=2000');
+  await expect(pill(page)).toHaveText('Recording', { timeout: 30_000 });
+
+  for (const [target, confirm] of [
+    ['Recording stopped', 'Stop recording'],
+    ['Recording resumed', 'Resume'],
+  ] as const) {
+    if (phone) await pill(page).tap();
+    else await pill(page).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: confirm, exact: true })
+      .click();
+    await expect(pill(page)).toHaveAttribute('aria-busy', 'true');
+    await expect(pill(page)).toHaveText(target);
+    const pending = await chip(page);
+    await expect(pill(page)).toHaveAttribute('aria-busy', 'true');
+    if (target === 'Recording stopped')
+      await shot(page, 'pending-stop', project);
+
+    await expect(pill(page)).not.toHaveAttribute('aria-busy', 'true', {
+      timeout: 10_000,
+    });
+    await expect(pill(page)).toHaveText(target);
+    const settled = await chip(page);
+    // The spinner takes the dot's place and size: nothing else moves.
+    expect({
+      x: pending.x,
+      y: pending.y,
+      width: pending.width,
+      height: pending.height,
+    }).toEqual({
+      x: settled.x,
+      y: settled.y,
+      width: settled.width,
+      height: settled.height,
+    });
+    expect(pending.frame).toEqual(settled.frame);
+    expect(pending.dot).toEqual(settled.dot);
+  }
+});
+
+for (const [width, height] of [
+  [360, 780],
+  [390, 844],
+] as const) {
+  test.describe(`${width} px wide`, () => {
+    test.use({ viewport: { width, height } });
+
+    test(`recording pill: the stopped chip covers no tile’s volume control on a ${width} px phone`, async ({
+      page,
+    }, testInfo) => {
+      const project = testInfo.project.name;
+      test.skip(project !== 'phone', 'Phone tiles always show their actions.');
+      await openStoppedAsOwner(page);
+      const volumes = page.locator(
+        '[data-call-tile] button[aria-label="Volume"]'
+      );
+      await expect(volumes.first()).toBeVisible();
+      // Two columns of tiles: the first's volume sits by the chip.
+      expect(await volumes.count()).toBeGreaterThanOrEqual(2);
+
+      const covered = await page.evaluate(() => {
+        const chip = document
+          .querySelector('[data-call-recording-indicator]')
+          ?.getBoundingClientRect();
+        if (!chip) throw new Error('no recording chip');
+        const buttons = document.querySelectorAll(
+          '[data-call-tile] button[aria-label="Volume"]'
+        );
+        return [...buttons].flatMap((button, index) => {
+          const box = button.getBoundingClientRect();
+          const overlaps =
+            box.left < chip.right &&
+            chip.left < box.right &&
+            box.top < chip.bottom &&
+            chip.top < box.bottom;
+          const hit = document.elementFromPoint(
+            box.x + box.width / 2,
+            box.y + box.height / 2
+          );
+          const reached = !!hit && button.contains(hit);
+          return overlaps || !reached
+            ? [{ index, overlaps, hit: hit?.outerHTML.slice(0, 120) }]
+            : [];
+        });
+      });
+      expect(covered).toEqual([]);
+      await shot(page, `chip-stopped-tiles-${width}`, project);
+    });
+  });
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  for (const role of ['owner', 'participant'] as const) {
+    test(`recording pill: the ${role}'s chip has an opaque backing in ${theme} mode, so nothing behind it shows through`, async ({
+      page,
+    }, testInfo) => {
+      await page.goto(
+        `${PATH}?count=3&chat=off&work=off&refresh=off&speaking=true&theme=${theme}&recording=${role}`
+      );
+      await page
+        .locator('main')
+        .waitFor({ state: 'attached', timeout: 60_000 });
+      await expect(pill(page)).toHaveText('Recording', { timeout: 30_000 });
+
+      const backing = await pill(page).evaluate((element) => {
+        const backing = element.closest('[data-call-recording-backing]');
+        if (!backing) throw new Error('the chip has no backing');
+        // The color as painted: its alpha whatever color space it is in.
+        const canvas = document.createElement('canvas');
+        canvas.width = 1;
+        canvas.height = 1;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('no canvas');
+        context.fillStyle = getComputedStyle(backing).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        const box = element.getBoundingClientRect();
+        const backingBox = backing.getBoundingClientRect();
+        return {
+          alpha: context.getImageData(0, 0, 1, 1).data[3],
+          covers:
+            backingBox.left <= box.left &&
+            backingBox.top <= box.top &&
+            backingBox.right >= box.right &&
+            backingBox.bottom >= box.bottom,
+          sameBox:
+            Math.abs(backingBox.width - box.width) < 0.5 &&
+            Math.abs(backingBox.height - box.height) < 0.5,
+          radius:
+            getComputedStyle(backing).borderRadius ===
+            getComputedStyle(element).borderRadius,
+        };
+      });
+      expect(backing).toEqual({
+        alpha: 255,
+        covers: true,
+        sameBox: true,
+        radius: true,
+      });
+      await shot(page, `chip-backing-${role}-${theme}`, testInfo.project.name);
+    });
+  }
+}

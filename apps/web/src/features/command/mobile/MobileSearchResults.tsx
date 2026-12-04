@@ -12,6 +12,7 @@ import {
 } from '@app/features/next-soup/core/search-operators';
 import { createTagOptions } from '@app/features/next-soup/soup-view/filters-bar/tag-filter-state';
 import {
+  apartSearchMessage,
   createSearchEmptyReading,
   unmatchedSearchMessage,
   useOpenMailFolder,
@@ -126,7 +127,8 @@ export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
       : only && searchIndexCategory(only);
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
-  const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
+  const query =
+    parts.read.operators === 0 ? parts.nameServiceText : parts.nameText;
   const leaveOut = only && searchIndexLeavesOut(only);
   return channelNameSearch(
     leaveOut ? { query, category, leaveOut } : { query, category }
@@ -385,8 +387,8 @@ function MobileFullTextResults(props: {
     return reason ? searchWaitMessage(reason) : undefined;
   };
   // Why a search found nothing, read as the Search view reads it: an
-  // operator that names nothing, with a fix, or a Mail folder search never
-  // holds, which Mail opens.
+  // operator that names nothing, with a fix, two that share no kind of item,
+  // or a Mail folder search never holds, which Mail opens.
   const empty = createSearchEmptyReading({
     text: state.query,
     bindings: state.bindings,
@@ -396,7 +398,9 @@ function MobileFullTextResults(props: {
   const openFolder = useOpenMailFolder();
   const emptyMessage = () => {
     const operator = empty.unmatched();
-    return operator ? unmatchedSearchMessage(operator) : waitMessage();
+    if (operator) return unmatchedSearchMessage(operator);
+    const operators = empty.apart();
+    return operators ? apartSearchMessage(operators) : waitMessage();
   };
   const hasAuthoritativeError = () =>
     !!search.error() && !isTransientRequestError(search.error());

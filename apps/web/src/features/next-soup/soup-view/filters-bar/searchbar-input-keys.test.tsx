@@ -1,3 +1,9 @@
+import { HOTKEY_SCOPE_NEUTRAL_DATA_ATTRIBUTE } from '@core/dom-selectors';
+import { getActiveCommandsFromScope } from '@core/hotkey/getCommands';
+import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
+import { activeScope, setActiveScope } from '@core/hotkey/state';
+import { TOKENS } from '@core/hotkey/tokens';
+import { runCommand } from '@core/hotkey/utils';
 import { render, screen, waitFor } from '@solidjs/testing-library';
 import {
   $createParagraphNode,
@@ -7,8 +13,8 @@ import {
   type LexicalEditor,
   type ParagraphNode,
 } from 'lexical';
-import { type ComponentProps, createSignal } from 'solid-js';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { type ComponentProps, createSignal, type JSX } from 'solid-js';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { CHANNEL_FIND_SCOPE } from '../../../channel/Channel/channel-find-query';
 import { SearchbarInput } from './soup-view-search-bar';
 
@@ -88,8 +94,37 @@ type FieldProps = Omit<
   'value' | 'onChange'
 >;
 
-/** Mounts the field focused, holding `text` with the cursor at its end. */
-async function mountField(props: FieldProps, text: string) {
+/**
+ * The app's hotkey root around the field, as every split has it, beside a
+ * button of the sidebar rail, which keeps the scope focus had.
+ */
+function HotkeyRoot(props: { children: JSX.Element }) {
+  useHotKeyRoot();
+  return (
+    <div ref={(element) => attachGlobalDOMScope(element)}>
+      {props.children}
+      <div {...{ [HOTKEY_SCOPE_NEUTRAL_DATA_ATTRIBUTE]: '' }}>
+        <button type="button">Create</button>
+      </div>
+    </div>
+  );
+}
+
+afterEach(() => setActiveScope('global'));
+
+/** Presses and lets go of a key in the focused field, as the hotkeys read it. */
+const pressAndRelease = (key: string) => {
+  press({ key });
+  document.activeElement?.dispatchEvent(
+    new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true })
+  );
+};
+
+/**
+ * Mounts the field focused, holding `text` with the cursor at its end, under
+ * the app's hotkey root when `hotkeys` is set.
+ */
+async function mountField(props: FieldProps, text: string, hotkeys = false) {
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -106,9 +141,10 @@ async function mountField(props: FieldProps, text: string) {
     Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
   });
   const [value, setValue] = createSignal('');
-  render(() => (
+  const field = () => (
     <SearchbarInput {...props} value={value()} onChange={setValue} />
-  ));
+  );
+  render(() => (hotkeys ? <HotkeyRoot>{field()}</HotkeyRoot> : field()));
   const root = await screen.findByRole('textbox', { name: props.label });
   const editor = await waitFor(() => {
     const connected = getNearestEditorFromDOMNode(root);
@@ -226,11 +262,51 @@ it('moves the highlighted suggestion and leaves the cursor in the Search field',
   expect(highlighted()).toBe(0);
   expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
   expect(highlighted()).toBe(-1);
+});
 
-  // With no row highlighted, ArrowUp is the field's own key, as in Mail's,
-  // and the keyboard has left the rows.
-  expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(false);
+// With no row highlighted, ArrowUp goes round to the last row, as Command K's
+// list does, rather than moving the cursor to the field's start.
+it('highlights the last suggestion on ArrowUp with none highlighted', async () => {
+  await mountField({ operators: true, label: 'Search' }, 'from:');
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+
+  expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
+  expect(highlighted()).toBe(2);
+  expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
+  expect(highlighted()).toBe(1);
+  expect(screen.getAllByRole('option')).toHaveLength(3);
+});
+
+// As reported: rows closed with Escape and opened again by an edit open with
+// none highlighted, and ArrowUp there stays with them.
+it('highlights the last suggestion on ArrowUp after Escape and an edit', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'from:'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+  press({ key: 'Escape' });
   expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+  // A letter typed, then taken back with Backspace.
+  for (const text of ['from:l', 'from:']) {
+    editor.update(
+      () => {
+        const paragraph = $getRoot().getFirstChildOrThrow<ParagraphNode>();
+        paragraph.clear();
+        const node = $createTextNode(text);
+        paragraph.append(node);
+        node.select();
+      },
+      { discrete: true }
+    );
+  }
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+  expect(highlighted()).toBe(-1);
+
+  expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
+  expect(highlighted()).toBe(2);
+  expect(screen.getAllByRole('option')).toHaveLength(3);
 });
 
 it('moves the highlighted suggestion and leaves the cursor in find in a channel', async () => {
@@ -251,8 +327,17 @@ it('moves the highlighted suggestion and leaves the cursor in find in a channel'
   expect(highlighted()).toBe(0);
   expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
   expect(highlighted()).toBe(-1);
-  // The rows took both arrows, so the find bar stepped through no matches.
+  expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
+  expect(highlighted()).toBe(0);
+  // The rows took every arrow, so the find bar stepped through no matches.
   expect(keys.arrow).not.toHaveBeenCalled();
+
+  // Once they are closed, the arrows are the find bar's again.
+  press({ key: 'Escape' });
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+  expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
+  expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(true);
+  expect(keys.arrow.mock.calls).toEqual([['up'], ['down']]);
 });
 
 // An operator still being typed is no search yet: Enter takes the highlighted
@@ -501,4 +586,126 @@ it('keeps rows closed with Escape, and offers rows left again, when focus return
   expect(document.activeElement).not.toBe(field);
   field.focus();
   await waitFor(() => expect(screen.getAllByRole('option').length).toBe(1));
+});
+
+// Escape closes one thing per press in the Search view: the suggestions,
+// then what is typed (the cursor staying in the field), then the field.
+it('closes the suggestions, then clears the field, then leaves it, on Escape', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search', escapeClears: true },
+    'from:',
+    true
+  );
+  const field = screen.getByRole('textbox', { name: 'Search' });
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+
+  pressAndRelease('Escape');
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+  expect(textOf(editor)).toBe('from:');
+  expect(document.activeElement).toBe(field);
+
+  pressAndRelease('Escape');
+  await waitFor(() => expect(textOf(editor)).toBe(''));
+  expect(document.activeElement).toBe(field);
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+  pressAndRelease('Escape');
+  expect(document.activeElement).not.toBe(field);
+});
+
+it('clears a typed search on Escape, keeping the cursor in Search', async () => {
+  const editor = await mountField(
+    { label: 'Search', escapeClears: true },
+    'budget',
+    true
+  );
+  const field = screen.getByRole('textbox', { name: 'Search' });
+
+  pressAndRelease('Escape');
+
+  await waitFor(() => expect(textOf(editor)).toBe(''));
+  expect(document.activeElement).toBe(field);
+});
+
+// Enter lets go of the field, and Escape in the results keeps the search.
+it('keeps a typed search on Escape once the cursor has left Search', async () => {
+  const editor = await mountField(
+    { label: 'Search', escapeClears: true },
+    'budget',
+    true
+  );
+  const field = screen.getByRole('textbox', { name: 'Search' });
+  field.blur();
+
+  pressAndRelease('Escape');
+
+  expect(textOf(editor)).toBe('budget');
+  expect(document.activeElement).not.toBe(field);
+});
+
+// The rail keeps the field's scope, but Escape there is not the field's.
+it('keeps a typed search on Escape from the sidebar rail', async () => {
+  const editor = await mountField(
+    { label: 'Search', escapeClears: true },
+    'budget',
+    true
+  );
+  screen.getByRole('button', { name: 'Create' }).focus();
+
+  pressAndRelease('Escape');
+
+  expect(textOf(editor)).toBe('budget');
+});
+
+// The clear button's tooltip names Escape, which clears from it too.
+it('clears a typed search on Escape from the clear button', async () => {
+  const editor = await mountField(
+    { label: 'Search', escapeClears: true },
+    'budget',
+    true
+  );
+  const field = screen.getByRole('textbox', { name: 'Search' });
+  screen.getByRole('button', { name: 'Clear search' }).focus();
+
+  pressAndRelease('Escape');
+
+  await waitFor(() => expect(textOf(editor)).toBe(''));
+  expect(document.activeElement).toBe(field);
+});
+
+// Command K lists the commands of where the keyboard is as it opens, and runs
+// Clear search with the cursor in its own field.
+it('clears a typed search from Command K, opened with suggestions showing', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search', escapeClears: true },
+    'from:',
+    true
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+  const listed = getActiveCommandsFromScope(activeScope(), {
+    sortByScopeLevel: false,
+    hideShadowedCommands: false,
+    hideCommandsWithoutHotkeys: false,
+    ignoreInputFocused: true,
+  }).find((command) => command.hotkeyToken === TOKENS.soup.clearSearch);
+  expect(listed).toBeDefined();
+  const commandField = document.createElement('input');
+  document.body.append(commandField);
+  onTestFinished(() => commandField.remove());
+  commandField.focus();
+
+  if (listed) runCommand(listed);
+
+  expect(textOf(editor)).toBe('');
+});
+
+// Command K's Search for closes the menu on Escape; it keeps what is typed.
+it('leaves a field that does not clear on Escape with its text', async () => {
+  const editor = await mountField({ label: 'Search for' }, 'budget', true);
+  const field = screen.getByRole('textbox', { name: 'Search for' });
+
+  pressAndRelease('Escape');
+
+  expect(document.activeElement).not.toBe(field);
+  expect(textOf(editor)).toBe('budget');
 });

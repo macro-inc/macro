@@ -166,6 +166,23 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
       );
     })
   );
+  // Nothing will sync and nothing can be chosen: no inbox of theirs holds the
+  // requested calendar, none has a calendar they can write to, and none is
+  // still discovering its first calendars.
+  const noCalendarToChoose = () =>
+    !requestedInbox() &&
+    writableCalendars().length === 0 &&
+    !agent.model.calendarFirstSync();
+  const unavailableAdvice = () => {
+    const canChoose = agent.model.showsCalendarChoice();
+    if (requestedNeedsAccess())
+      return canChoose
+        ? 'Reconnect it or choose another calendar.'
+        : 'Reconnect it.';
+    return canChoose
+      ? 'Wait for it to sync or choose another calendar.'
+      : 'Wait for it to sync.';
+  };
   const calendarsSpanInboxes = () => spansMultipleInboxes(writableCalendars());
   const calendarOptions = createMemo(() =>
     writableCalendars().map((calendar) => ({
@@ -277,7 +294,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
         : undefined) ??
       (state.title.trim() ? undefined : t('calendar.previewMissingTitle')) ??
       controller.conferenceError() ??
-      (controller.selectedCalendarOption()
+      (controller.selectedCalendarOption() || !agent.model.showsCalendarChoice()
         ? undefined
         : t('calendar.chooseCalendar'))
     );
@@ -315,10 +332,13 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
           >
             <Show when={!loadingCalendars()} fallback="Loading your calendars…">
               <span>
-                The requested calendar is unavailable.{' '}
-                {requestedNeedsAccess()
-                  ? 'Reconnect it or choose another calendar.'
-                  : 'Wait for it to sync or choose another calendar.'}
+                {noCalendarToChoose() ? (
+                  'Connect a calendar to create this event.'
+                ) : (
+                  <>
+                    The requested calendar is unavailable. {unavailableAdvice()}
+                  </>
+                )}
               </span>
               <Show when={requestedNeedsAccess() && requestedInbox()}>
                 {(link) => (

@@ -121,6 +121,7 @@ members = [
   "crates/graphql_scheduled_action",
   "crates/graphql_soup",
   "crates/graphql_soup_filter_input",
+  "crates/graphql_team_agent_mail",
   "crates/graphql_time_tracking",
   "crates/graphql_registered_work",
   "crates/graphql_work_feed",
@@ -147,6 +148,7 @@ members = [
   "crates/import_hubspot",
   "crates/import_attio",
   "crates/import_clickup",
+  "crates/import_drive",
   "crates/import_jira",
   "crates/import_asana",
   "crates/initiative",
@@ -201,6 +203,7 @@ members = [
   "crates/unfurl",
   "crates/single_flight",
   "crates/upstream_error",
+  "crates/secret_masking",
   "crates/account_manager",
   "crates/user_api_key",
   "crates/user_events",
@@ -339,6 +342,7 @@ chrono-tz = { version = "0.10.4", features = ["serde"] }
 clap = { version = "4.5.20", features = ["derive"] }
 cloudfront_sign = "0.3.0"
 cbc = { version = "0.1.2", features = ["std"] }
+cfb = "0.7.3"
 constant_time_eq = "0.3.1"
 console_error_panic_hook = "0.1.7"
 crossterm = "0.28"
@@ -461,6 +465,7 @@ prost-build = "0.14"
 psl = "2.1"
 protox = "0.10"
 quote = "1"
+pulldown-cmark = { version = "0.13", default-features = false }
 rand = "0.9.0"
 ratatui = "0.29"
 # uses vendored to fix lambda builds failing.

@@ -641,6 +641,27 @@ type CompleteMutationRoot {
 	"""
 	discardTimer(timerId: ID!): DiscardTimerPayload!
 	"""
+	Plan work on a task the viewer can edit, from `startsAt` to `endsAt`.
+	It is the viewer's alone and never counts as logged time. Replaying an
+	`id` returns the session the first request stored.
+	"""
+	planTime(input: PlanTimeInput!): PlanTimePayload!
+	"""
+	Move or resize one of the viewer's planned sessions.
+	"""
+	updatePlannedSession(input: UpdatePlannedSessionInput!): UpdatePlannedSessionPayload!
+	"""
+	Remove one of the viewer's planned sessions. A session that is already
+	gone counts as removed, so a retried delete settles instead of failing.
+	"""
+	deletePlannedSession(input: DeletePlannedSessionInput!): DeletePlannedSessionPayload!
+	"""
+	Log one of the viewer's started planned sessions as an entry of the
+	same span on a task they can edit: the session goes and the entry,
+	which keeps its id, takes its place. Logging it again returns the entry.
+	"""
+	logPlannedSession(input: LogPlannedSessionInput!): LogPlannedSessionPayload!
+	"""
 	Create an event on one of the viewer's writable calendars.
 	"""
 	createCalendarEvent(input: CreateCalendarEventInput!): GraphqlCalendarMutationPayload!
@@ -1945,6 +1966,34 @@ type DeleteEmailDraftPayload {
 	Canonical surviving thread, when this delete found a draft.
 	"""
 	thread: GraphqlSoupEmailThread
+}
+
+"""
+One's own session to remove, and the task it was planned on.
+"""
+input DeletePlannedSessionInput {
+	"""
+	The session to remove.
+	"""
+	id: ID!
+	"""
+	Its task, returned by the reply even when the session is already gone.
+	"""
+	taskId: ID!
+}
+
+"""
+The reply to `deletePlannedSession`.
+"""
+type DeletePlannedSessionPayload {
+	"""
+	The session that no longer exists.
+	"""
+	deletedSessionId: ID!
+	"""
+	The task it was planned on; null when the viewer can no longer see it.
+	"""
+	task: GraphqlSoupDocument
 }
 
 """
@@ -7911,6 +7960,25 @@ enum GraphqlLinkShare {
 }
 
 """
+The viewer's own time entries over a run of days, and their tasks.
+"""
+type GraphqlLoggedTime {
+	"""
+	The entries, on tasks the viewer can see and out of the Trash.
+	"""
+	entries: [GraphqlTimeEntry!]!
+	"""
+	The entries' tasks, each once, read in one batch; match an entry to
+	its task by `taskId`.
+	"""
+	tasks: [GraphqlSoupDocument!]!
+	"""
+	False when more than 1,000 entries fell in the days.
+	"""
+	complete: Boolean!
+}
+
+"""
 Body-free aggregate used to recompute view membership and previews.
 """
 type GraphqlMailDraftAggregate {
@@ -8361,6 +8429,74 @@ type GraphqlPingMetadata {
 	reply.
 	"""
 	threadId: ID
+}
+
+"""
+A person's plan to work on a task over a span.
+"""
+type GraphqlPlannedSession {
+	"""
+	The session's id; the entry it becomes when logged keeps it.
+	"""
+	id: ID!
+	"""
+	The task document the work is planned on.
+	"""
+	taskId: ID!
+	"""
+	When the work is to start, RFC 3339, to the minute.
+	"""
+	startsAt: String!
+	"""
+	When it is to end, RFC 3339, after `startsAt` and at most 24 hours later.
+	"""
+	endsAt: String!
+	"""
+	Length in whole minutes.
+	"""
+	minutes: Int!
+	"""
+	When it was planned, RFC 3339.
+	"""
+	createdAt: String!
+	"""
+	When it last moved, RFC 3339.
+	"""
+	updatedAt: String!
+	"""
+	The task, with its title, status, dates and every other field, read
+	in one batch for all sessions of a reply; null when the viewer can no
+	longer see it.
+	"""
+	task: GraphqlSoupDocument
+}
+
+"""
+The viewer's sessions overlapping a span, earliest start first.
+"""
+type GraphqlPlannedSessionList {
+	"""
+	The sessions, on tasks the viewer can see and out of the Trash.
+	"""
+	sessions: [GraphqlPlannedSession!]!
+	"""
+	False when more than 500 overlapped the span; ask for a shorter one.
+	"""
+	complete: Boolean!
+}
+
+"""
+A page of the viewer's sessions on one task, earliest start first.
+"""
+type GraphqlPlannedSessionPage {
+	"""
+	Sessions of this page.
+	"""
+	sessions: [GraphqlPlannedSession!]!
+	"""
+	Pass as `after` for the next page; null on the last page.
+	"""
+	nextCursor: String
 }
 
 """
@@ -9124,6 +9260,11 @@ type GraphqlRunningTimer {
 	When it started, RFC 3339, by the server's clock.
 	"""
 	startedAt: String!
+	"""
+	The viewer's planned session it was started from, while that session
+	exists; stopping the timer replaces it with the entry.
+	"""
+	plannedSessionId: ID
 	"""
 	The task being timed; null when the viewer can no longer see it.
 	"""
@@ -13139,6 +13280,18 @@ type GraphqlUser {
 	"""
 	initiativeTasks(initiativeId: ID!, input: InitiativeTasksInput): InitiativeTasksPage!
 	"""
+	The mailbox of the agent teammate `agentId` as the authenticated user
+	sees it beside the agent's DM: its address, setup and messages. Null
+	unless they are an admin or the owner of the agent's team.
+	"""
+	teamAgentMailbox(agentId: ID!): TeamAgentMailbox
+	"""
+	One message of an agent teammate's mailbox by its `id`, as the
+	authenticated user sees it; null when it is gone or they are not an
+	admin or the owner of the agent's team.
+	"""
+	teamAgentMailMessage(id: ID!): TeamAgentMailMessage
+	"""
 	The authenticated user's running timer and the server's clock.
 	"""
 	timeTracking: GraphqlTimeTracking!
@@ -13148,6 +13301,24 @@ type GraphqlUser {
 	count. Reads the latest writes, so read it again after a change.
 	"""
 	timeSummary(input: TimeSummaryInput!): GraphqlTimeSummary!
+	"""
+	The authenticated user's planned sessions overlapping a span of at
+	most 62 days, earliest start first, on tasks they can see and out of
+	the Trash. Only they see their sessions.
+	"""
+	plannedSessions(input: PlannedSessionsInput!): GraphqlPlannedSessionList!
+	"""
+	A page of the authenticated user's planned sessions on a task they can
+	see, earliest start first, `limit` at a time (50 by default, at most
+	200), continuing `after` a cursor a previous page returned.
+	"""
+	taskPlannedSessions(taskId: ID!, limit: Int, after: String): GraphqlPlannedSessionPage!
+	"""
+	The authenticated user's own time entries over at most 62 days of
+	their calendar, oldest day first, with the entries' tasks, on tasks
+	they can see and out of the Trash.
+	"""
+	loggedTime(input: LoggedTimeInput!): GraphqlLoggedTime!
 	"""
 	AI routines the authenticated user can access.
 	"""
@@ -13694,6 +13865,43 @@ A scalar that can represent any JSON value.
 scalar JSON
 
 """
+One's own started session to log.
+"""
+input LogPlannedSessionInput {
+	"""
+	The session to log; the entry keeps its id.
+	"""
+	id: ID!
+	"""
+	The IANA zone whose calendar day the entry takes, from the session's
+	start; UTC when omitted.
+	"""
+	timeZone: String
+	"""
+	What the time was spent on, up to 2000 characters.
+	"""
+	note: String
+}
+
+"""
+The reply to `logPlannedSession`.
+"""
+type LogPlannedSessionPayload {
+	"""
+	The entry, which keeps the session's id; logging again returns it.
+	"""
+	entry: GraphqlTimeEntry!
+	"""
+	The session the entry replaced, which no longer exists.
+	"""
+	replacedSessionId: ID!
+	"""
+	The task with its new Time logged; null when the viewer can no longer see it.
+	"""
+	task: GraphqlSoupDocument
+}
+
+"""
 Typed time to log on a task.
 """
 input LogTimeInput {
@@ -13739,6 +13947,20 @@ type LogTimePayload {
 	The task with its new Time logged; null when the viewer can no longer see it.
 	"""
 	task: GraphqlSoupDocument
+}
+
+"""
+Days in the viewer's own calendar whose logged time to list.
+"""
+input LoggedTimeInput {
+	"""
+	The first day, `YYYY-MM-DD`.
+	"""
+	from: String!
+	"""
+	The last day, `YYYY-MM-DD`, included; at most 62 days in all.
+	"""
+	to: String!
 }
 
 """
@@ -14435,6 +14657,56 @@ type PendingEmailSends {
 	Opaque cursor for the next page.
 	"""
 	nextCursor: String
+}
+
+"""
+Work to plan on a task.
+"""
+input PlanTimeInput {
+	"""
+	A UUIDv7 the client chose, so a replayed request plans once.
+	"""
+	id: ID!
+	"""
+	The task document the work is planned on.
+	"""
+	taskId: ID!
+	"""
+	When the work is to start, RFC 3339; kept to the minute.
+	"""
+	startsAt: String!
+	"""
+	When it is to end, RFC 3339, 1 minute to 24 hours after the start.
+	"""
+	endsAt: String!
+}
+
+"""
+The reply to `planTime`.
+"""
+type PlanTimePayload {
+	"""
+	The session as stored; a replay returns the session the first request stored.
+	"""
+	session: GraphqlPlannedSession!
+	"""
+	The session's task; null when the viewer can no longer see it.
+	"""
+	task: GraphqlSoupDocument
+}
+
+"""
+A span of instants, `[from, to)`, whose overlapping sessions to list.
+"""
+input PlannedSessionsInput {
+	"""
+	The span's first instant, RFC 3339.
+	"""
+	from: String!
+	"""
+	The instant after its last, RFC 3339; at most 62 days after `from`.
+	"""
+	to: String!
 }
 
 """
@@ -15221,6 +15493,11 @@ input StartTimerInput {
 	An earlier start, RFC 3339, within the last 24 hours; only Undo on a switch sends it.
 	"""
 	startedAt: String
+	"""
+	The viewer's planned session on the task to work from; the entry the
+	timer saves replaces it.
+	"""
+	plannedSessionId: ID
 }
 
 """
@@ -15236,6 +15513,11 @@ type StartTimerPayload {
 	it ran under half a minute, or the start was a replay.
 	"""
 	stoppedEntry: GraphqlTimeEntry
+	"""
+	The planned session the stopped timer's entry replaced, which no longer
+	exists; null when that timer was not started from one.
+	"""
+	stoppedReplacedSessionId: ID
 	"""
 	The stopped timer's task with its new Time logged.
 	"""
@@ -15278,10 +15560,267 @@ type StopTimerPayload {
 	"""
 	entry: GraphqlTimeEntry
 	"""
+	The planned session the entry replaced, which no longer exists; null
+	when the timer was not started from one, nothing was saved, or the
+	stop was a replay.
+	"""
+	replacedSessionId: ID
+	"""
 	The entry's task with its new Time logged; null without an entry or
 	when the viewer can no longer see it.
 	"""
 	task: GraphqlSoupDocument
+}
+
+"""
+Whether the agent received a message or sent it.
+"""
+enum TeamAgentMailDirection {
+	"""
+	Received by the agent.
+	"""
+	INBOUND
+	"""
+	Sent by the agent.
+	"""
+	OUTBOUND
+}
+
+"""
+The mail provider's prompt-injection verdict; advisory, pattern-based.
+"""
+enum TeamAgentMailInjectionRisk {
+	"""
+	Nothing matched.
+	"""
+	NONE
+	"""
+	Weak matches.
+	"""
+	LOW
+	"""
+	Several or stronger matches.
+	"""
+	MEDIUM
+	"""
+	Strong matches.
+	"""
+	HIGH
+}
+
+"""
+One message of an agent teammate's mailbox. Its content is untrusted
+mail: render the HTML bodies only through the email renderer with remote
+images blocked.
+"""
+type TeamAgentMailMessage {
+	"""
+	Global identity: the agent and the provider's message id. A queued
+	send gets a new id when it goes out.
+	"""
+	id: ID!
+	"""
+	The agent whose mailbox holds it.
+	"""
+	agentId: ID!
+	"""
+	The provider's id; `queued-…` for a send that has not gone out.
+	"""
+	messageId: String!
+	"""
+	The conversation it belongs to.
+	"""
+	threadId: String
+	"""
+	Received or sent.
+	"""
+	direction: TeamAgentMailDirection!
+	"""
+	Sender address.
+	"""
+	from: String!
+	"""
+	Recipient addresses.
+	"""
+	to: [String!]!
+	"""
+	Copied addresses.
+	"""
+	cc: [String!]!
+	"""
+	Subject line.
+	"""
+	subject: String!
+	"""
+	The body's first line, short.
+	"""
+	preview: String!
+	"""
+	When it was received or sent.
+	"""
+	at: DateTime!
+	"""
+	The provider's prompt-injection verdict.
+	"""
+	injectionRisk: TeamAgentMailInjectionRisk!
+	"""
+	On mail the agent sent: queued, sending, sent or failed. Null on mail
+	it received.
+	"""
+	sendState: TeamAgentMailSendState
+	"""
+	For a queued send: when it is due to go out.
+	"""
+	sendAt: DateTime
+	"""
+	The plain-text body. Read when asked for, so select it only for a
+	message being opened.
+	"""
+	textBody: String
+	"""
+	The HTML body, sanitized, when the provider has one; untrusted HTML.
+	Read from the provider when asked for, so select it only for a
+	message being opened.
+	"""
+	htmlBody: String
+	"""
+	`htmlBody` without the quoted thread, so the renderer can fold it.
+	"""
+	replylessHtmlBody: String
+}
+
+"""
+A page of an agent's messages, newest first.
+"""
+type TeamAgentMailPage {
+	"""
+	Newest first.
+	"""
+	messages: [TeamAgentMailMessage!]!
+	"""
+	Pass as `after` for the next page; null on the last.
+	"""
+	nextCursor: String
+}
+
+"""
+Where a message the agent sent stands.
+"""
+enum TeamAgentMailSendState {
+	"""
+	Past a send cap; goes out at its `sendAt`.
+	"""
+	QUEUED
+	"""
+	Going out now; it can no longer be cancelled.
+	"""
+	SENDING
+	"""
+	The provider accepted it.
+	"""
+	SENT
+	"""
+	The provider refused it for good.
+	"""
+	FAILED
+}
+
+"""
+An agent teammate's mailbox, as its team's admins see it.
+"""
+type TeamAgentMailbox {
+	"""
+	The agent's user id.
+	"""
+	id: ID!
+	"""
+	Its email address; null while it is being made.
+	"""
+	address: String
+	"""
+	Set when a fake provider serves this deployment: no real mail moves.
+	"""
+	notice: String
+	"""
+	Where making it stands.
+	"""
+	setup: TeamAgentMailboxSetup!
+	"""
+	A page of its messages, newest first, from Macro's index of the
+	mailbox: received mail, sent mail, and sends queued past a cap or
+	failed. `after` is the previous page's `nextCursor`.
+	"""
+	messages(after: String): TeamAgentMailPage!
+}
+
+"""
+Why making the agent's mailbox failed.
+"""
+enum TeamAgentMailboxFailure {
+	"""
+	The mail provider account has no mailbox left.
+	"""
+	MAILBOX_LIMIT
+	"""
+	The mail provider could not be reached or failed.
+	"""
+	PROVIDER_UNAVAILABLE
+	"""
+	The mail provider refused the request.
+	"""
+	REJECTED
+	"""
+	The mail provider refused Macro's key.
+	"""
+	KEY_REFUSED
+	"""
+	Agent teammates are off for the agent's creator.
+	"""
+	TEAMMATES_OFF
+	"""
+	Macro failed.
+	"""
+	INTERNAL
+}
+
+"""
+Where making the mailbox stands; embedded in its mailbox.
+"""
+type TeamAgentMailboxSetup {
+	"""
+	Ready, being made, or failed.
+	"""
+	state: TeamAgentMailboxSetupState!
+	"""
+	Why the last attempt failed; set only when it did.
+	"""
+	reason: TeamAgentMailboxFailure
+	"""
+	Attempts so far; set only after a failure.
+	"""
+	attempts: Int
+	"""
+	When it is tried again; set only after a failure.
+	"""
+	retryAt: DateTime
+}
+
+"""
+Where making the agent's mailbox stands.
+"""
+enum TeamAgentMailboxSetupState {
+	"""
+	The mailbox exists.
+	"""
+	READY
+	"""
+	It is being made; no attempt has failed yet.
+	"""
+	PENDING
+	"""
+	The last attempt failed; it is tried again at `retryAt`.
+	"""
+	FAILED
 }
 
 """
@@ -15607,6 +16146,38 @@ input UpdateNotificationsInput {
 	Status operation applied to every requested notification.
 	"""
 	operation: NotificationUpdateOperation!
+}
+
+"""
+A planned session's new span, as the block now stands.
+"""
+input UpdatePlannedSessionInput {
+	"""
+	The session to move or resize.
+	"""
+	id: ID!
+	"""
+	The new start, RFC 3339.
+	"""
+	startsAt: String!
+	"""
+	The new end, RFC 3339.
+	"""
+	endsAt: String!
+}
+
+"""
+The reply to `updatePlannedSession`.
+"""
+type UpdatePlannedSessionPayload {
+	"""
+	The session as stored.
+	"""
+	session: GraphqlPlannedSession!
+	"""
+	The session's task; null when the viewer can no longer see it.
+	"""
+	task: GraphqlSoupDocument
 }
 
 """

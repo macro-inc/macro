@@ -2130,6 +2130,7 @@ pub async fn run() -> anyhow::Result<()> {
                         let runtimes = Arc::clone(&runtime_command_runtimes);
                         let agents = runtime_command_agents.clone();
                         let issued = Arc::clone(&runtime_command_issued);
+                        let answers = runtime_command_redis.clone();
                         Arc::new(move |request| {
                             let Some(agents) = agents.clone() else {
                                 tracing::warn!(computer_id = %request.computer_id,
@@ -2151,13 +2152,28 @@ pub async fn run() -> anyhow::Result<()> {
                                     })
                                 })
                             };
-                            Box::pin(runtime_commands::deliver_agent_to_runtime(
+                            let redelivery = request.redelivery;
+                            let delivering = runtime_commands::deliver_agent_to_runtime(
                                 request,
                                 agents,
                                 Arc::clone(&issued),
                                 connection_of,
                                 send,
-                            ))
+                            );
+                            let answers = answers.clone();
+                            Box::pin(async move {
+                                let delivered = delivering.await;
+                                // Only the replica holding the socket answers
+                                // an operator's redelivery.
+                                if let (Some(id), Some(delivered)) = (redelivery, delivered) {
+                                    runtime_commands::answer_redelivery(&answers, id, delivered)
+                                        .await
+                                        .inspect_err(|error| {
+                                            tracing::warn!(error = ?error, "could not answer an agent redelivery");
+                                        })
+                                        .ok();
+                                }
+                            })
                         })
                     },
                 )
@@ -2337,6 +2353,7 @@ pub async fn run() -> anyhow::Result<()> {
         voices: Arc::new(team_agents::domain::voice::Voices::new(
             speech_gateway::VoiceCatalog(speech),
             feature_flags.clone(),
+            agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
         )),
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2581,6 +2598,10 @@ pub async fn run() -> anyhow::Result<()> {
                         )),
                     }))
                     .merge(computers::moves::router(
+                        Arc::clone(operator),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(computers::agent_redelivery::router(
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))

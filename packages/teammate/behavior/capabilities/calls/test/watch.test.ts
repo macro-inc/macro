@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import {
+  busyLine,
+  followUpLine,
   type InCall,
   joinDue,
   leaveLine,
@@ -10,7 +12,7 @@ import {
 } from '../arbiter.ts';
 import { after, callsPaths, placePrefix } from '../config.ts';
 import { running } from '../context/processes.ts';
-import type { JoinInput } from '../join.ts';
+import { type JoinInput, rejoinExit } from '../join.ts';
 import type { CallApi } from '../macro.ts';
 import type { AskRow, NewAskRow, NewPlaceRow, Placed } from '../types.ts';
 import {
@@ -267,6 +269,12 @@ const fakes = (
     clock,
     paths,
     disk: {
+      list: async (directory) =>
+        [...files.keys()].flatMap((path) =>
+          path.startsWith(`${directory}/`)
+            ? [path.slice(directory.length + 1)]
+            : []
+        ),
       exists: async (path) => files.has(path),
       read: async (path) => files.get(path),
       write: async (path, text) => void files.set(path, text),
@@ -370,6 +378,46 @@ test("busy: the other caller is told once, in their channel, and a restart doesn
   await tick(w, watchState(), again.ports);
   expect(again.posts).toEqual([]);
   expect(again.started).toEqual([]);
+});
+
+test("told it was busy, a caller whose call ended hears from it once it's free; one still on is joined instead", async () => {
+  const inA: InCall = { pid: 7, callId: 'a', args: ['channel', 'ch-a'] };
+  const ann = 'macro|ann@example.com';
+  const rig = fakes({ joins: [inA] });
+  await tick(
+    base({ calls: [dm('a', cy), dm('b', ann)] }),
+    watchState(),
+    rig.ports
+  );
+  expect(rig.posts.map(([, text]) => text)).toEqual([busyLine]);
+  expect(rig.files.has(paths.followUp('b'))).toBe(true);
+
+  // Still on A, B's call over: nothing yet.
+  await tick(base({ calls: [dm('a', cy)] }), watchState(), rig.ports);
+  expect(rig.posts).toHaveLength(1);
+
+  // Free, and B's call ended: one follow-up, in the same place, never again.
+  const free = fakes();
+  for (const [path, text] of rig.files) free.files.set(path, text);
+  await tick(base({ calls: [] }), watchState(), free.ports);
+  await tick(base({ calls: [] }), watchState(), free.ports);
+  expect(free.posts).toEqual([[{ channel: 'ch-b' }, followUpLine]]);
+  expect(free.files.has(paths.followUp('b'))).toBe(false);
+
+  // Free while B's call is still on: it joins B, and says nothing more.
+  const still = fakes();
+  for (const [path, text] of rig.files) still.files.set(path, text);
+  const state = watchState();
+  await tick(base({ calls: [dm('b', ann)] }), state, still.ports);
+  expect(still.started.map(({ callId }) => callId)).toEqual(['b']);
+  expect(still.posts).toEqual([]);
+  const onB = fakes({
+    joins: [{ pid: 9, callId: 'b', args: ['channel', 'ch-b'] }],
+  });
+  for (const [path, text] of still.files) onB.files.set(path, text);
+  await tick(base({ calls: [dm('b', ann)] }), watchState(), onB.ports);
+  expect(onB.files.has(paths.followUp('b'))).toBe(false);
+  expect(onB.posts).toEqual([]);
 });
 
 test("the owner calls while it's on someone's call: the line is left for the join, it's signalled, and it joins only once it's out", async () => {
@@ -504,4 +552,24 @@ test('rows the watcher adds fit the ledger', () => {
   const row: NewAskRow = { id: 'x', event: 'moved' };
   const read: Pick<AskRow, 'id' | 'event'> = row;
   expect(read.event).toBe('moved');
+});
+
+test('a join that left to come straight back (a new voice) is started again at once, told it is a rejoin; its next exit is an ordinary one', async () => {
+  const { ports, exits, started, move } = fakes();
+  const state = watchState();
+  const w = base({ calls: [dm('a', cy)] });
+  await tick(w, state, ports);
+  move(60_000);
+  exits[0]?.(rejoinExit);
+  await settle();
+  expect(state.tries.get('a')).toMatchObject({ failures: 0, rejoin: true });
+  await tick(w, state, ports);
+  expect(started).toEqual([
+    { kind: 'channel', id: 'ch-a', callId: 'a' },
+    { kind: 'channel', id: 'ch-a', callId: 'a', rejoined: true },
+  ]);
+  move(60_000);
+  exits[1]?.(0);
+  await settle();
+  expect(state.tries.get('a')).toMatchObject({ failures: 0, rejoin: false });
 });

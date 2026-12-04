@@ -218,7 +218,7 @@ puts the switch back and shows a toast. See
 [call recording settings](calls.md#call-recording-settings) and
 [recording consent](calls.md#recording-consent) for what each choice does to
 a call. The backend-free desktop/phone regression, light and dark, also covers
-a participant joining (the consent notice, Stay muted, the Recording pill, and
+a participant joining (the consent notice's Join and Disconnect, the Recording pill, and
 no notice or pill when the call doesn't ask or isn't recorded):
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
 (`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).
@@ -940,10 +940,10 @@ scheduled plans show no retry notice). CRM (for owners and admins while
 `enable-crm-member-access-changes` is on, **Who can use CRM** first: each person's
 CRM access switch, the same setting as their ⋯ in Members; individual email contribution, gated selective sharing rules with JSON,
 count preview and history subpages, and team/personal domain exclusions;
-a `Stages` section independent of email contribution for the company Stage options that new pipelines
-also start with, with `Customize`, inline rename, reorder by drag handle or arrow
+a `Default stages for new pipelines` section independent of email contribution, read from
+`GET /crm/stages`, with `Customize`, inline rename, reorder by drag handle or arrow
 keys (up/down buttons on touch), delete, `Add stage`, and `Reset to defaults`,
-editable by the role set as `edit_stages_role`)
+editable by the role set as `edit_stages_role`; its edits change no existing pipeline and no company)
 
 `Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
 Profile, Behavior, Runtime, Connections, Channels, Share. Connections is a radio pair:
