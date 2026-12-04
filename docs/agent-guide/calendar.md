@@ -100,7 +100,8 @@ which occurrence replaced the moved one (a queued move), or another tab or
 device moved the event, details opened from the grid on a standalone event
 follow it to its new chip when the page has exactly one occurrence of it, and
 leave the event's notifications as they were; only a landing the answer names
-marks the event read. They close as the old occurrence leaves the grid for a
+marks the event read. Following any of these keeps the card or drawer the same
+element, so an open delete confirmation and the keyboard in it stay. They close as the old occurrence leaves the grid for a
 series (a whole series moved, or an event that became a series elsewhere), an
 event with more than one occurrence on the page, a teammate's card, and a move
 onto a hidden calendar or out of the dates shown. Details opened from a list

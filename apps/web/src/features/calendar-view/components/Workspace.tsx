@@ -190,6 +190,7 @@ function CalendarPages() {
               boundary={boundary()}
               anchor={calendarView.selectedEventAnchor}
               event={calendarView.selectedEvent}
+              selection={calendarView.selectedEventKey}
               timeFormat={() => calendarView.displaySettings.timeFormat}
               onClose={calendarView.closeEventDetails}
             />

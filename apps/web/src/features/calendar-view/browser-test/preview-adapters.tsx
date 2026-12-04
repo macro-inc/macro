@@ -59,12 +59,15 @@ declare global {
     calendarPreview: {
       deliverJoinRequests: () => void;
       deliverContacts: () => void;
+      /** What each Delete asked to delete, in order. */
+      deleted: { eventId: string; scope: string }[];
     };
   }
 }
 window.calendarPreview = {
   deliverJoinRequests: () => setJoinRequests([sampleRequest]),
   deliverContacts: () => setContacts(sampleContacts),
+  deleted: [],
 };
 
 function announce(message: string) {
@@ -116,7 +119,13 @@ export const isGuestInviteRefused = () => false;
 export const useVisibleCalendarsQuery = () => ({ isSuccess: true, data: [] });
 export const useDeleteCalendarEventMutation = () => ({
   isPending: false,
-  mutate: () => announce('Delete event · Preview only'),
+  mutate: (input: { eventId: string; scope: string }) => {
+    window.calendarPreview.deleted.push({
+      eventId: input.eventId,
+      scope: input.scope,
+    });
+    announce('Delete event · Preview only');
+  },
 });
 export const useSplitLayout = () => ({ openWithSplit: () => {} });
 export const useOpenEventComposer = () => () =>
