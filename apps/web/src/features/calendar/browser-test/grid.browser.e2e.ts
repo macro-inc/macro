@@ -172,14 +172,40 @@ test.describe('task due flags on the calendar grid', () => {
     });
 
     const friday = allDayCell(page, '2030-01-04');
-    await expect(friday.locator('.fc-daygrid-more-link')).toHaveText('+2 more');
+    await expect(friday.locator('.calendar-more-text')).toHaveText('+2 more');
     await expect(friday.getByRole('img', hiddenDue)).toBeVisible();
 
     const tuesday = allDayCell(page, '2030-01-01');
-    await expect(tuesday.locator('.fc-daygrid-more-link')).toHaveText(
-      '+2 more'
-    );
+    await expect(tuesday.locator('.calendar-more-text')).toHaveText('+2 more');
     await expect(tuesday.getByRole('img', hiddenDue)).toBeHidden();
+  });
+
+  // Class web-cal-grid-rendering: when this fails, a week too narrow for
+  // "+N more" and the flag side by side (a phone's) cuts the flag off, so the
+  // day again shows no sign that a task is due.
+  test('a day too narrow for "+N more" and the flag keeps the flag', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGrid(page, 'week', {
+      surface: 'page',
+      tasks: true,
+      events: [offsite(), standup(), trip('A'), trip('B'), trip('C')],
+    });
+
+    const friday = allDayCell(page, '2030-01-04');
+    const flag = friday.getByRole('img', hiddenDue);
+    await expect(flag).toBeVisible();
+    const link = await edges(friday.locator('.fc-daygrid-more-link'));
+    const shown = await edges(flag);
+    expect(shown.left).toBeGreaterThanOrEqual(link.left);
+    expect(shown.right).toBeLessThanOrEqual(link.right);
+    await expect(friday.locator('.calendar-more-short-text')).toHaveText('+2');
+    await expect(friday.locator('.calendar-more-short-text')).toBeVisible();
+
+    const tuesday = allDayCell(page, '2030-01-01');
+    await expect(tuesday.locator('.calendar-more-text')).toBeVisible();
+    await expect(tuesday.locator('.calendar-more-short-text')).toBeHidden();
   });
 
   // Class web-cal-grid-rendering: when this fails, "+N more" hides an

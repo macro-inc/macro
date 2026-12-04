@@ -1145,3 +1145,40 @@ html[data-touch-device="true"] .calendar-view-content {
 	.calendar-more-due-flag {
 	color: var(--color-failure);
 }
+
+/* A day too narrow for "+NN more" and the flag (a phone's week) shows "+N"
+   beside the flag; screen readers still read "+N more". */
+.calendar-view .fc .fc-daygrid-day-bottom {
+	container-type: inline-size;
+}
+
+.calendar-view .fc .calendar-more-short-text {
+	display: none;
+}
+
+@container (width < 7em) {
+	.calendar-view
+		.fc
+		.fc-daygrid-day:has(
+			.fc-daygrid-event-harness[style*="visibility: hidden"]
+				[data-calendar-task-due]
+		)
+		.calendar-more-text {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.calendar-view
+		.fc
+		.fc-daygrid-day:has(
+			.fc-daygrid-event-harness[style*="visibility: hidden"]
+				[data-calendar-task-due]
+		)
+		.calendar-more-short-text {
+		display: inline;
+	}
+}

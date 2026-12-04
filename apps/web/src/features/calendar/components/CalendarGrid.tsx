@@ -593,9 +593,12 @@ export function CalendarGrid(props: CalendarGridProps) {
       </FullCalendar.EventContent>
 
       <FullCalendar.MoreLinkContent>
-        {({ text }) => (
+        {({ text, shortText }) => (
           <span class="calendar-more-link-content">
-            {text}
+            <span class="calendar-more-text">{text}</span>
+            <span class="calendar-more-short-text" aria-hidden="true">
+              {shortText}
+            </span>
             <TaskDueFlag
               overdue={false}
               label={t('calendar.moreIncludesTasksDue')}
