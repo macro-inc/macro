@@ -97,8 +97,8 @@ event contract (schema, sanitization, delivery semantics).
   (`PlanUnavailable`) and joining members start on Business
   (`SeatPlan::cheapest_at`, `joining_seat_plan`).
 - A team is entirely free or entirely paid. An owner's checkout buys one
-  seat per member (`billable_seat_count`; agent teammates' seats are
-  included, so not counted), and when the subscription starts
+  seat per member (`billable_seat_count`; agent teammates' and agent
+  accounts' seats are included, so not counted), and when the subscription starts
   (`restore_permissions_for_team_members` with a `SubscriptionStart`) or the
   legacy backfill links the owner's subscription, `bill_every_member_locked`
   moves every member to the subscription's one plan and sets its seat count
@@ -160,6 +160,12 @@ event contract (schema, sanitization, delivery semantics).
   `authentication_service`'s agent setup joins the team, so the seat is added
   without a separate acceptance. Existing accounts accept like any other invite.
   Its email links to the agent signup page (`/app/signup/agent?team_invite=<id>`).
+- An agent account (`"User"."isAgent"`, not the invite's flag) joins on an
+  included seat however it joins: the `team_user` insert sets `seat_included`
+  and the service admits it with `SeatBilling::Included`, so no Stripe seat is
+  billed and its plan can't be changed. Admins remove it as a member;
+  `remove_user_from_team` refuses only agent teammates (a `team_agents` row).
+  Agents billed before this rule keep `seat_included = false` until removed.
 
 ## Billing identifiers
 

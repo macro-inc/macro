@@ -102,13 +102,25 @@ enum TeamBillingRoleUpdate {
     PreservePermissions,
 }
 
-/// Whether a direct join's seat goes on the team subscription.
+/// Whether a join's seat goes on the team subscription.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SeatBilling {
     /// The join adds a seat to the team subscription.
     Billed,
     /// The seat is included: the join never reads or changes the subscription.
     Included,
+}
+
+impl SeatBilling {
+    /// The billing of a membership row as written, whose `seat_included` the
+    /// repository decides (an agent account's seat is always included).
+    fn of_membership(seat_included: bool) -> Self {
+        if seat_included {
+            SeatBilling::Included
+        } else {
+            SeatBilling::Billed
+        }
+    }
 }
 
 /// Implementation of the TeamService using a TeamRepository
@@ -354,7 +366,7 @@ where
             .lock_team_billing(&team_id)
             .await
             .map_err(JoinTeamError::CustomerError)?;
-        let Some(mut team_member) = self
+        let Some(added) = self
             .team_repository
             .add_user_to_team(&team_id, user_id, seat_billing == SeatBilling::Included)
             .await?
@@ -362,8 +374,14 @@ where
             tracing::info!(%team_id, "skipping direct team join: user is already a member");
             return Ok(None);
         };
-        self.admit_member(&mut team_member, Membership::Direct, seat_billing, billing)
-            .await?;
+        let mut team_member = added.member;
+        self.admit_member(
+            &mut team_member,
+            Membership::Direct,
+            SeatBilling::of_membership(added.seat_included),
+            billing,
+        )
+        .await?;
 
         let teammate_ids = self.welcome_member(&team_member).await;
         // NOTE: no TeamJoined analytics event here - that event is tied to
@@ -1822,10 +1840,11 @@ where
             .clone()
             .into_owned();
 
-        // Only agent teammates hold an included seat.
+        // An agent account invited by email holds an included seat too, and
+        // is removed as a member; only agent teammates are refused.
         if self
             .team_repository
-            .is_seat_included(&team_id, user_id)
+            .is_team_agent(&team_id, user_id)
             .await?
         {
             return Err(RemoveUserFromTeamError::AgentTeammate);
@@ -1990,7 +2009,7 @@ where
         self.admit_member(
             &mut team_member,
             Membership::Invite(&accepted_invite),
-            SeatBilling::Billed,
+            SeatBilling::of_membership(accepted_invite.seat_included),
             billing,
         )
         .await?;
