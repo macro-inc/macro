@@ -15,9 +15,10 @@ const card = (page: Page, id: string) =>
 const selected = (page: Page) =>
   page.locator('[data-message-body-id][data-selected]');
 const reply = (page: Page) => page.locator('[data-lexical-editor="true"]');
-/** A click on the card's own padding, clear of its links and buttons. */
+/** A click on the card's top padding, clear of its rounded corner and of its
+ * links and buttons. */
 const clickCard = (page: Page, id: string) =>
-  card(page, id).click({ position: { x: 6, y: 12 } });
+  card(page, id).click({ position: { x: 40, y: 6 } });
 
 /** The selection is on `id` and the keyboard is back on the thread, so no
  * other card keeps a focus outline. */

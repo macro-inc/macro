@@ -162,7 +162,6 @@ export function createThreadNavigation(
     if (!(active instanceof HTMLElement)) return;
     if (!active.hasAttribute('data-message-body-id')) return;
     if (!untrack(context.messagesListRef)?.contains(active)) return;
-    active.blur();
     host.focusContainer?.();
   };
 
