@@ -22,7 +22,7 @@ On a team, every member's **Primary** account feeds the same Customers. Two peop
 
 **Companies** lists every visible company, grouped by stage. **Owner**, **Revenue**, and **Last Interaction** are the columns. **Display options** can also show **Stage**. A new company stays at **No stage** until someone places it. The stages start as **Lead**, **Demo**, **Customer**, and **Churned**.
 
-An admin changes them in **Settings → CRM**. **Customize** renames a stage, drags it into a new order, or **Add** one. Delete a stage and companies in it move to **No stage**. **Reset to defaults** restores the four above. New pipelines start from these stages. A pipeline you already created keeps its own.
+**Settings → CRM → Default stages for new pipelines** lists the stages a new pipeline starts with. An admin can **Customize** them: rename a stage, drag it into a new order, **Add** one, or delete one. **Reset to defaults** goes back to Macro's stages. These changes never reach a pipeline you already created or a company. To change a pipeline's stages, edit its **Stage** field.
 
 Open a company to set **Stage**, **Owner**, and **Revenue**. **Add property** adds a field of your own. **Views** saves the current filters and grouping. Choose **Personal** or **Team**, then **Save**. Admins can **Show hidden companies** from **Display options**.
 
@@ -57,7 +57,7 @@ Next, choose the record to keep. A company keeps its name, primary domain, and v
 
 When the companies have people who share an email address, for example the same person entered under each company, merging the companies merges those people too. The review lists them under **People in more than one of these companies**, one card for each group of people linked by the addresses they share, so a card can cover several addresses. Each card shows who's there, lets you choose the person to keep (by default the one under the company you keep, when the group has someone there), and shows what that merge of people does, as a merge of people would. A teammate's email sharing for those people gets its own **Keep sharing the same mail** or **Stop sharing it**.
 
-A merge can't be undone. Press **Merge 2 companies** (or however many you're merging) to finish. The companies and the people they share merge together, or nothing changes. A toast then offers **Open**. Links and @mentions of the merged records open the record that stays, and so do notifications about them. Its **Activity**, on a company's page or a person's, shows the merge and the values it dropped. When a record merged in has the same name as the one kept or another one merged in, Activity adds what tells them apart: a person's email address (or their company, when they share the address), or a company's domain, as in **Robin Okafor (robin@example.com)**.
+A merge can't be undone. Press **Merge 2 companies** (or however many you're merging) to finish. The companies and the people they share merge together, or nothing changes. A toast then offers **Open**. Links and @mentions of the merged records open the record that stays, and so do notifications about them. Its **Activity**, on a company's page or a person's, shows the merge and the values it dropped. When records in a merge share a name, the review, the toast and Activity add what tells them apart: a person's email address (or their company, when they share the address), or a company's domain, as in **Robin Okafor (robin@example.com)**.
 
 Some merges can't go ahead, and the review says why:
 

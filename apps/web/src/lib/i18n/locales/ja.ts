@@ -99,6 +99,8 @@ export default {
     focusSplitLeft: '左の分割画面にフォーカス',
   },
   common: {
+    showMore: 'さらに表示',
+    showLess: '表示を減らす',
     cancel: 'キャンセル',
     close: '閉じる',
     loading: '読み込み中…',
@@ -1010,5 +1012,25 @@ export default {
     rescheduling: '日程を変更中…',
     confirmNewTime: '新しい時間を確定',
     keepCurrentTime: '現在の時間を維持',
+  },
+  calendar: {
+    moreEvents: {
+      other: '他{{count}}件',
+    },
+    showMoreEvents: {
+      other: 'さらに{{count}}件の予定を表示',
+    },
+    newEvent: '新しい予定',
+    teamOutOfOffice: 'チームの不在',
+    expandGroup: '{{name}}を展開',
+    collapseGroup: '{{name}}を折りたたむ',
+    configureTeam: '設定',
+    configureTeamCalendars: 'チームカレンダーを設定',
+    searchTeammates: 'チームメンバーを検索',
+    teamUpcoming: '今後の予定',
+    noSharedTimeOff: '今後90日間に共有された不在はありません',
+    timeOffLoadFailed: '不在情報を読み込めませんでした',
+    selectAll: 'すべて選択',
+    reset: 'リセット',
   },
 } satisfies PartialDictionary;

@@ -108,6 +108,7 @@ impl TeamAgentService for Reached {
     async fn agent_online(
         &self,
         _: EntityAccessReceipt<MemberTeamRole>,
+        _: Option<crate::domain::models::AgentApiKey>,
     ) -> Result<(), TeamAgentError> {
         self.reached()
     }
@@ -132,6 +133,14 @@ impl TeamAgentService for Reached {
         _: EnrollmentGeneration,
     ) -> Result<Option<AgentEnrollment>, AgentEnrollmentError> {
         unreachable!("not a route")
+    }
+    async fn redeliver_enrollment(
+        &self,
+        _: ComputerId,
+        _: EnrollmentGeneration,
+    ) -> Result<Option<AgentEnrollment>, AgentEnrollmentError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err(AgentEnrollmentError::NotFound)
     }
 }
 
@@ -594,6 +603,43 @@ async fn only_an_internal_caller_finishes_a_removal() {
         .await
         .unwrap();
     // Reached answers every call with not found.
+    assert_eq!(as_internal.status(), StatusCode::NOT_FOUND);
+    assert_eq!(service.0.load(Ordering::SeqCst), 1);
+}
+
+/// Redelivering an agent's environment hands out fresh credentials: only the
+/// internal key reaches the service.
+#[tokio::test]
+async fn only_an_internal_caller_redelivers_an_agents_enrollment() {
+    let service = Arc::new(Reached::default());
+    let internal = agent_enrollment_router(AgentEnrollmentRouterState {
+        service: service.clone(),
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    });
+    let path = format!("/team_agent_enrollment/{TEAM_ID}/3/redeliver");
+
+    let as_owner = internal
+        .clone()
+        .oneshot(
+            Request::post(&path)
+                .header(header::AUTHORIZATION, "Bearer valid")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(as_owner.status().is_client_error());
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
+
+    let as_internal = internal
+        .oneshot(
+            Request::post(&path)
+                .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(as_internal.status(), StatusCode::NOT_FOUND);
     assert_eq!(service.0.load(Ordering::SeqCst), 1);
 }

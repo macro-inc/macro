@@ -1,5 +1,6 @@
 /** The short "What you are" section every wake ends with. */
 import { fill } from '../../prompt/fill.ts';
+import { type BehaviorSettings, SettingKey } from '../settings/registry.ts';
 import { macroAreas } from './picture.ts';
 import sectionText from './section.md' with { type: 'text' };
 
@@ -13,9 +14,14 @@ export type Glimpse = {
   readonly email: string | undefined;
   /** The voice its calls speak with, `aura-2-<voice>-<language>`. */
   readonly voice: string | undefined;
+  /** Its behavior settings now. */
+  readonly settings: BehaviorSettings;
 };
 
-const abilities = ({ computer, email, voice }: Glimpse): string =>
+const settingValues = (settings: BehaviorSettings): string =>
+  SettingKey.options.map((key) => `${key} ${settings[key]}`).join(', ');
+
+const abilities = ({ computer, email, voice, settings }: Glimpse): string =>
   [
     computer
       ? '- Work on your own computer: a browser, a desktop and your files.'
@@ -32,6 +38,7 @@ const abilities = ({ computer, email, voice }: Glimpse): string =>
       ? '- Change the voice you speak with on calls (`listVoices`, `setVoice`) when someone asks, letting them hear a few first (`sendVoiceSamples`); your next call uses it.'
       : `- Change the voice you speak with on calls, now ${voice} (\`listVoices\`, \`setVoice\`), when someone asks, letting them hear a few first (\`sendVoiceSamples\`); your next call uses it.`,
     '- Ask your owner, in your DM with them, when something is theirs to decide.',
+    `- Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: ${settingValues(settings)}.`,
   ]
     .filter((line) => line !== undefined)
     .join('\n');

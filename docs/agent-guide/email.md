@@ -9,9 +9,18 @@ the same list underneath. Cancel the drag to return to the thread, or complete
 it to return to the list.
 Unfolding before going back restores the side-by-side reading pane.
 On desktop, a thread's Back arrow and Escape step back to whatever the split
-showed before it (Search, Home, a document), as the split's Back does; a thread
-reached from Mail, or with nothing before it, opens the Mail list
-(`threadBackStepsThroughHistory`).
+showed before it (Search, Home, a document), as the split's Back does; with Mail
+or nothing before it, they open the Mail list (`threadBackStepsThroughHistory`).
+On a phone, Search opens a mail as the email block (`/app/email/<id>`), whose
+Back returns to Search. A thread is reached from Mail when Mail's list opened it
+(`openedFromList`, kept on the thread's history entry as
+`email.listOpenedThread` because the reading pane's cursor replaces Mail's
+entry), or when Mail or nothing came before it (in the native app, the pane
+behind it). Only such a thread walks Mail's list: <kbd>j</kbd>/<kbd>k</kbd>, the
+up and down controls, the next thread after Done or a reminder, and the row an
+undone Trash returns to; its Trash, Mark unread and a send queued offline return
+to the Mail list. Any other thread, such as one opened from Search, has none of
+these, as a task opened from Search has none, and those exits step back instead.
 
 ## Thread motion
 
@@ -326,7 +335,11 @@ view. `Shift+M` mutes the selected rows or the open thread, and `S` and
 or closes the selected message (the latest when none is selected), `Shift+O`
 opens every message including the collapsed middle run, `N`/`P` step
 messages like the arrows but pass over an open reply (only the arrows stop
-in it), and `Space`/`Shift+Space` page the thread down and
+in it), and `Escape` closes the selected message if it is open, else
+unselects it. A clicked message takes the focus outline; once the arrows,
+`N`/`P` or `Escape` move or clear the selection, the keyboard goes back to
+the thread, so no card keeps an outline the selection has left and `R` then
+answers the newest message. `Space`/`Shift+Space` page the thread down and
 up by about a screen from wherever the keyboard is in it (a focused button
 keeps its own Space, and fields and the reply composer type it). `B` in an
 open thread, or `Create event` in its title menu, opens the event composer with the subject as the title and every
@@ -375,9 +388,11 @@ Recipient fields turn complete addresses into chips when the typed or pasted
 text ends in a comma or semicolon, so `a@example.com, b@example.com,` adds both.
 A person already in the field still appears among the suggestions, dimmed with
 a check, and picking that row does nothing; the highlight starts on the first
-row that can be picked, so Enter and Tab never remove anyone. Remove a
-recipient with its chip's X or Backspace. `recipient-already-added.app.e2e.ts`
-in the app browser configuration checks this in To, Cc and Bcc, and To on a phone.
+row that can be picked, so Enter and Tab never remove anyone.
+`recipient-already-added.app.e2e.ts` in the app browser configuration checks
+this in To, Cc and Bcc, and To on a phone. Remove a recipient with its chip's
+X or Backspace; the X is a "Remove <name>" button that Tab reaches and Enter or
+Space presses (`recipient-remove.app.e2e.ts`, desktop and phone).
 Enter or a click picks the highlighted suggestion; on a complete typed address,
 Enter or Tab adds that address unless an arrow key picked another row. Type,
 paste, or Tab straight after picking one and check that both recipients stay
@@ -861,6 +876,11 @@ assistant adding or removing the SPAM label does the same.
 Gmail restores update the canonical preview and ordering immediately, before the
 queued provider write completes.
 Trash, Undo and folder restores use the same bounded GraphQL mailbox mutation.
+Undo of a Trash the cache has not sent yet cancels it, so it never reaches the
+provider. An Undo whose tab closes before its restore is sent restores the
+threads the next time the app starts for that account, unless the Trash itself
+was never sent. An Undo made while the cache is paused restores them once it
+is back.
 Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read
@@ -1575,10 +1595,18 @@ without navigating; Undo before then leaves it in the inbox. A delivered send
 keeps the thread done. If the send fails after it was queued, or is cancelled or
 restored, the thread returns to Inbox; verify this for Gmail and Outlook.
 Sending a message shows it in the open thread immediately, while delivery is
-still pending. It stays visible until the thread refresh confirms it, with no
-duplicate message. Failed delivery removes that message and restores the reply
+still pending. It stays visible, with its sent time, until a thread read shows
+the server's copy delivered: the copy the server holds through the undo window
+has no date, so it replaces the one shown only once it reports a problem with
+the send (Delivery could not be confirmed, a rejected send). A read can show that held copy
+before the send's answer names its id; the thread then keeps one card, taking
+the held copy that is new since Send, from the send's inbox and replying to the
+same message, as the send's own until the answer arrives, when the card moves to
+the server's id in place. Failed delivery removes that message and restores the reply
 draft; a successful Undo Send removes it and reopens the draft. This temporary
-thread display uses the existing REST delivery path.
+thread display uses the existing REST delivery path. A scheduled reply (Send
+later) never shows this way: the thread shows the server's copy, a draft until
+its time, even beside a reply sending to the same message.
 Until it is delivered, a sent message sorts at the time it goes out, the end of
 its undo window; before the server accepts it, it sorts after everything the
 thread shows. Send two replies a few seconds apart: they stay in send order
@@ -1589,7 +1617,14 @@ focus belongs to the sent message card in the same thread pane, even while
 the thread refresh is still pending, unless the reader opened another reply
 box since Send: the card above the sent reply folds and closes the first
 composer, and the box opened since keeps the keyboard. Replying again requires clicking Reply
-or using a reply shortcut.
+or using a reply shortcut. While a reply is sending (from Send until its box
+closes), its box can't be typed in, so on desktop Send moves the keyboard to the
+card of the message it answers, and back to the box if the send is refused. A
+reply shortcut or a Reply, Reply all or Forward pressed on that message then
+answers the reply being sent: once the send is accepted, a box of that kind
+opens under the sent reply and takes the keyboard. The block-email browser
+suite's `sent-reply.browser.e2e.ts` presses R during the send, sent by the
+button and from the keyboard.
 Sending a new email opens its thread with the message already shown as sent; it
 must not show the draft or the composer's loading skeleton first. The thread opens by the
 server's id: a new email sent before its draft's first save is confirmed (paste

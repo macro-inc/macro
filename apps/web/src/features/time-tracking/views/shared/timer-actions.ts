@@ -82,7 +82,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
   /** Name the task only when the person pressed Start on another one. */
   const showLogged = (entry: TimeEntryFieldsFragment, otherTask?: string) => {
     const length = formatLength(entry.minutes);
-    toast.success(
+    const toastId = toast.success(
       otherTask
         ? t('timeTracking.loggedOn', { length, task: otherTask })
         : t('timeTracking.logged', { length }),
@@ -91,7 +91,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
         actions: [
           {
             label: t('timeTracking.edit'),
-            onClick: () =>
+            onClick: () => {
+              if (toastId !== undefined) toast.dismiss(toastId);
               openDialog(EditEntryDialog, {
                 entry,
                 onSave: (values) =>
@@ -99,7 +100,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
                     writes.update(entry, values),
                     t('timeTracking.saveFailed')
                   ),
-              }),
+              });
+            },
           },
         ],
       }
@@ -168,13 +170,23 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
     if (undone.isErr()) toast.failure(t('timeTracking.undoFailed'));
   }
 
-  async function start(taskId: string): Promise<void> {
+  /**
+   * Start timing a task; `plannedSessionId` works from one of the person's
+   * planned sessions on it, which the logged entry then replaces.
+   */
+  async function start(
+    taskId: string,
+    plannedSessionId?: string
+  ): Promise<void> {
     const interaction = beginInteraction('time.timer.start', {
-      attributes: { 'task.id': taskId },
+      attributes: {
+        'task.id': taskId,
+        'time.from_session': plannedSessionId !== undefined,
+      },
     });
     try {
       const previous = runningTimer.timer();
-      const started = await runningTimer.start({ taskId });
+      const started = await runningTimer.start({ taskId, plannedSessionId });
       if (started.isErr()) {
         if (started.error.kind === 'over-limit') {
           const resolved = await resolveOverLimit(
@@ -182,7 +194,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
             nameOf(started.error.timer.id, previous),
             'start'
           );
-          if (resolved) await start(taskId);
+          if (resolved) await start(taskId, plannedSessionId);
           return;
         }
         fail(started.error);
@@ -195,7 +207,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
       if (!stoppedEntry || !newTimer) return;
       // A saved timer entry keeps its timer's id: name the task only when it
       // is the timer this device saw running.
-      toast.success(
+      const toastId = toast.success(
         t('timeTracking.switched', {
           previous: nameOf(stoppedEntry.id, previous),
           length: formatLength(stoppedEntry.minutes),
@@ -206,11 +218,13 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
           actions: [
             {
               label: t('timeTracking.undo'),
-              onClick: () =>
+              onClick: () => {
+                if (toastId !== undefined) toast.dismiss(toastId);
                 fireAndForget(
                   undoSwitch(stoppedEntry, newTimer.id),
                   'time-tracking-undo'
-                ),
+                );
+              },
             },
           ],
         }
@@ -261,7 +275,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
   }
 
   return {
-    start: (taskId: string) => fireAndForget(start(taskId), 'time-tracking'),
+    start: (taskId: string, plannedSessionId?: string) =>
+      fireAndForget(start(taskId, plannedSessionId), 'time-tracking'),
     stop: () => fireAndForget(stop(), 'time-tracking'),
     discard: () => fireAndForget(discard(), 'time-tracking'),
   };

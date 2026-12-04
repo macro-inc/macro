@@ -7,7 +7,7 @@
 use macro_service_urls::{
     AgentHarnessEgressUrl, AgentHarnessServiceUrl, ApiGatewayUrl, AppServiceUrl, AuthServiceUrl,
     ConnectionGatewayWebsocketUrl, DocumentCognitionServiceUrl, DocumentStorageServiceUrl,
-    McpServiceUrl, ScheduledActionServiceUrl, TelemetryIntakeUrl,
+    McpServiceUrl, ScheduledActionServiceUrl, StaticFileServiceUrl, TelemetryIntakeUrl,
 };
 
 use crate::domain::{models::TeamAgentError, ports::EnrollmentEnvironment};
@@ -123,6 +123,7 @@ fn resolve(
     let scheduled = ScheduledActionServiceUrl::new().map_err(TeamAgentError::internal)?;
     let connection = ConnectionGatewayWebsocketUrl::new().map_err(TeamAgentError::internal)?;
     let mcp = McpServiceUrl::new().map_err(TeamAgentError::internal)?;
+    let static_files = StaticFileServiceUrl::new().map_err(TeamAgentError::internal)?;
     let gateway = ApiGatewayUrl::new().map_err(TeamAgentError::internal)?;
     let egress = AgentHarnessEgressUrl::new().map_err(TeamAgentError::internal)?;
     let egress = checked(AgentHarnessEgressUrl::OVERRIDE_ENV_VAR_NAME, &egress, false)?;
@@ -178,6 +179,16 @@ fn resolve(
         (
             McpServiceUrl::OVERRIDE_ENV_VAR_NAME,
             checked(McpServiceUrl::OVERRIDE_ENV_VAR_NAME, &mcp, false)?,
+        ),
+        // Not behind the gateway: where the agent reads the images people
+        // send it and stores its own.
+        (
+            StaticFileServiceUrl::OVERRIDE_ENV_VAR_NAME,
+            checked(
+                StaticFileServiceUrl::OVERRIDE_ENV_VAR_NAME,
+                &static_files,
+                false,
+            )?,
         ),
         (GATEWAY_KEY, checked(GATEWAY_KEY, &gateway, false)?),
         // The brain routes the agent's relay forwards (`/brain/captcha/*`,

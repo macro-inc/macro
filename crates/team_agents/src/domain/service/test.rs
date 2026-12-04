@@ -294,7 +294,31 @@ impl AgentApiKeys for FakeApiKeys {
         )
         .unwrap())
     }
+
+    async fn mint_alongside(&self, _: &MacroUserIdStr<'_>) -> Result<AgentApiKey, TeamAgentError> {
+        self.0.record("api_key.mint_alongside");
+        Ok(AgentApiKey::parse(REDELIVERED_KEY.to_owned()).unwrap())
+    }
+
+    async fn retire_superseded(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        key: &AgentApiKey,
+    ) -> Result<u64, TeamAgentError> {
+        let which = if key.expose() == REDELIVERED_KEY {
+            "redelivered"
+        } else {
+            "other"
+        };
+        self.0
+            .record(format!("api_key.retire_superseded by the {which} key"));
+        Ok(1)
+    }
 }
+
+/// The key [`FakeApiKeys::mint_alongside`] mints.
+const REDELIVERED_KEY: &str =
+    "mak_fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
 /// A seed with this name fails its repo create after the call went out, as
 /// when the answer is lost: the repo may exist.
@@ -971,7 +995,7 @@ async fn an_up_computer_runs_its_agent_only_once_the_agent_reports_online() {
     assert!(service.notices.0.lock().unwrap().is_empty());
 
     service
-        .agent_online(agent_receipt(&created.user_id))
+        .agent_online(agent_receipt(&created.user_id), None)
         .await
         .expect("the agent reports online");
 
@@ -1018,7 +1042,9 @@ async fn an_agent_whose_creator_lost_the_rollout_is_not_reported_online() {
     let created = service.create(receipt(), request()).await.unwrap();
     flags.set(false);
 
-    let reported = service.agent_online(agent_receipt(&created.user_id)).await;
+    let reported = service
+        .agent_online(agent_receipt(&created.user_id), None)
+        .await;
 
     assert!(matches!(reported, Err(TeamAgentError::NotEnabled)));
     assert!(service.notices.0.lock().unwrap().is_empty());
@@ -1033,12 +1059,12 @@ async fn only_the_first_online_report_tells_the_inviter() {
     let created = service.create(receipt(), request()).await.unwrap();
 
     service
-        .agent_online(agent_receipt(&created.user_id))
+        .agent_online(agent_receipt(&created.user_id), None)
         .await
         .unwrap();
     // A restart, or the agent's retry after a lost answer.
     service
-        .agent_online(agent_receipt(&created.user_id))
+        .agent_online(agent_receipt(&created.user_id), None)
         .await
         .unwrap();
 
@@ -1066,7 +1092,7 @@ async fn the_first_online_report_ends_the_computers_first_start_before_the_stamp
     let created = service.create(receipt(), request()).await.unwrap();
 
     service
-        .agent_online(agent_receipt(&created.user_id))
+        .agent_online(agent_receipt(&created.user_id), None)
         .await
         .unwrap();
 
@@ -1094,11 +1120,11 @@ async fn only_an_agent_of_the_team_can_report_itself_online() {
     );
 
     assert!(matches!(
-        service.agent_online(receipt()).await,
+        service.agent_online(receipt(), None).await,
         Err(TeamAgentError::NotFound)
     ));
     assert!(matches!(
-        service.agent_online(other_team).await,
+        service.agent_online(other_team, None).await,
         Err(TeamAgentError::NotFound)
     ));
 
@@ -1416,6 +1442,95 @@ async fn an_agents_computer_enrolls_with_fresh_credentials_and_its_addresses() {
             "repo.create Sam Rivera".to_owned()
         ]
     );
+}
+
+/// A redelivery to the running guest mints the agent a key beside its
+/// current one, which stops only once the agent reports online with the new
+/// key; a report with any other credential retires nothing.
+#[tokio::test]
+async fn a_redelivery_keeps_the_agents_key_until_it_reports_online_with_the_new_one() {
+    let (service, journal) = service(
+        true,
+        FakeComputers {
+            bought_before_online_reports: true,
+            ..FakeComputers::default()
+        },
+    );
+    let created = service.create(receipt(), request()).await.unwrap();
+    service
+        .issue_enrollment(
+            ComputerId::new_from_uuid(COMPUTER),
+            EnrollmentGeneration::new(1),
+        )
+        .await
+        .unwrap();
+    let before = journal.entries().len();
+
+    let enrollment = service
+        .redeliver_enrollment(
+            ComputerId::new_from_uuid(COMPUTER),
+            EnrollmentGeneration::new(1),
+        )
+        .await
+        .unwrap()
+        .expect("the computer runs an agent");
+
+    assert_eq!(
+        enrollment.env.expose()[&AgentEnvKey::new("MACRO_API_KEY").unwrap()],
+        REDELIVERED_KEY
+    );
+    assert_eq!(
+        journal.entries()[before..],
+        [
+            "api_key.mint_alongside".to_owned(),
+            "agent.browser_network_key issued".to_owned(),
+            "repo.create Sam Rivera".to_owned()
+        ]
+    );
+
+    let before = journal.entries().len();
+    service
+        .agent_online(agent_receipt(&created.user_id), None)
+        .await
+        .unwrap();
+    assert!(
+        !journal.entries()[before..]
+            .iter()
+            .any(|entry| entry.starts_with("api_key.retire_superseded"))
+    );
+
+    service
+        .agent_online(
+            agent_receipt(&created.user_id),
+            Some(AgentApiKey::parse(REDELIVERED_KEY.to_owned()).unwrap()),
+        )
+        .await
+        .unwrap();
+    assert!(
+        journal
+            .entries()
+            .contains(&"api_key.retire_superseded by the redelivered key".to_owned())
+    );
+}
+
+/// A guest still in its first start (or recreated) gets its environment
+/// from that start: a redelivery mints nothing.
+#[tokio::test]
+async fn a_computer_still_awaiting_its_agent_is_redelivered_nothing() {
+    let (service, journal) = service(true, FakeComputers::default());
+    service.create(receipt(), request()).await.unwrap();
+    let before = journal.entries().len();
+
+    let enrollment = service
+        .redeliver_enrollment(
+            ComputerId::new_from_uuid(COMPUTER),
+            EnrollmentGeneration::new(1),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(enrollment, None);
+    assert_eq!(journal.entries().len(), before, "nothing minted");
 }
 
 #[tokio::test]

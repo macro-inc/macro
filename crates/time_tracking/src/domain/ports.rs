@@ -136,9 +136,18 @@ impl PreviousTimer<'_> {
 
 /// Result of starting a timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "returned once per write and matched at once; boxing would only move the entry"
+)]
 pub enum StartTimerOutcome {
     /// The new timer runs; the previous one's entry was saved with it.
-    Started(Option<LoggedTime>),
+    Started {
+        /// The previous timer's entry.
+        stopped: Option<LoggedTime>,
+        /// The planned session that entry replaced.
+        replaced_session_id: Option<Uuid>,
+    },
     /// The person's timer is no longer the one the request expected.
     TimerChanged,
     /// The task is not a live task.
@@ -146,13 +155,25 @@ pub enum StartTimerOutcome {
     /// The new timer's id is another running timer's or an entry's, or the
     /// stopped timer's id is another entry's; nothing changed.
     IdTaken,
+    /// The planned session to start from is not the person's, or not on the
+    /// timer's task; nothing changed.
+    SessionUnavailable,
 }
 
 /// Result of stopping a timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "returned once per write and matched at once; boxing would only move the entry"
+)]
 pub enum StopTimerOutcome {
     /// The timer is gone and its entry saved.
-    Stopped(LoggedTime),
+    Stopped {
+        /// The entry and its task's Time logged.
+        logged: LoggedTime,
+        /// The planned session the entry replaced.
+        replaced_session_id: Option<Uuid>,
+    },
     /// The timer was no longer running.
     TimerGone,
     /// Another entry already has the timer's id; the timer keeps running.
@@ -364,6 +385,16 @@ pub trait PlannedSessionRepository: Send + Sync + 'static {
         session: &PlannedSession,
         row: &NewEntryRow,
     ) -> impl Future<Output = Result<LogSessionOutcome, Self::Err>> + Send;
+
+    /// While the task's Status is Completed or Canceled, remove its sessions,
+    /// everyone's, that start after both `after` and that Status's last
+    /// change, and name each person who had one, once. A task open again
+    /// keeps its sessions.
+    fn release_sessions(
+        &self,
+        task_id: &str,
+        after: DateTime<Utc>,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
 }
 
 /// Which copy of the data a report reads.

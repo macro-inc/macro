@@ -7,6 +7,7 @@
  */
 import { modelName } from '../../agent/pi/models.ts';
 import type { Roles } from '../../agent/roles.ts';
+import { maskSecrets } from '../../redaction/index.ts';
 
 /** Who drives the computer's screen now. */
 export type ScreenHolder =
@@ -134,13 +135,13 @@ const reasonLength = 160;
 
 /**
  * Why a part couldn't be read, in a sentence: the error's message, with
- * anything that looks like an address or a key left out, and kept short.
+ * addresses left out and secrets masked, and kept short.
  */
 const reason = (error: unknown): string => {
-  const text = (error instanceof Error ? error.message : String(error))
-    .replace(/https?:\/\/\S+/g, '<address>')
-    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '<redacted>')
-    .trim();
+  const message = error instanceof Error ? error.message : String(error);
+  const text = maskSecrets(
+    message.replace(/https?:\/\/\S+/g, '<address>')
+  ).value.trim();
   return text.length > reasonLength
     ? `${text.slice(0, reasonLength - 1)}…`
     : text || 'could not be read';

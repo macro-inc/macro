@@ -21,6 +21,7 @@ import {
 import tasksText from '../behavior/capabilities/later/handed.md' with {
   type: 'text',
 };
+import { defaultSettings } from '../behavior/capabilities/settings/registry.ts';
 import { noIdentity } from '../behavior/context/identity.ts';
 import { charter } from '../behavior/prompt/charter.ts';
 import { fill } from '../behavior/prompt/fill.ts';
@@ -207,6 +208,7 @@ const systemPromptOf = (
       computer: true,
       email: evalAgent.email,
       voice: 'aura-2-thalia-en',
+      settings: defaultSettings,
     }),
     fill(tasksText, {
       tasks:

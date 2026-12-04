@@ -9,7 +9,7 @@ use std::sync::Arc;
 use axum::{
     Json, Router,
     extract::{FromRef, Path, State},
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{delete, get, patch, post},
 };
@@ -21,10 +21,13 @@ use entity_access::{
     inbound::axum_extractors::MacroUserTeamExtractorV2,
 };
 use hosted_runtimes::domain::models::PurchaseRefusalCode;
-use hosted_runtimes::domain::{agent::AgentEnrollmentError, enrollment::EnrollmentGeneration};
+use hosted_runtimes::domain::{
+    agent::{AgentEnrollment, AgentEnrollmentError},
+    enrollment::EnrollmentGeneration,
+};
 use macro_authorization::{
     AccountHolderOrInternal, InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState,
+    MacroAuthorizationState, USER_API_KEY_HEADER,
 };
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -34,7 +37,8 @@ use uuid::Uuid;
 
 use crate::domain::browser_network::BrowserCountry;
 use crate::domain::models::{
-    ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents, UpdateTeamAgent,
+    AgentApiKey, ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
+    UpdateTeamAgent,
 };
 use crate::domain::ports::TeamAgentService;
 use crate::domain::voice::AgentVoice;
@@ -279,15 +283,22 @@ where
 pub async fn agent_online_handler<S, Eas, Auth>(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
     State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+    headers: HeaderMap,
 ) -> Result<StatusCode, TeamAgentError>
 where
     S: TeamAgentService,
     Eas: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
+    // The API key the report authenticated with, which the extractor has
+    // already verified is this agent's; another credential carries none.
+    let presented_key = headers
+        .get(USER_API_KEY_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| AgentApiKey::parse(value.to_owned()).ok());
     state
         .service
-        .agent_online(access.entity_access_receipt)
+        .agent_online(access.entity_access_receipt, presented_key)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -613,7 +624,10 @@ impl<S, Auth> FromRef<AgentEnrollmentRouterState<S, Auth>> for MacroAuthorizatio
 }
 
 /// Internal-only: `POST /team_agent_enrollment/{computer_id}/{generation}`,
-/// the agent part of a computer's enrollment, for the computer operator; and
+/// the agent part of a computer's enrollment, for the computer operator;
+/// `POST /team_agent_enrollment/{computer_id}/{generation}/redeliver`, the
+/// same for its running guest, keeping the agent's current API key until it
+/// reports online with the new one; and
 /// `DELETE /team_agent_removal/{team_id}/{agent_user_id}`, finishing an
 /// agent's removal, for operators.
 pub fn agent_enrollment_router<S, Auth, T>(state: AgentEnrollmentRouterState<S, Auth>) -> Router<T>
@@ -626,6 +640,10 @@ where
         .route(
             "/team_agent_enrollment/{computer_id}/{generation}",
             post(issue_agent_enrollment_handler::<S, Auth>),
+        )
+        .route(
+            "/team_agent_enrollment/{computer_id}/{generation}/redeliver",
+            post(redeliver_agent_enrollment_handler::<S, Auth>),
         )
         .route(
             "/team_agent_removal/{team_id}/{agent_user_id}",
@@ -673,13 +691,43 @@ where
             ComputerId::new_from_uuid(computer_id),
             EnrollmentGeneration::new(generation),
         )
-        .await
-        .map_err(|error| match error {
-            AgentEnrollmentError::NotFound => StatusCode::NOT_FOUND,
-            AgentEnrollmentError::Unavailable | AgentEnrollmentError::IssuanceFailed => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
-        })?;
+        .await;
+    enrollment_response(issued)
+}
+
+/// [`issue_agent_enrollment_handler`] for the computer's running guest: the
+/// agent's current API key keeps working until it reports online with the
+/// one issued here.
+#[tracing::instrument(skip_all, fields(%computer_id, generation), err)]
+pub async fn redeliver_agent_enrollment_handler<S, Auth>(
+    _authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentEnrollmentRouterState<S, Auth>>,
+    Path((computer_id, generation)): Path<(Uuid, u32)>,
+) -> Result<Response, StatusCode>
+where
+    S: TeamAgentService,
+    Auth: MacroAuthorizationService,
+{
+    let issued = state
+        .service
+        .redeliver_enrollment(
+            ComputerId::new_from_uuid(computer_id),
+            EnrollmentGeneration::new(generation),
+        )
+        .await;
+    enrollment_response(issued)
+}
+
+/// 200 with the enrollment, never cached; 204 when the computer runs no agent.
+fn enrollment_response(
+    issued: Result<Option<AgentEnrollment>, AgentEnrollmentError>,
+) -> Result<Response, StatusCode> {
+    let issued = issued.map_err(|error| match error {
+        AgentEnrollmentError::NotFound => StatusCode::NOT_FOUND,
+        AgentEnrollmentError::Unavailable | AgentEnrollmentError::IssuanceFailed => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+    })?;
     Ok(match issued {
         Some(enrollment) => {
             ([(header::CACHE_CONTROL, "no-store")], Json(enrollment)).into_response()

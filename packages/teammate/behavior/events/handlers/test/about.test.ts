@@ -43,7 +43,20 @@ const shown = async (about: AboutPorts): Promise<string> => {
       wake: { event: { name: 'conversations', payload: {} }, request: '' },
       add: (text: string) => texts.push(text),
     },
-    { about, trace: passthrough, config: { identity: { name: 'Ada' } } }
+    {
+      about,
+      behaviorSettings: {
+        read: async () => ({
+          settings: {
+            greetOnJoin: true,
+            showTyping: false,
+            reportUnansweredMail: true,
+          },
+        }),
+      },
+      trace: passthrough,
+      config: { identity: { name: 'Ada' } },
+    }
   );
   return texts.join('\n');
 };
@@ -56,6 +69,9 @@ test('each wake says what the agent is; a name that answered is kept, one that f
   expect(first).toContain('ada@mail.example');
   expect(first).toContain('your own computer');
   expect(first).toContain('now aura-2-orion-en');
+  expect(first).toContain(
+    'with `setMySetting` (`mySettings` says what each does). Now: greetOnJoin true, showTyping false, reportUnansweredMail true.'
+  );
   const second = await shown(about);
   expect(second).toContain('working for Olive in the Launch team');
   await shown(about);
