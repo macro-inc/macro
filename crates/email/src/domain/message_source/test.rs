@@ -167,14 +167,14 @@ impl crate::domain::message_body::MessageBodyRepository for Probe {
 }
 
 #[tokio::test]
-async fn stored_body_requires_current_inbox_or_shared_thread_access() {
+async fn stored_body_does_not_bypass_unavailable_thread_access() {
     use crate::domain::message_body::{MessageBodyError, MessageBodyReader, MessageBodyService};
     let probe = probe(false);
     let service = MessageBodyService::new(probe.clone(), NoOpEntityAccessService);
     let actor = MacroUserIdStr::try_from_email("unrelated@example.com").unwrap();
     assert!(matches!(
         service.get(actor, probe.record.message_id).await,
-        Err(MessageBodyError::NotFound)
+        Err(MessageBodyError::Unavailable)
     ));
 }
 
