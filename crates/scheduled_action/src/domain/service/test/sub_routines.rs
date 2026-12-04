@@ -1242,6 +1242,60 @@ async fn a_spawn_names_what_it_got_wrong_and_only_a_run_may_spawn() {
 }
 
 #[tokio::test]
+async fn a_nul_in_a_definition_or_a_spawns_inputs_is_refused_and_saves_nothing() {
+    let checker = Arc::new(crate::domain::code_check::test::Checker::default());
+    let (service, repo) = checking_service(checker);
+    let mut nul = check_replies();
+    nul["steps"][0]["source"] = json!("const clean = (s: string) => s.replace(/[\u{0}]/g, '');");
+    assert_policy(
+        service
+            .create_action(&user_principal(), defining(json!([nul.clone()])))
+            .await,
+        ActionPolicyError::NulCharacter("the code of step 1 of sub-routine `check_replies`".into()),
+    );
+    assert!(repo.actions.lock().unwrap().is_empty());
+
+    let parent = service
+        .create_action(&user_principal(), defining(json!([check_replies()])))
+        .await
+        .unwrap();
+    assert_policy(
+        service
+            .update_action(
+                edit_receipt(parent.id.unwrap()),
+                update(defining(json!([nul]))),
+                Requester::Person,
+            )
+            .await,
+        ActionPolicyError::NulCharacter("the code of step 1 of sub-routine `check_replies`".into()),
+    );
+    assert_eq!(stored_in(&repo, parent.id.unwrap()).task, parent.task);
+
+    start_run_in(&repo, &parent, PARENT_RUN);
+    for key in [None, Some("t1")] {
+        assert_policy(
+            service
+                .spawn_sub_routine(
+                    &user_principal(),
+                    spawn_request(json!({
+                        "subRoutine": "check_replies",
+                        "inputs": { "threadId": "t\u{0}1" },
+                        "key": key,
+                    })),
+                    from_code(&parent),
+                )
+                .await,
+            ActionPolicyError::NulCharacter("input `threadId`".into()),
+        );
+    }
+    let children = service
+        .get_actions(user(), true, ListScope::ChildrenOf(parent.id.unwrap()))
+        .await
+        .unwrap();
+    assert!(children.is_empty());
+}
+
+#[tokio::test]
 async fn saving_refuses_a_sub_routine_whose_schedule_or_look_a_routine_cant_have() {
     let checker = Arc::new(crate::domain::code_check::test::Checker::default());
     let (service, _) = checking_service(checker);

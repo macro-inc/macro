@@ -590,10 +590,13 @@ that listener is ready. Cancellation can stop the gate before startup finishes.
   dates are never kept, so those properties only support any-change filters.
 - PostgreSQL text and `jsonb` can't hold U+0000. Saving and a sub-routine
   key refuse a routine holding one with a 400 `NulCharacter`, and checking
-  reports the same problem (`domain/nul_characters.rs`). The answer names
-  the place by structure (step number, a valid knob name, keys shaped like
-  field names) through `ActionPolicyError::for_caller`; the error's own text,
-  which spans record, names none.
+  reports the same problem (`domain/nul_characters.rs`); that covers the
+  sub-routine definitions a task holds and a spawn's input values, which
+  are saved as the spawned routine's task (outcome `refused_nul`). The
+  answer names the place by structure (step number, a valid knob or input
+  name, a valid sub-routine id, keys shaped like field names) through
+  `ActionPolicyError::for_caller`; the error's own text, which spans
+  record, names none.
   Configuration is never stripped: in code the character means something,
   and the escape `\u0000` written as text saves. A code upgrade's rewrite
   holding one pauses the routine without keeping the rewrite, and its kept

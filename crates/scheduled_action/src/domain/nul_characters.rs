@@ -75,23 +75,58 @@ pub(crate) fn holds_nul(value: &Value) -> bool {
     nul_path(value).is_some()
 }
 
-/// A NUL in a task, named by its step when it is in one.
+/// A NUL in a task, named by its step, input or sub-routine when it is in
+/// one.
 fn task_place(task: &Value) -> Option<String> {
     let path = nul_path(task)?;
-    let step = match (path.first(), path.get(1)) {
-        (Some(Segment::Key(key)), Some(Segment::Index(index))) if key == "steps" => task
-            .get("steps")
-            .and_then(|steps| steps.get(index))
-            .map(|step| (index, step)),
-        _ => None,
+    // A sub-routine definition is a program of its own: its places are
+    // named as a routine's are, within it.
+    if let [Segment::Key(key), Segment::Index(index), rest @ ..] = path.as_slice()
+        && key == "sub_routines"
+        && let Some(definition) = task.get("sub_routines").and_then(|all| all.get(index))
+    {
+        let owner = match definition
+            .get("id")
+            .and_then(Value::as_str)
+            .and_then(field_name)
+        {
+            Some(id) => format!("sub-routine `{id}`"),
+            None => format!("sub-routine {}", index + 1),
+        };
+        return Some(
+            program_place(definition, rest, &format!(" of {owner}"))
+                .unwrap_or_else(|| format!("{owner}, at `{}`", render(rest))),
+        );
+    }
+    Some(
+        program_place(task, &path, "")
+            .unwrap_or_else(|| format!("the task, at `{}`", render(&path))),
+    )
+}
+
+/// The place `path` names in `program` when it is in one of its steps or
+/// inputs, `owner` following a step's number (` of sub-routine `x``).
+fn program_place(program: &Value, path: &[Segment], owner: &str) -> Option<String> {
+    let (key, index) = match path {
+        [Segment::Key(key), Segment::Index(index), ..] => (key.as_str(), *index),
+        _ => return None,
     };
-    let Some((index, step)) = step else {
-        return Some(format!("the task, at `{}`", render(&path)));
-    };
+    let item = program.get(key).and_then(|items| items.get(index))?;
+    if key == "inputs" {
+        // Named only by a valid name: this runs before the program's checks.
+        let name = item
+            .get("name")
+            .and_then(Value::as_str)
+            .and_then(|name| KnobName::try_from(name.to_owned()).ok())?;
+        return Some(format!("input `{name}`{owner}"));
+    }
+    if key != "steps" {
+        return None;
+    }
     let number = index + 1;
-    let label = match step.get("type").and_then(Value::as_str) {
-        Some("agent") => format!("step {number} (Ask AI)"),
-        _ => format!("step {number}"),
+    let label = match item.get("type").and_then(Value::as_str) {
+        Some("agent") => format!("step {number} (Ask AI){owner}"),
+        _ => format!("step {number}{owner}"),
     };
     let field = path.get(2..).unwrap_or_default();
     Some(match field {
@@ -103,7 +138,7 @@ fn task_place(task: &Value) -> Option<String> {
             _ => format!("{label}, at `{}`", render(field)),
         },
         [Segment::Key(knobs), Segment::Index(knob), ..] if knobs == "knobs" => {
-            match step
+            match item
                 .get("knobs")
                 .and_then(|knobs| knobs.get(knob))
                 .and_then(|knob| knob.get("name"))
