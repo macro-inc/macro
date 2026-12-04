@@ -19,7 +19,7 @@ import {
   EXTERNAL_TRANSFORMERS,
   INTERNAL_TRANSFORMERS,
 } from '../transformers';
-import { textColorsStyle } from '../utils/text-color';
+import { readTextColors, textColorsStyle } from '../utils/text-color';
 
 type TextSpec = {
   formats: TextFormatType[];
@@ -247,6 +247,14 @@ describe('text color Markdown transformers', () => {
     expect(readTextStyles(editor)).toEqual([
       { bold: false, style: '', text: markdown, underline: false },
     ]);
+  });
+
+  it('reads only palette colors from a saved style', () => {
+    expect(
+      readTextColors(
+        'font-size: 40px; color: var(--md-text-red); background-image: url(https://x.test/a); background-color: var(--md-bg-teal);'
+      )
+    ).toEqual({ text: 'red' });
   });
 
   it('round-trips colors inside internal table cells', () => {
