@@ -1516,6 +1516,84 @@ describe('CacheWorkerCore', () => {
     ]);
   });
 
+  it('keeps a typed search behind a repeated permission transition once a transition failed', async () => {
+    const order: string[] = [];
+    const blocker = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    loadCacheWasmMock.mockResolvedValue({
+      openCache: vi.fn().mockResolvedValue({
+        readQuery: async (opId: string) => {
+          order.push(`read:${opId}`);
+          started.resolve();
+          await blocker.promise;
+          return { kind: 'miss' };
+        },
+        // A failed retirement may leave its closed marker, which the next
+        // request's authority read resumes.
+        transitionAuthority: async (
+          identity: string,
+          _expected: string,
+          policy: string
+        ) => {
+          order.push(`transition:${policy}`);
+          if (policy !== 'none') throw new Error('retirement interrupted');
+          return {
+            authority: testAuthority(identity),
+            revision: INITIAL_CACHE_REVISION,
+            changed: false,
+            affectedOps: [],
+          };
+        },
+        search: async (request: { query: string }) => {
+          order.push(`search:${request.query}`);
+          return { documents: [], nextCursor: null };
+        },
+      }),
+    });
+    const port = { postMessage: vi.fn() };
+    const core = new CacheWorkerCore();
+    await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+    const running = core.handleRequest(port, {
+      id: 2,
+      kind: 'read',
+      opId: 'blocker',
+      query: 'query Blocker { blocker }',
+    });
+    await started.promise;
+    const transition = (id: number, policy: string) =>
+      core.handleRequest(port, {
+        id,
+        kind: 'transition-authority',
+        identity: 'scope-1',
+        expected: TEST_AUTHORITY_GENERATION,
+        policy,
+      });
+    const queued = [
+      transition(3, 'team:denied'),
+      transition(4, 'none'),
+      core.handleRequest(port, {
+        id: 5,
+        kind: 'search',
+        request: {
+          profile: 'quick-access-v1',
+          buckets: ['document'],
+          query: 'todo',
+          limit: 20,
+          nowMs: 1,
+        },
+      }),
+    ];
+    blocker.resolve();
+    await Promise.all([running, ...queued]);
+
+    expect(order).toEqual([
+      'read:blocker',
+      'transition:team:denied',
+      'transition:none',
+      'search:todo',
+    ]);
+  });
+
   it('runs a typed search past a fence, but not past a local change queued ahead of it', async () => {
     const order: string[] = [];
     const blocker = Promise.withResolvers<void>();

@@ -1434,8 +1434,13 @@ export class CacheWorkerCore {
   ): number {
     let index = selectedIndex;
     let priority = selectedPriority;
+    // Trust the settled authority only while requests still run under it.
+    const settled =
+      this.settledAuthority?.generation === this.executingAuthority
+        ? this.settledAuthority
+        : undefined;
     let searchEnd = this.queue.findIndex((queued) =>
-      stopsTypedSearch(queued.request, this.settledAuthority)
+      stopsTypedSearch(queued.request, settled)
     );
     if (searchEnd === -1) searchEnd = this.queue.length;
     for (let i = segmentEnd; i < searchEnd; i += 1) {
@@ -1821,8 +1826,11 @@ export class CacheWorkerCore {
       result = await this.execute(request);
     } catch (error) {
       // A failed transition may have committed its closed marker. The next
-      // request must resume it before any read, even on the warm read path.
+      // request must resume it before any read, even on the warm read path,
+      // and a transition queued meanwhile may run that recovery: it no longer
+      // repeats a settled authority.
       this.executingAuthority = undefined;
+      this.settledAuthority = undefined;
       throw error;
     }
     if (
