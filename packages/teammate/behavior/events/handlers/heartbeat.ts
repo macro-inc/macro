@@ -9,11 +9,17 @@ import type { Wakes } from '../../agent/wakes.ts';
 import type { Chat } from '../../capabilities/chat/macro.ts';
 import { deliveryIn, type Receipts } from '../../capabilities/chat/receipts.ts';
 import { logs, type Paths } from '../../capabilities/heartbeat/config.ts';
-import { beatOf, type Needs } from '../../capabilities/heartbeat/live.ts';
+import { restartPass } from '../../capabilities/heartbeat/idle-restart.ts';
+import {
+  beatOf,
+  type Needs,
+  restartPassOf,
+} from '../../capabilities/heartbeat/live.ts';
 import { lateLine, lateRequest } from '../../capabilities/heartbeat/prompt.ts';
 import {
   Act,
   actionOf,
+  restartCheck,
   tick,
   watched,
 } from '../../capabilities/heartbeat/schedules.ts';
@@ -200,6 +206,13 @@ export const heartbeatHandlers = (
       (sources) => sources.schedules,
       async (fired, context) => {
         const { heartbeat, log, schedules, chat, config, disk } = context;
+        // Every minute: its decisions are in the heartbeat log, not a line per firing.
+        if (fired.name === restartCheck) {
+          const ports = restartPassOf(context);
+          if (ports !== undefined)
+            await restartPass(ports, heartbeat.restartSaid);
+          return;
+        }
         await log.event(logs.schedules, {
           name: fired.name,
           due: fired.due,
