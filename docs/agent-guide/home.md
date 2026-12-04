@@ -117,8 +117,9 @@ Read status and type selections persist.
 There are no desktop Signal/Noise tabs. A **Home** heading
 labels the top left of the block, matching the **Email**, **Tasks**, **Chat**, and
 **Agents** sidebar headings. The full-width **New** plus pill below the heading
-clears the preview and returns to the Home starting pane; it does not create a
-chat. It uses the shared desktop creation styling described in
+returns to the Home starting pane and focuses the composer, including when
+that pane is already showing. Sending from the composer creates the chat.
+It uses the shared desktop creation styling described in
 [navigation](navigation.md).
 
 The Home provider honors an explicit initial tab, search, grouping, and facet
@@ -225,8 +226,8 @@ the composer is empty, with or without `enable-suggestions`: Home shows no
 calendar strip and no suggestions; suggestions are on For you. Shift+Enter adds a line. Selecting a Home row replaces
 the composer with its preview. Desktop Home uses the shared 256px sidebar and collapses
 navigation below 720px. The hamburger or `Cmd+.` opens the full feed as a
-slide-over. Activating a row or **New chat** closes that overlay to show content;
-arrow-key browsing keeps it open. Preview headers start with **Home >**. Clicking
+slide-over. Activating a row or **New chat** closes that overlay to show
+content and focuses the composer; arrow-key browsing keeps it open. Preview headers start with **Home >**. Clicking
 **Home** clears the preview and returns to the starting pane without changing
 sidebar visibility. Use the hamburger to reopen the feed. Narrow touch shows
 the notification feed alone; wide touch keeps the feed beside its preview.

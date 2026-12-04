@@ -3,6 +3,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
 import { useWarmAgentSessionQuery } from '@queries/agent-session/warm';
+import { createEffect } from 'solid-js';
 import '../agents-view/agents-view.css';
 import {
   createPersistedComposerDraft,
@@ -30,7 +31,16 @@ export function HomeAgentComposer(props: { autoFocus?: boolean }) {
     userId
   );
   let focus: (() => void) | undefined;
+  let appliedNewChatFocus = 0;
+  const applyNewChatFocus = () => {
+    // Read the request first so the effect tracks it before focus registers.
+    const request = home.newChatFocusRequest();
+    if (!focus || request === 0 || request === appliedNewChatFocus) return;
+    appliedNewChatFocus = request;
+    focus();
+  };
   registerHomeComposerEnter(panel.splitHotkeyScope, () => focus?.());
+  createEffect(applyNewChatFocus);
   // The session opens in Home's detail pane rather than Agents; the server
   // lists its row as the viewer's work before the sandbox boots.
   const start = (conversation: StartConversation) => {
@@ -54,6 +64,7 @@ export function HomeAgentComposer(props: { autoFocus?: boolean }) {
         autoFocus={props.autoFocus}
         registerFocus={(callback) => {
           focus = callback;
+          applyNewChatFocus();
         }}
         onStart={start}
         onOpenRoster={() => settings.openSettings('Agents')}

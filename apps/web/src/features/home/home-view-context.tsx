@@ -95,6 +95,13 @@ export type HomeViewContext = {
   /** The list supplies `focusList` for as long as it is mounted. */
   registerListFocus: (focus: () => boolean) => void;
   closePreview: () => void;
+  /**
+   * Bumped when New chat should focus the idle composer, including when that
+   * pane is already showing so a no-op navigation cannot remount it.
+   */
+  newChatFocusRequest: Accessor<number>;
+  /** Return to the start pane and ask the idle composer to take focus. */
+  startNewChat: () => void;
   /** Open a session the composer just started; the list highlights its row once listed. */
   openStartedSession: (id: string) => void;
   /** The started session whose row the list has yet to highlight. */
@@ -208,6 +215,11 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       'home-view'
     );
   };
+  const [newChatFocusRequest, setNewChatFocusRequest] = createSignal(0);
+  const startNewChat = () => {
+    setNewChatFocusRequest((id) => id + 1);
+    closePreview();
+  };
   const [previewNavigationRequest, setPreviewNavigationRequest] =
     createSignal(0);
   const [composerFocusRequest, setComposerFocusRequest] =
@@ -320,6 +332,8 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
     focusList: () => listFocus()?.() ?? false,
     registerListFocus,
     closePreview,
+    newChatFocusRequest,
+    startNewChat,
     openStartedSession: (id: string) => {
       openPreview({ type: 'agent_session', id });
       setStartedSessionToHighlight(id);

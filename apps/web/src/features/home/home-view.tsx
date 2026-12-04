@@ -99,10 +99,14 @@ function HomeListPane(props: {
 function HomeViewRoot() {
   const inlinePreviewLayout = useInlinePreviewLayout();
   const panel = useSplitPanelOrThrow();
-  const { previewTarget, calendarOpen, openPreview, closePreview } =
-    useHomeView();
+  const {
+    previewTarget,
+    calendarOpen,
+    openPreview,
+    closePreview,
+    startNewChat,
+  } = useHomeView();
 
-  const newChat = closePreview;
   const onPreviewEntityChange = (
     entity: PreviewSelection | undefined,
     options?: { activate?: boolean }
@@ -128,7 +132,7 @@ function HomeViewRoot() {
                   <HomeListPane
                     hasPreview={previewTarget() !== undefined || calendarOpen()}
                     onPreviewEntityChange={onPreviewEntityChange}
-                    onNewChat={newChat}
+                    onNewChat={startNewChat}
                   />
                 </DebugSuspense>
               }

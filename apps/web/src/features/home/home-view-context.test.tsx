@@ -146,3 +146,30 @@ describe('the item the preview already shows', () => {
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 });
+
+describe('New chat', () => {
+  it('returns to the start pane and asks the composer to take focus', () => {
+    const { view, setParams } = mount();
+    setParams({ documentType: 'md', documentId: 'doc-a' });
+    mocks.navigate.mockClear();
+    view.startNewChat();
+    expect(view.newChatFocusRequest()).toBe(1);
+    expect(mocks.navigate).toHaveBeenCalledOnce();
+    expect(mocks.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        route: { id: 'home' },
+        params: {},
+      }),
+      expect.anything()
+    );
+  });
+
+  it('asks the composer to take focus when the start pane is already showing', () => {
+    const { view } = mount();
+    expect(view.newChatFocusRequest()).toBe(0);
+    view.startNewChat();
+    expect(view.newChatFocusRequest()).toBe(1);
+    view.startNewChat();
+    expect(view.newChatFocusRequest()).toBe(2);
+  });
+});
