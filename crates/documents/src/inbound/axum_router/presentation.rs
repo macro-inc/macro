@@ -434,6 +434,7 @@ pub async fn get_presentation_render_handler<
         [
             (axum::http::header::CONTENT_TYPE, "image/png"),
             (axum::http::header::CACHE_CONTROL, RENDER_CACHE_CONTROL),
+            (axum::http::header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
         png,
     )

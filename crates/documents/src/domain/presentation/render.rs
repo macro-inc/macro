@@ -9,8 +9,9 @@ use pptx_engine::render::scene::Raster;
 /// Most slides one render or edit preview shows.
 pub const MAX_RENDER_SLIDES: usize = 8;
 
-/// Most images one result carries (the agent's limit per tool result).
-pub const MAX_IMAGES: usize = ai_toolset::transient_media::MAX_TRANSIENT_IMAGES;
+/// Most images one render or preview makes: what one tool result may show a
+/// model (the toolset's tests hold it to the agent's limit).
+pub const MAX_IMAGES: usize = 2;
 
 /// Most slides one image holds, as a two-column sheet.
 const SHEET_SLIDES: usize = 4;

@@ -8,7 +8,7 @@ mod describe;
 mod render;
 
 pub use describe::describe;
-pub use render::{MAX_PNG_BYTES, MAX_RENDER_SLIDES, SlideImage, plan_images};
+pub use render::{MAX_IMAGES, MAX_PNG_BYTES, MAX_RENDER_SLIDES, SlideImage, plan_images};
 
 use super::rendered_images::{NoRenderedImages, RenderedImageStore};
 
@@ -272,6 +272,9 @@ impl PresentationService {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         file_id: &str,
     ) -> anyhow::Result<Option<Vec<u8>>> {
+        if !is_file_id(file_id) {
+            return Ok(None);
+        }
         self.images
             .read_png(file_id, &render_name_prefix(&receipt.entity().entity_id))
             .await
@@ -319,6 +322,7 @@ impl PresentationService {
             slides_rendered = tracing::field::Empty,
             images = tracing::field::Empty,
             png_bytes = tracing::field::Empty,
+            preview_failed = tracing::field::Empty,
         )
     )]
     pub async fn edit_with_preview(
@@ -355,17 +359,24 @@ impl PresentationService {
             .await
             .context("saving the presentation")?
             .context("saving the presentation")?;
+        // The edit is saved: a preview that could not be made or stored only
+        // means the result shows no images.
         let preview = match (preview, applied.preview) {
-            (EditPreview::ChangedSlides { owner }, Some(images)) => Some(
-                self.store(
+            (EditPreview::ChangedSlides { owner }, Some(Ok(images))) => self
+                .store(
                     &document_id,
                     &owner,
                     applied.slide_count,
                     images.images,
                     images.omitted,
                 )
-                .await?,
-            ),
+                .await
+                .inspect_err(|error| preview_failed("storing", error))
+                .ok(),
+            (_, Some(Err(error))) => {
+                preview_failed("rendering", &error);
+                None
+            }
             _ => None,
         };
         Ok(PresentationEdit {
@@ -426,7 +437,16 @@ struct Applied {
     saved: Vec<u8>,
     outcome: PresentationEditOutcome,
     slide_count: usize,
-    preview: Option<PreviewImages>,
+    /// Images of the changed slides, when asked for and a slide changed; an
+    /// error here never fails the edit.
+    preview: Option<anyhow::Result<PreviewImages>>,
+}
+
+/// Records on the edit's span that its preview failed. The error names no
+/// slide content, only what failed.
+fn preview_failed(step: &'static str, error: &anyhow::Error) {
+    tracing::Span::current().record("preview_failed", true);
+    tracing::warn!(step, error = %error, "the presentation edit was saved without a preview");
 }
 
 /// Applies a batch to a deck; returns the new file, what changed and, when
@@ -473,21 +493,31 @@ fn apply(
         structure_changed: result.structure_changed,
         changed_slides,
     };
-    let preview = if render && !numbers.is_empty() {
+    let preview = (render && !numbers.is_empty()).then(|| {
         let selection = render::select_slides(Some(numbers.as_slice()), pres.slides().len())?;
-        Some(PreviewImages {
+        Ok(PreviewImages {
             images: render::render_images(&mut pres, &selection.shown, embedded_fonts())?,
             omitted: selection.omitted,
         })
-    } else {
-        None
-    };
+    });
     Ok(Applied {
         saved,
         outcome,
         slide_count: pres.slides().len(),
         preview,
     })
+}
+
+/// Longest static file id.
+const MAX_FILE_ID_LEN: usize = 128;
+
+/// Whether `id` has the shape of a static file id (a single path segment).
+fn is_file_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_FILE_ID_LEN
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
 /// How the file names of a presentation's renders start; reads checked for

@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::rendered_images::{RenderedImageStore as _, fake::FakeRenderedImages};
+use crate::domain::rendered_images::{RenderedImageStore, fake::FakeRenderedImages};
 use entity_access::domain::models::{Entity, EntityPermission, EntityType, RequiredPermission};
 use macro_user_id::user_id::MacroUserIdStr;
 use models_permissions::share_permission::access_level::AccessLevel;
@@ -701,4 +701,66 @@ async fn deleting_a_slide_previews_nothing() {
 
 fn owner() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|slides@macro.com".to_owned()).unwrap()
+}
+
+/// An image store that is down.
+struct DownImages;
+
+#[async_trait::async_trait]
+impl RenderedImageStore for DownImages {
+    async fn save_png(
+        &self,
+        _owner: &MacroUserIdStr<'static>,
+        _name: &str,
+        _png: Vec<u8>,
+    ) -> anyhow::Result<crate::domain::rendered_images::StoredImage> {
+        anyhow::bail!("static file service unavailable")
+    }
+
+    async fn read_png(
+        &self,
+        _file_id: &str,
+        _name_prefix: &str,
+    ) -> anyhow::Result<Option<Vec<u8>>> {
+        anyhow::bail!("static file service unavailable")
+    }
+}
+
+#[tokio::test]
+async fn an_edit_is_saved_without_a_preview_when_images_cannot_be_stored() {
+    let files = MemoryFiles::with(DECK);
+    let service = PresentationService::new(files.clone()).with_images(Arc::new(DownImages));
+    let (slide, shape) = first_text_shape(DECK);
+
+    let edit = service
+        .edit_with_preview(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Saved anyway".into(),
+            }],
+            EditPreview::ChangedSlides { owner: owner() },
+        )
+        .await
+        .unwrap();
+
+    assert!(edit.preview.is_none());
+    assert_eq!(files.count(), 2, "the edit is saved");
+    assert!(texts(&files.latest()).iter().any(|t| t == "Saved anyway"));
+}
+
+#[tokio::test]
+async fn a_render_id_that_is_not_a_file_id_is_not_looked_up() {
+    let service =
+        PresentationService::new(MemoryFiles::with(DECK)).with_images(Arc::new(DownImages));
+
+    for id in ["", "../other", "a/b", "file%2F1"] {
+        let png = service
+            .rendered_image(receipt(AccessLevel::View), id)
+            .await
+            .unwrap();
+        assert_eq!(png, None, "{id}");
+    }
 }

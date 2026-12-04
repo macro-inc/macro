@@ -152,3 +152,11 @@ fn an_edit_result_carries_image_references_and_transient_pixels() {
         })
     );
 }
+
+#[test]
+fn a_render_never_makes_more_images_than_a_result_may_show() {
+    assert_eq!(
+        crate::domain::presentation::MAX_IMAGES,
+        ai_toolset::transient_media::MAX_TRANSIENT_IMAGES
+    );
+}
