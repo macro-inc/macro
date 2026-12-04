@@ -36,9 +36,7 @@ channels, the release rollout and runtime updates.
   (`finish_runtime_update`, same transaction, computer row first) and cleared
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
-- The desired runtime (`domain::runtime_admin`, the control plane's `runtime`
-  area) is the default channel's target, kept all at once; `set_target` writes
-  only while the target is still the one the caller read.
+- The desired runtime (`runtime_admin`) is the default channel's target.
 - Channel storage never checks catalog versions (`ChannelAdmin` does). Passes write
   (`promote_candidate`/`halt`) only while unpaused and unchanged. `follow_newest`
   picks the major's newest release (`followed` span); `max_unavailable` is stored only.
@@ -48,5 +46,4 @@ channels, the release rollout and runtime updates.
   logs. Halting evidence older than `resumed_at` is ignored.
 - A bundle runs only if `valid` against the deployment's
   `TeammateRuntimeBucketUrl` origin, the one enrollment and the updater accept.
-- Use this crate's spec (`COMPUTER_SPEC`), never `agent_harness`'s
-  `SandboxSize`.
+- Use `COMPUTER_SPEC`, never `agent_harness`'s `SandboxSize`.
