@@ -81,12 +81,17 @@ export function withComposerTimeZone(
   return { ...time, startsAt, endsAt, timeZone };
 }
 
+/** An instant's clock time (`yyyy-MM-ddTHH:mm`) in `timeZone`. */
+function clockIn(instant: Date, timeZone: string): string {
+  return format(TZDateMini.tz(timeZone, instant), "yyyy-MM-dd'T'HH:mm");
+}
+
 /** A device-zone clock time (`yyyy-MM-ddTHH:mm`) as the same instant's clock in `timeZone`. */
 function wallClockIn(value: string, timeZone: string): string {
   if (!value.includes('T')) return value;
   const instant = new Date(value);
   if (Number.isNaN(instant.getTime())) return value;
-  return format(TZDateMini.tz(timeZone, instant), "yyyy-MM-dd'T'HH:mm");
+  return clockIn(instant, timeZone);
 }
 
 /**
@@ -109,21 +114,39 @@ export function withWallClockIn<
 /**
  * `values` written in `timeZone` when that keeps both picked moments, else
  * `undefined`: in a repeated daylight-saving hour two moments share one clock
- * time there, and the draft then stays in the device's zone.
+ * time there, and the draft then stays in the device's zone. A caller holding
+ * the moments themselves passes them as `moments`, since a device clock time
+ * in the device's own repeated hour reads as the earlier of its two.
  */
 export function inTimeZoneKeepingMoments<
   T extends { allDay?: boolean; start?: string; end?: string },
->(values: T, timeZone: string): T | undefined {
-  const converted = withWallClockIn(values, timeZone);
+>(
+  values: T,
+  timeZone: string,
+  moments?: { start: Date; end: Date }
+): T | undefined {
   if (values.allDay || !values.start?.includes('T') || !values.end) {
-    return converted;
+    return withWallClockIn(values, timeZone);
   }
+  const start = moments?.start ?? new Date(values.start);
+  const end = moments?.end ?? new Date(values.end);
+  if (
+    !isValidComposerTimeZone(timeZone) ||
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime())
+  )
+    return undefined;
+  const converted = {
+    ...values,
+    start: clockIn(start, timeZone),
+    end: clockIn(end, timeZone),
+  };
   const kept = composerRangeInstants(
-    { allDay: false, start: converted.start ?? '', end: converted.end ?? '' },
+    { allDay: false, start: converted.start, end: converted.end },
     timeZone
   );
-  const sameStart = kept?.start.getTime() === new Date(values.start).getTime();
-  const sameEnd = kept?.end.getTime() === new Date(values.end).getTime();
+  const sameStart = kept?.start.getTime() === start.getTime();
+  const sameEnd = kept?.end.getTime() === end.getTime();
   return sameStart && sameEnd ? converted : undefined;
 }
 

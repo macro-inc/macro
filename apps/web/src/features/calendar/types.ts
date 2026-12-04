@@ -272,6 +272,19 @@ export function reminderCalendarIdOf(
   return event.reminderCalendarId ?? event.calendarId;
 }
 
+type OccurrenceTime = CalendarOccurrenceItem['occurrence']['time'];
+
+/**
+ * A timed occurrence's zone. The server stores occurrences without one, so a
+ * read from the occurrence table falls back to the series' own zone, which
+ * wording a repeat rule on the reader's days needs.
+ */
+function occurrenceTimeZone(time: OccurrenceTime, series: OccurrenceTime) {
+  if (time.kind !== 'timed') return undefined;
+  if (time.timeZone) return time.timeZone;
+  return series.kind === 'timed' ? (series.timeZone ?? undefined) : undefined;
+}
+
 /**
  * Maps one backend occurrence projection into the single chip it renders as,
  * showing the first copy whose calendar the viewer has on and loaded, and
@@ -331,7 +344,7 @@ export function mapCalendarOccurrence(
     visibility: content.visibility,
     calendarId,
     sourceCalendarIds: sources.map((candidate) => candidate.calendarId),
-    timeZone: time.kind === 'timed' ? (time.timeZone ?? undefined) : undefined,
+    timeZone: occurrenceTimeZone(time, event.time),
     title: content.title,
     calendar: source,
     visibleCalendars: visibleCalendars.length > 0 ? visibleCalendars : [source],

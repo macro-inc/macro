@@ -448,6 +448,29 @@ pub fn build_docx_staging_bucket_document_key(
     )
 }
 
+/// Builds the S3 key the `.doc` upgrade of a legacy Word file uploaded as a
+/// DOCX writes to, beside the upload in the staging bucket. `trace_id` names
+/// the trace that asked for the upgrade, which the object's own
+/// object-created event can't carry.
+/// Format: `{owner}/{document_id}/{document_version_id}.upgraded[.{trace_id}].docx`
+pub fn build_docx_staging_bucket_upgraded_key(
+    owner: &Owner,
+    document_id: &str,
+    document_version_id: i64,
+    trace_id: Option<&str>,
+) -> String {
+    let name = match trace_id {
+        Some(trace_id) => format!("{document_version_id}.{UPGRADED_DOCUMENT_FILE_NAME}.{trace_id}"),
+        None => format!("{document_version_id}.{UPGRADED_DOCUMENT_FILE_NAME}"),
+    };
+    build_document_key_from_segment(
+        &owner_segment(owner),
+        document_id,
+        name,
+        Some(DOCX_EXTENSION),
+    )
+}
+
 /// Builds the S3 key for a temporary DOCX export file.
 /// Format: `temp_files/{document_id}.docx`
 pub fn build_temp_docx_key(document_id: &str) -> String {
