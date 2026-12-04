@@ -15,16 +15,16 @@ async fn existing_first_account_does_not_starve_later_new_accounts() {
     let bindings: Vec<_> = (0..205)
         .map(|_| Binding {
             link_id: Uuid::now_v7(),
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
         })
         .collect();
     let first = bindings[0];
     let mut owners = HashMap::from([(
         first.link_id,
         RunningAccount {
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
             cancellation: CancellationToken::new(),
             task: tokio::spawn(std::future::pending()),
         },
@@ -48,8 +48,8 @@ async fn a_replica_at_capacity_retains_owners_and_admits_no_new_actor() {
     let bindings = (0..205)
         .map(|_| Binding {
             link_id: Uuid::now_v7(),
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
         })
         .collect::<Vec<_>>();
     let owners = bindings[..150]
@@ -58,8 +58,8 @@ async fn a_replica_at_capacity_retains_owners_and_admits_no_new_actor() {
             (
                 binding.link_id,
                 RunningAccount {
-                    sync_generation: 1,
-                    grant_generation: 1,
+                    sync_generation: SyncGeneration::new(1),
+                    grant_generation: GrantGeneration::new(1),
                     cancellation: CancellationToken::new(),
                     task: tokio::spawn(std::future::pending()),
                 },
@@ -85,8 +85,8 @@ async fn empty_rounds_preserve_first_enrollment_and_listening_starts_only_once()
     ));
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     // A later thirty-second poll can still admit the first account without
     // receiving a notification or having an existing owner.

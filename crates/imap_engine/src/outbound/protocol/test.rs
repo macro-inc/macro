@@ -421,8 +421,8 @@ async fn smtp_pool_reuses_one_connection_but_never_another_binding() {
     );
     let binding = Binding {
         link_id: uuid::Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let owner = format!("pool-{}@maillab.example.net", uuid::Uuid::now_v7());
     let credentials = Credentials {
@@ -514,8 +514,8 @@ async fn real_smtp_temporary_and_permanent_refusals_do_not_submit_data() {
             features: None,
             binding: Some(Binding {
                 link_id: uuid::Uuid::now_v7(),
-                sync_generation: 1,
-                grant_generation: 1,
+                sync_generation: SyncGeneration::new(1),
+                grant_generation: GrantGeneration::new(1),
             }),
             user_id: "owner".into(),
             email: owner.clone(),
@@ -602,8 +602,8 @@ async fn lost_real_smtp_final_reply_is_unknown_and_a_restarted_engine_never_retr
     });
     let binding = Binding {
         link_id: uuid::Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let owner = format!("lost-final-{}@maillab.example.net", binding.link_id);
     let credentials = Credentials {
@@ -912,8 +912,8 @@ async fn imap_spare_connection_reuses_only_the_same_binding_and_disconnect_evict
     );
     let binding = Binding {
         link_id: uuid::Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let user = format!("imap-pool-{}@example.net", binding.link_id);
     let login = Login {
@@ -940,7 +940,7 @@ async fn imap_spare_connection_reuses_only_the_same_binding_and_disconnect_evict
     }
     assert_eq!(connections.load(Ordering::Acquire), 1);
     credentials.binding = Some(Binding {
-        grant_generation: 2,
+        grant_generation: GrantGeneration::new(2),
         ..binding
     });
     let mut command = protocol.command_session(&credentials).await.unwrap();

@@ -7,8 +7,8 @@ use tokio::{sync::oneshot, task::JoinHandle};
 pub(crate) const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 
 pub(super) struct RunningAccount {
-    sync_generation: i64,
-    grant_generation: i64,
+    sync_generation: SyncGeneration,
+    grant_generation: GrantGeneration,
     cancellation: CancellationToken,
     task: JoinHandle<()>,
 }

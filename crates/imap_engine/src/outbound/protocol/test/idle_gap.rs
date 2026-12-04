@@ -152,8 +152,8 @@ async fn peer(arrival: Arrival) -> IdlePeer {
             features: None,
             binding: Some(Binding {
                 link_id: uuid::Uuid::now_v7(),
-                sync_generation: 1,
-                grant_generation: 1,
+                sync_generation: SyncGeneration::new(1),
+                grant_generation: GrantGeneration::new(1),
             }),
             user_id: "synthetic-owner".into(),
             email: "reader@example.net".into(),
@@ -415,8 +415,8 @@ async fn real_tls_mail_after_snapshot_commit_is_indexed_without_an_idle_timeout(
     };
     let binding = Binding {
         link_id: uuid::Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let credentials = Credentials {
         features: None,

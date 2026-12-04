@@ -11,8 +11,8 @@ async fn unchanged_ten_thousand_message_sync_preserves_the_committed_revision(po
     schema(&pool).await;
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     sqlx::query!(
         "INSERT INTO email_links(id,macro_id,provider) VALUES($1,'owner','IMAP')",

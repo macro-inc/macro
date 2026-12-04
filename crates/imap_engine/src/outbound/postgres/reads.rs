@@ -46,8 +46,8 @@ impl PgRepository {
                 AND l.grant_generation = a.grant_generation
             "#,
             binding.link_id,
-            binding.sync_generation,
-            binding.grant_generation,
+            binding.sync_generation.get(),
+            binding.grant_generation.get(),
         )
         .fetch_optional(&mut *connection)
         .await

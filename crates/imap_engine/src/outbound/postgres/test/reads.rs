@@ -26,8 +26,8 @@ async fn scoped_reads_share_a_snapshot_and_cannot_mutate_or_outlive_access(pool:
     ).execute(&pool).await.unwrap();
     let binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let repo = PgRepository::new(pool.clone());
     let (mut snapshot, mut before) = repo.begin_read(binding).await.unwrap();

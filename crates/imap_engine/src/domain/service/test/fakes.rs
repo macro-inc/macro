@@ -298,8 +298,8 @@ impl CredentialCipher for TestCipher {
             features: None,
             binding: Some(Binding {
                 link_id: _id,
-                sync_generation: 1,
-                grant_generation: 1,
+                sync_generation: SyncGeneration::new(1),
+                grant_generation: GrantGeneration::new(1),
             }),
             user_id: "owner".into(),
             email: "owner@example.net".into(),

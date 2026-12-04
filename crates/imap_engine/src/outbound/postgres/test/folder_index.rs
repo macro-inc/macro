@@ -23,8 +23,8 @@ async fn binding(pool: &PgPool) -> Binding {
     sqlx::query!("INSERT INTO imap_accounts(link_id,user_id,sync_generation,grant_generation,credential_ciphertext,state)VALUES($1,'owner',1,1,decode('01','hex'),$2)",link,serde_json::to_value(AccountState::default()).unwrap()).execute(pool).await.unwrap();
     Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     }
 }
 

@@ -135,8 +135,8 @@ async fn peer_with_source(source: Vec<u8>) -> Peer {
         features: None,
         binding: Some(Binding {
             link_id: uuid::Uuid::now_v7(),
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
         }),
         user_id: "synthetic-owner".into(),
         email: "synthetic@example.net".into(),
@@ -373,8 +373,8 @@ async fn one_stalled_mailbox_cannot_fill_global_interactive_slots_with_waiters()
     let engine = indexed_engine(transport);
     let binding = Binding {
         link_id: uuid::Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let (entered, mut entries) = tokio::sync::mpsc::unbounded_channel();
     let mut reads = tokio::task::JoinSet::new();
@@ -500,8 +500,8 @@ async fn a_fourth_user_read_retries_after_capacity_returns_without_holding_a_glo
     let engine = indexed_engine(transport);
     let binding = Binding {
         link_id: uuid::Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let mut reads = tokio::task::JoinSet::new();
     for _ in 0..3 {
@@ -557,8 +557,8 @@ async fn marking_read_after_opening_a_thread_retries_before_any_provider_write()
     let engine = indexed_engine(transport);
     let binding = Binding {
         link_id: uuid::Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let mut reads = tokio::task::JoinSet::new();
     for _ in 0..3 {

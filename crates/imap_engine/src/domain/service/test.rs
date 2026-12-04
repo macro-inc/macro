@@ -143,8 +143,8 @@ async fn uncertain_send_is_persisted_before_io_and_is_not_sent_again_after_resta
     });
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -277,8 +277,8 @@ async fn a_send_deadline_pauses_other_attempts_but_never_replays_the_unknown_one
     });
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -405,8 +405,8 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
     });
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let id = "sent-once".to_owned();
     let correlation = Uuid::now_v7();
@@ -573,8 +573,8 @@ async fn an_actor_that_loses_its_first_owner_claim_exits_instead_of_holding_capa
     );
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(1),
@@ -628,8 +628,8 @@ async fn a_definite_refusal_clears_the_unknown_fence_without_persisting_new_outc
     });
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),

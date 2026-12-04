@@ -423,8 +423,8 @@ async fn scale(pool: PgPool, count: usize) {
         .unwrap();
     let binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let engine = Engine::new_for_test(
         VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),

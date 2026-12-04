@@ -75,8 +75,8 @@ async fn two_replicas_serialize_commands_and_reject_stale_or_other_provider_bind
     .unwrap();
     let binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let first = PgRepository::new(pool.clone());
     let second = PgRepository::new(pool.clone());
@@ -163,7 +163,7 @@ async fn two_replicas_serialize_commands_and_reject_stale_or_other_provider_bind
     assert!(matches!(
         second
             .acquire(Binding {
-                grant_generation: 2,
+                grant_generation: GrantGeneration::new(2),
                 ..binding
             })
             .await,
@@ -208,8 +208,8 @@ async fn two_replicas_serialize_commands_and_reject_stale_or_other_provider_bind
             .connect(
                 Binding {
                     link_id: second_link,
-                    sync_generation: 1,
-                    grant_generation: 1
+                    sync_generation: SyncGeneration::new(1),
+                    grant_generation: GrantGeneration::new(1)
                 },
                 "macro|other@example.net",
                 Some(vec![1]),
@@ -240,8 +240,8 @@ async fn connection_owner_takeover_is_fenced_and_old_owner_cannot_release_succes
     .unwrap();
     let binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let repo = PgRepository::new(pool.clone());
     repo.put_verification(VerifiedAccount {
@@ -279,7 +279,7 @@ async fn connection_owner_takeover_is_fenced_and_old_owner_cannot_release_succes
     .await
     .unwrap();
     let binding = Binding {
-        sync_generation: 2,
+        sync_generation: SyncGeneration::new(2),
         ..binding
     };
     sqlx::query!(
@@ -416,8 +416,8 @@ async fn consumed_verification_is_scrubbed_and_same_binding_can_replay_after_exp
     .unwrap();
     let binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let repo = PgRepository::new(pool.clone());
     repo.put_verification(VerifiedAccount {
@@ -458,7 +458,7 @@ async fn consumed_verification_is_scrubbed_and_same_binding_can_replay_after_exp
     assert_eq!(
         repo.connect(
             Binding {
-                grant_generation: 2,
+                grant_generation: GrantGeneration::new(2),
                 ..binding
             },
             "owner",
@@ -593,8 +593,8 @@ async fn large_mailbox_point_reads_and_writes_preserve_unloaded_rows(pool: PgPoo
     let repo = PgRepository::new(pool.clone());
     let binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let (mut loading, staged) = repo.begin_acquisition(binding).await.unwrap();
     let idle = sqlx::query_scalar!(
@@ -758,8 +758,8 @@ async fn sync_loads_draft_metadata_and_retires_only_the_confirmed_frozen_submiss
     ).execute(&pool).await.unwrap();
     let binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let repository = PgRepository::new(pool.clone());
     let mut draft_account = repository.acquire(binding).await.unwrap();
@@ -966,8 +966,8 @@ async fn owner_settings_survive_refusal_and_reconnect_fences_stale_edit(pool: Pg
     let link = Uuid::now_v7();
     let mut binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     sqlx::query!(
         r#"
@@ -1075,8 +1075,8 @@ async fn owner_settings_survive_refusal_and_reconnect_fences_stale_edit(pool: Pg
         repo.credentials_for_settings(binding).await.unwrap().0,
         "settings-owner"
     );
-    binding.sync_generation = 2;
-    binding.grant_generation = 2;
+    binding.sync_generation = SyncGeneration::new(2);
+    binding.grant_generation = GrantGeneration::new(2);
     promote(&repo, binding).await;
     sqlx::query!(
         r#"
@@ -1242,9 +1242,9 @@ async fn replicas_preserve_full_owned_capacity_and_only_fill_unowned_slots(pool:
     .unwrap();
     let refreshed = repo.bindings(2000, &first_ids).await.unwrap();
     assert!(
-        refreshed
-            .iter()
-            .any(|b| b.link_id == changed && b.sync_generation == 2 && b.grant_generation == 2),
+        refreshed.iter().any(|b| b.link_id == changed
+            && b.sync_generation == SyncGeneration::new(2)
+            && b.grant_generation == GrantGeneration::new(2)),
         "the scheduler must receive the successor binding so it cancels the old generation"
     );
     let expired = first[1];

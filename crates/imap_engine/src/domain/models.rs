@@ -71,9 +71,9 @@ pub struct Binding {
     /// Mailbox link.
     pub link_id: Uuid,
     /// Synchronization generation.
-    pub sync_generation: i64,
+    pub sync_generation: SyncGeneration,
     /// Credential generation.
-    pub grant_generation: i64,
+    pub grant_generation: GrantGeneration,
 }
 
 /// Password held only for one connection or encrypted immediately.
@@ -156,9 +156,9 @@ pub struct ConnectRequest {
     /// Owner previously bound to verification.
     pub owner_user_id: String,
     /// Synchronization generation.
-    pub sync_generation: i64,
+    pub sync_generation: SyncGeneration,
     /// Credential generation.
-    pub grant_generation: i64,
+    pub grant_generation: GrantGeneration,
 }
 
 /// Physical folder purpose, resolved by the engine.

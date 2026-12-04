@@ -55,8 +55,8 @@ async fn kms_configuration_drift_never_parks_a_fleet_and_corruption_needs_a_good
                             request["EncryptionContext"]["object_id"].as_str().unwrap(),
                         )
                         .unwrap(),
-                        sync_generation: 1,
-                        grant_generation: 1,
+                        sync_generation: SyncGeneration::new(1),
+                        grant_generation: GrantGeneration::new(1),
                     })
                 },
                 user_id: "owner".into(),

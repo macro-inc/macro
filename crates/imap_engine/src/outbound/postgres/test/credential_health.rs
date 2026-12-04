@@ -29,8 +29,8 @@ async fn recovery_notification_is_scheduled_after_restart_but_completed_parking_
         "#, link, state).execute(&pool).await.unwrap();
     let binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let restarted = PgRepository::new(pool.clone());
     assert_eq!(restarted.bindings(2000, &[]).await.unwrap(), vec![binding]);

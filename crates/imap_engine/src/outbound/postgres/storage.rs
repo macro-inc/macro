@@ -1085,8 +1085,8 @@ impl PgRepository {
                 revision
             "#,
             a.binding.link_id,
-            a.binding.sync_generation,
-            a.binding.grant_generation,
+            a.binding.sync_generation.get(),
+            a.binding.grant_generation.get(),
             lease,
             a.revision,
             health,

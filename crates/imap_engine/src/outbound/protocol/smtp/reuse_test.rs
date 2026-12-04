@@ -36,8 +36,8 @@ pub(super) async fn pooled_connection() -> (
         features: None,
         binding: Some(Binding {
             link_id: uuid::Uuid::now_v7(),
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
         }),
         user_id: "synthetic-owner".into(),
         email: "owner@example.net".into(),
@@ -364,8 +364,8 @@ async fn submission_after_smtp_data(pool: sqlx::PgPool, during_data: DuringSmtpD
     let (transport, credentials, socket, listener) = pooled_connection().await;
     let old = credentials.binding.unwrap();
     let next = Binding {
-        sync_generation: old.sync_generation + 1,
-        grant_generation: old.grant_generation + 1,
+        sync_generation: SyncGeneration::new(old.sync_generation.get() + 1),
+        grant_generation: GrantGeneration::new(old.grant_generation.get() + 1),
         ..old
     };
     let other = uuid::Uuid::now_v7();

@@ -155,8 +155,8 @@ impl Repository for PgRepository {
                     link_id
             "#,
             b.link_id,
-            b.sync_generation,
-            b.grant_generation,
+            b.sync_generation.get(),
+            b.grant_generation.get(),
             owner,
             OWNER_LEASE_BUDGET.as_secs_f64(),
         ).fetch_optional(&self.pool).await.map_err(db_error)?;
@@ -175,8 +175,8 @@ impl Repository for PgRepository {
             ) AS "owned!"
             "#,
             b.link_id,
-            b.sync_generation,
-            b.grant_generation,
+            b.sync_generation.get(),
+            b.grant_generation.get(),
             owner,
         )
         .fetch_one(&self.pool)
@@ -358,8 +358,8 @@ impl Repository for PgRepository {
                 "#,
                 b.link_id,
                 owner,
-                b.sync_generation,
-                b.grant_generation,
+                b.sync_generation.get(),
+                b.grant_generation.get(),
             )
             .fetch_optional(&mut *tx)
             .await
@@ -416,8 +416,8 @@ impl Repository for PgRepository {
             "#,
             b.link_id,
             owner,
-            b.sync_generation,
-            b.grant_generation,
+            b.sync_generation.get(),
+            b.grant_generation.get(),
             ciphertext,
             state,
         ).execute(&mut *tx).await.map_err(db_error)?.rows_affected();
@@ -461,8 +461,8 @@ impl Repository for PgRepository {
                 AND l.grant_generation = a.grant_generation
             "#,
             b.link_id,
-            b.sync_generation,
-            b.grant_generation,
+            b.sync_generation.get(),
+            b.grant_generation.get(),
         )
         .fetch_optional(&self.pool)
         .await
@@ -547,8 +547,8 @@ impl Repository for PgRepository {
                 AND a.lease_id=$5 AND a.lease_until>now()"#,
             binding.link_id,
             draft_id.as_str(),
-            binding.sync_generation,
-            binding.grant_generation,
+            binding.sync_generation.get(),
+            binding.grant_generation.get(),
             lease_id,
         )
         .fetch_optional(&self.pool)
@@ -583,8 +583,8 @@ impl Repository for PgRepository {
                 AND l.grant_generation = a.grant_generation
             "#,
             a.binding.link_id,
-            a.binding.sync_generation,
-            a.binding.grant_generation,
+            a.binding.sync_generation.get(),
+            a.binding.grant_generation.get(),
             lease,
             a.revision,
             COMMAND_LEASE_BUDGET.as_secs_f64(),
@@ -628,8 +628,8 @@ impl Repository for PgRepository {
                 AND grant_generation = $3
             "#,
             b.link_id,
-            b.sync_generation,
-            b.grant_generation,
+            b.sync_generation.get(),
+            b.grant_generation.get(),
         )
         .execute(&self.pool)
         .await
@@ -732,8 +732,8 @@ impl Repository for PgRepository {
             .into_iter()
             .map(|r| Binding {
                 link_id: r.link_id,
-                sync_generation: r.sync_generation,
-                grant_generation: r.grant_generation,
+                sync_generation: SyncGeneration::new(r.sync_generation),
+                grant_generation: GrantGeneration::new(r.grant_generation),
             })
             .collect())
     }

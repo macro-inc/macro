@@ -83,8 +83,8 @@ impl PgRepository {
                 a.folder_preferences_revision
             "#,
             b.link_id,
-            b.sync_generation,
-            b.grant_generation,
+            b.sync_generation.get(),
+            b.grant_generation.get(),
             lease,
             COMMAND_LEASE_BUDGET.as_secs_f64(),
         )
@@ -113,8 +113,8 @@ impl PgRepository {
                                 AND l.grant_generation = a.grant_generation) AS "current!"
                     "#,
                     b.link_id,
-                    b.sync_generation,
-                    b.grant_generation,
+                    b.sync_generation.get(),
+                    b.grant_generation.get(),
                 )
                 .fetch_one(&mut *tx)
                 .await

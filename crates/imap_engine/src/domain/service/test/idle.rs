@@ -98,8 +98,8 @@ async fn a_planned_idle_restart_stays_stable_and_rearms_without_rescanning() {
     );
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let cancelled = tokio_util::sync::CancellationToken::new();
     let mut actor = Box::pin(
@@ -215,8 +215,8 @@ async fn an_unavailable_baseline_backs_off_full_scans_to_the_periodic_walk() {
     );
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let cancelled = tokio_util::sync::CancellationToken::new();
     let mut actor = Box::pin(engine.run_account(binding, cancelled.clone()));

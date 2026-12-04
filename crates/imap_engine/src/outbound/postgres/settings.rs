@@ -27,8 +27,8 @@ impl SettingsRepository for PgRepository {
                 AND l.grant_generation = a.grant_generation
             "#,
             b.link_id,
-            b.sync_generation,
-            b.grant_generation,
+            b.sync_generation.get(),
+            b.grant_generation.get(),
         )
         .fetch_optional(&self.pool)
         .await
@@ -53,8 +53,8 @@ impl SettingsRepository for PgRepository {
                 AND grant_generation = $3
             "#,
             b.link_id,
-            b.sync_generation,
-            b.grant_generation,
+            b.sync_generation.get(),
+            b.grant_generation.get(),
         )
         .fetch_optional(&self.pool)
         .await
@@ -90,8 +90,8 @@ impl SettingsRepository for PgRepository {
             LIMIT $4
             "#,
             b.link_id,
-            b.sync_generation,
-            b.grant_generation,
+            b.sync_generation.get(),
+            b.grant_generation.get(),
             MAX_FOLDER_CATALOG as i64 + 1,
         ).fetch_all(&self.pool).await.map_err(db_error)?;
         if records.len() > MAX_FOLDER_CATALOG {
@@ -150,8 +150,8 @@ impl SettingsRepository for PgRepository {
                 CROSS JOIN LATERAL pg_notify('imap_config_changed', c.link_id::text)
             "#,
             b.link_id,
-            b.sync_generation,
-            b.grant_generation,
+            b.sync_generation.get(),
+            b.grant_generation.get(),
             change.expected_revision,
             roles,
             exclusions,

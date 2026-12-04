@@ -54,8 +54,8 @@ impl Rig {
             repository,
             binding: Binding {
                 link_id: Uuid::now_v7(),
-                sync_generation: 1,
-                grant_generation: 1,
+                sync_generation: SyncGeneration::new(1),
+                grant_generation: GrantGeneration::new(1),
             },
             now: std::sync::Mutex::new(Utc.timestamp_opt(1_800_000_000, 0).unwrap()),
         }

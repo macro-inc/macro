@@ -61,8 +61,8 @@ async fn an_owner_lost_during_sync_queue_never_starts_provider_work() {
             .unwrap();
         let binding = Binding {
             link_id: Uuid::now_v7(),
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
         };
         let mut actor =
             Box::pin(engine.run_account(binding, tokio_util::sync::CancellationToken::new()));
@@ -131,8 +131,8 @@ async fn queued_actor_renews_ownership_before_the_lease_can_expire() {
         .unwrap();
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let cancellation = tokio_util::sync::CancellationToken::new();
     let mut actor = Box::pin(engine.run_account(binding, cancellation.clone()));
@@ -206,8 +206,8 @@ async fn failed_heartbeat_keeps_inflight_work_alive_until_its_lease_is_released(
     );
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let cancellation = tokio_util::sync::CancellationToken::new();
     let mut actor = Box::pin(engine.run_account(binding, cancellation.clone()));
@@ -282,8 +282,8 @@ async fn real_owner_loss_aborts_provider_work_and_releases_the_command_lease() {
     );
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let mut actor =
         Box::pin(engine.run_account(binding, tokio_util::sync::CancellationToken::new()));
@@ -351,8 +351,8 @@ async fn ownership_loss_drains_acquisition_before_releasing_without_provider_wor
     );
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let mut actor =
         Box::pin(engine.run_account(binding, tokio_util::sync::CancellationToken::new()));
@@ -421,8 +421,8 @@ async fn a_stalled_heartbeat_does_not_suspend_the_round_or_its_cleanup() {
     );
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let cancellation = tokio_util::sync::CancellationToken::new();
     let mut actor = Box::pin(engine.run_account(binding, cancellation.clone()));

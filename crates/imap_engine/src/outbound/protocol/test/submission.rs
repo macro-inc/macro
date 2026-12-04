@@ -83,8 +83,8 @@ async fn real_tls_missing_sent_folder_cannot_prove_delivery() {
         features: None,
         binding: Some(Binding {
             link_id: uuid::Uuid::now_v7(),
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
         }),
         user_id: "synthetic-owner".into(),
         email: "owner@example.com".into(),
@@ -139,8 +139,8 @@ async fn real_sent_reconciliation_requires_an_exact_message_id_and_never_appends
         features: None,
         binding: Some(Binding {
             link_id: nonce,
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
         }),
         user_id: "synthetic-owner".into(),
         email,

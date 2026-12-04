@@ -37,8 +37,8 @@ async fn graceful_restart_releases_both_leases_before_their_expiry(pool: PgPool)
     .unwrap();
     let binding = Binding {
         link_id: link,
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let repository = Arc::new(PgRepository::new(pool));
     let fake = Arc::new(MemoryRepository {

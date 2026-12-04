@@ -218,6 +218,42 @@ impl std::borrow::Borrow<String> for MessageId {
         &self.0
     }
 }
+macro_rules! link_generation {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(i64);
+
+        impl $name {
+            /// The generation the host's link row holds.
+            pub const fn new(value: i64) -> Self {
+                Self(value)
+            }
+            /// The stored value.
+            pub const fn get(self) -> i64 {
+                self.0
+            }
+        }
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+    };
+}
+
+link_generation!(
+    /// The link's synchronization generation: a reconnect or reset advances
+    /// it, fencing work started for an earlier mailbox state.
+    SyncGeneration
+);
+link_generation!(
+    /// The link's credential generation: a new password advances it, fencing
+    /// work that holds the previous credentials.
+    GrantGeneration
+);
+
 /// An opaque journal position the engine issued for one folder. Hosts store it
 /// and hand it back; only the engine reads it, and an outdated one is refused.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

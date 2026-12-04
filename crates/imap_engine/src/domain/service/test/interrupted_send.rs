@@ -64,8 +64,8 @@ impl Fixture {
         });
         let binding = Binding {
             link_id: Uuid::now_v7(),
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
         };
         let engine = Self::engine(&repository, &transport, CancellationToken::new());
         let draft = engine.create_draft(binding, OperationClass::Interactive, DraftInput {

@@ -52,8 +52,8 @@ async fn submission_admission_wait_is_bounded_without_marking_or_sending() {
         engine.submit_untracked(
             Binding {
                 link_id: Uuid::now_v7(),
-                sync_generation: 1,
-                grant_generation: 1,
+                sync_generation: SyncGeneration::new(1),
+                grant_generation: GrantGeneration::new(1),
             },
             OperationClass::Interactive,
             &MessageId::from("missing"),
@@ -116,8 +116,8 @@ async fn smtp_receives_the_original_deadline_after_waiting_for_admission() {
     );
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let draft: Draft = engine
         .create_draft(
@@ -206,8 +206,8 @@ async fn interactive_message_lookup_is_not_queued_behind_sync_admission() {
     );
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     // Occupy the two sync slots without performing provider IO. Poll enough
     // waiting syncs once to reproduce the old 16-permit interactive starvation.
@@ -296,8 +296,8 @@ async fn ingestion_burst_does_not_queue_a_user_message_read() {
         );
         let binding = Binding {
             link_id: Uuid::now_v7(),
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
         };
         let mut ingestion = Vec::new();
         for _ in 0..16 {
@@ -390,8 +390,8 @@ async fn queued_accounts_rotate_after_stalled_and_cancelled_sync_rounds() {
     let bindings = (0..7)
         .map(|_| Binding {
             link_id: Uuid::now_v7(),
-            sync_generation: 1,
-            grant_generation: 1,
+            sync_generation: SyncGeneration::new(1),
+            grant_generation: GrantGeneration::new(1),
         })
         .collect::<Vec<_>>();
     let mut rounds = Vec::new();
@@ -498,8 +498,8 @@ async fn configured_sync_capacity_bounds_started_rounds_without_limiting_binding
     .with_sync_concurrency(SyncConcurrency::new(1).unwrap());
     let first = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let second = Binding {
         link_id: Uuid::now_v7(),
@@ -565,8 +565,8 @@ async fn sync_state_loading_counts_toward_the_round_work_budget() {
     );
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     let mut round = Box::pin(engine.sync_now(binding, SyncScope::All));
     assert!(futures::poll!(round.as_mut()).is_pending());
@@ -655,8 +655,8 @@ async fn saturation_is_exportable_while_the_admission_wait_is_still_pending() {
         .unwrap();
     let binding = Binding {
         link_id: Uuid::now_v7(),
-        sync_generation: 1,
-        grant_generation: 1,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
     };
     async {
         let mut queued = Box::pin(engine.sync_now(binding, SyncScope::All));
