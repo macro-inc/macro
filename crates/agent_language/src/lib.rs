@@ -22,6 +22,7 @@
 pub mod ast;
 pub mod diagnostic;
 mod parser;
+mod rules;
 pub mod ts_tree;
 
 pub use ast::Module;
@@ -33,5 +34,7 @@ pub use parser::{BINARY_LEVELS, MAX_DEPTH, PRODUCTIONS};
 /// S1-S5). Returns the tree, or the diagnostics that refuse the program
 /// (the first error; all missing semicolons together).
 pub fn parse(src: &str) -> Result<Module, Vec<Diagnostic>> {
-    parser::parse_tree(src).map_err(|diagnostic| vec![diagnostic])
+    let module = parser::parse_tree(src).map_err(|diagnostic| vec![diagnostic])?;
+    rules::check(&module, src).map_err(|diagnostic| vec![diagnostic])?;
+    Ok(module)
 }
