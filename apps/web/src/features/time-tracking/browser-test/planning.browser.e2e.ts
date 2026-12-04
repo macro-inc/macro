@@ -393,6 +393,32 @@ test.describe('phone Time sheet', () => {
     ]);
   });
 
+  test('a refused typed time leaves Plan off until a field is changed', async ({
+    page,
+  }) => {
+    const sheet = await openSheet(page, 'planning=1');
+    await sheet.getByRole('button', { name: 'Plan time…' }).click();
+    const plan = sheet.getByRole('button', { name: 'Plan', exact: true });
+
+    // "today 2" reads as 2pm on the way to a time that has passed.
+    await sheet
+      .getByRole('textbox', { name: 'When to work on it' })
+      .pressSequentially('today 2-3am');
+    await expect(sheet.getByText('That time has passed')).toBeVisible();
+    await expect(plan).toBeDisabled();
+
+    await sheet.getByLabel('Start').fill('15:00');
+    await sheet.getByLabel('Length').fill('1h');
+    await plan.click();
+    expect(await writes(page)).toEqual([
+      {
+        kind: 'plan',
+        startsAt: '2026-11-04T20:00:00.000Z',
+        endsAt: '2026-11-04T21:00:00.000Z',
+      },
+    ]);
+  });
+
   test('Back returns to the sheet without planning', async ({ page }) => {
     const sheet = await openSheet(page, 'planning=1');
     await sheet.getByRole('button', { name: 'Plan time…' }).click();
