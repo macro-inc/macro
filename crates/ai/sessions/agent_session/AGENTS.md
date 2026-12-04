@@ -41,6 +41,8 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 - Persist `AcpReady` through the fenced log before opening or restoring on an
   already-initialized shared runtime.
 - Session activity hides whole property events without current definition access.
+- A CRM row under a merged-away record's old id counts as the record it went into:
+  `visible_crm_history`, or for bots one `merged_crm_entity_ids` per page.
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
 

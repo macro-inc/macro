@@ -33,7 +33,9 @@ Layers: core, inbound, outbound
   CRM denial removes only team grants.
 - Access checks never follow merged CRM ids (`crm_company_aliases`/`crm_contact_aliases`):
   boundaries call `current_entity_id` first, then authorize and write the returned id. A
-  wrapper service must delegate both merge lookups.
+  wrapper service must delegate both merge lookups. Activity keeps rows under old ids, so
+  its readers call `visible_crm_history`: it resolves the batch (`merged_crm_entity_ids`)
+  and checks only the records the ids name now.
 - Several lookups are fenced by record id or viewer row against stale statistics
   (team-bot CRM lookups, pipeline channel sources, `queries/share_provenance/`); keep the
   fences and their statement timeouts.

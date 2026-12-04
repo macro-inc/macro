@@ -42,7 +42,10 @@ merge leaves one entry there on the company that stays ("merged Old Co into
 this"), with the team-visible values it dropped listed under it; each merge
 keeps its own line. On the Activity screen, in Most active and in the agent's
 activity card, a row about a CRM person or company names the record and opens
-its page ("changed Stage on Sam Rivera", "merged Old Co into Acme"). In the
+its page ("changed Stage on Sam Rivera", "merged Old Co into Acme"). A change
+made on a person or company before it was merged into another stays in You,
+Team and the agent's card while the user can open the record it went into, and
+opens that record. In the
 side panel a property change that runs short truncates the property name first
 (down to 3ch), then its values, so the new value stays readable. A change to
 several options there ends its line at the property name and lists the values
