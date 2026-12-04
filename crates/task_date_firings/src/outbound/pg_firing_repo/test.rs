@@ -194,6 +194,35 @@ async fn a_held_claim_keeps_its_wake_and_is_taken_again_when_its_lease_lapses(po
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_retry_is_claimed_with_the_moment_it_pinned(pool: PgPool) {
+    let repo = PgFiringRepo::new(pool.clone());
+    let date = TaskDate::new(at("2026-12-05T00:00:00Z"), false);
+    repo.upsert(&due(TASK, date, at("2026-12-01T10:00:00Z")))
+        .await
+        .unwrap();
+    let lease = Duration::minutes(5);
+    let now = at("2026-12-05T17:01:00Z");
+    let claimed = repo.claim_due(now, 10, now - lease).await.unwrap();
+    assert!(!claimed[0].retry);
+
+    let moment = at("2026-12-05T17:00:00Z");
+    repo.pin(&claimed[0], moment).await.unwrap();
+    assert_eq!(row(&pool, TASK).await, Some((date.at(), moment, true)));
+    let retry = now + Duration::seconds(30);
+    repo.hold(&claimed[0], retry - lease).await.unwrap();
+    let after = retry + Duration::seconds(1);
+    let again = repo.claim_due(after, 10, after - lease).await.unwrap();
+    assert_eq!((again[0].wake_at, again[0].retry), (moment, true));
+
+    let next = moment + Duration::days(1);
+    repo.reschedule(&again[0], date, again[0].set_at, next)
+        .await
+        .unwrap();
+    let released = repo.claim_due(next, 10, next - lease).await.unwrap();
+    assert!(!released[0].retry);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn two_sweeps_fire_each_due_date_exactly_once(pool: PgPool) {
     let repo = PgFiringRepo::new(pool.clone());
     let tasks = MemoryTasks::default();

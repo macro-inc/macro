@@ -34,6 +34,7 @@ struct ClaimedRow {
     has_time: bool,
     set_at: DateTime<Utc>,
     wake_at: DateTime<Utc>,
+    retry: bool,
 }
 
 impl ClaimedRow {
@@ -47,6 +48,7 @@ impl ClaimedRow {
             date: TaskDate::new(self.date_at, self.has_time),
             set_at: self.set_at,
             wake_at: self.wake_at,
+            retry: self.retry,
             claim,
         })
     }
@@ -142,7 +144,8 @@ impl FiringRepo for PgFiringRepo {
     ) -> Result<Vec<ClaimedFiring>, Report> {
         let claim = Uuid::now_v7();
         // SKIP LOCKED lets every instance sweep at once without two claiming
-        // the same row; the claim columns keep it theirs after the commit.
+        // the same row; the claim columns keep it theirs after the commit. A
+        // claim still on the row is one no write released: a retry.
         let rows = sqlx::query_as!(
             ClaimedRow,
             r#"
@@ -150,7 +153,7 @@ impl FiringRepo for PgFiringRepo {
             SET claim_token = $1,
                 claimed_at = $2
             FROM (
-                SELECT task_id, date_kind, minutes_before
+                SELECT task_id, date_kind, minutes_before, claimed_at
                 FROM task_date_firings
                 WHERE wake_at <= $2
                   AND (claimed_at IS NULL OR claimed_at < $3)
@@ -162,7 +165,8 @@ impl FiringRepo for PgFiringRepo {
               AND firing.date_kind = due.date_kind
               AND firing.minutes_before = due.minutes_before
             RETURNING firing.task_id, firing.date_kind, firing.minutes_before,
-                      firing.date_at, firing.has_time, firing.set_at, firing.wake_at
+                      firing.date_at, firing.has_time, firing.set_at, firing.wake_at,
+                      due.claimed_at IS NOT NULL AS "retry!"
             "#,
             claim,
             now,
@@ -227,6 +231,28 @@ impl FiringRepo for PgFiringRepo {
             minutes(firing)?,
             firing.claim,
             claimed_at,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(err, skip_all)]
+    async fn pin(&self, firing: &ClaimedFiring, wake_at: DateTime<Utc>) -> Result<(), Report> {
+        sqlx::query!(
+            r#"
+            UPDATE task_date_firings
+            SET wake_at = $5
+            WHERE task_id = $1
+              AND date_kind = $2
+              AND minutes_before = $3
+              AND claim_token = $4
+            "#,
+            firing.task_id,
+            firing.kind.as_ref(),
+            minutes(firing)?,
+            firing.claim,
+            wake_at,
         )
         .execute(&self.pool)
         .await?;

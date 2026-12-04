@@ -64,10 +64,15 @@ the due-date notification after it.
   (`FiringSweep::with_whole_day_dates`) it fires at 9:00 on that date in
   their zone. For everyone else it fires on the day its instant falls on, as
   before: a day early west of UTC. The sweep asks the rollout only when it
-  would move the moment (owners west of UTC) and the row is not already
-  planned for one of the two moments: a planned row keeps its moment, so a
-  retry fires under the same `TaskDateFiring::id` whatever the rollout
-  answers by then. `latest_fire` allows such a value 22 hours
+  would move the moment (owners west of UTC). A row first claimed at its
+  planned moment asks again, so a row planned before the rollout changed
+  moves, but never to a moment already past: turned off, a row planned for
+  the date itself still fires then. A retry (`ClaimedFiring::retry`: claimed
+  before and not released since) keeps the moment it was woken for, and a
+  row first reached after its moment saves that moment as its wake (`pin`)
+  before the handler runs, so a retry fires under the same
+  `TaskDateFiring::id` whatever the rollout answers by then.
+  `latest_fire` allows such a value 22 hours
   (9:00 at UTC-12, plus a daylight saving hour) whatever the flag, since the
   sweep re-checks each row exactly.
 - The row is a schedule, not the truth: the sweep compares it with the task's

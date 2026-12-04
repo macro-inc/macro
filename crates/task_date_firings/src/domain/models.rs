@@ -257,9 +257,14 @@ pub struct ClaimedFiring {
     pub date: TaskDate,
     /// When that date was set.
     pub set_at: DateTime<Utc>,
-    /// When the row was due to wake: the moment it was last planned for,
+    /// When the row was due to wake: the moment it was last planned for, or
+    /// the moment a firing of it was for ([`super::ports::FiringRepo::pin`]),
     /// which a retry keeps.
     pub wake_at: DateTime<Utc>,
+    /// Whether an earlier claim of the row ended without rescheduling,
+    /// rewriting or finishing it: a firing put back after a failure
+    /// ([`super::ports::FiringRepo::hold`]), or a claim whose sweep stopped.
+    pub retry: bool,
     /// This claim; a write fenced by it does nothing once the row changed.
     pub claim: Uuid,
 }

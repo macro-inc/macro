@@ -557,3 +557,97 @@ async fn a_retry_keeps_the_planned_moment_when_the_rollout_answer_changes() {
     assert_eq!(fired.len(), 1);
     assert_eq!(fired[0].fire_at, planned);
 }
+
+#[tokio::test]
+async fn a_row_planned_before_the_rollout_is_turned_on_moves_to_its_day() {
+    use properties::domain::ports::{WholeDayDatesOff, WholeDayDatesOn};
+    use std::sync::Arc;
+
+    // 24 November held at 00:00 UTC, planned in Los Angeles while the
+    // rollout was off: 9:00 on 23 November there.
+    let due = TaskDate::new(at("2026-11-24T00:00:00Z"), false);
+    let day_before = at("2026-11-23T17:00:00Z");
+    let on_the_day = at("2026-11-24T17:00:00Z");
+    let mut fixture = fixture(Some("America/Los_Angeles"));
+    fixture.sweep = fixture
+        .sweep
+        .with_whole_day_dates(Arc::new(WholeDayDatesOff));
+    fixture.task_due(due, at("2026-11-20T00:00:00Z"));
+    fixture.sweep.round(due.wake_at()).await.unwrap();
+    assert_eq!(
+        fixture.repo.row(TASK, TaskDateKind::Due).unwrap().wake_at,
+        day_before
+    );
+
+    fixture.sweep = fixture
+        .sweep
+        .with_whole_day_dates(Arc::new(WholeDayDatesOn));
+    fixture.sweep.round(day_before).await.unwrap();
+    assert!(fixture.handler.fired().is_empty());
+    fixture.sweep.round(on_the_day).await.unwrap();
+    let fired = fixture.handler.fired();
+    assert_eq!(fired.len(), 1);
+    assert_eq!(fired[0].fire_at, on_the_day);
+}
+
+#[tokio::test]
+async fn a_row_planned_for_its_day_keeps_it_when_the_rollout_is_turned_off() {
+    use properties::domain::ports::{WholeDayDatesOff, WholeDayDatesOn};
+    use std::sync::Arc;
+
+    let due = TaskDate::new(at("2026-11-24T00:00:00Z"), false);
+    let on_the_day = at("2026-11-24T17:00:00Z");
+    let mut fixture = fixture(Some("America/Los_Angeles"));
+    fixture.sweep = fixture
+        .sweep
+        .with_whole_day_dates(Arc::new(WholeDayDatesOn));
+    fixture.task_due(due, at("2026-11-20T00:00:00Z"));
+    fixture.sweep.round(due.wake_at()).await.unwrap();
+
+    // Read as off, it would be 9:00 on 23 November, a day past.
+    fixture.sweep = fixture
+        .sweep
+        .with_whole_day_dates(Arc::new(WholeDayDatesOff));
+    fixture.sweep.round(on_the_day).await.unwrap();
+    let fired = fixture.handler.fired();
+    assert_eq!(fired.len(), 1);
+    assert_eq!(fired[0].fire_at, on_the_day);
+}
+
+#[tokio::test]
+async fn a_late_first_firing_keeps_its_moment_for_the_retry() {
+    use properties::domain::ports::{WholeDayDatesOff, WholeDayDatesOn};
+    use std::sync::Arc;
+
+    let due = TaskDate::new(at("2026-11-24T00:00:00Z"), false);
+    let on_the_day = at("2026-11-24T17:00:00Z");
+    let mut fixture = fixture(Some("America/Los_Angeles"));
+    fixture.sweep = fixture
+        .sweep
+        .with_whole_day_dates(Arc::new(WholeDayDatesOn));
+    fixture.task_due(due, at("2026-11-20T00:00:00Z"));
+
+    // The sweep first reaches the row a minute after its moment.
+    let late = on_the_day + Duration::minutes(1);
+    fixture.handler.fail(true);
+    fixture.sweep.round(late).await.unwrap();
+    assert!(fixture.handler.fired().is_empty());
+    assert_eq!(
+        fixture.repo.row(TASK, TaskDateKind::Due).unwrap().wake_at,
+        on_the_day
+    );
+
+    // Read as off, the retry would be for 23 November, too late to fire.
+    fixture.handler.fail(false);
+    fixture.sweep = fixture
+        .sweep
+        .with_whole_day_dates(Arc::new(WholeDayDatesOff));
+    fixture
+        .sweep
+        .round(late + RETRY_AFTER + Duration::seconds(1))
+        .await
+        .unwrap();
+    let fired = fixture.handler.fired();
+    assert_eq!(fired.len(), 1);
+    assert_eq!(fired[0].fire_at, on_the_day);
+}

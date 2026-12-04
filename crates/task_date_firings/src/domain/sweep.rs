@@ -236,15 +236,19 @@ where
                 let zone = self.zones.zone(owner).await;
                 let planned = |calendar_days| date.fires_at(zone, calendar_days) - before;
                 // Only owners west of UTC see a stored day as the day before,
-                // so only they need the rollout asked. A row already planned
-                // for one of the two moments keeps it, so a retry fires with
-                // the same id whatever the rollout answers by then.
+                // so only they need the rollout asked. A retry keeps the
+                // moment it was woken for, so it fires under the same id
+                // whatever the rollout answers by then. A row first claimed at
+                // its planned moment asks again, so one planned before the
+                // rollout changed moves, but never to a moment already past.
+                let kept = [true, false]
+                    .into_iter()
+                    .find(|&calendar_days| firing.wake_at == planned(calendar_days))
+                    .filter(|&calendar_days| firing.retry || planned(!calendar_days) <= now);
                 let calendar_days = if planned(true) == planned(false) {
                     false
-                } else if firing.wake_at == planned(true) {
-                    true
-                } else if firing.wake_at == planned(false) {
-                    false
+                } else if let Some(calendar_days) = kept {
+                    calendar_days
                 } else {
                     self.whole_days.enabled_for(owner).await
                 };
@@ -279,6 +283,12 @@ where
             return self.discard(firing, DropReason::Closed).await;
         }
 
+        // A row the sweep reaches only after its moment fires for a moment
+        // it wasn't woken for; keep that moment on the row for a retry.
+        // Lateness already counts from it, the later of the two.
+        if fire_at > firing.wake_at {
+            self.repo.pin(firing, fire_at).await?;
+        }
         let arrived = TaskDateFiring {
             task_id: firing.task_id,
             kind: firing.kind,

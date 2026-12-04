@@ -115,6 +115,7 @@ impl FiringRepo for MemoryRepo {
                 let row = rows
                     .get_mut(&(task_id, kind, minutes_before))
                     .expect("due row");
+                let retry = row.claim.is_some();
                 row.claim = Some((claim, now));
                 ClaimedFiring {
                     task_id,
@@ -123,6 +124,7 @@ impl FiringRepo for MemoryRepo {
                     date: row.date,
                     set_at: row.set_at,
                     wake_at: row.wake_at,
+                    retry,
                     claim,
                 }
             })
@@ -158,6 +160,17 @@ impl FiringRepo for MemoryRepo {
             && row.claim.map(|(claim, _)| claim) == Some(firing.claim)
         {
             row.claim = Some((firing.claim, claimed_at));
+        }
+        Ok(())
+    }
+
+    async fn pin(&self, firing: &ClaimedFiring, wake_at: DateTime<Utc>) -> Result<(), Report> {
+        let mut rows = self.rows.lock().unwrap();
+        let key = (firing.task_id, firing.kind, firing.minutes_before);
+        if let Some(row) = rows.get_mut(&key)
+            && row.claim.map(|(claim, _)| claim) == Some(firing.claim)
+        {
+            row.wake_at = wake_at;
         }
         Ok(())
     }
