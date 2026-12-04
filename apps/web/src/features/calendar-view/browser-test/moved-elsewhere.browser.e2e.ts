@@ -62,6 +62,7 @@ test('deletes the server copy a created event landed on while its confirmation w
   await expect(confirm).toBeVisible();
 
   await page.evaluate(() => window.detailsFixture.landServerCopy());
+  await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
 
   await expect(
