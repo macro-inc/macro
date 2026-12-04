@@ -145,6 +145,9 @@ export function EmailDetailView(props: {
   );
   if (untrack(() => openedFromList()?.id === threadId())) {
     setListOpened(threadId());
+    // A remount without navigating (the pane folding as a split opens
+    // beside it) would otherwise lose it before the entry is next captured.
+    panel.handle.captureEntryState();
   }
   // Only a thread reached from Mail is part of Mail's list: its step keys and
   // controls, the step after Done or a reminder, and the row an undone Trash

@@ -76,6 +76,7 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
       goBack: state.goBack,
       close: state.close,
       currentEntryState: () => state.entryState,
+      captureEntryState: () => {},
       registerEntryStateCaptor: (key: string, read: () => unknown) => {
         state.captors[key] = read;
         return () => {};
