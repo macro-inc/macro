@@ -229,6 +229,29 @@ describe('readSoupFindMatches', () => {
     });
   });
 
+  it('leaves a term shorter than three characters to the loaded rows', async () => {
+    const ports: SoupFindPorts = {
+      cacheHost: () => undefined,
+      fetchFlat: async () => {
+        throw new Error('a short term never reaches the server');
+      },
+      fetchGrouped: async () => {
+        throw new Error('a short term never reaches the server');
+      },
+      entityOf,
+    };
+
+    const result = await readSoupFindMatches({
+      input: LIST_INPUT,
+      term: 'pl',
+      matches: titleContains('pl'),
+      signal: new AbortController().signal,
+      ports,
+    });
+
+    expect(result).toBeUndefined();
+  });
+
   it('reads a grouped list bin by bin, each hit naming its group', async () => {
     const ports: SoupFindPorts = {
       cacheHost: () => undefined,

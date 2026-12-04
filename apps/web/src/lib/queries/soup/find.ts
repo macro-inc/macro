@@ -41,6 +41,12 @@ import type { SoupItemsInput } from './items';
 const CACHE_ROW_CAP = 3000;
 /** Matches the server read collects before it stops (and says so). */
 const SERVER_MATCH_CAP = 2000;
+/**
+ * The shortest term the server reads: a substring predicate on a shorter one
+ * has no trigram to use and scans every row the list's filters allow, so one
+ * or two characters match the loaded or cached rows only.
+ */
+const MIN_SERVER_TERM_LENGTH = 3;
 /** Pages the server read takes before it stops (and says so). */
 const SERVER_PAGE_CAP = 10;
 /** A Soup page's largest size. */
@@ -274,6 +280,7 @@ export async function readSoupFindMatches(
   const local = await readFromCache(options, ports);
   if (local) return local;
   if (options.signal.aborted) return undefined;
+  if (options.term.length < MIN_SERVER_TERM_LENGTH) return undefined;
   return await readFromServer(options, ports);
 }
 
