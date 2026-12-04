@@ -464,6 +464,7 @@ export function createInputActions(
             : sanitizeCalendarDescription(f.body),
           calendarId: calendar.id,
           emailLinkId: calendar.emailLinkId,
+          calendar,
           idempotencyKey: input.id,
           time: {
             kind: 'timed',
