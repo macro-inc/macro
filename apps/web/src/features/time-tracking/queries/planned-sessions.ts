@@ -63,6 +63,11 @@ const SESSION_WRITE_UUID_NAMESPACE = '0b8f3c52-7d0e-4a8e-9c1f-2f6d5a4e7b13';
 
 /** One of the viewer's planned sessions, as every list and reply selects it. */
 export type PlannedSession = PlannedSessionFieldsFragment;
+/** What removing a session needs: which one, its task and the span it shows on. */
+export type PlannedSessionSpan = Pick<
+  PlannedSession,
+  'id' | 'taskId' | 'startsAt' | 'endsAt'
+>;
 /** A session's task, with the fields the Soup lists select. */
 export type PlannedSessionTask = NonNullable<PlannedSession['task']>;
 /** One of the viewer's entries the logged-time read lists. */
@@ -417,7 +422,7 @@ export async function movePlannedSession(
 
 /** Remove one's own session; its block leaves at once. */
 export async function removePlannedSession(
-  args: { session: PlannedSession },
+  args: { session: PlannedSessionSpan },
   dependencies: TimeWriteDependencies
 ): Promise<TimeWriteResult> {
   const { client } = dependencies;

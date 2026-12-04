@@ -117,6 +117,9 @@ it('reads a refused session apart from other refusals', () => {
     )
   ).toBe(false);
   expect(
-    refusesStartSession(ok({ kind: 'committed', data: REPLY }), 'restoreSession')
+    refusesStartSession(
+      ok({ kind: 'committed', data: REPLY }),
+      'restoreSession'
+    )
   ).toBe(false);
 });

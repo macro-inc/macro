@@ -1,7 +1,9 @@
 import type { TimeEntryFieldsFragment } from '@service-storage/graphql/generated/graphql';
-import type { Client } from '@urql/core';
+import { createClient, type Exchange, makeResult } from '@urql/core';
+import { getOperationAST } from 'graphql';
 import { err, ok } from 'neverthrow';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { filter, map, pipe } from 'wonka';
 import type { RunningTimerState } from '../../primitives/running-timer';
 import type { RunningTimer } from '../../queries/timer';
 import { createTimerActions } from './timer-actions';
@@ -100,9 +102,30 @@ function fakeTimer(running: RunningTimer | undefined) {
   return timer;
 }
 
+/** Every planned session removal the server is asked for. */
+const removedSessions: unknown[] = [];
+const sessionServer: Exchange = () => (operations$) =>
+  pipe(
+    operations$,
+    filter((operation) => operation.kind === 'mutation'),
+    map((operation) => {
+      const name = getOperationAST(operation.query)?.name?.value;
+      if (name === 'DeletePlannedSession') {
+        removedSessions.push(operation.variables?.input);
+      }
+      return makeResult(operation, {
+        data: { deletePlannedSession: { deletedSessionId: 'removed' } },
+      });
+    })
+  );
+const SESSION_CLIENT = createClient({
+  url: 'http://localhost/graphql',
+  exchanges: [sessionServer],
+});
+
 function actionsFor(runningTimer: RunningTimerState) {
   return createTimerActions({
-    client: () => ({}) as Client,
+    client: () => SESSION_CLIENT,
     cacheHost: () => undefined,
     viewerId: () => SAVED.userId,
     runningTimer,
@@ -111,6 +134,7 @@ function actionsFor(runningTimer: RunningTimerState) {
 
 beforeEach(() => {
   calls.length = 0;
+  removedSessions.length = 0;
   mocks.dialogNames.length = 0;
   mocks.shown.length = 0;
   for (const mock of [
@@ -329,6 +353,36 @@ it('leaves one record of the time when Undo cannot delete the saved entry', asyn
   const restartId = timer.start.mock.calls[1]?.[0].id;
   expect(restartId).toEqual(expect.any(String));
   expect(timer.discard.mock.calls).toEqual([['timer-2'], [restartId]]);
+  expect(removedSessions).toEqual([]);
+});
+
+it('removes the block it planned again when Undo cannot delete the saved entry', async () => {
+  const timer = fakeTimer(DESIGN);
+  switchedFromSession(timer);
+  timer.start.mockImplementation(async (args) => {
+    calls.push(`start ${args.taskId} from ${args.restoreSession?.sessionId}`);
+    return restartedReply();
+  });
+  mocks.remove.mockImplementation(async () => {
+    calls.push('remove');
+    return err({ kind: 'failed', error: new Error('server error') });
+  });
+
+  actionsFor(timer).start('task-b');
+  await pressUndo();
+
+  await vi.waitFor(() => expect(removedSessions).toHaveLength(1));
+  const restartId = timer.start.mock.calls[1]?.[0].id;
+  expect(calls).toEqual([
+    'discard timer-2',
+    'start task-a from session-1',
+    'remove',
+    `discard ${restartId}`,
+  ]);
+  expect(removedSessions).toEqual([{ id: 'session-1', taskId: 'task-a' }]);
+  expect(mocks.failure).toHaveBeenCalledWith(
+    'Could not undo. Check the time logged on both tasks.'
+  );
 });
 
 it('finishes Undo when a step whose reply was lost did land', async () => {

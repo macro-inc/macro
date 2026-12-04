@@ -14,6 +14,7 @@ import {
 import type { TimeTrackingCapabilities } from '../../context/time-tracking-context';
 import { formatLength } from '../../core/format-length';
 import { loggedMinutes } from '../../core/timer-clock';
+import { createPlannedSessionWrites } from '../../primitives/create-planned-sessions';
 import { createTimeEntryWrites } from '../../primitives/create-task-time';
 import {
   type ReplacedSession,
@@ -73,6 +74,7 @@ function chooseOverLimit(
 export function createTimerActions(capabilities: TimeTrackingCapabilities) {
   const { runningTimer } = capabilities;
   const writes = createTimeEntryWrites(capabilities);
+  const sessions = createPlannedSessionWrites(capabilities);
   const fail = (error: TimeWriteError) => {
     const message = failureMessage(error);
     if (message) toast.failure(message);
@@ -146,8 +148,9 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
    * its entry replaced again to work from, and only then delete the entry it
    * saved, so a failed step never loses the time. A server that cannot plan
    * the session again gets the timer alone. If that delete fails, the
-   * restarted timer is discarded again, so the entry stays the one record of
-   * the interval. No other timer change runs in between.
+   * restarted timer is discarded and the restored session removed again, so
+   * the entry stays the one record of the interval. No other timer change
+   * runs in between.
    */
   async function undoSwitch(
     stopped: TimeEntryFieldsFragment,
@@ -177,6 +180,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
             restoreSession,
           });
         const first = await restart(replaced);
+        const restored = first.isOk() ? replaced : undefined;
         const restarted =
           replaced && refusesStartSession(first, 'restoreSession')
             ? await restart()
@@ -185,6 +189,17 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
         const removed = await writes.remove(stopped);
         if (removed.isOk()) return removed;
         await timerOps.discard(restartId);
+        if (restored) {
+          await sessions.remove(
+            {
+              id: restored.sessionId,
+              taskId: stopped.taskId,
+              startsAt: restored.startsAt,
+              endsAt: restored.endsAt,
+            },
+            'timer.undo'
+          );
+        }
         return removed;
       });
       if (undone.isErr() && !began) return fail(undone.error);

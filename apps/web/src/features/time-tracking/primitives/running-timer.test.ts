@@ -29,8 +29,9 @@ const [serverClock, setServerClock] = createSignal<ServerClockReading>();
 let offline = false;
 
 vi.mock('../queries/timer', async (importOriginal) => ({
-  refusesStartSession: (await importOriginal<typeof import('../queries/timer')>())
-    .refusesStartSession,
+  refusesStartSession: (
+    await importOriginal<typeof import('../queries/timer')>()
+  ).refusesStartSession,
   createRunningTimerQuery: () => ({
     timer,
     serverClock,
