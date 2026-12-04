@@ -86,6 +86,10 @@ use super::response::{
 };
 use super::skill_description::SkillDescription;
 
+/// Word rooms read at once by one process (text, PDF): each read holds the
+/// room's whole state, images included, while it is read.
+static LIVE_WORD_READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
 /// The concrete document service implementation.
 pub struct DocumentServiceImpl<
     R: DocumentRepo,
@@ -399,6 +403,11 @@ impl<
     /// is the document.
     #[tracing::instrument(name = "docx.live_text", skip(self), fields(chars), err)]
     async fn live_word_text(&self, document_id: &str) -> Result<Option<String>, DocumentError> {
+        // Held until the text is read: each read holds the room's state.
+        let _read = LIVE_WORD_READS
+            .acquire()
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))?;
         let Some(snapshot) = self.live_word_state(document_id).await? else {
             return Ok(None);
         };
@@ -2377,7 +2386,12 @@ impl<
                     .upload_url_service
                     .copy_object(&source_key, &dest_key)
                     .await;
-                if copied_pdf.is_err() || !self.reads_live_word(&original_metadata.owner).await {
+                // A copy of an earlier version copies that version's parts;
+                // the room holds only the latest document.
+                if copied_pdf.is_err()
+                    || query_version_id.is_some()
+                    || !self.reads_live_word(&original_metadata.owner).await
+                {
                     copied_pdf
                 } else {
                     // Edits made in Macro live only in the room. Without it
@@ -2593,7 +2607,7 @@ impl<
         let (document_response_metadata, team_task_metadata) = match response {
             Ok(response) => response,
             Err(error) => {
-                if file_type == Some(FileType::Canvas) {
+                if file_type == Some(FileType::Canvas) || canvas_room {
                     self.cleanup_canvas_copy(
                         &new_document_id,
                         canvas_seed_key.as_deref(),
