@@ -27,6 +27,7 @@ export default {
   expired: 'Expired · ask again',
   unavailable: 'This request is no longer available',
   someone: 'Someone',
+  you: 'you',
   answerForbidden: 'You can’t answer this request',
   answerFailed: 'Couldn’t answer the request. Try again.',
   answerSettled: 'This request was already answered, declined or has expired.',

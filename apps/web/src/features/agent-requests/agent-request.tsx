@@ -142,7 +142,11 @@ function createAppAgentRequestsContext(
     async loadLogo(domain) {
       return (await vault.logo(domain)).unwrapOr(undefined);
     },
-    displayName,
+    // The viewer reads as "you", never as their own address.
+    displayName: (userId) =>
+      userId === scope.account.userId
+        ? t('agentRequests.you')
+        : displayName(userId),
     agentFace: (userId) => <UserIcon id={userId} size="fill" />,
     showFailure: (message) => {
       toast.failure(message);

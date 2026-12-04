@@ -22,14 +22,17 @@ function needLabel(request: AgentRequestEvent): string {
   return t(`agentRequests.needs_${request.need}_for`, { host });
 }
 
+/** Short enough for a phone's one line: the time today, the day before. */
 function when(value: string | null): string {
   if (!value) return '';
-  return new Intl.DateTimeFormat(formatLocale(), {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(new Date(value));
+  const at = new Date(value);
+  const today = new Date().toDateString() === at.toDateString();
+  return new Intl.DateTimeFormat(
+    formatLocale(),
+    today
+      ? { hour: 'numeric', minute: '2-digit' }
+      : { month: 'short', day: 'numeric' }
+  ).format(at);
 }
 
 /**

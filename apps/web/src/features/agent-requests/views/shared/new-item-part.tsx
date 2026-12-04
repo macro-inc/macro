@@ -28,30 +28,36 @@ export function NewItemPart(props: {
   }
   return (
     <form
-      class="flex min-h-0 flex-col gap-4"
+      class="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         fireAndForget(save(), 'agent-request-new-item');
       }}
     >
-      <p class="text-xs text-ink-muted">{t('agentRequests.newItemHint')}</p>
-      <ItemForm
-        idPrefix={`agent-request-${props.request.requestId}`}
-        draft={item.draft()}
-        totpKey={item.totpKey()}
-        hasTotp={false}
-        validation={item.validation()}
-        folders={[]}
-        isNew
-        onChange={item.update}
-        onTotpKey={item.updateTotpKey}
-      />
-      <Show when={item.failed()}>
-        <p role="alert" class="text-xs text-failure-ink">
-          {t('agentRequests.saveFailed')}
-        </p>
-      </Show>
-      <div class="flex items-center justify-end gap-2">
+      {/* The fields scroll; Save and Cancel stay pinned under them. */}
+      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
+        <p class="text-xs text-ink-muted">{t('agentRequests.newItemHint')}</p>
+        <ItemForm
+          idPrefix={`agent-request-${props.request.requestId}`}
+          draft={item.draft()}
+          totpKey={item.totpKey()}
+          hasTotp={false}
+          validation={item.validation()}
+          folders={[]}
+          isNew
+          onChange={item.update}
+          onTotpKey={item.updateTotpKey}
+        />
+        <Show when={item.failed()}>
+          <p role="alert" class="text-xs text-failure-ink">
+            {t('agentRequests.saveFailed')}
+          </p>
+        </Show>
+      </div>
+      <div
+        data-new-item-footer
+        class="flex shrink-0 items-center justify-end gap-2 border-t border-edge-muted px-4 py-3"
+      >
         <Button
           type="button"
           size="sm"

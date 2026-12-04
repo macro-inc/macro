@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, Dialog, Panel } from '@ui';
-import { createSignal, type ParentProps } from 'solid-js';
+import { createSignal, type ParentProps, Show } from 'solid-js';
 import { RequestCard } from '../components/request-card';
 import { useAgentRequestsContext } from '../context/agent-requests-context';
 import type { AgentRequestEvent } from '../core/request';
@@ -12,11 +12,17 @@ import { VaultPickerPart } from './shared/vault-picker-part';
 
 type Sheet = 'picker' | 'new';
 
-function SheetFrame(props: ParentProps<{ title: string }>) {
+function SheetFrame(
+  props: ParentProps<{
+    title: string;
+    /** The content scrolls itself (a form with a pinned footer). */
+    ownsScroll?: boolean;
+  }>
+) {
   return (
     <Panel
       depth={2}
-      class="max-h-[min(40rem,calc(var(--dvh,1dvh)*100-6rem))] rounded-xl text-ink"
+      class="flex max-h-[min(40rem,calc(var(--dvh,1dvh)*100-6rem))] flex-col rounded-xl text-ink"
     >
       <Panel.Header class="gap-1 px-2">
         <Dialog.CloseButton
@@ -34,9 +40,18 @@ function SheetFrame(props: ParentProps<{ title: string }>) {
           {props.title}
         </Dialog.Title>
       </Panel.Header>
-      <Panel.Body scroll class="py-3 font-sans">
-        {props.children}
-      </Panel.Body>
+      <Show
+        when={props.ownsScroll}
+        fallback={
+          <Panel.Body scroll class="py-3 font-sans">
+            {props.children}
+          </Panel.Body>
+        }
+      >
+        <div class="flex min-h-0 flex-1 flex-col font-sans">
+          {props.children}
+        </div>
+      </Show>
     </Panel>
   );
 }
@@ -119,15 +134,13 @@ export function AgentRequestCard(props: {
         position="center"
         class="w-[30rem] max-w-[calc(100vw-2rem)]"
       >
-        <SheetFrame title={t('agentRequests.newItemTitle')}>
-          <div class="px-4">
-            <NewItemPart
-              request={props.request}
-              card={card}
-              onDone={close}
-              onCancel={close}
-            />
-          </div>
+        <SheetFrame title={t('agentRequests.newItemTitle')} ownsScroll>
+          <NewItemPart
+            request={props.request}
+            card={card}
+            onDone={close}
+            onCancel={close}
+          />
         </SheetFrame>
       </Dialog>
     </div>

@@ -133,7 +133,7 @@ export function MobileAgentRequestCard(props: {
         title={t('agentRequests.newItemTitle')}
         onClose={close}
       >
-        <div class="px-4 pb-(--safe-bottom,0px)">
+        <div class="flex min-h-0 flex-1 flex-col pb-(--safe-bottom,0px)">
           <NewItemPart
             request={props.request}
             card={card}
