@@ -55,7 +55,7 @@ import {
 } from './capabilities/jobs/wakes.ts';
 import { laterContext } from './capabilities/later/context.ts';
 import type { LaterContext } from './capabilities/later/index.ts';
-import { laterCapabilities } from './capabilities/later/index.ts';
+import { cancelJob, laterCapabilities } from './capabilities/later/index.ts';
 import { listeningContext } from './capabilities/listening/context.ts';
 import { listeningCapabilities } from './capabilities/listening/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
@@ -101,6 +101,7 @@ import {
 import {
   type SteerNeeds,
   steerCapabilities,
+  steerJob,
 } from './capabilities/steer/index.ts';
 import { telemetryContext } from './capabilities/telemetry/context.ts';
 import {
@@ -268,6 +269,21 @@ export const assistant = (
     people: people.decorations.people,
     side,
     sessions: callSessions,
+    jobs: {
+      digest: async (id) =>
+        (await later.decorations.jobs.list()).digests.find(
+          (digest) => digest.id === id
+        ),
+      steer: async (taskId, text) =>
+        (await steerJob({ steer: steerOn }, { taskId, text })).running,
+      cancel: async (taskId, who) =>
+        (
+          await cancelJob(later.decorations, {
+            taskId,
+            reason: { by: 'call', note: who },
+          })
+        ).status,
+    },
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);

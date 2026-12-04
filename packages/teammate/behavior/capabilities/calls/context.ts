@@ -19,7 +19,7 @@ import { ledgerPorts } from './context/ledgers.ts';
 import { cliPath, running, signal, startJoin } from './context/processes.ts';
 import { connectRoom, publishScreen } from './context/rooms.ts';
 import { shareContext } from './context/share.ts';
-import { voicePorts } from './context/voice.ts';
+import { type VoiceNeeds, voicePorts } from './context/voice.ts';
 import { idList, ledger } from './ledger.ts';
 import { sdkCalls } from './macro.ts';
 import { askerLine, openingLine, pendingPlaced } from './place.ts';
@@ -43,11 +43,13 @@ export type CallsNeeds = {
       readonly entityId: string;
     }[];
   }) => Promise<unknown>;
+  /** The jobs a call starts: read, steered and stopped from the call. */
+  readonly jobs: VoiceNeeds['jobs'];
 };
 
 export const callsContext = (
   base: Base,
-  { chat, work, people, side, sessions, workNote }: CallsNeeds
+  { chat, work, people, side, sessions, workNote, jobs }: CallsNeeds
 ) => {
   const { disk, clock, shell, config, join } = base;
   const paths = callsPaths(base);
@@ -148,6 +150,7 @@ export const callsContext = (
     makeShare: share.make,
     preferences: preferences.read,
     work,
+    jobs,
     people,
     sessions,
   });
