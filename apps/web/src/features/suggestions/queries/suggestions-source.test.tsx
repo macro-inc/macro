@@ -133,9 +133,6 @@ function offeredDraft(source: ReturnType<typeof mount>['source']) {
   return reply?.kind === 'entity' ? reply.draft?.partId : undefined;
 }
 
-/** Lets reads and notifications already started settle. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
-
 /** A wire suggestion as the row held it. */
 function decoded(wire: WireSuggestion): Suggestion {
   const suggestion = toSuggestion(wire);
@@ -398,12 +395,16 @@ it('drops a queued delete’s draft without reading the feed, which would still 
   const { source } = mount();
   await waitFor(() => expect(offeredDraft(source)).toBe('draft-1'));
   const reads = server.reads;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    publishDraftLifecycleChange('draft-1', 'inbox-1', { queued: true });
 
-  publishDraftLifecycleChange('draft-1', 'inbox-1', { queued: true });
-
-  await waitFor(() => expect(offeredDraft(source)).toBeUndefined());
-  await settle();
-  expect(server.reads).toBe(reads);
+    await vi.waitFor(() => expect(offeredDraft(source)).toBeUndefined());
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(server.reads).toBe(reads);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('leaves the feed alone for a draft no card links', async () => {
@@ -411,13 +412,17 @@ it('leaves the feed alone for a draft no card links', async () => {
   const { source } = mount();
   await waitFor(() => expect(offeredDraft(source)).toBe('draft-1'));
   const reads = server.reads;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    publishDraftLifecycleChange('another-draft');
+    publishDraftSent('another-draft');
 
-  publishDraftLifecycleChange('another-draft');
-  publishDraftSent('another-draft');
-
-  await settle();
-  expect(offeredDraft(source)).toBe('draft-1');
-  expect(server.reads).toBe(reads);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(offeredDraft(source)).toBe('draft-1');
+    expect(server.reads).toBe(reads);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('reads the feed when an Undo of a send restores a draft a card links', async () => {

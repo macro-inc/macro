@@ -254,13 +254,19 @@ it('reads its draft again when another surface deletes it, but not when its send
   const { lifecycle } = observe();
   await waitFor(() => expect(lifecycle.state()?.type).toBe('editing'));
   const reads = fetchThread.mock.calls.length;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    publishDraftSent('draft', 'inbox');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetchThread).toHaveBeenCalledTimes(reads);
 
-  publishDraftSent('draft', 'inbox');
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  expect(fetchThread).toHaveBeenCalledTimes(reads);
-
-  publishDraftLifecycleChange('draft', 'inbox');
-  await waitFor(() => expect(fetchThread).toHaveBeenCalledTimes(reads + 1));
+    publishDraftLifecycleChange('draft', 'inbox');
+    await vi.waitFor(() =>
+      expect(fetchThread).toHaveBeenCalledTimes(reads + 1)
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('does not republish cached state when a strict refresh rejects', async () => {

@@ -105,7 +105,8 @@ async function start(accountId: string, current: number) {
     sent: (intent, attempt) => {
       const { input } = intent.metadata.payload;
       const ids = new Set([String(input.message.draftId), attempt.message?.id]);
-      for (const id of ids) if (id) publishDraftSent(id, input.attempt.linkId);
+      const inboxId = String(input.attempt.linkId);
+      for (const id of ids) if (id) publishDraftSent(id, inboxId);
     },
   });
 }
