@@ -25,7 +25,7 @@ source: written
 
 ## Symptom
 
-Each time one event in the shown week was created, renamed or deleted, including by a live update from elsewhere, the calendar rebuilt every event chip and blocked input for about a second on a busy week.
+Each time one event in the shown week was created, renamed or deleted, including by a live update from elsewhere, the calendar rebuilt every event chip and blocked input for a quarter of a second to about a second on a busy week.
 
 ## Root cause
 
