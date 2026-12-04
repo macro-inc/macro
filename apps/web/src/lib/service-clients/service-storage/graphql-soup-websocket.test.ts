@@ -894,6 +894,29 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.dispose();
   });
 
+  it('waits for a subscription set reattached during the wait before reading', async () => {
+    vi.useFakeTimers();
+    spreadAt(0);
+    const { client, receive } = subscriptionClient();
+    const onUpdatesMissed = vi.fn();
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      onUpdatesMissed,
+    });
+    lifecycle.replace(client, MAIL_HOST);
+    lifecycle.socketConnected();
+    reconnect(lifecycle);
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS / 2);
+
+    // A subscription ends on the open socket and the set reattaches.
+    receive[1]?.({ hasNext: false });
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(SUBSCRIBE_REGISTRATION_MS - 1);
+    expect(onUpdatesMissed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onUpdatesMissed).toHaveBeenCalledOnce();
+    lifecycle.dispose();
+  });
+
   it('spreads the read over the window after the server listens', async () => {
     vi.useFakeTimers();
     spreadAt(0.5);

@@ -518,7 +518,10 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     stopWatchingForReattach ??= onReconnectOpportunity(() => {
       lifecycle.replace(currentClient, currentHost);
       // On a socket that stayed open no reconnect follows to catch mail up.
-      if (socketOpen) catchUpMailOnceLive('reattach');
+      if (!socketOpen) return;
+      catchUpMailOnceLive('reattach');
+      // A read still waiting for the server to listen waits for the new set.
+      if (missedUpdatesTimer !== undefined) readMissedUpdatesOnceLive();
     });
   };
 
