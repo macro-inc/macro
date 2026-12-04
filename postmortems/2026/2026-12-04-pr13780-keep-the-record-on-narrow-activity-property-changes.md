@@ -10,6 +10,7 @@ paths:
   - "apps/web/src/features/activity/components/activity-timeline-row.tsx"
   - "apps/web/src/features/activity/components/entity-mention.tsx"
   - "apps/web/src/features/activity/components/property-change.tsx"
+  - "apps/web/src/features/activity/primitives/options-below.ts"
   - "apps/web/src/features/activity/primitives/values-below.ts"
   - "apps/web/src/features/activity/views/activity-timeline-row.tsx"
   - "apps/web/src/features/activity/views/my-activity-view.tsx"
