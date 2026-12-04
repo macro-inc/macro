@@ -77,12 +77,13 @@ describe('readSearchOperators', () => {
     }
   );
 
-  it('leaves the words around operators in order, dropping an OR that joins nothing', () => {
+  it('leaves the words around operators in order, dropping every OR', () => {
     expect(read('launch type:task OR notes tag:a OR').terms).toEqual([
       'launch',
       'notes',
     ]);
-    expect(read('tea OR coffee').terms).toEqual(['tea', 'OR', 'coffee']);
+    expect(read('tea OR coffee').terms).toEqual(['tea', 'coffee']);
+    expect(read('or').terms).toEqual(['or']);
   });
 
   it('joins values with OR and keeps repeated operators apart', () => {
@@ -136,7 +137,7 @@ describe('readSearchOperators', () => {
     expect(
       read('type:email from:ana OR from:me launch').terms,
       'Mail’s operators read each sender'
-    ).toEqual(['from:ana', 'OR', 'from:me', 'launch']);
+    ).toEqual(['from:ana', 'from:me', 'launch']);
     expect(
       read('from:ana launch').terms,
       'a name names the people it names'
@@ -210,6 +211,8 @@ describe('searchedWords', () => {
     ['type:email from:ana or from:me workers', ['workers']],
     ['is:unread in:inbox -label:travel workers', ['workers']],
     ['jsmith OR pat', ['jsmith', 'pat']],
+    ['label:travel or label:receipts workers', ['workers']],
+    ['or', ['or']],
     ['workers & pages - notes', ['workers', 'pages', 'notes']],
     ['workers -draft "and pages"', ['workers', 'and pages']],
   ])('reads %s as looking for %j', (query, words) => {

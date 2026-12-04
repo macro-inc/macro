@@ -1943,6 +1943,52 @@ fn a_query_without_typed_operators_is_read_as_before() {
 }
 
 #[test]
+fn an_or_between_words_is_no_word_to_find_or_mark() {
+    let mut filters = every_kind_and_sessions();
+
+    let words = read(&mut filters, "tea OR coffee").unwrap();
+
+    assert_eq!(words.terms, ["tea", "coffee"]);
+    assert_eq!(words.name_search_term("tea OR coffee"), "tea coffee");
+
+    let mut filters = every_kind_and_sessions();
+    let labels = read(&mut filters, "label:travel or label:receipts tea").unwrap();
+
+    assert_eq!(labels.terms, ["tea"], "Mail's labels join nothing with OR");
+}
+
+#[test]
+fn an_or_alone_is_still_searched() {
+    let mut filters = every_kind_and_sessions();
+
+    let read = read(&mut filters, "or").unwrap();
+
+    assert_eq!(read.terms, ["or"]);
+    assert_eq!(read.name_search_term("or"), "or");
+}
+
+#[test]
+fn query_syntax_keeps_its_or() {
+    let mut filters = every_kind_and_sessions();
+
+    let read = read_query(
+        &mut filters,
+        true,
+        split_search_terms(&["tea OR \"green tea\"".to_string()]),
+        MatchType::Query,
+        clock(),
+        SEARCHER,
+    )
+    .unwrap();
+
+    assert_eq!(read.terms, ["tea", "OR", "green tea"]);
+    assert_eq!(
+        read.name_search_term("tea OR \"green tea\""),
+        "tea OR \"green tea\""
+    );
+}
+
+#[test]
 fn task_operators_become_property_filters() {
     let mut filters = every_kind_and_sessions();
 

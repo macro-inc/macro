@@ -596,14 +596,10 @@ const newGroup = (
 type ReadEntry = { word: string } | { group: SearchOperatorGroup };
 type Entry = ReadEntry | { folded: SearchOperatorGroup };
 
-const isOperatorEntry = (entry: Entry | undefined) =>
-  entry !== undefined && !('word' in entry);
-
 /**
  * `terms` as words and operators, joining an operator to the one before it
  * when `OR` (in any case) stands between two of the same name, and to any
- * before it of a name in `ONE_VALUE`, and dropping an `OR` beside an operator
- * that joins nothing.
+ * before it of a name in `ONE_VALUE`.
  */
 function entries(
   terms: readonly string[],
@@ -670,15 +666,7 @@ function entries(
     }
     joined.push({ group: newGroup(read, readTerms) });
   }
-  const kept: Entry[] = [];
-  joined.forEach((entry, index) => {
-    const strayOr =
-      'word' in entry &&
-      isOr(entry.word) &&
-      (isOperatorEntry(kept.at(-1)) || isOperatorEntry(joined[index + 1]));
-    if (!strayOr) kept.push(entry);
-  });
-  return kept.filter((entry): entry is ReadEntry => !('folded' in entry));
+  return joined.filter((entry): entry is ReadEntry => !('folded' in entry));
 }
 
 /** The kinds a group's name applies to, apart from what its values say. */
@@ -795,6 +783,7 @@ export type SearchOperators = {
  * operators can't join. A `scope` narrows the search as a `type:`
  * naming its kinds would, and an operator it can't apply (`status:` in a
  * channel) stays a word, as Mail's operators do where email isn't searched.
+ * No `OR` is left among the terms unless it is all the search holds.
  */
 export function readSearchOperators(
   terms: readonly string[],
@@ -854,6 +843,9 @@ export function readSearchOperators(
     } else {
       result.terms.push(...entry.group.terms);
     }
+  }
+  if (result.operators > 0 || result.terms.some((term) => !isOr(term))) {
+    result.terms = result.terms.filter((term) => !isOr(term));
   }
   return result;
 }
@@ -1215,16 +1207,14 @@ const leavesOut = (term: string) =>
 /**
  * The words and phrases `text`, a query as the search service is sent it,
  * looks for, to mark in a result: not its operators, Mail's among them, nor
- * the words a minus leaves out, nor what the service drops for having no
- * letter or digit. `OR` is never one: beside operators it joins them, and
- * between words its two letters would be marked inside other words.
+ * the `OR` the service drops, nor the words a minus leaves out, nor what the
+ * service drops for having no letter or digit.
  */
 export function searchedWords(text: string): string[] {
   const split = splitSearchTerms(text);
   const terms = split.some(hasWord) ? split.filter(hasWord) : split;
   return readSearchOperators(terms).terms.filter(
-    (term) =>
-      !isOr(term) && !leavesOut(term) && !readsAsEmailSearchOperator(term)
+    (term) => !leavesOut(term) && !readsAsEmailSearchOperator(term)
   );
 }
 

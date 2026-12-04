@@ -12,7 +12,7 @@ use crate::api::search::email_operators::{
     EmailQuery, QueryClock, apply_email_operators, reported_filters, time_zone,
 };
 use crate::api::search::search_operators::{
-    SearchOperators, TagFilter, TypedConditions, apply_names, apply_search_operators,
+    SearchOperators, TagFilter, TypedConditions, apply_names, apply_search_operators, is_or,
     leave_out_names, own_organizer_calendars, reaches_beyond_email,
 };
 use crate::api::search::simple::{simple_channel, simple_chat};
@@ -429,9 +429,13 @@ fn read_query(
 
 impl ReadQuery {
     /// The text names are matched with: the query as typed, or the words
-    /// left once typed operators or a minus took any out.
+    /// left once typed operators, a minus or an `OR` took any out.
     fn name_search_term(&self, query: &str) -> String {
-        if self.typed.operators > 0 || !self.excluded_terms.is_empty() {
+        let dropped_or = !self.terms.iter().any(|term| is_or(term))
+            && split_search_terms(&[query.to_string()])
+                .iter()
+                .any(|term| is_or(term));
+        if self.typed.operators > 0 || !self.excluded_terms.is_empty() || dropped_or {
             self.terms.join(" ")
         } else {
             query.to_string()

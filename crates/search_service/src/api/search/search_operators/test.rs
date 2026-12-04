@@ -122,10 +122,19 @@ fn typed_queries_read_exactly_the_operators_listed() {
 }
 
 #[test]
-fn a_plain_or_between_words_stays_a_word() {
-    let read = read_search_operators(terms("tea OR coffee"), Kinds::ALL);
+fn an_or_is_no_word_unless_it_is_all_there_is() {
+    let read = read_search_operators(terms("tea OR coffee or"), Kinds::ALL);
+    assert_eq!(read.terms, ["tea", "coffee"]);
 
-    assert_eq!(read.terms, ["tea", "OR", "coffee"]);
+    let read = read_search_operators(terms("type:task from:me OR from:ana"), Kinds::ALL);
+    assert_eq!(
+        read.terms,
+        ["from:me", "from:ana"],
+        "senders a task can't have stay words, without their OR"
+    );
+
+    let read = read_search_operators(terms("OR"), Kinds::ALL);
+    assert_eq!(read.terms, ["OR"]);
 }
 
 #[test]
@@ -630,7 +639,7 @@ fn a_name_among_senders_joined_by_or_still_leaves_email_out() {
     assert_eq!(kinds(&filters), ["emails"]);
     assert_eq!(
         read.terms,
-        ["from:ana", "OR", "from:me", "launch"],
+        ["from:ana", "from:me", "launch"],
         "Mail's operators read them, one sender each"
     );
     assert!(conditions.mail_from.is_empty());

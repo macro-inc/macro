@@ -11,7 +11,9 @@
 //! their values (`tag:a OR tag:b`); repeated without it, each must hold
 //! (`tag:a tag:b`), except for the operators an item has one value of
 //! (`type:`, `status:`, `priority:`), whose values are alternatives however
-//! they are repeated (`type:task type:doc`).
+//! they are repeated (`type:task type:doc`). Anywhere else `OR` joins
+//! nothing and is no word to find either, so `tea OR coffee` finds what
+//! holds both words; only a search of `OR` alone looks for it.
 //! A term that names no operator, or one with an invalid value, stays a
 //! search term, and so do a `from:` and an `in:` that the email operators
 //! read.
@@ -581,7 +583,7 @@ fn takes_one_value(name: Name) -> bool {
     matches!(name, Name::Type | Name::Status | Name::Priority)
 }
 
-fn is_or(term: &str) -> bool {
+pub(in crate::api::search) fn is_or(term: &str) -> bool {
     term.eq_ignore_ascii_case(OR)
 }
 
@@ -595,24 +597,11 @@ enum Entry {
 
 /// `terms` as words and operators, joining an operator to the one before it
 /// when `OR` stands between two of the same name, and to any before it of
-/// the same name that [`takes_one_value`]. An `OR` beside an operator that
-/// joins nothing is dropped: it means the operators' `OR`, not a word to
-/// find.
+/// the same name that [`takes_one_value`].
 fn entries(terms: Vec<String>) -> Vec<Entry> {
     let mut entries = joined_entries(terms);
-    let is_operator =
-        |entry: Option<&Entry>| matches!(entry, Some(Entry::Operator(_) | Entry::Folded(_)));
-    let mut kept: Vec<Entry> = Vec::with_capacity(entries.len());
-    let mut rest = entries.drain(..).peekable();
-    while let Some(entry) = rest.next() {
-        let stray_or = matches!(&entry, Entry::Word(word) if is_or(word))
-            && (is_operator(kept.last()) || is_operator(rest.peek()));
-        if !stray_or {
-            kept.push(entry);
-        }
-    }
-    kept.retain(|entry| !matches!(entry, Entry::Folded(_)));
-    kept
+    entries.retain(|entry| !matches!(entry, Entry::Folded(_)));
+    entries
 }
 
 fn joined_entries(terms: Vec<String>) -> Vec<Entry> {
@@ -707,7 +696,8 @@ pub(in crate::api::search) struct SearchOperators {
 /// they are Mail's, which the email operators read. A `from:` of `me` and
 /// addresses, or a `-from:`, joined by `OR` is read beside email alone too,
 /// which Mail's operators can't join, unless the request reaches only
-/// email, as Mail's own field asks.
+/// email, as Mail's own field asks. No `OR` is left among the terms unless
+/// it is all the search holds.
 pub(in crate::api::search) fn read_search_operators(
     terms: Vec<String>,
     reachable: Kinds,
@@ -750,6 +740,9 @@ pub(in crate::api::search) fn read_search_operators(
             }
             Entry::Operator(group) => read.terms.extend(group.terms),
         }
+    }
+    if read.operators > 0 || read.terms.iter().any(|term| !is_or(term)) {
+        read.terms.retain(|term| !is_or(term));
     }
     read
 }

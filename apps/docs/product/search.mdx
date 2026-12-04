@@ -55,7 +55,7 @@ The operators in [Search mail](#search-mail), such as `subject:lunch`, `is:unrea
 
 A few details:
 
-- Put `OR` (or `or`) between two values of the same operator to match either one: `tag:finance OR tag:legal`. Without `OR`, every operator must match, so `tag:finance tag:legal` finds items with both tags, and `tag:finance OR tag:legal tag:q3` finds items tagged Q3 and either Finance or Legal.
+- Put `OR` (or `or`) between two values of the same operator to match either one: `tag:finance OR tag:legal`. Without `OR`, every operator must match, so `tag:finance tag:legal` finds items with both tags, and `tag:finance OR tag:legal tag:q3` finds items tagged Q3 and either Finance or Legal. Between plain words `OR` is ignored and every word must still match: `tea OR coffee` finds items with both words.
 - An item has one type, status, and priority, so repeating `type:`, `status:`, or `priority:` matches any of them: `type:task type:doc` finds tasks and documents.
 - A file type can't be searched together with tasks, snippets, or skills, as in `type:task type:pdf`. Search for them separately.
 - Search reads the text of PDFs, Word files, Markdown, canvases, and code. Images, videos, and spreadsheets are matched by name, so `type:image logo` finds images named "logo".
