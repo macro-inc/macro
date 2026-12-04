@@ -94,7 +94,7 @@ pkgs.testers.runNixOSTest {
         path = agent.succeed("systemctl show macro-agent.service --property=Environment --value | tr ' ' '\\n' | sed -n 's/^PATH=//p'").strip()
         line = (
             f"nsenter -t {pid} -m -- setpriv --reuid=macro --regid=macro-agent --clear-groups "
-            f"env HOME={home} PATH={path} bash -c {shlex.quote(command)}"
+            f"env -i HOME={home} USER=macro PATH={path} bash -c {shlex.quote(command)}"
         )
         return agent.succeed(line) if check else agent.execute(line)
 
@@ -126,7 +126,8 @@ pkgs.testers.runNixOSTest {
 
     with subtest("a second switch adds another"):
         brain("${homeWith second}")
-        as_agent(f"home-manager switch --flake {workspace}/home")
+        # As an older runtime's tools run it: without USER.
+        as_agent(f"unset USER; home-manager switch --flake {workspace}/home")
         assert "moo" in as_agent("cowsay moo")
         generations = as_agent("home-manager generations").strip().splitlines()
         assert len(generations) == 2, generations

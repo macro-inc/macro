@@ -47,7 +47,14 @@ in
   };
 
   config = lib.mkIf config.macro.box.agentMode {
-    environment.systemPackages = [ cfg.homeManager.packages.${pkgs.stdenv.hostPlatform.system}.home-manager ];
+    environment.systemPackages = [
+      # Home Manager reads USER, which an older teammate runtime's tools
+      # don't pass on.
+      (pkgs.writeShellScriptBin "home-manager" ''
+        export USER="''${USER:-$(id -un)}"
+        exec ${cfg.homeManager.packages.${pkgs.stdenv.hostPlatform.system}.home-manager}/bin/home-manager "$@"
+      '')
+    ];
 
     nix.registry = {
       # The image's own nixpkgs (nixosSystem registers it by default too;
