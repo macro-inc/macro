@@ -391,7 +391,7 @@ export function InsightsPanel(props: {
       if (!items.has(booking.eventTypeId))
         items.set(booking.eventTypeId, booking.title);
     return [
-      { value: 'all', label: 'All event types' },
+      { value: 'all', label: 'All booking links' },
       ...[...items].map(([value, label]) => ({ value, label })),
     ];
   });
@@ -465,7 +465,7 @@ export function InsightsPanel(props: {
       }
     >
       <SelectInput
-        label="Filter event types"
+        label="Filter booking links"
         class="w-full text-sm touch:h-9"
         value={eventId()}
         options={eventOptions()}
@@ -640,15 +640,15 @@ export function InsightsPanel(props: {
             </div>
             <div class="flex min-w-0 flex-col gap-5">
               <RankedList
-                title="Popular event types"
-                description="Number of bookings by event type"
+                title="Popular booking links"
+                description="Number of bookings by link"
                 rows={current().eventCounts.map((row) => ({
                   ...row,
                   name:
                     props.events.find((event) => event.id === row.id)?.title ??
                     row.name,
                 }))}
-                empty="No event types booked in this period."
+                empty="No bookings in this period."
               />
               <HourChart hours={current().hours} />
               <Show when={hostOptions().length > 2}>

@@ -2015,8 +2015,8 @@ Changing workspace sections or owners, including browser history, dismisses and
 clears unsaved link/availability editors instead of reopening stale drafts. UI
 navigation stays disabled during saving; hidden owners cannot retain open dialogs.
 `Availability` manages named weekly schedules and date overrides in an IANA time
-zone. Set a default schedule for new event types; a schedule cannot be deleted
-until its event types use another one. Collective and round-robin team meetings
+zone. Set a default schedule for new booking links; a schedule cannot be deleted
+until its booking links use another one. Collective and round-robin team meetings
 respect each host’s personal default hours when configured, plus busy calendars.
 Team membership remains in team settings. Team-host selection and collective
 or round-robin assignment live in the link dialog. Booking-page identity is
@@ -2113,12 +2113,12 @@ outcome. The outcome rows show counts by default. Use the # / % buttons above th
 rows to switch between counts and percentages. Focus or hover a slice to read
 both values. The donut total remains a booking count. Event trends and
 Popular booking times use lazily loaded Observable Plot; the donut uses D3.
-Popular event types and Bookings by host use simple name/count rows with progress
+Popular booking links and Bookings by host use simple name/count rows with progress
 bars relative to the highest count. Toggle trend series in the legend, or focus
 the trend chart and use left/right arrows to read dates. Each Plot chart also
 offers a data table. Performance retains separate time and no-show metrics rather
 than putting different units on one scale.
-Insights fills the available content width. Wide panes stack Popular event types,
+Insights fills the available content width. Wide panes stack Popular booking links,
 Popular booking times, and Bookings by host in a column beside the metrics and
 event trend. Narrow panes move the same stack below the metrics and event trend.
 Layout responds to the pane width, including split views, rather than only the window width.
