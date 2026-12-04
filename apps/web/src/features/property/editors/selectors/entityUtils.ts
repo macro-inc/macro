@@ -97,7 +97,8 @@ export function useQuickAccessEntities<T extends EntityType>(
   searchTerm: Accessor<string> = () => '',
   enabled: Accessor<boolean> = () => true,
   excludedPeople?: Accessor<ReadonlySet<string>>,
-  readsCache?: Accessor<boolean>
+  readsCache?: Accessor<boolean>,
+  documentPermissions?: Accessor<boolean>
 ) {
   const quickAccess = useQuickAccess();
 
@@ -132,6 +133,7 @@ export function useQuickAccessEntities<T extends EntityType>(
         peopleMode: 'property',
         excludedPeople,
         readsCache,
+        documentPermissions,
       })
     );
   });
@@ -163,6 +165,24 @@ export function useQuickAccessEntities<T extends EntityType>(
 export type CombinedEntity =
   | { kind: 'entity'; id: string; data: EntityData }
   | { kind: 'user'; id: string; data: IUser };
+
+/** Cached permissions only hide known view-only choices; the server authorizes saves. */
+export function canChooseBlockingTask(
+  entity: CombinedEntity,
+  selected = false
+): boolean {
+  if (selected) return true;
+  if (entity.kind !== 'entity' || entity.data.type !== 'document') return false;
+  if (entity.data.subType?.type !== 'task') return false;
+  const permission =
+    'viewerPermission' in entity.data
+      ? entity.data.viewerPermission
+      : undefined;
+  return !(
+    permission?.__typename === 'GraphqlAccessLevelPermission' &&
+    permission.accessLevel === 'VIEW'
+  );
+}
 
 /** Converts a QuickAccessItem to CombinedEntity */
 export function quickAccessItemToEntity(item: QuickAccessItem): CombinedEntity {

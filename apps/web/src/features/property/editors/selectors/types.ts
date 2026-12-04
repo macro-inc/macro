@@ -2,7 +2,12 @@ import type { IUser } from '@core/user';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { Accessor } from 'solid-js';
 
-export type SelectableOption = { id: string; label: string };
+export type SelectableOption = {
+  id: string;
+  label: string;
+  disabled?: boolean;
+  disabledReason?: string;
+};
 
 export type OptionSelectorConfig = {
   isMultiSelect: boolean;
@@ -44,6 +49,8 @@ export type EntitySelectorConfig = {
   emptyMessage?: string;
   specificEntityType?: EntityType | EntityType[] | null;
   selfFilter?: { entityType: EntityType; blockId?: string };
+  /** Blocking can select only dependents with cached Edit or Owner permission. */
+  requireTaskEdit?: boolean;
   /** Entities already linked to the destination are not selectable again. */
   excludedIds?: Accessor<ReadonlySet<string>>;
   /** Explicit pool for USER pickers (e.g. company owner → team members);

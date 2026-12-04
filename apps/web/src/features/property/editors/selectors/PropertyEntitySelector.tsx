@@ -54,9 +54,11 @@ import {
   createEntityCreationOffer,
   EntityCreationRow,
 } from './EntityCreationRow';
+import { createEntityHighlightIntent } from './entity-highlight-intent';
 import {
   allowsEntityType,
   type CombinedEntity,
+  canChooseBlockingTask,
   createEntitySearchConfig,
   createRosterSearch,
   getEntitySearchText,
@@ -92,6 +94,8 @@ type EntityInputProps = {
   presentation?: 'sheet';
   /** Override empty-result content; null hides the default message. */
   emptyState?: JSX.Element;
+  /** Reports a row explicitly highlighted by pointer or keyboard, not the default row. */
+  onHighlightedEntity?: (entity: CombinedEntity | undefined) => void;
 };
 
 type AddressRow = {
@@ -123,6 +127,8 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const [selectedIndex, setSelectedIndex] = createSignal(0);
   const openedSelectedIds = [...props.selectedOptions()];
   const setInputValue = (value: string) => {
+    // Typing replaces the highlighted result; the initial highlight is not preview intent.
+    highlightIntent.clear();
     setSelectedIndex(0);
     setRawInputValue(value);
   };
@@ -161,7 +167,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     () =>
       props.config.specificEntityType !== 'THREAD' &&
       !(props.config.specificEntityType === 'USER' && props.config.users),
-    () => props.config.excludedIds?.() ?? new Set<string>()
+    () => props.config.excludedIds?.() ?? new Set<string>(),
+    undefined,
+    () => !!props.config.requireTaskEdit
   );
   const isQuickAccessLoading = quickAccess.isLoading;
 
@@ -459,23 +467,6 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       })
     : () => undefined;
 
-  const isLoadingEntities = createMemo(() => {
-    if (typedAddress()?.t === 'pending') return true;
-    if (props.config.users) return false;
-    if (needsEmailSearch()) {
-      return (
-        emailsQuery.isLoading ||
-        emailsQuery.isPending ||
-        emailSearchQuery.isFetching ||
-        contactSearchPending() ||
-        companySearchPending()
-      );
-    }
-    return (
-      isQuickAccessLoading() || contactSearchPending() || companySearchPending()
-    );
-  });
-
   const rosterSearch = createRosterSearch(currentUserDomain, currentUserId);
   const entitySearch = createFreshSearch<CombinedEntity>({
     config: createEntitySearchConfig(currentUserDomain, currentUserId),
@@ -600,12 +591,41 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return preserveOrderedWindow(localResults, personal, (entity) => entity.id);
   });
 
-  // Sort entities with selected items first when not searching. Self is
-  // already pinned to the top within `filteredEntities`; this layers
-  // selected-first on top of that ordering.
+  const isLoadingEntities = createMemo(() => {
+    if (typedAddress()?.t === 'pending') return true;
+    if (props.config.users) return false;
+    if (needsEmailSearch()) {
+      return (
+        emailsQuery.isLoading ||
+        emailsQuery.isPending ||
+        emailSearchQuery.isFetching ||
+        contactSearchPending() ||
+        companySearchPending()
+      );
+    }
+    return (
+      isQuickAccessLoading() || contactSearchPending() || companySearchPending()
+    );
+  });
+
+  // Selected rows stay first without dropping retained, inaccessible references.
+  const selectableEntities = createMemo(() =>
+    props.config.requireTaskEdit
+      ? filteredEntities().filter((entity) =>
+          canChooseBlockingTask(entity, props.selectedOptions().has(entity.id))
+        )
+      : filteredEntities()
+  );
+  const selectablePool = createMemo(() =>
+    props.config.requireTaskEdit
+      ? entities().filter((entity) =>
+          canChooseBlockingTask(entity, props.selectedOptions().has(entity.id))
+        )
+      : entities()
+  );
   const sortedEntities = useSelectedFirst({
-    items: filteredEntities,
-    allItems: entities,
+    items: selectableEntities,
+    allItems: selectablePool,
     selectedIds: () => openedSelectedIds,
     searchQuery: search,
     getId: (e: CombinedEntity) => e.id,
@@ -613,7 +633,12 @@ export function PropertyEntitySelector(props: EntityInputProps) {
 
   const toggleEntity = (entity: CombinedEntity, custom = false) => {
     const entityType = getEntityType(entity);
-    if (!entityType) return;
+    if (
+      !entityType ||
+      (props.config.requireTaskEdit &&
+        !canChooseBlockingTask(entity, props.selectedOptions().has(entity.id)))
+    )
+      return;
     const newSelected = new Set(props.selectedOptions());
     const isCurrentlySelected = newSelected.has(entity.id);
 
@@ -736,6 +761,10 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     selectedIndex,
     setSelectedIndex,
   });
+  const highlightIntent = createEntityHighlightIntent({
+    entities: sortedEntities,
+    onHighlightedEntity: () => props.onHighlightedEntity,
+  });
   // A new search moves the highlight and the list to the top; a further page
   // listed below keeps both where the user put them.
   createEffect(
@@ -743,6 +772,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       search,
       () => {
         setSelectedIndex(0);
+        highlightIntent.clear();
         creation.hold(false);
         if (scrollContainerRef) scrollContainerRef.scrollTop = 0;
       },
@@ -754,6 +784,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     on(quickAccess.windowKey, (key) => {
       if (!key) return;
       if (previousWindow && key !== previousWindow) {
+        highlightIntent.clear();
         setSelectedIndex(0);
         if (scrollContainerRef) scrollContainerRef.scrollTop = 0;
       }
@@ -839,12 +870,14 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       e.preventDefault();
       setSelectedIndex((prev) => (Math.min(prev, total - 1) + 1) % total);
       highlight.hold();
+      highlightIntent.keyboard(sortedEntities()[selectedIndex()]?.id);
     } else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'k')) {
       e.preventDefault();
       setSelectedIndex(
         (prev) => (Math.min(prev, total - 1) - 1 + total) % total
       );
       highlight.hold();
+      highlightIntent.keyboard(sortedEntities()[selectedIndex()]?.id);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       chooseRow(Math.min(selectedIndex(), total - 1));
@@ -921,6 +954,22 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               style={{
                 'max-height': fills() ? undefined : `${MAX_LIST_HEIGHT}px`,
               }}
+              onMouseOut={(event) => {
+                const row = (event.target as Element).closest(
+                  '[data-entity-index]'
+                );
+                if (!row || !event.currentTarget.contains(row)) return;
+                if (
+                  event.relatedTarget instanceof Node &&
+                  row.contains(event.relatedTarget)
+                )
+                  return;
+                highlightIntent.pointerLeave(
+                  sortedEntities()[
+                    Number(row.getAttribute('data-entity-index'))
+                  ]?.id
+                );
+              }}
               class={cn(
                 'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
                 fills() && 'min-h-0 flex-1'
@@ -950,6 +999,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                         setSelectedIndex(index());
                         highlight.hold();
                         creation.hold(false);
+                        highlightIntent.pointer(entity.id);
                       }
                     }}
                   />
@@ -971,6 +1021,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                   }}
                   onClick={() => row().choose()}
                   onMouseEnter={() => {
+                    highlightIntent.clear();
                     if (!keyboardMode()) setSelectedIndex(rowIndex());
                   }}
                 >
@@ -1047,6 +1098,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           onChoose={() => fireAndForget(creation.choose(), 'property-picker')}
           onMouseEnter={() => {
             if (keyboardMode()) return;
+            highlightIntent.clear();
             setSelectedIndex(listedCount());
             highlight.release();
             creation.hold(true);

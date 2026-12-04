@@ -356,7 +356,7 @@ test('a push that rebases the change records the commit the remote has', async (
 const decidesItself = async () =>
   (await readFile(joinPath(fixture, 'MIGRATION.md'), 'utf8'))
     .replace(
-      /owner_message: >-\n(?:  .*\n)+/,
+      /owner_message: >-\n(?: {2}.*\n)+/,
       'owner_message: >-\n  I renamed "hello" to "greeting" in config/greeting.json, as the\n  runtime now reads it. The text is the same.\n'
     )
     .replace('reversible: true\n', 'reversible: true\nask_owner: false\n');

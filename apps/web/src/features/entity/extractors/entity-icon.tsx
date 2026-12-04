@@ -70,10 +70,11 @@ export function EntityIcon(props: EntityIconProps) {
           <TaskStatusIcon
             statusId={getTaskStatusOptionId(entity())}
             completed={entity().subType.is_completed}
+            blocked={entity().isBlocked}
             size="fill"
-            class={props.class}
             weight={props.weight}
             theme={props.theme}
+            class={props.class}
           />
         )}
       </Match>

@@ -1,4 +1,8 @@
 fragment GraphqlDocumentHistoryFields on GraphqlSoupDocument {
+	viewerPermission {
+		__typename
+		... on GraphqlAccessLevelPermission { accessLevel }
+	}
   appearance
 	__typename
 	id
@@ -40,6 +44,7 @@ fragment GraphqlProjectHistoryFields on GraphqlSoupProject {
 	deletedAt
 }
 
+# Cached name reads must remain complete when permission metadata is absent.
 fragment GraphqlDocumentQuickAccessName on GraphqlSoupDocument {
   appearance
 	__typename
@@ -54,6 +59,14 @@ fragment GraphqlDocumentQuickAccessName on GraphqlSoupDocument {
 		... on GraphqlTaskSubType {
 			isCompleted
 		}
+	}
+}
+
+fragment GraphqlDocumentQuickAccessPermission on GraphqlSoupDocument {
+	__typename
+	viewerPermission {
+		__typename
+		... on GraphqlAccessLevelPermission { accessLevel }
 	}
 }
 

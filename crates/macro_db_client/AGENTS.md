@@ -62,6 +62,9 @@ with their `email_links` row; `user_id` and `list_key` on them repeat the link's
 owner and provider on purpose, so reads never join `email_links`. List rows have no
 foreign key: the contacts worker removes them on account deletion.
 
+`task_dependency_edges` is the indexed Blocked by / Blocking graph owned by `properties`. Assignment foreign keys cascade on cleanup. The standalone backfill CALL commits at most 50 source assignments or 250 references per ordinary batch, admits dense historical rows losslessly, retries contended batches, and projects inverse pages of 50 targets. It canonicalizes source JSON from edges. The tolerant JSON bridge cleans invalid references but preserves valid historical oversized lists until legacy writers drain. `task_completion_guard` applies the owning team's opt-in policy to every Status writer; Completed and Canceled prerequisites resolve blockers.
+- Guard only transitions into Completed; lock conflicting Status assignments before bypassing UPSERT insertion admission and let the actual UPDATE evaluate OLD and NEW.
+
 `agent_runtime_update` stores leased operator requests for one
 teammate computer on a host a control plane drives, from the dev CLI or a
 release rollout (`channel`,
@@ -358,6 +361,19 @@ its membership, mailbox and thread foreign keys cascade deletion. The CRM domain
 owns writes and owner-only listing; `crm_email_thread_excluded` is the independent
 veto used by the shared eligibility function and mirrored in set-based ingestion
 and the inline Team reader, including selected contribution.
+
+Dependency writers share 1024 namespaced advisory buckets through
+`task_dependency_lock_key(uuid)` and deduplicate/sort actual keys with
+`lock_task_dependency_endpoints`. New delta writers preserve current unrelated
+edges under these locks; deployed full-set writers retain snapshot validation.
+Cleanup locks roots plus discovered neighbors and validates discovery.
+Row-first legacy and transition-table triggers try-lock and raise 40001 rather
+than deadlocking behind graph-first writers. Every Status change locks its root;
+completion admission also locks current blockers and revalidates discovery.
+Backfill retries source/projection subtransactions before each independent COMMIT.
+Historical snapshots remain untruncated. Verify large fixtures under default
+PostgreSQL lock settings; use the definition-label migration to rename Blocked by
+without changing its UUID or serialized key.
 
 `import_entity_notion_review_sources_idx` bounds review dependency reconciliation
 by `(review_id, user_id)` for staged Notion data sources. Keep those literal

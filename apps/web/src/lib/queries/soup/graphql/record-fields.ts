@@ -1,7 +1,12 @@
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import type {
   SoupAgentSessionFieldsFragment,
   SoupPropertyFieldsFragment,
+  TaskDependencyStateFieldsFragment,
 } from '@service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { match } from 'ts-pattern';
@@ -77,9 +82,19 @@ function mapGraphqlPropertyValue(
 
 /** Maps GraphQL property fragments to the shared Soup property shape. */
 export function mapGraphqlProperties(
-  properties: SoupPropertyFieldsFragment[]
+  properties: SoupPropertyFieldsFragment[],
+  taskProperties?: SoupPropertyFieldsFragment[]
 ): SoupProperty[] {
-  return properties.map((property) => ({
+  const overrides = new Set(
+    taskProperties?.map((property) => property.propertyDefinitionId)
+  );
+  const merged = [
+    ...properties.filter(
+      (property) => !overrides.has(property.propertyDefinitionId)
+    ),
+    ...(taskProperties ?? []),
+  ];
+  return merged.map((property) => ({
     id: property.id,
     definition: {
       id: property.propertyDefinitionId,
@@ -97,13 +112,26 @@ export function mapGraphqlProperties(
   }));
 }
 
-export function mapDocumentSubType(subType: GraphqlSoupDocument['subType']) {
+export function mapDocumentSubType(
+  subType: GraphqlSoupDocument['subType'],
+  taskState?: TaskDependencyStateFieldsFragment | null
+) {
   if (!subType) return undefined;
   return match(subType)
-    .with({ __typename: 'GraphqlTaskSubType' }, ({ isCompleted }) => ({
-      type: 'task' as const,
-      is_completed: isCompleted,
-    }))
+    .with({ __typename: 'GraphqlTaskSubType' }, ({ isCompleted }) => {
+      if (!taskState)
+        return { type: 'task' as const, is_completed: isCompleted };
+      const status = taskState.properties.find(
+        (property) =>
+          property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
+      )?.value;
+      return {
+        type: 'task' as const,
+        is_completed:
+          status?.__typename === 'GraphqlSelectOptionPropertyValue' &&
+          status.optionIds.includes(PROPERTY_OPTION_IDS.STATUS.COMPLETED),
+      };
+    })
     .with({ __typename: 'GraphqlSnippetSubType' }, () => ({
       type: 'snippet' as const,
     }))

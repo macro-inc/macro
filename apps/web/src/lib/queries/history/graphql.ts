@@ -15,6 +15,8 @@ import {
   GraphqlCrmContactFieldsFragmentDoc,
   type GraphqlDocumentQuickAccessNameFragment,
   GraphqlDocumentQuickAccessNameFragmentDoc,
+  type GraphqlDocumentQuickAccessPermissionFragment,
+  GraphqlDocumentQuickAccessPermissionFragmentDoc,
   type GraphqlProjectQuickAccessNameFragment,
   GraphqlProjectQuickAccessNameFragmentDoc,
   HistoryViewedAtCacheWriteDocument,
@@ -125,7 +127,8 @@ function historyItemFromSearchDocument(
 /** Materializes only the supplied compact document/chat/project search hits. */
 export async function materializeCachedGraphqlHistoryItems(
   cacheHost: Pick<CacheHost, 'readRecordsByKeys'>,
-  documents: SearchDocumentWire[]
+  documents: SearchDocumentWire[],
+  includeDocumentPermissions = true
 ): Promise<HistoryItem[]> {
   const supported = documents.filter((document) =>
     /^(GraphqlSoupDocument|GraphqlSoupChat|GraphqlSoupProject):/.test(
@@ -133,6 +136,10 @@ export async function materializeCachedGraphqlHistoryItems(
     )
   );
   const recordsByKey = new Map<string, NameProjection>();
+  const permissionByKey = new Map<
+    string,
+    GraphqlDocumentQuickAccessPermissionFragment['viewerPermission']
+  >();
   await Promise.all(
     HISTORY_TYPENAMES.map(async (typename) => {
       const keys = supported
@@ -150,12 +157,36 @@ export async function materializeCachedGraphqlHistoryItems(
     })
   );
 
+  const documentKeys = supported
+    .filter((document) => document.recordKey.startsWith('GraphqlSoupDocument:'))
+    .map((document) => document.recordKey);
+  if (includeDocumentPermissions && documentKeys.length) {
+    // Permission is optional metadata. Older or unavailable cached grants must
+    // never discard complete name rows; the server still authorizes mutations.
+    try {
+      const permissions = await readRecordsByKeys(
+        cacheHost,
+        selectRecords(GraphqlDocumentQuickAccessPermissionFragmentDoc),
+        documentKeys
+      );
+      for (const { recordKey, record } of permissions.records) {
+        permissionByKey.set(recordKey, record.viewerPermission);
+      }
+    } catch {
+      // Missing grants remain unknown, not an authorization denial.
+    }
+  }
+
   return supported.flatMap((document) => {
     const record = recordsByKey.get(document.recordKey);
     const item = record
       ? historyItemFromSearchDocument(document, record)
       : undefined;
-    return item ? [item] : [];
+    if (!item) return [];
+    if (item.type === 'document') {
+      item.viewerPermission = permissionByKey.get(document.recordKey);
+    }
+    return [item];
   });
 }
 

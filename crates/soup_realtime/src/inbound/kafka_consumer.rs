@@ -7,6 +7,8 @@
 //! recognized-but-irrelevant events are also committed. Cancellation leaves the
 //! in-flight event uncommitted; partial delivery and replay can produce duplicates.
 
+mod task_dependencies;
+
 #[cfg(test)]
 mod test;
 
@@ -14,7 +16,7 @@ use std::{collections::HashSet, future::Future, time::Duration};
 
 use crate::domain::{
     models::{Patch, SoupRealtimePatch},
-    ports::{PullRequestSessions, SoupRealtimeService},
+    ports::{PullRequestSessions, SoupRealtimeService, TaskDependencyNeighbors},
     service::SoupRealtimeServiceImpl,
 };
 use agent_session::domain::events::{
@@ -774,7 +776,7 @@ enum EventOutcome {
 }
 
 #[tracing::instrument(
-    skip(service, sessions, event, commit),
+    skip(service, sessions, neighbors, event, commit),
     fields(
         entity_count = tracing::field::Empty,
         recipient_lookup_count = tracing::field::Empty,
@@ -785,6 +787,7 @@ enum EventOutcome {
 async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
     service: &S,
     sessions: &L,
+    neighbors: &impl TaskDependencyNeighbors,
     event: &DeclaredMacroEvent,
     commit: impl FnOnce(),
 ) -> EventOutcome {
@@ -812,6 +815,24 @@ async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
                     "skipping linked session updates after lookup retries; publishing PR records"
                 );
             }
+        }
+    }
+    // Neighbor hydration is best effort and shares one short deadline across
+    // every batch, so an unavailable graph cannot stall the serial consumer.
+    let mut expanded = patches.clone();
+    match tokio::time::timeout(
+        Duration::from_millis(250),
+        task_dependencies::expand(neighbors, event, &mut expanded),
+    )
+    .await
+    {
+        Ok(Ok(())) => patches = expanded,
+        Ok(Err(error)) => tracing::warn!(
+            error=?error,
+            "skipping task dependency neighbors; publishing direct patches"
+        ),
+        Err(_) => {
+            tracing::warn!("task dependency neighbor deadline exceeded; publishing direct patches")
         }
     }
     let mut outcome = if patches.is_empty() {
@@ -891,11 +912,12 @@ impl SoupRealtimeServiceImpl {
     /// intentionally preferring consumer progress over delivery during persistent
     /// failures. Shutdown during processing or retry backoff leaves the event
     /// uncommitted for replay.
-    #[tracing::instrument(skip(self, sessions, shutdown), fields(brokers), err)]
+    #[tracing::instrument(skip(self, sessions, neighbors, shutdown), fields(brokers), err)]
     pub async fn run_entity_update_consumer(
         &self,
         brokers: &str,
         sessions: &impl PullRequestSessions,
+        neighbors: &impl TaskDependencyNeighbors,
         shutdown: impl Future<Output = ()> + Send,
     ) -> Result<(), Report> {
         let consumer = KafkaEventConsumer::<SoupRealtimeConsumerGroup>::from_env(brokers)?;
@@ -951,7 +973,7 @@ impl SoupRealtimeServiceImpl {
                     tokio::select! {
                         biased;
                         _ = &mut shutdown => break,
-                        _ = process_event(self, sessions, &event, || {
+                        _ = process_event(self, sessions, neighbors, &event, || {
                             commit_logged(&consumer, kafka_message);
                         }).instrument(span) => {}
                     }

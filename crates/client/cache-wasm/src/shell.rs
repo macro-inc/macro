@@ -1177,7 +1177,8 @@ async fn adopted_engine(
         hot_capacity.map_or(BROWSER_HOT_CAPACITY, |c| c as usize),
         adoption.schema,
     )
-    .with_response_records(soup_filter_cache_adapter::permissions::response_property_owners);
+    .with_response_records(soup_filter_cache_adapter::permissions::response_property_owners)
+    .with_optimistic_replay(soup_filter_cache_adapter::task_dependency::replay);
     Ok(Adopted {
         engine,
         sidecar,
@@ -2686,6 +2687,7 @@ impl CacheEngine {
         client_metadata: JsValue,
         uncertain_calendar_event_keys: JsValue,
         generation: Option<String>,
+        task_dependency_recipe: JsValue,
     ) -> js_sys::Promise {
         let state = self.state.clone();
         let ops = self.ops.clone();
@@ -2715,6 +2717,12 @@ impl CacheEngine {
             let empty = serde_json::json!({});
             let projection_data = if admitted { &data } else { &empty };
 
+            let task_dependency_recipe: Option<cache_core::task_dependency::TaskDependencyRecipe> =
+                if task_dependency_recipe.is_null() || task_dependency_recipe.is_undefined() {
+                    None
+                } else {
+                    Some(serde_wasm_bindgen::from_value(task_dependency_recipe).map_err(err_js)?)
+                };
             let link_patches: Vec<OptimisticLinkPatch> = parse_vec(link_patches)?;
             let revalidations: Vec<QueryRevalidation> = parse_vec(revalidations)?;
             let identity_bindings: Vec<cache_core::identity::IdentityBinding> =
@@ -2784,6 +2792,7 @@ impl CacheEngine {
             };
             let origin = origin_op_id.map(|name| ops.borrow_mut().intern(&name));
             let input = BeginOptimisticWrite {
+                task_dependency_recipe: task_dependency_recipe.as_ref(),
                 client_metadata: client_metadata.as_ref(),
                 uuid: &uuid,
                 query: &query,

@@ -1,7 +1,11 @@
 import { useProjectPropertyCreation } from '@app/features/projects/project-property-creation';
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
-import { useHoldParentHoverCardOpen } from '@core/component/HoverCard';
+import { PopupPreview } from '@core/component/DocumentPreview';
+import {
+  HoverCard,
+  useHoldParentHoverCardOpen,
+} from '@core/component/HoverCard';
 import { useUserId } from '@core/context/user';
 import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -17,11 +21,13 @@ import { useTeamMembers } from '@queries/team/members';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import {
+  type Accessor,
   createEffect,
   createMemo,
   createSignal,
   getOwner,
   type Owner,
+  onCleanup,
   Show,
   Suspense,
 } from 'solid-js';
@@ -29,7 +35,12 @@ import { useProperty } from '../../core/context';
 import { useAgentAssignees } from '../../queries/agent-assignees';
 import type { EntityProperty, PropertyApiValues } from '../../types';
 import { isEntityProperty } from '../../utils';
-import { useQuickAccessEntities } from '../selectors/entityUtils';
+import {
+  type CombinedEntity,
+  getEntityType,
+  useQuickAccessEntities,
+} from '../selectors/entityUtils';
+import { getEntityName } from '../selectors/PropertyEntityRow';
 import { PropertyEntitySelector } from '../selectors/PropertyEntitySelector';
 import { scopedUserOptions } from '../selectors/scoped-user-options';
 import type { CreatedEntity, EntityPickerOptions } from '../selectors/types';
@@ -49,6 +60,8 @@ type EntityEditorProps = {
   selfFilter?: { entityType: EntityType; blockId?: string };
   /** Set when one control edits several properties. */
   entityPicker?: EntityPickerOptions;
+  /** Excludes additional picker choices without changing staged references. */
+  excludedIds?: Accessor<ReadonlySet<string>>;
 };
 
 type EntityEditorBodyProps = EntityEditorProps & {
@@ -119,6 +132,7 @@ export function EntityEditor(props: EntityEditorProps) {
         <EntityEditorBody
           selfFilter={props.selfFilter}
           entityPicker={props.entityPicker}
+          excludedIds={props.excludedIds}
           dialogOwner={owner}
           invite={taskInvite.invite()}
         />
@@ -154,19 +168,21 @@ function createEntityEditorDraft() {
   };
 
   const closeAndSave = async () => {
-    if (dirty() && !refsEqual(selectedRefs(), initialRefs)) {
-      const refs = selectedRefs();
-      const apiValues: PropertyApiValues = {
-        valueType: 'ENTITY',
-        refs: refs.length > 0 ? refs : null,
-      };
-      try {
-        await ctx.onSave?.(property, apiValues, pickedNames);
-      } catch {
-        // mutation onError owns toast
-      }
-    }
+    // Snapshot before dismissal unmounts the draft. Never let a settled save close a newer picker.
+    const changed = dirty() && !refsEqual(selectedRefs(), initialRefs);
+    const refs = copyEntityReferences(selectedRefs());
+    setDirty(false);
     ctx.closeEditor();
+    if (!changed) return;
+    const apiValues: PropertyApiValues = {
+      valueType: 'ENTITY',
+      refs: refs.length > 0 ? refs : null,
+    };
+    try {
+      await ctx.onSave?.(property, apiValues, pickedNames);
+    } catch {
+      // Root and the normalized cache drop the failed pick; mutation onError owns feedback.
+    }
   };
 
   return {
@@ -194,6 +210,7 @@ function EntityEditorSelector(
     fillHeight?: boolean;
     /** Escape in the search; saves the draft when absent, as a popover does. */
     onCancel?: () => void;
+    onHighlightedEntity?: (entity: CombinedEntity | undefined) => void;
   }
 ) {
   const propertiesContext = useMaybePropertiesContext();
@@ -273,6 +290,9 @@ function EntityEditorSelector(
             specificEntityType:
               props.entityPicker?.entityTypes ?? property.specificEntityType,
             selfFilter: props.selfFilter,
+            excludedIds: props.excludedIds,
+            requireTaskEdit:
+              property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.BLOCKING,
             users: isAssignees ? users : undefined,
             addressLookup: isAssignees ? { invite: props.invite } : undefined,
             fillHeight: props.fillHeight,
@@ -294,6 +314,7 @@ function EntityEditorSelector(
           }}
           onClose={props.draft.closeAndSave}
           onCancel={props.onCancel}
+          onHighlightedEntity={props.onHighlightedEntity}
         />
       </Suspense>
       <Show when={showRosterStatus()}>
@@ -321,15 +342,95 @@ function EntityEditorSelector(
 
 function EntityEditorBody(props: EntityEditorBodyProps) {
   const draft = createEntityEditorDraft();
+  const isDependency =
+    draft.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DEPENDS_ON ||
+    draft.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.BLOCKING;
+  const [menu, setMenu] = createSignal<HTMLElement>();
+  const [previewContent, setPreviewContent] = createSignal<HTMLElement>();
+  const [preview, setPreview] = createSignal<CombinedEntity>();
+  let intentTimer: ReturnType<typeof setTimeout> | undefined;
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelClose = () => clearTimeout(closeTimer);
+  const scheduleClose = () => {
+    cancelClose();
+    if (preview()) closeTimer = setTimeout(() => setPreview(undefined), 150);
+  };
+  const onHighlightedEntity = (entity: CombinedEntity | undefined) => {
+    clearTimeout(intentTimer);
+    if (
+      !entity ||
+      entity.kind !== 'entity' ||
+      getEntityType(entity) !== 'TASK'
+    ) {
+      scheduleClose();
+      return;
+    }
+    cancelClose();
+    if (preview()?.id === entity.id) return;
+    intentTimer = setTimeout(() => setPreview(entity), 150);
+  };
+  onCleanup(() => {
+    clearTimeout(intentTimer);
+    cancelClose();
+  });
+
+  const selector = (
+    <EntityEditorSelector
+      selfFilter={props.selfFilter}
+      entityPicker={props.entityPicker}
+      excludedIds={props.excludedIds}
+      dialogOwner={props.dialogOwner}
+      invite={props.invite}
+      draft={draft}
+      onHighlightedEntity={isDependency ? onHighlightedEntity : undefined}
+    />
+  );
   return (
-    <EditorPopover onClose={draft.closeAndSave}>
-      <EntityEditorSelector
-        selfFilter={props.selfFilter}
-        entityPicker={props.entityPicker}
-        dialogOwner={props.dialogOwner}
-        invite={props.invite}
-        draft={draft}
-      />
+    <EditorPopover
+      onClose={draft.closeAndSave}
+      contentRef={isDependency ? setMenu : undefined}
+      additionalContentRef={isDependency ? previewContent : undefined}
+      class={
+        isDependency
+          ? 'w-[360px] max-w-[min(360px,var(--kb-popper-content-available-width),calc(100vw-1rem))]'
+          : undefined
+      }
+    >
+      <Show when={isDependency} fallback={selector}>
+        <HoverCard
+          trigger={selector}
+          triggerAs="div"
+          triggerClass="flex min-h-0 flex-1 flex-col"
+          anchorRef={menu()}
+          contentRef={setPreviewContent}
+          placement="right-start"
+          flip
+          fitViewport
+          closeOnScroll={false}
+          open={!!preview()}
+          onOpenChange={(open) => {
+            if (!open) setPreview(undefined);
+          }}
+          content={
+            <Show when={preview()}>
+              {(entity) => (
+                <PopupPreview
+                  mouseEnter={cancelClose}
+                  mouseLeave={scheduleClose}
+                  class="max-w-[min(var(--kb-popper-content-available-width),calc(100vw-1rem))] max-h-[min(36rem,var(--kb-popper-content-available-height),calc(100dvh-1rem))] overflow-y-auto"
+                  documentInfo={{
+                    id: entity().id,
+                    name: getEntityName(entity()),
+                    type: 'task',
+                    params: {},
+                    isOpenable: true,
+                  }}
+                />
+              )}
+            </Show>
+          }
+        />
+      </Show>
     </EditorPopover>
   );
 }
@@ -350,6 +451,7 @@ export function EntitySheetEditor(props: EntityEditorProps) {
           <EntitySheetBody
             selfFilter={props.selfFilter}
             entityPicker={props.entityPicker}
+            excludedIds={props.excludedIds}
             dialogOwner={owner}
             invite={taskInvite.invite()}
           />
@@ -373,6 +475,7 @@ function EntitySheetBody(props: EntityEditorBodyProps) {
         <EntityEditorSelector
           selfFilter={props.selfFilter}
           entityPicker={props.entityPicker}
+          excludedIds={props.excludedIds}
           dialogOwner={props.dialogOwner}
           invite={props.invite}
           draft={draft}

@@ -22,6 +22,10 @@ type HoverCardProps = ParentProps<{
    * instead of stacking it on top of the popover.
    */
   disabled?: boolean;
+  /** Controlled content admission, with the shared hover timing and coordination. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  isolateClicks?: boolean;
   /** Rich hover cards in the same group share one open nested branch. */
   chokeGroup?: string | false;
 }>;
@@ -84,6 +88,9 @@ export function HoverCard(props: HoverCardProps) {
         triggerOnClick={props.triggerOnClick}
         triggerTabIndex={props.triggerTabIndex}
         disabled={props.disabled}
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        isolateClicks={props.isolateClicks}
         chokeGroup={props.chokeGroup}
       />
     </Show>

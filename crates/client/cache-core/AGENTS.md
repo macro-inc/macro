@@ -42,6 +42,7 @@ GraphQL response shape for callers. A concrete `Storage` impl (e.g.
 - `src/engine/people/sync.rs`: capture the single-owner engine's contact write fence, optionally scan at most 500 raw contact records by key, and reconcile complete exact-ID evidence. Never delete from scan omissions; reject stale fences, foreign/duplicate evidence and omitted self. Removal clears durable/hot records and invalidates dependent reads; context-only stubs are not membership. Engine replacement, clear and contact invalidation/deletion invalidate admission.
 - `src/page_retention.rs`: shared Soup/database/contact snapshot budget; hydration drops viewer page/lookup wrappers, not normalized descendants. Public profiles do not prove contact membership; only `GraphqlContact` projects into `person`.
 - `src/queue.rs`: the optimistic mutation queue.
+- Keep additive optional task recipes in the version-3 source envelope; old hosts ignore them and retain settlement-time repair. Clear recipes during schema-overlay retirement and skip replay/normalization for retired overlays without discarding queued commands or recovery metadata.
 - `src/sync.rs` + `src/sync/run.rs` + `src/engine/sync.rs`: streamed sync runs
   (`Engine::sync_begin` builds the request from the pass, every lane's saved
   state, the calendar coverage, the app's lane documents
@@ -60,6 +61,9 @@ GraphQL response shape for callers. A concrete `Storage` impl (e.g.
   `docs/architecture/streamed-cache-sync.md`).
 - `tests/`: the primary spec for engine behavior — one file per concern
   (optimistic updates, calendar range, search, subscriptions, fuzz).
+- `src/replay.rs`, `src/engine/optimistic_replay.rs`: generic demand-driven replay hook; hosts register application policy, which requests explicit normalized records and returns a rebased response. Keep UUIDs, field paths, typenames, and business labels in the application adapter.
+- `src/task_dependency.rs` retains only the optional version-3 durable transport model, including legacy full sets and additive deltas. Ignore unknown future fields. The Soup adapter owns reciprocal/blocked-state semantics and visibility.
+- `tests/task_dependency_optimistic.rs`: real-engine application-adapter regressions cover overlapping rejection, teammate-link delta rebasing, completion/cancellation/reopen, engine replacement, missing roots, settlement identities, generation retirement, and private prerequisites.
 
 ## Scope
 
@@ -105,6 +109,7 @@ with another shape (or none) is a new specification and the view resets.
 
 - Preserve the authority generation when binding the first account without a stored policy; commit account/authority metadata atomically on binding or reset and publish the cached authority without post-commit I/O. Reject malformed stored authority instead of treating it as absent.
 - Use the shared `_in_generation` enqueue/commit methods in every host; discard stale copied data, links, and projections while retaining authored commands and fresh query revalidation descriptors. `None` is reserved for legacy native clients.
+- Keep generic explicit record-rooted link patches strict for missing parents/fields. Only a registered replay adapter can opt its mutation into targeted missing-parent repair; preserve every other structural error and durable recipe. `UpsertByField` prefers the declared assignment identity before unique-definition discovery.
 
 - Keep ordinary title/channel query tokens split on whitespace and commas, with each token matching independently in any order; storage filtering must remain a superset of core ranking.
 

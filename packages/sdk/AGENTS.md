@@ -113,6 +113,7 @@ enforced by the ordinary backend APIs.
   creator/admin management stay server-authorized.
 - `src/entities/project-templates/`: personal/team project templates, capture from initiative handles, and revision-guarded writes. Apply requires an explicit creationId and returns project/task handles and templateRevision, including on partial failure; retry on a fresh handle with the saved revision, creationId, and identical project fields to avoid fetching a deleted template. Preserve tagged date rules and starter task references. Shared task-template configuration maps property handles to wire IDs.
 - Task-template `dates` is an additive tagged union: fixed `YYYY-MM-DD` calendar labels or relative whole-day offsets; preserve absent legacy property dates and rules on unrelated edits.
+- `Task.addBlockers`/`removeBlockers` and `addDependents`/`removeDependents` send authored task-handle deltas through generated property requests; never read and replace the whole relationship list. Blocked by removal requires blocked-task Edit only; added blockers need View, and changed dependents need Edit.
 - `src/entities/time/`: `task.logTime`, `timeEntries`, `timeLogged` and
   `startTimer` (on `Task`), `TimeEntry` (`edit`, `remove`) and `Timer`
   (`macro.time.timer()`, `stop`, `discard`) over DSS `/time`. There is no
@@ -363,7 +364,8 @@ the existing gateway prefixes.
   handwritten SDK against these clients; then regenerate the clients, and run
   them again on the exported specs.
 - Run `bun run generate` to regenerate SDK clients and normalize whitespace-only
-  lines; do not hand-edit generated output to satisfy whitespace checks.
+  lines; invoke the generator CLI once instead of passing an imported config
+  array programmatically, which multiplies jobs through config-file merging.
 - The SDK reference (`../sdk-docs`) and the code-mode bundle and documentation
   (`crates/code_mode_assets`) are generated from this source at build time and
   never committed; run `bun run test` in `../sdk-docs` and `../code-mode-sdk`

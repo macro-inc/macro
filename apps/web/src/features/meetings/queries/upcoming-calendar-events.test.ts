@@ -15,6 +15,11 @@ import type {
   CalendarEventTimeFieldsFragment,
   CalendarOccurrenceItemFieldsFragment,
   CalendarRangeInput,
+  GraphqlCalendarEventStatus,
+  GraphqlCalendarEventTransparency,
+  GraphqlCalendarEventType,
+  GraphqlCalendarEventVisibility,
+  GraphqlCalendarSyncStatus,
 } from '@service-storage/graphql/generated/graphql';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { ok, type Result } from 'neverthrow';
@@ -95,10 +100,14 @@ function graphqlNode(
       title: event.title ?? null,
       description: event.description ?? null,
       location: event.location ?? null,
-      status: graphqlEnum(event.status),
-      visibility: graphqlEnum(event.visibility),
-      transparency: graphqlEnum(event.transparency),
-      eventType: graphqlEnum(event.eventType ?? 'default'),
+      status: graphqlEnum<GraphqlCalendarEventStatus>(event.status),
+      visibility: graphqlEnum<GraphqlCalendarEventVisibility>(event.visibility),
+      transparency: graphqlEnum<GraphqlCalendarEventTransparency>(
+        event.transparency
+      ),
+      eventType: graphqlEnum<GraphqlCalendarEventType>(
+        event.eventType ?? 'default'
+      ),
       time: graphqlTime(event.time),
       recurrenceLines: event.recurrenceLines,
       organizerEmail: null,
@@ -136,7 +145,9 @@ vi.mock('@queries/calendar/graphql/network', async (importOriginal) => ({
         id: 'user-1',
         calendarOccurrences: graphqlOccurrencePage(
           page.items.map(graphqlNode),
-          { syncStatus: graphqlEnum(page.syncStatus) }
+          {
+            syncStatus: graphqlEnum<GraphqlCalendarSyncStatus>(page.syncStatus),
+          }
         ),
       },
     };

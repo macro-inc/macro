@@ -1,4 +1,5 @@
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
+import type { Accessor } from 'solid-js';
 import { Match, Switch } from 'solid-js';
 import { useProperty } from '../../core/context';
 import type { EntityPickerOptions } from '../selectors/types';
@@ -13,8 +14,12 @@ type PopoverEditorProps = {
    * Has no effect for non-entity properties.
    */
   entitySelfFilter?: { entityType: EntityType; blockId?: string };
+  /** Additional entity exclusions, applied alongside the owning entity filter. */
+  entityExcludedIds?: Accessor<ReadonlySet<string>>;
   /** Forwarded to EntityEditor; has no effect for non-entity properties. */
   entityPicker?: EntityPickerOptions;
+  taskId?: string;
+  ownerId?: string;
 };
 
 /**
@@ -35,12 +40,13 @@ export function PopoverEditor(props: PopoverEditorProps) {
         <DateRangeEditor />
       </Match>
       <Match when={type() === 'SELECT_STRING' || type() === 'SELECT_NUMBER'}>
-        <SelectEditor />
+        <SelectEditor taskId={props.taskId} ownerId={props.ownerId} />
       </Match>
       <Match when={type() === 'ENTITY'}>
         <EntityEditor
           selfFilter={props.entitySelfFilter}
           entityPicker={props.entityPicker}
+          excludedIds={props.entityExcludedIds}
         />
       </Match>
     </Switch>
@@ -61,6 +67,9 @@ export function SheetEditor(props: PopoverEditorProps) {
         <PopoverEditor
           entitySelfFilter={props.entitySelfFilter}
           entityPicker={props.entityPicker}
+          entityExcludedIds={props.entityExcludedIds}
+          taskId={props.taskId}
+          ownerId={props.ownerId}
         />
       }
     >
@@ -68,6 +77,7 @@ export function SheetEditor(props: PopoverEditorProps) {
         <EntitySheetEditor
           selfFilter={props.entitySelfFilter}
           entityPicker={props.entityPicker}
+          excludedIds={props.entityExcludedIds}
         />
       </Match>
       <Match when={type() === 'DATE'}>

@@ -229,6 +229,7 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 	}
 	... on GraphqlSoupDocument {
         appearance
+        taskDependencies { ...TaskDependencyStateFields }
 		documentName: name
 		ownerId
 		fileType
@@ -237,6 +238,10 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 		updatedAt
 		viewedAt
 		deletedAt
+		viewerPermission {
+			__typename
+			... on GraphqlAccessLevelPermission { accessLevel }
+		}
 		subType {
 			__typename
 			... on GraphqlTaskSubType {

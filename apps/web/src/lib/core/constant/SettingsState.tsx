@@ -15,6 +15,7 @@ import { settingsTabToSlug } from './settingsTabsConfig';
 export type SettingsTab =
   | 'Calendar'
   | 'Calls'
+  | 'Tasks'
   | 'Account'
   | 'API Keys'
   | 'Account Managers'

@@ -507,6 +507,7 @@ async fn queue(
                 variables: &Map::new(),
                 data: &json!({"user":{"id":VIEWER,"soup":{"items":[]}}}),
                 link_patches: &[],
+                task_dependency_recipe: None,
                 revalidations: &[],
                 created_at_ms: 1,
                 identity_bindings,

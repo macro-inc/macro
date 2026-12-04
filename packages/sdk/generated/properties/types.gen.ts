@@ -594,6 +594,14 @@ export type SelectStringOption = {
  * Type-safe request for setting entity property values.
  */
 export type SetEntityPropertyRequest = {
+    /**
+     * Task dependencies to add to the currently stored relationships.
+     */
+    add_ids?: Array<string> | null;
+    /**
+     * Task dependencies to remove from the currently stored relationships.
+     */
+    remove_ids?: Array<string> | null;
     value?: null | SetPropertyValue;
 };
 
@@ -1149,7 +1157,7 @@ export type SetEntityPropertyErrors = {
      */
     400: unknown;
     /**
-     * No edit access to the entity
+     * Insufficient access to the entity or changed task dependencies
      */
     403: unknown;
     /**

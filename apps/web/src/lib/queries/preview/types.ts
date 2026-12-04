@@ -53,6 +53,8 @@ type PreviewProjectAccess = {
 export type PreviewDocumentMetadata = {
   properties: Property[];
   canEdit: boolean;
+  /** Authoritative aggregate from the task dependency edge, absent on lightweight seeds. */
+  isBlocked?: boolean;
 };
 
 /** Undefined properties mean the rich preview is pending, not a REST fallback. */

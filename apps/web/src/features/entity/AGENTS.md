@@ -10,6 +10,9 @@ AI composers use `lib/core/component/AI/primitives/create-composer-item-drop.ts`
 to convert these payloads into mention context. Keep source selection intact
 when adding context; movement targets own any selection clearing.
 
+## Property display
+
+Use canonical server definition labels at conversion boundaries; shared entity icons accept status/blocked facts, and task hosts compose dependency hover cards.
 ## Folder writes
 
 Use `moveEntity` or the bounded `moveEntities` and `duplicateEntities` requests

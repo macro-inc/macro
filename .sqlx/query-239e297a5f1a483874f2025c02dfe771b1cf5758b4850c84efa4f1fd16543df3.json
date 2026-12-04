@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT requested.id::uuid AS \"id!\" FROM unnest($1::text[]) requested(id)\n         WHERE EXISTS (SELECT 1 FROM entity_properties\n             WHERE entity_id = requested.id AND entity_type = 'TASK')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "239e297a5f1a483874f2025c02dfe771b1cf5758b4850c84efa4f1fd16543df3"
+}

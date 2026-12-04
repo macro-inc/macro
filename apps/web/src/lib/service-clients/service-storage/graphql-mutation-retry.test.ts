@@ -1,6 +1,7 @@
 import { CombinedError } from '@urql/core';
 import { describe, expect, it } from 'vitest';
 import { shouldRetryGraphqlMutation } from './graphql-mutation-retry';
+import { retryLegacyTaskStatus } from './graphql-task-status-compatibility';
 
 describe('GraphQL mutation retries', () => {
   it.each([
@@ -266,4 +267,109 @@ describe('GraphQL mutation retries', () => {
       )
     ).toBe(false);
   });
+});
+
+describe('task dependency contention retries', () => {
+  const busy = new CombinedError({
+    graphQLErrors: [
+      {
+        message: 'retry',
+        extensions: { code: 'DEPENDENCY_BUSY', retryable: true },
+      },
+    ],
+  });
+
+  it('retries a state replacement twice then releases the queue', () => {
+    const mutation = {
+      uuid: 'task-busy',
+      transactionId: '91',
+      operationName: 'SetTaskProperty',
+    };
+    expect(shouldRetryGraphqlMutation(busy, mutation)).toBe(true);
+    expect(shouldRetryGraphqlMutation(busy, mutation)).toBe(true);
+    expect(shouldRetryGraphqlMutation(busy, mutation)).toBe(false);
+  });
+
+  it.each(['AppendTaskProperty', 'CreateTask', 'SaveEmailDraft'])(
+    'does not retry %s contention',
+    (operationName) => {
+      expect(
+        shouldRetryGraphqlMutation(busy, {
+          uuid: operationName,
+          transactionId: '92',
+          operationName,
+        })
+      ).toBe(false);
+    }
+  );
+
+  it.each([
+    { code: 'DEPENDENCY_BUSY' },
+    { code: 'TASK_BLOCKED', retryable: true },
+    { code: 'INTERNAL', retryable: true },
+  ])('requires the contention code and retry permission: %s', (extensions) => {
+    const error = new CombinedError({
+      graphQLErrors: [{ message: 'failed', extensions }],
+    });
+    expect(
+      shouldRetryGraphqlMutation(error, {
+        uuid: 'task-not-busy',
+        transactionId: '93',
+        operationName: 'SetTaskProperty',
+      })
+    ).toBe(false);
+  });
+
+  it('does not retry a mixed rejection', () => {
+    const error = new CombinedError({
+      graphQLErrors: [
+        {
+          message: 'retry',
+          extensions: { code: 'DEPENDENCY_BUSY', retryable: true },
+        },
+        { message: 'blocked', extensions: { code: 'TASK_BLOCKED' } },
+      ],
+    });
+    expect(
+      shouldRetryGraphqlMutation(error, {
+        uuid: 'task-mixed',
+        transactionId: '94',
+        operationName: 'SetTaskProperty',
+      })
+    ).toBe(false);
+  });
+});
+
+it.each([
+  'mutation SetTaskProperty($input: SetEntityPropertyInput!) { alias: setTaskProperty(input: $input) { property { id } } }',
+  'mutation SetTaskProperty($input: SetEntityPropertyInput!) { setTaskProperty(input: $input) @skip(if: true) { property { id } } }',
+  'mutation SetTaskProperty($input: SetEntityPropertyInput!, $other: SetEntityPropertyInput!) { setTaskProperty(input: $other) { property { id } } }',
+  'mutation SetTaskProperty($input: SetEntityPropertyInput!) { setTaskProperty(input: $input) { property { id } } otherWrite }',
+])('does not retarget a noncanonical task command: %s', async (query) => {
+  let sends = 0;
+  const result = await retryLegacyTaskStatus(
+    {
+      body: JSON.stringify({
+        query,
+        variables: {
+          input: {
+            propertyDefinitionId: '00000001-0000-0000-0000-000000000002',
+          },
+        },
+      }),
+    },
+    Response.json({
+      errors: [
+        { message: 'Unknown field "setTaskProperty" on type "MutationRoot".' },
+      ],
+    }),
+    async () => {
+      sends += 1;
+      return Response.json({
+        data: { setEntityProperty: { id: 'wrong-command' } },
+      });
+    }
+  );
+  expect(result).toBeUndefined();
+  expect(sends).toBe(0);
 });

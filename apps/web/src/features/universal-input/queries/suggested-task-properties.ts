@@ -1,5 +1,6 @@
 import { normalizeNameText } from '@core/util/name-match-score';
 import type { PropertyApiValues } from '@property/types';
+import { propertyNameMatches } from '@property/utils/transforms';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
 import type { PropertyOption } from '@service-properties/generated/schemas/propertyOption';
@@ -54,9 +55,12 @@ export function taskPeopleLabels(
     return [];
   }
   return parsed.flatMap((suggestion) => {
-    const fields = definitions.filter(
-      ({ definition }) =>
-        normalize(definition.display_name) === normalize(suggestion.name)
+    const fields = definitions.filter(({ definition }) =>
+      propertyNameMatches(
+        definition.id,
+        definition.display_name,
+        suggestion.name
+      )
     );
     if (fields.length !== 1) return [];
     const { definition } = fields[0];
@@ -86,8 +90,12 @@ export function suggestedTaskProperties(
     return { values, unresolved: ['task fields'] };
   }
   for (const suggestion of parsed) {
-    const fields = definitions.filter(
-      (f) => normalize(f.definition.display_name) === normalize(suggestion.name)
+    const fields = definitions.filter((f) =>
+      propertyNameMatches(
+        f.definition.id,
+        f.definition.display_name,
+        suggestion.name
+      )
     );
     if (fields.length !== 1 || !suggestion.values.length) {
       unresolved.push(suggestion.name);

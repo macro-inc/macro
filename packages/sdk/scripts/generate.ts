@@ -1,11 +1,6 @@
-import { createClient } from '@hey-api/openapi-ts';
-import config from '../openapi-ts.config';
+import { $ } from 'bun';
 
-const clients = await createClient(await config);
-
-if (clients.length === 0) {
-  throw new Error('SDK generation failed: no clients were generated.');
-}
+await $`openapi-ts`;
 
 // Keep generated blank lines consistent with repository whitespace checks.
 for await (const path of new Bun.Glob('generated/**/*.ts').scan()) {

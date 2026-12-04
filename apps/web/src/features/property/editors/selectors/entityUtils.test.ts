@@ -1,5 +1,9 @@
 import type { QuickAccessList } from '@core/context/quickAccess/types';
-import type { EntityData } from '@entity';
+import type { EntityData, TaskEntity } from '@entity';
+import { dependencyExcludedIds } from '@property/core/task-dependencies';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import type { EntityProperty, Property } from '@property/types';
+import { updateEntityReferences } from '@property/utils/entityConversion';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -25,6 +29,7 @@ vi.mock('@core/context/quickAccess', () => ({
 import type { IUser } from '@core/user';
 import type { CombinedEntity } from './entityUtils';
 import {
+  canChooseBlockingTask,
   createEntitySearchConfig,
   getEntityType,
   sortEntitiesWithSelfFirst,
@@ -66,6 +71,158 @@ describe('getEntityType', () => {
     };
 
     expect(getEntityType(call)).toBe('CALL_RECORD');
+  });
+});
+
+describe('Blocking cached access', () => {
+  it('allows unknown grants, rejects known View, and retains selected removal', () => {
+    const task: { kind: 'entity'; id: string; data: TaskEntity } = {
+      kind: 'entity',
+      id: 'task',
+      data: {
+        type: 'document',
+        id: 'task',
+        name: 'Task',
+        ownerId: 'owner',
+        fileType: 'md',
+        subType: { type: 'task' },
+      },
+    };
+    expect(canChooseBlockingTask(task)).toBe(true);
+    task.data.viewerPermission = {
+      __typename: 'GraphqlAccessLevelPermission',
+      accessLevel: 'EDIT',
+    };
+    expect(canChooseBlockingTask(task)).toBe(true);
+    task.data.viewerPermission = {
+      __typename: 'GraphqlAccessLevelPermission',
+      accessLevel: 'OWNER',
+    };
+    expect(canChooseBlockingTask(task)).toBe(true);
+    task.data.viewerPermission = {
+      __typename: 'GraphqlAccessLevelPermission',
+      accessLevel: 'VIEW',
+    };
+    expect(canChooseBlockingTask(task)).toBe(false);
+    expect(canChooseBlockingTask(task, true)).toBe(true);
+    task.data.viewerPermission = { __typename: 'GraphqlTeamRolePermission' };
+    expect(canChooseBlockingTask(task)).toBe(true);
+    task.data.viewerPermission = null;
+    expect(canChooseBlockingTask(task)).toBe(true);
+  });
+
+  it('permits removing an opaque selected reference', () => {
+    const selected: CombinedEntity = {
+      kind: 'entity',
+      id: 'unreadable',
+      data: {
+        type: 'document',
+        id: 'unreadable',
+        name: '',
+        ownerId: '',
+        fileType: 'md',
+        subType: { type: 'task' },
+      },
+    };
+    expect(canChooseBlockingTask(selected, true)).toBe(true);
+  });
+});
+
+const dependencyProperty = (id: string, refs: string[]): EntityProperty => ({
+  propertyId: id,
+  propertyDefinitionId: id,
+  displayName: id,
+  isMultiSelect: true,
+  owner: { scope: 'system' },
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+  valueType: 'ENTITY',
+  value: refs.map((entity_id) => ({ entity_id, entity_type: 'TASK' })),
+});
+
+describe('dependency picker exclusions', () => {
+  const properties: Property[] = [
+    dependencyProperty(SYSTEM_PROPERTY_IDS.DEPENDS_ON, [
+      'opaque-blocker',
+      'completed-blocker',
+    ]),
+    dependencyProperty(SYSTEM_PROPERTY_IDS.BLOCKING, [
+      'opaque-dependent',
+      'completed-dependent',
+    ]),
+  ];
+
+  it('excludes self and all canonical Blocking IDs when choosing Blocked by', () => {
+    expect(
+      dependencyExcludedIds(properties, [], 'current', 'blockers')
+    ).toEqual(new Set(['current', 'opaque-dependent', 'completed-dependent']));
+  });
+
+  it('excludes self and all canonical Blocked by IDs when choosing Blocking', () => {
+    expect(
+      dependencyExcludedIds(properties, [], 'current', 'dependents')
+    ).toEqual(new Set(['current', 'opaque-blocker', 'completed-blocker']));
+    expect(dependencyExcludedIds([], [], 'current', 'dependents')).toEqual(
+      new Set(['current'])
+    );
+  });
+
+  it('uses complete host relationships when canonical state is unavailable', () => {
+    expect(
+      dependencyExcludedIds(undefined, properties, 'current', 'blockers')
+    ).toEqual(new Set(['current', 'opaque-dependent', 'completed-dependent']));
+    expect(
+      dependencyExcludedIds(undefined, properties, 'current', 'dependents')
+    ).toEqual(new Set(['current', 'opaque-blocker', 'completed-blocker']));
+  });
+
+  it('prefers canonical relationships and does not restore stale host links', () => {
+    expect(
+      dependencyExcludedIds(
+        [
+          dependencyProperty(SYSTEM_PROPERTY_IDS.BLOCKING, [
+            'canonical-dependent',
+          ]),
+        ],
+        properties,
+        'current',
+        'blockers'
+      )
+    ).toEqual(new Set(['current', 'canonical-dependent']));
+    expect(
+      dependencyExcludedIds(
+        [dependencyProperty(SYSTEM_PROPERTY_IDS.BLOCKING, [])],
+        properties,
+        'current',
+        'blockers'
+      )
+    ).toEqual(new Set(['current']));
+    expect(
+      dependencyExcludedIds([], properties, 'current', 'dependents')
+    ).toEqual(new Set(['current']));
+  });
+
+  it('retains unchanged selected references even when an opposite link now excludes them', () => {
+    const selected = [
+      { entity_id: 'opaque-dependent', entity_type: 'TASK' as const },
+      { entity_id: 'completed-dependent', entity_type: 'TASK' as const },
+    ];
+    const excluded = dependencyExcludedIds(
+      properties,
+      [],
+      'current',
+      'blockers'
+    );
+    expect(selected.every((ref) => excluded.has(ref.entity_id))).toBe(true);
+    const updated = updateEntityReferences(
+      selected,
+      new Set([...selected.map((ref) => ref.entity_id), 'new']),
+      [{ id: 'new', entity_type: 'TASK' }]
+    );
+    expect(updated).toEqual([
+      ...selected,
+      { entity_id: 'new', entity_type: 'TASK' },
+    ]);
   });
 });
 

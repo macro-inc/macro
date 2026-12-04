@@ -133,6 +133,7 @@ async fn enqueue(
         .begin_optimistic_write(
             None,
             BeginOptimisticWrite {
+                task_dependency_recipe: None,
                 client_metadata: None,
                 identity_bindings: &[],
                 uuid,
@@ -357,6 +358,7 @@ fn a_task_whose_entries_were_never_read_queues_a_log_without_the_list_link() {
             .begin_optimistic_write(
                 None,
                 BeginOptimisticWrite {
+                    task_dependency_recipe: None,
                     client_metadata: None,
                     identity_bindings: &[],
                     uuid: NEW_ENTRY,

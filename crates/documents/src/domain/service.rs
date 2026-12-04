@@ -1373,6 +1373,7 @@ impl<
                 DocumentUpdatedMetadata {
                     appearance_change: Some([previous, appearance.clone()]),
                     document_id: id.clone(),
+                    is_task: Some(false),
                     owner: document.owner,
                     actor,
                     on_behalf_of,
@@ -2164,6 +2165,9 @@ impl<
             DocumentUpdatedMetadata {
                 appearance_change: None,
                 document_id: entity_access_receipt.entity().entity_id.clone(),
+                is_task: Some(
+                    document_context.sub_type == Some(document_sub_type::DocumentSubType::Task),
+                ),
                 owner: document_context.owner.clone(),
                 actor_user_id,
                 actor,

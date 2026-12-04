@@ -15,6 +15,7 @@ word docs, Illustrator/Photoshop files).
 - `src/domain/service/lifecycle.rs`: `DocumentLifecycleReads` supplies physical
   existence/trash facts to trusted imports through the owning repository port.
   Missing rows are false; read failures propagate. No viewer or content access.
+- Publish `DocumentUpdatedMetadata.is_task` from existing document context; old events omit the discriminator, so consumers retain a conservative fallback.
 - `src/domain/service/upload_ready.rs`: `DocumentUploadReadyService`, behind
   DSS's internal `POST /internal/documents/{id}/upload-ready`, marks a document
   ready as soon as its uploader asks, once object storage holds the object at

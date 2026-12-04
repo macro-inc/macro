@@ -1,4 +1,5 @@
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
+import { propertyNameMatches } from './transforms';
 
 /** A built-in property that a new property's name duplicates. */
 export type BuiltInPropertySuggestion = {
@@ -51,12 +52,13 @@ export function builtInPropertySuggestion(
  * reuses a built-in name, comparing the whole name without regard to case.
  */
 export function builtInPropertyNamed<
-  T extends { display_name: string; is_system: boolean },
+  T extends { id: string; display_name: string; is_system: boolean },
 >(name: string, definitions: readonly T[]): T | undefined {
   const typed = name.trim().toLowerCase();
   if (!typed) return undefined;
   return definitions.find(
     (definition) =>
-      definition.is_system && definition.display_name.toLowerCase() === typed
+      definition.is_system &&
+      propertyNameMatches(definition.id, definition.display_name, typed)
   );
 }

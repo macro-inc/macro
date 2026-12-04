@@ -59,6 +59,9 @@ pub struct DocumentUpdatedMetadata {
     pub appearance_change: Option<[model_entity::EntityAppearance; 2]>,
     /// The id of the updated document.
     pub document_id: String,
+    /// Task discriminator for neighbor fanout; absent on older publishers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_task: Option<bool>,
     /// The owner of the document.
     #[cfg_attr(feature = "schema", schema(value_type = String))]
     pub owner: Owner,

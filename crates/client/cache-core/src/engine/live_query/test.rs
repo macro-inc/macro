@@ -147,6 +147,7 @@ fn projection_changes_move_members_and_failed_optimism_restores_them() {
             .unwrap()
             .clone();
         let (id, _) = engine.begin_optimistic_write_with_projections(None, BeginOptimisticWrite {
+            task_dependency_recipe: None,
             client_metadata: None,
             uuid: "00000000-0000-4000-8000-000000000001",
             query: "mutation Read($input: MarkEmailThreadSeenInput!) { markEmailThreadSeen(input: $input) { id isRead } }",
@@ -773,6 +774,7 @@ fn a_window_read_under_optimism_is_never_proven_unchanged() {
             query: "mutation Read($input: MarkEmailThreadSeenInput!) { markEmailThreadSeen(input: $input) { id isRead } }",
             operation_name: None, variables: &variables, data: &json!({"markEmailThreadSeen":{"id":"c","isRead":true}}),
             link_patches: &[], revalidations: &[], identity_bindings: &[], created_at_ms: 0,
+            task_dependency_recipe: None,
         }, vec![OptimisticProjectionMutation::Replace(projection("c", true, 3))]).await.unwrap();
         let shown = engine.read_live_query("view", spec(), None).await.unwrap();
         assert!(shown.optimistic);

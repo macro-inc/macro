@@ -25,6 +25,7 @@ understand. Runs both natively (Tauri) and compiled to wasm (web).
   (the browser's `salvage::forget`).
 - `src/direct_patch.rs`, `src/notifications.rs`: optimistic local mutation
   and notification projection updates applied without a server round-trip.
+- `src/task_dependency.rs`: task-specific reciprocal/blocked-state replay registered through cache-core's generic hook in both hosts. Apply authored add/remove IDs to the preceding effective graph, preserve teammate links and private-prerequisite conservatism, and treat Completed/Canceled as closed. Keep legacy full-set recipe decoding for durable compatibility.
 - `src/crm.rs`: CRM companies and contacts. A selection carrying every
   `COMPANY_INPUTS`/`CONTACT_INPUTS` field replaces the document, any other
   patches the facts it carries, and one that changes `VIEWED_UPDATED` without

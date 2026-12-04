@@ -207,6 +207,8 @@ export type QuickAccessListOptions<
   /** While false, an enabled list keeps its in-memory rows but neither
    * searches the local cache nor rereads it on cache changes. */
   readsCache?: Accessor<boolean>;
+  /** Refresh optional document grants for a dependency picker, not ordinary search. */
+  documentPermissions?: Accessor<boolean>;
   /** Person scoring policy, applied before the native window limit. */
   peopleMode?: PeopleSearch['mode'];
   /** Orders the personal people window by contact list within each name
