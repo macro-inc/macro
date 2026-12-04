@@ -46,7 +46,5 @@ coverage: read "Read this before deploying" first. Runbooks:
   fires it ([locks](../../../docs/runbooks/macrodb.md#locks)). Notification consumers are
   measured by per-instance logs, not committed offset lag.
 - `MONTHLY_CAPS` in `ai-providers.ts` must match each provider's console.
-- `openbao.ts`'s snapshot-age monitor alerts on silence: apply it for an environment only
-  after that vault's first Raft snapshot.
 - Pulumi mock tests share bun's module cache: call `evictStackModules()` before importing
   the stack in a new test file.

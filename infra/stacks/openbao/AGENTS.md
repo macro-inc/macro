@@ -1,33 +1,29 @@
 # openbao stack
 
-Hosted OpenBao for Passwords, one stack per environment (`dev`, `prod`), differing only in
-stack config. Each runs the account vault in the `macro-openbao` account (`vault.ts`: EC2
-Raft nodes on EBS, an NLB DSS reaches over PrivateLink, hourly snapshots to an Object-Locked
-bucket). Dev also still runs the legacy vault (`legacy-vault.ts`: Fargate, Raft on EFS,
-internal ALB in the shared VPC) until DSS moves over (`openbao:legacyVault`). Ops:
-`README.md`; deploys: [the Pulumi rule](../../../.agents/rules/infra/pulumi.md).
+Hosted OpenBao for Passwords; `dev` and `prod` differ only in stack config. Each runs
+`vault.ts` in `macro-openbao` (EC2 Raft nodes on EBS, an NLB DSS reaches over PrivateLink,
+snapshots to an Object-Locked bucket); dev keeps the legacy Fargate vault
+(`legacy-vault.ts`) until DSS moves. Ops: `README.md`; deploys:
+[the Pulumi rule](../../../.agents/rules/infra/pulumi.md).
 
 ## Checks
 
-- From `infra/`: `bun run test:openbao` (mocks are global: a process per file;
-  `vault-prod.test.ts` runs prod's settings) and `bunx biome check stacks/openbao`.
-- Only `deploy-openbao.yml` (manual; `env` lists each `Pulumi.<env>.yaml`, from
-  `deploy_openbao.rs`) can assume into the OpenBao account to preview or deploy.
+- From `infra/`: `bun run test:openbao` (mocks are global: a process per file) and
+  `bunx biome check stacks/openbao`.
+- Only `deploy-openbao.yml` can assume into the OpenBao account to preview or deploy (the
+  stack is not in `services-config.json`).
 
 ## Gotchas
 
-- Never branch on the stack name. Every `topology.ts` setting is required in every
-  `Pulumi.<stack>.yaml`. `openbao:replicaRegion` replaces protected keys if changed:
-  decide it before an environment's first `up`.
+- Never branch on the stack name; use `topology.ts` settings.
 - Legacy: never let two tasks open the Raft volume (keep stop-then-start). Its ALB admits
   only DSS and the task's group; no CIDR ingress or interface endpoints in the shared VPC.
 - Nodes are rolled by hand (README "Rolling the nodes"). Never let Pulumi replace node
   instances, groups, volumes or interfaces (an interface's address is a Raft address):
   don't rename groups, reorder `ZONES` or move a volume's zone. Volumes, the seal key and
   the JWT signing key are `protect` + `retainOnDelete`.
-- A node's role attaches only its own volume and interface and only puts under `raft/` of
-  its Object-Locked snapshot bucket. `openbao-setup` runs every boot: keep it idempotent.
-  `SNAPSHOT_SAVED_MESSAGE` feeds the snapshot-age monitor: rename both or neither.
+- Each node's role attaches only its own volume and interface. `openbao-setup` runs every
+  boot: keep it idempotent.
 - The seal key's policy is its only grant (admins: deploy role, break-glass): renaming a
   node role drops its access until the policy is put again. Losing it loses every backup.
 - Nothing secret in user data (node TLS key from SSM). Pin the AMI by ID; x86_64 Nitro
@@ -48,4 +44,4 @@ internal ALB in the shared VPC) until DSS moves over (`openbao:legacyVault`). Op
   account vault `standbyok=true` with EC2 health, so sealed nodes leave rotation unreplaced.
 - Keep `server-config.ts`'s request duration, Raft layout and audit device in step with
   Passwords' local OpenBao config. Never add the hand-made `openbao` Doppler project to
-  `doppler-projects`; prod's recovery shares never go to Doppler and its root token is revoked.
+  `doppler-projects`.
