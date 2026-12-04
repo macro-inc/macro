@@ -681,6 +681,7 @@ impl Modify for StableTags {
         folder_inbound::axum_router::revert_delete_project::revert_delete_project_handler,
 
         entity::get_entity_permission::handler,
+        entity::get_outside_team_people::handler,
 
         // favorites
         favorites_inbound::axum_router::list_favorites_handler,
@@ -1481,6 +1482,7 @@ impl Modify for StableTags {
             permissions_types::share_permission::channel_share_permission::ChannelSharePermission,
             permissions_types::share_permission::channel_share_permission::UpdateChannelSharePermission, // Channel share permissions
             entity::get_entity_permission::EntityPermissionResponse,
+            entity::get_outside_team_people::OutsideTeamPeopleResponse,
             entity_access_core::models::EntityPermission,
             entity_access_core::models::ParticipantRole,
 

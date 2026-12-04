@@ -150,7 +150,7 @@ image, and the harness converges every computer onto them.
 
 | Desired state | Stored in | Converged by |
 | --- | --- | --- |
-| The runtime | the default release channel's target, set all at once (batches `[100]`, `follow_newest` on, no pause on rollback) | the release rollout pass (exists): every computer off the target is due at once, four in flight at a time (`MAX_IN_FLIGHT`, a load cap on the hosts, not a rollout stage) |
+| The runtime: one release of any major per environment, or `newest` (the newest non-prerelease of any major) | the default release channel's target, set all at once (batches `[100]`, `follow_newest` for `newest`, no pause on rollback); the channel's major moves with its target | the release rollout pass (exists): every computer off the target is due at once, four in flight at a time (`MAX_IN_FLIGHT`, a load cap on the hosts, not a rollout stage) |
 | Published images | new `image_release` rows (version, source commit, files with SHA-256), written by `Images::Publish` from the image workflow | — (catalog) |
 | The image, per family (`macro-box`, `macro-box-agent`) | new `desired_image` row per family (version, set at, set by) | new convergence pass: every running computer on another image gets an `image_upgrade`; new purchases boot it |
 | A host's admitting, RAM allocation, watermarks | `hosted_runtime_host` (exists) | admission and overcommit passes (exist) |
@@ -163,7 +163,10 @@ again on the next pass; nothing pauses. The pass's span counts `converged`,
 `started`, `failed` and `skipped` (asleep, held by a move).
 
 `Runtime::SetDesired` writes the default channel's target directly, refusing
-a version the release catalog lacks or of another major. The channel
+only a version the release catalog lacks. Any major is allowed: a major bump
+never strands an environment on a channel that cannot roll it, and the only
+compatibility gate is the guest updater's brain check (exit 6,
+`incompatible`), which refuses a release a teammate's brain can't run. The channel
 machinery from #13393 stays only as that storage: its candidate, promotion,
 batches, pause and per-computer pins are unused, and a follow-up deletes them
 (and `teammates_admin channels`). Image versions are data in Postgres, never

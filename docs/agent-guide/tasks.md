@@ -19,7 +19,8 @@ the filter uses the legacy compact option rows and searchable Assignee, Created 
 Project, and Tags submenus. They use the [shared multiselect dropdown pattern](ui-conventions.md#multiselect-dropdowns):
 clicking a row or its checkbox toggles and stays open, Enter adds and closes, and
 Shift/Only selects just one option and stays open. Escape dismisses the menu.
-Assignee uses the team/agent roster and retains selected outsiders. Created by
+Assignee uses the team/agent roster, then the outsiders you assigned on this
+device, and retains selected outsiders. Created by
 loads bounded personal windows only while its submenu or mobile accordion is
 open; search starts a new list and scrolling loads further pages, without losing selections. Me
 is a semantic viewer choice, distinct from the named fixed self option.
@@ -1915,8 +1916,8 @@ Assignees lists and searches you, current team members and available agents,
 keeping each surface's existing search placeholder, styling, and selected-first
 ordering when opening the picker. You are listed once, also without a team, so
 an account with no team can assign itself (and see the item under **My tasks**
-or **My projects**). Unsearched, it lists you, then team members, then agents
-with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
+or **My projects**). Unsearched, it lists you, then team members, then people
+outside the team, then agents with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
 other Assignee filters put **Unassigned** right after you. A search ranks names
 as the @ menu does, lists an agent only when its name or handle holds the typed
 words (not just their letters scattered), and never above a person whose name
@@ -1927,8 +1928,40 @@ absent from contacts. They stay searchable for re-adding while the record stays
 mounted, even after the picker closes. Unrelated non-team contacts stay excluded
 from names and partial addresses.
 
+Besides the selections kept listed above, the list suggests outside people
+from two places, and nowhere else (not everyone you share a channel with or
+have emailed; a whole address, below, finds anyone with an account): up to 50
+who can already open the task or project you are editing, through a grant
+naming them or a channel it is shared into that you are a member of
+(`GET /entity/{type}/{id}/outside_team_people`, Edit access required; it reads
+only the 200 newest grants naming someone, the 20 channels shared most
+recently and 1,000 members of each, before leaving out teammates, so an item
+shared very widely can miss someone), and the outsiders you assigned before,
+newest first, up to
+8, kept per user on this device (`macro:assignees:recent-outside:v1`, recorded
+on pick, never for teammates, agents or yourself, and not while the team roster
+is loading). The composer and bulk Set assignee have no single item, so they
+offer only the recent ones. When you have a team and the list is not being
+searched, the first of them gets an **Outside your team** heading (below the
+selections pinned at the top) and a line separates them from the agents that
+follow; a search ranks everyone as before, without the heading. Without a team
+there is no heading. The people offered do not change while the picker is
+open: who can open the item is held from the first current answer (an older
+cached one shows until its refetch lands), so a later refetch waits for the
+next opening, and a pick shows up as a recent one in other pickers the next time
+they open. An outsider assigned while it is open, also by typing their whole
+address, joins the section checked, under the name the picker showed, and can
+be unticked there; people assigned before it opened stay pinned at the top. Team-member
+limits on the list never hide them. Check that someone the task is shared with
+by name (on a task shared with a few people) appears under the
+heading on its row, detail and touch sheet, that assigning
+them gives them the task, that someone assigned by address shows checked under
+the heading once the search clears, and that they are offered on a different
+task afterwards.
+
 The same roster scope applies to task/project creation and editing, bulk Set assignee,
-and desktop/mobile Assignee filters. In every Assignees picker (not the filters)
+and desktop/mobile Assignee filters (the filters list recent outsiders after
+the team, without a heading). In every Assignees picker (not the filters)
 a whole address is an identity: it lists that exact person alone, a teammate or,
 once `/user/get_names` finds their Macro account, anyone else, who is then
 assigned like a teammate. An address with no account is never assigned: on an

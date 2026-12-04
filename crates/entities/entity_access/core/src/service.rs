@@ -1476,3 +1476,34 @@ impl<R: AccessRepository> crate::ports::EntityShareProvenanceLookup for EntityAc
             .await
     }
 }
+
+impl<R: AccessRepository> crate::ports::OutsideTeamPeopleLookup for EntityAccessServiceImpl<R> {
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self, receipt), fields(entity_type = %receipt.entity().entity_type))]
+    async fn get_outside_team_people(
+        &self,
+        receipt: &EntityAccessReceipt<crate::models::EditAccessLevel>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        let viewer = receipt.get_authenticated_user()?;
+        let entity = receipt.entity();
+        match entity.entity_type {
+            EntityType::Document | EntityType::Initiative => {}
+            _ => {
+                return Err(AccessError::BadRequest(
+                    "only documents and projects list people outside the team",
+                ));
+            }
+        }
+        // An id that is not a UUID can hold no grant.
+        let Ok(entity_id) = Uuid::parse_str(&entity.entity_id) else {
+            return Ok(Vec::new());
+        };
+        self.repo
+            .get_outside_team_people(
+                &viewer.0,
+                entity_id,
+                entity.entity_type,
+                crate::models::MAX_OUTSIDE_TEAM_PEOPLE,
+            )
+            .await
+    }
+}

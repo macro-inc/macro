@@ -1,22 +1,18 @@
 # entity_access
 
-Read-side access checks for any entity (documents, chats, projects, CRM, calls, threads
-and more), proven by a typed `EntityAccessReceipt`. One of the most depended-on backend
-crates: check callers before changing a signature. Writing grants →
-`crates/entity_access_management`; raw `entity_access` queries →
-`crates/entities/entity_access_db_utils`. Layers: `core`, `inbound`, `outbound`.
+Read checks proven by `EntityAccessReceipt`; check callers before
+changing signatures. Grant writes: `entity_access_management`; raw queries: `entity_access_db_utils`.
+Layers: core, inbound, outbound
 
 ## Recipes
-
 - New entity kind: `AccessRepository` method (one `get_<entity>_access` per kind) →
   `core/src/service.rs` → `outbound/src/pg_access_repo.rs`. If its users are exactly
   its `entity_access` grants, list it in `GRANT_AUDIENCE_KINDS` for bulk lookups.
-- Debug a grant:
-  `cargo run -p entity_access_outbound --bin explain_access --features explain_binary`.
+- Debug: `cargo run -p entity_access_outbound --bin explain_access --features explain_binary`.
 
 ## Checks
 
-- `cargo test -p entity_access_core -p entity_access_inbound -p entity_access_outbound` (`SQLX_OFFLINE` unset; `just setup_macrodb`).
+- `cargo test -p 'entity_access_[cio]*'` (`SQLX_OFFLINE` unset, `just setup_macrodb`)
 
 ## Gotchas
 
@@ -32,7 +28,7 @@ crates: check callers before changing a signature. Writing grants →
 - `get_user_source_ids` and channel rosters are cached ~10 s per process; callers reacting
   to their own access change use the uncached `get_current_*` reads. Route new errors
   through `anyhow_access_error` (it handles `Arc<sqlx::Error>`).
-- `EntityAccessServiceImpl::for_one_query` shares reads within one request; never keep it
+- `EntityAccessServiceImpl::for_one_query` shares reads in one request; never keep it
   past that request.
 - CRM receipts and audiences need current `team_user.crm_access` or an admin/owner role;
   CRM denial removes only team grants.
@@ -46,5 +42,9 @@ crates: check callers before changing a signature. Writing grants →
   edits, deletes and reactions keep the caller identity.
 - Resolve Soup call viewers via `get_call_list_viewers` + `CallListReach` (direct
   grants for standalone calls; direct/channel/team for channel and imported calls).
+- `OutsideTeamPeopleLookup` takes an edit receipt for a document or project and
+  lists up to 50 outside people. Preserve its separate caps (200 named grants,
+  20 shared channels, 1,000 members per channel), account/team exclusions,
+  read-only transaction and 5 s timeout; caps apply before exclusions.
 
-Rules: `.agents/rules/rust/security.md` · Skill: `cloud-storage-hexagonal-architecture`.
+Rules: `.agents/rules/rust/security.md`; skill: `cloud-storage-hexagonal-architecture`.
