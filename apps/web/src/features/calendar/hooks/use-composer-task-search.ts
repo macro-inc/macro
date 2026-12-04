@@ -35,8 +35,18 @@ export function useComposerTaskSearch(query: Accessor<string>) {
   const results = createMemo(() =>
     composerTaskResults(mine.tasks().map(composerTask), found(), query())
   );
+  const mineFailed = () => !!mine.error();
+  const searchFailed = () => typed() && !!search.error();
   return {
     results,
     loading: () => mine.loading() || search.isSearching(),
+    /** A read failed, and nothing it was to list is on screen. */
+    failed: () => results().length === 0 && (mineFailed() || searchFailed()),
+    retry: async () => {
+      await Promise.all([
+        mineFailed() ? mine.refetch() : undefined,
+        searchFailed() ? search.retry() : undefined,
+      ]);
+    },
   };
 }

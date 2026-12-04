@@ -11,9 +11,11 @@ import {
   createSignal,
   createUniqueId,
   type JSX,
+  Match,
   onCleanup,
   onMount,
   Show,
+  Switch,
 } from 'solid-js';
 import { ComposerFieldRow } from '../../components/composer/parts/ComposerFieldRow';
 import { ComposerKind } from '../../components/composer/parts/ComposerKind';
@@ -136,6 +138,7 @@ export function ComposerTaskTab(props: {
                 aria-label={t('calendar.searchTasksToPlan')}
                 placeholder={t('calendar.searchTasksToPlan')}
                 onKeyDown={(event: KeyboardEvent) => {
+                  if (event.isComposing) return;
                   if (event.key === 'ArrowDown') {
                     event.preventDefault();
                     list.selectNext();
@@ -171,11 +174,28 @@ export function ComposerTaskTab(props: {
             onPointerSelect={list.setSelectedIndexFromPointer}
           />
           <Show when={!search.loading() && search.results().length === 0}>
-            <CommandMenuEmptyState>
-              {props.query.trim()
-                ? t('calendar.noTasksMatch')
-                : t('calendar.noOpenTasks')}
-            </CommandMenuEmptyState>
+            <Switch
+              fallback={
+                <CommandMenuEmptyState>
+                  {props.query.trim()
+                    ? t('calendar.noTasksMatch')
+                    : t('calendar.noOpenTasks')}
+                </CommandMenuEmptyState>
+              }
+            >
+              <Match when={search.failed()}>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  class="self-start"
+                  onClick={() =>
+                    fireAndForget(search.retry(), 'calendar.composer.tasks')
+                  }
+                >
+                  {t('calendar.retryTasks')}
+                </Button>
+              </Match>
+            </Switch>
           </Show>
         </div>
         <ComposerFieldRow size="md" icon={<ClockIcon class="size-4.5" />}>

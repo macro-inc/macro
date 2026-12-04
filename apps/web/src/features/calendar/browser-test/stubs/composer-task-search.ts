@@ -1,5 +1,5 @@
 import type { TaskEntityWithProperties } from '@entity';
-import { type Accessor, createMemo } from 'solid-js';
+import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { composerTaskResults } from '../../core/composer-task-results';
 import type { CalendarTaskItem } from '../../utils/calendar-task-entity';
 
@@ -35,8 +35,23 @@ const FOUND = [
   task('done', 'Old brief', undefined, true),
 ];
 
+// `?tasks=failed` fails the first read; a retry reads the tasks above.
+const FAILS =
+  new URLSearchParams(window.location.search).get('tasks') === 'failed';
+
 /** The composer's Task tab search, over the tasks above. */
 export function useComposerTaskSearch(query: Accessor<string>) {
-  const results = createMemo(() => composerTaskResults(MINE, FOUND, query()));
-  return { results, loading: () => false };
+  const [failed, setFailed] = createSignal(FAILS);
+  const results = createMemo(() =>
+    failed() ? [] : composerTaskResults(MINE, FOUND, query())
+  );
+  return {
+    results,
+    loading: () => false,
+    failed,
+    retry: () => {
+      setFailed(false);
+      return Promise.resolve();
+    },
+  };
 }

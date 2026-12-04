@@ -116,6 +116,7 @@ function Fixture() {
   const [editing, setEditing] = createSignal<Draft>();
   const [created, setCreated] = createSignal<string[]>([]);
   const [saved, setSaved] = createSignal(0);
+  const [dirty, setDirty] = createSignal(false);
   // The split's panel, reduced to what a composer asks of it: closing, and
   // on touch the sheet's pinned chrome.
   const [drawerHeader, setDrawerHeader] = createSignal<HTMLElement>();
@@ -144,6 +145,11 @@ function Fixture() {
             Saved {saved()}
           </p>
         </Show>
+        <Show when={dirty()}>
+          <p role="status" aria-label="Draft" class="text-sm text-ink-muted">
+            Unsaved
+          </p>
+        </Show>
       </section>
       <Show when={editing()} keyed>
         {(draft) => (
@@ -157,6 +163,7 @@ function Fixture() {
                 event={draft.event}
                 initialValues={draft.initialValues}
                 planTask={planTask}
+                onDirtyChange={setDirty}
                 onSaveSuccess={() => setSaved((count) => count + 1)}
               />
             </SplitPanelContext.Provider>

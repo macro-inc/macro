@@ -637,10 +637,12 @@ With the same flag, the desktop slot popover for a new timed event offers a
 **Task** choice beside Event and Out of office (`ComposerKind`, through
 `ComposerTaskTabContext` from `CalendarDesktopPlacement`; phone and agent
 composers have none, and an all-day draft or an edit hides it). It keeps the
-popover and its size: the title becomes a task search (the typed title moves
-into it and back), my open tasks list first, soonest due, then the other open
-tasks the app's task search finds (`useComposerTaskSearch`), above the slot's
-time and Cancel / **Plan**. Arrow keys move through the tasks from the search,
+popover and its size: the title becomes a task search (the typed title seeds
+it and comes back from it, and stays in the draft meanwhile, so closing asks
+before discarding it), my open tasks list first, soonest due, then the other open
+tasks the app's task search finds (`useComposerTaskSearch`; a read that fails
+with nothing listed offers the sidebar's retry), above the slot's time and
+Cancel / **Plan**. Arrow keys move through the tasks from the search,
 Enter or Plan plans the selected one on the slot (`usePlanSpan('calendar.popover')`)
 and closes the popover, Escape closes it as before, a slot that can't be planned
 (ended, over 24 hours, more than a year ahead) says why with Plan off, and a

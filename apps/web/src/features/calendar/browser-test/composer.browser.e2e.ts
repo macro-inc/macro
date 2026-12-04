@@ -643,6 +643,39 @@ test.describe("a new event's Task tab", () => {
     expect(await planned(page)).toEqual([]);
   });
 
+  test('keeps a typed title unsaved while the Task tab is open', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan');
+    const unsaved = page.getByRole('status', { name: 'Draft' });
+    await composer.getByLabel('Title').fill('brief');
+    await expect(unsaved).toBeVisible();
+
+    await chooseKind(composer, 'Task');
+    await expect(search(composer)).toHaveValue('brief');
+    await expect(unsaved).toBeVisible();
+
+    await chooseKind(composer, 'Event');
+    await expect(composer.getByLabel('Title')).toHaveValue('brief');
+    await expect(unsaved).toBeVisible();
+  });
+
+  test('offers to read the tasks again when they could not be read', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan&tasks=failed');
+    await chooseKind(composer, 'Task');
+    const retry = composer.getByRole('button', {
+      name: 'Couldn’t load tasks. Try again',
+    });
+    await expect(retry).toBeVisible();
+    await expect(composer.getByText('No open tasks')).toHaveCount(0);
+
+    await retry.click();
+    await expect(tasks(composer)).toHaveCount(3);
+    await expect(retry).toHaveCount(0);
+  });
+
   test('plans the slot on the task chosen with the arrow keys and Enter', async ({
     page,
   }) => {

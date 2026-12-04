@@ -58,14 +58,14 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
   const taskTab: ComposerTaskTab = {
     available,
     active: planning,
-    // The typed title becomes the search and comes back as the title, so the
-    // draft stays untouched while the slot is planned instead.
+    // The typed title seeds the search, and the search comes back as the
+    // title. The draft keeps its title meanwhile, so closing from the Task
+    // tab asks before discarding it, as closing from the event fields does.
     setActive: (active) => {
       if (active === planning()) return;
       if (active) {
         setHeldHeight(root?.getBoundingClientRect().height);
         setQuery(model.state().title);
-        model.controller.setField('title', '');
       } else {
         model.controller.setField('title', query());
         setHeldHeight(undefined);
