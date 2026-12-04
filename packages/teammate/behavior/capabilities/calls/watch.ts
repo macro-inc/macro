@@ -522,26 +522,31 @@ export const carriedMostMs = 60_000;
  */
 const recordUnreturned = async (
   { clock, disk, paths, finished, log }: WatchPorts,
-  { carried }: WatchState,
+  { carried, running }: WatchState,
   live: ReadonlySet<string>,
   joins: readonly { readonly callId: string | null }[]
 ): Promise<void> => {
   for (const [callId, { since, channelId }] of carried) {
-    if (joins.some((join) => join.callId === callId)) continue;
+    // A join of it is out there, or was started this tick: it takes the file.
+    if (running.has(callId) || joins.some((join) => join.callId === callId))
+      continue;
     if (live.has(callId) && elapsed(clock.now(), since) < carriedMostMs)
       continue;
-    carried.delete(callId);
     const events = await carriedOver(disk, paths.carried(callId));
-    if (events.length === 0) continue;
-    const call = {
-      callId,
-      ...(channelId === undefined ? {} : { channelId }),
-      events,
-    };
-    finished.appraise(call);
-    finished.record(call);
-    await disk.remove(paths.carried(callId));
-    await log({ recorded_unreturned: callId, events: events.length });
+    if (events.length > 0) {
+      const call = {
+        callId,
+        ...(channelId === undefined ? {} : { channelId }),
+        events,
+      };
+      finished.appraise(call);
+      finished.record(call);
+    }
+    // Gone, read, or unreadable: nothing is left for a later join either way.
+    await disk.remove(paths.carried(callId)).catch(() => undefined);
+    carried.delete(callId);
+    if (events.length > 0)
+      await log({ recorded_unreturned: callId, events: events.length });
   }
 };
 

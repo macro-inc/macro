@@ -643,3 +643,35 @@ test('a rejoin that came back took the carried file: nothing is recorded for it 
   expect(finished).toEqual([]);
   expect(state.carried.size).toBe(0);
 });
+
+test('a retried rejoin started on the tick the wait runs out takes the carried file; the watcher leaves it', async () => {
+  const { ports, files, exits, started, finished, move } = fakes();
+  const state = watchState();
+  const w = base({ calls: [dm('a', cy)] });
+  await tick(w, state, ports);
+  files.set(paths.carried('a'), JSON.stringify(carriedEvents));
+  exits[0]?.(rejoinExit);
+  await settle();
+  await tick(w, state, ports);
+  // The rejoin fails before it reads the file; its retry comes due past the wait.
+  exits[1]?.(1);
+  await settle();
+  move(carriedMostMs + 1_000);
+  await tick(w, state, ports);
+  expect(started.length).toBe(3);
+  expect(finished).toEqual([]);
+  expect(files.has(paths.carried('a'))).toBe(true);
+});
+
+test('an unreadable carried file is removed with nothing recorded', async () => {
+  const { ports, files, exits, finished } = fakes();
+  const state = watchState();
+  await tick(base({ calls: [dm('a', cy)] }), state, ports);
+  files.set(paths.carried('a'), '{not json');
+  exits[0]?.(rejoinExit);
+  await settle();
+  await tick(base(), state, ports);
+  expect(finished).toEqual([]);
+  expect(files.has(paths.carried('a'))).toBe(false);
+  expect(state.carried.size).toBe(0);
+});
