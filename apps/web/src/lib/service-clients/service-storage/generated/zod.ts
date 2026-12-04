@@ -1793,8 +1793,9 @@ export const getArtifactConsentResponse = zod
   .describe('`GET \/artifacts\/{document_id}\/consent`.');
 
 /**
- * @summary Let the page act as the caller in Macro. Asked once per artifact; a new
-version asks nothing. Granting again keeps the first consent.
+ * @summary Let the page act as the caller in Macro. Asked once per artifact, and
+again after someone other than the caller or the publisher they agreed to
+publishes a version. Granting again keeps a consent that still applies.
  */
 export const grantArtifactConsentParams = zod.object({
   document_id: zod.string().describe('The artifact document'),
@@ -5682,7 +5683,9 @@ export const reportArtifactBody = zod
   .describe('`POST \/artifacts\/{document_id}\/reports`.');
 
 /**
- * @summary The artifact's shared reads: what each shows and where it stands.
+ * @summary The artifact's shared reads: what each shows and where it stands. Not
+for someone here only by the public link: it names the owner and their
+databases.
  */
 export const listArtifactSharedReadsParams = zod.object({
   document_id: zod.string().describe('The artifact document'),
