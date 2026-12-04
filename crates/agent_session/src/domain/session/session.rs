@@ -782,7 +782,7 @@ impl<Token> SessionMachine<Token> {
         let RawJsonRpcMessage::Response(Response::Error { error, .. }) = frame else {
             return false;
         };
-        if !refuses_mcp_support(&error.message) {
+        if !refuses_mcp_servers(&error.message) {
             return false;
         }
         let code = error.code;
@@ -1386,11 +1386,43 @@ pub(crate) fn initialize_request(
     RawJsonRpcMessage::request(method, params, request_id)
 }
 
-/// Whether an agent's error refuses MCP servers as unsupported, as OpenClaw's
-/// ACP bridge does ("does not support per-session MCP servers"). An error
-/// that only mentions MCP (a server it could not reach, a path such as
-/// `/work/mcp-support`) is not one.
-fn refuses_mcp_support(message: &str) -> bool {
-    let message = message.to_ascii_lowercase();
-    message.contains("mcp") && (message.contains("not support") || message.contains("unsupported"))
+/// Whether an agent's error says MCP servers are not supported, as OpenClaw's
+/// ACP bridge does ("does not support per-session MCP servers"): the words
+/// right before or after "MCP servers" refuse them. An error that only
+/// mentions them, or something unsupported (a server it could not reach or
+/// sign in to, "unsupported OAuth grant type", a path such as
+/// `/work/mcp-support`), is not one.
+fn refuses_mcp_servers(message: &str) -> bool {
+    let message = message
+        .to_ascii_lowercase()
+        .replace("mcpservers", "mcp servers");
+    let words: Vec<&str> = message
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    words.windows(2).enumerate().any(|(at, pair)| {
+        matches!(pair, ["mcp", "server" | "servers"])
+            && (words.get(..at).is_some_and(refused_before)
+                || words.get(at + 2..).is_some_and(refused_after))
+    })
+}
+
+/// "does not support [per-session] MCP servers", "doesn't", "cannot".
+fn refused_before(words: &[&str]) -> bool {
+    matches!(
+        words,
+        [.., "not" | "t" | "cannot", "support"]
+            | [.., "not" | "t" | "cannot", "support", "per", "session"]
+    )
+}
+
+/// "MCP servers [are] not supported", "mcpServers: unsupported".
+fn refused_after(words: &[&str]) -> bool {
+    matches!(
+        words,
+        ["are" | "is", "not", "supported", ..]
+            | ["not", "supported", ..]
+            | ["are" | "is", "unsupported", ..]
+            | ["unsupported", ..]
+    )
 }

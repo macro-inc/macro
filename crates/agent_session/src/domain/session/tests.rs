@@ -2571,6 +2571,8 @@ fn a_refusal_that_does_not_name_mcp_stops_the_session() {
 fn a_refusal_that_only_mentions_mcp_stops_the_session() {
     for message in [
         "MCP server authentication failed",
+        "MCP server authentication failed: unsupported OAuth grant type",
+        "could not reach MCP server macro: TLS version not supported",
         "workspace /work/mcp-demo does not exist",
         "workspace /work/mcp-support does not exist",
     ] {
@@ -2589,7 +2591,11 @@ fn a_refusal_that_only_mentions_mcp_stops_the_session() {
 
 #[test]
 fn an_error_saying_mcp_is_unsupported_reopens_without_servers() {
-    for message in ["MCP servers are not supported", "mcpServers: unsupported"] {
+    for message in [
+        "MCP servers are not supported",
+        "mcpServers: unsupported",
+        "this agent doesn't support MCP servers",
+    ] {
         let mut machine = machine_with_a_server();
         begin_opening(&mut machine);
 
