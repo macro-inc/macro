@@ -41,6 +41,14 @@ SDK bundles and declarations → `crates/code_mode_assets`.
   warning that started calls may have taken effect.
 - `code_execution.process` spans record exit, wall/CPU time and peak RSS
   (`src/outbound/deno/exit.rs`).
+- A run with a module (`ExecuteRequest::module`, README "A program with a
+  module") starts a Deno worker with only `net` to the run's module proxy,
+  which refuses Macro's hosts and non-public addresses; keep the worker's
+  permissions all off, the main realm's revoke of the proxy address, the
+  frame key and the plain-data copy (`plain.mjs`) in place. A run without a
+  module must stay byte-for-byte as before (`--no-npm`, no worker options).
+- Never put anything secret in a run's scratch directory: a module's static
+  imports load with its read grant before the worker's permissions apply.
 
 ## Related
 

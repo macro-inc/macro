@@ -1,5 +1,7 @@
 use super::*;
 
+mod module;
+
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::{
     io::AsyncReadExt,

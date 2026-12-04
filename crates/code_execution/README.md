@@ -128,6 +128,91 @@ make the checker read, or quote, another file. `sdk_fingerprint()` is the
 SDK version plus a hash of those declarations: code that checked under one
 fingerprint stays valid until it changes.
 
+## A program with a module
+
+`ExecuteRequest::module` carries a second piece of TypeScript: untrusted code
+(libraries, anything) the program calls as `module.<name>(...args)`, where
+`module` is a field of `main`'s argument. Without a module a run is exactly
+as before: same flags, files, frames and declarations.
+
+```ts
+// module
+import ms from 'npm:ms@2.1.3';
+export function duration(text: string) { return ms(text); }
+
+// program
+export async function main({ macro, module }: CodeContext) {
+  return { data: await module.duration('2 days') };
+}
+```
+
+- **Two isolates, one process.** The program runs as above, in the main
+  isolate with the SDK and the token. The module runs in a Deno worker
+  started with every permission off (`env`, `read`, `write`, `run`, `ffi`,
+  `sys`, `import`) except `net` to one loopback address, the run's module
+  proxy. Workers' own permissions need `--unstable-worker-options` on Deno
+  2.9.6. Right after starting the worker the main isolate revokes its own
+  grant for that address, so only the worker has it. A worker can't widen
+  its permissions (a request is denied; a nested worker asking for more
+  fails, one inheriting gets the same), and nothing of the main realm (the
+  token, the SDK, stdin) reaches it.
+- **Only plain data crosses.** `module.<name>(...)` copies its arguments as
+  plain data (`src/outbound/deno/plain.mjs`: strings, finite numbers,
+  booleans, null, arrays, plain objects), refusing functions, class
+  instances (SDK objects among them), getters, symbols and cycles, then sends
+  them as JSON text. The worker's host (`module_host.mjs`) calls the export
+  and answers with JSON text; the main side checks each reply's size and
+  parses it with its own `JSON.parse`, so the program receives plain data
+  however the module behaves. Arguments and results are bounded by
+  `Limits::max_module_value_bytes` (1 MiB) each; calls by
+  `Limits::max_module_calls` (1000). A reply over the limit or not a reply
+  stops the module; later calls fail.
+- **Network: the public internet, never Macro.** The worker's `fetch`
+  (`module_setup.mjs`) sends each request to the module proxy
+  (`src/outbound/deno/module_egress.rs`) with the URL in a header. The proxy
+  refuses Macro's hosts (every host of `macro_service_urls::ServiceUrls` in
+  development, production and the current environment, every name under
+  them, and the run's own SDK hosts), the addresses those names resolve to,
+  non-public addresses (`public_address`: private, loopback, link-local,
+  CGNAT and the rest) after resolving the name and again in the resolver its
+  connection uses, and URLs with credentials or other schemes. It follows no
+  redirects: the worker's `fetch` follows them itself, each hop checked
+  again. Sockets, WebSocket, `node:net`/`node:http` and fetches to any other
+  address are denied by the worker's permissions, so the proxy is its only
+  way out. It sends no trace context to third parties.
+- **npm.** A module imports packages as `npm:<name>@<version>` (a bare
+  `handlebars` is the bundled copy, as for programs). Deno downloads them
+  from the public registry into a cache shared by runs (`<scratch>/npm`,
+  linked into each run's `DENO_DIR`) and loads them without the worker's
+  read permission; no install scripts run. A package not cached yet
+  downloads within the run's deadline. Bare names other than `handlebars`
+  don't resolve. Node built-ins outside `NODE_ALLOWED` stay unavailable, as
+  the import map is the process's.
+- **Loading without file reads.** The worker's main module is
+  `module_host.mjs`, which statically imports `module_setup.mjs`, `plain.mjs`
+  and `module.ts`: Deno loads that graph with the run's own read grant (its
+  scratch directory, which holds nothing secret: the token arrives on
+  stdin), then the worker runs with reads off. A static import of a file
+  outside the scratch directory fails the module's load; a dynamic import
+  or read of any file is denied.
+- **Output.** The worker shares the process's stdout, so with a module every
+  frame the bootstrap writes starts with a random per-run key the worker
+  never sees; a line without it is the module's output, reported as a
+  `module:` warning, never a frame. The module's `console` arrives as
+  `module:` logs.
+- **Limits.** The worker's heap is limited like the program's (the same V8
+  flag applies per isolate), so a run with a module may hold twice the heap;
+  over it the run fails with `Limit`, naming the module. CPU time is the
+  process's (`Limits::max_cpu`), covering both threads. The worker dies with
+  the run: deadline, cancellation, error or the program finishing.
+- **Type checking.** The program is checked with `module` declared as
+  `{ readonly [name: string]: (...args: unknown[]) => Promise<any> }`. The
+  module itself isn't checked: its `npm:` imports would need their types,
+  which a check doesn't download. A syntax error in it fails the calls
+  into it with the loader's message.
+- A module can't run unattended (`AdmissionError::UnattendedModule`), and
+  is at most `Limits::max_source_bytes` like the program.
+
 ## Limits and isolation
 
 | Limit | Default |
@@ -149,8 +234,9 @@ fingerprint stays valid until it changes.
 
 The supervisor clears inherited environment variables and gives each process a
 private scratch directory. Deno permits reads only there and network connections
-only to the configured API host/port destinations. Remote and npm imports,
-writes, environment access, subprocesses, FFI, and system information are denied.
+only to the configured API host/port destinations. Remote and npm imports
+(except a module's `npm:` imports, above), writes, environment access,
+subprocesses, FFI, and system information are denied.
 Timers, an attended program's workers and other sleep primitives throw an
 error explaining that custom timers, including `Promise.race` deadline guards,
 are unsupported. The host enforces the execution deadline (30 s by default in
@@ -211,4 +297,6 @@ The suite covers actual SDK HTTP authentication and concurrency, prebundled
 Handlebars, TypeScript and plain JavaScript entry modules, type checking before
 a run, filesystem/import/process/network
 restrictions including redirects, output bounds, cancellation, deadlines,
-backpressure, and cleanup. It makes no model-provider calls.
+backpressure, and cleanup, and a module's worker (`src/outbound/deno/test/module.rs`:
+calls, npm imports, plain data, its network, permissions and limits; the npm
+test needs the public registry). It makes no model-provider calls.
