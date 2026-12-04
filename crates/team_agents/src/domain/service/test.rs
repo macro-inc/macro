@@ -1587,9 +1587,9 @@ async fn credentials_issued_as_a_removal_releases_the_computer_are_revoked() {
             "repo.create Sam Rivera".to_owned(),
             "api_key.revoke_all".to_owned(),
             "agent.browser_network_key cleared".to_owned(),
-            // A fresh token nobody gets voids the one just issued; the
-            // repository itself stays.
-            "repo.create Sam Rivera".to_owned(),
+            // The repository goes, as the removal deleted it; creating it
+            // again to void the token would bring it back.
+            "repo.delete".to_owned(),
         ]
     );
 }
