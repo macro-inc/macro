@@ -3274,6 +3274,11 @@ async fn run_server() -> anyhow::Result<()> {
 
     let server_result = api::setup_and_serve(api_context).await;
 
+    // Stops and resumes of call recordings answered before the shutdown
+    // finish their media steps on their own tasks.
+    tracing::info!("finishing call recording changes");
+    call_service.finish_recording_changes().await;
+
     tracing::info!("stopping event consumers");
     consumer_cancellation_token.cancel();
     consumer_tracker.close();
