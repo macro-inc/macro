@@ -12,6 +12,12 @@ export default {
   ownerOnlyDescription:
     'Ask {{name}} here what it remembers about you, or to forget you.',
   failed: 'Couldn’t reach {{name}}’s computer.',
+  asleepTitle: '{{name}}’s computer is asleep',
+  asleepDescription:
+    'Opening this doesn’t wake it. Who {{name}} knows shows here once it’s awake.',
+  outdatedTitle: '{{name}} needs an update to show this',
+  outdatedDescription:
+    'Its computer runs a version that can’t share who it knows yet. This shows once it’s updated.',
   ownerOnly: 'Only you can see who {{name}} knows.',
 
   statusClose: 'Close',
@@ -63,12 +69,15 @@ export default {
   moment: 'What happened on {{date}}',
   noMoments: 'Nothing has moved {{name}} yet.',
 
-  logEmpty: 'No interactions yet.',
+  logCaption:
+    'What {{name}} noted about them, newest first. Everyday messages that changed nothing aren’t kept.',
+  logEmpty: 'Nothing notable yet.',
   forgottenLine: 'Forgotten at their request',
   channelChat: 'Chat',
   channelCall: 'Call',
   channelMail: 'Mail',
   private: 'Said in private',
+  privateNote: 'What was said stays between them and {{name}}.',
   forgottenNotice:
     'They asked {{name}} to forget them on {{date}}. It keeps when things happened and what kind of thing they were, with no words, so how it feels stays.',
 
@@ -86,4 +95,5 @@ export default {
   actToldHowToFeel: 'Told {{name}} how to feel',
   actGossip: 'Gossip',
   actBluster: 'Bluster',
+  actOther: 'Something notable',
 };
