@@ -106,7 +106,9 @@ test.describe('team out of office in the calendar sidebar', () => {
     await expect(detailsRow).toContainText('Hiking trip');
     await expect(busyRow).toBeVisible();
     await expect(busyRow).not.toContainText('Out of office');
-    await expect(page.getByRole('button')).toHaveCount(2);
+    await expect(
+      page.getByRole('button').filter({ hasNotText: 'My meeting' })
+    ).toHaveCount(2);
 
     reloading = true;
     await page.evaluate(() =>
@@ -400,3 +402,107 @@ for (const wording of TOGGLE_WORDINGS) {
     });
   });
 }
+
+/** How long team calendar data may stand without a refresh renewing it. */
+const LEASE_MS = 60_000;
+/** How often the team's absences refresh while the page is visible. */
+const POLL_MS = 30_000;
+
+const setPageVisible = (page: Page, visible: boolean) =>
+  page.evaluate(
+    (shown) => window.calendarFixture.setPageVisible(shown),
+    visible
+  );
+
+/**
+ * Opens a teammate's card, hides the page until the data lease runs out and
+ * closes it, and returns the card's row.
+ */
+async function closeCardWhileHidden(page: Page) {
+  await openFixture(page, '/team-ooo.html');
+  const detailsRow = page.getByRole('button', { name: /Olive Open/ });
+  await detailsRow.click();
+  await expect(detailsRow).toHaveAttribute('aria-current', 'true');
+  await setPageVisible(page, false);
+  await page.clock.fastForward(LEASE_MS + 1_000);
+  await expect(detailsRow).toBeHidden();
+  return detailsRow;
+}
+
+test.describe('a teammate card the data lease closed while the page was hidden', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install({ time: NOW });
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a teammate's open card is
+  // gone for good after the tab sat in the background for a minute.
+  test('reopens once the page is visible and the refreshed list shows it', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    await page.route(OOO_ROUTE, (route) =>
+      route.fulfill(absences(TEAM_ABSENCES))
+    );
+    const detailsRow = await closeCardWhileHidden(page);
+
+    await setPageVisible(page, true);
+    await expect(detailsRow).toHaveAttribute('aria-current', 'true');
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a card reopens for a
+  // teammate who stopped sharing, or pops open later when they share again.
+  test('stays closed when the refreshed list no longer has it, even once it is back', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    let current = TEAM_ABSENCES;
+    await page.route(OOO_ROUTE, (route) => route.fulfill(absences(current)));
+    const detailsRow = await closeCardWhileHidden(page);
+
+    current = TEAM_ABSENCES.filter(
+      (absence) => absence.ownerId !== SHARES_DETAILS
+    );
+    await setPageVisible(page, true);
+    await expect(
+      page.getByRole('button', { name: /Blake Busy/ })
+    ).toBeVisible();
+    await expect(detailsRow).toBeHidden();
+
+    current = TEAM_ABSENCES;
+    await page.clock.fastForward(POLL_MS);
+    await expect(detailsRow).toBeVisible();
+    await expect(detailsRow).not.toHaveAttribute('aria-current', 'true');
+  });
+
+  // Class cal-team-ooo-overlay: when this fails, a teammate's card the lease
+  // closed takes over from what the person opened after coming back.
+  test('stays closed when the person opens something else before the list is back', async ({
+    page,
+  }) => {
+    await routeTeam(page);
+    let holding = false;
+    const held: Route[] = [];
+    let firstHeld: (() => void) | undefined;
+    const refreshHeld = new Promise<void>((resolve) => {
+      firstHeld = resolve;
+    });
+    await page.route(OOO_ROUTE, async (route) => {
+      if (!holding) return route.fulfill(absences(TEAM_ABSENCES));
+      held.push(route);
+      firstHeld?.();
+    });
+    const detailsRow = await closeCardWhileHidden(page);
+
+    holding = true;
+    await setPageVisible(page, true);
+    await refreshHeld;
+    const myMeeting = page.getByRole('button', { name: 'My meeting' });
+    await myMeeting.click();
+    holding = false;
+    for (const route of held) await route.fulfill(absences(TEAM_ABSENCES));
+
+    await expect(detailsRow).toBeVisible();
+    await expect(detailsRow).not.toHaveAttribute('aria-current', 'true');
+    await expect(myMeeting).toHaveAttribute('aria-current', 'true');
+  });
+});
