@@ -7,6 +7,7 @@ import {
   resetSessionTurns,
   sessionTurn,
   subscribeSessionTurns,
+  workingSessionIds,
 } from './session-turn';
 
 afterEach(() => {
@@ -29,6 +30,14 @@ describe('isWorkingTurn', () => {
 });
 
 describe('session turn store', () => {
+  it('lists the sessions whose last turn is still in motion', () => {
+    publishSessionTurn('running', 'running');
+    publishSessionTurn('stopping', 'stopping');
+    publishSessionTurn('settled', 'running');
+    publishSessionTurn('settled', 'idle');
+    expect(workingSessionIds()).toEqual(['running', 'stopping']);
+  });
+
   it('publishes a turn and notifies listeners only when it changes', () => {
     const seen: string[] = [];
     const stop = subscribeSessionTurns((id) => seen.push(id));

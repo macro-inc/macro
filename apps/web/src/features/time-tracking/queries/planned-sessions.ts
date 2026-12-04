@@ -76,6 +76,11 @@ const SESSION_WRITE_UUID_NAMESPACE = '0b8f3c52-7d0e-4a8e-9c1f-2f6d5a4e7b13';
 
 /** One of the viewer's planned sessions, as every list and reply selects it. */
 export type PlannedSession = PlannedSessionFieldsFragment;
+/** A session's identity and span: what removing it or listing it again needs. */
+export type PlannedSessionSpan = Pick<
+  PlannedSession,
+  'id' | 'taskId' | 'startsAt' | 'endsAt'
+>;
 /** A session's task, with the fields the Soup lists select. */
 export type PlannedSessionTask = NonNullable<PlannedSession['task']>;
 /** One of the viewer's entries the logged-time read lists. */
@@ -449,7 +454,7 @@ export async function movePlannedSession(
 
 /** Remove one's own session; its block leaves at once. */
 export async function removePlannedSession(
-  args: { session: PlannedSession },
+  args: { session: PlannedSessionSpan },
   dependencies: TimeWriteDependencies
 ): Promise<TimeWriteResult> {
   const { client } = dependencies;
@@ -535,10 +540,14 @@ export type TimerListsHost = Pick<
   'readQuery' | 'readRecordsByKeys' | 'writeQuery'
 >;
 
-/** What a timer write's reply says it saved: an entry, and the session it replaced. */
+/**
+ * What a timer write's reply says it saved: an entry, the session it
+ * replaced, and the session a start planned again (Undo on a switch).
+ */
 export type StoppedTimerReply = {
   entry: { id: string; taskId: string; date: string } | null;
   replacedSessionId: string | null;
+  restoredSession?: PlannedSessionSpan | null;
 };
 
 /**
@@ -569,6 +578,17 @@ async function editCachedList<
   const data = edit(read.data as TData);
   if (!data) return;
   await host.writeQuery({ generation, query, operationName, variables, data });
+}
+
+function withSession<T extends { sessions: { id: string }[] }>(
+  list: T,
+  id: string
+): T | undefined {
+  if (list.sessions.some((session) => session.id === id)) return undefined;
+  return {
+    ...list,
+    sessions: [sessionIdentity(id), ...list.sessions],
+  };
 }
 
 function withoutSession<T extends { sessions: { id: string }[] }>(
@@ -668,9 +688,74 @@ async function unlistSession(
   ]);
 }
 
+const sameInstant = (a: string, b: string) => Date.parse(a) === Date.parse(b);
+
+/**
+ * List a session a start planned again on every cached read of its span and
+ * task, as planning it does. The start's reply carries only its id and span,
+ * so a session whose record the cache no longer holds, or holds at another
+ * span (moved elsewhere before the switch), is left to the push.
+ */
+async function relistSession(
+  host: TimerListsHost,
+  generation: string,
+  session: PlannedSessionSpan,
+  now: Date
+): Promise<void> {
+  const { records } = await readRecordsByKeys<PlannedSession>(
+    host,
+    selectRecords(PlannedSessionFieldsFragmentDoc),
+    [`${SESSION_TYPENAME}:${session.id}`]
+  );
+  const cached = records[0]?.record;
+  if (
+    !cached ||
+    !sameInstant(cached.startsAt, session.startsAt) ||
+    !sameInstant(cached.endsAt, session.endsAt)
+  )
+    return;
+  await Promise.all([
+    ...windowsOfSpan(session).map((window) =>
+      editCachedList(
+        host,
+        generation,
+        PlannedSessionsCacheWriteDocument,
+        { input: plannedSessionsInput(window) },
+        (data) => {
+          const plannedSessions = withSession(
+            data.user.plannedSessions,
+            session.id
+          );
+          return plannedSessions && { user: { ...data.user, plannedSessions } };
+        }
+      )
+    ),
+    listedFrom(session, taskPlansFrom(now))
+      ? editCachedList(
+          host,
+          generation,
+          TaskPlannedSessionsCacheWriteDocument,
+          taskSessionsVariables(session.taskId, now),
+          (data) => {
+            const taskPlannedSessions = withSession(
+              data.user.taskPlannedSessions,
+              session.id
+            );
+            return (
+              taskPlannedSessions && {
+                user: { ...data.user, taskPlannedSessions },
+              }
+            );
+          }
+        )
+      : undefined,
+  ]);
+}
+
 /**
  * Show a stopped timer's entry as logged time on its day and take the session
- * it replaced off every cached read, as logging that session does. A timer
+ * it replaced off every cached read, as logging that session does; put a
+ * session a start planned again back on them. A timer
  * write is not queued, so it has no optimistic updates to carry this: the
  * reply names the session only once the server has answered. `generation` is
  * the cache session the reply was written into. A failure leaves the lists to
@@ -683,7 +768,7 @@ export async function cacheStoppedTimer(
   now: Date
 ): Promise<void> {
   if (typeof generation !== 'string') return;
-  const { entry, replacedSessionId } = stopped;
+  const { entry, replacedSessionId, restoredSession } = stopped;
   try {
     await Promise.all([
       entry ? listLoggedEntry(host, generation, entry) : undefined,
@@ -691,6 +776,9 @@ export async function cacheStoppedTimer(
         ? unlistSession(host, generation, replacedSessionId, now)
         : undefined,
     ]);
+    // After the unlist: both can edit the same window or task list.
+    if (restoredSession)
+      await relistSession(host, generation, restoredSession, now);
   } catch (error) {
     console.warn('Stopped timer cache update failed', error);
   }

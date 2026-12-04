@@ -561,25 +561,49 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
         after: Option<&IndexCursor>,
         limit: u8,
     ) -> Result<Vec<IndexedMessage>, Self::Err> {
-        let rows = sqlx::query_as!(
-            IndexedRow,
-            r#"
-            SELECT message_id, thread_id, direction, from_address, to_addresses,
-                cc_addresses, subject, preview, NULL::text AS text_body, at, injection_risk,
-                send_state, send_at
-            FROM agent_mailbox_messages
-            WHERE user_id = $1
-              AND ($2::timestamptz IS NULL OR (at, message_id) < ($2, $3))
-            ORDER BY at DESC, message_id DESC
-            LIMIT $4
-            "#,
-            agent.as_ref(),
-            after.map(|cursor| cursor.at),
-            after.map(|cursor| cursor.message_id.0.as_str()),
-            i64::from(limit),
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        // Two statements, so the cursor is always an index condition: one
+        // shape with an optional cursor plans as a filter once Postgres
+        // switches to a generic plan, and rescans from the newest message.
+        let rows = match after {
+            None => {
+                sqlx::query_as!(
+                    IndexedRow,
+                    r#"
+                    SELECT message_id, thread_id, direction, from_address, to_addresses,
+                        cc_addresses, subject, preview, NULL::text AS text_body, at,
+                        injection_risk, send_state, send_at
+                    FROM agent_mailbox_messages
+                    WHERE user_id = $1
+                    ORDER BY at DESC, message_id DESC
+                    LIMIT $2
+                    "#,
+                    agent.as_ref(),
+                    i64::from(limit),
+                )
+                .fetch_all(&self.pool)
+                .await?
+            }
+            Some(cursor) => {
+                sqlx::query_as!(
+                    IndexedRow,
+                    r#"
+                    SELECT message_id, thread_id, direction, from_address, to_addresses,
+                        cc_addresses, subject, preview, NULL::text AS text_body, at,
+                        injection_risk, send_state, send_at
+                    FROM agent_mailbox_messages
+                    WHERE user_id = $1 AND (at, message_id) < ($2, $3)
+                    ORDER BY at DESC, message_id DESC
+                    LIMIT $4
+                    "#,
+                    agent.as_ref(),
+                    cursor.at,
+                    cursor.message_id.0.as_str(),
+                    i64::from(limit),
+                )
+                .fetch_all(&self.pool)
+                .await?
+            }
+        };
         rows.into_iter().map(IndexedMessage::try_from).collect()
     }
 
@@ -596,7 +620,11 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
                 cc_addresses, subject, preview, text_body, at, injection_risk,
                 send_state, send_at
             FROM agent_mailbox_messages
-            WHERE user_id = $1 AND message_id = $2
+            WHERE provider_mailbox_id = (
+                    SELECT provider_mailbox_id FROM agent_mailboxes WHERE user_id = $1
+                )
+              AND message_id = $2
+              AND user_id = $1
             "#,
             agent.as_ref(),
             message.0,

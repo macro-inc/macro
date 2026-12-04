@@ -13280,6 +13280,18 @@ type GraphqlUser {
 	"""
 	initiativeTasks(initiativeId: ID!, input: InitiativeTasksInput): InitiativeTasksPage!
 	"""
+	The mailbox of the agent teammate `agentId` as the authenticated user
+	sees it beside the agent's DM: its address, setup and messages. Null
+	unless they are an admin or the owner of the agent's team.
+	"""
+	teamAgentMailbox(agentId: ID!): TeamAgentMailbox
+	"""
+	One message of an agent teammate's mailbox by its `id`, as the
+	authenticated user sees it; null when it is gone or they are not an
+	admin or the owner of the agent's team.
+	"""
+	teamAgentMailMessage(id: ID!): TeamAgentMailMessage
+	"""
 	The authenticated user's running timer and the server's clock.
 	"""
 	timeTracking: GraphqlTimeTracking!
@@ -14784,6 +14796,21 @@ input ReorderSavedViewsInput {
 	ids: [ID!]!
 }
 
+type ReplacedPlannedSession {
+	"""
+	The id the session had.
+	"""
+	sessionId: ID!
+	"""
+	When it was planned to start, RFC 3339.
+	"""
+	startsAt: String!
+	"""
+	When it was planned to end, RFC 3339.
+	"""
+	endsAt: String!
+}
+
 """
 Resolve exactly the message revision and provider version the user reviewed.
 """
@@ -14856,6 +14883,25 @@ input RestoreCrmTrashRecordsInput {
 	The records to restore; every record of the removal when omitted.
 	"""
 	records: [CrmTrashRecordInput!]
+}
+
+"""
+A planned session to plan again under its id, as a start's
+`stoppedReplacedSession` gave it.
+"""
+input RestoreSessionInput {
+	"""
+	The session's id.
+	"""
+	sessionId: ID!
+	"""
+	When it was planned to start, RFC 3339.
+	"""
+	startsAt: String!
+	"""
+	When it was planned to end, RFC 3339.
+	"""
+	endsAt: String!
 }
 
 """
@@ -15488,6 +15534,12 @@ input StartTimerInput {
 	timer saves replaces it.
 	"""
 	plannedSessionId: ID
+	"""
+	The session the switch being undone replaced (that start's
+	`stoppedReplacedSession`), planned again and worked from; only Undo
+	sends it, never with `plannedSessionId`.
+	"""
+	restoreSession: RestoreSessionInput
 }
 
 """
@@ -15504,10 +15556,16 @@ type StartTimerPayload {
 	"""
 	stoppedEntry: GraphqlTimeEntry
 	"""
+	The planned session the stopped timer's entry replaced, as it stood;
+	it no longer exists. Undo on this switch sends it back as
+	`restoreSession`. Null when that timer was not started from one.
+	"""
+	stoppedReplacedSession: ReplacedPlannedSession
+	"""
 	The planned session the stopped timer's entry replaced, which no longer
 	exists; null when that timer was not started from one.
 	"""
-	stoppedReplacedSessionId: ID
+	stoppedReplacedSessionId: ID @deprecated(reason: "Use stoppedReplacedSession. Remove after 2027-01-04.")
 	"""
 	The stopped timer's task with its new Time logged.
 	"""
@@ -15560,6 +15618,257 @@ type StopTimerPayload {
 	when the viewer can no longer see it.
 	"""
 	task: GraphqlSoupDocument
+}
+
+"""
+Whether the agent received a message or sent it.
+"""
+enum TeamAgentMailDirection {
+	"""
+	Received by the agent.
+	"""
+	INBOUND
+	"""
+	Sent by the agent.
+	"""
+	OUTBOUND
+}
+
+"""
+The mail provider's prompt-injection verdict; advisory, pattern-based.
+"""
+enum TeamAgentMailInjectionRisk {
+	"""
+	Nothing matched.
+	"""
+	NONE
+	"""
+	Weak matches.
+	"""
+	LOW
+	"""
+	Several or stronger matches.
+	"""
+	MEDIUM
+	"""
+	Strong matches.
+	"""
+	HIGH
+}
+
+"""
+One message of an agent teammate's mailbox. Its content is untrusted
+mail: render the HTML bodies only through the email renderer with remote
+images blocked.
+"""
+type TeamAgentMailMessage {
+	"""
+	Global identity: the agent and the provider's message id. A queued
+	send gets a new id when it goes out.
+	"""
+	id: ID!
+	"""
+	The agent whose mailbox holds it.
+	"""
+	agentId: ID!
+	"""
+	The provider's id; `queued-…` for a send that has not gone out.
+	"""
+	messageId: String!
+	"""
+	The conversation it belongs to.
+	"""
+	threadId: String
+	"""
+	Received or sent.
+	"""
+	direction: TeamAgentMailDirection!
+	"""
+	Sender address.
+	"""
+	from: String!
+	"""
+	Recipient addresses.
+	"""
+	to: [String!]!
+	"""
+	Copied addresses.
+	"""
+	cc: [String!]!
+	"""
+	Subject line.
+	"""
+	subject: String!
+	"""
+	The body's first line, short.
+	"""
+	preview: String!
+	"""
+	When it was received or sent.
+	"""
+	at: DateTime!
+	"""
+	The provider's prompt-injection verdict.
+	"""
+	injectionRisk: TeamAgentMailInjectionRisk!
+	"""
+	On mail the agent sent: queued, sending, sent or failed. Null on mail
+	it received.
+	"""
+	sendState: TeamAgentMailSendState
+	"""
+	For a queued send: when it is due to go out.
+	"""
+	sendAt: DateTime
+	"""
+	The plain-text body. Read when asked for, so select it only for a
+	message being opened.
+	"""
+	textBody: String
+	"""
+	The HTML body, sanitized, when the provider has one; untrusted HTML.
+	Read from the provider when asked for, so select it only for a
+	message being opened.
+	"""
+	htmlBody: String
+	"""
+	`htmlBody` without the quoted thread, so the renderer can fold it.
+	"""
+	replylessHtmlBody: String
+}
+
+"""
+A page of an agent's messages, newest first.
+"""
+type TeamAgentMailPage {
+	"""
+	Newest first.
+	"""
+	messages: [TeamAgentMailMessage!]!
+	"""
+	Pass as `after` for the next page; null on the last.
+	"""
+	nextCursor: String
+}
+
+"""
+Where a message the agent sent stands.
+"""
+enum TeamAgentMailSendState {
+	"""
+	Past a send cap; goes out at its `sendAt`.
+	"""
+	QUEUED
+	"""
+	Going out now; it can no longer be cancelled.
+	"""
+	SENDING
+	"""
+	The provider accepted it.
+	"""
+	SENT
+	"""
+	The provider refused it for good.
+	"""
+	FAILED
+}
+
+"""
+An agent teammate's mailbox, as its team's admins see it.
+"""
+type TeamAgentMailbox {
+	"""
+	The agent's user id.
+	"""
+	id: ID!
+	"""
+	Its email address; null while it is being made.
+	"""
+	address: String
+	"""
+	Set when a fake provider serves this deployment: no real mail moves.
+	"""
+	notice: String
+	"""
+	Where making it stands.
+	"""
+	setup: TeamAgentMailboxSetup!
+	"""
+	A page of its messages, newest first, from Macro's index of the
+	mailbox: received mail, sent mail, and sends queued past a cap or
+	failed. `after` is the previous page's `nextCursor`.
+	"""
+	messages(after: String): TeamAgentMailPage!
+}
+
+"""
+Why making the agent's mailbox failed.
+"""
+enum TeamAgentMailboxFailure {
+	"""
+	The mail provider account has no mailbox left.
+	"""
+	MAILBOX_LIMIT
+	"""
+	The mail provider could not be reached or failed.
+	"""
+	PROVIDER_UNAVAILABLE
+	"""
+	The mail provider refused the request.
+	"""
+	REJECTED
+	"""
+	The mail provider refused Macro's key.
+	"""
+	KEY_REFUSED
+	"""
+	Agent teammates are off for the agent's creator.
+	"""
+	TEAMMATES_OFF
+	"""
+	Macro failed.
+	"""
+	INTERNAL
+}
+
+"""
+Where making the mailbox stands; embedded in its mailbox.
+"""
+type TeamAgentMailboxSetup {
+	"""
+	Ready, being made, or failed.
+	"""
+	state: TeamAgentMailboxSetupState!
+	"""
+	Why the last attempt failed; set only when it did.
+	"""
+	reason: TeamAgentMailboxFailure
+	"""
+	Attempts so far; set only after a failure.
+	"""
+	attempts: Int
+	"""
+	When it is tried again; set only after a failure.
+	"""
+	retryAt: DateTime
+}
+
+"""
+Where making the agent's mailbox stands.
+"""
+enum TeamAgentMailboxSetupState {
+	"""
+	The mailbox exists.
+	"""
+	READY
+	"""
+	It is being made; no attempt has failed yet.
+	"""
+	PENDING
+	"""
+	The last attempt failed; it is tried again at `retryAt`.
+	"""
+	FAILED
 }
 
 """

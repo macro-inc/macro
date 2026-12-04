@@ -916,6 +916,7 @@ export default {
     backToMacro: 'Kembali ke Macro',
     brandLabel: 'Macro Penjadwalan',
     brandProduct: 'Penjadwalan',
+    language: 'Bahasa',
     schedulingByMacro: 'Penjadwalan oleh Macro',
     pageLoading: 'Memuat halaman pemesanan…',
     pageUnavailable: 'Halaman pemesanan ini tidak tersedia.',

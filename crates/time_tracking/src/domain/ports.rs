@@ -12,7 +12,8 @@ mod test;
 use crate::domain::{
     models::{EntryValues, LoggedTime, NewEntryRow, RunningTimer, TimeEntry, TimeEntryCursor},
     planned::{
-        DayRange, NewSessionRow, PlannedSession, PlannedSessionCursor, SessionRange, SessionSpan,
+        DayRange, NewSessionRow, PlannedSession, PlannedSessionCursor, ReplacedSession,
+        SessionRange, SessionSpan,
     },
     report::{ExportEntry, ReportTask, SummarySum, TimeBreakdown, TimePeriod},
 };
@@ -145,8 +146,8 @@ pub enum StartTimerOutcome {
     Started {
         /// The previous timer's entry.
         stopped: Option<LoggedTime>,
-        /// The planned session that entry replaced.
-        replaced_session_id: Option<Uuid>,
+        /// The planned session that entry replaced, as it stood.
+        replaced_session: Option<ReplacedSession>,
     },
     /// The person's timer is no longer the one the request expected.
     TimerChanged,
@@ -156,7 +157,8 @@ pub enum StartTimerOutcome {
     /// stopped timer's id is another entry's; nothing changed.
     IdTaken,
     /// The planned session to start from is not the person's, or not on the
-    /// timer's task; nothing changed.
+    /// timer's task, or the one to restore under that id was logged; nothing
+    /// changed.
     SessionUnavailable,
 }
 
@@ -240,12 +242,14 @@ pub trait TimeTrackingRepository: Send + Sync + 'static {
     /// its entry, whose id is that timer's, or dropping it), then start
     /// `timer`. With no `previous`, the person must have no timer. When their
     /// timer is not the expected one, nothing changes. Only a live task takes
-    /// a timer.
+    /// a timer. With `restore`, the timer's planned session is planned again
+    /// over that span first, under its id, when no session has that id.
     fn start_timer(
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer: &RunningTimer,
         previous: Option<PreviousTimer<'_>>,
+        restore: Option<SessionSpan>,
     ) -> impl Future<Output = Result<StartTimerOutcome, Self::Err>> + Send;
 
     /// In one transaction: remove the person's timer whose id is `row.id` and

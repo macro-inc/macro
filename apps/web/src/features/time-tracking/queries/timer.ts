@@ -22,6 +22,14 @@ import {
 } from './planned-sessions';
 import { authoritativeWriteResult, type TimeWriteResult } from './write-result';
 
+/**
+ * A planned session a switch's stopped timer replaced, as the start's reply
+ * gave it; Undo on that switch plans it again.
+ */
+export type ReplacedSession = NonNullable<
+  StartTimerMutation['startTimer']['stoppedReplacedSession']
+>;
+
 /** The viewer's running timer with the task it times, or null when none runs. */
 export type RunningTimer = NonNullable<
   TimeTrackingFieldsFragment['runningTimer']
@@ -124,11 +132,11 @@ export type TimerDependencies = {
 };
 
 const REPLACED_SESSION_REFUSED =
-  /(?:Cannot query|Unknown) field ["'](?:stoppedReplacedSessionId|replacedSessionId)["']/;
+  /(?:Cannot query|Unknown) field ["'](?:stoppedReplacedSession|replacedSessionId)["']/;
 
 /**
- * Whether the server is from before planned sessions and refused the whole
- * document for selecting the session a stop replaced, before running it.
+ * Whether the server is from before the session a stop replaced was in its
+ * replies, and refused the whole document for selecting it, before running it.
  */
 function refusesReplacedSession(result: OperationResult): boolean {
   return (
@@ -162,12 +170,29 @@ async function settleStoppingWrite<TData, TOut>(
   return settled;
 }
 
-const startStopped = (
-  reply: StartTimerMutation['startTimer']
-): StoppedTimerReply => ({
-  entry: reply.stoppedEntry,
-  replacedSessionId: reply.stoppedReplacedSessionId,
-});
+/** What a start stopped and, when it restored one, the session it planned again. */
+const startStopped =
+  (restored: StoppedTimerReply['restoredSession']) =>
+  (reply: StartTimerMutation['startTimer']): StoppedTimerReply => ({
+    entry: reply.stoppedEntry,
+    replacedSessionId: reply.stoppedReplacedSession?.sessionId ?? null,
+    restoredSession: restored,
+  });
+
+/**
+ * Whether a start refused the session it named in `field` before it ran
+ * anything: a server older than the field refuses it, and a session it cannot
+ * use (removed or logged elsewhere, or one it cannot plan again) is not found.
+ */
+export function refusesStartSession(
+  result: TimeWriteResult<unknown>,
+  field: 'plannedSessionId' | 'restoreSession'
+): boolean {
+  if (result.isOk() || result.error.kind !== 'refused') return false;
+  const { code, message } = result.error;
+  if (code === undefined) return message.includes(`"${field}"`);
+  return code === 'NOT_FOUND' && message === 'planned session not found';
+}
 
 /**
  * The viewer's running timer as the server holds it now. Reads past the live
@@ -188,12 +213,15 @@ export async function readRunningTimer(
 /**
  * Start timing a task. A timer running on another task stops and saves its
  * entry in the same step (`stoppedEntry`), or is dropped when it ran under
- * half a minute. Not queued offline: the server's
+ * half a minute; the planned session that entry replaced comes back as
+ * `stoppedReplacedSession`. Not queued offline: the server's
  * clock decides the start. `startedAt` restores an earlier start (Undo).
  * The timer keeps `id`, so a caller can recognize it without the reply.
  * `plannedSessionId` works from one of the viewer's planned sessions on the
- * task: the entry the timer saves replaces that session. A stopped timer's
- * entry and replaced session reach the cached lists as `stopTimer`'s do.
+ * task: the entry the timer saves replaces that session. `restoreSession`
+ * plans the session a switch replaced again and starts from it (Undo). A
+ * stopped timer's entry and replaced session reach the cached lists as
+ * `stopTimer`'s do, and a restored session goes back on them.
  */
 export async function startTimer(
   args: {
@@ -201,10 +229,20 @@ export async function startTimer(
     taskId: string;
     startedAt?: string;
     plannedSessionId?: string;
+    restoreSession?: ReplacedSession;
   },
   dependencies: TimerDependencies
 ): Promise<TimeWriteResult<StartTimerMutation['startTimer']>> {
   const { client } = dependencies;
+  const restore = args.restoreSession;
+  const restored = restore
+    ? {
+        id: restore.sessionId,
+        taskId: args.taskId,
+        startsAt: restore.startsAt,
+        endsAt: restore.endsAt,
+      }
+    : null;
   const variables = {
     input: {
       id: args.id,
@@ -212,6 +250,11 @@ export async function startTimer(
       timeZone: deviceTimeZone(),
       startedAt: args.startedAt,
       plannedSessionId: args.plannedSessionId,
+      restoreSession: restore && {
+        sessionId: restore.sessionId,
+        startsAt: restore.startsAt,
+        endsAt: restore.endsAt,
+      },
     },
   };
   const result = await client
@@ -221,7 +264,7 @@ export async function startTimer(
     return settleStoppingWrite(
       result,
       (data) => data.startTimer,
-      startStopped,
+      startStopped(restored),
       dependencies
     );
   }
@@ -230,8 +273,8 @@ export async function startTimer(
     .toPromise();
   return settleStoppingWrite(
     earlier,
-    (data) => ({ ...data.startTimer, stoppedReplacedSessionId: null }),
-    startStopped,
+    (data) => ({ ...data.startTimer, stoppedReplacedSession: null }),
+    startStopped(restored),
     dependencies
   );
 }

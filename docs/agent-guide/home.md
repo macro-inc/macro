@@ -145,7 +145,9 @@ row; see [composer focus and Esc](channels.md#composer-focus-and-esc).
 If the channel is already open in another split or preview, clicking a message
 or reply notification focuses that view and jumps to the specific message,
 without a **Content already open** warning. Verify with two splits and a reply
-in a different thread from the one currently displayed; repeat on touch.
+in a different thread from the one currently displayed; repeat on touch. A
+comment notification for a task or document open in another split does the
+same: that split lands on the comment and highlights it.
 A Home URL containing only the channel `threadId` opens that thread's root,
 not the latest message. Reloading or opening the same URL on touch retains the
 target; an explicit reply `messageId` still takes precedence.
@@ -399,7 +401,10 @@ another split already shows For you, that split shows the suggestion and takes
 the keyboard, from a click, Enter or Shift-click alike. The footer links what else
 the suggestion
 cites, and offers **Rewrite**, which opens the agent composer with the thread
-mentioned and the request typed, unsent. **Mark done** strikes the row
+mentioned and the request typed, unsent. When the session sent from it
+finishes, the reply shows the rewritten draft if nobody has typed in it, even
+with the thread left open beside the agent; a reply the person edited keeps
+their text. **Mark done** strikes the row
 through, "Done just now · Stays here until you leave this page" (the Done
 list already holds it), with **Undo** on the row and in a **Marked done**
 toast. With nothing waiting in Today, the page reads **You’re all caught up**

@@ -74,7 +74,12 @@ import {
 } from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
 import { profileContext } from './capabilities/profile/context.ts';
-import { profileCapabilities } from './capabilities/profile/index.ts';
+import {
+  listVoices,
+  profileCapabilities,
+  sendVoiceSamples,
+  setVoice,
+} from './capabilities/profile/index.ts';
 import { screenContext } from './capabilities/screen/context.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
 import {
@@ -268,9 +273,13 @@ export const assistant = (
     jobs: later.decorations.jobs,
     catalog: () => functionNames,
     side,
+    listeningUntil: () => listening.decorations.listeningUntil(),
   });
   const people = peopleContext(base, chat.decorations, side);
   const workLog = workLogContext(base, later.decorations.jobs);
+  // The agent's own face, name, role and voice in Macro.
+  const profile = profileContext(base);
+  const ownProfile = { trace: base.trace, ...profile.decorations };
   const calls = callsContext(base, {
     workNote: (row) => logWork({ workLog: workLog.decorations.workLog }, row),
     chat: chat.decorations.chat,
@@ -293,6 +302,11 @@ export const assistant = (
           })
         ).status,
     },
+    voices: {
+      list: () => listVoices(ownProfile),
+      set: (voice) => setVoice(ownProfile, { voice }),
+      samples: (input) => sendVoiceSamples(ownProfile, input),
+    },
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
@@ -309,7 +323,10 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
-  const listening = listeningContext(base);
+  // A session starting or ending goes up with the status line at once.
+  const listening = listeningContext(base, () =>
+    status.decorations.status.refresh()
+  );
   const listeningEvents = listeningSources(listening.decorations);
   const mailbox = mailboxContext(base);
   const mcp = mcpContext(base);
@@ -318,8 +335,6 @@ export const assistant = (
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const self = selfContext(base);
-  // The agent's own face, name, role and voice in Macro.
-  const profile = profileContext(base);
   const skills = skillsContext(base, {
     browser: browser.decorations.browser,
     secrets: { ...base, ...secrets.decorations },
@@ -447,7 +462,6 @@ export const assistant = (
     .use(status)
     .use(statusHandlers(booted))
     .use(settings)
-    .use(settingsCapabilities)
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
@@ -466,6 +480,8 @@ export const assistant = (
     .use(heartbeat)
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
+    // Its changes commit through the agent's own git, so after the heartbeat.
+    .use(settingsCapabilities)
     .use(self)
     .use(patchesCapabilities)
     .use(patchesHandlers(booted))

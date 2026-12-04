@@ -95,7 +95,8 @@ for the web app through `crates/graphql_time_tracking`.
   through the gateway: `timer` when their timer started, stopped or was
   discarded, `taskId` for the task whose entries or sessions changed, and
   `plannedSessions` when their sessions did (a stop that replaced the
-  timer's session, and a closed task's release, which tells each planner). It is a hint to read again,
+  timer's session, a start that restored one, and a closed task's release,
+  which tells each planner). It is a hint to read again,
   spawned on the event broker's shutdown tracker so the response never waits,
   and sent with the person in the request body (a failed request's error
   names its URL). Replayed logs, starts and stops and refused writes send
@@ -144,6 +145,14 @@ for the web app through `crates/graphql_time_tracking`.
   that stop just replaced is refused as not found and changes nothing.
   Removing the session while the timer runs unlinks it (`ON DELETE SET
   NULL`); the stop then replaces nothing.
+- A start that stopped a timer started from a session returns that session
+  as it stood (`stopped_replaced_session`: id and span). Undo on the switch
+  starts the stopped task's timer again with it as `restore_session`, never
+  with `planned_session_id`: in the start's transaction the session is
+  planned again under its id (`ON CONFLICT DO NOTHING`, so an existing one is
+  kept) over the same span, checked by the span rules, then linked like any
+  start from a session. An id an entry already has, or a session of another
+  person or task, is refused as not found and starts nothing.
 - A task closes when an `EntityPropertyUpdated` sets its Status to Completed
   or Canceled (a value saved again unchanged closes nothing). The consumer
   (group `time-tracking-planned-sessions`, `InitialOffset::Latest`, so tasks

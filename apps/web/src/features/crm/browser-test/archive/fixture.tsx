@@ -8,7 +8,14 @@ import { staticChannelDirectory } from '@queries/channel/directory';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { storageServiceClient as Storage } from '@service-storage/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, type ParentProps, Show, Suspense } from 'solid-js';
+import {
+  createSignal,
+  Match,
+  type ParentProps,
+  Show,
+  Suspense,
+  Switch,
+} from 'solid-js';
 import { render } from 'solid-js/web';
 import { match } from 'ts-pattern';
 // The fixture aliases `@core/context/user` to its picker stub; the company
@@ -26,9 +33,15 @@ import {
 import { useCompanyQuery } from '../../queries/companies';
 import { useContactQuery } from '../../queries/contacts';
 import { CompanyContactsSection } from '../../views/company-contacts-section';
+import { CompanyEmailsSection } from '../../views/company-emails-section';
 import { CompanyHeader } from '../../views/company-header';
 import { CompanySharingSection } from '../../views/company-sharing-section';
+import { ContactEmailsSection } from '../../views/contact-emails-section';
 import { ContactHeader } from '../../views/contact-header';
+import {
+  CompanyRecentEmails,
+  ContactRecentEmails,
+} from '../../views/recent-emails';
 import { RecordReferencesSection } from '../../views/record-associations';
 import { RecordDetailsSection } from '../../views/record-details-section';
 import { RecordHeaderActions } from '../../views/record-header-actions';
@@ -105,21 +118,42 @@ function Fixture() {
         <div class="min-h-0 flex-1">
           <Layout headerToggle={false}>
             <Suspense fallback={<p>Loading record</p>}>
-              <Show
-                when={section() === 'team'}
+              <Switch
                 fallback={
                   <RecordOverview>
                     <Show
                       when={kind === 'company'}
-                      fallback={<ContactHeader contact={contact.data} />}
+                      fallback={
+                        <>
+                          <ContactHeader contact={contact.data} />
+                          <ContactRecentEmails
+                            contact={contact.data}
+                            onViewAll={() => setSection('emails')}
+                          />
+                        </>
+                      }
                     >
                       <CompanyHeader company={source.company()} />
+                      <CompanyRecentEmails
+                        company={source.company()}
+                        onViewAll={() => setSection('emails')}
+                      />
                     </Show>
                   </RecordOverview>
                 }
               >
-                <CompanyContactsSection company={source.company()} />
-              </Show>
+                <Match when={section() === 'team'}>
+                  <CompanyContactsSection company={source.company()} />
+                </Match>
+                <Match when={section() === 'emails'}>
+                  <Show
+                    when={kind === 'company'}
+                    fallback={<ContactEmailsSection contact={contact.data} />}
+                  >
+                    <CompanyEmailsSection company={source.company()} />
+                  </Show>
+                </Match>
+              </Switch>
               <RecordDetailsSection
                 company={kind === 'company' ? source.company() : undefined}
                 contact={kind === 'contact' ? contact.data : undefined}

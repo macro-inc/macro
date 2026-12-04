@@ -70,6 +70,8 @@ declare global {
     __inboxSeen: string[];
     /** Each claim another pane was brought up for, in order. */
     __inboxActivated: string[];
+    /** Each place sent to a view that already shows its item, in order. */
+    __inboxLocated: { id: string; params: Record<string, unknown> }[];
     /** Presses the app rail button of the view the split shows. */
     __pressRail: () => boolean;
   }
@@ -79,6 +81,7 @@ window.__inboxOpened = [];
 window.__inboxShown = [];
 window.__inboxSeen = [];
 window.__inboxActivated = [];
+window.__inboxLocated = [];
 
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: 'macro|viewer@example.test',
@@ -579,6 +582,15 @@ function Fixture() {
       listReturns,
       registerOpenViews: () => () => {},
       findOpenView: () => undefined,
+      returnFocus: () => {},
+      getOrchestrator: () => ({
+        hasBlockHandle: () => true,
+        getBlockHandle: async (id: string) => ({
+          goToLocationFromParams: async (params: Record<string, unknown>) => {
+            window.__inboxLocated.push({ id, params });
+          },
+        }),
+      }),
       splits: () => [],
       getVisibleSplitCount: () => 1,
     } as unknown as SplitManager,

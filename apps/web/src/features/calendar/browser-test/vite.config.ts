@@ -118,6 +118,7 @@ export default defineConfig({
       'colors.html',
       'menus.html',
       'booking-links.html',
+      'tasks-list.html',
       'sessions.html',
       'draft.html',
     ],

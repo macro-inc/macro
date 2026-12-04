@@ -15,6 +15,7 @@ import { Entity } from '../../entity';
 import { SearchContent } from '../../extractors-search/search-content';
 import { SearchSender } from '../../extractors-search/search-sender';
 import type { ChannelEntity, ChannelMessageEntity } from '../../types/entity';
+import { searchMemberAddress } from '../../types/search';
 import { firstContentHit } from './shared';
 
 /**
@@ -109,7 +110,7 @@ export function ChannelMessageSingleLine(props: {
         })}
       </span>
       <Show when={props.entity.senderId}>
-        {(id) => <UserIcon id={id()} size="sm" />}
+        {(id) => <UserIcon id={id()} size="sm" suppressClick />}
       </Show>
       <Show when={hit()}>
         {(h) => (
@@ -143,7 +144,7 @@ export function ChannelMessageNarrowBody(props: {
           <>
             <span class="text-ink-muted text-xs flex items-center gap-1">
               <Show when={props.entity.senderId}>
-                {(id) => <UserIcon id={id()} size="sm" />}
+                {(id) => <UserIcon id={id()} size="sm" suppressClick />}
               </Show>
               <SearchSender hit={h()} />
             </span>
@@ -202,7 +203,7 @@ export function ChannelMessageWideContent(props: {
           })}
         </span>
         <Show when={props.entity.senderId}>
-          {(id) => <UserIcon id={id()} size="sm" />}
+          {(id) => <UserIcon id={id()} size="sm" suppressClick />}
         </Show>
         <Show when={hit()}>
           {(h) => (
@@ -240,8 +241,16 @@ export function ChannelWideContent(props: {
       {(msg) => (
         <>
           <span class="w-(--title-width) shrink-0 truncate flex gap-2">
-            <Entity.Title entity={props.entity} />
+            <Entity.Title entity={props.entity} hideMemberAddress />
           </span>
+          {/* The name column is too narrow for the address beside the name. */}
+          <Show when={searchMemberAddress(props.entity)}>
+            {(address) => (
+              <span class="ph-no-capture text-ink-extra-muted truncate max-w-1/3 shrink-0">
+                {address()}
+              </span>
+            )}
+          </Show>
           <ChannelMessage message={msg()} />
         </>
       )}

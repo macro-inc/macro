@@ -7,6 +7,7 @@ import {
   type Operation,
   type OperationResult,
 } from '@urql/core';
+import { err, ok } from 'neverthrow';
 import { describe, expect, it } from 'vitest';
 import { filter, map, pipe } from 'wonka';
 import {
@@ -16,7 +17,7 @@ import {
   windowsOfSpan,
 } from '../core/session-windows';
 import type { PlannedSession, TimerListsHost } from './planned-sessions';
-import { startTimer, stopTimer } from './timer';
+import { refusesStartSession, startTimer, stopTimer } from './timer';
 
 const TASK = '0196a000-0000-7000-8000-0000000000a1';
 const SESSION = '0196a000-0000-7000-8000-000000000101';
@@ -101,13 +102,17 @@ function calendarReads(): Record<string, unknown> {
 }
 
 /**
- * A cache holding `reads` by operation and variables, the session's record
- * when `sessionCached`, and the task's list fields; it records every write.
+ * A cache holding `reads` by operation and variables, `sessionRecord` as every
+ * session's record (none when null), and the task's list fields; it records
+ * every write, and later reads see it.
  */
-function cache(reads: Record<string, unknown>, sessionCached = true) {
+function cache(
+  reads: Record<string, unknown>,
+  sessionRecord: PlannedSession | null = session
+) {
   const writes: { list: string; generation: string; data: unknown }[] = [];
   const records: Record<string, unknown> = {
-    PlannedSessionFields: sessionCached ? session : undefined,
+    PlannedSessionFields: sessionRecord ?? undefined,
     SoupItemPreviewFields: { __typename: 'GraphqlSoupDocument', id: TASK },
   };
   const host: TimerListsHost = {
@@ -116,11 +121,9 @@ function cache(reads: Record<string, unknown>, sessionCached = true) {
       return data === undefined ? { kind: 'miss' } : { kind: 'hit', data };
     },
     async writeQuery({ operationName, variables, generation, data }) {
-      writes.push({
-        list: `${operationName} ${JSON.stringify(variables)}`,
-        generation,
-        data,
-      });
+      const list = `${operationName} ${JSON.stringify(variables)}`;
+      writes.push({ list, generation, data });
+      reads[list] = data;
       return {
         affectedOps: [],
         revision: parseCacheRevision('2'),
@@ -145,6 +148,7 @@ function server(
   answer: (operation: Operation) => Pick<OperationResult, 'data' | 'error'>
 ) {
   const sent: string[] = [];
+  const inputs: unknown[] = [];
   const client = createClient({
     url: 'http://example.test/graphql',
     exchanges: [
@@ -154,6 +158,7 @@ function server(
           filter((operation) => operation.kind !== 'teardown'),
           map((operation) => {
             sent.push(getOperationName(operation.query) ?? '');
+            inputs.push(operation.variables?.input);
             return {
               operation: makeOperation(operation.kind, operation, {
                 ...operation.context,
@@ -167,7 +172,7 @@ function server(
         ),
     ],
   });
-  return { client, sent };
+  return { client, sent, inputs };
 }
 
 const refused = (field: string, type: string) =>
@@ -268,7 +273,7 @@ describe('stopTimer', () => {
   });
 
   it('leaves alone the reads the cache does not hold and a session it never read', async () => {
-    const { host, writes } = cache({}, false);
+    const { host, writes } = cache({}, null);
     const { client } = server(() => stopReply(SESSION));
 
     await stopTimer({ timerId: TIMER }, { client, host, now: () => NOW });
@@ -297,23 +302,60 @@ describe('stopTimer', () => {
   });
 });
 
+const REPLACED = {
+  sessionId: SESSION,
+  startsAt: session.startsAt,
+  endsAt: session.endsAt,
+};
+
+const startReply = (
+  stopped: Partial<{
+    stoppedEntry: typeof entry | null;
+    stoppedReplacedSession: typeof REPLACED | null;
+  }> = {}
+) => ({
+  data: {
+    startTimer: {
+      timeTracking: {
+        id: 'viewer',
+        serverNow: entry.endedAt,
+        runningTimer: null,
+      },
+      stoppedEntry: null,
+      stoppedReplacedSession: null,
+      stoppedTask: null,
+      ...stopped,
+    },
+  },
+});
+
+/** The cached reads after a switch took the session off them. */
+function readsWithoutSession(): Record<string, unknown> {
+  return {
+    [PLANNED]: {
+      user: {
+        id: 'viewer',
+        plannedSessions: {
+          sessions: [sessionRef(OTHER_SESSION)],
+          complete: true,
+        },
+      },
+    },
+    [TASK_LIST]: {
+      user: {
+        id: 'viewer',
+        taskPlannedSessions: { sessions: [], nextCursor: null },
+      },
+    },
+  };
+}
+
 describe('startTimer', () => {
   it('takes the session of the timer it stopped off the cached planned reads', async () => {
     const { host, writes } = cache(calendarReads());
-    const { client } = server(() => ({
-      data: {
-        startTimer: {
-          timeTracking: {
-            id: 'viewer',
-            serverNow: entry.endedAt,
-            runningTimer: null,
-          },
-          stoppedEntry: entry,
-          stoppedReplacedSessionId: SESSION,
-          stoppedTask: null,
-        },
-      },
-    }));
+    const { client } = server(() =>
+      startReply({ stoppedEntry: entry, stoppedReplacedSession: REPLACED })
+    );
 
     await startTimer(
       { id: 'next-timer', taskId: TASK },
@@ -324,4 +366,221 @@ describe('startTimer', () => {
       [LOGGED, PLANNED, TASK_LIST].sort()
     );
   });
+
+  it('puts a session it planned again back on the cached planned reads', async () => {
+    const { host, writes } = cache(readsWithoutSession());
+    const { client } = server(() => startReply());
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: REPLACED },
+      { client, host, now: () => NOW }
+    );
+
+    expect(
+      Object.fromEntries(writes.map(({ list, data }) => [list, data]))
+    ).toEqual({
+      [PLANNED]: {
+        user: {
+          id: 'viewer',
+          plannedSessions: {
+            sessions: [sessionRef(SESSION), sessionRef(OTHER_SESSION)],
+            complete: true,
+          },
+        },
+      },
+      [TASK_LIST]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: {
+            sessions: [sessionRef(SESSION)],
+            nextCursor: null,
+          },
+        },
+      },
+    });
+  });
+
+  it('keeps a session it planned again off the task list once that session has ended before today', async () => {
+    const nextDay = new Date(2026, 11, 9, 9);
+    const nextDayList = `TaskPlannedSessionsCacheWrite ${JSON.stringify({
+      taskId: TASK,
+      from: new Date(2026, 11, 9).toISOString(),
+    })}`;
+    const { [PLANNED]: windowRead } = readsWithoutSession();
+    const { host, writes } = cache({
+      [PLANNED]: windowRead,
+      [nextDayList]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: { sessions: [], nextCursor: null },
+        },
+      },
+    });
+    const { client } = server(() => startReply());
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: REPLACED },
+      { client, host, now: () => nextDay }
+    );
+
+    expect(writes.map(({ list }) => list)).toEqual([PLANNED]);
+  });
+
+  it('leaves the restored session to the push when the cache no longer holds it', async () => {
+    const { host, writes } = cache(readsWithoutSession(), null);
+    const { client } = server(() => startReply());
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: REPLACED },
+      { client, host, now: () => NOW }
+    );
+
+    expect(writes).toEqual([]);
+  });
+
+  it('leaves the restored session to the push when the cache holds it at another span', async () => {
+    const moved = {
+      ...session,
+      startsAt: new Date(2026, 11, 8, 14).toISOString(),
+      endsAt: new Date(2026, 11, 8, 15).toISOString(),
+    };
+    const { host, writes } = cache(readsWithoutSession(), moved);
+    const { client } = server(() => startReply());
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: REPLACED },
+      { client, host, now: () => NOW }
+    );
+
+    expect(writes).toEqual([]);
+  });
+
+  it('keeps both edits when a start takes one session off a list and puts another back on it', async () => {
+    const reads: Record<string, unknown> = {
+      [PLANNED]: {
+        user: {
+          id: 'viewer',
+          plannedSessions: {
+            sessions: [sessionRef(OTHER_SESSION)],
+            complete: true,
+          },
+        },
+      },
+      [TASK_LIST]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: {
+            sessions: [sessionRef(OTHER_SESSION)],
+            nextCursor: null,
+          },
+        },
+      },
+    };
+    const { host } = cache(reads);
+    const { client } = server(() =>
+      startReply({
+        stoppedReplacedSession: { ...REPLACED, sessionId: OTHER_SESSION },
+      })
+    );
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: REPLACED },
+      { client, host, now: () => NOW }
+    );
+
+    expect(reads).toEqual({
+      [PLANNED]: {
+        user: {
+          id: 'viewer',
+          plannedSessions: {
+            sessions: [sessionRef(SESSION)],
+            complete: true,
+          },
+        },
+      },
+      [TASK_LIST]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: {
+            sessions: [sessionRef(SESSION)],
+            nextCursor: null,
+          },
+        },
+      },
+    });
+  });
+
+  it('sends only the session fields the input takes, whatever the reply carried', async () => {
+    const fromCache = { ...REPLACED, __typename: 'ReplacedPlannedSession' };
+    const { client, inputs } = server(() => startReply());
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: fromCache },
+      { client }
+    );
+
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toMatchObject({ restoreSession: REPLACED });
+    expect(inputs[0]).not.toHaveProperty('restoreSession.__typename');
+  });
+
+  it('asks a server from before the replaced session without it, and still lists the entry', async () => {
+    const { host, writes } = cache(calendarReads());
+    const { client, sent, inputs } = server((operation) =>
+      getOperationName(operation.query) === 'StartTimer'
+        ? {
+            data: undefined,
+            error: refused('stoppedReplacedSession', 'StartTimerPayload'),
+          }
+        : startReply({ stoppedEntry: entry })
+    );
+
+    const result = await startTimer(
+      { id: 'next-timer', taskId: TASK },
+      { client, host, now: () => NOW }
+    );
+
+    expect(sent).toEqual(['StartTimer', 'StartTimerWithoutSession']);
+    expect(inputs[1]).toEqual(inputs[0]);
+    expect(result._unsafeUnwrap()).toMatchObject({
+      kind: 'committed',
+      data: { stoppedEntry: { id: TIMER }, stoppedReplacedSession: null },
+    });
+    expect(writes.map(({ list }) => list)).toEqual([LOGGED]);
+  });
+});
+
+it('reads a refused session apart from other refusals', () => {
+  const refusal = (code: string | undefined, message: string) =>
+    err({ kind: 'refused' as const, code, message });
+  const unknownField = (field: string) =>
+    refusal(
+      undefined,
+      `Invalid value for argument "input", unknown field "${field}" of type "StartTimerInput"`
+    );
+  const notFound = refusal('NOT_FOUND', 'planned session not found');
+
+  expect(
+    refusesStartSession(unknownField('restoreSession'), 'restoreSession')
+  ).toBe(true);
+  expect(
+    refusesStartSession(unknownField('plannedSessionId'), 'plannedSessionId')
+  ).toBe(true);
+  expect(
+    refusesStartSession(unknownField('plannedSessionId'), 'restoreSession')
+  ).toBe(false);
+  expect(refusesStartSession(notFound, 'restoreSession')).toBe(true);
+  expect(refusesStartSession(notFound, 'plannedSessionId')).toBe(true);
+  expect(
+    refusesStartSession(refusal('FORBIDDEN', 'not allowed'), 'restoreSession')
+  ).toBe(false);
+  expect(
+    refusesStartSession(
+      refusal('NOT_FOUND', 'task not found'),
+      'plannedSessionId'
+    )
+  ).toBe(false);
+  expect(
+    refusesStartSession(ok({ kind: 'committed', data: null }), 'restoreSession')
+  ).toBe(false);
 });

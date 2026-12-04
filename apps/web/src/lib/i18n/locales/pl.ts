@@ -996,6 +996,7 @@ export default {
     backToMacro: 'Wróć do Macro',
     brandLabel: 'Macro Rezerwacje',
     brandProduct: 'Rezerwacje',
+    language: 'Język',
     schedulingByMacro: 'Rezerwacje od Macro',
     pageLoading: 'Ładowanie strony rezerwacji…',
     pageUnavailable: 'Ta strona rezerwacji jest niedostępna.',
