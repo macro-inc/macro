@@ -1,3 +1,7 @@
+import {
+  type ListSearchSuggestions,
+  moveSuggestionHighlight,
+} from '@app/components/view-shell/list-search-keys';
 import { SearchOperatorText } from '@app/components/view-shell/search-operator-text';
 import { readsAsEmailSearchOperator } from '@app/features/email-view/search/email-search-operators';
 import {
@@ -10,7 +14,18 @@ import { SearchOperatorSuggestions } from '@app/features/next-soup/soup-view/fil
 import { createSearchOperatorValues } from '@app/features/next-soup/soup-view/filters-bar/search-operator-values';
 import { t } from '@app/lib/i18n';
 import { PillTabs } from '@components/app/mobile/PillTabs';
-import { type Accessor, createMemo, createUniqueId, For, Show } from 'solid-js';
+import { cn } from '@ui';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import {
   SEARCH_DATE_SPANS,
   SEARCH_STARTERS,
@@ -126,17 +141,58 @@ export function createMobileSearchSuggestions(
     );
     focusSearchAtEnd();
   };
+  const pickRow = (index: number) => {
+    const row = rows()[index];
+    if (row) write(row.insert, row.kind !== 'name');
+  };
+  const pickSpan = (value: string) => write(`newer_than:${value}`, true);
+  // A hardware keyboard walks the operator rows, then a date operator's
+  // spans, as one list. Every edit starts it over with none highlighted, as
+  // in the desktop field.
+  const spans = () => (typesDate() ? SEARCH_DATE_SPANS : []);
+  const count = () => rows().length + spans().length;
+  const [highlight, setHighlight] = createSignal({ query: '', index: -1 });
+  const active = () => {
+    const { query: at, index } = highlight();
+    return at === query() && index < count() ? index : -1;
+  };
+  const pick = (index: number) => {
+    if (index < rows().length) return pickRow(index);
+    const span = spans()[index - rows().length];
+    if (span) pickSpan(span.value);
+  };
+  const keys: ListSearchSuggestions = {
+    count,
+    active,
+    setActive: (index) => setHighlight({ query: query(), index }),
+    pick,
+  };
   return {
     showing: () => rows().length > 0 || typesDate(),
     rows,
     typesDate,
-    pickRow: (index: number) => {
-      const row = rows()[index];
-      if (row) write(row.insert, row.kind !== 'name');
-    },
-    pickSpan: (value: string) => write(`newer_than:${value}`, true),
+    active,
+    pickRow,
+    pickSpan,
     pickDate: (date: string) => {
       if (date) write(`after:${date.replaceAll('-', '/')}`, true);
+    },
+    /**
+     * Does what `event` from the field does to the rows; false when they
+     * don't take it. ArrowUp from the field goes to the last row, so the
+     * caret stays; Enter and Tab take the highlighted row. With none
+     * highlighted, Enter still runs the search, as the keyboard's Search key
+     * does.
+     */
+    takeKey: (event: KeyboardEvent) => {
+      if (count() === 0 || event.isComposing) return false;
+      if (moveSuggestionHighlight(keys, event)) return true;
+      const modified =
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+      if (modified || active() < 0) return false;
+      if (event.key !== 'Enter' && event.key !== 'Tab') return false;
+      pick(active());
+      return true;
     },
   };
 }
@@ -150,7 +206,36 @@ export function MobileSearchSuggestionRows(props: {
   suggestions: MobileSearchSuggestions;
 }) {
   const listId = createUniqueId();
+  const dateListId = createUniqueId();
   const keepKeyboard = (event: Event) => event.preventDefault();
+  const spanActive = () =>
+    props.suggestions.active() - props.suggestions.rows().length;
+  const activeId = () => {
+    const active = props.suggestions.active();
+    if (active < 0) return undefined;
+    const span = spanActive();
+    return span < 0 ? `${listId}-${active}` : `${dateListId}-${span}`;
+  };
+  // The field sits in the dock, apart from the rows: they take its keys for
+  // as long as they are shown, and name its highlighted row.
+  onMount(() => {
+    const input = searchInput();
+    if (!input) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !props.suggestions.takeKey(event)) return;
+      event.preventDefault();
+    };
+    input.addEventListener('keydown', onKeyDown);
+    createEffect(() => {
+      const id = activeId();
+      if (id) input.setAttribute('aria-activedescendant', id);
+      else input.removeAttribute('aria-activedescendant');
+    });
+    onCleanup(() => {
+      input.removeEventListener('keydown', onKeyDown);
+      input.removeAttribute('aria-activedescendant');
+    });
+  });
   return (
     <div
       data-keep-keyboard
@@ -160,23 +245,28 @@ export function MobileSearchSuggestionRows(props: {
         <SearchOperatorSuggestions
           inline
           rows={props.suggestions.rows()}
-          active={-1}
+          active={props.suggestions.active()}
           listId={listId}
           onPick={props.suggestions.pickRow}
         />
       </Show>
       <Show when={props.suggestions.typesDate()}>
         <div
+          id={dateListId}
           role="listbox"
           aria-label={t('searchOperators.starterDate')}
           class="flex flex-col"
         >
           <For each={SEARCH_DATE_SPANS}>
-            {(span) => (
+            {(span, index) => (
               <div
+                id={`${dateListId}-${index()}`}
                 role="option"
-                aria-selected={false}
-                class="flex h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-sm text-ink"
+                aria-selected={spanActive() === index()}
+                class={cn(
+                  'flex h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-sm text-ink',
+                  spanActive() === index() && 'bg-hover'
+                )}
                 onPointerDown={keepKeyboard}
                 onMouseDown={keepKeyboard}
                 onClick={() => props.suggestions.pickSpan(span.value)}
