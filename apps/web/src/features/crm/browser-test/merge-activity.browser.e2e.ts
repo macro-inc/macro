@@ -338,7 +338,7 @@ for (const device of DEVICES) {
       });
     });
 
-    test('a property change on a narrow Activity screen shows its value, its name giving way first', async ({
+    test('a property change on a narrow Activity screen lists its value under the line and keeps the person', async ({
       page,
     }) => {
       await page.routeWebSocket('**', (socket) => socket.close());
@@ -350,11 +350,11 @@ for (const device of DEVICES) {
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Expected Story Points' });
       await expect(row).toContainText('2 changes', { timeout: 30_000 });
-      const value = row.getByText('3', { exact: true });
-      const shown = await value.evaluate(shownOf);
-      expect(shown.width, 'the new value keeps its width').toBeGreaterThan(0);
-      expect(shown.clipped, 'the new value is not cut').toBe(false);
-      expect(shown.inside, 'the new value is inside the row').toBe(true);
+      await expect(row.getByText('3', { exact: true })).toHaveCount(0);
+      const values = row
+        .locator('xpath=following-sibling::*[1]')
+        .locator('[data-activity-property-values]');
+      await expect(values.getByText('3', { exact: true })).toBeVisible();
       const name = row.getByText('Expected Story Points', { exact: true });
       expect(
         await name.evaluate(
@@ -365,14 +365,14 @@ for (const device of DEVICES) {
       const person = await row.getByText('Sam Rivera').evaluate(shownOf);
       expect(
         person.visible,
-        'the person keeps its first letters'
-      ).toBeGreaterThanOrEqual(10);
+        'the person keeps its icon and first letters'
+      ).toBeGreaterThanOrEqual(40);
       await page.screenshot({
         path: test.info().outputPath('single-value-screen.png'),
       });
     });
 
-    test('a long single option on a narrow Activity screen keeps its letters and draws over nothing', async ({
+    test('a long single option on a narrow Activity screen is listed whole under the line, which keeps the person', async ({
       page,
     }) => {
       await page.routeWebSocket('**', (socket) => socket.close());
@@ -386,20 +386,35 @@ for (const device of DEVICES) {
       const row = feed
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Expected renewal stage this quarter' });
-      const value = row.getByText('Negotiation underway', { exact: true });
+      const value = row
+        .locator('xpath=following-sibling::*[1]')
+        .getByText('Negotiation underway', { exact: true });
       await expect(value).toBeVisible({ timeout: 30_000 });
-      for (const width of [390, 360]) {
+      // Below 390px the line can't hold every floor, so it clips at its edge.
+      for (const [width, letters] of [
+        [390, 40],
+        [360, 10],
+      ]) {
         await feed.evaluate((element, px) => {
           (element as HTMLElement).style.width = `${px}px`;
         }, width);
         await expect
           .poll(() => feed.evaluate((element) => element.clientWidth))
           .toBe(width);
-        const shown = await value.evaluate(shownOf);
         expect(
-          shown.visible,
-          `${width}px: the option keeps its first letters`
-        ).toBeGreaterThanOrEqual(20);
+          await value.evaluate(
+            (element) => element.scrollWidth > element.clientWidth
+          ),
+          `${width}px: the option shows whole`
+        ).toBe(false);
+        const edge = await feed.boundingBox();
+        const box = await value.boundingBox();
+        expect(box!.x + box!.width).toBeLessThanOrEqual(edge!.x + edge!.width);
+        const person = await row.getByText('Sam Rivera').evaluate(shownOf);
+        expect(
+          person.visible,
+          `${width}px: the person keeps its icon and first letters`
+        ).toBeGreaterThanOrEqual(letters);
         expect(
           await row.evaluate(overlapsOf),
           `${width}px: no word draws over the next`
@@ -467,6 +482,47 @@ for (const device of DEVICES) {
         before,
         'the option already there shows once, before'
       ).toHaveLength(1);
+    });
+
+    test("an Activity card keeps the record's icon and first letters beside several long options", async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const card = page.getByRole('region', { name: 'Activity card' });
+      const row = card
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Regions covered' });
+      const first = row.getByText(REGIONS[0], { exact: true });
+      await expect(first).toBeVisible({ timeout: 30_000 });
+      await card.evaluate((element) => {
+        (element as HTMLElement).style.maxWidth = '480px';
+        (element as HTMLElement).style.width = '480px';
+      });
+      await expect
+        .poll(() => card.evaluate((element) => element.clientWidth))
+        .toBeLessThanOrEqual(480);
+      const name = row.getByText('Regions covered', { exact: true });
+      expect(
+        await name.evaluate(
+          (element) => element.scrollWidth > element.clientWidth
+        ),
+        'the property name gives way first'
+      ).toBe(true);
+      const person = await row.getByText('Sam Rivera').evaluate(shownOf);
+      expect(
+        person.visible,
+        'the person keeps its icon and first letters'
+      ).toBeGreaterThanOrEqual(40);
+      expect(
+        (await first.evaluate(shownOf)).visible,
+        'the first option keeps its first letters'
+      ).toBeGreaterThanOrEqual(20);
+      await page.screenshot({
+        path: test.info().outputPath('record-beside-options-card.png'),
+      });
     });
 
     test("an Activity card too narrow for several options keeps the first one's letters", async ({

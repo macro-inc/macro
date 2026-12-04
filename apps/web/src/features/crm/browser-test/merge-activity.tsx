@@ -1,4 +1,5 @@
 import '@app/index.css';
+import { EntityIcon } from '@core/component/EntityIcon';
 import type { PropertyDefinitionDomain } from '@property/types';
 import type { Client } from '@urql/core';
 import { createSignal, For } from 'solid-js';
@@ -12,7 +13,7 @@ import type {
   ActivityDisplayEntityType,
   ActivityEvent,
 } from '../../activity/core/event';
-import { createOptionsBelow } from '../../activity/primitives/options-below';
+import { createValuesBelow } from '../../activity/primitives/values-below';
 import { decodeEntityType } from '../../activity/queries/decode';
 import { ActivityTimelineRow } from '../../activity/views/activity-timeline-row';
 import { ReadyActivityList } from '../../activity/views/entity-activity-section';
@@ -181,7 +182,12 @@ const context: ActivityContext = {
   entityTypeShown: () => true,
   entityDisplay: (_, entityType) => ({
     name: () => RECORD_NAMES[entityType()] ?? 'Unknown',
-    icon: () => null,
+    icon: () => (
+      <EntityIcon
+        targetType={entityType() === 'COMPANY' ? 'crm_company' : 'contact'}
+        size="xs"
+      />
+    ),
     isLoading: () => false,
     blockOrFileType: () => null,
     linkParams: () => undefined,
@@ -213,7 +219,7 @@ const screenEntries = () =>
 
 function ScreenFeed(props: { label: string; class: string }) {
   const [feed, setFeed] = createSignal<HTMLElement>();
-  const optionsBelow = createOptionsBelow(feed);
+  const valuesBelow = createValuesBelow(feed);
   return (
     <section
       ref={setFeed}
@@ -226,7 +232,7 @@ function ScreenFeed(props: { label: string; class: string }) {
             <ActivityTimelineRow
               entry={entry}
               actorName="You"
-              severalOptionsBelow={optionsBelow()}
+              valuesBelow={valuesBelow()}
             />
           )}
         </For>
