@@ -6,7 +6,7 @@ Display-only, message-scoped translation hosted by the cognition API.
 
 - `src/domain/service.rs` owns source authorization orchestration, request validation, message-scoped cache identity, deduplication, batching, retries, admission, and ordered results.
 - `TranslationSource` must resolve the actual parent and verify current view access through the owning message/email services before returning canonical stored text; repeat this check on cache hits so deleted or inaccessible messages cannot reuse entries.
-- `src/domain/source_text.rs` projects Markdown and HTML into display text only for source validation; omit decorative mention labels, preserve literal code/link labels, and exclude hidden email previews and reject clipped bounded HTML parses.
+- `src/domain/source_text.rs` checks stored Markdown/HTML membership, not computed CSS visibility; omit decorative mentions, preserve literal code/link labels, skip inline-hidden elements, and reject clipped HTML parses.
 - `src/domain/validation.rs` reconstructs submitted pieces literally and validates exact-once ordered placeholders, anchors, empty formatting slots, and nonempty translated prose.
 - `src/inbound/axum_router.rs` extracts the acting user and applies the Redis-backed per-user hourly request limit; it never decides entity access.
 - `src/outbound/redis_cache.rs` expires each message-scoped piece after 24 hours; keys include message type/id, target language, piece content, prompt version, and model.
