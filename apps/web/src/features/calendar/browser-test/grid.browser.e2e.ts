@@ -180,6 +180,12 @@ test.describe('task due flags on the calendar grid', () => {
     await expect(tuesday.locator('.calendar-more-text')).toHaveText('+2 more');
     await expect(tuesday.getByRole('img', hiddenDue)).toBeHidden();
     await expect(tuesday.getByRole('img', hiddenOverdue)).toBeHidden();
+
+    // The all-day row is shared by the week, so a flag that made its link
+    // taller would push the hour grid down as tasks load.
+    const flagged = await friday.locator('.fc-daygrid-more-link').boundingBox();
+    const plain = await tuesday.locator('.fc-daygrid-more-link').boundingBox();
+    expect(flagged!.height).toBeCloseTo(plain!.height, 1);
   });
 
   // Class web-cal-grid-rendering: when this fails, a week too narrow for
