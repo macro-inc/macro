@@ -1,0 +1,2058 @@
+apps/web/src/features/agent-cards/components/mail-parts.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-74
+apps/web/src/features/calendar/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 99-100
+crates/import/src/domain/service/workspace/run/test/rollout.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 84,164,182
+packages/teammate/behavior/capabilities/chat/test/prompt.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 33-45
+crates/import_drive/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-73
+postmortems/2026/2026-12-04-pr13586-show-no-booking-links-on-phone-when-a-page-has-none.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-61
+crates/scheduled_action/tests/event_routines.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 263-269,465-483,1015-1051
+  s_43ab34a2e1da95::t_47332e96c69e18 1052-1054
+crates/scheduled_action/src/domain/models.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 231-236,303-308,349-383,406,415-448,457-459
+docs/agent-guide/crm.md
+  s_43ab34a2e1da95::t_f05916984d53e2 242-246
+Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 150,205,467
+crates/connectors/src/lib.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 22-25
+crates/scheduled_action/src/outbound/pg_scheduled_action_repo/sub_routines.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 215-238
+apps/web/src/features/time-tracking/primitives/running-timer.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 51-56,59-70,160-170
+crates/hosted_runtimes/src/domain/agent.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 188-197,209-210
+  s_43ab34a2e1da95::t_2f4e42bd8f6222 211-212
+crates/name_search/fixtures/channel_members.sql
+  s_43ab34a2e1da95::t_f05916984d53e2 1-45
+apps/web/src/features/drive-view/components/redesign/drive-section-load-more.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-96
+crates/calendar_events/src/inbound/axum_router.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 283-286,369
+crates/hosted_runtimes/src/domain/operator/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 376-378,431-445
+  s_43ab34a2e1da95::t_9d6e802f662386 446-447
+crates/connectors/src/fake/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-91
+apps/web/src/features/routines/queries/compose-routine.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 135,137,153-155,158-162
+crates/agent_code_mode/src/inbound/reviews.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 42
+crates/scheduled_action/src/domain/drafts/finding/instructions.md
+  s_43ab34a2e1da95::t_f05916984d53e2 23
+crates/scheduled_action/src/outbound/pg_scheduled_action_repo/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 2,278,307,322,330-333,384,408,630,666,681,727,750,1160
+crates/import/src/domain/service/workspace/run/test/folders.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 79
+packages/sdk/generated/agent-reviews/index.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 243-305,486-495,512-514,645-646,744-745,1186-1187
+docs/agent-guide/documents.md
+  s_43ab34a2e1da95::t_f05916984d53e2 3197-3203
+tooling/teammates_admin/src/main.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 6,9,32-34,42
+packages/teammate/behavior/capabilities/credentials/test/bridge.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 96,99,136-139
+apps/web/src/features/agent-cards/components/email-thread-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-86
+apps/web/src/features/agent-cards/components/agent-mail-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-134
+apps/web/src/features/drive-view/filters/use-drive-filters.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 2-6,13-14,16,142-172,215-240,288-293,309-310,349-350,384-403,449-450,457
+apps/web/src/lib/queries/soup/graphql/active-queries.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 151-153,165-169
+  s_43ab34a2e1da95::t_92147c4963fa18 170
+crates/import/src/domain/service/drive_workspace/report.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-58
+crates/connectors/src/outbound/pipedream/api/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 227-373
+crates/name_search/src/channel.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 7,39-43,82-83,87-94,96-97
+apps/web/src/features/next-soup/soup-view/filters-bar/searchable-multi-select.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 589-592
+crates/user_api_key/src/domain/service/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 184-205
+packages/teammate/behavior/capabilities/calls/record.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-139
+crates/team_agents/src/domain/ports.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 178-194,429-431,435,462-469
+  s_43ab34a2e1da95::t_0969a8934415e1 470-472
+docs/development/style-guide.md
+  s_43ab34a2e1da95::t_f05916984d53e2 28
+crates/import/src/domain/service/tracker_workspace.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 100-106
+docs/agent-guide/calendar.md
+  s_43ab34a2e1da95::t_f05916984d53e2 631-638,641-668,698-705,790-795,1057-1062,1627-1629
+crates/agent_code_mode/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 178-179
+crates/secret_masking/fixtures.json
+  s_43ab34a2e1da95::t_f05916984d53e2 1-1025
+packages/sdk/generated/cognition/index.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 4
+apps/web/src/lib/i18n/locales/da.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 103-104,1054-1065
+crates/import/src/domain/service/workspace/run/test/tracker/lifecycle.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 71
+crates/workspace-hack/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 121,300
+packages/sdk/generated/storage/types.gen.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 15595-15600,25231-25235
+rules/ast-grep/tsx-feature-core-pure.yml
+  s_43ab34a2e1da95::t_f05916984d53e2 23
+apps/web/src/features/routines/queries/routine-sources.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 241,244-250
+apps/web/src/lib/core/component/LexicalMarkdown/builder/types.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 57-59
+apps/web/src/features/drive-view/core/breadcrumbs.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-18
+crates/hosted_runtimes/src/domain/agent_redelivery.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-169
+apps/docs/product/crm.mdx
+  s_43ab34a2e1da95::t_f05916984d53e2 60
+docs/architecture/macro-computers.md
+  s_43ab34a2e1da95::t_f05916984d53e2 455-458
+packages/sdk/src/utils/verbs.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 95-96,258,274,329,337,392-393
+crates/import/src/domain/service/workspace/run/test/drive/fence.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-1950
+apps/web/src/features/email-compose/context/email-form-inputs.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 34-36
+crates/projects/src/domain/service.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 55-56,480-498
+  s_43ab34a2e1da95::t_687d2ad7d4b428 499-500
+postmortems/2026/2026-12-04-pr13593-start-a-timeline-bar-at-a-due-date-set-before-creation.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-72
+services/agent_harness_service/src/cognition/server.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 386-389,459-460,731,777,779-788,976-982,1075-1077,1109-1114
+crates/documents/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 84-85,96
+packages/sdk/specs/scheduled-action.json
+  s_43ab34a2e1da95::t_f05916984d53e2 679-777,3925,3935-3938,4578-4584,4808,5595-5622,5877-5883,5908-5914,5996-6085,6688-6731,6767,6775-6778,6804,6821-6824
+apps/web/src/features/entity/composed/list-entity/wide-layout.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 174-180
+crates/hosted_runtimes/src/domain/operator/test/agent.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 161-340
+crates/team_agents/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 59-66,256-257
+packages/teammate/behavior/capabilities/status/compose.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 9,30-32,100,123,184
+crates/import/src/domain/service/workspace/run.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 98-102,111-116,301-322,325-333
+crates/time_tracking/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 25-26
+apps/web/src/lib/i18n/locales/hi.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,1043-1054
+apps/web/src/features/connector-import/core/agent-handoff.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 85-97,102-134
+apps/web/src/features/entity/composed/list-entity/channel.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 99-100,104-105,121-124,126,135-136,150-154,191-192,215-218,220
+crates/scheduled_action/src/domain/service.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 34,36,46-47,428-459,513,525,548-549,553-554,609,617,620,803-807,900,911,932-933,948,999-1002,1111,1135-1136,1141-1150,1153-1170,1319,1346-1347,1360,1371,1384-1392,1448,1469
+apps/web/src/features/drive-view/primitives/drive-inline-edit.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-14,16-19,21-24,36,39-43,49-51,60-70,72-86,89-99,101-108,110-111,113-116,118-120,122-123,125-130,132-141
+apps/web/src/features/block-write/definition.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-2,4,6-10,13,19-21,36-39,41,66-115,117
+  s_43ab34a2e1da95::t_64722a66ea475a 116
+crates/documents/src/lib.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 15-17
+crates/hosted_runtimes/src/domain/operator/agent_redelivery.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-112
+crates/import/src/domain/service/workspace/run/test/attio.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 382,643
+crates/scheduled_action/src/domain/target_runner/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 687
+apps/web/src/features/agent-cards/context/message-cards.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-48
+crates/team_agents/src/inbound/axum_router.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 12,24-27,30,40-41,283,290-295,298,583-586,600-603,650-686
+postmortems/2026/2026-12-04-pr13562-steady-the-sidebar-s-new-subfolder-flow.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-63
+apps/web/src/lib/queries/soup/graphql/items.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 122,7839-7845,7856,7883,7889,7908,8028-8030,8032-8034,8107-8134,8166-8199
+  s_43ab34a2e1da95::t_8b06f200826e59 8200
+apps/web/src/features/import-jobs/components/import-jobs-tray.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 4,40,55-57,110-111
+  s_43ab34a2e1da95::t_e5786896b6de81 112
+packages/teammate/behavior/capabilities/chat/prompt.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 30-32,38-45
+apps/web/src/observability/native-update.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 180-191
+crates/call/AGENTS.md
+  s_43ab34a2e1da95::t_602c8dcd953b82 196-197
+  s_43ab34a2e1da95::t_f05916984d53e2 206-210
+apps/web/src/features/agent-requests/browser-test/playwright.config.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-45
+apps/web/src/features/drive-view/browser-test/drive-redesign.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 14,64-87,89,92,94-147,149,151-158,312-391,429,467-472,474-477,485,487,493-494,496-498,502-562,576-577,585-595,597-603,650-677,731-769,790-804,821-850
+apps/web/src/features/drive-view/views/mobile/drive-redesign-mobile-item-sheet.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 22,24-25,29-36,39-43,48,57,61-66,69-109,112-113,119-120,135-137,139-146,218,382,384-387,391,399-400,407-408
+crates/import/src/domain/service/workspace/run/test/drive/privacy.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-376
+crates/import_drive/src/outbound/client/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-665
+crates/scheduled_action/src/inbound/axum_router/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 724-726
+  s_43ab34a2e1da95::t_e898de9df7b9d6 723
+apps/web/src/lib/queries/calendar/calendars.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 18,49-56
+services/agent_harness_service/src/computers.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 43,775-788
+  s_43ab34a2e1da95::t_c2007424107020 789-790
+crates/connectors/src/outbound/pipedream/source.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 7-8,62-70,123-133,237-241,464-467,471-477
+  s_43ab34a2e1da95::t_024fa0ecfde269 478
+apps/web/src/features/calendar/browser-test/stubs/user-icon.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-11
+apps/web/src/features/next-soup/queries/embedded-search.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 97-127
+services/agent_harness_service/src/computers/agent_enrollment.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 17-19,43-44,49,56,90-106
+apps/web/src/lib/core/component/LexicalMarkdown/utils/search-match-window.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-161
+apps/web/src/features/agent-requests/components/request-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-141
+apps/docs/product/search.mdx
+  s_43ab34a2e1da95::t_f05916984d53e2 21-22,27,37,53
+apps/web/src/features/channel/Call/discussion/browser-test/resume-recording.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 109-110,132-133,504-653
+crates/call/src/domain/service/recording.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 15-16,19-20,23-35,49-58,145-148,154-176,179-180,200-204,322-326,373-397,405-408,421-422,432-433,437,591-596,697-758
+  s_43ab34a2e1da95::t_45db28318950e9 246-250
+  s_003d465c02c1f5::t_e9d96408805160 759
+crates/code_execution/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 21-23
+crates/team_agents/src/inbound/axum_router/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 103,129-136,602-634
+  s_43ab34a2e1da95::t_c00a321a76f126 635-638
+apps/web/src/features/agent-cards/queries/agent-mail.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-109
+crates/secret_masking/src/lib.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-139
+apps/web/src/lib/queries/email/trash-visibility.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 5,13-64,96-109,115,119-122,124-126,150,153,158,173,189-196,201-206,219,222,250,290-295,300-301
+apps/web/src/lib/queries/email/trash-undo-queue.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-500
+apps/web/src/lib/i18n/locales/it.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 103-104,1093-1104
+crates/connectors/src/domain/models.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 156,166,177-184,201-206,425-431,739,742,744-777,782-798
+  s_43ab34a2e1da95::t_6910e0e1320b66 799
+crates/properties/src/outbound/whole_day_dates/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-107
+crates/import_tracker/src/outbound/connection.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 138-149,160,175-187,236,250,268-273,330,347,350-357,363,368-435,441,444-445,449-452,455,459-616
+apps/web/src/features/drive-view/views/mobile/drive-redesign-mobile.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 60-63,167-178,194,202,215,225,256,266,680-687,703-711,1164-1174,1220,1243,1281-1293,1335,1376,1389,1392-1410,1412-1457,1462-1464,1488,1494
+crates/properties/src/outbound/whole_day_dates.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-119
+crates/scheduled_action/src/domain/templates/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 283-344,544-574
+tooling/teammates_admin/src/computers.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-122
+apps/web/src/features/calendar-view/browser-test/header/vite.config.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 17-18,27-32
+crates/task_date_firings/src/outbound/pg_firing_repo.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 37,51,147-148,156,168-169,240-259
+  s_43ab34a2e1da95::t_915e79a275fee1 260-261
+crates/projects/src/outbound/pg_project_repo.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 355-361
+  s_43ab34a2e1da95::t_0d4fcb4c3d4ae4 354
+crates/agent_correlation/src/context.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 36-37,107-119,188-195
+postmortems/2026/2026-12-04-pr13438-show-a-sent-reply-once-with-its-date-and-let-r.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-82
+apps/web/src/features/calendar/browser-test/team-ooo-picker.html
+  s_43ab34a2e1da95::t_f05916984d53e2 1
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1,381-384,388,952-965,1014-1030,1032-1035,1037-1063,1065-1070,1072-1073,1075-1098,1100-1101,1103-1131,1133-1144,1146-1154,1156-1185,1187-1230,1232-1238,1240-1337,1339-1350,1352,1354-1373,1375-1376,1378-1382,1384,1386-1397,1399-1421,1423-1569
+crates/team_agents/src/outbound/agent_api_keys/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 57-81
+apps/web/src/features/calendar/browser-test/sessions.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-408
+apps/web/src/features/block-email/browser-test/thread-fixture.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 10,14,171-190
+apps/web/src/features/calendar/browser-test/stubs/user.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 5-9,18-29,46-48
+apps/web/src/features/calendar/browser-test/booking-links.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 21-24,26-32
+apps/web/src/features/calendar/core/calendar-session.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-158
+apps/web/src/features/calendar/primitives/create-tasks-due-in-range.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-35
+apps/web/src/features/drive-view/components/redesign/keep-text-field-menu.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-19
+apps/web/src/features/drive-view/queries/drive-folder-contents.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 11
+apps/web/src/features/calendar/components/tasks/TaskDueChip.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 8-12,17-18,47
+apps/web/src/features/crm/browser-test/merge-activity.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-76
+apps/web/src/features/next-soup/soup-view/create-search-state.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 16,107,110,147
+apps/web/src/lib/i18n/locales/nl.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 103-104,1057-1068
+crates/import/src/domain/service/test/admission.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 175,647-695
+  s_43ab34a2e1da95::t_dc7c565c4dbc0c 696
+apps/web/src/features/scheduling/components/public-booking-profile.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 21-25
+crates/properties/src/inbound/toolset/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 288,293,297-347
+  s_43ab34a2e1da95::t_a4fa0cf52cee7e 348
+crates/scheduled_action/src/domain/code_check/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 31-38,40-62,200-228
+  s_43ab34a2e1da95::t_8ac1a94dcedd69 229-230
+crates/scheduled_action/src/domain/target_validation.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 34-35,50-67,120-153,167,175,178,203-204,209-212,217-228,255-259,263-291
+  s_43ab34a2e1da95::t_d979af38d9f76a 292
+crates/import/src/domain/service/drive_workspace/plan.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-405
+apps/web/src/lib/core/component/AI/component/tool/ImportTools.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 104-105,118,120-126,146,156-157,172,239-241
+  s_43ab34a2e1da95::t_434e0720d29007 242-243
+crates/ai_tools/src/lib.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 20,73
+apps/web/src/features/agent-cards/core/message-card-route.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-78
+.github/kafka-cluster-topics.json
+  s_43ab34a2e1da95::t_f05916984d53e2 25
+crates/calendar_scheduling/src/domain/service/test/page_name.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-237
+apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-values.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 11,80,96-99,104
+apps/web/src/features/calendar/browser-test/booking-links.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 65-70,195-236
+  s_43ab34a2e1da95::t_3b438acd783f82 237
+crates/calendar_events/src/outbound/pg_team/ooo.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 25-26,34-35,87
+apps/web/src/features/agent-reviews/primitives/import-review.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 14,293-296
+  s_43ab34a2e1da95::t_2c20270132a833 297
+apps/web/src/features/entity/browser-test/delete-dialog.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-76
+crates/import_tracker/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 33-38
+crates/scheduled_action/src/domain/service/test/nul_characters.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-116
+crates/task_date_firings/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 39-40,62-84
+apps/web/src/features/agent-cards/components/kit/actions.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-49
+crates/scheduled_action/src/swagger.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 10-12,60,179-183
+packages/teammate/behavior/events/handlers/chat.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 407-408,441-442
+apps/web/src/features/calendar/components/sessions/SessionBlockContent.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-64
+apps/web/src/features/crm/browser-test/merge-review.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 9-18,33-35,47,92,234-240,243-244,269,366,383,385-388
+apps/web/src/features/drive-view/queries/drive-share-provenance-source.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 129-156
+postmortems/2026/2026-12-04-pr13539-make-a-booking-page-s-month-one-tab-stop.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-49
+postmortems/2026/2026-12-04-pr13589-hide-the-calendar-row-on-agent-drafts-with-no-calendar.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-71
+postmortems/2026/2026-12-04-pr13598-translate-the-drag-to-create-label-and-time-off.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-101
+rules/ast-grep/tsx-feature-data-no-ui.yml
+  s_43ab34a2e1da95::t_f05916984d53e2 23-24
+apps/web/src/features/drive-view/views/shared/use-drive-display-items.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 7-10,22,25-26,37-43,321-329,331,333-366,368,371-387,391-393
+apps/web/src/features/channel/Channel/browser-test/fixture.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 7,35-36,48-54,72-79
+tooling/teammates_admin/src/harness.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-90
+apps/web/src/features/projects/queries/project-timeline.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,5-12,16,30-44,49-67
+apps/web/src/features/channel/queries/system-activity.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 2,50-52
+  s_43ab34a2e1da95::t_bb3ebaae2dc14b 53
+crates/secret_masking/src/random.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-236
+services/agent_harness_service/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 136
+apps/web/src/features/next-soup/embedded-search.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1,43
+crates/scheduled_action/src/domain/drafts/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 679-746
+apps/web/src/features/calendar/utils/preferences.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 18
+apps/web/src/features/time-tracking/queries/time-tracking-changes.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 13-17,21
+crates/scheduled_action/src/outbound/pg_scheduled_action_repo.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 28,269,292-295,337,532,543,547,733
+apps/web/src/features/entity/browser-test/delete-dialog.html
+  s_43ab34a2e1da95::t_f05916984d53e2 1
+apps/web/src/lib/i18n/locales/fr.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 103-104,1098-1109
+crates/import/src/domain/service/workspace/run/test/drive/write.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-401
+packages/teammate/behavior/capabilities/calls/rules.md
+  s_43ab34a2e1da95::t_f05916984d53e2 38-41
+crates/connectors/src/domain/resolve.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 108-114
+crates/import_drive/src/outbound/client/fixtures/root.json
+  s_43ab34a2e1da95::t_f05916984d53e2 1
+packages/teammate/behavior/capabilities/credentials/test/listeners.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 160
+crates/team_agents/src/domain/service/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 289-308,311-314,990,1037-1039,1054,1059,1087,1115,1119,1439-1526
+  s_43ab34a2e1da95::t_92e6582cef8a69 1527
+apps/web/src/features/agent-requests/queries/credential-requests.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-128
+apps/web/src/features/channels-view/components/rail/next/channel-discovery-source.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 29,70
+packages/sdk/generated/agent-fold/index.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1300-1302,1986-1987
+apps/web/src/lib/i18n/locales/en/drive.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 131,149,277-280
+apps/web/src/features/next-soup/queries/embedded-search.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 23,80-82,137,140
+crates/scheduled_action/src/outbound/pg_scheduled_action_repo/sub_routines/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 317-414
+apps/web/src/features/agent-cards/card-actions.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-26
+packages/sdk/tests/tasks.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 305-371
+apps/web/src/features/calendar-view/browser-test/header/stubs/layout-utils.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-2,5-8,10
+crates/channels/src/outbound/channel_name/match_channel_names.sql
+  s_43ab34a2e1da95::t_f05916984d53e2 10-13,94,110-122,129,145-157
+packages/sdk/src/entities/time/namespace.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 3-6,19-24,39-41,48-61,75-85
+  s_43ab34a2e1da95::t_0abc1c55ec0cd9 2,86-87
+crates/connectors/src/inbound/dto/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 161-197
+crates/scheduled_action/src/domain/nul_characters.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-222
+packages/sdk/src/entities/channels/namespace.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 166-169
+apps/web/src/observability/native-update.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 20
+crates/scheduled_action/src/domain/service/sub_routines.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 7-10,14-27,62-188,198,220,224-226,234-237,243,247,260-261,270-272,275-313,367,466-560
+  s_43ab34a2e1da95::t_58cc2307a93190 561
+packages/teammate/behavior/capabilities/calls/DESIGN.md
+  s_43ab34a2e1da95::t_f05916984d53e2 63,91,108-109,404-429
+  s_43ab34a2e1da95::t_840ad1d1a12120 430
+apps/web/src/features/passwords/primitives/vault.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 15,250
+apps/web/src/features/calendar-view/components/Page.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 23,50,86-89,346-347,510-512,543,602-623
+  s_43ab34a2e1da95::t_c2c29f5c27da5e 624
+apps/web/src/features/next-soup/utils.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 113,115,1269-1270,1272-1293,1304,1319-1320
+apps/web/src/features/projects/views/projects-collection.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 56,282-284
+crates/scheduled_action/src/domain/program_runner.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 136,314,385-392,416-422,621-623,630,654-658
+  s_43ab34a2e1da95::t_da98422a4199bd 659
+crates/secret_masking/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 1-17
+postmortems/2026/2026-12-04-pr13468-list-a-teammates-repeating-time-off-once.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-81
+apps/web/src/components/list/browser-test/list-enter.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 15-20,483-568,577
+crates/connectors/src/outbound/pipedream/source/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 103-111,205-209
+apps/web/src/features/next-soup/soup-view/soup-view.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 394-402,430,537,587-590,596-600,605-609,648-649,674,1805
+crates/name_search/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 14-16,24-25
+apps/web/src/features/entity/types/search.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 119-121
+apps/web/src/features/drive-view/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 19,24-25,27-31,41-43,56,67-68,73-81,84-100
+docs/agent-guide/tasks.md
+  s_43ab34a2e1da95::t_f05916984d53e2 73-77,491-503,576-577,749-754,841-845,1498-1499
+apps/web/src/features/drive-view/core/folder-tree.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,45-49,57-61
+crates/routine_program/src/contract/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 80,84,114,136
+apps/web/src/features/calendar/browser-test/new-event-preview.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-52
+apps/web/src/features/email-compose/tests/reply.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 33-34,71,79-82
+crates/agent_runtime_protocol/src/domain/notification.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 116-117,225-226
+crates/import/src/domain/service/workspace/run/test/events.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 128,354,360,412,445-446
+crates/ai_tools/src/build_context.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 480-483,487-488,688-689,728,733,735-742
+crates/ai_tools/src/test/booking_links.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 64-69
+apps/web/src/lib/i18n/locales/es.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 103-104,1093-1104
+apps/web/tauri/src-tauri/src/desktop_update/report.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 60-62
+crates/calendar_scheduling/src/domain/availability.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 8
+crates/secret_masking/src/table.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-291
+apps/web/src/features/email-thread/primitives/optimistic-send.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,9,14-19,22-71,77-82,101-102,106,113-115,118-119,205-228,241,249
+apps/web/src/lib/queries/calendar/tests/cache-notices.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 5,8,39,59,142-143,154-157,159,161-165,168-175,195-199,201,207,780-909
+apps/web/src/features/import-jobs/core/import-job.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 18-19,82-83
+crates/import/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 196-200,220-222,750-1001
+crates/import/src/outbound/pg_import_repo/notion_run.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 18-25,86,91-92,95,107,109,111,190,196,244,277-278,290,485-788,1376-1761
+  s_43ab34a2e1da95::t_6a9bfd539499d9 1762
+crates/import/src/domain/service/workspace.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 34-40,140-141,172-178,216-218,279,300
+apps/web/src/lib/service-clients/service-cognition/import.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 77,175,192
+crates/properties/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 25,51
+apps/web/src/features/soup/search/create-search-state.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 21-23,273-338
+  s_43ab34a2e1da95::t_9b87d93f6f202e 339
+crates/properties/src/inbound/toolset/set_entity_property.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 7,100-102,104,167-171,173-183,185-186,189,195-200,202-203,294-304
+apps/web/src/lib/i18n/locales/translated-from.json
+  s_43ab34a2e1da95::t_f05916984d53e2 91-94,96-100,102-104,212-213
+packages/teammate/behavior/capabilities/about/picture.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 10,134,137-140
+apps/web/src/features/calendar-view/browser-test/header/stubs/open-event-composer.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-5
+apps/web/src/features/calendar-view/views/mobile/session-details.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-31
+apps/web/src/features/time-tracking/queries/timer.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 134-135,138-143,154
+packages/teammate/behavior/capabilities/calls/index.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 19,38,63-64
+apps/web/src/features/block-write/definition.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 3-6,25,32-49,51-58
+apps/web/src/features/calendar/views/composer/mobile/MobileComposerCalendar.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 21
+apps/web/src/features/calendar-view/primitives/create-agenda-grouping.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,10-14
+crates/hosted_runtimes/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 26-30
+apps/web/src/features/calendar/browser-test/team-ooo.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 14-19,32,37,40-42,142-268,285-402
+crates/calendar_scheduling/src/domain/ports.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 131-134
+crates/import_drive/src/domain.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-275
+apps/web/src/features/activity/components/activity-timeline-row.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 35-39,68-70,120-121,141-146
+crates/import/src/domain/service/workspace/run/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1019,1102
+crates/ai_tools/src/tool_context.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1481,1820,2171
+crates/import/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 8-9,31,37-38,62
+apps/web/src/features/calendar-view/views/shared/planned-tasks.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-48
+crates/scheduled_action/src/outbound/stored_json/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-48
+apps/web/src/features/agent-cards/browser-test/playwright.config.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-46
+apps/web/src/features/agent-requests/browser-test/vite.config.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-21
+packages/teammate/behavior/capabilities/credentials/pin.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 6-10,74,76,117
+apps/web/src/features/soup/search/utils.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,4-7,69-71,89-92,94-116
+crates/entity_access_db_utils/src/project_grants.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 56-79,125-131
+tooling/teammates_admin/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 6-8,18-19,97-111,114-117
+apps/web/src/lib/i18n/locales/zh-Hans.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,988-999
+packages/sdk/src/entities/imports/namespace.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 160-177
+packages/sdk/src/entities/tasks/task.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 12-17,126-133,135,393-395,403-433,452-455,463-486
+  s_43ab34a2e1da95::t_8d217f1143ee1d 11
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 387-388,390
+crates/agent_correlation/src/scope.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 179
+postmortems/2026/2026-12-04-pr13607-opening-a-channel-with-an-unread-pill-no-longer-freezes-the-tab.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-55
+apps/web/src/features/drive-view/core/drive-item-sheet.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-134
+apps/web/src/features/calendar-view/views/agenda/AgendaWindow.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 2,6-9,19,29,31,37-45,50-53,117-118,125,160-170,215-219,243-255,257-288
+apps/web/src/features/universal-input/browser-test/fixture.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 107-108,112-122,129,136-139,141-142
+apps/web/src/features/calendar/hooks/use-team-ooo.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 4,25,39-41,87-94,106,127-145,149,152-153,197,373-389,406-407,410-411,436-440,442-444,452,461,463,466,469,478-480
+  s_43ab34a2e1da95::t_f6816234645418 481
+apps/web/src/features/entity/composed/list-entity/narrow-inbox-layout.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 175-181
+apps/web/src/features/time-tracking/queries/planned-sessions.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-493
+apps/web/src/features/email-compose/primitives/reply-composer.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 160-165,1067-1068,1074-1078,1263-1264,1268-1269,1426,1525,1534-1543,1547-1554
+  s_43ab34a2e1da95::t_156e81db12c77e 1555-1556
+apps/web/src/features/calendar/browser-test/sessions.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-361
+crates/scheduled_action/src/domain/service/test/sub_routines.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 6,210-252,563-1352
+crates/import/src/domain/ports.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 67-69,74-84,106-109,947-951,1007-1008,1302-1304,1311,1528-1530,1536,1565-1566,1612-1616,1687-1830,2142-2361
+apps/web/src/features/scheduling/components/booking-picker.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 3-4,10,30,34-36,79-88,127-135,137,144-163,165-166,168-183,207-210,237,243,316-317,323-327,336,346,375,402-419,421-504,523,531-534,547-549,574
+apps/web/src/features/calendar-view/views/shared/calendar-tasks-list.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 6,9,12,16-22,28-29,31,33-39,64-76,116
+crates/import/src/domain/service/workspace/run/test/drive/resume.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-397
+apps/web/tests/email-e2e/ways-compose1-recipients.spec.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 77-79
+apps/web/src/features/scheduling/components/fields.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 155,164-167
+crates/macro_db_client/migrations/20261204120002_validate_google_drive_import_constraints.sql
+  s_43ab34a2e1da95::t_f05916984d53e2 1-5
+apps/web/src/features/agent-reviews/core/import-plan.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 4,36-38,163-164,177-191,522-524,543-544,570-573,619-622,711-765,809-810,829-830,906,981,1009-1012,1059-1062
+apps/web/src/lib/core/component/LexicalMarkdown/utils/search-match-window.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-136
+crates/documents/src/outbound/pg_document_repo.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 389-390
+apps/web/src/features/activity/views/entity-activity-section.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 98,206
+apps/web/src/features/calendar/browser-test/grid.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 13-16,33-54,61-63,104
+apps/web/src/features/entity/composed/list-entity/narrow-layout.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 5,17,105-111,181-182,191-197
+apps/web/src/features/next-soup/core/search-operators.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 10-11,1217-1232
+  s_43ab34a2e1da95::t_82f2a529a3801b 1233
+apps/docs/product/booking-links.mdx
+  s_43ab34a2e1da95::t_f05916984d53e2 82-84
+apps/web/src/features/time-tracking/core/session-windows.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-98
+apps/web/src/lib/queries/email/mailbox-state.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 32,34-36,39-41,88-89,93-110,125-127,136-139,142-164,191,196-209,220,234,239,246-251,254-260,289,294-303,310,312-313,316-317,323,327-328,340-342,351-353,421,431,447-459,472,487-489
+crates/agent_correlation/src/context/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 95-111
+crates/import/src/domain/models.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 76-77,92,97,107,112-114,126,141-142,160,176,193-195,214-215,307-313,342-344,465-467,977-979,993-994,1105-1109,1268-1347,1457-1459
+crates/import/src/domain/service/drive_workspace/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-61
+apps/web/src/features/agent-requests/agent-request.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-221
+crates/import/src/span_capture.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-60
+apps/web/src/features/calendar-view/views/shared/task-drag-source.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-23
+apps/web/src/features/drive-view/views/redesign/drive-redesign-workspace.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 11,23,55,93-117
+apps/web/src/features/email-compose/browser-test/recipient-remove.app.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-55
+apps/web/src/features/import-jobs/components/import-jobs-tray.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 184
+apps/web/src/features/routines/queries/routine-draft.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 29,46-50,111,194,209,216-218,264,275
+crates/import/src/inbound/axum_router/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 346-353,736,744
+crates/import/src/inbound/toolset/import_from_google_drive.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-184
+crates/macro_db_client/migrations/20261204120001_add_google_drive_workspace_imports.sql
+  s_43ab34a2e1da95::t_f05916984d53e2 1-58
+crates/projects/src/inbound/axum_router/tests.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 197-203
+apps/web/src/features/agent-reviews/core/import-plan.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 7,347-348,377,484,543,566-567,628-629,778-828
+crates/scheduled_action/src/domain/drafts/progress/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 41
+crates/ai_tools/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 153-158
+crates/search_service/src/outbound/operator_names.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 11,113-116
+crates/import_hubspot/src/outbound/client.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 171-175
+packages/sdk/generated/scheduled-action/types.gen.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 348,355-359,670-674,779-780,1286-1315,1494-1499,1511-1516,1558-1624,1968-2007,2039,2043-2047,2066-2068,2087-2092,2863-2898
+  s_43ab34a2e1da95::t_3fb6b881f79895 2899
+rules/ast-grep/tsx-no-device-composition.yml
+  s_43ab34a2e1da95::t_f05916984d53e2 30,33,40
+apps/web/src/features/agent-requests/views/mobile/agent-request-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-147
+apps/web/src/features/drive-view/core/breadcrumbs.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 53-80
+apps/web/src/lib/service-clients/service-storage/email-restore-deletions.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 87-96,175,209,226,238,259,274,294-320
+crates/calendar_scheduling/src/domain/service/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 336-341,711-716,1785
+apps/web/src/features/calendar/browser-test/draft.html
+  s_43ab34a2e1da95::t_f05916984d53e2 1
+apps/web/src/features/agent-cards/core/agent-mail.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-44
+packages/teammate/behavior/redaction/test/redaction.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 2-3,6-68,369-374
+postmortems/2026/2026-12-04-pr13587-show-the-matched-word-in-a-message-row-that-matches.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-71
+rules/ast-grep/ts-feature-core-pure.yml
+  s_43ab34a2e1da95::t_f05916984d53e2 23
+rules/ast-grep/tsx-feature-components-presentational.yml
+  s_43ab34a2e1da95::t_f05916984d53e2 21
+apps/web/src/features/time-tracking/core/session-windows.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-93
+crates/scheduled_action/src/domain/drafts.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 208-212,250-255,1320-1335,1416,1423-1427,1442,1447
+docs/agent-guide/search.md
+  s_43ab34a2e1da95::t_f05916984d53e2 115-120,423-447
+  s_43ab34a2e1da95::t_c184ece5558915 448
+packages/sdk/src/macro.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 216-219,375,727,790-798
+apps/web/src/features/calendar/primitives/create-agent-composer.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 53-75
+packages/teammate/behavior/capabilities/calls/macro.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 97-105,368-392
+  s_43ab34a2e1da95::t_e812cd8ab5c393 393
+crates/call/src/domain/service/test/recording.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 630-633,638-648,668-670,673-745,1342-1343,1350,1353-1359,1363-1374,1390-1406,1408-1410,1416,1853-1854,1862,1869-1871
+apps/docs/product/calendar.mdx
+  s_43ab34a2e1da95::t_f05916984d53e2 41-43,47,63-69
+  s_43ab34a2e1da95::t_039c777fba58f4 70
+apps/web/src/features/next-soup/core/search-operator-completions.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 12,58-60,505,513-531
+apps/web/src/lib/i18n/locales/en/sub-routines.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 29
+services/agent_harness_service/src/lib.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 2133,2155-2156,2162-2176,2602-2603
+  s_43ab34a2e1da95::t_46127b5adcd261 2604-2605
+apps/web/src/features/drive-view/views/redesign/drive-redesign-trash.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 39,42-53,68-72,74,78,80-85,90,103,117,130,163,176,180-181,294,331
+services/agent_harness_service/src/runtime_commands/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 260-266,269-271,273,276,282,298-320,552-654
+apps/web/src/features/channel/SystemActivity.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 17,56,64-67,88-90
+  s_43ab34a2e1da95::t_80a6957c2cb871 91-92
+apps/web/src/features/drive-view/views/redesign/drive-redesign-sidebar.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 46,146,163,166,331-332,339,343-344,350-356,400,429,461
+crates/import/src/outbound/pg_import_repo.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 153,191,228-230,251-253,630,663,741-767
+  s_43ab34a2e1da95::t_429d1d8e081d17 768-769
+apps/web/src/features/connector-import/core/agent-handoff.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 58-68
+docs/agent-guide/email.md
+  s_43ab34a2e1da95::t_f05916984d53e2 329-333,382-386,870-874,1589-1596,1598-1600,1611-1618
+crates/user_api_key/src/outbound/pg_user_api_keys_repo/tests.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 330-381
+apps/docs/product/channels.mdx
+  s_43ab34a2e1da95::t_f05916984d53e2 9-10
+packages/sdk/src/entities/routines/namespace.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 9,16,18,22-46,65,228-268
+  s_43ab34a2e1da95::t_8a0f91310c207f 269-273
+crates/scheduled_action/src/domain/execution/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 300
+apps/web/src/features/connector-import/core/catalog.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 5,61-62
+apps/web/src/features/soup/search/create-search-state.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 4-13,29-33,68-70,170-193,251-289,319,325
+packages/teammate/behavior/redaction/index.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-4,8-15,17-20,26-31,33-44,46-85,87-88,90-91,93,97,108-109,111-142,145-155,158-160,162-171,173-225,227-240,243-244,246-263,265,267,270-292,295-297,299-335,338,354-358,375,382,388-389,395,414,416,439,446-479,481,483-499,502-540,542-562,588
+packages/teammate/behavior/capabilities/calls/guidance.md
+  s_43ab34a2e1da95::t_f05916984d53e2 16-17
+apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 176-185,297,339
+apps/web/src/lib/queries/storage/document-location.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 119-138,145-148
+crates/call/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 39-47,96,107
+packages/teammate/behavior/capabilities/tools/test/capabilities.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 124-125
+crates/crm/src/outbound/record_merge.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 554-555,560-564,568-569,624-633,671-672,677-681,685-686
+apps/web/src/features/calendar-view/browser-test/header/stubs/calendar-occurrence-data.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-5
+apps/web/src/features/agent-cards/browser-test/vite.config.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-28
+services/agent_harness_service/src/scheduling.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 781-783,792-795,821-824,1396,1450-1451
+tooling/teammates_admin/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 17,30
+crates/secret_masking/shapes.json
+  s_43ab34a2e1da95::t_f05916984d53e2 1-152
+apps/web/src/features/calendar/calendar.css
+  s_43ab34a2e1da95::t_f05916984d53e2 1115-1251
+crates/import_drive/src/lib.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-8
+crates/import/src/domain/service/workspace/run/test/hubspot/handoff.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 116
+packages/teammate/behavior/redaction/shapes.json
+  s_43ab34a2e1da95::t_f05916984d53e2 1-152
+apps/web/src/features/calendar/browser-test/draft.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-185
+apps/web/src/lib/graphql-cache/exchange/optimistic.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 131-133,615-618,622
+apps/web/src/features/agent-cards/components/pull-request-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-17
+apps/web/src/features/entity/browser-test/search-snippet.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 14,17,20,30-32,42,54,62-103,141-177,183-212,258-324,329,337-342
+crates/properties/src/inbound/toolset.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 14,43-45,54,66,75-78
+  s_43ab34a2e1da95::t_8ba0640c69f034 79-80
+packages/teammate/behavior/capabilities/calls/join.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 17,29,222-225,234-235,405-414,458,476,599-625,629-639,751
+postmortems/2026/2026-12-03-pr13621-keep-the-recording-chip-opaque-and-off-tile.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-90
+apps/web/src/features/drive-view/primitives/drive-state.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 117-128
+apps/web/src/features/email-compose/browser-test/playwright.app.config.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 35
+crates/crm/src/domain/record_merge.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 180-184
+crates/scheduled_action/src/outbound/stored_json.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-62
+packages/sdk/tests/time-tracking.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 5,19-20,676-928
+  s_43ab34a2e1da95::t_e04ff78a8234ae 929
+packages/teammate/behavior/prompt/test/prompts.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 11,366-371
+apps/web/src/lib/core/component/RecipientSelector.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 70,74,76-78,94-132,839-847,877-884,887-903,927-929,943-945,956-982,984-985,1099-1100,1107
+apps/web/src/features/calendar-view/views/tasks-section.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 63
+apps/web/src/features/entity/EntitySelectionToolbarModal.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 17-18,49-56
+apps/web/src/features/entity/composed/list-entity/calendar.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 11,14,16,19,21,25,28-43,73-74,85,87,207
+apps/web/src/lib/queries/email/list-revalidations.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-46
+crates/properties/src/outbound.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 32
+crates/task_date_firings/src/outbound/pg_firing_repo/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 125-127,198-236
+  s_43ab34a2e1da95::t_0937d643f11bb3 237-238
+packages/teammate/behavior/capabilities/calls/test/pi-brain.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 47-48,125,129-138,160-161,169-170,283-318
+  s_43ab34a2e1da95::t_902ddfc61dc24e 319-320
+apps/web/src/lib/i18n/locales/pl.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 103-104,1120-1132
+crates/connectors/src/inbound/axum_router.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 39-59,66,79,93-108,127,142-149,329-330,333,335,392-395,557-560
+postmortems/2026/2026-12-04-pr13605-recipient-remove-focus-ring.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-53
+services/agent_harness_service/src/routine_code/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 699-782
+apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 6,121-134,439-443,482,490-491,500-505,516,518
+apps/web/src/features/email-compose/primitives/reply-composer-focus.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 104,109
+apps/web/tests/email-e2e/ledger/manifest/compose.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 163-164
+crates/scheduled_action/src/domain/ports.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 137-140,145,251-261,332-343,1084-1087
+packages/sdk/specs/cognition.json
+  s_43ab34a2e1da95::t_f05916984d53e2 5435-5534,6496-6499,6606-6607,7062-7072,7768
+apps/web/src/features/drive-view/core/drive-inline-edit.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-153
+postmortems/2026/2026-12-04-pr13591-show-why-a-word-file-can-t-open-instead-of-waiting-forever.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-96
+postmortems/2026/2026-12-04-pr13510-show-a-calendar-event-s-own-date-in-phone-search.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-58
+apps/web/src/lib/graphql-cache/exchange/mutation-queue-runner.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1063
+apps/web/src/features/agent-cards/core/message-cards.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-160
+apps/web/src/features/channels-view/channels-view.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 60
+apps/web/src/features/channel/Calls/ChannelCallsTab.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 195,428
+apps/web/src/features/agent-cards/browser-test/message-cards.html
+  s_43ab34a2e1da95::t_f05916984d53e2 1-12
+apps/web/src/features/drive-view/components/redesign/inline-name-input.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 2,5,7-13,29-31,36,40,49-54,56-59,63-64,68-110,112-120,143,146,149
+apps/web/src/features/universal-input/browser-test/operator-suggestions.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 35,47-107
+  s_43ab34a2e1da95::t_4a66fd50767da6 108
+apps/web/src/lib/queries/storage/document-metadata.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 6,46-54
+  s_43ab34a2e1da95::t_10bfb880f7f191 55-56
+apps/web/src/features/agent-requests/components/vault-picker.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-84
+apps/web/src/features/drive-view/core/drive-inline-edit.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-151
+crates/crm/src/domain/record_merge/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 8-10,556-613,976,981
+apps/web/src/features/channel/Channel/browser-test/thread-list.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 147-160
+apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-values.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 155-159,165-169
+  s_43ab34a2e1da95::t_cf72a9ed5e6635 154
+apps/web/src/features/calendar/browser-test/stubs/view-shell.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 8-9,17-18
+  s_43ab34a2e1da95::t_a51dc91cbeef2b 19
+apps/web/src/features/calendar/components/CalendarViewContext.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 211-231
+apps/web/src/features/drive-view/primitives/drive-folder-search.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-39
+apps/web/src/lib/i18n/locales/sv.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 103-104,1055-1066
+apps/web/src/lib/queries/gate.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 9,26-27,35-39,46,67,72-77,130-142
+  s_43ab34a2e1da95::t_281b91491f444c 143-144
+apps/web/src/lib/queries/email/mailbox-state.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 45,49,193-197,659-691,905,960,993,1018,1026-1027,1042
+crates/channels/src/outbound/channel_name/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 65,67,71-85,198,294-420,494,521-539,547-559,561-569,572,574-576,585,616-630
+  s_43ab34a2e1da95::t_820e263e4e2573 631
+apps/web/src/features/agent-requests/views/agent-request-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-148
+crates/hosted_runtimes/src/domain/agent_redelivery/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-92
+apps/web/src/features/channel/Channel/ThreadList.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 856-859
+crates/import_tracker/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 12
+apps/web/src/features/calendar/browser-test/draft.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-75
+apps/web/src/features/agent-requests/browser-test/request-card.html
+  s_43ab34a2e1da95::t_f05916984d53e2 1-12
+apps/web/src/features/calendar/browser-test/sessions.html
+  s_43ab34a2e1da95::t_f05916984d53e2 1
+apps/web/src/features/drive-view/views/redesign/drive-redesign-header.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 33,57,82,153,443-444
+apps/web/src/features/entity/browser-test/delete-dialog.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-29
+apps/web/src/features/agent-requests/queries/decode.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-102
+crates/crm/src/outbound/companies_repo/test/record_merge.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 2273-2297,2370,2386-2414
+  s_43ab34a2e1da95::t_a0a5a27aad941d 2272
+crates/import/src/inbound/toolset/import_from_google_drive/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-107
+crates/import/src/outbound/document_properties.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 10,20,31-46,50,57,65-75,241-256,258
+crates/scheduled_action/src/domain/code_upgrade.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 15,21,92,159-161,165-166,171-172,175,178-181,185,201-229,233-242,305-319,326-331,336-338,340-344
+docs/agent-guide/files.md
+  s_43ab34a2e1da95::t_f05916984d53e2 458-459,549-551,553-554,558-561,564-567,570-574,591-593
+crates/routine_program/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 9
+.github/workspace-dep-closures.json
+  s_43ab34a2e1da95::t_f05916984d53e2 423,440,454-455,462,472,475,479-480,489,511-512,544,547,555,562-563,566,1106,1332,2289,3957,4782,5518,5843,5913,6443,8090,10550,11690,11760,11772,11775,11783-11784,11787,11790,11796,11799,11803-11804,11811,11822,11833-11834,11865,11868,11872,11874,11881-11882,11884-11885,12018-12059,12285,12353,12615,12689,12844,12958,13320,14662,14857,14915,16083-16086,16467,16479,16482,16490-16491,16494,16497,16503,16506,16510-16511,16518,16529,16543-16544,16575,16578,16582,16584,16592-16593,16595-16596,16611,16623,16626,16634-16635,16638,16641,16647,16650,16654-16655,16662,16673,16685-16686,16717,16720,16724,16726,16734-16735,16737-16738,17992,18056,18810
+apps/web/src/features/calendar/browser-test/grid.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 2-6,29-51,55-60,66-72,75-78,171-284
+  s_43ab34a2e1da95::t_98b2ff49f20f13 285
+apps/web/src/features/calendar-view/components/CalendarSidebar.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 16-19,34,37,43,57,73-77,236-244,273,276-286,311-313,336,347-348,353,355-358,361,369,372,375,377,380-386,400-402,409,435-441,455,474-476,481-484,539,544-548,555,560-561,563-564,568
+postmortems/2026/2026-12-04-pr13446-whole-days-as-calendar-days-for-agents-imports-and-the-sdk.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-87
+postmortems/2026/2026-12-04-pr13597-close-a-timer-toast-when-its-edit-or-undo-is-pressed.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-56
+rules/ast-grep/ts-feature-data-no-ui.yml
+  s_43ab34a2e1da95::t_f05916984d53e2 23-24
+apps/web/src/features/calendar/browser-test/team-ooo-picker.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-220
+crates/routine_program/src/sub_routine/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-283
+crates/team_agents/src/domain/service.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 21-24,33,36-37,882,888,914-921,965,967,969-980
+apps/web/src/features/entity/bulk-edit/components/EntityActionSelection.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 34-38
+crates/scheduled_action/src/outbound/pg_event_run_repo.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 23,496,600
+apps/web/src/features/calendar/browser-test/team-ooo-picker.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-79
+apps/web/src/features/calendar/browser-test/stubs/quick-access.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-16
+apps/web/src/lib/i18n/locales/th.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,1002-1013
+apps/web/src/features/calendar-view/components/TeamOooMemberPicker.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-196
+crates/documents/src/import_copies/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-441
+crates/documents/src/import_copies/test_support.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-194
+apps/web/src/features/email-thread/views/thread-reply-input.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 3,18,22,123-138,141,152-155,157,208-217
+apps/web/src/features/channels-view/queries/channel-search-source.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 20-22,42
+apps/web/src/features/email-message/components/message-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 60
+apps/web/src/features/drive-view/context/drive-redesign-context.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 67-72,88,90,94-98
+apps/web/src/features/tasks-view/queries/task-gantt.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 2,9-11,29-42,45,51,54,61,66
+apps/web/src/features/channel/core/system-activity.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 2,17-18,83-84
+  s_43ab34a2e1da95::t_d3aeb2df674be6 85
+apps/web/src/lib/i18n/locales/en/agent-requests.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-46
+crates/import/src/domain/service/notion_workspace.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 206-210,413-416,423,437-439,489,588-590,631,1027,1048,1051,1086-1112,1158-1160
+crates/scheduled_action/src/domain/event_runs/test_support.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 524-527,546-549,565-592
+crates/import/src/outbound/pg_import_repo/notion_run/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 52-53,60,100,864
+crates/scheduled_action/src/domain/service/test/user_cleanup.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 46-48,109
+crates/secret_masking/src/known.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-46
+crates/secret_masking/src/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-170
+packages/teammate/behavior/capabilities/credentials/test/runtime.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 104-105,308
+packages/teammate/behavior/capabilities/calls/test/foreground.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-74
+apps/web/src/features/agent-requests/core/request.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-208
+apps/web/src/features/calendar/components/sessions/SessionDetails.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-99
+apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 29,53,100-103,105,122-130,477-482,754,759-760,769,800-860,923-924,1010,1022-1025
+crates/scheduled_action/src/domain/code_check.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 41-45,47,56-58,72-84,90-92,108,154-155,169-175,224,236,244-277,280
+packages/sdk/generated/scheduled-action/index.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 4
+apps/web/src/features/calendar/browser-test/team-ooo.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 4,6,18-24,28-44
+crates/documents/src/import_copies.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-231
+crates/calendar_scheduling/src/domain/service.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 12-19,140,149-174,189,195-202,208-212,323
+apps/web/src/components/app/mobile/ConfirmDrawer.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 15-16,88-90,100,140
+crates/routines/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 36-38
+crates/import_tracker/src/outbound/connection/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 426-784
+crates/task_date_firings/src/domain/sweep/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 385-685
+apps/web/src/features/calendar/core/composer.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 27-28
+apps/web/src/features/import-jobs/views/import-jobs-tray.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 25
+packages/sdk/src/entities/routines/routine.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 12,140,210-228,286,301-307,413-415,688-691,729-740,756-758
+packages/teammate/behavior/capabilities/patches/test/overlay.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,20-62,65-74,107-110,116,122-124,136,194-271,275-276,278-281,283-296,298-305,308-317,329-366,380-385,391-393,395-424,426-451,453-477,479-510
+apps/web/src/features/projects/views/projects-list.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 72,237
+docs/agent-guide/calls.md
+  s_43ab34a2e1da95::t_f05916984d53e2 884-886,925-937,951-954,962-985,988-992,1027-1029,1031-1033
+postmortems/2026/2026-12-04-pr13323-tell-same-named-records-apart-in-merge-review-and-activity.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-81
+apps/web/src/features/calendar-view/components/CalendarSearch.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 418,424-427,764-783
+postmortems/2026/2026-12-04-pr13583-make-a-booking-page-s-controls-44-px-tall-on-a-phone.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-47
+crates/connectors/src/outbound/pipedream/api.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1,453-516,541,545
+apps/web/src/lib/i18n/locales/vi.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,1024-1035
+apps/web/src/lib/queries/email/read-state-graphql.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 2,342-387
+  s_43ab34a2e1da95::t_01457a3acbfac1 388-391
+docs/agent-guide/setup-cards.md
+  s_43ab34a2e1da95::t_f05916984d53e2 47-59,107,112-113,117
+crates/crm/src/domain/record_merge/plan.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 510,513,517-540
+  s_43ab34a2e1da95::t_0697f4ff6da9f4 541
+services/agent_harness_service/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 405-419,427,822-824
+apps/web/src/features/email-thread/primitives/thread-navigation.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 154-165,396,672
+apps/web/src/features/drive-view/drive-redesign-create-menu.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 9-12,17,19-20,45-46,63-140,150,155-187
+apps/web/src/features/routines/core/draft.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,78-82
+apps/web/src/features/agent-cards/views/mobile/card-actions.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-80
+apps/web/src/features/time-tracking/primitives/create-planned-sessions.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-264
+apps/web/src/features/agent-reviews/components/import-plan-card.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 40,83-84
+packages/lexical-core/tests/channel-mentions.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 18-28
+apps/web/src/lib/i18n/locales/en/agent-cards.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-27
+crates/import/src/domain/service/drive_workspace.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-155
+apps/web/src/features/block-agent/components/session-event-row.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 70,90
+apps/web/src/lib/service-clients/service-storage/email-restore-deletions.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 49-55,57,71,73-74,89-90,92-100,103,130-137,139,143-144,147-154,176-181,189,191-193,205-209,218-219,232,277,302-303
+crates/routine_program/src/code_steps.md
+  s_43ab34a2e1da95::t_f05916984d53e2 18,25-31
+crates/import_tracker/src/domain/model.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 223-232,261-265,281-289
+packages/sdk/src/entities/imports/namespace.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 150-154
+apps/web/src/features/agent-cards/queries/agent-mail.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-57
+apps/web/src/features/calendar/components/tasks/TaskSidebarRow.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 3,10-12,18,44-53
+apps/web/src/features/drive-view/core/drive-share-provenance.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 9,109-137
+  s_43ab34a2e1da95::t_7a1099b3d30544 138
+apps/web/src/features/time-tracking/views/shared/timer-actions.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 85,94-95,103-104,173-180,182-185,189,197,210,221-222,226-227,278-279
+apps/web/src/features/drive-view/views/redesign/drive-filter-bar.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-6,10-12,17,25,27-42,45-156,160-163,166-167,190-201,244-257,259,261-267
+apps/web/src/lib/i18n/locales/fi.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,1057-1068
+crates/calendar_events/src/domain/models.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 964-966
+crates/hosted_runtimes/src/domain/ports.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 717-729
+apps/web/src/features/agent-requests/views/shared/vault-picker-part.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-72
+apps/web/src/features/block-email/browser-test/thread-selection.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-93
+apps/web/src/features/calendar/browser-test/composer.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 8,17,177-180
+apps/web/src/features/calendar/components/composer/desktop/DesktopComposerFields.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 273,289,295
+crates/macro_event_topics/src/lib.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 109-110
+packages/teammate/behavior/index.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 58,104,116,264,266,272-286,402
+crates/task_date_firings/src/domain/models.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 37-39,124-129,132-134,138-139,148-151,155,157-161,260-261,264-267
+apps/web/src/features/drive-view/queries/drive-data-source.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 15-19,23-31,68-106,172-173,191-263,346,383-386,389-392,394-399,401-407,416-417,429-435,445-455,479-486,501-502,510-511
+crates/calendar_scheduling/src/inbound/router/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 85-90
+apps/web/src/features/calendar/hooks/use-calendar-tasks.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 22,241-243
+crates/user_api_key/src/outbound/pg_user_api_keys_repo.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 225-252
+  s_43ab34a2e1da95::t_f062f14fef7e15 224
+crates/task_date_firings/src/domain/models/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 22,25,36,40,45,56,65,70,76,81,108,112,120-197
+  s_43ab34a2e1da95::t_175665e0db2875 198
+apps/web/src/features/email-compose/primitives/reply-during-send.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-158
+crates/task_date_firings/src/domain/ports.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 42-43,70-78
+  s_43ab34a2e1da95::t_934d49f99ac01f 79
+packages/teammate/behavior/capabilities/calls/foreground.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-56
+crates/connectors/src/fake.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 13-15,29-30,41,112-118,268-275
+apps/web/src/features/drive-view/core/drive-view-mode.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 12
+apps/web/src/lib/i18n/locales/ru.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,1124-1135
+apps/web/src/lib/queries/email/outbox-session.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 10,49,82-85
+  s_43ab34a2e1da95::t_30953ffa080418 86-87
+crates/connectors/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 17-22,45-48,127-128
+crates/code_execution/src/outbound/deno/bootstrap.mjs
+  s_43ab34a2e1da95::t_f05916984d53e2 261-265
+postmortems/2026/2026-12-04-pr13590-show-up-to-date-when-the-update-feed-has-no-build-for-this-platform.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-48
+apps/web/src/features/agent-cards/views/channel-message-cards.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-46
+crates/search_service/src/api/search/simple/simple_channel/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 2,70-109
+  s_43ab34a2e1da95::t_a9d00279151a3d 110
+crates/calendar_scheduling/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 80-86
+apps/web/src/features/block-agent/state/tool-approval-wording.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 98
+apps/web/src/features/crm/crm-merge-dialog.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1,12
+apps/web/src/features/command/rank-command-search-items.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 36-40,439-453
+  s_43ab34a2e1da95::t_e54099febbd0ea 454-455
+apps/web/src/features/agent-cards/views/message-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-199
+apps/web/src/features/calendar-view/browser-test/header/stubs/calendar-mention-preview.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-5
+apps/web/src/features/drive-view/views/redesign/drive-redesign-list.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 57-60,76,83-84,207,672,686-687,701-706,708-710,712-717,720-722,752-753,803,813,826,845,849-854,875-876,882-883,925,930,938,973,1004,1011-1013,1018-1019,1022,1047,1064,1232-1236,1297-1298,1301,1315,1318-1324,1326,1328,1332,1334,1342,1347,1350,1359-1360,1363-1364,1367-1385,1394,1406-1412
+crates/code_execution/src/outbound/deno/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1184
+crates/scheduled_action/src/outbound/pg_scheduled_action_repo/test/nul_characters.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-66
+apps/web/src/features/scheduling/queries/source.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 72
+crates/ai_tools/src/import_workspace.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 864-888
+packages/sdk/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 89-94,125-130,393-397
+apps/web/src/features/email-thread/primitives/optimistic-send.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,372-630
+apps/web/src/features/property/editors/selectors/OptionCheckBox.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 14,25,27-29
+crates/import_attio/src/outbound/client.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 234-237
+apps/web/src/features/agent-requests/queries/decode.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-117
+apps/web/src/features/drive-view/core/drive-share-provenance.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 140-165
+apps/web/src/features/projects/queries/project-timeline.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-6,12,35,65-114,133-181
+  s_43ab34a2e1da95::t_c292d685e3f2d4 182
+apps/web/src/features/routines/queries/compose-routine.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 231-271
+apps/web/src/lib/i18n/locales/zh-Hant.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,996-1007
+apps/web/src/features/crm/browser-test/merge-activity.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-63
+packages/teammate/behavior/capabilities/calls/test/record.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-182
+apps/web/src/features/agent-reviews/queries/import-plan.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 68,112-113,116,120,123,188-197
+crates/import/src/domain/service/workspace/run/test/drive/order.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-89
+apps/web/src/features/time-tracking/views/shared/timer-actions.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 13,17,25,33,36,82,115-122,124-127,165,418-433
+  s_43ab34a2e1da95::t_b36b5075e36246 434-435
+apps/web/tauri/src-tauri/src/desktop_update/desktop.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 500,506-529
+apps/web/src/lib/core/context/quickAccess/entity-search.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 20-24,99-122
+  s_43ab34a2e1da95::t_397e9830677388 123
+apps/web/src/lib/queries/email/read-state.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 11,37,78
+apps/web/src/features/next-soup/soup-view/soup-entity-selection-toolbar.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 12,25
+apps/web/src/lib/core/component/RecipientSelector.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 46-48,124-197
+  s_43ab34a2e1da95::t_0b251560c839e9 198-199
+crates/import/src/lib.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 24-25
+apps/web/src/features/scheduling/components/booking-picker.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 102,148,227
+crates/scheduled_action/src/outbound/pg_scheduled_action_repo/test/routine_limit.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 137-140
+crates/task_date_firings/src/domain/sweep.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 10-11,14,48-50,81,113,131,135-141,237-261,263,290-297
+services/document_storage_service/src/server.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 3277-3281
+apps/web/src/features/agent-cards/components/routine-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 30,62,66,184,235,243
+crates/import/src/domain/service/workspace/run/test/drive/access.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-385
+apps/web/src/lib/queries/email/folders.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 16,24,484-499
+  s_43ab34a2e1da95::t_43f093081dab57 500-501
+apps/web/src/features/scheduling/components/booking-page-text.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 52-54,58-61,63-66
+packages/teammate/behavior/capabilities/calls/capabilities/record.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-115
+apps/web/src/features/drive-view/core/folder-tree.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 27-42
+apps/web/src/lib/core/util/freshSort.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 303-356
+crates/connectors/src/inbound/dto.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 193-195,200-205,215-228,232-251,257,263-265
+apps/web/src/features/entity/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 24-33,40-41
+crates/import_drive/src/outbound/client/wire.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-71
+apps/web/src/features/agent-requests/primitives/new-item.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-107
+apps/web/src/features/block-email/browser-test/sent-reply.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 108-235
+packages/sdk/generated/scheduled-action/sdk.gen.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 5,138-145
+  s_43ab34a2e1da95::t_1445a228c72ad4 146-153
+packages/teammate/behavior/agent/pi/test/scrub.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 3,43,51-52
+packages/teammate/behavior/capabilities/calls/summarize.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-5
+apps/web/src/features/crm/browser-test/merge-activity.html
+  s_43ab34a2e1da95::t_f05916984d53e2 1-12
+apps/web/src/features/entity/extractors/entity-title.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 71-74,92-105,107-114
+services/agent_harness_service/src/computers/agent_redelivery/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-229
+apps/web/src/lib/i18n/locales/id.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,1030-1042
+crates/system_skills/src/compose_routines/instructions.md
+  s_43ab34a2e1da95::t_f05916984d53e2 22,27
+crates/scheduled_action/src/outbound/pg_polling_dispatcher/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 104
+packages/teammate/behavior/capabilities/calls/context.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 22-23,27,38-47,52,70-79,153,158-170
+crates/secret_masking/src/shapes.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-214
+crates/import/src/domain/models/notion_run.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 45-46,180-185
+postmortems/2026/2026-12-04-pr13519-let-undo-cancel-an-unsent-trash-and-survive-a-closed-tab.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-70
+crates/routine_program/src/sub_routine.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-349
+apps/web/src/features/settings/browser-test/native-app/fixture.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 20-21,44-59
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 108-114
+apps/web/src/features/channel/Call/components/RecordingConsentNotice.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 22
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 6-9,99,1020-1024,1229-1230,1235,1309-1311,1413-1419,1421-1427,1435
+apps/web/src/lib/queries/email/undo-intents.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-218
+packages/sdk/src/entities/time/planned-session.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-304
+postmortems/2026/2026-12-04-pr13492-stop-rebuilding-every-event-chip-while-the-cache.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-48
+apps/web/src/features/calendar/hooks/use-team-ooo.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 317-352
+apps/web/src/features/routines/draft-storage.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,18-26
+apps/web/src/features/drive-view/core/drive-view-mode.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 3,17,19
+apps/web/src/features/drive-view/components/redesign/redesign-folder-tree.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 158-160,165,170,214-221
+crates/documents/src/inbound/toolset.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 205-219
+crates/import_drive/src/outbound/client/fixtures/files_page2.json
+  s_43ab34a2e1da95::t_f05916984d53e2 1-7
+apps/web/src/lib/i18n/locales/en/import-jobs.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 25-28,63
+apps/web/src/lib/service-clients/service-storage/email-mailbox-effects-exchange.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 29-30,85
+crates/properties/src/domain/ports.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 552-589
+crates/import_drive/src/outbound/client.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-450
+apps/web/src/features/drive-view/context/drive-source.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 10-29,35-41
+crates/scheduled_action/src/outbound/pg_code_upgrades/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 119
+apps/web/src/features/time-tracking/queries/planned-sessions.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-355
+apps/web/src/features/agent-cards/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-51
+apps/web/src/features/entity/browser-test/search-snippet.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 72-77,243-389
+  s_43ab34a2e1da95::t_7008b580ce82d6 390
+apps/web/src/lib/queries/gate.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 7-11,24-27
+crates/routine_program/src/model.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 10-13,48-57,201,209-217,346-347,372-373
+apps/web/src/features/calendar-view/browser-test/header/stubs/soup-search.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-12
+apps/web/src/features/calendar-view/views/mobile/booking-links-section.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 17,35-49,66,108-116
+  s_43ab34a2e1da95::t_64f9dc7a3e7acd 117-118
+apps/web/src/features/channel/Call/primitives/use-leave-active-call.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 34-43,51-52
+apps/web/src/features/property/utils/start-due.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-2,425-460,465-467,473-478,507-511,514
+crates/calendar_scheduling/src/outbound/macro_services.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 23-26,523-536
+apps/web/src/lib/queries/calendar/graphql/range.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 211-218
+  s_43ab34a2e1da95::t_6e7140e663a72d 210
+apps/web/src/features/calendar/browser-test/vite.config.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 27,51,107,114-115
+apps/web/src/features/routines/queries/routine-draft.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 582-628
+apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 2,22,205,245,252,259-432,573,602,623,629-690
+crates/import/src/domain/service/lifecycle.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 10,41,50,72-81,99,114,121-123,130,151,175
+apps/web/tauri/src-tauri/README.md
+  s_43ab34a2e1da95::t_f05916984d53e2 875-877,989-994,1170-1172
+apps/web/src/features/command/rank-command-search-items.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,319-322
+apps/web/src/lib/core/util/freshSort.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 17,278-297,385-388,399,407,414-415,419,473,485-496
+crates/import/src/domain/service/notion_workspace/report.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 54-57,241-243,401-404,422-425
+crates/routine_program/src/lib.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 13-16,24,35-38
+crates/import/src/domain/service.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 37,328,341-347,386,417,446,521-532,567,855-856,1124,1227,1519-1521
+  s_43ab34a2e1da95::t_6eca2f12978ed8 1522-1523
+apps/web/src/observability/generated/native-update.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 73-77
+crates/routine_program/src/validate.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 8,40-54,133-180,205-286,288
+crates/scheduled_action/src/inbound/axum_router.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 14,140-141,259-262,465-519,1069,1076-1078,1080-1081,1083,1114-1115
+packages/teammate/behavior/capabilities/calls/config.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 36-38,76-79,121-127
+apps/web/src/features/agent-requests/browser-test/request-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-189
+apps/web/src/features/settings/browser-test/native-app/native-app.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 68-89
+apps/web/src/lib/queries/import.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 212,225-232,250-257
+crates/hosted_runtimes/src/domain.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 4
+apps/web/src/features/calendar-view/browser-test/header/header.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 104-107,328-424
+packages/teammate/behavior/capabilities/calls/test/join.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 5,147-149,167,240-241,249,299,348,617-667,731,752,758-759
+apps/web/src/lib/queries/email/outbox-session.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 23,78
+crates/import/src/domain/service/notion_workspace/report/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 39,72,514,572,695,1064
+postmortems/2026/2026-12-04-pr13535-list-suggestions-above-the-results-instead-of-over-them.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-52
+crates/agent_code_mode/src/domain/reviews/drafts.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 52-53,66
+packages/sdk/generated/cognition/types.gen.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 898-961,1340,1407,1689,2194
+apps/web/src/features/agent-cards/components/event-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 6,10,13,50-51,57,63,70-81,98-102,145,151
+services/agent_harness_service/src/computers/agent_redelivery.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-142
+tooling/teammates_admin/src/proxies.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 19,65,69,78-87,99-101,103-105
+apps/web/src/lib/i18n/locales/ja.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,1023-1034
+crates/user_api_key/src/domain/ports.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 68-78,116-125
+  s_43ab34a2e1da95::t_9d147da0f46d03 126
+crates/import/src/outbound/pg_import_repo/lifecycle.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 9-10,78,89-110,149-171,203-224
+apps/web/src/features/agent-requests/context/agent-requests-context.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-91
+crates/teams/src/outbound/team_repo.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1528
+packages/sdk/src/coverage/skipped.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 547-548
+packages/teammate/behavior/capabilities/tools/index.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 8,164-169,172-174
+crates/search_service/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 19-22
+packages/sdk/src/entities/tasks/namespace.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 15,21-22,54-56,58-63
+crates/team_agents/src/domain/service/enrollment.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-233
+rules/ast-grep/tsx-feature-layers-use-context.yml
+  s_43ab34a2e1da95::t_f05916984d53e2 41-45
+packages/teammate/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 180-184
+postmortems/2026/2026-12-04-pr13533-show-whose-booking-page-it-is-instead-of-my-calendar.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-75
+apps/web/src/features/crm/views/merge-dialog.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 57,494-497,500-504,511-514,570-581,663-671,750,1252-1255,1541
+apps/web/src/lib/core/component/AI/component/tool/handler.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 129,286
+crates/hosted_runtimes/src/domain/operator.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 25
+apps/web/src/lib/i18n/locales/pt-PT.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 103-104,1097-1108
+crates/team_agents/src/outbound/agent_api_keys.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 6-9,62-90
+apps/web/src/lib/core/context/quickAccess/entity-search.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 2-5,9-28,32-34,37-38,41-51,55-56,59-60,63
+apps/web/src/features/calendar/primitives/create-calendar-composer.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 35-36,300
+crates/routine_program/src/contract.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 9-12,30,46-57,60-68,70-75,181-184,188-189,200,205-209,212-216,218-222,224-235,240-279,355-360,373-376,382,384-386,395
+apps/web/src/features/calendar/core/team-ooo-rows.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-44
+apps/web/src/features/calendar-view/components/CalendarSidebar.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 146-147,150-162,334-337
+apps/web/src/features/agent-reviews/views/import-review.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 925,1089
+apps/web/src/features/drive-view/views/redesign/drive-redesign-grid.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-7,38,42,53-56,59,74,560-561,573-579,581-584,602,634-639,641-645,647-656,658-662,664-686,688-720,733,743,756,828,834,843,889,937-941,1001,1025,1027,1037-1049,1051,1053,1057,1059,1068,1072,1075,1085,1090,1092-1093,1097,1099-1100,1104-1123,1131,1143-1149
+crates/import/src/domain/service/workspace/scan/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 52,207,269
+crates/import/src/outbound/pg_import_repo/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1168-1169,1186-1187,1218-1219,2121-2153
+  s_43ab34a2e1da95::t_14b15fe7d7bf30 2154
+crates/scheduled_action/src/domain/templates.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 24,125-133,144-159
+packages/teammate/behavior/agent/pi/scrub.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 6-10,14,58-60
+packages/teammate/behavior/context/test/transcripts.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 67
+services/agent_harness_service/src/routine_code.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 236-237,259-262,265,272
+apps/web/src/features/calendar/primitives/create-tasks-due-in-range.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-78
+apps/web/src/features/next-soup/core/search-operator-completions.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 217-236
+crates/documents/src/domain/create/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 960-1076
+crates/ai_tools/src/tool_context/test/import_link_access.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 14
+apps/web/src/features/agent-requests/tests/fake-context.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-129
+apps/web/src/features/agent-requests/views/shared/new-item-part.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-80
+crates/ai_tools/src/search/search_service/name.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 21
+crates/connectors/src/domain/ports.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 11-12,228-233,237-250
+docs/runbooks/firecracker-computers.md
+  s_43ab34a2e1da95::t_f05916984d53e2 305-338
+apps/web/src/features/drive-view/components/redesign/redesign-breadcrumbs.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 9
+packages/sdk/src/entities/time/task-time.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 140-143,148,150-152,154-155,165
+apps/web/src/features/crm/browser-test/merge-review.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 143-189
+crates/scheduled_action/src/domain/code_upgrade/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 20-21,23-24,55,76-78,118-120,347-394
+  s_43ab34a2e1da95::t_62ae2ccdadb6b0 395
+docs/agent-guide/channels.md
+  s_43ab34a2e1da95::t_f05916984d53e2 516-539,618-644,1432-1435
+apps/web/src/features/calendar/primitives/create-boundary-now.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-43
+apps/web/src/features/entity/composed/list-entity/calendar.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 2,4,69-158
+  s_43ab34a2e1da95::t_414f2893087e19 159
+apps/web/src/lib/i18n/locales/de.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 104-105,1066-1077
+apps/web/src/features/connector-import/core/catalog.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-4,6,27,30-34,49,71-95
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_43ab34a2e1da95::t_af3b670e2ddff9 519,985
+  s_43ab34a2e1da95::t_f05916984d53e2 117-138,506,513,542-552,872-874,885,887,967,976
+  s_43ab34a2e1da95::t_20d36d721fc722 878-880,886
+apps/web/src/components/ui/components/ConfirmDialog.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 49-50
+apps/web/src/lib/core/component/ItemPreview.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 32,280-281,286,305-311
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/mentions/mentionsPlugin.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 397-399,931-937
+apps/web/src/lib/i18n/locales/en.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 3,8,83,89
+apps/web/src/lib/queries/storage/document-location.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 5,172-186
+  s_43ab34a2e1da95::t_74c316c11e8ba0 187-188
+apps/web/src/features/block-email/browser-test/sent-reply.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 6,16-25,53-54,76-79,118-166,185
+apps/web/src/features/calendar-view/views/calendar-sessions.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-312
+crates/routine_program/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 21-22,34-44
+crates/search_service/src/api/search/simple/simple_channel.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 11,20-24,79
+crates/import/src/outbound/document_properties/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 131-168
+packages/teammate/behavior/capabilities/calls/brain.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 475-482,505-511,531-533,544-613,615-628,630-637,639-714,736,751-752,853-855
+apps/web/src/features/calendar/primitives/create-boundary-now.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-46
+apps/web/src/lib/core/context/quickAccess/QuickAccessSource.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1230-1234,1292-1293
+postmortems/2026/2026-12-04-pr13588-keep-focus-and-typed-text-in-calendar-search.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-78
+crates/documents/src/domain/create.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 663,668-695,831,836,841,847,929-931,980-982,995-1000,1030-1057,1097-1104,1111-1113,1117-1122,1134-1139
+  s_43ab34a2e1da95::t_9637cca4ee8117 1140-1141
+apps/web/src/features/agent-requests/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-60
+crates/hosted_runtimes/src/outbound/pg/test/overcommit_scenario.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 352-360
+crates/secret_masking/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-56
+apps/web/src/lib/i18n/locales/ko.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,1019-1030
+apps/web/src/features/channel/components/SystemActivityRow.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 5,25
+apps/web/src/vite-env.d.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 26
+rules/ast-grep/ts-feature-layers-use-context.yml
+  s_43ab34a2e1da95::t_f05916984d53e2 41-45
+crates/scheduled_action/src/domain.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 13
+apps/web/src/features/crm/views/merge-dialog.test.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 272-276,423,1693,1974
+crates/ai_tools/src/tool_context/test/import_link_access/drive.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-444
+crates/user_api_key/src/domain/service.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 102-115
+  s_43ab34a2e1da95::t_144121c5c3f83b 101
+apps/web/src/features/drive-view/views/mobile/drive-redesign-mobile-sidebar.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 18,32,67,87,90,256,264,269-270,278-284,310,350
+docs/agent-guide/navigation.md
+  s_43ab34a2e1da95::t_f05916984d53e2 2318-2324
+crates/scheduled_action/src/outbound/pg_event_run_repo/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1260-1287
+rules/ast-grep/ts-feature-components-presentational.yml
+  s_43ab34a2e1da95::t_f05916984d53e2 21
+packages/sdk/src/entities/time/timer.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 8,63-70,76-77
+services/agent_harness_service/src/runtime_commands.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 23-25,33-64,68,79,91,122-227,242-243,254-255,257-282,291,295,341-344,346-363,372-412,417,475-476,478
+  s_43ab34a2e1da95::t_75276f4b999c38 477
+crates/scheduled_action/src/domain/event_rollout.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 23-27,48-54,73-76,86,95,112-118,144-161,186-189
+  s_43ab34a2e1da95::t_2bc5c3c935630d 190-192
+crates/import/src/domain/service/crm_workspace.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 227-228,253-259,286
+apps/web/src/features/agent-requests/primitives/request-card.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-128
+apps/web/src/features/block-form/browser-test/fixture.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 4,167
+apps/web/src/features/crm/core/merge.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-3,8-42
+apps/web/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 307-308,321,514-522,593-594,597-601,830-837,882-890,895-896,904-908,922-930,946-947,1314-1316,1470-1474,1485-1507,1548-1550,1553-1556,1563,1906,2647-2648
+crates/import/src/domain/service/tracker_workspace/plan.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 91-92
+apps/web/src/features/time-tracking/core/session-range.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-96
+crates/import/src/domain/service/workspace/run/test/drive.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-1046
+.agents/rules/secret-masking.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-33
+apps/web/src/features/entity/extractors-search/search-content.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 14-17,46-51
+apps/web/src/lib/queries/import/keys.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 16
+crates/scheduled_action/src/domain/program_runner/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 243,248-269
+  s_43ab34a2e1da95::t_e47cb13c7636cc 270-271
+apps/web/src/features/calendar/components/CalendarViewContext.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 453-455,457,462-466,476-486
+apps/web/src/features/drive-view/drive-view.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 57,374,400
+apps/web/src/features/drive-view/browser-test/drive-redesign.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-4,41,69,78,80,83,88-89,100,107-108,116-117,119-124,127-135,146-152,242-269,557-603,608-615,622-623,691,824-841,858,1054,1064,1068-1128,1130-1224,1226,1228-1245,1247-1253,1255-1322,1325-1346,1351-1384,1386-1405
+apps/web/src/features/agent-cards/browser-test/message-cards.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-346
+apps/web/src/features/agent-cards/browser-test/message-cards.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-183
+apps/web/src/features/agent-cards/components/kit/card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 16-22,56-58,67-68,99-100,109,267-319
+  s_43ab34a2e1da95::t_bb56c698f1d441 320
+apps/web/src/features/agent-reviews/components/import-plan-row.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 297-298
+apps/web/src/features/drive-view/core/inline-name-field.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-125
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/mentions/mentionsPlugin.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 8,11,22,24,281-345
+  s_43ab34a2e1da95::t_e22a2431a16a92 346
+apps/web/src/lib/i18n/locales/en/calendar.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 283-304
+crates/ai_tools/src/import_drive.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-493
+crates/calendar_events/src/outbound/pg/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 6040-6086
+  s_43ab34a2e1da95::t_9afe027802f497 6039
+crates/connectors/src/domain/service.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 8-11,80-92,556-558,720-734
+  s_43ab34a2e1da95::t_d15cbcfbb636f0 735
+apps/web/src/features/agent-cards/core/email-thread.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-63
+crates/connectors/src/fake/source.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 6-7,50,148-149,496,499,503-504,520,523,526,529-557,560-577
+crates/documents/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 153-173
+crates/import/src/domain/service/drive_workspace/write.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-1025
+crates/import/src/domain/service/workspace/run/test/inline/review.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 370
+apps/web/src/lib/i18n/locales/nb.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 102-103,1054-1065
+crates/import/src/outbound/pg_import_repo/plan.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 43-49,53,55,62,66-67,72-73,76-80,177-251,551,560,566,601-607,723,1124
+apps/web/src/features/calendar/core/calendar-session.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-207
+apps/web/src/features/agent-reviews/primitives/import-review.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 51
+apps/web/src/lib/core/util/member-address-match.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-124
+crates/ai_tools/src/tool_context/test/import_link_access/host.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 11-13,101,155-156
+crates/import_drive/src/outbound.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-2
+apps/web/src/features/time-tracking/core/session-range.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-77
+crates/call/src/domain/service.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 14-15,108,149,239,266,293
+apps/web/src/features/calendar/components/CalendarGrid.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 12,16-19,39-44,81-85,179-204,217,402-428,432,448-451,460-478,520-522,525-536,538-541,546-553,565-572,584,589-597,621-622,696-709,724-726,751-770
+  s_43ab34a2e1da95::t_9ea3f2d3dec709 771
+crates/channels/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 85-90
+crates/import/src/outbound/pg_import_repo/plan/test/reimport_after_delete.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 801,868,871
+crates/projects/src/domain/ports.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 110-115,500-504
+  s_43ab34a2e1da95::t_e6db619018a8c7 505-507
+crates/properties/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 98-108
+crates/scheduled_action/src/domain/event_rollout/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 91-145
+crates/name_search/src/channel/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 701-796
+apps/web/src/components/list/browser-test/list-enter.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 304-344,461-470
+  s_43ab34a2e1da95::t_ad819e83fae9be 471
+apps/web/src/features/drive-view/queries/drive-data-source-sections.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-227
+apps/web/src/features/drive-view/primitives/drive-browse-state.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-197
+crates/ai_tools/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 14,26
+crates/import/src/inbound/toolset.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 27,43,107
+apps/web/src/features/agent-reviews/components/import-plan-card.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 4,104-106,424,599,602
+crates/import/src/domain/service/workspace/run/test/tracker/clickup.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 126,167,323
+apps/web/src/features/calendar-view/session-details.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-31
+crates/scheduled_action/src/domain/service/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 5,59-64,67-68,131-152,286,289-291,297-310,822-823
+crates/macro_event_topics/src/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 43
+crates/scheduled_action/src/domain/target_validation/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 198-218
+crates/slack_integration/src/outbound/import_ledger.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 189,195-196
+packages/sdk/tests/routines.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 667-784
+packages/teammate/PROMPTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 142
+crates/channels/src/outbound/channel_name.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 102-113,120-126,142-148,153-158,188-204,211,216-233
+packages/teammate/behavior/capabilities/calls/context/voice.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 26,30,72-75,108-109,192,243,266-267
+  s_43ab34a2e1da95::t_da63f0918bd554 268-272
+postmortems/2026/2026-12-04-pr13580-keep-typing-in-a-draft-when-a-settings-request-has-failed.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-46
+apps/web/src/features/drive-view/primitives/drive-undo.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-2,4-7,80-156,398-518
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 547-557
+  s_43ab34a2e1da95::t_3c0ccf3a4619fb 546
+apps/web/src/features/calendar-view/views/session-details.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-56
+crates/scheduled_action/AGENTS.md
+  s_43ab34a2e1da95::t_f05916984d53e2 362-363,365-409,591-608
+apps/web/src/features/calendar/components/agenda/AgendaSessionRow.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-87
+crates/scheduled_action/src/outbound.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 18
+postmortems/2026/2026-12-04-pr13606-move-the-keyboard-off-a-clicked-message-once-its-selection-leaves.md
+  s_43ab34a2e1da95::t_f05916984d53e2 1-50
+crates/import/src/domain/service/workspace/events.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 47-49,132-135,142,154,297
+apps/web/src/features/agent-requests/core/request.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-191
+apps/web/src/features/agent-requests/browser-test/request-card.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-306
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentCard.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 1-4,93-97,177-191,194-206
+crates/import/src/outbound/import_rollout/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 12-23,76-97
+apps/web/src/features/drive-view/core/inline-name-field.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-117
+apps/web/src/features/calendar/core/team-ooo-rows.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-66
+apps/web/src/features/next-soup/trash-emails.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 15-16,59-60,66-75,77-83,94-104,127,205-234,280,292-296,300-304
+apps/web/src/features/drive-view/core/drive-item-sheet.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-140
+apps/web/src/lib/core/component/LexicalMarkdown/builder/buildHandleFromConfig.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 200
+apps/web/src/lib/i18n/locales/en/view-menus.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 101,104-105
+apps/web/src/lib/queries/calendar/occurrences.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,30,336-351,387-391,418,423-427,655-659
+crates/import/src/domain/service/workspace/scan.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 10,16-18,24,36,44,53,55
+crates/import_drive/Cargo.toml
+  s_43ab34a2e1da95::t_f05916984d53e2 1-24
+apps/web/src/features/block-form/browser-test/preview.browser.e2e.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 77-122
+crates/scheduled_action/src/domain/nul_characters/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-257
+apps/web/src/features/time-tracking/primitives/running-timer.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 160-195
+packages/sdk-mcp/src/tools.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 73-74,76-78,80
+apps/web/src/features/next-soup/core/search-operators.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 4,10,409-426
+  s_43ab34a2e1da95::t_878d91f0a0c294 427-428
+apps/web/src/lib/core/util/member-address-match.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1-106
+apps/web/src/features/drive-view/queries/drive-share-provenance.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 18,22,27,42-52,169,192-195,199-200,202-224,253,296-298,305-306,315-319,322,330,341-344,352,364-365
+apps/web/src/lib/queries/soup/graphql/create-soup-live-query.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 69,289-315,423-426,1288-1291,1297-1307,1374,1376-1380,1383,1401-1410
+tooling/teammates_admin/src/computers/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 1-43
+apps/web/src/features/scheduling/browser-test/fixture.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 13,134,680
+apps/web/src/lib/service-clients/service-storage/graphql/planned-sessions.graphql
+  s_43ab34a2e1da95::t_f05916984d53e2 1-95
+apps/web/src/features/entity/composed/list-entity/narrow-single-line-layout.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 94-100
+apps/web/src/features/property/utils/start-due.test.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 21-22,884-969
+apps/web/src/features/next-soup/soup-view/filters-bar/consolidated-filter-chip.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 403-405
+apps/web/src/features/calendar/hooks/use-calendar-ui-flag.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 12,44-52
+  s_43ab34a2e1da95::t_614177f27e5bc1 53-54
+apps/web/src/features/channel/Call/components/RecordingChangeDialog.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 17-18,53
+apps/web/tauri/src-tauri/src/desktop_update/desktop/test.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 20-22,60,63-74,103,489-539
+  s_43ab34a2e1da95::t_839ae84c95866c 540
+apps/web/src/features/channel/Call/components/RecordingStatus.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 13-14,34-40
+apps/web/src/features/passwords/core/kinds.ts
+  s_43ab34a2e1da95::t_f05916984d53e2 1,134-151
+  s_43ab34a2e1da95::t_8f9934e5b63ab8 152
+crates/import_drive/src/outbound/client/fixtures/files_page1.json
+  s_43ab34a2e1da95::t_f05916984d53e2 1-10
+apps/web/src/features/channels-view/channels-view.tsx
+  s_43ab34a2e1da95::t_f05916984d53e2 35,205,209,219
+crates/task_date_firings/src/domain/test_support.rs
+  s_43ab34a2e1da95::t_f05916984d53e2 118,127,167-176
+  s_43ab34a2e1da95::t_0d001de7aea883 177-178
+.sqlx/query-023445a4d9f28f2cf4bc5dde7a57ee42fe3b294d7e22c0ca4431f57d644f1098.json
+  s_43ab34a2e1da95::t_38ed59898accf3 1-16
+.sqlx/query-0c6a524b19be36b70fcb6345be0c1b521b2894c66bd350c1f6d59d936b76fdae.json
+  s_43ab34a2e1da95::t_c34f4b5602375c 1-17
+.sqlx/query-102e40d4e4c6f3e4d548dec101ae1385e8cb7cec39493c8d79588e7433bad819.json
+  s_43ab34a2e1da95::t_396d606dbc0bce 3,155-156,188
+.sqlx/query-207d8dbd5c2502d031438f8dd734824b2a06447335dc6a132916de86a60fd224.json
+  s_43ab34a2e1da95::t_688955be1babb2 1-14
+.sqlx/query-21501edb8d492abcc1dcfed4a3d3bcb72b46f9d2b3ca8ed5b0037a73e8d88607.json
+  s_43ab34a2e1da95::t_f8baee211dae1d 3,40-44,62-63,66
+.sqlx/query-24d906962bb75ac4f9d10f977357a2ebd3bd5fdf4ad18db7c9f2100ebc275619.json
+  s_43ab34a2e1da95::t_99fbb5f3c68b95 1-16
+.sqlx/query-269270eda5c486683b9cf8a16d877102abb868c29f8bc4866f7d4a369f27630c.json
+  s_43ab34a2e1da95::t_7972f56d864826 1-37
+.sqlx/query-290de8975e087968c890a321b429c5e7c622ae3e4a18c669fc3c3008301b1f3b.json
+  s_43ab34a2e1da95::t_ec2c5452326dc8 1-16
+.sqlx/query-2cfcacf5b27c96c6ec2f155fe1e31a8af2954596c41948effa3fdacbeca85ff8.json
+  s_43ab34a2e1da95::t_1e5cd4f6681c22 1-17
+.sqlx/query-3435718693d5d63de41a841d070d7a59ec1dfb89764dcf71cb72537c324e0885.json
+  s_43ab34a2e1da95::t_a86eafd009a221 1-15
+.sqlx/query-46d7cc0413a7a474925662352c916dc515e71460f7d3c981d53811e1571f38ac.json
+  s_43ab34a2e1da95::t_9f5aa2bbf52849 1-23
+.sqlx/query-4bcb5e3c0f40248d133623090f0148f36feb7c4620d7d94c0eebe6c07faabd03.json
+  s_43ab34a2e1da95::t_234118d7f24260 1-15
+.sqlx/query-4e4cc9f31ce0bf18f8464360d9b289db7982adae3f8b1623ebdd27680f7390d9.json
+  s_43ab34a2e1da95::t_011ec7f846b6e3 3,11-12,17
+.sqlx/query-51cbcc0001446e8ef3fd14de27a32daa91abc35cfa6b51077afeab1d31829b27.json
+  s_43ab34a2e1da95::t_a90859d39d08e6 1-16
+.sqlx/query-53dafbff0911083a512ce80acbbe8fb10c44bd187a09781ed478ff2c30648523.json
+  s_43ab34a2e1da95::t_7ee82fd7871895 1-15
+.sqlx/query-56dc6032711d3972cbca34f4d5aa385dc3534c01eba87561fe07253a76b2931e.json
+  s_43ab34a2e1da95::t_af2c6ced21e783 1-22
+.sqlx/query-5f99e306079c6048a0ab804bf469ddc26cbe49d85c6d7a4698b3ec535926ac9a.json
+  s_43ab34a2e1da95::t_a85f4fcd12ffe9 1-16
+.sqlx/query-63e19dfcbf003505c33963689f08ad340d728f6115aee369e4fbb0bcc37606a5.json
+  s_43ab34a2e1da95::t_ea78c1c064a1f9 1-22
+.sqlx/query-6d9f2c0d870c432c750b1b1b0136ef6b5a4ab1c7996045b07b81b5a5bc3e5108.json
+  s_43ab34a2e1da95::t_cb06a147a4ef92 1-23
+.sqlx/query-736ea3efba5cddc7639d1a946a2853207df778dade80d0656ed22c7c283c783f.json
+  s_43ab34a2e1da95::t_55afbf0692252b 1-22
+.sqlx/query-791bf45d611ba699e1f20175509ff3f6b256c3a232c16d274562142ea44c539d.json
+  s_43ab34a2e1da95::t_e54026613e9c00 1-14
+.sqlx/query-79a7ad4fbf5eb25b114ce8e06c6fb1aae482b356ac69558f1a351e6105a30d62.json
+  s_43ab34a2e1da95::t_a13354c8c7d9be 3,15
+.sqlx/query-7a76275ddef7987b82b544faaabdc8110068d60a57ce7cf1c83b50d3403ea02b.json
+  s_43ab34a2e1da95::t_cdb43fd476771e 1-17
+.sqlx/query-7a89c84434f8fa93c5d0264eb72f57e7a512469d54cc1ee68b71cdd0f6c8a392.json
+  s_43ab34a2e1da95::t_94c1fac059984b 1-18
+.sqlx/query-7c86e9ee35f07d8560cfcc3333356a928ca9a0692cb7c402ef65a72b6183fe50.json
+  s_43ab34a2e1da95::t_cacccba40f238d 1-25
+.sqlx/query-85299c4c67e32fc4a9c567b3ed0d21db2c963de7e1048550ee58a2d3243332d8.json
+  s_43ab34a2e1da95::t_18db602df126bf 1-22
+.sqlx/query-87d9322c11883b99ace9cff038cdaa4cd4bd75868e117f616d70d0b3cc973204.json
+  s_43ab34a2e1da95::t_9ad217bab973de 3,29-30,39
+.sqlx/query-8a2bb9b088b0487077e6b9fc76d17cd5909489520482ce96474334079d996093.json
+  s_43ab34a2e1da95::t_3190a5c575f196 1-34
+.sqlx/query-8f9e0ef7ddf0c6bd7bb41ae4bcbb64962b7fea55c02b45ac0b7842f62e81b864.json
+  s_43ab34a2e1da95::t_5a3b4027a069ae 1-16
+.sqlx/query-9261ce33def20973c8e2a7628f91df3ac1b06afd85f76b1cf33f51559664826f.json
+  s_43ab34a2e1da95::t_63488740951bbc 3,35-39,58-59,62
+.sqlx/query-9b8af7202da49f7467235c12e46e8758039fab29e68a9119a0f69f2fbb3e7a4f.json
+  s_43ab34a2e1da95::t_75bbd4660cc886 1-22
+.sqlx/query-9c2c8f6999533b5b7095c1d21280c3e06ca02e1b8b4c9d1f5ec85a0bba49b53c.json
+  s_43ab34a2e1da95::t_72e3d8b9d5dbc9 3,37,48
+.sqlx/query-a173e522e228934e271852bf50d0239d7fd0b3ba3ba6bc8ec4281daa34b10bef.json
+  s_43ab34a2e1da95::t_c99e585880378b 1-18
+.sqlx/query-aa240ab8a7b229fe2a0d37c46f9a765767247a946259c682a88986a77ef85be1.json
+  s_43ab34a2e1da95::t_ec68782d935154 1-24
+.sqlx/query-adf894ea4b2233a4980c80e3158c685cb7c2727036185360c3dbbd01d41214ab.json
+  s_43ab34a2e1da95::t_3567d6e8fa0a1e 1-22
+.sqlx/query-b57730092984c9b01c48aa6ca338f4621e5192d7bd4888ff56e254abc34f4da3.json
+  s_43ab34a2e1da95::t_4f7fabf16b84de 3,23
+.sqlx/query-b63e87cd2c71fba885062b37ea7eeb1591075581347156439d72f9021904476a.json
+  s_43ab34a2e1da95::t_7aade6abaffd47 3,10-14,29-30,33
+.sqlx/query-b7278c8b0ee0263a853f59274b852299dbd2b76efc02fe3827c8c0595652d362.json
+  s_43ab34a2e1da95::t_779abb6eec66ac 1-23
+.sqlx/query-b7a471e5576d525678dcc0e6da53cfd43c2fee72f393e575d544950e77f29679.json
+  s_43ab34a2e1da95::t_1ffba40e1c40bc 1-14
+.sqlx/query-b87dec21e2a489738762c198d17ffe34a02f46557de1f677bbfdf4f636c39f4b.json
+  s_43ab34a2e1da95::t_e929d3e76e1d97 1-18
+.sqlx/query-bf99e9f6048c9c21154c9e07680273d37469fc6fc4895650a31386074157f67b.json
+  s_43ab34a2e1da95::t_04ed346b41f452 1-26
+.sqlx/query-c0748e4bb2ecec03af749e368450f264614d7085bef93c7b16cfabb3eb8aab75.json
+  s_43ab34a2e1da95::t_8d3fff3a757440 1-14
+.sqlx/query-c0bf5906b801cc6a4a7755205cdd71ff9a48b5bb0d84412e56ccf80b218a3a2d.json
+  s_43ab34a2e1da95::t_94a9896bba1761 3,15-17,24
+.sqlx/query-c22e5294ca68b8e0782e74f77845ceb2d5c0c21cc278da636347ec2c69251186.json
+  s_43ab34a2e1da95::t_ff5fb6b2cda05a 3,35-39,58-59,62
+.sqlx/query-c9165f0dff3f80083c026fa4579a87ec5c11fc47b409ee22da2a7f52ffa56bdb.json
+  s_43ab34a2e1da95::t_d27a15ee944831 1-17
+.sqlx/query-d66e358fa571255fc6092ae1dd95f0c92cec2cf42e7f82491b6aac8a18190629.json
+  s_43ab34a2e1da95::t_6818b5082d178b 3,53-57,77,81
+.sqlx/query-d7332d7d61d57d8e977fba8d2bbfa1e737f91e5db53022b684bdc642028dc5c6.json
+  s_43ab34a2e1da95::t_c66a76d9796902 1-15
+.sqlx/query-e2559a8088b206920dfa79f03b627d39ecdc8d79c11446dda91c87152d70f009.json
+  s_43ab34a2e1da95::t_11b9be0eadae8e 1-15
+.sqlx/query-e3321072a3aa14909d2c58afca74a2977624cb744dcd0bab83e98dcf5462a580.json
+  s_43ab34a2e1da95::t_0f3edf181cbc41 1-24
+.sqlx/query-e3e2de657c88ace1e1e00726a5b27a4d50f2f76525630abac4eac513f94719bd.json
+  s_43ab34a2e1da95::t_86e00c9269bdc7 1-14
+.sqlx/query-e9c6a01623e8fc0669c5764a3e5fabf98aee4ac111b9c9fdf9ee08ed2bc92df5.json
+  s_43ab34a2e1da95::t_334ce3d590a3b6 1-22
+.sqlx/query-ed4402394f0d245ad1817cd7bf7bf32bf7096f2b41f8693464abda66950f97c2.json
+  s_43ab34a2e1da95::t_46749a57f5cf24 1-29
+.sqlx/query-f2dee22426804f7526bec332eb59d0c61ecd00cd2447c66742d7b48746a2483a.json
+  s_43ab34a2e1da95::t_1643ca9c4621fb 1-24
+.sqlx/query-fc654369100bcae4663b353b2dd9da22adab235e622628c046d544493de2821c.json
+  s_43ab34a2e1da95::t_f97672a6a8e712 1-58
+.sqlx/query-fd40ef68739098d2dd619a54cecd391ab11357d4eeb30998e6e8a5ac4b028a86.json
+  s_43ab34a2e1da95::t_778b7588e54dc5 1-15
+.sqlx/query-ff574a14d9b75986427060d5361185fd2b048f608c8ce997d496a327c228be4c.json
+  s_43ab34a2e1da95::t_94ca0c71095ce1 1-18
+Cargo.lock
+  s_43ab34a2e1da95::t_b95bbdc2b01fb9 758,1375,1427,4404,4418,11772,11776,11785,11790,11805,11870-11889,11983,17261,17495-17505,18502,19387-19400,21915,21928,25103
+apps/web/src/features/agent-cards/CLAUDE.md
+  s_43ab34a2e1da95::t_c25967f0ecf271 1
+apps/web/src/features/agent-requests/CLAUDE.md
+  s_43ab34a2e1da95::t_5367c509730d55 1
+apps/web/src/lib/service-clients/service-agent-fold/generated/types.ts
+  s_43ab34a2e1da95::t_56179ea4b0e269 1443-1445,2693-2694
+apps/web/src/lib/service-clients/service-agent-reviews/generated/types.ts
+  s_43ab34a2e1da95::t_ec4e2b1958a4ef 247-309,494-503,520-522,655-656,754-755,1232-1233
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/driveLoss.ts
+  s_43ab34a2e1da95::t_15952d644341ca 1-21
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/driveLossCount.ts
+  s_43ab34a2e1da95::t_f8e3835f1723d9 1-20
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/driveReport.ts
+  s_43ab34a2e1da95::t_b016586edd007d 1-58
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/importKind.ts
+  s_43ab34a2e1da95::t_7b47980652176c 43-45
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/importSource.ts
+  s_43ab34a2e1da95::t_cd0fcc646b3160 23
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_43ab34a2e1da95::t_ea8d6b9f052351 156-158,259
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/notionImportReport.ts
+  s_43ab34a2e1da95::t_4224ea685c29a4 11,66
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/notionImportReportDrive.ts
+  s_43ab34a2e1da95::t_47bacb3fcdda91 1-9
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/runErrorKind.ts
+  s_43ab34a2e1da95::t_de33e9f71e1c82 23
+apps/web/src/lib/service-clients/service-cognition/generated/tools/schemas.ts
+  s_43ab34a2e1da95::t_978c33c36e5842 5208,5263,11423-11425,11658,11747-11749,11806-11808,11888-12590,12650-12702,12727-12728,12790-12792,13025,13114-13116,13173-13175,13255-13300,13447-13449,13682,13771-13773,13830-13832,13912-13957,14236-14238,14471,14560-14562,14619-14621,14701-14746,14822,16175,16240
+apps/web/src/lib/service-clients/service-cognition/generated/tools/tool.ts
+  s_43ab34a2e1da95::t_1c3a778de9e024 258-261,866-869,1518-1521
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_43ab34a2e1da95::t_16a0c9c0552682 1055-1056,3779-3782,3822,3846-3855,8646,8654-8660,11502-11505,11816-11869,11896-11917,13861,16573
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_43ab34a2e1da95::t_5fbae9d7049bd1 5435-5534,6496-6499,6606-6607,7062-7072,7768
+apps/web/src/lib/service-clients/service-scheduled-action/generated/client.ts
+  s_43ab34a2e1da95::t_93c2410fc3e583 49,753-843
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/checkedStepProblems.ts
+  s_43ab34a2e1da95::t_309e05c799fa20 14,20-22
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/draftedRoutine.ts
+  s_43ab34a2e1da95::t_1ced0e31d245b6 14,39-41
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/executionRecordResponseAllOf.ts
+  s_43ab34a2e1da95::t_a419ec89447693 11-12
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/index.ts
+  s_43ab34a2e1da95::t_68fe4a19572d42 208-209,245-251,311-317,325
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/routineInput.ts
+  s_43ab34a2e1da95::t_96c1f34185ecef 1-26
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/routineInputKind.ts
+  s_43ab34a2e1da95::t_cf9b828106a872 1-22
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/routineProgram.ts
+  s_43ab34a2e1da95::t_e93001c25c6ebc 8,10,13,27-30,38-41
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/routineSubRoutine.ts
+  s_43ab34a2e1da95::t_7341813e69380b 1-43
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/routineSubRoutineTrigger.ts
+  s_43ab34a2e1da95::t_340cccdff824a8 1-17
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/routineSubRoutineTriggerOneOf.ts
+  s_43ab34a2e1da95::t_695ce51b17b2be 1-22
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/routineSubRoutineTriggerOneOfAfterMinutes.ts
+  s_43ab34a2e1da95::t_f735d77c0511cf 1-13
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/routineSubRoutineTriggerOneOfFour.ts
+  s_43ab34a2e1da95::t_1f095b70ae4eda 1-20
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/routineSubRoutineTriggerOneOfFourType.ts
+  s_43ab34a2e1da95::t_46d2d399397b07 1-15
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/routineSubRoutineTriggerOneOfType.ts
+  s_43ab34a2e1da95::t_379c26dfbd7338 1-15
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/spawnSubRoutine.ts
+  s_43ab34a2e1da95::t_a54ef3a4599ee5 1-39
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/spawnSubRoutineAt.ts
+  s_43ab34a2e1da95::t_44b3f1018a2d33 1-13
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/spawnSubRoutineEnabled.ts
+  s_43ab34a2e1da95::t_2f2b172836c607 1-13
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/spawnSubRoutineInputs.ts
+  s_43ab34a2e1da95::t_dd6eae8377be0e 1-13
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/spawnSubRoutineKey.ts
+  s_43ab34a2e1da95::t_44c07aa7ea395c 1-13
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/spawnSubRoutineName.ts
+  s_43ab34a2e1da95::t_6c907120c079df 1-12
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/spawnSubRoutineTrigger.ts
+  s_43ab34a2e1da95::t_2a25792632902f 1-10
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/stepProblem.ts
+  s_43ab34a2e1da95::t_1ce732e901d326 14,19-21
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/subRoutine.ts
+  s_43ab34a2e1da95::t_4e5edc197e2366 14-16
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/subRoutineId.ts
+  s_43ab34a2e1da95::t_897f3f6237c3dc 1-13
+apps/web/src/lib/service-clients/service-scheduled-action/openapi.json
+  s_43ab34a2e1da95::t_16a95506129b19 679-777,3925,3935-3938,4578-4584,4808,5595-5622,5877-5883,5908-5914,5996-6085,6688-6731,6767,6775-6778,6804,6821-6824
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_43ab34a2e1da95::t_16166b4188ebeb 2192
+apps/web/src/lib/service-clients/service-storage/generated/schemas/mergedRecord.ts
+  s_43ab34a2e1da95::t_f13bb28a56b80b 7,15-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/mergedRecordLabel.ts
+  s_43ab34a2e1da95::t_61648bdbbf96f0 1-13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/teamOutOfOfficeItem.ts
+  s_43ab34a2e1da95::t_1f3d6031fbd069 20-22
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_43ab34a2e1da95::t_7bf2eaf0c83a08 2574-2579,12337-12342,12355-12360,12452-12457,12466-12471
+apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts
+  s_43ab34a2e1da95::t_3a40c4977ea10d 740-747,2879-2891,2910-2917,3132-3151,3510-3514,3694-3703,29200-29348,44593,44750-44756
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_43ab34a2e1da95::t_c4dd35d347de59 58922-58925,74191-74197
+crates/import_drive/CLAUDE.md
+  s_43ab34a2e1da95::t_b4895d2066f6cd 1
+crates/secret_masking/CLAUDE.md
+  s_43ab34a2e1da95::t_9f6370c53e648a 1
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_43ab34a2e1da95::t_e55e4192b4f16a 75-76,102-103,111-113
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_43ab34a2e1da95::t_e5a4b3c34d7287 690-692,768-771,817,829,831-832,834-835,858-859,868,888
+packages/sdk/specs/storage.json
+  s_43ab34a2e1da95::t_140b77632a8562 58922-58925,74191-74197
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_43ab34a2e1da95::t_a8f37eb9eb66b4 369-372,437-440,502-510,980-981
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ff1473c562e1dcfecd3168d97b138fe1a4db6b6b",
+  "prompts": {},
+  "sessions": {
+    "s_003d465c02c1f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97381b8f-2afb-4fd5-b15c-bd8b0bedf8a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_43ab34a2e1da95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "821dd7ba-4044-463c-bf2f-7b1c4804bfb0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
