@@ -35,8 +35,9 @@ The bar's wrapper in `Document.tsx` placed it 16px from the top and right of
 the viewer at its natural width. On touch the pane's top bar floats over the
 viewer and reserves its height as `--mobile-content-inset-top`, which the
 channel's and spreadsheet's find bars use and the PDF's did not; nor did it
-cap its width to the pane. In Drive the viewer sits below a toolbar row, which
-hid the problem there.
+cap its width to the pane. In Drive the viewer sits below a toolbar row, so
+in a phone's browser the bar landed at the top bar's bottom edge instead of
+under it.
 
 ## Fix
 
