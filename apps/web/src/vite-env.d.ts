@@ -46,6 +46,7 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_CONTACT_LISTS?: string;
   readonly VITE_ENABLE_WHATSAPP_LINKED?: string;
   readonly VITE_ENABLE_CLICKUP_IMPORT?: string;
+  readonly VITE_ENABLE_WHOLE_DAY_DATES?: string;
   readonly VITE_ENABLE_ASANA_IMPORT?: string;
   readonly VITE_ENABLE_IOS_APP_REVIEW_PROMPT?: string;
 }

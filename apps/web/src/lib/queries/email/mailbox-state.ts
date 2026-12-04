@@ -144,12 +144,17 @@ export async function setEmailMailboxFolderStates(
   // The client's exchange routes through this host; they are made together.
   const client = getGraphqlSoupClient();
   const host = getGraphqlCacheHost();
-  const outcomes: PromiseSettledResult<void>[] = [];
+  const outcomes: Promise<PromiseSettledResult<void>[]>[] = [];
   for (let start = 0; start < threadIds.length; start += FOLDER_BATCH_SIZE) {
     const batch = threadIds.slice(start, start + FOLDER_BATCH_SIZE);
     const last = start + FOLDER_BATCH_SIZE >= threadIds.length;
-    try {
-      const settled = await context.run(() =>
+    let queued!: () => void;
+    const inQueue = new Promise<void>((resolve) => {
+      queued = resolve;
+    });
+    const settled = settleBatch(
+      batch,
+      context.run(() =>
         setEmailMailboxFolderState(
           client,
           host,
@@ -157,7 +162,10 @@ export async function setEmailMailboxFolderStates(
           context,
           {
             ...options,
-            onDispatched: last ? options?.onDispatched : undefined,
+            onDispatched: () => {
+              queued();
+              if (last) options?.onDispatched?.();
+            },
             heldUntilAnswered: batch
               .map(String)
               .filter((id) => unpredicted.has(id)),
@@ -166,17 +174,30 @@ export async function setEmailMailboxFolderStates(
             undoneTrashes,
           }
         )
-      );
-      outcomes.push(...settled);
-    } catch (reason) {
-      outcomes.push(
-        ...batch.map(() => ({ status: 'rejected' as const, reason }))
-      );
-    }
+      )
+    );
+    outcomes.push(settled);
+    // A batch in the cache's queue is replayed by the next tab if this one
+    // closes, so the next batch is queued at once rather than after the
+    // server answers this one; the queue still runs them in order. Without
+    // the queue each batch is sent once the one before it is answered.
+    await Promise.race([inQueue, settled]);
   }
+  const settled = (await Promise.all(outcomes)).flat();
   // A restore the cache never queued shows them once it is sent or answered.
   showPredicted();
-  return outcomes;
+  return settled;
+}
+
+async function settleBatch(
+  batch: readonly string[],
+  write: Promise<PromiseSettledResult<void>[]>
+): Promise<PromiseSettledResult<void>[]> {
+  try {
+    return await write;
+  } catch (reason) {
+    return batch.map(() => ({ status: 'rejected' as const, reason }));
+  }
 }
 
 /** The returned thread updates local Mail membership. Server-owned lists,

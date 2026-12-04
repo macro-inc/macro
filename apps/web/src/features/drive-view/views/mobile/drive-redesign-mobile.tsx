@@ -1157,10 +1157,12 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                 disabled={inlineEdit.isPending()}
                                 onCommit={(name) =>
                                   inlineEdit.runCommit(async () => {
-                                    await host.createFolderInline(
-                                      name,
-                                      inlineEdit.creatingFolder()?.parentId ??
-                                        null
+                                    return (
+                                      (await host.createFolderInline(
+                                        name,
+                                        inlineEdit.creatingFolder()?.parentId ??
+                                          null
+                                      )) !== undefined
                                     );
                                   })
                                 }
@@ -1261,10 +1263,12 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                 disabled={inlineEdit.isPending()}
                                 onCommit={(name) =>
                                   inlineEdit.runCommit(async () => {
-                                    await host.createFolderInline(
-                                      name,
-                                      inlineEdit.creatingFolder()?.parentId ??
-                                        null
+                                    return (
+                                      (await host.createFolderInline(
+                                        name,
+                                        inlineEdit.creatingFolder()?.parentId ??
+                                          null
+                                      )) !== undefined
                                     );
                                   })
                                 }

@@ -347,12 +347,7 @@ function NewTop(props: { channelId: string }) {
       </Show>
       <Show when={!isActivePhoneCall()}>
         <SplitHeaderRight>
-          {/* An agent teammate's DM: its sidebar, and Screen opens its computer. */}
-          <Show when={teammateSidebar?.teammate()}>
-            <HeaderIsland class="px-1">
-              <TeammateSidebarToggle />
-            </HeaderIsland>
-          </Show>
+          {/* An agent teammate's DM: Screen opens its computer. */}
           <Show when={screenHarnessId()}>
             {(harnessId) => (
               <HeaderIsland class="px-1">
@@ -373,6 +368,14 @@ function NewTop(props: { channelId: string }) {
                 <ChannelCallButton grouped channelId={props.channelId} />
               </HeaderActionGroup>
             </div>
+          </HeaderIsland>
+        </SplitHeaderRight>
+      </Show>
+      {/* An agent teammate's DM: its side panel, its own button right of Call. */}
+      <Show when={!isActivePhoneCall() && teammateSidebar?.teammate()}>
+        <SplitHeaderRight>
+          <HeaderIsland class="px-1">
+            <TeammateSidebarToggle />
           </HeaderIsland>
         </SplitHeaderRight>
       </Show>

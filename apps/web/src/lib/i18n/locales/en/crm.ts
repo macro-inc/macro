@@ -226,6 +226,15 @@ export default {
     'This contact or company is no longer available to edit.',
   contactEditInvalid:
     'This change is unavailable. Check the value and try again.',
+  linkedin: 'LinkedIn',
+  addLinkedin: 'Add LinkedIn',
+  editLinkedin: 'Edit LinkedIn',
+  removeLinkedin: 'Remove LinkedIn',
+  openLinkedin: 'Open LinkedIn',
+  saveLinkedin: 'Save',
+  linkedinPlaceholder: 'linkedin.com/in/name',
+  linkedinInvalid:
+    'Enter a LinkedIn profile link, such as linkedin.com/in/name.',
   domain: 'Domain',
   domains: 'Domains',
   addDomain: 'Add domain',

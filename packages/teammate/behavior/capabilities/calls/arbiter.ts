@@ -40,6 +40,10 @@ export const placedTtlMs = 15 * minute;
 export const maxPlaceFailures = 3;
 export const maxPerHour = 1;
 export const maxPerDay = 3;
+/** Calls one teammate places to other teammates in a day, all together. */
+export const maxAgentCallsPerDay = 10;
+/** After another agent calls, this long before the agent may call one. */
+export const agentChainMs = 60 * 60_000;
 /** After a clean exit, how soon the same live call may be joined again. */
 export const retryMs = 15_000;
 /** No ping-pong: a request can't move the agent again for this long. */
@@ -898,7 +902,12 @@ export const sweepPlaced = (
 };
 
 export type Target =
-  | { readonly kind: 'user'; readonly id: string }
+  | {
+      readonly kind: 'user';
+      readonly id: string;
+      /** An agent account: another teammate. */
+      readonly agent?: boolean;
+    }
   | {
       readonly kind: 'channel';
       readonly id: string;
@@ -918,7 +927,12 @@ export type PlaceContext = {
   readonly now: Temporal.Instant;
   readonly rows: readonly PlaceRow[];
   readonly noCall: ReadonlySet<string>;
+  /** When another agent last called this one, if ever. */
+  readonly calledByAgentAt?: Temporal.Instant;
 };
+
+const isAgentTarget = (target: Target): boolean =>
+  target.kind === 'user' && target.agent === true;
 
 export const finished = (event: PlaceEvent): boolean =>
   event === 'no_answer' || event === 'ended' || event === 'expired';
@@ -998,8 +1012,40 @@ export const placeRules: readonly PlaceRule[] = [
       asked?.id === me && "Its own message isn't a request.",
   },
   {
+    rule: 'chain',
+    no: ({ target }, { now, calledByAgentAt }) =>
+      isAgentTarget(target) &&
+      calledByAgentAt !== undefined &&
+      elapsed(now, calledByAgentAt) < agentChainMs &&
+      'Another agent called you within the hour, and a call from an agent never leads to a call to another: say what you need in a message instead.',
+  },
+  {
+    rule: 'agent-limit',
+    no: ({ target }, { rows, now }) =>
+      isAgentTarget(target) &&
+      rows.filter(
+        (row) =>
+          row.event === 'queued' &&
+          row.agent === true &&
+          elapsed(now, row.at) < 24 * hour
+      ).length >= maxAgentCallsPerDay &&
+      `You already called other agents ${maxAgentCallsPerDay} times today.`,
+  },
+  {
+    rule: 'agent-limit',
+    no: (request, context) =>
+      isAgentTarget(request.target) &&
+      queuedFor(request, context, hour).length > 0 &&
+      `${request.target.id} was already called in the last hour.`,
+  },
+  {
     rule: 'owner-order',
     ok: ({ asked }, { owner }) => asked?.id === owner && asked.sure,
+  },
+  // Another teammate, on the agent's own work: nobody needs to have asked.
+  {
+    rule: 'teammate',
+    ok: ({ target, asked }) => isAgentTarget(target) && asked === null,
   },
   {
     rule: 'nobody-asked',
