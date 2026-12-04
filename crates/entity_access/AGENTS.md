@@ -44,5 +44,7 @@ crates: check callers before changing a signature. Writing grants →
   fences and their statement timeouts.
 - Signed `agent_id` attribution becomes a bot receipt only for new message posts; reads,
   edits, deletes and reactions keep the caller identity.
+- Resolve Soup call viewers via `get_call_list_viewers` + `CallListReach` (direct
+  grants for standalone calls; direct/channel/team for channel and imported calls).
 
 Rules: `.agents/rules/rust/security.md` · Skill: `cloud-storage-hexagonal-architecture`.

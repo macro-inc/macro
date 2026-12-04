@@ -72,6 +72,7 @@ import UsersIcon from '@icon/system/regular/users.svg';
 import IconX from '@icon/system/regular/x.svg';
 import { updateAgentSessionSharePermissions } from '@queries/agent-session/share-permissions';
 import {
+  isCallTeamShareable,
   setCallRecordTeamShareCache,
   sharePermissionFromCallRecord,
   updateCallTeamShare,
@@ -1447,7 +1448,7 @@ export function ShareModal(props: ShareModalProps) {
   const canShareWithTeam = () =>
     isTeamShareSupportedForItem(props.itemType) &&
     (props.itemType !== 'call' ||
-      (callRecordQuery.isSuccess && callRecordQuery.data.channelId != null));
+      (callRecordQuery.isSuccess && isCallTeamShareable(callRecordQuery.data)));
 
   // Calls read team access from their record; everything else waits for its
   // permissions so the control never shows "None" before the real level.
