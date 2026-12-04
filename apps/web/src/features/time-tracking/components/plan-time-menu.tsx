@@ -60,6 +60,7 @@ export function PlanTimeMenu(props: PlanTimeMenuProps): JSX.Element {
               list.setSelectedIndex(0);
             }}
             onKeyDown={(event) => {
+              if (event.isComposing) return;
               if (event.key === 'ArrowDown') {
                 event.preventDefault();
                 list.selectNext();

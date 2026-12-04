@@ -109,7 +109,7 @@ export function LogTimeInput(props: LogTimeInputProps): JSX.Element {
         value={text()}
         onInput={(event) => setText(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.key !== 'Enter') return;
+          if (event.key !== 'Enter' || event.isComposing) return;
           const current = parsed();
           if (current.kind === 'length') {
             event.preventDefault();
