@@ -36,7 +36,12 @@ vi.mock('@core/constant/allBlocks', () => ({
 }));
 vi.mock('./previewTarget', () => ({
   previewBlockTarget: (entity: PreviewPanelSelection) => ({
-    blockType: entity.type === 'document' ? entity.fileType : entity.type,
+    blockType:
+      entity.type === 'document'
+        ? entity.fileType
+        : entity.type === 'crm_company'
+          ? 'company'
+          : entity.type,
     blockId: entity.id,
   }),
 }));
@@ -335,3 +340,58 @@ it.each([undefined, 'thread'])(
     second.unmount();
   }
 );
+
+it.each([
+  { held: { type: 'document', fileType: 'md', id: 'task' }, blockType: 'md' },
+  { held: { type: 'crm_company', id: 'task' }, blockType: 'company' },
+  { held: { type: 'initiative', id: 'task' }, blockType: 'initiative' },
+] as const)(
+  'sends a comment to the view already showing the $blockType',
+  async ({ held, blockType }) => {
+    const first = setup();
+    const second = setup();
+    first.stack.reset(held);
+    const location =
+      blockType === 'initiative'
+        ? { section: 'overview', discussionId: 'comment' }
+        : { comment_id: 'comment' };
+    const target = {
+      blockType,
+      blockId: 'task',
+      aliasContext: undefined,
+      params: location,
+    };
+
+    expect(second.selectionGuard.canSelect(target)).toBe(false);
+    expect(activate).toHaveBeenCalledOnce();
+    await getBlockHandle.mock.results[0].value;
+    expect(getBlockHandle).toHaveBeenCalledWith('task', blockType);
+    expect(goToLocationFromParams).toHaveBeenCalledWith(location);
+    expect(toast.alert).not.toHaveBeenCalled();
+
+    getBlockHandle.mockClear();
+    expect(second.selectionGuard.canSelect(target, 'restore')).toBe(false);
+    expect(getBlockHandle).not.toHaveBeenCalled();
+    first.unmount();
+    second.unmount();
+  }
+);
+
+it('only tells a project open elsewhere where to land when a message is named', () => {
+  const first = setup();
+  const second = setup();
+  first.stack.reset({ type: 'initiative', id: 'project' });
+  const target = {
+    blockType: 'initiative' as const,
+    blockId: 'project',
+    aliasContext: undefined,
+    params: { section: 'overview' as const },
+  };
+
+  expect(second.selectionGuard.canSelect(target)).toBe(false);
+  expect(getBlockHandle).not.toHaveBeenCalled();
+  expect(toast.alert).toHaveBeenCalledWith('Content already open');
+  expect(second.selectionGuard.locateElsewhere(target)).toBe(false);
+  first.unmount();
+  second.unmount();
+});

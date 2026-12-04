@@ -14,6 +14,7 @@ import {
   useSplitRouter,
 } from '@app/lib/split-router';
 import { projectDetailRoute, tasksSplitRoute } from '@app/routes/routes';
+import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { SidePanel } from '@components/app/side-panel';
 import { SplitBackButton } from '@components/app/split-layout/components/SplitHeader';
@@ -25,9 +26,11 @@ import {
 import { useViewRestoration } from '@components/app/split-layout/view-restoration';
 import { viewRestorationKey } from '@components/app/split-layout/view-restoration-key';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { Show } from 'solid-js';
+import { createMethodRegistration } from '@core/orchestrator';
+import { createComputed, createSignal, Show } from 'solid-js';
 import { TasksDetailView } from './components/TasksDetailView';
 import { projectDetailSearch } from './project-detail-search';
+import { projectDiscussionOpener } from './project-discussion-opener';
 import { TasksView } from './tasks-view';
 import { TasksViewSkeleton } from './tasks-view-skeleton';
 import { returnToTime, type TasksTimeView } from './time-view';
@@ -114,6 +117,31 @@ export function ProjectDetailRouteView() {
   const params = useRouteParams(projectDetailRoute);
   const [search] = createSearchParams(projectDetailSearch);
   const navigate = useNavigate();
+  const orchestrator = useGlobalBlockOrchestrator();
+  const [navigationRequest, setNavigationRequest] = createSignal<number>();
+  // Notifications and links aim a project that is already open through its
+  // block handle; without one the click only brings this pane forward.
+  createComputed(() => {
+    const projectId = params.projectId;
+    const handle = orchestrator.registerBlockHandle('initiative', projectId);
+    createMethodRegistration(() => handle, {
+      goToLocationFromParams: projectDiscussionOpener({
+        shown: () => ({
+          section: params.section,
+          discussionId: search.discussionId,
+        }),
+        open: (discussionId) =>
+          navigate(
+            {
+              route: projectDetailRoute,
+              params: { projectId, section: 'overview' },
+            },
+            { search: { project: { discussionId: [discussionId] } } }
+          ),
+        landAgain: () => setNavigationRequest((count) => (count ?? 0) + 1),
+      }),
+    });
+  });
   return (
     <>
       <ProjectBreadcrumb
@@ -136,6 +164,7 @@ export function ProjectDetailRouteView() {
                   section: params.section,
                   discussionId: search.discussionId,
                 }}
+                navigationRequest={navigationRequest()}
                 onDelete={() =>
                   navigate({ route: tasksSplitRoute, params: {} })
                 }
