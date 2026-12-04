@@ -157,11 +157,8 @@ export const approvalsContext = (
         client.channels.byId(channelId).participants(),
       ]);
       return participants
-        .filter(
-          ({ user_id, left_at }) =>
-            user_id !== me.id && (left_at === undefined || left_at === null)
-        )
-        .map(({ user_id }) => user_id);
+        .map(({ user_id }) => user_id)
+        .filter((id) => id !== me.id);
     },
     posted: async (channelId) => {
       const authors = new Set<string>();
