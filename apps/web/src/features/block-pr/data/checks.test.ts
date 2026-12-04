@@ -24,7 +24,6 @@ import {
   prPageReadyToMerge,
   prReviewIslandVisible,
   prRowHeight,
-  prSamplesEnabled,
   prStatusBand,
   prVisibleChecks,
 } from '../primitives/pr-page-state';
@@ -560,41 +559,6 @@ describe('PR page state', () => {
     ]);
   });
 
-  it('remembers an explicit development sample choice for the session and clears it on disable', () => {
-    const values = new Map<string, string>();
-    const storage = {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        values.set(key, value);
-      },
-      removeItem: (key: string) => {
-        values.delete(key);
-      },
-    };
-    expect(
-      prSamplesEnabled({
-        devMode: true,
-        localVite: false,
-        search: '?pr-samples=1',
-        storage,
-      })
-    ).toBe(true);
-    expect(
-      prSamplesEnabled({ devMode: true, localVite: false, search: '', storage })
-    ).toBe(true);
-    expect(
-      prSamplesEnabled({
-        devMode: true,
-        localVite: false,
-        search: '?pr-samples=0',
-        storage,
-      })
-    ).toBe(false);
-    expect(
-      prSamplesEnabled({ devMode: true, localVite: false, search: '', storage })
-    ).toBe(false);
-  });
-
   it('keeps lifecycle above review and check tints', () => {
     const failing = [check('build', 'completed', 'failure')];
     const reviewers = [
@@ -763,46 +727,9 @@ describe('PR page state', () => {
       after: '',
     });
   });
-  it('uses compact and touch row sizes and gates samples before browser reads', () => {
+  it('uses compact and touch row sizes', () => {
     expect(prRowHeight('compact')).toBe(30);
     expect(prRowHeight('touch')).toBe(44);
-    const storage = {
-      getItem: () => {
-        throw Error('storage read');
-      },
-      setItem: () => {
-        throw Error('storage write');
-      },
-      removeItem: () => {
-        throw Error('storage remove');
-      },
-    };
-    expect(
-      prSamplesEnabled({
-        devMode: false,
-        localVite: false,
-        search: '?pr-samples=1',
-        storage,
-      })
-    ).toBe(false);
-    expect(
-      prSamplesEnabled({
-        devMode: true,
-        localVite: false,
-        search: '?pr-samples=1',
-      })
-    ).toBe(true);
-    expect(
-      prSamplesEnabled({
-        devMode: true,
-        localVite: false,
-        search: '?pr-samples=1',
-        storage,
-      })
-    ).toBe(true);
-    expect(
-      prSamplesEnabled({ devMode: true, localVite: false, search: '', storage })
-    ).toBe(false);
   });
 });
 

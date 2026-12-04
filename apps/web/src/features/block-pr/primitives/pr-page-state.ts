@@ -1,4 +1,3 @@
-import { DEV_MODE_ENV } from '@core/constant/featureFlags';
 import type {
   GithubPullRequestCheckRun,
   GithubPullRequestReviewDecision,
@@ -138,48 +137,6 @@ export function prVisibleChecks(
 export type PrListDensity = 'compact' | 'touch';
 export function prRowHeight(density: PrListDensity): number {
   return density === 'touch' ? 44 : 30;
-}
-
-/** Production never reads the URL or storage. Browser APIs can be disabled. */
-export function prSamplesEnabled(
-  options: {
-    devMode?: boolean;
-    localVite?: boolean;
-    search?: string;
-    storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-  } = {}
-): boolean {
-  if (
-    !(options.devMode ?? DEV_MODE_ENV) &&
-    !(options.localVite ?? Boolean(import.meta.hot))
-  )
-    return false;
-  let search = '';
-  try {
-    search =
-      options.search ??
-      (typeof location === 'undefined' ? '' : location.search);
-  } catch {
-    return false;
-  }
-  const value = new URLSearchParams(search).get('pr-samples');
-  try {
-    const storage =
-      options.storage ??
-      (typeof sessionStorage === 'undefined' ? undefined : sessionStorage);
-    if (value === '1') {
-      storage?.setItem('pr-samples', '1');
-      return true;
-    }
-    if (value === '0') {
-      storage?.removeItem('pr-samples');
-      return false;
-    }
-    return storage?.getItem('pr-samples') === '1';
-  } catch {
-    // An explicit URL choice still works when storage is restricted.
-    return value === '1';
-  }
 }
 
 /** The desktop review island belongs to a populated Changes tab. */

@@ -7,7 +7,6 @@ import type { PrPageReadModel } from '../context/pr-page-read-model';
 import { summarizeChecks } from '../data/checks';
 import { createPrChangesSource } from '../data/pr-changes';
 import { usePrDetail } from '../data/pr-detail';
-import { createSamplePrPage, prSampleScenario } from '../data/pr-page-samples';
 import type { PrForeignEntityData } from '../data/queries';
 import type { MergePullRequestTarget } from '../primitives/create-merge-pull-request-action';
 import {
@@ -16,10 +15,7 @@ import {
 } from '../primitives/create-pr-actions';
 import { createPrPageActions } from '../primitives/create-pr-page-actions';
 import { prPageReviewers } from '../primitives/pr-merge-state';
-import {
-  prPageReadyToMerge,
-  prSamplesEnabled,
-} from '../primitives/pr-page-state';
+import { prPageReadyToMerge } from '../primitives/pr-page-state';
 import { prPageTimeline } from '../primitives/pr-page-timeline';
 import { prLinksTarget, usePrLinksQuery } from './pr-links-query';
 
@@ -97,7 +93,7 @@ export function adaptPrPage(
   };
 }
 
-/** Route entry: sample mode never instantiates live query or mutation hooks. */
+/** Route entry for live PR reads and actions. */
 export function usePrPageContext(
   id: Accessor<string>,
   confirmMerge: (
@@ -114,15 +110,6 @@ export function usePrPageContext(
   detail?: Accessor<PrForeignEntityData | undefined>;
   providerContext?: { error: Accessor<unknown>; retry: () => Promise<void> };
 } {
-  if (prSamplesEnabled()) {
-    let search = '';
-    try {
-      if (typeof location !== 'undefined') search = location.search;
-    } catch {
-      // Restricted browser environments do not expose location.
-    }
-    return createSamplePrPage(prSampleScenario(search));
-  }
   const model = usePrDetail(id, {
     mergeOptions: () => true,
     sourceContext: () => true,

@@ -26,11 +26,7 @@ import {
   type PrTabSelectionSource,
 } from '../views/shared/pr-page-pager';
 import { decodePrChanges } from './pr-changes';
-import {
-  createSamplePrPage,
-  prSampleScenario,
-  samplePrPage,
-} from './pr-page-samples';
+import { createSamplePrPage, samplePrPage } from './pr-page-samples';
 
 describe('decodePrChanges', () => {
   it('shows the changeset GitHub provided', () => {
@@ -601,10 +597,6 @@ describe('PR page samples', () => {
     expect(
       samplePrPage('open').changes.summary()?.changeset?.files.length
     ).toBe(12);
-    expect(prSampleScenario('?pr-scenario=file-progress')).toBe(
-      'file-progress'
-    );
-    expect(prSampleScenario('?pr-scenario=unknown')).toBe('open');
   });
 
   it('keeps sample writes local and updates review and viewed state', async () => {

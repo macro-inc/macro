@@ -171,9 +171,15 @@ A missing captured anchor leaves a file pill. File pills and code windows appear
 below author headers and above comment bodies. Suggested-change fences render
 as display-only blocks.
 Review comments with no current line but a retained originalLine show a small
-**Outdated** badge in the thread header on desktop and phone. Their file anchor
-keeps the original line; outdatedness never collapses the thread or implies
-resolution. Resolved status is not available yet.
+**Outdated** badge with violet ink and a same-hue inset ring, distinct from running
+checks' gold. Every timeline review thread has a full-header disclosure with the
+same adjacent caret as section headers, native keyboard activation and aria-expanded.
+Closed headers retain the author, file:line anchor, Outdated badge when applicable,
+and reply count; the file action remains independently operable. Outdated threads
+start closed and other threads start open. Choices stay with the page session
+across filtering, refreshes, Discussion collapse, tabs and responsive remounts;
+original-line anchors and reply grouping remain intact. Resolved status is not
+available yet; its future default belongs in the same centralized collapse condition.
 
 The M2 merge box uses the standard raised Card slots without an outline or
 internal divider lines, retaining the canonical ambient shadow. Its main
@@ -351,23 +357,9 @@ this page require additional backend support. Their typed
 sources return no data and their actions are hidden or unavailable; the page
 does not claim to persist local substitutes.
 
-Development previews can enable synthetic states with `?pr-samples=1`. The
-choice is remembered for the session; `?pr-samples=0` turns it off. The switch is
-restricted to local Vite development and the hosted development environment.
-Sample actions change only sample state and never write to GitHub. Use neutral
-sample records to inspect the review island, review form, sheets, and missing
-backend states. Sample mode is unavailable against production.
-Use `pr-scenario` with `open`, `draft`, `merged`, `closed`, `changes-requested`,
-`failing-checks`, `review-draft`, or `file-progress`. Author merge states use
-`author-merge` (running), `author-failing`, `author-waiting` (passed checks),
-and `author-ready`; reviewer states use `reviewer-merge` (running),
-`reviewer-failing`, and `reviewer-ready`. Reload after changing the scenario.
-The sample changeset contains 12 files; `file-progress` starts with three viewed.
-Draft file comments remain separate until review submission. Replies retain
-thread anchors, and resolving a sample thread removes all its replies.
-Sample mode disables live sharing instead of forwarding a real entity.
-Its safe state menu supports ready-for-review, draft, close, reopen, and merge
-without offering generic actions against a synthetic entity.
+Synthetic states exist only as fixtures in the isolated PR component gallery
+and tests. The routed PR page always uses live stored data and existing actions;
+URL parameters and session storage cannot switch it to sample data.
 
 Browser and touch verification use the running preview. Check tab alignment,
 sidebar-open and collapsed widths, a second split, Details docking and Escape,

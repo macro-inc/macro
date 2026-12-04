@@ -37,31 +37,6 @@ export type PrSampleScenario =
   | 'reviewer-draft'
   | 'file-progress';
 
-const SAMPLE_SCENARIOS: readonly PrSampleScenario[] = [
-  'open',
-  'draft',
-  'merged',
-  'closed',
-  'changes-requested',
-  'failing-checks',
-  'author-merge',
-  'author-ready',
-  'author-failing',
-  'author-waiting',
-  'reviewer-merge',
-  'reviewer-ready',
-  'reviewer-failing',
-  'review-draft',
-  'reviewer-waiting',
-  'reviewer-changes-requested',
-  'author-changes-requested',
-  'reviewer-conflicts',
-  'author-conflicts',
-  'author-draft',
-  'reviewer-draft',
-  'file-progress',
-];
-
 const SAMPLE_PATHS = [
   'src/example.ts',
   'src/config.ts',
@@ -86,12 +61,7 @@ const SAMPLE_PATCH = SAMPLE_PATHS.map(
 +  return 'new';`
 ).join('\n');
 
-export function prSampleScenario(search: string): PrSampleScenario {
-  const value = new URLSearchParams(search).get('pr-scenario');
-  return SAMPLE_SCENARIOS.find((scenario) => scenario === value) ?? 'open';
-}
-
-/** Development fixture only. It does not call a query or send a mutation. */
+/** Gallery/test fixture only. It does not call a query or send a mutation. */
 export function samplePrPage(
   scenario: PrSampleScenario = 'open'
 ): PrPageReadModel {

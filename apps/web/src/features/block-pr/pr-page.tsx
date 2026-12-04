@@ -38,7 +38,6 @@ import type { PrForeignEntityData } from './data/queries';
 import { usePrShare } from './hooks/usePrShare';
 import type { PrActions } from './primitives/create-pr-actions';
 import { usePrFileOperations } from './primitives/pr-file-operations';
-import { prSamplesEnabled } from './primitives/pr-page-state';
 import { usePrPageContext } from './queries/pr-page-source';
 import { PrPageMobile } from './views/mobile/pr-page-mobile';
 import { PrPageView } from './views/pr-page-view';
@@ -179,7 +178,6 @@ function PrPageSource(props: {
       if (source.detail?.()) openShare();
     },
     get agentSessions() {
-      if (prSamplesEnabled()) return undefined;
       return (
         render: (
           headerAction: JSX.Element,

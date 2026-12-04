@@ -10,7 +10,7 @@ for reference; the routed page uses the redesigned composition.
 
 - `route-views.tsx`: standalone route entry.
 - `context/pr-page-read-model.ts` and `pr-page-actions.ts`: typed read and write contracts.
-- `queries/pr-page-source.ts`: production adapter and development-sample boundary.
+- `queries/pr-page-source.ts`: production adapter over stored records and existing live actions.
 - `data/pr-detail.ts`: common normalized Soup record, live mergeability/options, and opt-in provider context.
 - `pr-page.tsx`: production entry and the single desktop/mobile switch.
 - `views/shared/pr-page-content.tsx` and `views/shared/pr-status-tint.css`: shared page scroller, CSS-owned status tint, and sticky tabs.
@@ -47,8 +47,7 @@ for reference; the routed page uses the redesigned composition.
 - Treat backend additions as optional until their data-layer change is present.
 - Keep Soup authoritative for the PR record, stack and review metadata; project stack rows and source-visible record IDs from its stored snapshot without a separate request. Limit usePrDetail's opt-in sourceContext to linked identities absent from Soup, start it from the record ID independently of Soup, and never cache a REST record or stack there. Refresh identities independently on matching repository pushes, without polling or action-triggered PR-record refetches. Keep identity failures nonblocking and expose a lifecycle-owned persistent Retry notice after the bounded retry.
 - Keep lifecycle and native auto-merge/queue actions in the existing REST mutation layer, with pending controls, error toasts, account fences, accepted-work recovery and recordExternalWrite; soupUpdates alone supplies confirmed record changes. Keep mergeability and merge options as live TanStack reads.
-- Restrict synthetic samples to the existing local/hosted development check;
-  sample actions must not call live mutations.
+- Keep sample fixtures in gallery previews and tests only; URL parameters and session storage never switch routed PR data or actions.
 - Reuse heading-free lists at compact (30px) and touch (44px) density; put section
   chrome in each consumer.
 - Keep the lifecycle status icon independent of checks/review band tint.
@@ -87,7 +86,9 @@ for reference; the routed page uses the redesigned composition.
 - Scale desktop band title padding pt-5/6/7/8 and below-tabs flow space h-0/1/2/3 at named PR-container widths 720/1224/1441; leave phone unchanged. Measure activation from the real title/pills, exclude bottom spacing from the 48px sticky row and keep the page gradient at 450px.
 - Keep the phone M2 in normal Overview flow, full-width and square to the viewport edges. Its Card owns the internal bottom inset; never float, fix, or overlay the merge box. Match loaded Overview geometry in `pr-overview-skeleton.tsx`, including its title, pills, discussion, Card, and inset.
 - Keep PR-specific comment anchor/hunk matching in `primitives/pr-comment-diff.ts`: prefer current line, then original line, respect a known diff side, and reject unknown-side matches spanning different hunks. Use shared `captured-diff-excerpt.ts` for hunk cropping and `DiffExcerpt.tsx` for rendering. Put the file pill or code excerpt between the author header and comment body; render a pill when captured context is absent.
-- Label review comments with no current line and a retained originalLine as Outdated in the shared thread header; preserve file:originalLine anchors without auto-collapsing threads, and never infer a resolved state from outdatedness.
+- Label review comments with no current line and a retained originalLine as Outdated using the small violet Badge and existing same-hue inset ring; preserve original-line anchors and leave warning-gold for running checks.
+- Reuse CollapsibleSection for timeline review-thread disclosures with whole-header native keyboard activation, adjacent carets and author/anchor/label/reply-count summaries; keep file actions outside the toggle button.
+- Keep thread choices at PrPageProvider by account/page/canonical root, default outdated threads closed and others open, and extend only the centralized collapse condition when a real resolved flag arrives; never infer resolution from outdatedness.
 - Restore linked sessions through PrAgentSessionsContent's app-owned header-action/body slot; preserve URL-keyed queries and link/unlink guards, show a compact saved-view-style title/description/secondary Link session empty state, and use a header add icon once populated.
 - Open stack rows through in-app PR navigation with equal horizontal/vertical padding and background-only selection; use source-visible record IDs from the stored Soup snapshot. Resolve provider-only rows from existing cached IDs only, never the unbounded by-source service lookup. Fence completion by account/page/intent/lifetime and report failure only for the current request; newly synced IDs arrive through Soup updates.
 - Reuse ScrollArea Root/Viewport/Scrollbar for page, Details, tree, picker, and checks scroll regions; preserve native refs and sticky ownership, keep phone ScrollBody as Viewport's as part, and pad checks content at the bottom. Filter the checks before grouping jobs and keep Details' pending-first list flat.
