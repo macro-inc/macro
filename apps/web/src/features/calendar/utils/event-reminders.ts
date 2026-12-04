@@ -42,7 +42,7 @@ export function formatReminderOffset(minutes: number): string {
   return t('calendar.reminderMinutesBefore', { count: minutes });
 }
 
-/** The same label in English, for the composer, which isn't translated yet. */
+/** The same label in English, for the event forms not translated yet. */
 export function formatReminderOffsetInEnglish(minutes: number): string {
   return inEnglish(() => formatReminderOffset(minutes));
 }

@@ -37,8 +37,9 @@ export function guestInviteRestrictionMessage(
 }
 
 /** Shown where a guest would change the event when the organizer does not allow it. */
-export const GUEST_EDITS_RESTRICTED =
-  'Only the organizer can change this event.';
+export function guestEditsRestrictedMessage() {
+  return t('calendar.guestEditsRestricted');
+}
 
 /**
  * Whether the viewer is a guest the organizer does not let modify the event,

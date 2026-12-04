@@ -3,7 +3,9 @@
 //! Pushes work from the stored catalog. Gmail's own is read again when a
 //! message names a label the stored catalog lacks, and otherwise at most once
 //! per mailbox every [`CATALOG_REFRESH_EVERY`], for the renames and deletions
-//! Gmail's history doesn't record.
+//! Gmail's history doesn't record. Gmail keeps the ids of some labels deleted
+//! long ago on old messages without listing them; an id a fresh read lacked is
+//! remembered for the window, so it doesn't send every such message to Gmail.
 
 use super::super::telemetry::span_int;
 use super::*;
@@ -68,7 +70,12 @@ pub(super) async fn refresh_if_due<L, R, G, Q, E>(
 #[tracing::instrument(
     name = "inbox_sync.label_catalog_lookup",
     skip_all,
-    fields(link_id = %link.id, catalog.lookup = field::Empty, labels.unknown = field::Empty)
+    fields(
+        link_id = %link.id,
+        catalog.lookup = field::Empty,
+        labels.unknown = field::Empty,
+        labels.unlisted = field::Empty,
+    )
 )]
 pub(super) async fn cover_labels<'a, L, R, G, Q, E>(
     ctx: &InboxSyncService<L, R, G, Q, E>,
@@ -80,6 +87,7 @@ where
     R: InboxSyncCatalog,
     G: InboxSyncImportGmail,
     Q: InboxSyncQueue,
+    E: InboxSyncCatalogRefresh,
 {
     let span = tracing::Span::current();
     let named: BTreeSet<&str> = labels
@@ -99,20 +107,32 @@ where
                 .context("Failed to read the stored label catalog"),
         })
     })?;
-    let unknown = named
-        .iter()
-        .filter(|label| {
-            !stored
-                .iter()
-                .any(|known| known.provider_label_id == **label)
-        })
-        .count();
-    if unknown == 0 {
+    let unknown: Vec<&str> = named
+        .into_iter()
+        .filter(|label| !stored.iter().any(|known| known.provider_label_id == *label))
+        .collect();
+    if unknown.is_empty() {
         span.record("catalog.lookup", "hit");
         return Ok(());
     }
+    let unlisted = ctx
+        .effects
+        .unlisted_labels(link.id)
+        .await
+        .inspect_err(|error| {
+            tracing::warn!(error = ?error, "could not read the unlisted labels; reading Gmail's catalog");
+        })
+        .unwrap_or_default();
+    let unknown: Vec<&str> = unknown
+        .into_iter()
+        .filter(|label| !unlisted.iter().any(|known| known == label))
+        .collect();
+    if unknown.is_empty() {
+        span.record("catalog.lookup", "unlisted");
+        return Ok(());
+    }
     span.record("catalog.lookup", "miss");
-    span.record("labels.unknown", span_int(unknown));
+    span.record("labels.unknown", span_int(unknown.len()));
 
     let labels = match ctx.gmail.catalog(link.id).await {
         Ok(labels) => labels,
@@ -140,7 +160,29 @@ where
             reason: FailureReason::DatabaseQueryFailed,
             source: e.context("Failed to reconcile labels"),
         })
-    })
+    })?;
+
+    // Only an id this fresh read lacked is remembered, so a label made in
+    // Gmail later in the window still gets read.
+    let lacked: Vec<String> = unknown
+        .into_iter()
+        .filter(|label| {
+            !labels
+                .iter()
+                .any(|listed| listed.provider_label_id == *label)
+        })
+        .map(str::to_owned)
+        .collect();
+    span.record("labels.unlisted", span_int(lacked.len()));
+    if !lacked.is_empty()
+        && let Err(error) = ctx
+            .effects
+            .remember_unlisted_labels(link.id, lacked, CATALOG_REFRESH_EVERY)
+            .await
+    {
+        tracing::warn!(error = ?error, "could not remember the unlisted labels");
+    }
+    Ok(())
 }
 
 async fn refresh<L, R, G, Q, E>(

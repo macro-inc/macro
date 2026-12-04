@@ -633,10 +633,13 @@ day and earliest first, each with a ⋯
 menu (**Log it** once it has started, for whoever can edit the task, and
 **Remove**). The pill reads `1h 40m · Fri
 10am` with the next session that has not ended, `Fri 10am` beside a calendar mark
-with only plans, and stays exactly `Time` with neither. On touch the Time sheet
+with only plans, and stays exactly `Time` with neither; an open panel keeps the
+place it opened at when the pill's width changes, and moves with the pill when
+the row's width changes (a resized window). On touch the Time sheet
 adds a **Plan time…** row that opens a page in place (Back, the typed line and
 its readings, Day, Start and Length fields, which show what the line reads as
-until one is changed by hand, Cancel and Plan); planned rows have the same ⋯
+until one is changed by hand, Cancel and Plan, off while the line can't be
+planned until it reads again or a field changes); planned rows have the same ⋯
 menu and swipe left to remove and right to log. A server that cannot answer the
 planned-session read leaves the pill and panel as they are without plans; a
 refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`

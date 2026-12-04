@@ -605,6 +605,14 @@ tools — hexagonal, heavily feature-gated.
   history doesn't record. A refresh that can't run leaves the stored catalog
   and never fails or requeues the push: reading the catalog on every push
   kept busy mailboxes over Gmail's quota and held back their label writes.
+- Gmail keeps the ids of some labels deleted long ago on old messages without
+  listing them, and shows no label for them; Macro leaves them off too. Inbox
+  sync remembers, per mailbox for the window, the ids a fresh read of Gmail's
+  catalog still lacked (`InboxSyncCatalogRefresh::unlisted_labels`), so each
+  message carrying one doesn't read the list again; an id it hasn't seen is
+  still read. Backfill records `labels.unlisted` on the thread's span and logs
+  one INFO line per import (`claim_unlisted_labels_report`); the per-message
+  log is DEBUG.
 - A send with files staged before delivery goes through
   `StagedAttachmentSender` (`core/src/service/attachments.rs`): draft, staged
   attachment rows, then the send. `DraftAttachmentSender` adds Macro documents

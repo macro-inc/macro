@@ -193,7 +193,11 @@ async fn new_mail_arrives_through_push() -> Result<(), Report> {
   `tests/journey_parity.rs`. Gmail pushes read the labels only for a label
   Macro lacks, and otherwise once in a five-minute window;
   `stack.end_label_catalog_window(&inbox)` ends the window, so a rename or
-  deletion made in Gmail reaches Macro with the next push.
+  deletion made in Gmail reaches Macro with the next push, and forgets the
+  label ids a read found Gmail no longer lists.
+  `stack.gmail().unlist_label(email, id)` takes a label out of Gmail's list
+  but leaves its id on the messages carrying it, as Gmail does for some
+  labels deleted long ago.
 - Linking Gmail the way signing in with Google does:
   `user.link_gmail_through_sign_in()`, after `stack.gmail().add_mailbox`
   with the `scopes` the grant should hold. Macro asks the emulator's

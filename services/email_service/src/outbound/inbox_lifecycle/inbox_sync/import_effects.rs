@@ -24,6 +24,23 @@ impl InboxSyncCatalogRefresh for InboxSyncEffects {
     ) -> BoxFuture<'_, anyhow::Result<bool>> {
         Box::pin(self.redis.claim_label_catalog_refresh(link, every))
     }
+
+    fn unlisted_labels(&self, link: Uuid) -> BoxFuture<'_, anyhow::Result<Vec<String>>> {
+        Box::pin(self.redis.unlisted_labels(link))
+    }
+
+    fn remember_unlisted_labels(
+        &self,
+        link: Uuid,
+        labels: Vec<String>,
+        every: std::time::Duration,
+    ) -> BoxFuture<'_, anyhow::Result<()>> {
+        Box::pin(async move {
+            self.redis
+                .remember_unlisted_labels(link, &labels, every)
+                .await
+        })
+    }
 }
 
 impl InboxSyncHistory for InboxSyncEffects {

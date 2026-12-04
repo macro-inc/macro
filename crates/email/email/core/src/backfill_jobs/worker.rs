@@ -26,6 +26,7 @@ mod seed;
 #[cfg(test)]
 mod test;
 mod threads;
+mod unlisted_labels;
 mod write_slot;
 
 pub use deferral::rate_limit;

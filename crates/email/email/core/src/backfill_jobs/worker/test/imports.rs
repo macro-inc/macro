@@ -635,3 +635,65 @@ async fn received_message_without_sender_has_no_contact_send() {
         .unwrap();
     assert!(f.0.lock().unwrap().sent.is_empty());
 }
+
+fn labelled(id: &str, labels: &[&str]) -> MessageWithCalendarParts {
+    let mut fetched = fetched(id, false);
+    fetched.message.labels = labels.iter().map(|id| user_label(id)).collect();
+    fetched
+}
+
+fn user_label(id: &str) -> email_types::service::label::Label {
+    email_types::service::label::Label {
+        id: Some(Uuid::from_u128(70)),
+        link_id: LINK,
+        provider_label_id: id.into(),
+        name: Some(id.into()),
+        created_at: Default::default(),
+        message_list_visibility: None,
+        label_list_visibility: None,
+        type_: Some(email_types::service::label::LabelType::User),
+    }
+}
+
+// When this fails, an import of a mailbox whose old mail carries ids Gmail
+// no longer lists either logs every message or reports nothing at all.
+#[tokio::test]
+async fn an_imported_thread_reports_label_ids_the_catalog_lacks_once_per_import() {
+    let (svc, f) = setup();
+    f.0.lock().unwrap().lifecycle.stored_labels = vec![user_label("Label_kept")];
+    // Two threads of one import; only the first claims the report.
+    for pass in 0..2 {
+        f.0.lock().unwrap().import.thread = Ok(vec![
+            labelled("one", &["INBOX", "Label_kept", "Label_gone"]),
+            labelled("two", &["Label_gone"]),
+        ]);
+        assert!(matches!(
+            svc.process(&thread(false)).await,
+            BackfillDisposition::DoneDelete
+        ));
+        let calls = f.calls();
+        let claims = calls
+            .iter()
+            .filter(|call| **call == "claim_unlisted_report")
+            .count();
+        assert_eq!(claims, pass + 1, "{calls:?}");
+        assert!(f.0.lock().unwrap().import.unlisted_reported);
+    }
+}
+
+#[tokio::test]
+async fn an_imported_thread_whose_labels_are_all_known_reports_nothing() {
+    let (svc, f) = setup();
+    {
+        let mut s = f.0.lock().unwrap();
+        s.lifecycle.stored_labels = vec![user_label("Label_kept")];
+        s.import.thread = Ok(vec![labelled("one", &["INBOX", "UNREAD", "Label_kept"])]);
+    }
+    assert!(matches!(
+        svc.process(&thread(false)).await,
+        BackfillDisposition::DoneDelete
+    ));
+    let calls = f.calls();
+    assert!(calls.contains(&"catalog"));
+    assert!(!calls.contains(&"claim_unlisted_report"), "{calls:?}");
+}

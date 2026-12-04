@@ -271,6 +271,9 @@ impl BackfillImportEffects for BackfillWorkerEffects {
             .await
             .map_err(anyhow::Error::new)
     }
+    async fn claim_unlisted_labels_report(&self, job: Uuid) -> anyhow::Result<bool> {
+        self.redis_client.claim_unlisted_labels_report(job).await
+    }
 }
 
 impl BackfillLifecycleEffects for BackfillWorkerEffects {

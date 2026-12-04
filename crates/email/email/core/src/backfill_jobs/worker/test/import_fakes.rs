@@ -31,6 +31,7 @@ pub(super) struct ImportState {
     pub skipped: Vec<SkippedBackfillMessage>,
     pub concurrent: bool,
     pub sqlstate: Option<String>,
+    pub unlisted_reported: bool,
 }
 impl Default for ImportState {
     fn default() -> Self {
@@ -52,6 +53,7 @@ impl Default for ImportState {
             skipped: vec![],
             concurrent: false,
             sqlstate: None,
+            unlisted_reported: false,
         }
     }
 }
@@ -220,5 +222,14 @@ impl BackfillImportEffects for Fake {
         self.call("acquire_write")
             .map_err(ConnectionSourceError::into_original)?;
         Ok(self.0.lock().unwrap().slot.then(|| self.clone()))
+    }
+    async fn claim_unlisted_labels_report(&self, job: Uuid) -> anyhow::Result<bool> {
+        assert_eq!(job, JOB);
+        self.call("claim_unlisted_report")
+            .map_err(ConnectionSourceError::into_original)?;
+        let mut state = self.0.lock().unwrap();
+        let first = !state.import.unlisted_reported;
+        state.import.unlisted_reported = true;
+        Ok(first)
     }
 }
