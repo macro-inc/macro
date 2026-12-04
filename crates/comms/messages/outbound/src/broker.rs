@@ -4,6 +4,7 @@ use macro_event_broker_core::MacroEvent;
 use messages_core::events::{
     MessageAttachmentCreatedMetadata, MessageAttachmentRemovedMetadata, MessageDeletedMetadata,
     MessageMentionedMetadata, MessagePatchedMetadata, MessagePostedMetadata,
+    MessageReactionAddedMetadata, MessageReactionRemovedMetadata,
 };
 #[cfg(test)]
 use uuid::Uuid;
@@ -151,8 +152,38 @@ pub fn topic_events(event: &messages_core::ports::MessageEvent) -> Vec<MessageMa
                 deleted_at: message.deleted_at,
             })]
         }
+        // The service publishes a reaction change only when the reaction's
+        // membership changed, so an idempotent retry reaches no consumer.
+        MessageChange::ReactionChanged {
+            message,
+            emoji,
+            added,
+        } => {
+            let at = chrono::Utc::now();
+            let fact = if *added {
+                MessageMacroEvent::reaction_added(MessageReactionAddedMetadata {
+                    parent: message.parent.clone(),
+                    message_id: message.id,
+                    thread_id: message.thread_id,
+                    root_id: message.root_id(),
+                    actor,
+                    emoji: emoji.clone(),
+                    added_at: at,
+                })
+            } else {
+                MessageMacroEvent::reaction_removed(MessageReactionRemovedMetadata {
+                    parent: message.parent.clone(),
+                    message_id: message.id,
+                    thread_id: message.thread_id,
+                    root_id: message.root_id(),
+                    actor,
+                    emoji: emoji.clone(),
+                    removed_at: at,
+                })
+            };
+            vec![fact]
+        }
         MessageChange::CallRootPosted { .. }
-        | MessageChange::ReactionChanged { .. }
         | MessageChange::ThreadUpdated { .. }
         | MessageChange::Typing { .. } => Vec::new(),
     }

@@ -32,3 +32,12 @@ Add or change models with the `upgrade-model` skill; pricing is in `ai_usage`.
 - Native image results stay native through tool output and history; providers
   that can't take them get an explanation, never encoded pixels in text, and
   telemetry records counts, never pixels.
+- Replayed history names every MCP call as the turn declares it,
+  `mcp__<service>__<tool>` (`types::mcp_tool_name`), never the bare tool name:
+  Gemini reading undeclared names in unsigned history writes its own calls as
+  reply text (`call:default_api:ExecuteCode{...}`) or calls tools that don't
+  exist.
+- A reply that calls nothing but writes a tool call as text is retried with
+  feedback, at most `MAX_TEXT_TOOL_CALL_RETRIES` times a run
+  (`src/text_tool_call.rs`); the stream holds such lines back. Gemini replay
+  counts prompts past the saved history (that feedback) as the current turn.

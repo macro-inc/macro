@@ -210,7 +210,7 @@ pub struct MessageAttachmentRemovedMetadata {
 }
 
 /// Lifecycle events for the common message service, one per committed fact.
-/// Reactions and typing never reach the topic.
+/// Typing never reaches the topic.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(tag = "event_type", content = "metadata")]
@@ -234,6 +234,12 @@ pub enum MessageTopicEvent {
     /// Attachments were removed from a message.
     #[serde(rename = "message.attachment_removed")]
     AttachmentRemoved(MessageAttachmentRemovedMetadata),
+    /// A user or bot added a reaction to a message.
+    #[serde(rename = "message.reaction_added")]
+    ReactionAdded(MessageReactionAddedMetadata),
+    /// A user or bot removed their reaction from a message.
+    #[serde(rename = "message.reaction_removed")]
+    ReactionRemoved(MessageReactionRemovedMetadata),
 }
 
 #[cfg(feature = "broker")]
@@ -294,6 +300,19 @@ impl MessageMacroEvent {
             MessageTopicEvent::AttachmentRemoved(metadata),
         )
     }
+
+    /// Wrap an added reaction for publication.
+    pub fn reaction_added(metadata: MessageReactionAddedMetadata) -> Self {
+        Self::new(metadata.root_id, MessageTopicEvent::ReactionAdded(metadata))
+    }
+
+    /// Wrap a removed reaction for publication.
+    pub fn reaction_removed(metadata: MessageReactionRemovedMetadata) -> Self {
+        Self::new(
+            metadata.root_id,
+            MessageTopicEvent::ReactionRemoved(metadata),
+        )
+    }
 }
 
 #[cfg(feature = "broker")]
@@ -308,4 +327,45 @@ impl MacroEvent for MessageMacroEvent {
     fn from_event(key: String, event: Event<Self::EventPayload>) -> Self {
         Self { key, event }
     }
+}
+
+/// A reaction added to a message. Re-adding a reaction the user already has
+/// changes nothing and publishes nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct MessageReactionAddedMetadata {
+    /// Entity that owns the message.
+    pub parent: MessageParent,
+    /// Message the reaction was added to.
+    pub message_id: Uuid,
+    /// Root identifier for a reply; absent for a root.
+    pub thread_id: Option<Uuid>,
+    /// Stable identity of the conversation.
+    pub root_id: Uuid,
+    /// User or bot that reacted.
+    pub actor: ChannelSender<'static>,
+    /// Emoji as the reactor sent it.
+    pub emoji: String,
+    /// When the reaction was published, just after it committed.
+    pub added_at: DateTime<Utc>,
+}
+
+/// A reaction removed from a message by the user who added it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct MessageReactionRemovedMetadata {
+    /// Entity that owns the message.
+    pub parent: MessageParent,
+    /// Message the reaction was removed from.
+    pub message_id: Uuid,
+    /// Root identifier for a reply; absent for a root.
+    pub thread_id: Option<Uuid>,
+    /// Stable identity of the conversation.
+    pub root_id: Uuid,
+    /// User or bot whose reaction was removed.
+    pub actor: ChannelSender<'static>,
+    /// Emoji as the reactor sent it.
+    pub emoji: String,
+    /// When the removal was published, just after it committed.
+    pub removed_at: DateTime<Utc>,
 }

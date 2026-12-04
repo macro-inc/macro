@@ -93,9 +93,10 @@ and never turns the committed write into an error:
 
 - The broker sink publishes parent-aware facts on `macro.messages`:
   `message.posted`, `message.patched`, `message.deleted`, `message.mentioned` (one
-  per mentioned entity), `message.attachment_created`, and
-  `message.attachment_removed`, keyed by root id. Reactions and typing stay off the
-  topic. Payloads carry the parent, message and root ids, sender, and the same
+  per mentioned entity), `message.attachment_created`,
+  `message.attachment_removed`, `message.reaction_added`, and
+  `message.reaction_removed` (only when the reaction changed), keyed by root id.
+  Typing stays off the topic. Payloads carry the parent, message and root ids, sender, and the same
   fields as the channel-only events, minus `channel_type`.
 - The local built-in agent queue: every human-authored post, on either parent, is
   handed to the in-process Macro AI detector (see Agents below). Bot posts never
