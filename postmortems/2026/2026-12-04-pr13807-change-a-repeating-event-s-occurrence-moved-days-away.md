@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13807
 title: "fix(calendar): change a repeating event's occurrence moved days away"
 date: 2026-12-04
 area: "calendar"
@@ -17,7 +17,7 @@ source: written
 
 # fix(calendar): change a repeating event's occurrence moved days away
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#13807](https://github.com/macro-inc/macro/pull/13807).
 
 ## Symptom
 
