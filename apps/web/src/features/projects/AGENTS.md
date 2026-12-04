@@ -27,7 +27,7 @@ Tasks, Time), and creation from task pickers. They live in the Tasks workspace.
 - Template creation goes through the application ledger. Failed assignment
   picks stay selected; stale completions are rejected.
 - The page's own delete (`commands.delete`) resolves when the server answers:
-  it toasts and leaves at once while the refresh runs on.
+  it leaves at once with no toast while the refresh runs on.
 - Before resolving it drops the record from the GraphQL cache (`deleteRecords`,
   at most 1 s, skipped while paused), so the Projects list never shows it from
   a cached page (`project.delete.cache_drop` span).
