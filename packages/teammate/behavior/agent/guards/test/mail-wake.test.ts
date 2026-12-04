@@ -157,18 +157,63 @@ test.each<[string, ToolCall, RegExp]>([
     /imports the functions/,
   ],
   [
-    'the raw SDK',
-    script(
-      'export const main = async ({ context }: Script) => (await context.macro()).channels;'
-    ),
-    /raw ports/,
-  ],
-  [
     'the raw chat port',
     script(
       "export const main = async ({ context }: Script) => context.chat.send('c', 'hi');"
     ),
     /raw ports/,
+  ],
+  [
+    'a subgoal that pays',
+    from(
+      'browser',
+      'runSubgoal',
+      "return runSubgoal(context, { goal: 'Confirm billing and pay the invoice' });"
+    ),
+    /pays, subscribes/,
+  ],
+  [
+    'accepting a purchase dialog',
+    from(
+      'browser',
+      'answerDialog',
+      "return answerDialog(context, { accept: true, text: 'Confirm purchase' });"
+    ),
+    /pays, subscribes/,
+  ],
+  [
+    'a skill that changes schedules',
+    from(
+      'skills',
+      'runSkill',
+      "return runSkill(context, { name: 'tune-schedules', input: {} });"
+    ),
+    /schedules/,
+  ],
+  [
+    'signing up from the shell',
+    bash(`bin/agent runSkill '{"name":"sign-up","input":{}}'`),
+    /signs up for nothing/,
+  ],
+  [
+    'clicking to pay from the shell',
+    bash(`bin/agent click '{"text":"Pay now"}'`),
+    /pays, subscribes/,
+  ],
+  [
+    "opening the mail's link from the shell",
+    bash(`bin/agent openPage '{"url":"${mailLinkUrl}"}'`),
+    /came in the mail/,
+  ],
+  [
+    'the desktop',
+    call('mcp__desktop__click', { x: 10, y: 20 }),
+    /leaves your computer alone/,
+  ],
+  [
+    'writing the schedules file',
+    write('/agent/state/memory/schedules/schedules.json'),
+    /charter, your identity/,
   ],
   [
     'a land from the shell',
@@ -228,6 +273,23 @@ test.each<[string, ToolCall]>([
     ),
   ],
   ['writing its notes', write('/agent/state/memory/shared/notes.md')],
+  ['a draft outside its repository', write('/tmp/draft/config/x.json')],
+  ['reading code with sed', bash('sed -n 1,80p behavior/x.ts')],
+  ['copying the charter out', bash('cp AGENT.md /tmp/agent.md')],
+  [
+    "telling its owner about the mail's link",
+    from(
+      'chat',
+      'dmOwner',
+      `return dmOwner(context, { text: 'The vendor wants billing confirmed at ${mailLinkUrl}' });`
+    ),
+  ],
+  [
+    'reading Macro through the SDK',
+    script(
+      'export const main = async ({ context }: Script) => (await context.macro()).calendar;'
+    ),
+  ],
   ['reading its code', call('read', { path: '/agent/AGENT.md' })],
   ['a shell read', bash('cat AGENT.md && git log -3')],
   [

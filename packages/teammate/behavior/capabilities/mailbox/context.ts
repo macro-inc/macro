@@ -40,7 +40,15 @@ export const mailboxContext = ({
             error: error instanceof Error ? error.name : 'unknown',
           }),
       }),
-      mailbox.read
+      mailbox.read,
+      {
+        failed: (messageId, error) =>
+          void log.event(mailboxLog, {
+            message_id: messageId,
+            links: 'unread',
+            error: error instanceof Error ? error.message : 'unknown',
+          }),
+      }
     ),
   });
 };

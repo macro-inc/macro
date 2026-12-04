@@ -50,6 +50,8 @@ export type Seed = {
   readonly channels: readonly Channel[];
   readonly messages: readonly Message[];
   readonly email: Readonly<Record<string, readonly EmailLine[]>>;
+  /** The agent's own mailbox: mail in it by message id. */
+  readonly inbox: Readonly<Record<string, EmailLine>>;
   readonly handed: readonly Handed[];
   /** What the agent remembers of each person, by Macro id. */
   readonly people: Readonly<Record<string, string>>;

@@ -186,8 +186,10 @@ provider webhook (message.received, signed)
   may tell the owner and reply in the waking mail's thread; it may not change
   the charter, identity, code or config, touch secrets or vault credentials,
   land or push, change schedules, post anywhere else, start calls, new email
-  or other runs, sign up, click to pay or delete, or open the mail's own
-  links (their host and path, hashed, ride on the wake's event).
+  or other runs, sign up, click to pay or delete, work the desktop, or open
+  the mail's own links (their host and path, hashed, ride on the wake's
+  event). A script can still write files, spawn a process or fetch on its
+  own; the guard stops the plain ways and mistakes.
 - **No mail ends in silence.** Any other mail wakes the agent, whose guidance
   is to answer mail written to it. Its email sends and replies file receipts
   under the wake, like its chat posts; a turn that sent no email and posted

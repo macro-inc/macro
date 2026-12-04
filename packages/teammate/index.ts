@@ -38,6 +38,7 @@ import {
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
+import { mailEvent } from './behavior/agent/guards/mail-wake.ts';
 import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { readRestored } from './behavior/agent/restored.ts';
@@ -658,7 +659,8 @@ const piAgent = agentPi({
   },
   // A reply's request lists its conversation's messages already, and a
   // diagnosis's request names its failure's fields.
-  shownInRequest: [conversationsSource, diagnosisEvent],
+  // A mail wake's request shows its id and risk; its link keys are for the guard alone.
+  shownInRequest: [conversationsSource, diagnosisEvent, mailEvent],
   processStopped: stops.stopped,
   notes: async (wakeId) => (await steer.deliver(wakeId, 'hook'))?.text,
   running: {

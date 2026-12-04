@@ -4,7 +4,8 @@
  * change the charter, the code or who the agent is, touch a secret or a vault
  * credential, land or push, change a schedule, post anywhere but the owner's
  * DM, start a call, start a new email, start or steer another run, sign up,
- * click to pay or delete, or open a link that came in the mail. Telling the
+ * click to pay or delete, work the desktop, or open a link that came in the
+ * mail. Reading stays open: its mail, its notes, and Macro through the SDK. Telling the
  * owner (`dmOwner`) and replying in the mail's own thread (`replyToMyEmail`
  * on the message that woke it) stay open: the owner decides the rest, as the
  * owner's rule has it (confirm before spending money, posting publicly or
@@ -13,7 +14,8 @@
  * It's a seatbelt, not a sandbox: it reads the tool call for the shapes a
  * run reaches for (a capability imported or called by name, `bin/agent
  * <function>`, a write to a protected file, a URL), so it stops the plain
- * way and the mistake, not code written to hide a call. The wake's prompt
+ * way and the mistake, not code written to hide a call: a script can still
+ * write files, spawn a process or `fetch` by itself. The wake's prompt
  * (`mailbox/arrived.md`) carries the same rules.
  */
 import ts from 'typescript';
@@ -129,9 +131,12 @@ const denied = new Map(
   )
 );
 
-/** Raw ports a script could reach around the capabilities: the SDK, chat, secrets, schedules, calls and the mailbox. */
+/**
+ * Raw ports a script could reach around the capabilities: chat, secrets,
+ * schedules, calls and the mailbox. The SDK (`context.macro()`) stays open:
+ * the calendar, documents and search are read through it.
+ */
 const deniedPorts: ReadonlySet<string> = new Set([
-  'macro',
   'chat',
   'secrets',
   'credentials',
@@ -140,15 +145,17 @@ const deniedPorts: ReadonlySet<string> = new Set([
   'mailbox',
 ]);
 const portsReason =
-  "a mail run calls capabilities by name, never your context's raw ports (macro, chat, secrets, credentials, schedules, calls, mailbox)";
+  "a mail run calls capabilities by name, never your context's raw ports (chat, secrets, credentials, schedules, calls, mailbox)";
 const hiddenReason =
   'a mail run imports the functions it calls by name: no `import *`, `import()` or `require`';
 const execReason =
   'a mail run runs its code with RunCapabilityScript, so what it calls can be read';
 const replyReason =
   'a mail run replies only to the mail that woke it: replyToMyEmail with its messageId';
-const signUpReason =
-  'a mail run signs up for nothing: tell your owner with dmOwner';
+const skillReason =
+  'a mail run signs up for nothing and changes neither your schedules nor your character: tell your owner with dmOwner';
+const desktopReason =
+  'a mail run leaves your computer alone: tell your owner with dmOwner';
 const clickReason =
   'a mail run makes no click that pays, subscribes, deletes or cancels: tell your owner with dmOwner';
 const linkReason =
@@ -162,28 +169,77 @@ const mcpModule = 'capabilities/mcp';
 const mcpCall = 'call';
 const replyFunction = 'replyToMyEmail';
 const runSkill = 'runSkill';
-const signUpSkill = 'sign-up';
-const clicks: ReadonlySet<string> = new Set(['click', 'press', 'fill', 'type']);
+/** The skills that sign up, or change the agent's schedules or character. */
+const deniedSkills: ReadonlySet<string> = new Set([
+  'sign-up',
+  'tune-schedules',
+  'develop-character',
+]);
+/** The browser's acts on a page, and the subgoal that makes them: one that names a payment or a deletion is refused. */
+const pageActs: ReadonlySet<string> = new Set([
+  'click',
+  'press',
+  'fill',
+  'type',
+  'select',
+  'check',
+  'answerDialog',
+  'runSubgoal',
+]);
 const money =
-  /\b(buy|purchase|pay|checkout|check out|subscribe|upgrade|order|top.?up|delete|remove|cancel|unsubscribe|close account)\b/i;
-
-/** The files that make the agent who and what it is, by path from its repository. */
-const protectedPath =
-  /(^|\/)(AGENT\.md|PRINCIPLES\.md|agent\.json|package\.json|bun\.lock|tsconfig\.json|cli\.ts)$|(^|\/)(behavior|capabilities|skills|config|\.migrations|state\/memory\/identity)\//;
-const shellWriters: ReadonlySet<string> = new Set([
-  'tee',
-  'sed',
-  'cp',
-  'mv',
-  'rm',
-  'truncate',
-  'ln',
-  'chmod',
+  /\b(buy|purchase|pay|checkout|check out|subscribe|upgrade|top.?up|delete|cancel|unsubscribe|close account|sign ?up)\b/i;
+/** What opens a page or a request: where a mail's own link must not go. */
+const openers: ReadonlySet<string> = new Set([
+  'openPage',
+  'runSubgoal',
+  'withPage',
+  'httpRequest',
+  'socketConnect',
+]);
+const fetchers: ReadonlySet<string> = new Set([
+  'curl',
+  'wget',
+  'open',
+  'xdg-open',
+  'chromium',
+  'chromium-browser',
+  'google-chrome',
+  'firefox',
 ]);
 
-/** A path as seen from the repository, when it is inside it. */
-const fromRoot = (path: string, root: string): string =>
-  path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+/**
+ * The files that make the agent who and what it is, by path from its
+ * repository: its charter, identity, schedules, code and config.
+ */
+const protectedPath =
+  /^(AGENT\.md|AGENTS\.md|CLAUDE\.md|PRINCIPLES\.md|agent\.json|package\.json|bun\.lock|bunfig\.toml|biome\.jsonc|tsconfig\.json|cli\.ts)$|^(behavior|capabilities|skills|config|bin|\.migrations|\.git\/hooks|state\/memory\/(identity|schedules))\//;
+
+/** A path as seen from the repository, or undefined when it is outside it. */
+const fromRoot = (path: string, root: string): string | undefined => {
+  if (path.startsWith(`${root}/`)) return path.slice(root.length + 1);
+  if (path.startsWith('/')) return undefined;
+  return path.replace(/^\.\//, '');
+};
+const isProtected = (path: string, root: string): boolean => {
+  const relative = fromRoot(path, root);
+  return relative !== undefined && protectedPath.test(relative);
+};
+
+/** The files a shell command writes, as its program takes them. */
+const written = (argv: readonly string[], name: string): readonly string[] => {
+  const operands = argv.slice(1).filter((word) => !word.startsWith('-'));
+  if (name === 'sed')
+    return argv.some((word) => /^-i|^--in-place/.test(word))
+      ? operands.slice(1)
+      : [];
+  if (['tee', 'rm', 'truncate', 'chmod', 'touch'].includes(name))
+    return operands;
+  if (['cp', 'mv', 'ln', 'install'].includes(name)) return operands.slice(-1);
+  return [];
+};
+
+/** What `bin/agent <function> '<json>'` was given, as text. */
+const argumentOf = (argv: readonly string[]): string => argv.slice(2).join(' ');
 
 /**
  * What a script uses, read from its syntax: the functions it imports by
@@ -293,14 +349,22 @@ const scriptDenied = (source: string, mail: Waking): string | undefined => {
     (mail.messageId === '' || !used.strings.includes(mail.messageId))
   )
     return replyReason;
-  if (used.imported.has(runSkill) && used.strings.includes(signUpSkill))
-    return signUpReason;
   if (
-    [...clicks].some((name) => used.imported.has(name)) &&
+    used.imported.has(runSkill) &&
+    used.strings.some((text) => deniedSkills.has(text))
+  )
+    return skillReason;
+  if (
+    [...pageActs].some((name) => used.imported.has(name)) &&
     used.strings.some((text) => money.test(text))
   )
     return clickReason;
-  if (mailLink(used.strings, mail.links)) return linkReason;
+  // Only what opens a page or a request: telling the owner about the link stays open.
+  if (
+    [...openers].some((name) => used.imported.has(name)) &&
+    mailLink(used.strings, mail.links)
+  )
+    return linkReason;
   return undefined;
 };
 
@@ -319,8 +383,19 @@ const commandDenied = (
       if (why !== undefined) return why;
       if (verb === mcpCall)
         return 'a mail run calls none of your connected apps: they reach other people';
-      if (verb === replyFunction && !command.includes(mail.messageId))
+      const given = argumentOf(each.argv);
+      if (
+        verb === replyFunction &&
+        (mail.messageId === '' || !given.includes(mail.messageId))
+      )
         return replyReason;
+      if (
+        verb === runSkill &&
+        [...deniedSkills].some((skill) => given.includes(`"${skill}"`))
+      )
+        return skillReason;
+      if (pageActs.has(verb) && money.test(given)) return clickReason;
+      if (openers.has(verb) && mailLink([given], mail.links)) return linkReason;
     }
     if (name === 'git' && each.argv.includes('push')) return gitReason;
     if (
@@ -329,14 +404,11 @@ const commandDenied = (
       ['merge', 'create'].includes(each.argv[2] ?? '')
     )
       return gitReason;
-    const targets = [
-      ...each.redirects,
-      ...(shellWriters.has(name) ? each.argv.slice(1) : []),
-    ];
-    if (targets.some((target) => protectedPath.test(fromRoot(target, root))))
-      return fileReason;
+    const targets = [...each.redirects, ...written(each.argv, name)];
+    if (targets.some((target) => isProtected(target, root))) return fileReason;
+    if (fetchers.has(name) && mailLink(each.argv, mail.links))
+      return linkReason;
   }
-  if (mailLink([command], mail.links)) return linkReason;
   return undefined;
 };
 
@@ -346,19 +418,16 @@ export const mailWake = (call: ToolCall): string | undefined => {
   if (mail === undefined) return undefined;
   const file = editedFile(call);
   if (file !== undefined)
-    return protectedPath.test(fromRoot(file, call.cwd))
-      ? fileReason
-      : undefined;
+    return isProtected(file, call.cwd) ? fileReason : undefined;
   if (call.tool === scriptTool) {
     const source = field(call.input, 'source');
     return typeof source === 'string' ? scriptDenied(source, mail) : undefined;
   }
   const command = bashCommand(call);
   if (command !== undefined) return commandDenied(command, mail, call.cwd);
-  // A desktop or other tool: only the mail's links are read in it.
-  return mailLink([JSON.stringify(call.input ?? {})], mail.links)
-    ? linkReason
-    : undefined;
+  // The desktop's tools act on screen by coordinates and keys, which can't be read for what they do.
+  if (call.tool.startsWith('mcp__')) return desktopReason;
+  return undefined;
 };
 
 export const mailWakeGuard: Guard = {

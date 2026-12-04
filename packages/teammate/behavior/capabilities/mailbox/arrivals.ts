@@ -148,6 +148,9 @@ export const catchUp = async ({
   return found;
 };
 
+/** How long reading a mail's links may take before its arrival goes on without them. */
+export const readTimeoutMs = 15_000;
+
 /**
  * Each arrival with the keys of the links in its mail, read once here, so
  * the wake it starts carries them for its guard. A read that fails gives
@@ -158,7 +161,16 @@ export async function* withLinks(
   arrivals: AsyncIterable<Arrival>,
   read: (messageId: string) => Promise<{
     readonly untrusted: { readonly subject: string; readonly text: string };
-  }>
+  }>,
+  {
+    timeoutMs = readTimeoutMs,
+    failed = () => undefined,
+  }: {
+    /** A read that takes longer gives up, so one stuck read never holds up the mail after it. */
+    readonly timeoutMs?: number;
+    /** Told when a read failed or timed out: that run carries no link keys. */
+    readonly failed?: (messageId: string, error: unknown) => void;
+  } = {}
 ): AsyncGenerator<Arrival> {
   for await (const arrival of arrivals) {
     if (arrival.injectionRisk === 'high') {
@@ -166,11 +178,23 @@ export async function* withLinks(
       continue;
     }
     let links: readonly string[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const { untrusted } = await read(arrival.messageId);
+      const { untrusted } = await Promise.race([
+        read(arrival.messageId),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('read timed out')),
+            timeoutMs
+          );
+        }),
+      ]);
       links = linkKeys(`${untrusted.subject}\n${untrusted.text}`);
-    } catch {
+    } catch (error) {
       // Unread, it is still a mail run, held to everything else.
+      failed(arrival.messageId, error);
+    } finally {
+      clearTimeout(timer);
     }
     yield { ...arrival, links };
   }

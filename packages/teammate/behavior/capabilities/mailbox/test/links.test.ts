@@ -55,3 +55,28 @@ test("each arrival carries its mail's link keys; one that can't be read carries 
   expect(out[1]?.links).toEqual([]);
   expect(out[2]?.links).toBeUndefined();
 });
+
+test('a read that hangs gives up, and the mail after it still comes', async () => {
+  const failed: string[] = [];
+  const out: Arrival[] = [];
+  const source = (async function* () {
+    yield arrival('stuck', 'low');
+    yield arrival('next', 'low');
+  })();
+  for await (const each of withLinks(
+    source,
+    (id) =>
+      id === 'stuck'
+        ? new Promise(() => undefined)
+        : Promise.resolve({ untrusted: { subject: '', text: '' } }),
+    { timeoutMs: 10, failed: (id) => failed.push(id) }
+  ))
+    out.push(each);
+  expect(out.map(({ messageId, links }) => [messageId, links?.length])).toEqual(
+    [
+      ['stuck', 0],
+      ['next', 0],
+    ]
+  );
+  expect(failed).toEqual(['stuck']);
+});
