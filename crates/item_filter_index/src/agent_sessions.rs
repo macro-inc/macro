@@ -115,7 +115,7 @@ pub(crate) fn compile(
     };
 
     let mut query = base.as_query().clone();
-    query.profile = vocabulary::profile_v6();
+    query.profile = vocabulary::profile_v7();
     query.partitions.push(PartitionPredicate {
         partition: partition(),
         predicate,

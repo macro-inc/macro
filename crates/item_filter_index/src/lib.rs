@@ -49,6 +49,8 @@ pub const SOUP_FLAT_V3: &str = "soup-flat-v3";
 pub const SOUP_FLAT_V4: &str = "soup-flat-v4";
 /// Host-composed profile with complete selectable property snapshots.
 pub const SOUP_FLAT_V6: &str = "soup-flat-v6";
+/// Host-composed property profile with singleton task Status semantics.
+pub const SOUP_FLAT_V7: &str = "soup-flat-v7";
 
 /// Every sort fact a projection here derives from its other facts; storage
 /// applies them to the documents it already holds when this list changes.
@@ -58,7 +60,9 @@ pub const SORT_FACT_DERIVATIONS: &[SortFactDerivation] =
 // Keep this lightweight crate wasm-compatible instead of depending on the
 // native `system_properties` crate. A native test locks this stable UUID to
 // `SystemPropertyKey::STATUS_UUID`.
-const STATUS_PROPERTY_DEFINITION_ID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0000_000000000002);
+/// Permanent task Status definition shared by the wasm projection and compiler.
+pub const STATUS_PROPERTY_DEFINITION_ID: Uuid =
+    Uuid::from_u128(0x00000001_0000_0000_0000_000000000002);
 
 /// Opaque vocabulary shared with direct Soup projection generation.
 pub mod vocabulary {
@@ -93,6 +97,11 @@ pub mod vocabulary {
     /// Host-composed property and favorite-aware Soup profile.
     pub fn profile_v6() -> Profile {
         Profile::new(token(super::SOUP_FLAT_V6))
+    }
+
+    /// Current property-aware profile with canonical singleton task Status facts.
+    pub fn profile_v7() -> Profile {
+        Profile::new(token(super::SOUP_FLAT_V7))
     }
 
     /// IDs of unseen notifications for the viewer and primary entity.

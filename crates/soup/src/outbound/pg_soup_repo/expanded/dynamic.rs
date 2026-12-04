@@ -667,16 +667,7 @@ static DOCUMENT_DETAIL_CLAUSE: &str = r#"
                         )
                 )
             ) as "is_important",
-            ARRAY(
-                SELECT status_option_id::uuid
-                FROM jsonb_array_elements_text(
-                    CASE
-                        WHEN jsonb_typeof(ep_status.values->'value') = 'array'
-                        THEN ep_status.values->'value'
-                        ELSE '[]'::jsonb
-                    END
-                ) AS status_option_id
-            ) as "status_option_ids",
+            array_remove(ARRAY[status_option_id(ep_status.values)], NULL) as "status_option_ids",
             uh."updatedAt"::timestamptz as "viewed_at",
             t.sort_ts as "sort_ts",
             t.sort_key as "sort_key",
@@ -843,16 +834,7 @@ static GROUPED_DOCUMENT_DETAIL_CLAUSE: &str = r#"
                         )
                 )
             ) as "is_important",
-            ARRAY(
-                SELECT status_option_id::uuid
-                FROM jsonb_array_elements_text(
-                    CASE
-                        WHEN jsonb_typeof(ep_status.values->'value') = 'array'
-                        THEN ep_status.values->'value'
-                        ELSE '[]'::jsonb
-                    END
-                ) AS status_option_id
-            ) as "status_option_ids",
+            array_remove(ARRAY[status_option_id(ep_status.values)], NULL) as "status_option_ids",
             uh."updatedAt"::timestamptz as "viewed_at",
             gi.sort_ts as "sort_ts",
             gi.sort_key as "sort_key",

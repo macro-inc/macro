@@ -320,7 +320,7 @@ pub(super) async fn first_page_updates<S: DurableRead>(
         .filter(|(key, value)| *value <= newest && !returned.contains(key))
         .map(|(record_key, _)| ProjectionMutation::MarkIncomplete {
             record_key,
-            profile: vocabulary::profile_v6(),
+            profile: vocabulary::profile_v7(),
             partition: facts::partition(),
             kind: ProjectionIncompleteKind::Dirty,
         })

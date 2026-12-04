@@ -571,7 +571,7 @@ fn selected_document_supplement_composes_importance_and_status_facts() {
         .filter(|fact| fact.attribute == vocabulary::task_status_option())
         .map(|fact| fact.value.as_bytes())
         .collect::<Vec<_>>();
-    assert_eq!(statuses, vec![status_a.as_bytes(), status_b.as_bytes()]);
+    assert!(statuses.is_empty());
 }
 
 #[test]

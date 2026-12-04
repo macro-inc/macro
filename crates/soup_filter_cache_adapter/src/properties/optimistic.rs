@@ -89,7 +89,10 @@ pub async fn augment_optimistic<S: PredicateIndexStorage>(
                 let properties = changes
                     .get(&document.record_key)
                     .and_then(|change| change.apply(property_facts(base)));
-                match extend_document(document, properties) {
+                let status_refreshed = changes
+                    .get(&document.record_key)
+                    .is_some_and(prepare::Changes::refreshes_task_status);
+                match extend_document(document, properties, status_refreshed) {
                     ProjectionMutation::Replace(document) => {
                         OptimisticProjectionMutation::Replace(document)
                     }
@@ -125,7 +128,9 @@ pub async fn augment_optimistic<S: PredicateIndexStorage>(
             continue;
         };
         let old_properties = property_facts(base).unwrap_or_default();
-        result.push(match change.patches(&old_properties) {
+        let task =
+            matches!(base, Some(ProjectionState::Complete(document)) if is_task_document(document));
+        result.push(match change.patches(&old_properties, task) {
             Some(exact) => OptimisticProjectionMutation::Patch {
                 record_key: key,
                 profile,
