@@ -18,6 +18,13 @@ Compose inline phone fields from existing sheet parts, row buttons, wheel picker
 and feature-owned menu components; do not add generic presentation wrappers.
 Keep selection, permissions, and active-field state in the consuming view.
 
+## Split router & navigation overlays
+
+- Split router mounts routes before Solid Router updates location; wait for
+  location match before acting on missing query params.
+- Touch sheets and dialogs must auto-close on navigation via
+  `createCloseOnNavigation`.
+
 ## Checks
 
 From `apps/web`:
