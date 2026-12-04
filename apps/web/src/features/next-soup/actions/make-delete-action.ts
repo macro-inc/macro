@@ -41,7 +41,7 @@ const RESTORED_ROW_WAIT_MS = 5_000;
 function reportTrashedEmails(
   handle: ReturnType<typeof trashEmails>,
   count: number,
-  onUndo?: (undone: Promise<void>) => void
+  onUndo?: (undone: Promise<boolean>) => void
 ) {
   const toastId = toast.success(
     count > 1
@@ -56,8 +56,8 @@ function reportTrashedEmails(
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
-            // Rows coming back into a list confirm the Undo; without a
-            // list to return to, the restore happens off screen.
+            // A host that shows the rows again confirms the Undo itself;
+            // without one, the restore happens off screen.
             const undone = undoTrashWithNotice(handle, {
               restored: onUndo
                 ? undefined
@@ -92,7 +92,7 @@ async function refocusAfterUndo(
   soup: EntityActionListState,
   restoreRowId: string | undefined,
   leftOnRowId: string | undefined
-): Promise<void> {
+): Promise<boolean> {
   // Focusing the row the list is on gives a list without a soup view (Mail's)
   // the keyboard; a soup view takes it from restoreSoupFocus.
   const current = soup.focus.id();
@@ -100,7 +100,7 @@ async function refocusAfterUndo(
   await restoreSoupFocus(
     current === undefined ? undefined : soup.items.get(current)?.original.id
   );
-  if (!restoreRowId) return;
+  if (!restoreRowId) return false;
   const keyboard = document.activeElement;
   // Moved on means another row had the focus while the row was coming back:
   // a list may drop a vanished row's focus, or keep it and hand it back as
@@ -115,13 +115,28 @@ async function refocusAfterUndo(
     }),
     RESTORED_ROW_WAIT_MS
   );
-  if (!listed || movedOn) return;
+  if (!listed) return false;
+  if (movedOn) return true;
   const focused = soup.focus.id();
-  if (![undefined, leftOnRowId, restoreRowId].includes(focused)) return;
+  if (![undefined, leftOnRowId, restoreRowId].includes(focused)) return true;
   const now = document.activeElement;
-  if (now !== keyboard && now !== document.body) return;
+  if (now !== keyboard && now !== document.body) return true;
   soup.focus.set(restoreRowId);
   await restoreSoupFocus(listed.original.id);
+  return true;
+}
+
+/** After Undo, refocuses the restored row, or says the restore happened when
+ * the list doesn't show it again in time. */
+async function confirmUndoInList(
+  soup: EntityActionListState,
+  undone: Promise<boolean>,
+  restoreRowId: string | undefined,
+  leftOnRowId: string | undefined
+) {
+  const listed = await refocusAfterUndo(soup, restoreRowId, leftOnRowId);
+  if (!listed && (await undone))
+    toast.success(t('entityActions.toastRestoredFromTrash'));
 }
 
 type MakeDeleteOptions = {
@@ -324,9 +339,9 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       }
       const leftOnRowId = soup.focus.id();
 
-      reportTrashedEmails(handle, emailEntities.length, () =>
+      reportTrashedEmails(handle, emailEntities.length, (undone) =>
         fireAndForget(
-          refocusAfterUndo(soup, restoreRowId, leftOnRowId),
+          confirmUndoInList(soup, undone, restoreRowId, leftOnRowId),
           'entity-actions'
         )
       );

@@ -318,7 +318,9 @@ export function createEmailSendSchedule(options: {
       }
     }
 
-    if (options.draftId() === input.draftId) applyEditing();
+    // The composer showing this draft unlocks it, which confirms the Undo.
+    const shown = options.draftId() === input.draftId;
+    if (shown) applyEditing();
     if (input.markedDone && input.threadId) {
       try {
         await delivery.archive(
@@ -331,8 +333,9 @@ export function createEmailSendSchedule(options: {
       }
     }
     try {
-      // The reopened draft confirms the Undo.
       await options.onScheduleUndone?.(input);
+      // Any other draft comes back off screen.
+      if (!shown) notices.feedback.success('Schedule cancelled.');
     } catch (error) {
       notices.reportError(error);
       notices.feedback.alert(

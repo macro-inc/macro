@@ -79,8 +79,8 @@ export async function downloadDocxDocument(
   try {
     const blob = await fetchExportedDocx(auth.documentId);
     const { saved } = await downloadFile(blob, fileNameWithExtension);
-    // A browser shows its own download; the desktop app shows nothing else.
-    if (saved && isPlatform('desktop'))
+    // A browser shows its own download; the apps show nothing else.
+    if (saved && isPlatform(['android', 'desktop']))
       toast.success('File downloaded successfully');
   } catch (error) {
     console.error('Download failed:', error);
