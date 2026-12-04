@@ -33,19 +33,24 @@ import {
   type SoupItemPreviewFieldsFragment,
   SoupItemPreviewFieldsFragmentDoc,
   TaskPlannedSessionsCacheWriteDocument,
+  type TaskPlannedSessionsCacheWriteQuery,
   TaskPlannedSessionsDocument,
   type TaskPlannedSessionsQuery,
+  TaskPlannedSessionsWithoutFromCacheWriteDocument,
+  TaskPlannedSessionsWithoutFromDocument,
+  type TaskPlannedSessionsWithoutFromQuery,
   type TimeEntryFieldsFragment,
   UpdatePlannedSessionDocument,
   type UpdatePlannedSessionMutation,
 } from '@service-storage/graphql/generated/graphql';
 import {
   type Client,
+  type CombinedError,
   getOperationName,
   stringifyDocument,
   type TypedDocumentNode,
 } from '@urql/core';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createEffect, createSignal } from 'solid-js';
 import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 import { localDay } from '../core/entry-days';
 import { listedFrom, taskPlansFrom } from '../core/planned-days';
@@ -167,21 +172,40 @@ export function createLoggedTimeQuery(
   };
 }
 
+const FROM_REFUSED =
+  /Unknown argument ["']from["'] on field ["']taskPlannedSessions["']/;
+
+/**
+ * Whether the server is from before a task's sessions were read from a day,
+ * and refused the whole document for passing one, before running it.
+ */
+function refusesFrom(error: CombinedError | null): boolean {
+  return (
+    error?.graphQLErrors.some(({ message }) => FROM_REFUSED.test(message)) ??
+    false
+  );
+}
+
 /**
  * The viewer's sessions on a task from the start of today, earliest first, 50
  * at most: the next one is always among them. The read moves on to the new day
- * at midnight, so it stays the list the writes patch.
+ * at midnight, so it stays the list the writes patch. A server from before
+ * `from` refuses it: the task's sessions are then read without `from`, and
+ * those that ended before today are left out here instead.
  */
 export function createTaskPlannedSessionsQuery(
   taskId: Accessor<string | undefined>,
   client: Accessor<Client>
 ) {
   const today = useCurrentDay();
+  const [withoutFrom, setWithoutFrom] = createSignal(false);
   const query = createLiveQuery(
     TaskPlannedSessionsDocument,
     () => {
       const id = taskId();
-      return id ? taskSessionsVariables(id, today()) : undefined;
+      return id && !withoutFrom()
+        ? taskSessionsVariables(id, today())
+        : undefined;
     },
     () => ({
       client: client(),
@@ -189,14 +213,41 @@ export function createTaskPlannedSessionsQuery(
       select: (data: TaskPlannedSessionsQuery) => data.user.taskPlannedSessions,
     })
   );
+  const earlier = createLiveQuery(
+    TaskPlannedSessionsWithoutFromDocument,
+    () => {
+      const id = taskId();
+      return id && withoutFrom() ? { taskId: id } : undefined;
+    },
+    () => ({
+      client: client(),
+      requestPolicy: 'cache-and-network',
+      select: (data: TaskPlannedSessionsWithoutFromQuery) =>
+        data.user.taskPlannedSessions,
+    })
+  );
+  createEffect(() => {
+    if (refusesFrom(query.error)) setWithoutFrom(true);
+  });
+  const read = () => (withoutFrom() ? earlier : query);
   return {
-    sessions: (): readonly PlannedSession[] =>
-      query.isPending ? [] : serverSnapshot(query.data?.sessions ?? []),
-    nextCursor: (): string | undefined =>
-      query.isPending ? undefined : (query.data?.nextCursor ?? undefined),
-    pending: () => query.isPending,
-    failed: () => query.isError && query.data === undefined,
-    refetch: () => query.refetch({ requestPolicy: 'network-only' }),
+    sessions: (): readonly PlannedSession[] => {
+      const current = read();
+      if (current.isPending) return [];
+      const sessions = serverSnapshot(current.data?.sessions ?? []);
+      if (!withoutFrom()) return sessions;
+      const from = taskPlansFrom(today());
+      return sessions.filter((session) => listedFrom(session, from));
+    },
+    nextCursor: (): string | undefined => {
+      const current = read();
+      return current.isPending
+        ? undefined
+        : (current.data?.nextCursor ?? undefined);
+    },
+    pending: () => read().isPending,
+    failed: () => read().isError && read().data === undefined,
+    refetch: () => read().refetch({ requestPolicy: 'network-only' }),
   };
 }
 
@@ -213,11 +264,22 @@ function taskSessionsVariables(taskId: string, now: Date) {
   return { taskId, from: taskPlansFrom(now).toISOString() };
 }
 
-function taskSessions(taskId: string, now: Date) {
-  return select(TaskPlannedSessionsDocument, taskSessionsVariables(taskId, now))
-    .field('user')
-    .field('taskPlannedSessions')
-    .field('sessions');
+/**
+ * A task's cached lists: the one read from today, and the one read from a
+ * server from before `from`, which the read leaves sessions before today out
+ * of. A write patches both with the same rule.
+ */
+function taskSessionLists(taskId: string, now: Date) {
+  return [
+    select(TaskPlannedSessionsDocument, taskSessionsVariables(taskId, now))
+      .field('user')
+      .field('taskPlannedSessions')
+      .field('sessions'),
+    select(TaskPlannedSessionsWithoutFromDocument, { taskId })
+      .field('user')
+      .field('taskPlannedSessions')
+      .field('sessions'),
+  ];
 }
 
 function loggedWindow(window: SessionWindow) {
@@ -250,7 +312,9 @@ export function planTimeUpdates(
       update(windowSessions(window), prependUnique(identity))
     ),
     ...(listedFrom(session, taskPlansFrom(now))
-      ? [update(taskSessions(session.taskId, now), prependUnique(identity))]
+      ? taskSessionLists(session.taskId, now).map((list) =>
+          update(list, prependUnique(identity))
+        )
       : []),
   ];
 }
@@ -280,12 +344,9 @@ export function moveSessionUpdates(
       .map((window) => update(windowSessions(window), prependUnique(identity))),
     ...(listedFrom(session, from) === listedAfter
       ? []
-      : [
-          update(
-            taskSessions(session.taskId, now),
-            listedAfter ? prependUnique(identity) : remove(identity)
-          ),
-        ]),
+      : taskSessionLists(session.taskId, now).map((list) =>
+          update(list, listedAfter ? prependUnique(identity) : remove(identity))
+        )),
   ];
 }
 
@@ -304,7 +365,9 @@ export function removeSessionUpdates(
     ...windowsOfSpan(session).map((window) =>
       update(windowSessions(window), remove(identity))
     ),
-    update(taskSessions(session.taskId, now), remove(identity)),
+    ...taskSessionLists(session.taskId, now).map((list) =>
+      update(list, remove(identity))
+    ),
   ];
 }
 
@@ -595,6 +658,46 @@ async function editCachedList<
   await host.writeQuery({ generation, query, operationName, variables, data });
 }
 
+type TaskList =
+  TaskPlannedSessionsCacheWriteQuery['user']['taskPlannedSessions'];
+
+/** Edit both of a task's cached lists, as `taskSessionLists` patches them. */
+async function editTaskLists(
+  host: TimerListsHost,
+  generation: string,
+  taskId: string,
+  now: Date,
+  edit: (list: TaskList) => TaskList | undefined
+): Promise<void> {
+  const edited = <T extends { user: { taskPlannedSessions: TaskList } }>(
+    data: T
+  ): T | undefined => {
+    const taskPlannedSessions = edit(data.user.taskPlannedSessions);
+    return (
+      taskPlannedSessions && {
+        ...data,
+        user: { ...data.user, taskPlannedSessions },
+      }
+    );
+  };
+  await Promise.all([
+    editCachedList(
+      host,
+      generation,
+      TaskPlannedSessionsCacheWriteDocument,
+      taskSessionsVariables(taskId, now),
+      edited
+    ),
+    editCachedList(
+      host,
+      generation,
+      TaskPlannedSessionsWithoutFromCacheWriteDocument,
+      { taskId },
+      edited
+    ),
+  ]);
+}
+
 function withSession<T extends { sessions: { id: string }[] }>(
   list: T,
   id: string
@@ -685,20 +788,8 @@ async function unlistSession(
         }
       )
     ),
-    editCachedList(
-      host,
-      generation,
-      TaskPlannedSessionsCacheWriteDocument,
-      taskSessionsVariables(session.taskId, now),
-      (data) => {
-        const taskPlannedSessions = withoutSession(
-          data.user.taskPlannedSessions,
-          id
-        );
-        return (
-          taskPlannedSessions && { user: { ...data.user, taskPlannedSessions } }
-        );
-      }
+    editTaskLists(host, generation, session.taskId, now, (list) =>
+      withoutSession(list, id)
     ),
   ]);
 }
@@ -746,22 +837,8 @@ async function relistSession(
       )
     ),
     listedFrom(session, taskPlansFrom(now))
-      ? editCachedList(
-          host,
-          generation,
-          TaskPlannedSessionsCacheWriteDocument,
-          taskSessionsVariables(session.taskId, now),
-          (data) => {
-            const taskPlannedSessions = withSession(
-              data.user.taskPlannedSessions,
-              session.id
-            );
-            return (
-              taskPlannedSessions && {
-                user: { ...data.user, taskPlannedSessions },
-              }
-            );
-          }
+      ? editTaskLists(host, generation, session.taskId, now, (list) =>
+          withSession(list, session.id)
         )
       : undefined,
   ]);

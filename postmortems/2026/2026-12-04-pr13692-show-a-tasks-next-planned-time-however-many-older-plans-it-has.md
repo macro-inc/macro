@@ -18,6 +18,7 @@ paths:
   - "apps/docs/product/tasks.mdx"
   - "apps/web/src/features/time-tracking/core/planned-days.test.ts"
   - "apps/web/src/features/time-tracking/core/planned-days.ts"
+  - "apps/web/src/features/time-tracking/queries/planned-sessions-read.test.ts"
   - "apps/web/src/features/time-tracking/queries/planned-sessions.test.ts"
   - "apps/web/src/features/time-tracking/queries/planned-sessions.ts"
   - "apps/web/src/features/time-tracking/queries/timer.test.ts"
@@ -59,7 +60,7 @@ The pill and panel read `taskPlannedSessions(taskId, limit: 50)`, the first page
 
 ## Fix
 
-`taskPlannedSessions` takes an optional `from`, applied in the repository query before the limit and the cursor: only sessions ending after it. The web passes the start of the device's day, so the first page holds today's sessions and everything after, and the next one is always on it. The write patches address the same read: they leave out a session that ended before today, move a session on or off the list when a move crosses today's start, and the timer's writes (a stop, Undo on a switch) name the same read.
+`taskPlannedSessions` takes an optional `from`, applied in the repository query before the limit and the cursor: only sessions ending after it. The web passes the start of the device's day, so the first page holds today's sessions and everything after, and the next one is always on it. The write patches address the same read: they leave out a session that ended before today, move a session on or off the list when a move crosses today's start, and the timer's writes (a stop, Undo on a switch) name the same read. A web build that reaches a server from before `from` has the document refused, reads the task's sessions without it, and leaves out those that ended before today itself; the writes patch that list by the same rule.
 
 ## How it was found
 
@@ -67,7 +68,7 @@ Code review of the Time pill's next-session read, during the work that added pla
 
 ## Prevention
 
-`a_task_with_a_page_of_past_sessions_still_lists_the_next_one_from_an_instant` (domain service) reads a task with 50 past sessions: the first page misses the next one, the page from an instant lists it first. The repository and GraphQL tests cover the bound, the cursor within it and an unreadable `from`; the web tests check that planning, moving and the timer's writes patch the read from today's start, and leave a session that ended before it off.
+`a_task_with_a_page_of_past_sessions_still_lists_the_next_one_from_an_instant` (domain service) reads a task with 50 past sessions: the first page misses the next one, the page from an instant lists it first. The repository and GraphQL tests cover the bound, the cursor within it and an unreadable `from`; the web tests check that planning, moving and the timer's writes patch the read from today's start, and leave a session that ended before it off; a refused `from` is read again without it.
 
 ## Prior art
 

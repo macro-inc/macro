@@ -133,6 +133,8 @@ const SECOND_WINDOW = plannedWindow(at(11, 30, 0), new Date(2027, 0, 25));
 const taskList = (from: Date) =>
   `TaskPlannedSessions ${JSON.stringify({ taskId: TASK, from: from.toISOString() })}`;
 const TASK_LIST = taskList(at(12, 8, 0));
+/** The task's list as a server from before `from` lists it. */
+const EARLIER_TASK_LIST = `TaskPlannedSessionsWithoutFrom ${JSON.stringify({ taskId: TASK })}`;
 
 describe('planTime', () => {
   it('lists the new block in its window and its task at once, linked to the cached task', async () => {
@@ -174,6 +176,11 @@ describe('planTime', () => {
         field: { field: 'sessions' },
         change: `prependUnique GraphqlPlannedSession:${SESSION}`,
       },
+      {
+        list: EARLIER_TASK_LIST,
+        field: { field: 'sessions' },
+        change: `prependUnique GraphqlPlannedSession:${SESSION}`,
+      },
     ]);
   });
 
@@ -187,6 +194,7 @@ describe('planTime', () => {
       FIRST_WINDOW,
       SECOND_WINDOW,
       taskList(at(11, 29, 0)),
+      EARLIER_TASK_LIST,
     ]);
   });
 
@@ -199,6 +207,7 @@ describe('planTime', () => {
     expect(patches(operations).map((patch) => patch.list)).toEqual([
       SECOND_WINDOW,
       TASK_LIST,
+      EARLIER_TASK_LIST,
     ]);
   });
 
@@ -309,6 +318,11 @@ describe('movePlannedSession', () => {
         field: { field: 'sessions' },
         change: `prependUnique GraphqlPlannedSession:${SESSION}`,
       },
+      {
+        list: EARLIER_TASK_LIST,
+        field: { field: 'sessions' },
+        change: `prependUnique GraphqlPlannedSession:${SESSION}`,
+      },
     ]);
   });
 
@@ -325,6 +339,11 @@ describe('movePlannedSession', () => {
     expect(patches(operations)).toEqual([
       {
         list: TASK_LIST,
+        field: { field: 'sessions' },
+        change: `remove GraphqlPlannedSession:${SESSION}`,
+      },
+      {
+        list: EARLIER_TASK_LIST,
         field: { field: 'sessions' },
         change: `remove GraphqlPlannedSession:${SESSION}`,
       },
@@ -353,6 +372,11 @@ describe('removePlannedSession', () => {
       },
       {
         list: TASK_LIST,
+        field: { field: 'sessions' },
+        change: `remove GraphqlPlannedSession:${SESSION}`,
+      },
+      {
+        list: EARLIER_TASK_LIST,
         field: { field: 'sessions' },
         change: `remove GraphqlPlannedSession:${SESSION}`,
       },
@@ -398,6 +422,11 @@ describe('logPlannedSession', () => {
       },
       {
         list: TASK_LIST,
+        field: { field: 'sessions' },
+        change: `remove GraphqlPlannedSession:${SESSION}`,
+      },
+      {
+        list: EARLIER_TASK_LIST,
         field: { field: 'sessions' },
         change: `remove GraphqlPlannedSession:${SESSION}`,
       },

@@ -58,6 +58,10 @@ const TASK_LIST = `TaskPlannedSessionsCacheWrite ${JSON.stringify({
   taskId: TASK,
   from: new Date(2026, 11, 8).toISOString(),
 })}`;
+/** The task's list as a server from before `from` lists it. */
+const EARLIER_TASK_LIST = `TaskPlannedSessionsWithoutFromCacheWrite ${JSON.stringify(
+  { taskId: TASK }
+)}`;
 const LOGGED = `LoggedTimeCacheWrite ${JSON.stringify({
   input: loggedTimeInput(windowOfDay(DAY)),
 })}`;
@@ -248,6 +252,35 @@ describe('stopTimer', () => {
     });
   });
 
+  it('takes the session it replaced off a task list read from a server from before `from`', async () => {
+    const { host, writes } = cache({
+      [EARLIER_TASK_LIST]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: {
+            sessions: [sessionRef(SESSION)],
+            nextCursor: null,
+          },
+        },
+      },
+    });
+    const { client } = server(() => stopReply(SESSION));
+
+    await stopTimer({ timerId: TIMER }, { client, host, now: () => NOW });
+
+    expect(writes.map(({ list, data }) => [list, data])).toEqual([
+      [
+        EARLIER_TASK_LIST,
+        {
+          user: {
+            id: 'viewer',
+            taskPlannedSessions: { sessions: [], nextCursor: null },
+          },
+        },
+      ],
+    ]);
+  });
+
   it('asks a server from before planned sessions without the replaced session, and still lists the entry', async () => {
     const { host, writes } = cache(calendarReads());
     const { client, sent } = server((operation) =>
@@ -398,6 +431,38 @@ describe('startTimer', () => {
         },
       },
     });
+  });
+
+  it('puts a session it planned again back on a task list read from a server from before `from`', async () => {
+    const { host, writes } = cache({
+      [EARLIER_TASK_LIST]: {
+        user: {
+          id: 'viewer',
+          taskPlannedSessions: { sessions: [], nextCursor: null },
+        },
+      },
+    });
+    const { client } = server(() => startReply());
+
+    await startTimer(
+      { id: 'restart', taskId: TASK, restoreSession: REPLACED },
+      { client, host, now: () => NOW }
+    );
+
+    expect(writes.map(({ list, data }) => [list, data])).toEqual([
+      [
+        EARLIER_TASK_LIST,
+        {
+          user: {
+            id: 'viewer',
+            taskPlannedSessions: {
+              sessions: [sessionRef(SESSION)],
+              nextCursor: null,
+            },
+          },
+        },
+      ],
+    ]);
   });
 
   it('keeps a session it planned again off the task list once that session has ended before today', async () => {
