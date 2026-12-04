@@ -289,10 +289,15 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             .plugin(window_state::plugin())
             // Paths of files dropped on a window, for uploads from disk.
             .manage(desktop::upload_files::DesktopUploadFiles::default())
-            .on_window_event(|window, event| {
-                if let tauri::WindowEvent::DragDrop(event) = event {
+            .on_window_event(|window, event| match event {
+                tauri::WindowEvent::DragDrop(event) => {
                     desktop::upload_files::record_drag_drop(window.app_handle(), event);
                 }
+                #[cfg(target_os = "macos")]
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    desktop::main_window::hide_instead_of_closing(window, api);
+                }
+                _ => {}
             })
             .on_webview_event(|webview, event| {
                 if let tauri::WebviewEvent::DragDrop(event) = event {
@@ -677,6 +682,13 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             event: tauri::WindowEvent::Focused(true),
             ..
         } => desktop_update::on_focus(app_handle),
+        // Clicking the Dock icon brings back a window closed while Macro kept
+        // running (`hide_instead_of_closing`).
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => desktop::main_window::reveal(app_handle),
         #[cfg(desktop)]
         RunEvent::ExitRequested { api, .. } => {
             window_state::save(app_handle);
