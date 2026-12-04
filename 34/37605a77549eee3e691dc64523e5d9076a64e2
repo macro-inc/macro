@@ -1,0 +1,23 @@
+crates/team_agents/src/inbound/people_router/test.rs
+  s_89f96a40917feb::t_47fb54982ef87e 190-193
+services/agent_harness_service/src/teammates/people/test.rs
+  s_89f96a40917feb::t_47fb54982ef87e 155-161,468,523-527,570-572
+services/agent_harness_service/src/lib.rs
+  s_89f96a40917feb::t_47fb54982ef87e 2595
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3437605a77549eee3e691dc64523e5d9076a64e2",
+  "prompts": {},
+  "sessions": {
+    "s_89f96a40917feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56e5e406-c54f-4688-89fb-d4da00d4df13",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
