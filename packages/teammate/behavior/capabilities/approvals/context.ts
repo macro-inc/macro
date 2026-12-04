@@ -11,8 +11,18 @@ import type { Danger } from '../browser/danger.ts';
 import { readPicture } from '../chat/context.ts';
 import { ensureInternal } from '../heartbeat/schedules.ts';
 import { pollEvery, pollSchedule } from './config.ts';
+import { bareAddress, type ContactPorts } from './contact.ts';
 import type { ApprovalsPorts } from './ports.ts';
 import { type ApprovalView, ApprovalViewSchema } from './wire.ts';
+
+/** How far back the contact check reads who mailed the agent: pages of its mailbox, newest first. */
+const mailPages = 4;
+const mailPageSize = 50;
+/** How far back it reads who posted in a channel. */
+const mostPostsRead = 200;
+const postsPageSize = 50;
+/** How long the team's members are read once for. */
+const teamFreshMs = 5 * 60_000;
 
 /** A request the routes answered, as the area reads it. */
 const viewOf = (request: {
@@ -98,7 +108,76 @@ export const approvalsContext = (
       },
     },
   };
-  return behavior<Base>().decorate({ approvals });
+  // Every chat post checks the team: read once a few minutes, not per post.
+  let team: { readonly read: number; readonly ids: Promise<ReadonlySet<string>> } | undefined;
+  const teamIds = (): Promise<ReadonlySet<string>> => {
+    const now = Date.now();
+    if (team === undefined || now - team.read > teamFreshMs) {
+      const ids = (async () => {
+        try {
+          const current = await (await macro()).teams.current();
+          const [owner, members] = await Promise.all([
+            current.owner(),
+            current.members(),
+          ]);
+          return new Set([owner.id, ...members.map(({ user }) => user.id)]);
+        } catch (error) {
+          // A failed read is asked again next time.
+          team = undefined;
+          throw error;
+        }
+      })();
+      team = { read: now, ids };
+    }
+    return team.ids;
+  };
+  const contact: ContactPorts = {
+    team: async () => ({ ids: await teamIds() }),
+    mailedMe: async () => {
+      const mailbox = (await macro()).agentMailbox;
+      const from = new Set<string>();
+      let cursor: string | undefined;
+      for (let page = 0; page < mailPages; page++) {
+        const listed = await mailbox.messages({
+          limit: mailPageSize,
+          ...(cursor === undefined ? {} : { cursor }),
+        });
+        for (const message of listed.messages)
+          if ((await message.direction()) === 'inbound')
+            from.add(bareAddress(await message.from()));
+        cursor = listed.nextCursor;
+        if (cursor === undefined) break;
+      }
+      return from;
+    },
+    others: async (channelId) => {
+      const client = await macro();
+      const [me, participants] = await Promise.all([
+        client.users.me(),
+        client.channels.byId(channelId).participants(),
+      ]);
+      return participants
+        .filter(
+          ({ user_id, left_at }) =>
+            user_id !== me.id && (left_at === undefined || left_at === null)
+        )
+        .map(({ user_id }) => user_id);
+    },
+    posted: async (channelId) => {
+      const authors = new Set<string>();
+      let read = 0;
+      for await (const message of (await macro()).channels
+        .byId(channelId)
+        .messages({ pageSize: postsPageSize })) {
+        authors.add((await message.author()).id);
+        read += 1;
+        if (read >= mostPostsRead) break;
+      }
+      return authors;
+    },
+    useApproval: (requestId, danger) => useApproval(macro, requestId, danger),
+  };
+  return behavior<Base>().decorate({ approvals, contact });
 };
 
 export type ApprovalsContext = ContextOf<ReturnType<typeof approvalsContext>>;

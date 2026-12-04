@@ -472,6 +472,8 @@ export const assistant = (
     .use(status)
     .use(statusHandlers(booted))
     .use(settings)
+    // Before chat and the mailbox: their sends check contact_outsider through it.
+    .use(approvals)
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
@@ -514,7 +516,6 @@ export const assistant = (
     .use(secrets)
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
-    .use(approvals)
     .use(approvalsCapabilities)
     .use(approvalsHandlers(scheduled))
     .use(credentials)

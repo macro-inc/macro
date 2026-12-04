@@ -21,6 +21,8 @@ export const dangers = [
   'share_secret',
   'post_publicly',
   'accept_terms',
+  /** Writing first, by email or chat, to someone outside the team who hasn't written to the agent (`approvals/contact.ts`). */
+  'contact_outsider',
 ] as const;
 
 export type Danger = (typeof dangers)[number];
@@ -118,6 +120,11 @@ export const dangerWords = (danger: Danger): string =>
     .with('share_secret', () => 'sharing a secret')
     .with('post_publicly', () => 'posting publicly')
     .with('accept_terms', () => 'accepting terms')
+    .with(
+      'contact_outsider',
+      () =>
+        'writing first to someone outside your team who has not written to you'
+    )
     .exhaustive();
 
 /**
@@ -200,13 +207,13 @@ export class DangerousAction extends Error {
     readonly refusal: Refusal = 'unapproved'
   ) {
     super(
-      `${dangerMark} this is ${dangerWords(danger)} (${danger}), which you never do without a person's yes. Nothing was clicked. ${match(
+      `${dangerMark} this is ${dangerWords(danger)} (${danger}), which you never do without a person's yes. ${danger === 'contact_outsider' ? 'Nothing was sent.' : 'Nothing was clicked.'} ${match(
         refusal
       )
-        .with(
-          'unapproved',
-          () =>
-            "Take a screenshot of what you would do (screenshot with its element), then ask with confirmWithPeople({ question, screenshot, danger }). When they approve, do this same step again with approval: the request's id."
+        .with('unapproved', () =>
+          danger === 'contact_outsider'
+            ? "Ask with confirmWithPeople({ question, danger: 'contact_outsider' }), saying who you would write to and what. When they approve, send it again with approval: the request's id."
+            : "Take a screenshot of what you would do (screenshot with its element), then ask with confirmWithPeople({ question, screenshot, danger }). When they approve, do this same step again with approval: the request's id."
         )
         .with(
           'approval_unusable',
