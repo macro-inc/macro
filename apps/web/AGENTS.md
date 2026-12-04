@@ -872,7 +872,8 @@ where the header does in every view, labels that, once dropped, stay dropped
 in every narrower pane, an open Search that hides the controls it covers, and
 Escape from Search leaving the keyboard on the Search icon through the measure
 that follows, with Tab and Shift+Tab going on from it (from the field where
-Search is one), and every letter typed into an open Search staying.
+Search is one), Escape from inside its results giving the keyboard back to the
+field or the icon, and every letter typed into an open Search staying.
 The same server reads the calendar in German and Japanese: the header (Today,
 every view's arrows, the view switch, New, Search and its filter menu;
 `language.browser.e2e.ts`), the phone header and its month sheet under touch
