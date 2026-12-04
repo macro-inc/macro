@@ -1,0 +1,29 @@
+packages/teammate/eval/world/self.ts
+  s_acf935466ce651::t_a18f7c4ee70080 220
+packages/teammate/behavior/capabilities/heartbeat/state.ts
+  s_acf935466ce651::t_a18f7c4ee70080 21
+packages/teammate/behavior/capabilities/people/DESIGN.md
+  s_acf935466ce651::t_f4f7cfd738d7f0 20-21
+  s_acf935466ce651::t_a18f7c4ee70080 18-19,22
+  s_acf935466ce651::t_874e642910653f 23-24
+packages/teammate/behavior/capabilities/people/index.ts
+  s_acf935466ce651::t_a18f7c4ee70080 3,172
+packages/teammate/behavior/capabilities/people/store.ts
+  s_acf935466ce651::t_a18f7c4ee70080 2-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "497b8da562bb3fe43312993649d3b1db8b5b0de4",
+  "prompts": {},
+  "sessions": {
+    "s_acf935466ce651": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "81ea61dc-2f22-4d1f-9915-6447da118216",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
