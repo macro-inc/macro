@@ -6070,6 +6070,10 @@ describe('CacheWorkerCore', () => {
           order.push('commit-optimistic');
           return { ...written, kind: 'committed' };
         }),
+        deferOptimisticWrite: vi.fn(async () => {
+          order.push('defer');
+          return { kind: 'deferred' };
+        }),
       };
       return {
         engine,
@@ -6144,7 +6148,7 @@ describe('CacheWorkerCore', () => {
       leaseExpiresAtMs: id + 1_000,
     });
 
-    it("answers reads between its slices, but not its own operation's, which wait for the commit", async () => {
+    it("answers reads between its slices, but not its own operation's, which wait for the commit and lend it their priority", async () => {
       const order: string[] = [];
       const { engine, prepareStarted, release } = slicedEngine(order);
       const { core, port, messages } = await start(engine);
@@ -6163,14 +6167,15 @@ describe('CacheWorkerCore', () => {
       expect(order).toEqual([
         'prepare:first',
         'rows:GraphqlSoupDocument:typed',
-        'read:client:other',
         'step:1',
         'step:2',
         'stage',
         'commit',
-        // The read of the write's own operation sees its answer, and the
-        // next write keeps its place behind it.
+        // The read of the write's own operation sees its answer, and lends
+        // the write its priority over the plain read, as it would have were
+        // the write still queued; the next write keeps its place behind.
         'read:client:own',
+        'read:client:other',
         'prepare:second',
         'step:1',
         'step:2',
@@ -6294,6 +6299,45 @@ describe('CacheWorkerCore', () => {
         'read:client:visible',
         // A typed search's rows queued behind a local change rank as a read.
         'rows:GraphqlSoupDocument:typed',
+      ]);
+    });
+
+    it('answers a read between its slices only when the queue ranks it ahead of every request that writes', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port } = await start(engine);
+      const defer = (id: number): CacheRequest => ({
+        generation: TEST_AUTHORITY_GENERATION,
+        id,
+        kind: 'defer-optimistic-write',
+        transactionId: '1',
+        leaseOwner: 'runner',
+        leaseGeneration: '1',
+        nextAttemptAtMs: 100,
+        error: 'failed',
+      });
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      // Of equal priority, the earlier runs first: the read ahead of the
+      // deferral, but not the one behind it.
+      sent.push(
+        core.handleRequest(port, read(3, 'client:ahead')),
+        core.handleRequest(port, defer(4)),
+        core.handleRequest(port, read(5, 'client:behind'))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'read:client:ahead',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        'defer',
+        'read:client:behind',
       ]);
     });
 

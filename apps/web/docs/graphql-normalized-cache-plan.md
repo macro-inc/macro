@@ -2539,11 +2539,12 @@ running storage transaction finishes atomically. The browser worker runs a
 hydrate or a network query write in steps (`prepareHydrate` or
 `prepareWrite`, one `stepWrite` per projection pass, `stageWrite`, then
 `commitHydrate` or `commitWrite`) and answers the read-only requests that
-arrived between them, the ones its queue would rank ahead of the write;
-nothing that writes runs between them, and neither does a read of an
-operation the write is about, nor a read that ranks below a queued request
-that writes (a local change queued meanwhile still shows in every read after
-it). The reads between two steps run for at most 50 ms, and none runs once
+arrived between them, the ones its queue would rank ahead of the write were
+it still queued first. Nothing that writes runs between them, and neither
+does a read of an operation the write is about, which lends the write its
+priority, nor a read the queue ranks behind a request that writes (a local
+change queued meanwhile still shows in every read after it). A teardown
+can't run then either, and what waits for it lends only to the write. The reads between two steps run for at most 50 ms, and none runs once
 the WAL owes its 2 s flush, so a stream of reads can't hold the commit or
 the flush back. The passes and the stage compute the write while they only
 read, so a read waits for one step and the commit that blocks reads is

@@ -134,6 +134,26 @@ type QueuedEngineRequest = {
 const SLOW_REQUEST_MS = 1_000;
 
 /** Where the time of a write run in slices went, for `slow_request`. */
+/**
+ * A hydrate or network write between its slices, ranked as the first
+ * request queued: its own priority, and the operations whose requests wait
+ * for its commit.
+ */
+type RunningWrite = {
+  priority: number;
+  ops: readonly string[];
+};
+
+/** Whether `queued` is about an operation the `running` write is about. */
+function waitsOnRunning(
+  queued: QueuedEngineRequest,
+  running: RunningWrite | undefined
+): boolean {
+  return (
+    running !== undefined && queued.ops.some((op) => running.ops.includes(op))
+  );
+}
+
 type WriteSlices = {
   prepareMs: number;
   /** Projection passes and the stage, each before the commit. */
@@ -379,13 +399,10 @@ export class CacheWorkerCore {
   private running = false;
   /** Between two requests, while arrivals join the queue. */
   private yielding = false;
-  /** The operations the network write between its slices is about: their
-   * reads wait for its commit. */
-  private runningWriteOps: readonly string[] = [];
+  /** The hydrate or network write between its slices, if one is. */
+  private runningWrite: RunningWrite | undefined;
   /** How the write run in slices last spent its time, until it is reported. */
   private writeSlices: WriteSlices | undefined;
-  /** The priority the write between its slices runs at, lent included. */
-  private runningWritePriority = BACKGROUND_HYDRATION_PRIORITY;
   /** A request that can write ran since the last WAL checkpoint. */
   private checkpointPending = false;
   /** The engine may hold Mail attachment facts still to write. */
@@ -809,45 +826,7 @@ export class CacheWorkerCore {
     }
     if (this.queue.length === 0) return;
 
-    let segmentEnd = this.queue.findIndex((queued) =>
-      isOrderingBarrier(queued.request)
-    );
-    if (segmentEnd === -1) segmentEnd = this.queue.length;
-
-    let firstAuthoritativeWrite = -1;
-    for (let i = 0; i < segmentEnd && firstAuthoritativeWrite === -1; i += 1) {
-      const queued = this.queue[i];
-      if (queued && isAuthoritativeWrite(queued.request)) {
-        firstAuthoritativeWrite = i;
-      }
-    }
-    const pick = (
-      end: number,
-      priorityAt: (index: number) => number | undefined
-    ) => {
-      let index = 0;
-      let selected = priorityAt(0) ?? Number.NEGATIVE_INFINITY;
-      for (let i = 1; i < end; i += 1) {
-        const priority = priorityAt(i);
-        if (priority === undefined || priority <= selected) continue;
-        const candidate = this.queue[i];
-        // Authoritative writes keep their order: only the first can run.
-        if (
-          candidate &&
-          isAuthoritativeWrite(candidate.request) &&
-          i !== firstAuthoritativeWrite
-        ) {
-          continue;
-        }
-        index = i;
-        selected = priority;
-      }
-      return this.pickPastFences(index, selected, end);
-    };
-
-    let index = pick(segmentEnd, this.runnablePriority(segmentEnd, false));
-    const search = this.typedSearchBeforeTeardown(segmentEnd, pick);
-    if (search !== undefined) index = search;
+    const index = this.pickNext(undefined);
     if (this.flushesBefore(this.queue[index])) {
       this.startWalFlush();
       return;
@@ -1242,58 +1221,126 @@ export class CacheWorkerCore {
   }
 
   /**
+   * The index of the request to run next, before the next lifecycle
+   * barrier. With a write `running` between its slices, it ranks as the
+   * first request queued: -1 when it would run first.
+   */
+  private pickNext(running: RunningWrite | undefined): number {
+    let segmentEnd = this.queue.findIndex((queued) =>
+      isOrderingBarrier(queued.request)
+    );
+    if (segmentEnd === -1) segmentEnd = this.queue.length;
+
+    // The running write is the first authoritative write when there is one.
+    let firstAuthoritativeWrite = -1;
+    for (
+      let i = 0;
+      !running && i < segmentEnd && firstAuthoritativeWrite === -1;
+      i += 1
+    ) {
+      const queued = this.queue[i];
+      if (queued && isAuthoritativeWrite(queued.request)) {
+        firstAuthoritativeWrite = i;
+      }
+    }
+    const first = running ? -1 : 0;
+    const pick = (
+      end: number,
+      priorityAt: (index: number) => number | undefined
+    ) => {
+      let index = first;
+      let selected = priorityAt(first) ?? Number.NEGATIVE_INFINITY;
+      for (let i = first + 1; i < end; i += 1) {
+        const priority = priorityAt(i);
+        if (priority === undefined || priority <= selected) continue;
+        const candidate = this.queue[i];
+        // Authoritative writes keep their order: only the first can run.
+        if (
+          candidate &&
+          isAuthoritativeWrite(candidate.request) &&
+          i !== firstAuthoritativeWrite
+        ) {
+          continue;
+        }
+        index = i;
+        selected = priority;
+      }
+      return this.pickPastFences(index, selected, end);
+    };
+
+    const index = pick(segmentEnd, this.runnablePriority(segmentEnd, running));
+    const ownPriority = (i: number) => {
+      if (i === -1) return running?.priority;
+      const queued = this.queue[i];
+      return queued && !waitsOnRunning(queued, running)
+        ? queued.priority
+        : undefined;
+    };
+    return (
+      this.typedSearchBeforeTeardown(segmentEnd, ownPriority, pick) ?? index
+    );
+  }
+
+  /**
    * The priority each of the first `segmentEnd` queued requests runs at, for
    * those nothing holds back (`operation-order.ts`): its own, or that of a
    * request queued behind it that waits for it. A held-back request has none.
+   * Index -1 is the `running` write's, when there is one.
    *
    * Authoritative writes run in queue order, so every one behind the first
    * lends its priority to the first (a local change behind a network answer
    * pulls that answer ahead of reads), and a request waiting on such a write
-   * lends to the first one too. With `writesHeld` only reads run (a write's
-   * commit waits), so a loan could only hurry what can't run: nothing lends.
+   * lends to the first one too. A running write is the first, and a request
+   * about its operations waits for it. Before a running write commits only
+   * reads run, so a teardown can't, and what waits for one can't either: a
+   * teardown neither runs nor borrows then, and what waits for it lends to
+   * nothing but the running write.
    */
   private runnablePriority(
     segmentEnd: number,
-    writesHeld: boolean
+    running: RunningWrite | undefined
   ): (index: number) => number | undefined {
     const operations = this.operations;
     const ordered = operations.ordersAny;
-    if (writesHeld) {
-      if (!ordered) return (i) => this.queue[i]?.priority;
-      return (i) => {
-        const queued = this.queue[i];
-        return queued && operations.blockerOf(queued) === undefined
-          ? queued.priority
-          : undefined;
-      };
-    }
 
     let firstWrite: QueuedEngineRequest | undefined;
-    for (let i = 0; i < segmentEnd && firstWrite === undefined; i += 1) {
+    for (let i = 0; !running && i < segmentEnd && !firstWrite; i += 1) {
       const queued = this.queue[i];
       if (queued && isAuthoritativeWrite(queued.request)) firstWrite = queued;
     }
     const waitsOnWriteOrder = (queued: QueuedEngineRequest) =>
-      isAuthoritativeWrite(queued.request) && queued !== firstWrite;
+      (isAuthoritativeWrite(queued.request) && queued !== firstWrite) ||
+      waitsOnRunning(queued, running);
 
     const priorities: (number | undefined)[] = [];
     const lent = new Map<QueuedEngineRequest, number>();
     const roots = new Map<QueuedEngineRequest, QueuedEngineRequest>();
+    let runningPriority = running?.priority;
     for (let i = 0; i < segmentEnd; i += 1) {
       const queued = this.queue[i];
       if (!queued) continue;
       const blocked = ordered && operations.blockerOf(queued) !== undefined;
-      if (!blocked) priorities[i] = queued.priority;
+      const held =
+        running !== undefined &&
+        (queued.request.kind === 'teardown' || waitsOnRunning(queued, running));
+      if (!blocked && !held) priorities[i] = queued.priority;
       if (!blocked && !waitsOnWriteOrder(queued)) continue;
       let target = blocked ? operations.rootOf(queued, roots) : queued;
       if (waitsOnWriteOrder(target)) {
+        if (runningPriority !== undefined) {
+          runningPriority = Math.max(runningPriority, queued.priority);
+          continue;
+        }
         if (firstWrite === undefined) continue;
         target = ordered ? operations.rootOf(firstWrite, roots) : firstWrite;
+      } else if (running) {
+        continue;
       }
       if (queued.priority > (lent.get(target) ?? target.priority))
         lent.set(target, queued.priority);
     }
     return (i) => {
+      if (i === -1) return runningPriority;
       const own = priorities[i];
       const queued = this.queue[i];
       if (own === undefined || !queued) return own;
@@ -1310,6 +1357,7 @@ export class CacheWorkerCore {
    */
   private typedSearchBeforeTeardown(
     segmentEnd: number,
+    ownPriority: (index: number) => number | undefined,
     pick: (
       end: number,
       priorityAt: (index: number) => number | undefined
@@ -1321,7 +1369,7 @@ export class CacheWorkerCore {
       if (this.queue[i]?.request.kind === 'teardown') firstTeardown = i;
     }
     if (firstTeardown === -1) return undefined;
-    const index = pick(firstTeardown, (i) => this.queue[i]?.priority);
+    const index = pick(firstTeardown, ownPriority);
     return this.queue[index]?.priority === TYPED_SEARCH_PRIORITY
       ? index
       : undefined;
@@ -1364,67 +1412,18 @@ export class CacheWorkerCore {
   /**
    * The queued request to run while a hydrate's or a network write's commit
    * waits, when it only reads: the one `drainQueue` would pick were that
-   * write still queued first. Every authoritative write queued keeps its
-   * place behind it, anything that is not a read waits for it, and so does
-   * a read of an operation the write is about (`operation-order.ts`).
+   * write still queued first (`pickNext`). Every authoritative write queued
+   * keeps its place behind it and lends it its priority, and so does a
+   * request about an operation the write is about (`operation-order.ts`).
+   * When the queue would run the write, or a request that writes, first,
+   * every read waits for the commit: a local change queued meanwhile still
+   * shows in every read after it.
    */
   private pickReadBeforeWriteCommit(): number | undefined {
     // A flush the WAL owes waits for nothing but this write's commit.
-    if (this.walFlushOverdue()) return undefined;
-    let segmentEnd = this.queue.findIndex((queued) =>
-      isOrderingBarrier(queued.request)
-    );
-    if (segmentEnd === -1) segmentEnd = this.queue.length;
-    const pick = (
-      end: number,
-      priorityAt: (index: number) => number | undefined
-    ) => {
-      let index = -1;
-      let priority = this.priorityBetweenSlices(end);
-      for (let i = 0; i < end; i += 1) {
-        const candidatePriority = priorityAt(i);
-        if (candidatePriority === undefined || candidatePriority <= priority) {
-          continue;
-        }
-        const candidate = this.queue[i];
-        if (
-          candidate &&
-          !isAuthoritativeWrite(candidate.request) &&
-          // A teardown can't run here, and holds back only its own operation.
-          candidate.request.kind !== 'teardown' &&
-          !candidate.ops.some((op) => this.runningWriteOps.includes(op))
-        ) {
-          index = i;
-          priority = candidatePriority;
-        }
-      }
-      return this.pickPastFences(index, priority, end);
-    };
-    let index = pick(segmentEnd, this.runnablePriority(segmentEnd, true));
-    const search = this.typedSearchBeforeTeardown(segmentEnd, pick);
-    if (search !== undefined) index = search;
-    const picked = this.queue[index];
-    return picked?.readOnly ? index : undefined;
-  }
-
-  /**
-   * The priority a read must beat to run between the slices of a write:
-   * the write's own, or that of a queued request that is not a read. Such a
-   * request can't run before the write commits, and would have run before
-   * the read had the write not started, so a local change queued meanwhile
-   * still shows in every read after it. A teardown holds back only its own
-   * operation's requests (`operation-order.ts`). Over the requests before
-   * the first teardown, it is what a typed search must beat there
-   * (`typedSearchBeforeTeardown`).
-   */
-  private priorityBetweenSlices(segmentEnd: number): number {
-    let floor = this.runningWritePriority;
-    for (let i = 0; i < segmentEnd; i += 1) {
-      const queued = this.queue[i];
-      if (queued && !queued.readOnly && queued.request.kind !== 'teardown')
-        floor = Math.max(floor, queued.priority);
-    }
-    return floor;
+    if (!this.runningWrite || this.walFlushOverdue()) return undefined;
+    const index = this.pickNext(this.runningWrite);
+    return this.queue[index]?.readOnly ? index : undefined;
   }
 
   /**
@@ -1540,12 +1539,7 @@ export class CacheWorkerCore {
       request.identity
     );
     slices.prepareMs = this.now() - startedAt;
-    this.runningWriteOps = operationsOf(request);
-    try {
-      await this.readBetweenSlices(engine, slices, request);
-    } finally {
-      this.runningWriteOps = [];
-    }
+    await this.readBetweenSlices(engine, slices, request);
     return await this.commitSlices(slices, commit);
   }
 
@@ -1585,13 +1579,16 @@ export class CacheWorkerCore {
   private async readBetweenSlices(
     engine: CacheEngine,
     slices: WriteSlices,
-    request: QueuedWork
+    request: CacheRequest
   ): Promise<void> {
-    this.runningWritePriority = requestPriority(request);
+    this.runningWrite = {
+      priority: requestPriority(request),
+      ops: operationsOf(request),
+    };
     try {
       await this.sliceAndRead(engine, slices);
     } finally {
-      this.runningWritePriority = BACKGROUND_HYDRATION_PRIORITY;
+      this.runningWrite = undefined;
     }
   }
 
