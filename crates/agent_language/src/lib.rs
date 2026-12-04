@@ -4,3 +4,22 @@
 //! The language is defined by `docs/design/agent-language.md`. This crate is pure: text in, a typed tree or diagnostics out.
 //! No I/O, no `unsafe`, and no input makes it panic.
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
+pub mod kinds;
+pub mod table;
+
+pub use kinds::{Kind, Receiver};
+pub use table::{Hint, KindTable, Lookup, TableError};
