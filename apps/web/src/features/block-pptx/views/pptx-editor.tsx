@@ -1840,21 +1840,29 @@ export function PptxEditor() {
     const guide = borderGuide();
     const guideShape = guide && editor.findShape(guide.shape);
     const guideGeometry = guideShape && tableGeometry(guideShape);
+    // While shapes are dragged (and until the edit lands) the frame follows
+    // the boxes the drag carries the pixels to.
+    const dragFrame = editor.dragFrame();
+    const images = editor.images();
+    const layerShown = !!(images.backdrop && images.layer);
     return {
       selection: edit?.bounds
         ? edit.bounds
-        : multiple && bounds
-          ? ({ ...bounds, rotation: 0 } as Box)
-          : list[0]
-            ? boxOf(list[0])
-            : undefined,
-      outlines: multiple ? list.map(boxOf) : undefined,
+        : (dragFrame ??
+          (multiple && bounds
+            ? ({ ...bounds, rotation: 0 } as Box)
+            : list[0]
+              ? boxOf(list[0])
+              : undefined)),
+      outlines: multiple
+        ? (editor.dragOutlines() ?? list.map(boxOf))
+        : undefined,
       rotatable: list.length === 1,
+      // Dashed boxes stand in for pixels the stage can't move yet: several
+      // shapes, or one whose layer hasn't been rendered.
       previews:
-        d?.active && d.kind !== 'marquee'
-          ? d.kind === 'move' && d.shape !== undefined && editor.images().layer
-            ? []
-            : editor.dragBoxes(d).map((b) => b.box)
+        d?.active && d.kind !== 'marquee' && !layerShown
+          ? editor.dragBoxes(d).map((b) => b.box)
           : [],
       marquee: editor.marquee(),
       cellRange:
@@ -2654,7 +2662,7 @@ export function PptxEditor() {
                     cssWidth={slideW() * scale()}
                     cssHeight={slideH() * scale()}
                     pixelWidth={renderWidth()}
-                    pixelsPerPoint={renderWidth() / slideW()}
+                    slideWidth={slideW()}
                   >
                     <ContextMenu
                       onOpenChange={(open) => {

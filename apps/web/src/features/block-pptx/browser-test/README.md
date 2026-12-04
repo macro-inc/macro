@@ -37,6 +37,14 @@ local changes, and read-only viewing. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 
+`pptx-drag.browser.e2e.ts` samples the stage mid-drag while a picture is
+moved and turned and a text box resized: the shape is drawn once (where it
+started, the slide canvas matches the engine's render without it), the
+selection frame is the box the layer canvas's CSS transform carries the shape
+to, a resized text box is rendered again at its new size (its layer ends up
+unscaled), pointer handlers stay under 16 ms with no long tasks, and after
+release the committed render replaces the layer.
+
 ## Collaboration
 
 `collaboration.browser.e2e.ts` opens several people (each on its own

@@ -112,8 +112,18 @@ export interface StageImages {
   backdrop?: ImageBitmap;
   /** The active shape alone. */
   layer?: ImageBitmap;
-  /** Offset of `layer` in points (move drags). */
-  layerOffset: Point;
+  /**
+   * Where `layer` shows its shape (`from`) and where the stage puts it
+   * (`to`), in slide points: a drag moves, scales and turns the layer from
+   * one box to the other without redrawing it. Without it the layer sits
+   * where it was rendered.
+   */
+  placement?: LayerPlacement;
+}
+
+export interface LayerPlacement {
+  from: Box;
+  to: Box;
 }
 
 export interface SlideEditorOptions {
@@ -141,9 +151,15 @@ export function createSlideEditor(options: SlideEditorOptions) {
   /** Smart guides shown while shapes are moved. */
   const [guides, setGuides] = createSignal<Guides | null>(null);
   const [editing, setEditing] = createSignal<EditingState | null>(null);
-  const [images, setImages] = createSignal<StageImages>({
-    layerOffset: { x: 0, y: 0 },
-  });
+  const [images, setImages] = createSignal<StageImages>({});
+  /**
+   * The boxes a finished drag committed, shown until the outline has them:
+   * the frame stays on the shape instead of jumping back while the edit
+   * is applied.
+   */
+  const [settling, setSettling] = createSignal<
+    { id: number; box: Box }[] | null
+  >(null);
   /** Layout of the selected (not edited) shape, for toolbar state. */
   const [selectedLayout, setSelectedLayout] =
     createSignal<TextLayoutInfo | null>(null);
@@ -206,16 +222,19 @@ export function createSlideEditor(options: SlideEditorOptions) {
       }
       const keepLayers =
         untrack(editing) !== null || untrack(drag)?.active === true;
-      replaceImages(
-        keepLayers
-          ? { base: bitmap }
-          : {
-              base: bitmap,
-              backdrop: undefined,
-              layer: undefined,
-              layerOffset: { x: 0, y: 0 },
-            }
-      );
+      if (keepLayers) {
+        replaceImages({ base: bitmap });
+        return;
+      }
+      // The committed render replaces the preview layers in one paint, and
+      // layer renders still in flight are for the state before it.
+      layerGeneration++;
+      replaceImages({
+        base: bitmap,
+        backdrop: undefined,
+        layer: undefined,
+        placement: undefined,
+      });
     } catch {
       // A failed render keeps the previous image; the next change retries.
     }
@@ -239,10 +258,18 @@ export function createSlideEditor(options: SlideEditorOptions) {
     )
   );
 
+  /**
+   * Bumped whenever the layers on screen stop being wanted (a drag ends or
+   * is cancelled, the committed render lands): a layer render that lands
+   * after that is stale and dropped, never painted over newer pixels.
+   */
+  let layerGeneration = 0;
+
   async function renderLayers(shape: number, withBackdrop: boolean) {
     const s = untrack(slide);
     const width = untrack(options.renderWidth);
     if (!s || width <= 0) return;
+    const generation = layerGeneration;
     const [backdrop, layer] = await Promise.all([
       withBackdrop
         ? queue.urgent(() =>
@@ -251,7 +278,78 @@ export function createSlideEditor(options: SlideEditorOptions) {
         : undefined,
       queue.urgent(() => engine.renderLayer(s.index, width, 'only', shape)),
     ]);
+    if (generation !== layerGeneration) {
+      backdrop?.close();
+      layer.close();
+      return;
+    }
     replaceImages(withBackdrop ? { backdrop, layer } : { layer });
+  }
+
+  /** Whether `id` is a top-level shape, which the engine can render alone. */
+  const topLevel = (id: number) => shapes().some((s) => s.id === id);
+
+  // Resize previews: the layer is scaled at once, then rendered again at the
+  // new size so text reflows and lines keep their width. One render at a
+  // time, always for the latest box; each lands only if the drag is still on.
+  let resizeWanted: Box | null = null;
+  let resizeInFlight = false;
+  let resizeFrame = 0;
+
+  function scheduleResizeRender(shape: number, box: Box) {
+    resizeWanted = box;
+    if (resizeInFlight || resizeFrame !== 0) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      fireAndForget(renderResized(shape), 'pptx-editor');
+    });
+  }
+
+  async function renderResized(shape: number) {
+    const s = untrack(slide);
+    const width = untrack(options.renderWidth);
+    const box = resizeWanted;
+    const render = engine.renderLayerAfter;
+    if (!s || width <= 0 || !box || !render) return;
+    resizeWanted = null;
+    resizeInFlight = true;
+    const generation = layerGeneration;
+    try {
+      const layer = await queue.urgent(() =>
+        render(s.index, width, shape, [
+          {
+            op: 'setTransform',
+            slide: s.id,
+            shape,
+            x: box.x,
+            y: box.y,
+            w: box.w,
+            h: box.h,
+          },
+        ])
+      );
+      if (generation !== layerGeneration || !untrack(images).layer) {
+        layer.close();
+        return;
+      }
+      setImages((current) => {
+        current.layer?.close();
+        return {
+          ...current,
+          layer,
+          placement: { from: box, to: current.placement?.to ?? box },
+        };
+      });
+    } finally {
+      resizeInFlight = false;
+    }
+    if (resizeWanted) scheduleResizeRender(shape, resizeWanted);
+  }
+
+  function stopResizeRenders() {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = 0;
+    resizeWanted = null;
   }
 
   onCleanup(() =>
@@ -455,8 +553,10 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const distance =
       Math.hypot(at.x - d.start.x, at.y - d.start.y) / options.pointsPerPixel();
     const active = d.active || distance >= DRAG_THRESHOLD_PX;
-    const layered = d.kind === 'move' && d.shape !== undefined;
+    const layered = d.shape !== undefined && topLevel(d.shape);
     if (active && !d.active && layered) {
+      // Layers left from an earlier drag show that drag's shape: start over.
+      dropLayers();
       fireAndForget(renderLayers(d.shape!, true), 'pptx-editor');
     }
     let current = at;
@@ -499,7 +599,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       }
       current = { x: d.start.x + dx, y: d.start.y + dy };
     }
-    setDrag({
+    const next: DragState = {
       ...d,
       current,
       active,
@@ -508,14 +608,40 @@ export function createSlideEditor(options: SlideEditorOptions) {
         (opts.shift ||
           d.shapes.length > 1 ||
           findShape(d.shape ?? -1)?.kind === 'picture'),
-    });
+    };
+    setDrag(next);
     if (layered && active) {
+      const to = dragPreview(next);
       setImages((images) => ({
         ...images,
-        layerOffset: { x: current.x - d.start.x, y: current.y - d.start.y },
+        placement: { from: images.placement?.from ?? d.origin, to },
       }));
+      if (d.kind === 'resize') scheduleResizeRender(d.shape!, to);
     }
   }
+
+  /**
+   * The box the selection frame is drawn on while shapes are dragged or a
+   * drag is being committed: the same box the layer is carried to, so the
+   * frame and the pixels move together.
+   */
+  const dragFrame = (): Box | undefined => {
+    const d = drag();
+    if (d?.active && d.kind !== 'marquee') return dragPreview(d);
+    const done = settling();
+    if (!done) return undefined;
+    if (done.length === 1) return done[0].box;
+    const bounds = unionBounds(done.map((x) => x.box));
+    return bounds && { ...bounds, rotation: 0 };
+  };
+
+  /** Each dragged shape's box while a drag is on or being committed. */
+  const dragOutlines = (): Box[] | undefined => {
+    const d = drag();
+    if (d?.active && d.kind !== 'marquee')
+      return dragBoxes(d).map((x) => x.box);
+    return settling()?.map((x) => x.box);
+  };
 
   /** The marquee rectangle while one is dragged. */
   const marquee = (): Rect | undefined => {
@@ -569,6 +695,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
   async function pointerUp() {
     textDragAnchor = null;
     const d = drag();
+    stopResizeRenders();
     setDrag(null);
     setGuides(null);
     if (!d) return;
@@ -591,17 +718,21 @@ export function createSlideEditor(options: SlideEditorOptions) {
       return;
     }
     if (d.kind === 'rotate') {
-      await session.apply([
-        {
-          op: 'setTransform',
-          slide: s.id,
-          shape: d.shapes[0].id,
-          rotation: dragPreview(d).rotation,
-        },
-      ]);
+      await settle(
+        [{ id: d.shapes[0].id, box: dragPreview(d) }],
+        [
+          {
+            op: 'setTransform',
+            slide: s.id,
+            shape: d.shapes[0].id,
+            rotation: dragPreview(d).rotation,
+          },
+        ]
+      );
       return;
     }
-    const ops: EditOp[] = dragBoxes(d).map(({ id, box }) =>
+    const boxes = dragBoxes(d);
+    const ops: EditOp[] = boxes.map(({ id, box }) =>
       d.kind === 'move'
         ? { op: 'setTransform', slide: s.id, shape: id, x: box.x, y: box.y }
         : {
@@ -614,20 +745,46 @@ export function createSlideEditor(options: SlideEditorOptions) {
             h: box.h,
           }
     );
-    // Several shapes moved together render with the base image until saved.
-    if (d.shape === undefined)
-      replaceImages({ backdrop: undefined, layer: undefined });
-    await session.apply(ops);
+    await settle(boxes, ops);
   }
 
-  function cancelDrag() {
-    setDrag(null);
-    setGuides(null);
+  /**
+   * Applies a finished drag. The layer stays where the drag left it and the
+   * frame on the committed boxes until the outline and the base render
+   * catch up; the base render then replaces the layers in one paint.
+   */
+  async function settle(boxes: { id: number; box: Box }[], ops: EditOp[]) {
+    setSettling(boxes);
+    try {
+      const result = await session.apply(ops);
+      // Nothing changed (or the edit failed): nothing will re-render, so the
+      // preview goes now.
+      const changed =
+        result &&
+        (result.structureChanged ||
+          result.changedSlides.length > 0 ||
+          (result.changedLayouts?.length ?? 0) > 0);
+      if (!changed) dropLayers();
+    } finally {
+      setSettling(null);
+    }
+  }
+
+  function dropLayers() {
+    layerGeneration++;
     replaceImages({
       backdrop: undefined,
       layer: undefined,
-      layerOffset: { x: 0, y: 0 },
+      placement: undefined,
     });
+  }
+
+  function cancelDrag() {
+    stopResizeRenders();
+    setDrag(null);
+    setGuides(null);
+    // Text editing keeps its layers; only a drag's preview goes.
+    if (!untrack(editing)) dropLayers();
   }
 
   // ---- shape commands -----------------------------------------------------
@@ -1065,6 +1222,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
     editing,
     drag,
     guides,
+    dragFrame,
+    dragOutlines,
     dragPreview,
     dragBoxes,
     marquee,
