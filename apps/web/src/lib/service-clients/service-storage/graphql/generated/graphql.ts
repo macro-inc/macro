@@ -3507,6 +3507,11 @@ export type SoupInput =
 export type StartTimerInput = {
   /** A UUIDv7 the client chose, so a replayed start starts one timer. */
   id: string | number;
+  /**
+   * The viewer's planned session on the task to work from; the entry the
+   * timer saves replaces it.
+   */
+  plannedSessionId?: string | number | null | undefined;
   /** An earlier start, RFC 3339, within the last 24 hours; only Undo on a switch sends it. */
   startedAt?: string | null | undefined;
   /** The task document to time. */

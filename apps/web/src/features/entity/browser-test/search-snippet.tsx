@@ -11,11 +11,13 @@ import { EntityProvider } from '@entity';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, For } from 'solid-js';
+import { type ComponentProps, createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 import { ListEntity, ListLayoutProvider } from '../composed/ListEntity';
+import type { NarrowLayoutVariant } from '../composed/list-entity/shared';
 import { SearchContentHitRow } from '../extractors-search/search-content-hit-row';
 import type {
+  CalendarEventEntity,
   CallEntity,
   ChannelMessageEntity,
   DocumentEntity,
@@ -92,13 +94,78 @@ const callResult: WithSearch<CallEntity> = {
   },
 };
 
+/** Calendar events whose last sync (Jan 19) is long before the day they
+ * happen. The timed one starts at 07:30 UTC on Dec 25: Dec 24 in Los Angeles,
+ * Dec 25 in Tokyo. */
+const SYNCED_AT = '2026-01-19T10:00:00Z';
+const NO_SEARCH_MATCH = {
+  nameHighlight: null,
+  senderHighlightTerms: null,
+  source: 'service',
+  contentHitData: null,
+} as const;
+const timedEvent: WithSearch<CalendarEventEntity> = {
+  id: 'event-timed',
+  type: 'calendar_event',
+  name: 'Late dinner',
+  ownerId: 'macro|viewer@example.com',
+  status: 'confirmed',
+  isReadOnly: false,
+  time: {
+    kind: 'timed',
+    startsAt: '2026-12-25T07:30:00Z',
+    endsAt: '2026-12-25T09:00:00Z',
+  },
+  updatedAt: SYNCED_AT,
+  search: NO_SEARCH_MATCH,
+};
+const allDayEvent: WithSearch<CalendarEventEntity> = {
+  id: 'event-all-day',
+  type: 'calendar_event',
+  name: 'Holiday',
+  ownerId: 'macro|viewer@example.com',
+  status: 'confirmed',
+  isReadOnly: false,
+  time: { kind: 'allDay', startDate: '2026-12-24', endDate: '2026-12-25' },
+  updatedAt: SYNCED_AT,
+  search: NO_SEARCH_MATCH,
+};
+
 /** A further match listed under a result's Show more. */
 const contentHit: ContentHitData = {
   content: 'notes in https://docs.<macro_em>planbook</macro_em>.example/d/1',
 };
 
-/** Search rows for the message, the document and the call, wide, narrow and
- * single line, and a content hit row, each recording what a press opened. */
+type FixtureRowProps = {
+  name: string;
+  width: string;
+  layout: NarrowLayoutVariant;
+  entity: ComponentProps<typeof ListEntity>['entity'];
+  onOpen: (what: string) => void;
+};
+
+/** One search row in a list of the given width and narrow layout. */
+function FixtureRow(props: FixtureRowProps) {
+  const [ref, setRef] = createSignal<HTMLElement>();
+  return (
+    <section
+      data-testid={`list-${props.name}`}
+      ref={setRef}
+      class={props.width}
+    >
+      <ListLayoutProvider ref={ref} narrowLayout={props.layout}>
+        <ListEntity
+          entity={props.entity}
+          onClick={() => props.onOpen(`row-${props.name}`)}
+        />
+      </ListLayoutProvider>
+    </section>
+  );
+}
+
+/** Search rows for the message, the document, the call and calendar events,
+ * wide, narrow and single line, and a content hit row, each recording what a
+ * press opened. */
 function Fixture() {
   const [opened, setOpened] = createSignal<string[]>([]);
   const record = (what: string) => setOpened((all) => [...all, what]);
@@ -144,27 +211,45 @@ function Fixture() {
       entity: callResult,
     },
   ] as const;
+  // Below the rows above, so they keep their place on screen. Phone Search
+  // lists full-text results in the standard narrow layout.
+  const eventLists = [
+    {
+      name: 'event-phone',
+      width: '-mx-8 w-screen',
+      layout: 'standard',
+      entity: timedEvent,
+    },
+    {
+      name: 'all-day-event-phone',
+      width: '-mx-8 w-screen',
+      layout: 'standard',
+      entity: allDayEvent,
+    },
+    {
+      name: 'event-narrow',
+      width: 'w-[480px]',
+      layout: 'standard',
+      entity: timedEvent,
+    },
+    {
+      name: 'event-single-line',
+      width: 'w-[480px]',
+      layout: 'single-line',
+      entity: timedEvent,
+    },
+    {
+      name: 'event-wide',
+      width: 'w-[900px]',
+      layout: 'standard',
+      entity: timedEvent,
+    },
+  ] as const;
 
   return (
     <main class="flex flex-col gap-6 bg-page p-8 text-ink">
       <For each={lists}>
-        {(list) => {
-          const [ref, setRef] = createSignal<HTMLElement>();
-          return (
-            <section
-              data-testid={`list-${list.name}`}
-              ref={setRef}
-              class={list.width}
-            >
-              <ListLayoutProvider ref={ref} narrowLayout={list.layout}>
-                <ListEntity
-                  entity={list.entity}
-                  onClick={() => record(`row-${list.name}`)}
-                />
-              </ListLayoutProvider>
-            </section>
-          );
-        }}
+        {(list) => <FixtureRow {...list} onOpen={record} />}
       </For>
       <section data-testid="content-hit" class="w-[600px]">
         <SearchContentHitRow
@@ -172,6 +257,9 @@ function Fixture() {
           onClick={() => record('content-hit')}
         />
       </section>
+      <For each={eventLists}>
+        {(list) => <FixtureRow {...list} onOpen={record} />}
+      </For>
       <output aria-label="Opened">{opened().join(',')}</output>
     </main>
   );

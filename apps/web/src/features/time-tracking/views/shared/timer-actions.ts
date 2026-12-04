@@ -168,13 +168,23 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
     if (undone.isErr()) toast.failure(t('timeTracking.undoFailed'));
   }
 
-  async function start(taskId: string): Promise<void> {
+  /**
+   * Start timing a task; `plannedSessionId` works from one of the person's
+   * planned sessions on it, which the logged entry then replaces.
+   */
+  async function start(
+    taskId: string,
+    plannedSessionId?: string
+  ): Promise<void> {
     const interaction = beginInteraction('time.timer.start', {
-      attributes: { 'task.id': taskId },
+      attributes: {
+        'task.id': taskId,
+        'time.from_session': plannedSessionId !== undefined,
+      },
     });
     try {
       const previous = runningTimer.timer();
-      const started = await runningTimer.start({ taskId });
+      const started = await runningTimer.start({ taskId, plannedSessionId });
       if (started.isErr()) {
         if (started.error.kind === 'over-limit') {
           const resolved = await resolveOverLimit(
@@ -182,7 +192,7 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
             nameOf(started.error.timer.id, previous),
             'start'
           );
-          if (resolved) await start(taskId);
+          if (resolved) await start(taskId, plannedSessionId);
           return;
         }
         fail(started.error);
@@ -261,7 +271,8 @@ export function createTimerActions(capabilities: TimeTrackingCapabilities) {
   }
 
   return {
-    start: (taskId: string) => fireAndForget(start(taskId), 'time-tracking'),
+    start: (taskId: string, plannedSessionId?: string) =>
+      fireAndForget(start(taskId, plannedSessionId), 'time-tracking'),
     stop: () => fireAndForget(stop(), 'time-tracking'),
     discard: () => fireAndForget(discard(), 'time-tracking'),
   };

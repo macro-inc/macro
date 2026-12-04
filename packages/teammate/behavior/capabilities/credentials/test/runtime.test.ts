@@ -101,8 +101,8 @@ describe('httpRequest in the agent process', () => {
     expect(answer.status).toBe(200);
     expect(answer.body).toEqual({
       ok: true,
-      echoed: 'Bearer [credential]',
-      raw: '[credential]',
+      echoed: 'Bearer …[redacted credential]',
+      raw: '…[redacted credential]',
     });
     expect(JSON.stringify(answer)).not.toContain(token);
     expect(JSON.stringify(answer)).not.toContain('abcdefghijklmnop');
@@ -305,7 +305,7 @@ describe('socketConnect in the agent process', () => {
 
     expect(opened[0]?.headers.get('authorization')).toBe(`Bearer ${token}`);
     expect(frames).toEqual([
-      { kind: 'message', data: { echo: '[credential]' } },
+      { kind: 'message', data: { echo: '…[redacted credential]' } },
       { kind: 'closed', code: 1000, reason: 'bye' },
     ]);
     expect(sent).toEqual(['{"ping":1}']);

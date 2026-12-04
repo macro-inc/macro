@@ -1,6 +1,7 @@
 import { usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { deepEqual } from '@core/util/compareUtils';
 import {
   type CalendarOccurrenceQueryRange,
   createCalendarOccurrenceQueryRange,
@@ -340,16 +341,23 @@ export function useTeamOooEvents(
     enabled: isRangeSupported() && isOverlayVisible(),
     refetchOnWindowFocus: options.refetchOnWindowFocus?.(),
   }));
-  const events = createMemo(() => {
-    if (!isOverlayVisible() || !isRangeSupported()) return [];
-    return teamOoo
-      .items()
-      .filter(
-        (item) =>
-          options.isSourceVisible?.(teamOooSourceId(item.ownerId)) !== false
-      )
-      .map(mapTeamOooItem);
-  });
+  // Polls, source visibility and name lookups run this again with the same
+  // absences and map every one anew; an equal overlay keeps the one the page
+  // merges, so the grid does not redraw every event chip.
+  const events = createMemo<CalendarEvent[]>(
+    () => {
+      if (!isOverlayVisible() || !isRangeSupported()) return [];
+      return teamOoo
+        .items()
+        .filter(
+          (item) =>
+            options.isSourceVisible?.(teamOooSourceId(item.ownerId)) !== false
+        )
+        .map(mapTeamOooItem);
+    },
+    [],
+    { equals: deepEqual }
+  );
   const eventsById = createMemo(
     () => new Map(events().map((event) => [event.id, event]))
   );
