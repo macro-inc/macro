@@ -13,6 +13,10 @@ import { createEffect, createSignal, onCleanup, untrack } from 'solid-js';
 /** Whether an edit replaced a selection that held all of the text. */
 export type DraftEdit = { replacedAll: boolean };
 
+function textOf(state: EditorState) {
+  return state.read(() => $getRoot().getTextContent());
+}
+
 function selectsAllText(state: EditorState) {
   return state.read(() => {
     const selection = $getSelection();
@@ -47,7 +51,10 @@ export function DraftEditor(props: {
       const now = config.controls.getLexical().getEditorState();
       const before =
         commit?.after === now ? commit.before : (commit?.after ?? now);
-      props.onChange(markdown, { replacedAll: selectsAllText(before) });
+      // Formatting all of the selected text changes the Markdown, not the text.
+      const replacedAll =
+        textOf(before) !== textOf(now) && selectsAllText(before);
+      props.onChange(markdown, { replacedAll });
     })
     .onEnter((event) => {
       if (

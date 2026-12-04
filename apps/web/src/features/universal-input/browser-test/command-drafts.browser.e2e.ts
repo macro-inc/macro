@@ -189,7 +189,17 @@ test('reads a restored draft afresh when pasted text replaces its selected text,
   page,
 }) => {
   const { input, query } = await reopenEditedDraft(page);
-  await page.keyboard.insertText('search messages from julia about forecast');
+  await input.evaluate((element, text) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    element.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  }, 'search messages from julia about forecast');
 
   await expect(input).toHaveText('search messages from julia about forecast');
   await expect(query).toHaveText('type:channel from:julia@macro.com forecast');
@@ -204,6 +214,18 @@ test("keeps a restored draft's fields when its first edit leaves the rest of its
 
   await expect(input).toHaveText(
     'search messages from julia about budget today'
+  );
+  await expect(query).toHaveText('type:channel budget from:');
+});
+
+test("keeps a restored draft's fields when its selected text is formatted", async ({
+  page,
+}) => {
+  const { input, query } = await reopenEditedDraft(page);
+  await page.keyboard.press('ControlOrMeta+b');
+
+  await expect(input.locator('strong, b')).toHaveText(
+    'search messages from julia about budget'
   );
   await expect(query).toHaveText('type:channel budget from:');
 });
