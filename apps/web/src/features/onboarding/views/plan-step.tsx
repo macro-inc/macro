@@ -32,7 +32,7 @@ export function PlanStep(props: {
 }) {
   const context = useOnboardingContext();
   const plan = createPlanConfirmation(context, {
-    checkoutReturn: props.checkoutReturn,
+    checkoutReturn: () => props.checkoutReturn,
     onConfirmed: props.onPremiumPaid,
   });
   const offer = context.createInviteOffer();

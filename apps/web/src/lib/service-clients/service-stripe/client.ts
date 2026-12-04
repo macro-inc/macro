@@ -1,4 +1,5 @@
 import { metaClickIds } from '@app/lib/analytics/metaClickIds';
+import { browserReturnUrl } from '@core/desktop-return/browser-return-url';
 import { registerClient } from '@core/util/mockClient';
 import type { PaidPlan } from '@service-auth/ai-billing-types';
 import { authServiceClient } from '@service-auth/client';
@@ -62,9 +63,10 @@ export const stripeServiceClient = {
     const result = await authServiceClient.createCheckoutSessionV2({
       successUrl:
         successUrl ??
-        `${window.location.origin}/app/?subscriptionSuccess=true${type ? `&type=${type}` : ''}`,
-      cancelUrl:
-        cancelUrl ?? `${window.location.origin}/app?subscriptionCancel=true`,
+        browserReturnUrl(
+          `/?subscriptionSuccess=true${type ? `&type=${type}` : ''}`
+        ),
+      cancelUrl: cancelUrl ?? browserReturnUrl('/?subscriptionCancel=true'),
       discount: discount ?? null,
       metadata: {
         gaClientId: gaClientId ?? null,
@@ -95,7 +97,7 @@ export const stripeServiceClient = {
    */
   createPortalSession: async () => {
     const result = await authServiceClient.createPortalSession({
-      returnUrl: `${window.location.origin}/app`,
+      returnUrl: browserReturnUrl('/'),
     });
 
     if (!result.isOk()) {

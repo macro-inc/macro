@@ -1,8 +1,8 @@
 import { useAiUsageLimitState } from '@core/constant/AiUsageLimitState';
 import { DEV_MODE_ENV, LOCAL_ONLY } from '@core/constant/featureFlags';
 import { useSettingsState } from '@core/constant/SettingsState';
+import { browserReturnUrl } from '@core/desktop-return/browser-return-url';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { getWebOrigin } from '@core/util/webOrigin';
 import {
   useAiBillingPlansQuery,
   useAiBillingSummaryQuery,
@@ -35,8 +35,6 @@ export function Usage() {
     createSignal<AutoReloadSettings>({ ...DEFAULT_AUTO_RELOAD });
   const previewing = usagePreview.active;
   const available = () => !usagePreview.beforeLaunch();
-  // Stripe can't return to the native app's own origin.
-  const returnUrl = `${getWebOrigin()}/app/settings/usage`;
   const usageSummary = () => {
     const snapshot = usagePreview.withPreview(
       summary.isSuccess ? summary.data : undefined,
@@ -93,8 +91,8 @@ export function Usage() {
           throw new Error('Credit checkout unavailable');
         return await checkout.mutateAsync({
           amountCents,
-          successUrl: `${returnUrl}?aiCreditsSuccess=true`,
-          cancelUrl: `${returnUrl}?aiCreditsCancel=true`,
+          successUrl: browserReturnUrl('/settings/usage?aiCreditsSuccess=true'),
+          cancelUrl: browserReturnUrl('/settings/usage?aiCreditsCancel=true'),
         });
       },
     },
@@ -128,7 +126,9 @@ export function Usage() {
           !summary.data.can_manage_billing
         )
           throw new Error('Payment methods unavailable');
-        return await portal.mutateAsync({ returnUrl });
+        return await portal.mutateAsync({
+          returnUrl: browserReturnUrl('/settings/usage'),
+        });
       },
     },
     navigateToPayment: (url) => {

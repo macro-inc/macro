@@ -4,11 +4,13 @@ import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { toast } from '@core/component/Toast/Toast';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { deriveIsAuthenticated } from '@core/context/user';
+import { browserReturnUrl } from '@core/desktop-return/browser-return-url';
 import { useAddInboxFlow } from '@core/email-link';
 import { idToDisplayName } from '@core/user/util';
 import { getDefaultTimezone } from '@core/util/cron';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isDesktopPlatform } from '@core/util/platform';
 import { getWebOrigin } from '@core/util/webOrigin';
 import { Telemetry } from '@macro-inc/observability';
 import {
@@ -42,6 +44,7 @@ import {
   useCreateTeamWithInvitesMutation,
   userTeamsQueryOptions,
 } from '@queries/team/teams';
+import { useLocation } from '@solidjs/router';
 import { getOwner, runWithOwner } from 'solid-js';
 import { match } from 'ts-pattern';
 import { applyWorkspaceAccent } from './apply-workspace-accent';
@@ -174,6 +177,7 @@ export function createAppOnboardingContext(): OnboardingContext {
   const joinTeam = useJoinTeamMutation();
   const checkout = useCreateCheckoutSessionMutation();
   const billingPortal = useCreateBillingPortalMutation();
+  const location = useLocation();
   const completeOnboarding = useCompleteOnboardingMutation();
   const completeTutorial = useCompleteTutorialMutation();
   const connectTool = createOnboardingToolConnect();
@@ -377,8 +381,12 @@ export function createAppOnboardingContext(): OnboardingContext {
         managing: () => billingPortal.isPending,
         manage: async () => {
           try {
+            // The desktop app's own URL doesn't open in the browser that
+            // runs the portal; come back to this route through `macro://`.
             const result = await billingPortal.mutateAsync({
-              returnUrl: window.location.href,
+              returnUrl: isDesktopPlatform()
+                ? browserReturnUrl(`${location.pathname}${location.search}`)
+                : window.location.href,
             });
             window.location.href = result;
           } catch {
@@ -403,7 +411,7 @@ export function createAppOnboardingContext(): OnboardingContext {
     },
     startCheckout: (tier, terms, interval) =>
       checkout.mutateAsync(
-        onboardingCheckoutRequest(getWebOrigin(), tier, terms, interval)
+        onboardingCheckoutRequest(browserReturnUrl, tier, terms, interval)
       ),
     completeOnboarding: async ({ skipped }) => {
       // Finish the row before publishing tutorialComplete, which lets the

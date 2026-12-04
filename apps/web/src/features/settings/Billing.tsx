@@ -6,6 +6,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { LOCAL_ONLY } from '@core/constant/featureFlags';
 import { PERMISSION_IDS } from '@core/constant/permissions';
 import { usePermissions, useUserId } from '@core/context/user';
+import { browserReturnUrl } from '@core/desktop-return/browser-return-url';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import {
@@ -175,7 +176,7 @@ function LiveBilling(props: { controls?: JSX.Element }) {
   const handleManage = async () => {
     try {
       const url = await portal.mutateAsync({
-        returnUrl: `${window.location.origin}/app`,
+        returnUrl: browserReturnUrl('/'),
       });
       window.location.href = url;
     } catch (error) {
