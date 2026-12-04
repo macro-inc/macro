@@ -717,7 +717,7 @@ export function ProjectFilesTab(props: {
                                     role="row"
                                     data-project-file-row={entity.id}
                                     class={cn(
-                                      'group/pfrow flex h-11 min-w-0 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm transition-colors hover:bg-hover/60',
+                                      'group/pfrow flex h-11 min-w-0 items-center gap-3 rounded-lg px-3 text-sm transition-colors hover:bg-hover/60',
                                       dropTarget?.isOver() &&
                                         'bg-accent/12 outline-2 -outline-offset-2 outline-accent'
                                     )}
@@ -797,7 +797,7 @@ export function ProjectFilesTab(props: {
                                 role="button"
                                 tabIndex={0}
                                 data-project-file-card={entity.id}
-                                class="group/pfcard flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-edge-muted bg-panel px-3.5 py-3 transition-colors hover:bg-hover"
+                                class="group/pfcard flex min-w-0 items-center gap-3 rounded-xl border border-edge-muted bg-panel px-3.5 py-3 transition-colors hover:bg-hover"
                                 onClick={(event) => openEntity(entity, event)}
                               >
                                 <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-inset">
