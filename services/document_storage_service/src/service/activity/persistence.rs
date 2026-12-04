@@ -2,7 +2,10 @@
 
 use activity::{
     Activity,
-    domain::ports::{ActivityReceipt, ActivityRepo},
+    domain::{
+        models::PurgedActivity,
+        ports::{ActivityReceipt, ActivityRepo},
+    },
     outbound::pg_activity_repo::PgActivityRepo,
 };
 use sqlx::PgPool;
@@ -136,7 +139,7 @@ impl ActivityRepo for PgChannelActivityRepo {
     async fn purge_entities(
         &self,
         entities: &[(activity::EntityType, String)],
-    ) -> Result<(), Self::Err> {
+    ) -> Result<PurgedActivity, Self::Err> {
         self.activity.purge_entities(entities).await
     }
 }

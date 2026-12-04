@@ -11,7 +11,7 @@ import {
 import { type Accessor, createSignal } from 'solid-js';
 import { calendarCacheAnswered } from './readiness';
 
-// Hosts whose native engine predates calendar ranges stay on REST.
+// Hosts whose native engine predates calendar ranges read without the cache.
 const [unsupportedHosts, setUnsupportedHosts] = createSignal(
   new WeakSet<CacheHost>(),
   { equals: false }
@@ -30,8 +30,8 @@ function calendarCacheHost(enabled: boolean): CacheHost | undefined {
 
 /**
  * The cache host serving calendar reads, or `undefined` when calendars read
- * from REST: the calendar flag is off, the cache is unavailable, or the native
- * engine cannot serve calendar ranges.
+ * without the cache: the calendar flag is off, the cache is unavailable, or
+ * the native engine cannot serve calendar ranges.
  */
 export function useGraphqlCalendarHost(): Accessor<CacheHost | undefined> {
   const graphqlCalendar = useFeatureFlag(enableGraphqlCalendar);

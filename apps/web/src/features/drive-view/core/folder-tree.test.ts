@@ -24,6 +24,22 @@ describe('Drive folder navigation', () => {
     expect(matches[0].children[0].children[0].id).toBe('nested');
     expect(filterFolderTree(buildFolderTree(folders), 'absent')).toEqual([]);
   });
+  it('keeps a folder still being created, and its ancestors, through a search', () => {
+    const creating = [
+      ...folders,
+      { id: 'optimistic-folder-1', name: 'Q3 plans', parentId: 'child' },
+      { id: 'optimistic-folder-2', name: 'Budgets' },
+    ];
+    const matches = filterFolderTree(buildFolderTree(creating), 'assets');
+    expect(matches.map((node) => node.id)).toEqual([
+      'orphan',
+      'optimistic-folder-2',
+      'root',
+    ]);
+    expect(matches[2].children[0].children.map((node) => node.id)).toEqual([
+      'optimistic-folder-1',
+    ]);
+  });
   it('orders breadcrumb ancestors and tolerates broken/cyclic hierarchies', () => {
     expect(
       folderAncestors(folders, 'nested').map((folder) => folder.id)

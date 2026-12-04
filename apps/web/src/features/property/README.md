@@ -7,6 +7,12 @@ Mirrors `src/features/entity`: small extractors (`Property.Icon`, `Property.Text
 in any layout, replacing the duplicated `PropertyValue` / `CondensedPropertyValue`
 / `InlinePropertyValue` / `ListPropertyValue` trees.
 
+`Property` is a module namespace (`property.ts` re-exports
+`property-components.ts`), not an object literal: the editors import code that
+imports `property.ts` back, and an object built there would read an editor
+before its module has run whenever a page loads `@property` first. Add new
+members to `property-components.ts`.
+
 Debug page: `/props-debug` (LOCAL_ONLY).
 
 `Property.Root` shows a pick from the moment an editor saves it until the save
@@ -103,8 +109,8 @@ title-row tags retain their compact height.
 ## Property editor
 
 `PropertyEditorModal` is the editor that list rows and a multi-row selection,
-CRM stage, owner and revenue actions, an open item's commands, inline title
-pills and the side panel's **Add property** open; the task composer renders its
+an open item's commands, inline title pills and the side panel's **Add
+property** open; the task composer renders its
 `PropertyEditorDialog` directly. The dialog has no title row for the items it
 edits. When the modal saves a value for the selected items, a toast names only
 the property (`entityActions.toastPropertySet`: "Companies set", or "Companies
@@ -113,8 +119,8 @@ writes to its draft without one.
 
 When every selected item has one entity type, the modal's property list asks
 the properties service for that type (`for_entity_type`), so it offers only
-what those items can take: Stage, Owner and Revenue only on companies, and
-Parent Task, Subtasks and Time logged only on tasks. A mixed selection lists
+what those items can take: Parent Task, Subtasks and Time logged only on
+tasks. A mixed selection lists
 every definition. The create dialog uses the same type. The Properties panel
 reads the same list for its entity, so the picker opens with it loaded.
 
@@ -138,11 +144,54 @@ property that holds one value is replaced either way and stays editable.
 `SavedValueStatus` shows "Loading …" or, when the read fails, "Couldn't load
 this item's …" in place of the rows. Tag assignment waits only while the tags
 load, since unread tags would all look unapplied; a failed read still allows
-tagging, as its saves are additions and removals the server merges. Rows that
-arrive after a wait start with none highlighted (`createUnhighlightedArrival`),
-unless a search typed meanwhile found a match: the first row may be **Clear
-all**, and an Enter pressed meanwhile must not reach it. An item's own copy of a custom property carries no options, so the
-editor takes them from the property's definition.
+tagging, as its saves are additions and removals the server merges. An
+item's own copy of a custom property carries no options, so the editor takes
+them from the property's definition.
+
+The select, entity and tag editors list **Clear all** first when nothing is
+typed and the items hold values (last, once something is typed). While that is
+the first row, no row is highlighted until the arrow keys or the pointer pick
+one, so an Enter pressed as the editor opens, or as its rows arrive, removes
+nothing; ArrowDown then reaches Clear all, and typing highlights the first
+match. The Link editor holds its highlight the same way whenever nothing is
+typed. All four use `editor/guarded-highlight.ts`. The dialog mounts a fresh
+editor for each property and set of items, so one reopened on another while
+open never carries over a highlight the person moved to.
+
+## Select option names
+
+A select's value is option IDs. The GraphQL read of an item's properties
+carries only those IDs; Status and Priority get their options where they are
+mapped (`soupPropertyToProperty`), and the REST read carries every select's
+options. For the rest, `useEntityPropertiesQuery` adds each custom select's
+options from the list of every definition the viewer can see
+(`withDefinitionOptions`), and holds its answer until that list first loads,
+so the side panel, Record details, title pills and their cards never show an
+option ID. Item actions and hotkeys keep that list loaded, so it has usually
+answered before an item's properties do and the hold costs nothing; keep the
+read on that unfiltered key, since a per-type list is one more request after
+the properties answer. A failed list read shows the values as they are.
+
+## Adding a property
+
+Picking a property, or creating one, adds it to the item empty and opens its
+value field straight away: the host starts the add and does not make the
+editor wait for it. The add writes an empty value, so a save of the same
+property that started before the add was answered could reach the server first
+and be cleared by it. `executeGraphqlEntityPropertyMutation` therefore holds
+such a save until the add is answered, whether it succeeded or failed, up to
+`ADD_HOLD_LIMIT_MS` (`pendingAdds`, in `lib/queries/properties/graphql/entity.ts`).
+A save of another property is not held, but a save of several items goes out
+in order, so a held one delays those after it. Until the save goes out, the
+side panel shows the placeholder, "Not set". The hold lives in the page: a
+value not yet sent is lost if the page is closed.
+
+A value saved straight after the add shows with a temporary id before the
+server names it. The title row pins a property only once it has the server's
+id (`isTemporaryGraphqlProperty`).
+
+The side panel skips an add of a property the item already carries: attaching
+it again would clear its value.
 
 ## Creating a property
 
@@ -164,20 +213,25 @@ only for a built-in property whose look-alike breaks something a person would
 expect, not for every system property.
 
 A name that is a built-in property's own (the whole name, any case) is
-different: the server refuses it with a 409, because built-in names are reserved
+different: the server refuses it as a conflict, because built-in names are reserved
 for user and team properties. The dialog reads the built-in definitions
 (`scope: 'system'`), says the name is taken, and disables **Create**. It offers
 **Use …** only when that property applies to the entity being edited, which it
 learns from the same list narrowed by `forEntityType`; `PropertyEditorDialog`
 passes the type the selected entities share, and a draft host supplies it
 through its `PropertiesProvider`. If the list has not loaded and the request
-goes out, the refusal (`isPropertyNameReserved`) shows the same sentence in
-place of the generic create error.
+goes out, the refusal (`isPropertyNameReserved`: a GraphQL error whose
+`extensions.code` is `CONFLICT` and `extensions.reason` is `RESERVED_NAME`)
+shows the same sentence in place of the generic create error.
+The server also refuses a name the owner already uses (`NAME_TAKEN`) and
+repeated option values (`OPTION_VALUE_TAKEN`); the dialog then says "A
+property with that name already exists" or "Duplicate values not allowed".
 
 ## Assignee selection
 
 The system Assignees property uses the existing selected-first ordering at opening
-with available agents and the current team roster. Row positions stay stable while
+with the viewer, available agents and the current team roster. The viewer is listed
+once, also without a team, whose roster is empty. Row positions stay stable while
 selecting. Search uses these options without contact discovery; preserve the
 existing Add/Change property and command-menu search placeholders.
 Initially selected outsiders remain visible and removable, including references
@@ -185,8 +239,8 @@ absent from contacts. They stay searchable for re-adding while the record remain
 mounted, even after the picker closes. Unrelated non-team contacts stay excluded.
 
 This applies to task/project composers, property pills, side panels, bulk
-editors, and touch picker sheets. References remain `USER` values. Company owner
-stays strictly team-only, and custom people properties keep their existing pool.
+editors, and touch picker sheets. References remain `USER` values. Custom
+people properties keep their existing pool.
 `src/lib/queries/team/members.ts` owns the shared non-suspending roster hook.
 The property-aware wrapper in `editors/popover/EntityEditor.tsx` owns roster
 scope, outsider retention, and roster-status UI. Keep that policy out of
@@ -200,6 +254,21 @@ an enclosing dropdown consumes the event. Do not move that handler to `document`
 Kobalte can prevent the arrow key's default before a document listener runs.
 Ignore IME confirmation keys, including WebKit's key code 229; composing Escape
 must cancel composition without dismissing the popover.
+
+Its list is uncapped for kinds without an explicit pool (every channel, say), so
+it virtualizes and mounts only the rows in view (`PropertyEntityRow`). Browser
+tests reach a row further down with `browser-test/entity-list.ts`.
+
+A picker given `config.creation` (`EntityCreation` in `editors/selectors/types.ts`)
+ends with a create row below its scroller (`EntityCreationRow`), last in keyboard
+order: the creation's own label with nothing typed, which closes the picker and
+opens a composer, and its named label for a typed name no listed entity has,
+offered only once that search has answered. A named create keeps the picker open
+until it resolves, then selects the entity like a listed one. `EntityEditor`
+supplies one only for the system Project property, from
+`features/projects/project-property-creation.ts`; the composer dialog belongs to
+the editor's owner, which outlives each opening, and its project saves through
+`Property.Root`.
 
 ## References kept across updates
 
@@ -286,6 +355,33 @@ The empty dedicated Tags section shows one compact, tag-icon Add tags outline bu
 without a separate message, card, title, or description. The existing tag picker
 handles the action; read-only sections show “No tags added yet” instead.
 Inline Tags property rows retain their compact treatment.
+
+## Side-panel placeholder rows
+
+`EntityPropertiesSection` lists `defaultProperties` placeholders (`pending:`
+ids) for definitions the item doesn't carry yet; a fetched row of the same
+definition replaces its placeholder, and the first save upserts the real row.
+A task's panel (`block-md/component/sidepanel/markdown-panel-rows.ts`)
+passes Project, Start Date with start dates on, and Companies and Contacts
+for people who can use CRM (`useCanUseCrm`, the gate of the task composer's
+Customer / Contact pill); a project's panel (`projects/views/shared/project-workspace-layout.tsx`)
+adds the same Companies and Contacts rows (`crm/crm-record-properties.ts`). For
+everyone else the task, project, plain document and file panels pass the two
+definitions as `hidePropertyDefinitionIds`, which drops fetched rows too, so a
+value set by someone who can use CRM never shows as an unknown record. A placeholder offers
+no remove action until it holds a value; removing the set row brings the
+placeholder back, and a default row whose last value was removed is that
+placeholder again, with nothing to remove on desktop or touch. A Companies or
+Contacts row emptied that way also offers no pin, as its placeholder can't be
+pinned, unless it is pinned (`unpinnablePlaceholder` on `PropertyRowActions`). Companies and
+Contacts placeholders are collection rows, ranked first among them so a row
+doesn't move when it is set, and are never pinned by default.
+`addPropertyHiddenDefinitionIds` keeps definitions the panel always shows out of
+its Add property (through `openPropertyEditor`'s `hiddenDefinitionIds`). The
+task panel passes its placeholder list, so a task showing Companies and Contacts
+doesn't offer them there, as no selector offers Project or Start Date. The
+create dialog still names such a property for a look-alike name, without its
+**Use …** button (`hiddenBuiltInIds`).
 
 ## Side-panel row actions
 

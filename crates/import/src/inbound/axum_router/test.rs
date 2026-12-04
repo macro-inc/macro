@@ -60,6 +60,8 @@ struct FakeImportService {
     calls: Mutex<Vec<(MacroUserIdStr<'static>, ImportSource)>>,
     outcome: Mutex<Option<Result<bool>>>,
     cancels: Mutex<Vec<MacroUserIdStr<'static>>>,
+    /// A cancel finds the ledger busy.
+    busy: std::sync::atomic::AtomicBool,
 }
 
 impl NotionWorkspaceImporter for FakeImportService {
@@ -108,6 +110,9 @@ impl NotionWorkspaceImporter for FakeImportService {
     }
 
     async fn cancel_notion_import(&self, user: &MacroUserIdStr<'static>) -> Result<bool> {
+        if self.busy.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(crate::domain::ports::ImportError::LedgerBusy);
+        }
         self.cancels.lock().unwrap().push(user.clone());
         Ok(true)
     }
@@ -142,6 +147,7 @@ fn discovery_router(outcome: Result<bool>) -> (Router, Arc<FakeImportService>) {
         calls: Mutex::new(Vec::new()),
         outcome: Mutex::new(Some(outcome)),
         cancels: Mutex::new(Vec::new()),
+        busy: std::sync::atomic::AtomicBool::new(false),
     });
     let router = import_router(ImportRouterState {
         service: service.clone(),
@@ -280,6 +286,33 @@ fn other_errors_remain_internal() {
 }
 
 #[tokio::test]
+async fn a_cancel_that_finds_the_import_busy_asks_for_a_retry() {
+    for uri in ["/import/notion/cancel", "/import/workspaces/hubspot/cancel"] {
+        let (router, service) = discovery_router(Ok(true));
+        service
+            .busy
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(uri)
+                    .header("authorization", "Bearer valid")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{uri}");
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        assert_eq!(body, "The import is busy; try cancelling again.", "{uri}");
+    }
+}
+
+#[tokio::test]
 async fn cancelling_a_notion_import_cancels_it_for_the_caller_and_reports_where_it_stopped() {
     let (router, service) = discovery_router(Ok(true));
     let response = router
@@ -310,6 +343,35 @@ async fn cancelling_a_notion_import_cancels_it_for_the_caller_and_reports_where_
 }
 
 impl WorkspaceImporter for FakeImportService {
+    async fn workspace_import_rolled_out(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+    ) -> bool {
+        true
+    }
+
+    async fn approve_workspace_dependencies(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+        _: &[Uuid],
+    ) -> crate::domain::ports::Result<()> {
+        Ok(())
+    }
+
+    async fn review_workspace_dependencies(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+        _: &[Uuid],
+        _: bool,
+    ) -> Result<crate::domain::models::NotionDependencyReview> {
+        unreachable!("router does not save review drafts")
+    }
+
     async fn prepare_workspace_import(
         &self,
         _: &MacroUserIdStr<'static>,
@@ -334,6 +396,14 @@ impl WorkspaceImporter for FakeImportService {
         _: Uuid,
         _: agent_session::domain::model::AgentSessionId,
     ) -> Result<u64> {
+        unreachable!()
+    }
+    async fn release_workspace_review(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+    ) -> Result<()> {
         unreachable!()
     }
     async fn start_workspace_write(
@@ -661,46 +731,9 @@ async fn ledger_recording_reports_an_earlier_mapping() {
     assert_eq!(body["entity"]["entity_id"], "document-1");
 }
 
-/// Every field any span recorded, as `(name, value)`.
-#[derive(Clone, Default)]
-struct SpanFields(Arc<Mutex<Vec<(String, String)>>>);
-
-impl tracing::field::Visit for SpanFields {
-    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
-        self.0
-            .lock()
-            .unwrap()
-            .push((field.name().to_string(), format!("{value:?}")));
-    }
-}
-
-impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for SpanFields {
-    fn on_new_span(
-        &self,
-        attrs: &tracing::span::Attributes<'_>,
-        _id: &tracing::span::Id,
-        _ctx: tracing_subscriber::layer::Context<'_, S>,
-    ) {
-        attrs.record(&mut self.clone());
-    }
-
-    fn on_record(
-        &self,
-        _id: &tracing::span::Id,
-        values: &tracing::span::Record<'_>,
-        _ctx: tracing_subscriber::layer::Context<'_, S>,
-    ) {
-        values.record(&mut self.clone());
-    }
-}
-
 #[tokio::test]
 async fn route_spans_record_the_opaque_user_id_not_the_email() {
-    use tracing_subscriber::layer::SubscriberExt;
-
-    let fields = SpanFields::default();
-    let _guard =
-        tracing::subscriber::set_default(tracing_subscriber::registry().with(fields.clone()));
+    let (fields, _guard) = crate::span_capture::SpanFields::capture();
     let (router, _service) = discovery_router(Ok(true));
     let response = router
         .oneshot(discovery_request("slack", true))
@@ -708,7 +741,7 @@ async fn route_spans_record_the_opaque_user_id_not_the_email() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
 
-    let recorded = fields.0.lock().unwrap().clone();
+    let recorded = fields.recorded();
     assert!(
         recorded.contains(&(
             "fusionauth_user_id".to_string(),

@@ -107,7 +107,7 @@ export default defineDoc({
   name: 'Dropdown',
   category: 'Overlays',
   description:
-    'Menus with shared keyboard navigation. Multiselect rows distinguish toggling, adding, and selecting only one option.',
+    'Menus with shared keyboard navigation. ContentFrame, GroupFrame, and ItemFrame share the same menu styling with listboxes and comboboxes without changing their semantics. Multiselect rows distinguish toggling, adding, and selecting only one option.',
   status: 'stable',
   import: "import { Dropdown } from '@ui';",
   exports: ['Dropdown'],
@@ -115,16 +115,16 @@ export default defineDoc({
   demos: [
     {
       id: 'copy',
-      title: 'Copy without dismissing',
+      title: 'Copy from a menu',
       description:
-        'Return the clipboard promise from onCopy. The label stays unchanged and a green check follows successful completion. False and rejection suppress feedback.',
+        'The menu closes on select, with no check and no toast; screen readers hear "Copied" when onCopy resolves to anything but false. The copy helper reports failures.',
       render: CopyDemo,
     },
     {
       id: 'context-copy',
       title: 'Context-menu copy',
       description:
-        'CopyMenuItem uses the same feedback and stays open after copying.',
+        'CopyMenuItem copies and closes the context menu the same way.',
       render: ContextCopyDemo,
     },
     {

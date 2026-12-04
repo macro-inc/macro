@@ -37,6 +37,9 @@ fn validate_trigger_paths(workflow_name: &str, root: &Value, repo_root: &Path) -
                         yaml_key(event_name)
                     )
                 })?;
+                // `!pattern` excludes paths an earlier pattern matched; the
+                // excluded paths must exist like any other.
+                let path = path.strip_prefix('!').unwrap_or(path);
                 validate_glob(
                     path,
                     repo_root,

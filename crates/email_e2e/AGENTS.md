@@ -132,7 +132,7 @@ async fn new_mail_arrives_through_push() -> Result<(), Report> {
   `user.graphql(query, &variables)`. See `tests/send_attempt.rs`.
 - The lists and item routes document storage serves (a stack with
   `document_storage`): `user.email_list_page(request, cursor)` is the email
-  threads of an item list as the web app asks for them (filter `ef`, CRM
+  threads of an item list read through REST `/soup/ast` (filter `ef`, CRM
   scope `ecd`, `emailView`, `limit`); any other route:
   `user.document_storage_request(method, path, body)`. See `tests/lists.rs`
   and `tests/crm.rs`, which seeds a team and its CRM rows in the database

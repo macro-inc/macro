@@ -100,8 +100,11 @@ pub struct PropertyFilterArg {
 #[derive(Clone)]
 pub(crate) struct DocumentSearchConfig;
 
+/// Parent field holding who owns the document.
+const OWNER_KEY: &str = "owner_id";
+
 impl SearchQueryConfig for DocumentSearchConfig {
-    const USER_ID_KEY: Option<&'static str> = Some("owner_id");
+    const USER_ID_KEY: Option<&'static str> = Some(OWNER_KEY);
     const TITLE_KEY: &'static str = "document_name";
     const ENTITY_INDEX: OpenSearchEntityType = OpenSearchEntityType::Documents;
 }
@@ -109,10 +112,12 @@ impl SearchQueryConfig for DocumentSearchConfig {
 pub(crate) struct DocumentQueryBuilder {
     inner: SearchQueryBuilder<DocumentSearchConfig>,
     sub_types: Vec<String>,
+    excluded_sub_types: Vec<String>,
     mode: DocumentSearchMode,
     property_filters: Vec<PropertyFilterArg>,
-    tag_option_ids: Vec<String>,
-    match_all_tags: bool,
+    excluded_property_filters: Vec<PropertyFilterArg>,
+    excluded_owner_ids: Vec<String>,
+    tag_groups: Vec<Vec<String>>,
     term_matching: DocumentTermMatching,
 }
 
@@ -121,10 +126,12 @@ impl DocumentQueryBuilder {
         Self {
             inner: SearchQueryBuilder::new(terms),
             sub_types: Vec::new(),
+            excluded_sub_types: Vec::new(),
             mode: DocumentSearchMode::default(),
             property_filters: Vec::new(),
-            tag_option_ids: Vec::new(),
-            match_all_tags: false,
+            excluded_property_filters: Vec::new(),
+            excluded_owner_ids: Vec::new(),
+            tag_groups: Vec::new(),
             term_matching: DocumentTermMatching::default(),
         }
     }
@@ -143,10 +150,18 @@ impl DocumentQueryBuilder {
         fn collapse(collapse: bool) -> Self;
         fn ids(ids: Vec<String>) -> Self;
         fn ids_only(ids_only: bool) -> Self;
+        fn excluded_terms(excluded_terms: Vec<String>) -> Self;
     }
 
     pub fn sub_types(mut self, sub_types: Vec<String>) -> Self {
         self.sub_types = sub_types;
+        self
+    }
+
+    /// Leaves out the documents of these sub types; a document with none
+    /// stays.
+    pub fn excluded_sub_types(mut self, excluded_sub_types: Vec<String>) -> Self {
+        self.excluded_sub_types = excluded_sub_types;
         self
     }
 
@@ -155,13 +170,24 @@ impl DocumentQueryBuilder {
         self
     }
 
-    pub fn tag_option_ids(mut self, tag_option_ids: Vec<String>) -> Self {
-        self.tag_option_ids = tag_option_ids;
+    /// Leaves out the documents that meet any of these property filters.
+    pub fn excluded_property_filters(
+        mut self,
+        excluded_property_filters: Vec<PropertyFilterArg>,
+    ) -> Self {
+        self.excluded_property_filters = excluded_property_filters;
         self
     }
 
-    pub fn match_all_tags(mut self, match_all_tags: bool) -> Self {
-        self.match_all_tags = match_all_tags;
+    /// Leaves out the documents these people own.
+    pub fn excluded_owner_ids(mut self, excluded_owner_ids: Vec<String>) -> Self {
+        self.excluded_owner_ids = excluded_owner_ids;
+        self
+    }
+
+    /// Tag groups every hit must meet, each by any one of its option ids.
+    pub fn tag_groups(mut self, tag_groups: Vec<Vec<String>>) -> Self {
+        self.tag_groups = tag_groups;
         self
     }
 
@@ -204,6 +230,12 @@ impl DocumentQueryBuilder {
         if !self.sub_types.is_empty() {
             bool_query.filter(QueryType::terms("sub_type", self.sub_types.clone()));
         }
+        if !self.excluded_sub_types.is_empty() {
+            bool_query.must_not(QueryType::terms(
+                "sub_type",
+                self.excluded_sub_types.clone(),
+            ));
+        }
 
         // Property filters: one nested clause per filter, ANDed via bool.filter.
         // Each matches a `properties` entry whose definition_id and value line
@@ -214,11 +246,22 @@ impl DocumentQueryBuilder {
                 bool_query.filter(nested);
             }
         }
+        for filter in &self.excluded_property_filters {
+            if let Some(nested) = build_property_filter(filter) {
+                bool_query.must_not(nested);
+            }
+        }
+        if !self.excluded_owner_ids.is_empty() {
+            bool_query.must_not(QueryType::terms(
+                OWNER_KEY.to_string(),
+                self.excluded_owner_ids.clone(),
+            ));
+        }
 
         // Tag filter: nested clause(s) matching `properties.values` with no
         // definition_id constraint. Option ids are globally unique, so this
         // ORs (or ANDs, for match-all) tags across definitions.
-        if let Some(nested) = build_tag_filter(&self.tag_option_ids, self.match_all_tags) {
+        if let Some(nested) = build_tag_filter(&self.tag_groups) {
             bool_query.filter(nested);
         }
 
@@ -250,6 +293,23 @@ impl DocumentQueryBuilder {
         } else {
             for clause in self.build_content_clauses() {
                 bool_query.must(clause);
+            }
+        }
+
+        // A term a minus left out drops every document it would match: by
+        // its name, a chunk of its content, or either, as the mode reads.
+        if include_name {
+            for query in self
+                .inner
+                .excluded_field_queries(DocumentSearchConfig::TITLE_KEY)?
+            {
+                bool_query.must_not(query);
+            }
+        }
+        if include_content {
+            for term in &self.inner.excluded_terms {
+                let query = child_content_query(term, &self.inner.match_type);
+                bool_query.must_not(HasChildQuery::new(CHILD_RELATION, query).into());
             }
         }
 
@@ -513,10 +573,14 @@ pub struct DocumentSearchArgs {
     pub collapse: bool,
     pub ids_only: bool,
     pub sub_types: Vec<String>,
+    pub excluded_sub_types: Vec<String>,
     pub mode: DocumentSearchMode,
     pub property_filters: Vec<PropertyFilterArg>,
-    pub tag_option_ids: Vec<String>,
-    pub match_all_tags: bool,
+    /// Property filters a hit must meet none of.
+    pub excluded_property_filters: Vec<PropertyFilterArg>,
+    /// Owners whose documents are left out.
+    pub excluded_owner_ids: Vec<String>,
+    pub tag_groups: Vec<Vec<String>>,
     pub term_matching: DocumentTermMatching,
 }
 
@@ -531,10 +595,12 @@ impl From<DocumentSearchArgs> for DocumentQueryBuilder {
             .collapse(args.collapse)
             .ids_only(args.ids_only)
             .sub_types(args.sub_types)
+            .excluded_sub_types(args.excluded_sub_types)
             .mode(args.mode)
             .property_filters(args.property_filters)
-            .tag_option_ids(args.tag_option_ids)
-            .match_all_tags(args.match_all_tags)
+            .excluded_property_filters(args.excluded_property_filters)
+            .excluded_owner_ids(args.excluded_owner_ids)
+            .tag_groups(args.tag_groups)
             .term_matching(args.term_matching)
     }
 }

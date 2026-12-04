@@ -17,6 +17,11 @@ import {
   createSignal,
 } from 'solid-js';
 import {
+  addressedPeople,
+  completeAddress,
+  createAddressLookup,
+} from '../../editors/selectors/address-lookup';
+import {
   type CombinedEntity,
   createEntitySearchConfig,
   createRosterSearch,
@@ -39,6 +44,8 @@ type EntityPropertyOptions = {
   selectedIds?: Accessor<string[] | undefined>;
   /** Resolve personal selection labels independently of the suggestion window. */
   selectedUserIds?: Accessor<Iterable<string>>;
+  /** A complete typed address names that exact person, also outside `users`. */
+  addressLookup?: Accessor<boolean>;
 };
 
 export function useEntitiesForProperty(
@@ -163,6 +170,17 @@ export function useEntitiesForProperty(
     return converted;
   });
 
+  const lookupAddress = () => options?.addressLookup?.() ?? false;
+  const typedAddress = createAddressLookup({
+    enabled: lookupAddress,
+    text: searchQuery,
+    listed: (address) =>
+      entities().some(
+        (entity) =>
+          entity.kind === 'user' && entity.data.email.toLowerCase() === address
+      ),
+  });
+
   // search function for fuzzy matching
   const rosterSearch = createRosterSearch(currentUserDomain, currentUserId);
   const entitySearch = createFreshSearch<CombinedEntity>({
@@ -179,6 +197,13 @@ export function useEntitiesForProperty(
     const userId = currentUserId();
 
     const MAX_RESULTS = 50;
+
+    // A complete address is an identity: it lists that person alone, once
+    // their account is found if nobody listed them.
+    const address = lookupAddress()
+      ? completeAddress(searchQuery())
+      : undefined;
+    if (address) return addressedPeople(available, address, typedAddress());
 
     // When no search query, sort self to top BEFORE slicing
     if (!query) {
@@ -222,5 +247,6 @@ export function useEntitiesForProperty(
 
   return {
     entities: filteredEntities,
+    typedAddress,
   };
 }

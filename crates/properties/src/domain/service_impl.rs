@@ -44,7 +44,8 @@ use super::events::{
 };
 use super::metadata;
 use super::model::{
-    EditReceipt, EntityOptionUpdateOutcome, EntityPropertyInfo, EntityPropertyMutationSnapshot,
+    CreatePropertyDefinitionOutcome, CreatePropertyOptionWithIdOutcome, EditReceipt,
+    EntityOptionUpdateOutcome, EntityPropertyInfo, EntityPropertyMutationSnapshot,
     EntityPropertyOptionSelection, EntityPropertyOptionUpdate, PropertyAccessReceiptExt,
     PropertyDefinitionOwner, PropertyOptionReplaceOutcome, PropertyOptionReplacePlan,
     PropertyTargetKey, ResolvedPropertySubject, TagPromotionOutcome, TagScope, TagSet,
@@ -56,8 +57,9 @@ use super::ports::{
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
 use helpers::{
-    extract_option_ids_from_property_value, is_property_applicable_to, reject_derived_property,
-    retain_caller_visible_tags,
+    extract_option_ids_from_property_value, is_company_deal_definition, is_company_deal_property,
+    is_property_applicable_to, is_system_company_deal_field, reject_company_deal_field,
+    reject_derived_property, retain_caller_visible_tags, retain_non_deal_properties,
 };
 
 // Database cells must commit with their table version and change journal.
@@ -368,6 +370,32 @@ where
             .collect()
     }
 
+    /// [`reject_company_deal_field`] on a path that has not loaded the
+    /// definition, for company values only: the cleanup compares only those
+    /// with what the copy read, so removing another item's "Deal Stage"
+    /// value stays allowed without a definition read on every removal.
+    async fn reject_company_deal_value(
+        &self,
+        property_definition_id: Uuid,
+        entity_type: EntityType,
+    ) -> Result<(), PropertiesErr>
+    where
+        anyhow::Error: From<R::Err>,
+    {
+        if entity_type != EntityType::Company {
+            return Ok(());
+        }
+        match self
+            .repository
+            .get_property_definition(property_definition_id)
+            .await
+            .map_err(anyhow::Error::from)?
+        {
+            Some(definition) => reject_company_deal_field(&definition),
+            None => Ok(()),
+        }
+    }
+
     /// Resolve one canonical access receipt to its internal storage key.
     async fn resolve_subject<T: RequiredPermission>(
         &self,
@@ -410,6 +438,66 @@ where
             .await
             .map_err(anyhow::Error::from)?
             .ok_or(PropertiesErr::NotFound)
+    }
+
+    /// Why an option delete found nothing under the definition it named:
+    /// [`PropertiesErr::OptionInAnotherDefinition`] when `found` lives on
+    /// under another definition the caller can read (its own, its team's or a
+    /// built-in one, as `get_property_options` decides;
+    /// a promoted tag keeps its id), which a delete sent again after a lost
+    /// reply must not take for its own deletion; otherwise `gone`, so a
+    /// caller learns nothing of options it cannot see.
+    async fn elsewhere_or(
+        &self,
+        found: Option<PropertyOption>,
+        user_id: &MacroUserIdStr<'_>,
+        team_id: Option<Uuid>,
+        gone: PropertiesErr,
+    ) -> Result<PropertiesErr, PropertiesErr>
+    where
+        anyhow::Error: From<R::Err>,
+    {
+        let Some(option) = found else {
+            return Ok(gone);
+        };
+        let owned = self
+            .repository
+            .get_property_definition_with_owner(option.property_definition_id, user_id, team_id)
+            .await
+            .map_err(anyhow::Error::from)?
+            .is_some();
+        // The owner lookup leaves out built-in definitions, which every caller reads.
+        let visible = owned
+            || self
+                .repository
+                .get_property_definition(option.property_definition_id)
+                .await
+                .map_err(anyhow::Error::from)?
+                .is_some_and(|definition| definition.is_system);
+        Ok(if visible {
+            PropertiesErr::OptionInAnotherDefinition
+        } else {
+            gone
+        })
+    }
+
+    /// [`Self::elsewhere_or`] for an option read again now.
+    async fn missing_option(
+        &self,
+        option_id: Uuid,
+        user_id: &MacroUserIdStr<'_>,
+        team_id: Option<Uuid>,
+        gone: PropertiesErr,
+    ) -> Result<PropertiesErr, PropertiesErr>
+    where
+        anyhow::Error: From<R::Err>,
+    {
+        let found = self
+            .repository
+            .get_property_option(option_id)
+            .await
+            .map_err(anyhow::Error::from)?;
+        self.elsewhere_or(found, user_id, team_id, gone).await
     }
 
     /// Resolve the personal tag definition that owns `option_id`, rejecting
@@ -584,7 +672,7 @@ where
             .authenticated_user()
             .map(|user| user.as_ref())
             .unwrap_or_default();
-        Ok(self
+        let mut properties = self
             .repository
             .get_entity_properties(
                 access.entity_id(),
@@ -592,10 +680,20 @@ where
                 tag_viewer_user_id,
             )
             .await
-            .map_err(anyhow::Error::from)?)
+            .map_err(anyhow::Error::from)?;
+        properties.retain(|property| {
+            !is_company_deal_definition(
+                property.property_definition_id,
+                &property.owner,
+                &property.display_name,
+                property.data_type,
+                property.is_multi_select,
+            )
+        });
+        Ok(properties)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn list_caller_tag_sets(
         &self,
         user_id: &str,
@@ -613,6 +711,9 @@ where
         access: &ViewReceipt,
         property_definition_id: Uuid,
     ) -> Result<Option<PropertyValue>, PropertiesErr> {
+        if is_system_company_deal_field(property_definition_id) {
+            return Ok(None);
+        }
         let subject = self.resolve_subject(access).await?;
         Ok(self
             .repository
@@ -620,6 +721,33 @@ where
                 access.entity_id(),
                 subject.storage_entity_type,
                 property_definition_id,
+            )
+            .await
+            .map_err(anyhow::Error::from)?)
+    }
+
+    #[tracing::instrument(skip(self, access, property_ids), fields(entity_id = %access.entity_id(), entity_type = ?access.entity_type(), property_count = property_ids.len()), err)]
+    async fn get_property_values(
+        &self,
+        access: &ViewReceipt,
+        property_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, PropertyValue>, PropertiesErr> {
+        let property_ids: Vec<Uuid> = property_ids
+            .iter()
+            .copied()
+            .filter(|id| !is_system_company_deal_field(*id))
+            .collect();
+        if property_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let subject = self.resolve_subject(access).await?;
+        Ok(self
+            .repository
+            .get_entity_property_values(
+                access.entity_id(),
+                subject.storage_entity_type,
+                &property_ids,
             )
             .await
             .map_err(anyhow::Error::from)?)
@@ -644,8 +772,10 @@ where
             .await
     }
 
+    // The value is never recorded: a user reference carries a user id,
+    // which is an email.
     #[tracing::instrument(
-        skip(self, access, source),
+        skip(self, access, value, source),
         fields(
             entity_id = %access.entity_id(),
             entity_type = ?access.entity_type(),
@@ -679,6 +809,7 @@ where
                     property_definition_id
                 ))
             })?;
+        reject_company_deal_field(&property_definition)?;
 
         // Determine the value to set (if any) and validate
         let property_value = match &value {
@@ -703,6 +834,11 @@ where
                 tracing::debug!("no value provided, attaching property without value");
                 None
             }
+        };
+
+        let writer_zone = match &value {
+            Some(SetPropertyValue::Date { time_zone, .. }) => *time_zone,
+            _ => None,
         };
 
         // Validate property options at service layer (before upserting)
@@ -793,6 +929,7 @@ where
                 property_definition_id,
                 property_value,
                 source.as_ref(),
+                writer_zone,
             )
             .await?;
 
@@ -923,6 +1060,7 @@ where
                 ))
             })?;
 
+        reject_company_deal_field(&property_definition)?;
         if !property_definition.is_multi_select {
             return Err(PropertiesErr::Validation(
                 "Option add/remove is only supported for multi-select properties".to_string(),
@@ -980,6 +1118,8 @@ where
         reject_derived_property(property_definition_id)?;
         require_generic_property_target(access.entity_type())?;
         let subject = self.resolve_subject(access).await?;
+        self.reject_company_deal_value(property_definition_id, subject.storage_entity_type)
+            .await?;
         let mutation = self
             .repository
             .remove_entity_property_option(
@@ -1042,6 +1182,7 @@ where
                     ))
                 })?;
 
+            reject_company_deal_field(&property_definition)?;
             if !property_definition.is_multi_select {
                 return Err(PropertiesErr::Validation(
                     "Option add/remove is only supported for multi-select properties".to_string(),
@@ -1109,6 +1250,7 @@ where
                 ))
             })?;
 
+        reject_company_deal_field(&property_definition)?;
         if !property_definition.is_multi_select {
             return Err(PropertiesErr::Validation(
                 "Option add/remove is only supported for multi-select properties".to_string(),
@@ -1205,7 +1347,7 @@ where
             .collect())
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn get_property_definition(
         &self,
         property_definition_id: Uuid,
@@ -1234,7 +1376,7 @@ where
         Ok(definition)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn list_property_definitions(
         &self,
         team: Option<&TeamReceipt>,
@@ -1250,6 +1392,7 @@ where
 
         Ok(definitions
             .into_iter()
+            .filter(|d| !is_company_deal_property(d))
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.id, et))
@@ -1278,6 +1421,7 @@ where
 
         Ok(definitions
             .into_iter()
+            .filter(|d| !is_company_deal_property(&d.definition))
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.definition.id, et))
@@ -1286,7 +1430,7 @@ where
             .collect())
     }
 
-    #[tracing::instrument(skip(self, team, request), fields(display_name = %request.display_name), err)]
+    #[tracing::instrument(skip(self, team, request, user_id), fields(display_name = %request.display_name), err)]
     async fn create_property_definition(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1328,7 +1472,7 @@ where
             _ => Vec::new(),
         };
 
-        let property = self
+        let property = match self
             .repository
             .create_property_definition(
                 owner,
@@ -1339,7 +1483,16 @@ where
                 property_options,
             )
             .await
-            .map_err(anyhow::Error::from)?;
+            .map_err(anyhow::Error::from)?
+        {
+            CreatePropertyDefinitionOutcome::Created(property) => property,
+            CreatePropertyDefinitionOutcome::DuplicateName => {
+                return Err(PropertiesErr::DuplicateDefinitionName);
+            }
+            CreatePropertyDefinitionOutcome::DuplicateOptionValue => {
+                return Err(PropertiesErr::DuplicateOptionValue);
+            }
+        };
 
         tracing::info!(
             property_id = %property.id,
@@ -1352,7 +1505,7 @@ where
         Ok(property)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn delete_property_definition(
         &self,
         property_definition_id: Uuid,
@@ -1400,7 +1553,7 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn get_property_options(
         &self,
         property_definition_id: Uuid,
@@ -1433,7 +1586,7 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn get_property_options_batch(
         &self,
         property_definition_ids: &[Uuid],
@@ -1451,7 +1604,8 @@ where
             .map_err(anyhow::Error::from)?)
     }
 
-    #[tracing::instrument(skip(self, team, request), fields(request = ?request), err)]
+    // The request is never recorded: an option value can be a tag name.
+    #[tracing::instrument(skip(self, team, request, user_id), err)]
     async fn add_property_option(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1478,6 +1632,75 @@ where
         self.publish_property_event(Self::property_option_created_event(&option, user_id));
 
         Ok(option)
+    }
+
+    #[tracing::instrument(
+        skip(self, user_id, team, request),
+        fields(request = ?request),
+        err
+    )]
+    async fn add_property_option_with_id(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        team: Option<&TeamReceipt>,
+        property_definition_id: Uuid,
+        option_id: Uuid,
+        request: &AddPropertyOptionRequest,
+    ) -> Result<PropertyOption, PropertiesErr> {
+        if option_id.is_nil() {
+            return Err(PropertiesErr::Validation(
+                "option id must not be nil".to_string(),
+            ));
+        }
+        let (display_order, option_value, color) = self
+            .prepare_property_option(user_id, team, property_definition_id, request)
+            .await?;
+
+        match self
+            .repository
+            .create_property_option_with_id(
+                option_id,
+                property_definition_id,
+                display_order,
+                option_value,
+                color,
+            )
+            .await
+            .map_err(anyhow::Error::from)?
+        {
+            CreatePropertyOptionWithIdOutcome::Created(option) => {
+                tracing::info!(
+                    option_id = %option.id,
+                    display_order = option.display_order,
+                    "successfully added property option"
+                );
+                self.publish_property_event(Self::property_option_created_event(&option, user_id));
+                return Ok(option);
+            }
+            CreatePropertyOptionWithIdOutcome::DuplicateValue => {
+                return Err(PropertiesErr::DuplicateOptionValue);
+            }
+            CreatePropertyOptionWithIdOutcome::IdTaken => {}
+        }
+
+        // The id is taken. The client minted it for this add, so an option of
+        // this definition under it is this add's own, made by an earlier try:
+        // answer with it as it stands now, renamed or recolored since or not.
+        // An id on another definition's option is refused.
+        let existing = self
+            .repository
+            .get_property_option(option_id)
+            .await
+            .map_err(anyhow::Error::from)?;
+        match existing {
+            Some(option) if option.property_definition_id == property_definition_id => {
+                tracing::info!(option_id = %option.id, "property option add replayed");
+                Ok(option)
+            }
+            _ => Err(PropertiesErr::Validation(
+                "option id is already in use".to_string(),
+            )),
+        }
     }
 
     async fn get_or_create_property_option(
@@ -1509,7 +1732,7 @@ where
         Ok(result.option)
     }
 
-    #[tracing::instrument(skip(self, team, request), fields(request = ?request), err)]
+    #[tracing::instrument(skip(self, team, request, user_id), fields(request = ?request), err)]
     async fn update_property_option(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1580,7 +1803,7 @@ where
         }
     }
 
-    #[tracing::instrument(skip(self, team, plan), err)]
+    #[tracing::instrument(skip(self, team, plan, user_id), err)]
     async fn replace_property_options(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1654,7 +1877,7 @@ where
         Ok(after)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn delete_property_option(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1662,12 +1885,18 @@ where
         property_definition_id: Uuid,
         option_id: Uuid,
     ) -> Result<(), PropertiesErr> {
-        self.owned_modifiable_definition(
-            property_definition_id,
-            user_id,
-            team_id_from_receipt(team),
-        )
-        .await?;
+        let team_id = team_id_from_receipt(team);
+        match self
+            .owned_modifiable_definition(property_definition_id, user_id, team_id)
+            .await
+        {
+            Err(PropertiesErr::NotFound) => {
+                return Err(self
+                    .missing_option(option_id, user_id, team_id, PropertiesErr::NotFound)
+                    .await?);
+            }
+            other => other?,
+        };
 
         let option = self
             .repository
@@ -1677,15 +1906,27 @@ where
             .ok_or(PropertiesErr::OptionNotFound)?;
 
         if option.property_definition_id != property_definition_id {
-            return Err(PropertiesErr::OptionNotFound);
+            return Err(self
+                .elsewhere_or(
+                    Some(option),
+                    user_id,
+                    team_id,
+                    PropertiesErr::OptionNotFound,
+                )
+                .await?);
         }
 
-        let mutations = self
+        let Some(mutations) = self
             .repository
             .delete_property_option(property_definition_id, option_id)
             .await
             .map_err(anyhow::Error::from)?
-            .ok_or(PropertiesErr::OptionNotFound)?;
+        else {
+            // Moved (a promotion) or deleted since it was read.
+            return Err(self
+                .missing_option(option_id, user_id, team_id, PropertiesErr::OptionNotFound)
+                .await?);
+        };
 
         tracing::info!(
             entities_updated = mutations.len(),
@@ -1697,7 +1938,7 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn list_tag_sets(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1724,7 +1965,7 @@ where
         Ok(sets)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn ensure_tag_set(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1751,7 +1992,7 @@ where
         self.build_tag_set(scope, Some(result.definition)).await
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn promote_tag_option(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1791,7 +2032,7 @@ where
         Ok(remap.option)
     }
 
-    #[tracing::instrument(skip(self, team), err)]
+    #[tracing::instrument(skip(self, team, user_id), err)]
     async fn merge_tag_option(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -1844,6 +2085,7 @@ where
             .await
             .map_err(anyhow::Error::from)?;
         retain_caller_visible_tags(&mut properties, access.auth());
+        retain_non_deal_properties(&mut properties);
         Ok(properties)
     }
 
@@ -1933,6 +2175,7 @@ where
                 .remove(&subject.storage_key())
                 .unwrap_or_default();
             retain_caller_visible_tags(&mut properties, receipt.auth());
+            retain_non_deal_properties(&mut properties);
             result.insert(subject.canonical_key, properties);
         }
 
@@ -1998,6 +2241,11 @@ where
             .map_err(anyhow::Error::from)?
             .ok_or(PropertiesErr::EntityPropertyNotFound)?;
         reject_derived_property(property_info.property_definition_id)?;
+        self.reject_company_deal_value(
+            property_info.property_definition_id,
+            property_info.entity_type,
+        )
+        .await?;
 
         let subject = self.resolve_subject(access).await?;
 

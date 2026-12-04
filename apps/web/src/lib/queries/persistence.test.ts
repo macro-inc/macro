@@ -58,6 +58,7 @@ function createMockStore(): ClearablePerQueryPersistence & {
     clear: vi.fn(async () => {
       entries.clear();
     }),
+    dispose: vi.fn(),
   };
 }
 
@@ -480,7 +481,7 @@ describe('setupQueryPersistence', () => {
     queryClient.clear();
   });
 
-  it('does not persist shared or editable name values, including legacy unscoped keys', () => {
+  it('does not persist shared name values or unscoped own-name keys', () => {
     const scopes = createQueryPersistenceScopes('test');
     const keys = [
       authKeys.userName(
@@ -489,12 +490,20 @@ describe('setupQueryPersistence', () => {
         2,
         'macro|person@example.com'
       ).queryKey,
-      authKeys.userNameSelf('macro|viewer@example.com', 1).queryKey,
+      authKeys.userNameSelf('', -1).queryKey,
       ['auth', 'userName', 'macro|person@example.com'],
       ['auth', 'userNameSelf'],
     ];
     for (const key of keys)
       expect(scopes.some((scope) => scope.shouldPersist(key))).toBe(false);
+  });
+
+  // An offline relaunch would otherwise show Account settings' name fields
+  // empty, as if the user had no name.
+  it('persists the viewer-scoped own name on native', () => {
+    const scopes = createQueryPersistenceScopes('test');
+    const key = authKeys.userNameSelf('macro|viewer@example.com', 0).queryKey;
+    expect(scopes.some((scope) => scope.shouldPersist(key))).toBe(true);
   });
 
   it('configures only native user-info persistence without an expiry', () => {
@@ -1102,4 +1111,27 @@ it('quarantines disk snapshots after a failed retirement until a later prune suc
   });
   persistence.dispose();
   queryClient.clear();
+});
+
+describe('disposed query persistence', () => {
+  it('disposes every store and makes a later clear a no-op', async () => {
+    const queryClient = new QueryClient();
+    const stores = [createMockStore(), createMockStore()];
+    const persistence = setupQueryPersistence({
+      queryClient,
+      scopes: stores.map((store, index) =>
+        createScope([`scope-${index}`], store)
+      ),
+    });
+
+    persistence.dispose();
+    persistence.dispose();
+
+    // Overlapping logouts: the second must not reopen closed stores.
+    await expect(persistence.clear()).resolves.toBe(0);
+    for (const store of stores) {
+      expect(store.dispose).toHaveBeenCalledTimes(1);
+      expect(store.clear).not.toHaveBeenCalled();
+    }
+  });
 });

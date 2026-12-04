@@ -87,9 +87,14 @@ project into `SessionMetadata.notifications`, separate from message search and
 exports. `SessionNotification` flattens the protocol’s tagged event enum into
 its existing `kind`/`payload` wire shape; generated clients narrow payloads by
 kind. Export with Specta’s phased format to retain optional error fields, and
-keep deserialization compatible with existing flat rows. Exact `<noop/>` is buffered and suppressed only for notification-only
-turns without tool activity; lifecycle still reports the turn ending. User turns
-and tool-bearing turns preserve the literal text.
+keep deserialization compatible with existing flat rows. In notification-only
+turns without tool activity, the fold holds back any tail that could still
+become a trailing `<noop/>` (whitespace plus the tag or a prefix of it), so the
+tag never streams. A reply that is only `<noop/>` is a silent turn
+(`noop_turn`); lifecycle still reports it ending. A `<noop/>` ending prose is
+dropped and the prose kept. A tag followed by more text, user turns and
+tool-bearing turns keep the literal text. `close_turn` settles held text, so
+live, stored and replayed folds agree.
 
 Claude Code injects background-task reports (`<task-notification>`) as user
 turns. `claude_fold` copies the transcript's `origin` to
@@ -100,6 +105,17 @@ XML, stays a prompt.
 Server-added invocation context is marked by the protocol’s block metadata.
 Omit those blocks from user messages, including replay; preserve unmarked text
 even when it contains agent-context tags.
+
+A failed prompt's message is `agent_runtime_protocol`'s `failure_message`:
+the error's message plus the readable detail in its `data` (a string, or a
+`details`/`message` field), because ACP SDK runtimes answer every failure
+with a bare `-32603 "Internal error"`. A `data` that is a `FailureNotice`
+becomes the notice instead.
+
+A prompt the harness resends after a failed delivery and reconnect carries
+the same action id; `begin_turn` reopens the unanswered turn the first send
+opened (`reopen_resent_turn`) instead of showing the prompt twice. Runtime
+request ids restart per connection and never match this way.
 
 Terminal failures remain `TurnState::Failed` until a new turn starts; the existing
 session projection carries that state to list rows without loading transcripts.
@@ -115,10 +131,15 @@ session projection carries that state to list rows without loading transcripts.
 
 ## Gotchas
 
+- Serializing a `Message` applies `redact_stored_frame` (`domain/log.rs`): only
+  allowlisted server-to-runtime methods keep their params, and session-opening
+  requests keep an empty `mcpServers`. Deserialize raw frames for runtime use as
+  `ToRuntimeMessage`, never through `Message`.
 - A frame the fold can't account for is logged at `WARN` via `FoldError`, not
   returned as an error — `fold` must stay total (see `domain/fold.rs` docs).
 - `scripts/sanitize_recording.py` strips real-session fixtures before they
-  land under `fixtures/real/`; never commit an unsanitized recording.
+  land under `fixtures/real/`; never commit an unsanitized recording. Its
+  shape pass is `crates/secret_masking`'s (`secret_shapes` binary).
 - A user-issued `set_model` closes the open turn so later agent output gets
   a new turn id and sorts below the control line. A `set_model` with no
   `user_id` is the session applying its own model (create/resume) and draws

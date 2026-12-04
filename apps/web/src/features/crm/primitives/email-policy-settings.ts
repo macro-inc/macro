@@ -24,6 +24,8 @@ type SettingsState = {
   token?: EmailPolicyToken;
   editing: boolean;
   busy: boolean;
+  /** One of this editor's own policy writes is in flight. */
+  writing: boolean;
   conflict: boolean;
   error?: string;
   validation?: EmailRuleValidation;
@@ -68,6 +70,7 @@ export function createEmailPolicySettings(
     draft: '',
     editing: false,
     busy: false,
+    writing: false,
     conflict: false,
     canonicalized: false,
     saved: false,
@@ -76,12 +79,26 @@ export function createEmailPolicySettings(
     historyLoaded: false,
     revisionLoaded: false,
   });
-  const stale = () =>
-    state.conflict ||
-    (state.editing &&
+  // The policy the last save replaced, which the view shows until it reads
+  // the saved one again.
+  let replaced: EmailPolicyToken | undefined;
+
+  // The view reads a write's result before the write's own response returns,
+  // and keeps the policy a save replaced when its refresh fails. Neither is a
+  // change made elsewhere; a write that one did overtake is refused by the
+  // server, through if_policy.
+  const stale = () => {
+    if (state.conflict) return true;
+    const seen = policy()?.token;
+    return (
+      state.editing &&
+      !state.writing &&
       !!state.token &&
-      !!policy()?.token &&
-      !deepEqual(state.token, policy()?.token));
+      !!seen &&
+      !deepEqual(state.token, seen) &&
+      !deepEqual(seen, replaced)
+    );
+  };
   const canSave = () =>
     canAuthor() && !!state.token && !state.busy && !stale() && !state.saved;
 
@@ -103,9 +120,14 @@ export function createEmailPolicySettings(
   }
 
   function beginEdit() {
-    if (!current() || state.busy || state.editing) return;
+    if (!current() || state.busy) return;
     const view = policy();
     if (!view) return;
+    // A draft survives moving between the editor and its preview. A saved one
+    // is finished once the view has read past what it replaced: editing again
+    // starts from the current rules and token.
+    if (state.editing && (!state.saved || deepEqual(view.token, replaced)))
+      return;
     setState({
       draft: JSON.stringify(view.rules ?? EMPTY_RULES, null, 2),
       token: view.token ?? undefined,
@@ -175,6 +197,7 @@ export function createEmailPolicySettings(
       setState('busy', false);
       return false;
     }
+    setState('writing', true);
     const result = await parent.run(() =>
       source.change({
         change: { action: 'replace_rules', rules: validated.value.rules },
@@ -183,8 +206,8 @@ export function createEmailPolicySettings(
       })
     );
     if (!current()) return false;
-    setState('busy', false);
     if (result.isErr()) {
+      setState({ busy: false, writing: false });
       failure(result.error);
       // An uncertain write may have committed. Inspect before another decision,
       // rather than create a new idempotency key and submit the old intent.
@@ -201,7 +224,10 @@ export function createEmailPolicySettings(
         setState('conflict', true);
       return false;
     }
+    replaced = token;
     setState({
+      busy: false,
+      writing: false,
       saved: true,
       token: result.value.token,
       draft: JSON.stringify(validated.value.rules, null, 2),
@@ -221,7 +247,7 @@ export function createEmailPolicySettings(
       return false;
     const token = state.token ?? policy()?.token;
     if (!token) return false;
-    setState({ busy: true, error: undefined });
+    setState({ busy: true, writing: true, error: undefined });
     const command: EmailPolicyCommand = {
       change: { action },
       if_policy: token,
@@ -229,12 +255,14 @@ export function createEmailPolicySettings(
     };
     const result = await source.change(command);
     if (!current()) return false;
-    setState('busy', false);
     if (result.isErr()) {
+      setState({ busy: false, writing: false });
       failure(result.error);
       return false;
     }
     setState({
+      busy: false,
+      writing: false,
       token: result.value.token,
       editing: false,
       saved: false,
@@ -242,6 +270,32 @@ export function createEmailPolicySettings(
       historyLoaded: false,
     });
     return true;
+  }
+
+  /**
+   * Stopping sharing is this editor's own write, and ends its edit. Like any
+   * write it waits for the one in flight and holds the next, so no save sends
+   * the policy the stop replaces.
+   */
+  function beginStop() {
+    if (!current() || state.busy) return false;
+    setState({ busy: true, writing: true });
+    return true;
+  }
+
+  function endStop(stopped: boolean) {
+    if (!current()) return;
+    if (!stopped) return setState({ busy: false, writing: false });
+    setState({
+      busy: false,
+      writing: false,
+      editing: false,
+      conflict: false,
+      saved: false,
+      error: undefined,
+      reviewed: undefined,
+      previewDraft: undefined,
+    });
   }
 
   async function inspectCurrent() {
@@ -416,6 +470,8 @@ export function createEmailPolicySettings(
     edit,
     save,
     changeMode,
+    beginStop,
+    endStop,
     inspectCurrent,
     useReviewedDecision,
     inspectPreview,

@@ -18,7 +18,7 @@ use crate::domain::event_runs::{
 };
 use crate::domain::models::{
     ActionExecutionRecord, ExecutionResource, ExecutionResult, InProgressExecution,
-    MAX_ACTION_TIME, ResolvedTaskTarget, RunHistory, RunInfo, ScheduledAction,
+    MAX_ACTION_TIME, ResolvedTaskTarget, RoutineAppsError, RunHistory, RunInfo, ScheduledAction,
     ScheduledActionUpdate,
 };
 use crate::domain::ports::{
@@ -314,7 +314,8 @@ fn finished_run(
     started_at: DateTime<Utc>,
     result: &Result<()>,
 ) -> Option<FinishedRoutineRun> {
-    let target = match RoutineProgram::from_task(&action.task) {
+    let program = RoutineProgram::from_task(&action.task);
+    let target = match &program {
         Ok(program) => match program.agent_steps().first() {
             Some(step) => match ResolvedTaskTarget::of(step) {
                 Ok(ResolvedTaskTarget::Model { .. }) => RunTarget::Model,
@@ -334,6 +335,13 @@ fn finished_run(
             _ => RunEnd::Failed,
         },
     };
+    let apps_to_connect = match result {
+        Err(error) => match error.downcast_ref::<RoutineAppsError>() {
+            Some(RoutineAppsError::NotConnected(apps)) => apps.clone(),
+            _ => Vec::new(),
+        },
+        Ok(()) => Vec::new(),
+    };
     Some(FinishedRoutineRun {
         owner: action.owner_user().ok()?.clone(),
         routine_id: action.id?,
@@ -343,6 +351,7 @@ fn finished_run(
         target,
         end,
         duration: Utc::now() - started_at,
+        apps_to_connect,
     })
 }
 

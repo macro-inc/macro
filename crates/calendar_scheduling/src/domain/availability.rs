@@ -5,8 +5,7 @@ use std::collections::HashSet;
 
 /// Validate all persisted scheduling rules before accepting configuration.
 pub fn validate_profile(profile: &Profile, team: bool) -> Result<(), Error> {
-    if profile.name.trim().is_empty()
-        || profile.name.len() > 200
+    if profile.name.len() > 200
         || profile.description.len() > 4000
         || profile.schedules.len() > 30
         || profile.event_types.len() > 100

@@ -1510,6 +1510,7 @@ fn routine_run_finished_names_the_routine_and_its_outcome() {
         routine_id: Uuid::nil(),
         routine_name: "Morning brief".to_string(),
         outcome: RoutineRunOutcome::Failed,
+        apps_to_connect: Vec::new(),
     };
     let succeeded = RoutineRunFinishedMetadata {
         outcome: RoutineRunOutcome::Succeeded,
@@ -1532,6 +1533,43 @@ fn routine_run_finished_names_the_routine_and_its_outcome() {
     }))
     .unwrap();
     assert!(matches!(event, NotifEvent::RoutineRunFinished(_)));
+    assert!(value.get("appsToConnect").is_none());
+}
+
+#[test]
+fn a_routine_run_refused_for_a_disconnected_app_says_which_to_reconnect() {
+    let one = RoutineRunFinishedMetadata {
+        routine_id: Uuid::nil(),
+        routine_name: "Morning brief".to_string(),
+        outcome: RoutineRunOutcome::Failed,
+        apps_to_connect: vec!["Linear".to_string()],
+    };
+    let several = RoutineRunFinishedMetadata {
+        apps_to_connect: vec!["Linear".into(), "Notion".into(), "Slack".into()],
+        ..one.clone()
+    };
+
+    assert_eq!(one.format_title(None).unwrap(), "Morning brief failed");
+    assert_eq!(
+        one.format_body(None).unwrap(),
+        "It needs Linear connected to run. Reconnect it."
+    );
+    assert_eq!(
+        several.format_body(None).unwrap(),
+        "It needs Linear, Notion and Slack connected to run. Reconnect them."
+    );
+    assert_eq!(
+        serde_json::to_value(&one).unwrap()["appsToConnect"],
+        serde_json::json!(["Linear"])
+    );
+    // Payloads stored before the field existed still read.
+    let stored: RoutineRunFinishedMetadata = serde_json::from_value(serde_json::json!({
+        "routineId": Uuid::nil(),
+        "routineName": "Morning brief",
+        "outcome": "failed",
+    }))
+    .unwrap();
+    assert!(stored.apps_to_connect.is_empty());
 }
 
 #[test]
@@ -1897,5 +1935,234 @@ fn a_ping_about_a_channel_message_opens_at_the_message() {
             .collapse_key(&channel)
             .into_hashed()
             .into_inner()
+    );
+}
+
+#[test]
+fn a_crm_email_sharing_notice_names_no_company_or_person() {
+    let notice = CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::CompaniesMerged,
+        trashed_companies: None,
+        trashed_contacts: None,
+    };
+    assert_eq!(
+        notice.format_title(None).unwrap(),
+        "Your CRM email sharing changed"
+    );
+    assert_eq!(
+        notice.format_body(None).unwrap(),
+        "Companies your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(&notice).unwrap(),
+        serde_json::json!({"teamId": "00000000-0000-0000-0000-000000000000", "reason": "companies_merged"})
+    );
+
+    let people = CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::ContactsMerged,
+        trashed_companies: None,
+        trashed_contacts: None,
+    };
+    assert_eq!(
+        people.format_title(None).unwrap(),
+        "Your CRM email sharing changed"
+    );
+    assert_eq!(
+        people.format_body(None).unwrap(),
+        "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(&people).unwrap()["reason"],
+        "contacts_merged"
+    );
+
+    let stopped = CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::StoppedByAdmin,
+        trashed_companies: None,
+        trashed_contacts: None,
+    };
+    assert_eq!(
+        stopped.format_body(None).unwrap(),
+        "A team admin stopped sharing your email with CRM. You can share it again in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(&stopped).unwrap(),
+        serde_json::json!({ "teamId": uuid::Uuid::nil(), "reason": "stopped_by_admin" })
+    );
+}
+
+#[test]
+fn an_admin_stop_says_how_many_records_went_to_the_trash() {
+    let stopped = |companies, contacts| CrmEmailSharingChangedMetadata {
+        team_id: uuid::Uuid::nil(),
+        reason: CrmEmailSharingChangeReason::StoppedByAdmin,
+        trashed_companies: Some(companies),
+        trashed_contacts: Some(contacts),
+    };
+    let body = |companies, contacts| stopped(companies, contacts).format_body(None).unwrap();
+    assert_eq!(
+        body(2, 5),
+        "A team admin stopped sharing your email with CRM and moved the 2 companies and 5 people only your mailbox added to the Trash, where admins can restore them. You can share it again in CRM settings."
+    );
+    assert!(body(1, 0).contains(" moved the 1 company only your mailbox added "));
+    assert!(body(0, 1).contains(" moved the 1 person only your mailbox added "));
+    assert_eq!(
+        body(0, 0),
+        "A team admin stopped sharing your email with CRM. You can share it again in CRM settings."
+    );
+    assert_eq!(
+        serde_json::to_value(stopped(2, 5)).unwrap(),
+        serde_json::json!({
+            "teamId": uuid::Uuid::nil(),
+            "reason": "stopped_by_admin",
+            "trashedCompanies": 2,
+            "trashedContacts": 5,
+        })
+    );
+    // Notices stored before the counts existed still read.
+    let stored: CrmEmailSharingChangedMetadata = serde_json::from_value(
+        serde_json::json!({ "teamId": uuid::Uuid::nil(), "reason": "stopped_by_admin" }),
+    )
+    .unwrap();
+    assert_eq!(stored.trashed_companies, None);
+}
+
+/// A reply's leading quote of the message it answers, as the composer writes it.
+const REPLY_TARGET: &str = r#"<m-reply-target>{"parent":{"type":"channel","id":"c1"},"targetMessageId":"m1","targetThreadId":"m1","displayText":"Is a > b?","senderId":"macro|someone@example.com"}</m-reply-target>"#;
+
+fn channel_reply(message_content: &str, has_attachments: bool) -> ChannelReplyMetadata {
+    ChannelReplyMetadata {
+        thread_id: Uuid::nil().to_string(),
+        message_id: Uuid::nil().to_string(),
+        user_id: Some(uid("macro|reply.sender@macro.com")),
+        sender_display_name: None,
+        message_content: message_content.to_string(),
+        has_attachments,
+        thread_parent_sender_id: None,
+        common: CommonChannelMetadata {
+            channel_type: ChannelType::Team,
+            channel_name: "AI Team".to_string(),
+        },
+        sender_profile_picture_url: None,
+    }
+}
+
+fn channel_mention(message_content: &str, has_attachments: bool) -> ChannelMentionMetadata {
+    ChannelMentionMetadata {
+        message_id: Uuid::nil().to_string(),
+        message_content: message_content.to_string(),
+        has_attachments,
+        thread_id: None,
+        sender_display_name: None,
+        common: CommonChannelMetadata {
+            channel_type: ChannelType::Team,
+            channel_name: "AI Team".to_string(),
+        },
+        sender_profile_picture_url: None,
+    }
+}
+
+/// The notification as the ingress queue and the database hand it back.
+fn stored(event: NotifEvent) -> NotifEvent {
+    serde_json::from_value(serde_json::to_value(event).unwrap()).unwrap()
+}
+
+#[test]
+fn channel_reply_body_leaves_out_the_quoted_message() {
+    let reply = NotifEvent::ChannelMessageReply(channel_reply(
+        &format!("{REPLY_TARGET}\n\nOn it, rolling back now"),
+        false,
+    ));
+
+    assert_eq!(reply.format_body(None).unwrap(), "On it, rolling back now");
+
+    let mention =
+        NotifEvent::ChannelMention(channel_mention(&format!("{REPLY_TARGET}\n\nOn it"), false));
+    assert_eq!(mention.format_body(None).unwrap(), "On it");
+}
+
+#[test]
+fn channel_message_without_reply_quotes_keeps_the_rest() {
+    assert_eq!(
+        channel_message_without_reply_quotes(&format!("{REPLY_TARGET}\n\nIs x < y? **On it**"))
+            .as_deref(),
+        Some("Is x < y? **On it**")
+    );
+    assert_eq!(
+        channel_message_without_reply_quotes(&format!("{REPLY_TARGET}\n\n")),
+        None
+    );
+    assert_eq!(channel_message_without_reply_quotes("  "), None);
+}
+
+#[test]
+fn channel_message_of_only_an_attachment_says_so_once_stored() {
+    let mut send = bot_channel_message_send();
+    send.message_content = String::new();
+    send.has_attachments = true;
+    let events = [
+        NotifEvent::ChannelMessageSend(send),
+        NotifEvent::ChannelMessageReply(channel_reply("", true)),
+        // A reply whose only text is its quote of the message it answers.
+        NotifEvent::ChannelMessageReply(channel_reply(&format!("{REPLY_TARGET}\n\n"), true)),
+        NotifEvent::ChannelMention(channel_mention("", true)),
+    ];
+
+    for event in events {
+        assert_eq!(
+            stored(event).format_body(None).unwrap(),
+            "Sent an attachment"
+        );
+    }
+}
+
+#[test]
+fn channel_message_with_text_and_an_attachment_shows_the_text() {
+    let reply = NotifEvent::ChannelMessageReply(channel_reply("Here's the screenshot", true));
+
+    assert_eq!(
+        stored(reply).format_body(None).unwrap(),
+        "Here's the screenshot"
+    );
+}
+
+#[test]
+fn channel_notifications_stored_without_attachment_flag_read_as_none() {
+    let event: NotifEvent = serde_json::from_value(serde_json::json!({
+        "tag": "channel_message_reply",
+        "content": {
+            "threadId": "t1",
+            "messageId": "m1",
+            "userId": "macro|reply.sender@macro.com",
+            "messageContent": "hello",
+            "channelType": "team",
+            "channelName": "AI Team",
+        },
+    }))
+    .unwrap();
+
+    let NotifEvent::ChannelMessageReply(reply) = event else {
+        panic!("expected a channel reply, got {event:?}");
+    };
+    assert!(!reply.has_attachments);
+}
+
+#[test]
+fn whatsapp_messages_follow_the_whatsapp_on_mobile_setting() {
+    let message = ExternalChatMessageMetadata {
+        provider: model_entity::ExternalChatProvider::WhatsApp,
+        chat_name: "Family".into(),
+        message_id: Uuid::nil(),
+    };
+    assert_eq!(
+        message.mobile_push_preference(),
+        Some(MobilePushPreference::WhatsappMobileNotification)
+    );
+    assert_eq!(
+        MobilePushPreference::WhatsappMobileNotification.type_name(),
+        "whatsapp-mobile-notification"
     );
 }

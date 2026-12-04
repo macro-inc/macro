@@ -1,7 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
-async function compose(page: Page, text: string) {
-  await page.goto('/?command-menu&eligible');
+async function compose(page: Page, text: string, options = '') {
+  await page.goto(`/?command-menu&eligible${options}`);
   await page
     .getByRole('button', { name: 'Open Command K', exact: true })
     .click();
@@ -12,58 +12,49 @@ async function compose(page: Page, text: string) {
   return page.getByRole('dialog');
 }
 
-test('search messages from Julia prepopulates the global Channels and From facets, including a filter-only search', async ({
+test('search messages from Julia writes its kind and sender into Search for, and searches them with no word', async ({
   page,
 }) => {
   const dialog = await compose(page, 'search all recent messages from julia');
-  await expect(
-    dialog.getByLabel('Search filters').getByText('Channels', { exact: true })
-  ).toBeVisible();
-  await expect(
-    dialog
-      .getByLabel('Search filters')
-      .getByText('Julia Jones', { exact: true })
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole('textbox', { name: 'Search for', exact: true })
-  ).toHaveText('');
-  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com');
+  await expect(dialog.getByLabel('Search filters')).toHaveCount(0);
+  // The service lists what a sender sent, so a sender alone is asked about.
+  await expect(page.getByTestId('global-search-requests')).toContainText(
+    '"query":"type:channel from:julia@macro.com"'
+  );
   await expect(
     dialog.getByText('Add search text to search by sender or speaker.')
-  ).toBeVisible();
-  await dialog
-    .getByRole('textbox', { name: 'Search for', exact: true })
-    .fill('budget');
+  ).toHaveCount(0);
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' budget');
   await expect(page.getByTestId('global-search-requests')).toContainText(
-    '"sender_ids":["macro|julia@macro.com"]'
+    '"query":"type:channel from:julia@macro.com budget"'
   );
 });
 
-test('task search applies status, priority, assignee and creator facets without repeating them as keywords', async ({
+test('task search writes its status, priority, assignee and creator as operators before its words', async ({
   page,
 }) => {
   const dialog = await compose(
     page,
     'search in progress high priority tasks assigned to julia created by john about android'
   );
-  const filters = dialog.getByLabel('Search filters');
-  await expect(filters.getByText('Tasks', { exact: true })).toBeVisible();
-  await expect(filters.getByText('In Progress', { exact: true })).toBeVisible();
-  await expect(filters.getByText('High', { exact: true })).toBeVisible();
-  await expect(filters.getByText('Julia Jones', { exact: true })).toBeVisible();
-  await expect(filters.getByText('John Adams', { exact: true })).toBeVisible();
+  const operators =
+    'type:task status:in_progress priority:high assignee:julia@macro.com author:john@example.com android';
   await expect(
     dialog.getByRole('textbox', { name: 'Search for', exact: true })
-  ).toHaveText('android');
+  ).toHaveText(operators);
   await expect(page.getByTestId('global-search-requests')).toContainText(
-    'macro|julia@macro.com'
-  );
-  await expect(page.getByTestId('global-search-requests')).toContainText(
-    'macro|john@example.com'
+    `"query":"${operators}"`
   );
 });
 
-test('global Search requests enforce sender and channel filters and render actual message snippets', async ({
+test('global Search requests carry the sender and the bound channel and render actual message snippets', async ({
   page,
 }) => {
   const dialog = await compose(
@@ -74,12 +65,16 @@ test('global Search requests enforce sender and channel filters and render actua
     name: 'Search results',
     exact: true,
   });
+  await expect(
+    dialog.getByRole('textbox', { name: 'Search for', exact: true })
+  ).toHaveText('type:channel in:#sales from:julia@macro.com budget');
   await expect(results).toContainText('Julia shared the budget');
   await expect(results).not.toContainText('John reviewed');
   await expect(results.getByRole('option')).toHaveCount(1);
   await expect(results.locator('.soup-list-entity')).toHaveCount(1);
+  // The channel goes by id; the sender is read from the text by the service.
   await expect(page.getByTestId('global-search-requests')).toContainText(
-    '"sender_ids":["macro|julia@macro.com"]'
+    '"query":"type:channel from:julia@macro.com budget"'
   );
   await expect(page.getByTestId('global-search-requests')).toContainText(
     '"channel_ids":["sales-channel"]'
@@ -95,21 +90,16 @@ test('global Search requests enforce sender and channel filters and render actua
   await expect(input.locator('p')).toHaveCount(2);
 });
 
-test('manual sender choices override later predictions while the search query continues updating', async ({
+test('an edited Search for keeps its sender while later predictions change the draft', async ({
   page,
 }) => {
   const dialog = await compose(page, 'search messages from julia about budget');
-  await expect(dialog.getByText('Julia Jones', { exact: true })).toBeVisible();
-  await dialog
-    .getByRole('button', { name: 'Clear From filter', exact: true })
-    .click();
-  await dialog
-    .getByRole('button', { name: 'Change From filter', exact: true })
-    .click();
-  await page.getByRole('option', { name: 'John Adams', exact: true }).click();
-  await expect(
-    page.getByRole('option', { name: 'John Adams', exact: true })
-  ).toHaveCount(0);
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await query.fill('type:channel from:john@example.com forecast');
   await dialog
     .getByRole('textbox', { name: 'Your input', exact: true })
     .fill('search messages from julia about forecast');
@@ -117,40 +107,112 @@ test('manual sender choices override later predictions while the search query co
     name: 'Search results',
     exact: true,
   });
-  await expect(
-    dialog.getByRole('textbox', { name: 'Search for', exact: true })
-  ).toHaveText('forecast');
+  await expect(query).toHaveText('type:channel from:john@example.com forecast');
   await expect(results).toContainText('John reviewed the budget forecast');
   await expect(results).not.toContainText('Julia shared');
-  await expect(
-    dialog.getByLabel('Search filters').getByText('John Adams', { exact: true })
-  ).toBeVisible();
 });
 
-test('unresolved people do not issue an unfiltered search and can be corrected with the From picker', async ({
+test('an edited Search for opens Search as typed at once when predictions are slow', async ({
+  page,
+}) => {
+  const dialog = await compose(
+    page,
+    'search messages from julia about budget',
+    '&later-extract-delay=60000'
+  );
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  const submit = dialog.getByRole('button', {
+    name: 'Search Macro',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await expect(submit).toBeEnabled();
+  await query.fill('type:channel from:john@example.com forecast');
+  await expect(submit).toBeEnabled({ timeout: 2000 });
+  await expect(
+    dialog.getByRole('listbox', { name: 'Search results', exact: true })
+  ).toContainText('John reviewed the budget forecast');
+  await submit.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByTestId('last-command-submission')).toContainText(
+    '"query":"type:channel from:john@example.com forecast"'
+  );
+});
+
+test('Search for edited before the first prediction lands submits as typed with Ctrl+Enter', async ({
+  page,
+}) => {
+  const dialog = await compose(
+    page,
+    'search messages from julia about budget',
+    '&extract-delay=2000'
+  );
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('search messages from julia about budget');
+  await query.fill('forecast');
+  await expect(
+    dialog.getByRole('button', { name: 'Search Macro', exact: true })
+  ).toBeEnabled({ timeout: 1500 });
+  // Later predictions leave the typed search as it is.
+  await page.waitForTimeout(4500);
+  await expect(query).toHaveText('forecast');
+  await query.press('Control+Enter');
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByTestId('last-command-submission')).toContainText(
+    '"query":"forecast"'
+  );
+});
+
+test('a person the model extracted holds the search until it names someone, and a typed name searches by name', async ({
   page,
 }) => {
   const dialog = await compose(page, 'search messages from Pat about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:Pat budget');
+  // The directory matches no one to the extracted Pat, so nothing is sent.
   await expect(
     dialog.getByText('Choose a specific person or channel for Pat').first()
   ).toBeVisible();
   await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
-  await dialog
-    .getByRole('button', { name: 'Change From filter', exact: true })
-    .click();
-  await page.getByRole('option', { name: 'Julia Jones', exact: true }).hover();
-  await page
-    .getByRole('button', { name: 'Select only Julia Jones', exact: true })
-    .click();
-  await page.keyboard.press('Escape');
+  // A word typed beside it leaves the extracted Pat as it was: still held.
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' plan');
+  await expect(query).toHaveText('type:channel from:Pat budget plan');
   await expect(
-    page.getByRole('option', { name: 'Julia Jones', exact: true })
+    dialog.getByText('Choose a specific person or channel for Pat').first()
+  ).toBeVisible();
+  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+  // A name typed in its place is searched by name, as the Search view does.
+  await query.fill('type:channel from:Lee budget plan');
+  await expect(page.getByTestId('global-search-requests')).toContainText(
+    '"query":"type:channel from:Lee budget plan"'
+  );
+  await expect(
+    dialog.getByText('Choose a specific person or channel for')
   ).toHaveCount(0);
+  await query.fill('type:channel from:pat@ budget');
+  await expect(
+    dialog.getByText('Choose a specific person or channel for pat@').first()
+  ).toBeVisible();
+  await expect(page.getByTestId('global-search-requests')).not.toContainText(
+    'from:pat@'
+  );
+  await query.fill('type:channel from:julia@macro.com budget');
   await expect(
     dialog.getByRole('listbox', { name: 'Search results', exact: true })
   ).toContainText('Julia shared the budget');
   await expect(page.getByTestId('global-search-requests')).toContainText(
-    '"sender_ids":["macro|julia@macro.com"]'
+    '"query":"type:channel from:julia@macro.com budget"'
   );
 });
 
@@ -168,13 +230,12 @@ test('formatted main-input queries keep updating and search DMs use the full cha
   });
   await expect(query).toContainText('budget');
   await input.fill('search messages about forecast');
-  await expect(query).toHaveText('forecast');
+  await expect(query).toHaveText('type:channel forecast');
   await input.fill('search messages in "Julia direct message" about budget');
-  await expect(
-    dialog
-      .getByLabel('Search filters')
-      .getByText('Julia direct message', { exact: true })
-  ).toBeVisible();
+  // The DM is bound to its id, so the name it is written with reaches it.
+  await expect(query).toHaveText(
+    'type:channel in:#"Julia direct message" budget'
+  );
   await expect(page.getByTestId('global-search-requests')).toContainText(
     '"channel_ids":["julia-dm"]'
   );
@@ -190,6 +251,223 @@ test('the Documents filter rejects task hits from a full-text response', async (
   });
   await expect(results).toContainText('Scope guide');
   await expect(results).not.toContainText('Scope task');
+});
+
+test('the arrows and Enter in Search for take its suggestion rows before the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  // Statuses are offered only for types that have them, so a document
+  // search takes the type rows.
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option').first()).toBeVisible();
+  await expect(results).toContainText('Scope guide');
+
+  await expect(query).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    'type:task'
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
+
+  await page.keyboard.press('Enter');
+  await expect(query).toHaveText('type:doc Scope type:task');
+  await expect(query).toBeFocused();
+
+  // Escape closes the rows, not the whole menu.
+  await page.keyboard.type('pri');
+  await expect(rows.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(query).toBeFocused();
+});
+
+test('ArrowUp in Search for with no row highlighted takes the last row, not the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option').first()).toBeVisible();
+  await expect(rows.getByRole('option', { selected: true })).toHaveCount(0);
+  const last = await rows.getByRole('option').last().textContent();
+
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    last ?? ''
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
+  await expect(query).toBeFocused();
+});
+
+test('Cmd+K lists names from the search service while the cache is not answering', async ({
+  page,
+}) => {
+  await page.goto('/?command-menu&eligible&stalled-cache');
+  await page
+    .getByRole('button', { name: 'Open Command K', exact: true })
+    .click();
+  await page.getByPlaceholder('Search...', { exact: true }).fill('Scope');
+  const dialog = page.getByRole('dialog');
+  // The cache never answers; past its budget the service's names list.
+  await expect(
+    dialog.getByRole('option', { name: /Scope guide/ })
+  ).toBeVisible();
+  await expect(dialog.getByText('Searching…', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('global-search-requests')).toContainText(
+    '"search_on":"name"'
+  );
+  const dir = process.env.GLOBAL_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/stalled-cache-names-${test.info().project.name}.png`,
+    });
+});
+
+test('ArrowDown past the last suggestion in Search for goes on to the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option')).toHaveCount(8);
+  // The search already names documents, so no row offers them again.
+  await expect(
+    rows.getByRole('option', { name: 'type:doc', exact: true })
+  ).toHaveCount(0);
+
+  for (let press = 0; press < 8; press++) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    'type:markdown'
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
+
+  await page.keyboard.press('ArrowDown');
+  await expect(rows).toHaveCount(0);
+  await expect(results.getByRole('option', { selected: true })).toHaveText(
+    /Scope guide/
+  );
+  await expect(query).toBeFocused();
+});
+
+/** Whether the page shows `element` at its top and bottom: nothing clips or
+ * covers it there. */
+const shownWhole = (element: Locator) =>
+  element.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const x = rect.left + Math.min(12, rect.width / 2);
+    return [rect.top + 2, rect.bottom - 2].every((y) => {
+      const hit = document.elementFromPoint(x, y);
+      return !!hit && node.contains(hit);
+    });
+  });
+
+test('a short Command K keeps every Search for suggestion it highlights in view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  const dialog = await compose(page, 'search all my documents about Scope');
+  await expect(
+    dialog.getByRole('listbox', { name: 'Search results', exact: true })
+  ).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option')).toHaveCount(8);
+  for (let press = 0; press < 8; press++) {
+    await page.keyboard.press('ArrowDown');
+    const highlighted = rows.getByRole('option', { selected: true });
+    await expect.poll(() => shownWhole(highlighted)).toBe(true);
+  }
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    'type:markdown'
+  );
+  // The field stays where it was, above the rows.
+  await expect.poll(() => shownWhole(query)).toBe(true);
+  const dir = process.env.GLOBAL_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/short-command-k-suggestions-${test.info().project.name}.png`,
+    });
+});
+
+test('Search for offers no sender the search already names', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' from:me OR from:john@example.com OR from:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(
+    rows.getByRole('option', { name: /^from:julia@/ })
+  ).toBeVisible();
+  for (const named of [/^from:me\b/, /^from:john@example\.com\b/]) {
+    await expect(rows.getByRole('option', { name: named })).toHaveCount(0);
+  }
 });
 
 test('the shared global Search input keeps mention nodes when the host acknowledges the plain query', async ({
@@ -227,57 +505,103 @@ test('the shared global Search input keeps mention nodes when the host acknowled
   );
 });
 
-test('keeps Search facet text centered and unclipped inside each segment', async ({
+test('the shared global Search input keeps addresses it is given as text', async ({
   page,
 }) => {
-  const dialog = await compose(
-    page,
-    'search in progress high priority tasks assigned to julia created by john about android'
-  );
-  const filters = dialog.getByLabel('Search filters');
-  await expect(filters.getByText('Tasks', { exact: true })).toBeVisible();
-  await expect(filters.getByText('High', { exact: true })).toBeVisible();
-  const bounds = await filters.locator('button').evaluateAll((buttons) =>
-    buttons.map((button) => {
-      const frame = button.closest('[role="group"]')!.getBoundingClientRect();
-      const segment = button.getBoundingClientRect();
-      const range = document.createRange();
-      range.selectNodeContents(button);
-      const text = range.getBoundingClientRect();
-      return {
-        label: button.textContent || button.getAttribute('aria-label'),
-        segmentTop: segment.top,
-        segmentBottom: segment.bottom,
-        textTop: text.top,
-        textBottom: text.bottom,
-        frameTop: frame.top,
-        frameBottom: frame.bottom,
-        centerOffset: Math.abs(
-          segment.top + segment.height / 2 - frame.top - frame.height / 2
-        ),
-      };
-    })
-  );
-  expect(bounds.length).toBeGreaterThan(0);
-  for (const bound of bounds) {
-    expect(bound.segmentTop, String(bound.label)).toBeGreaterThanOrEqual(
-      bound.frameTop
-    );
-    expect(bound.segmentBottom, String(bound.label)).toBeLessThanOrEqual(
-      bound.frameBottom
-    );
-    expect(bound.textTop, String(bound.label)).toBeGreaterThanOrEqual(
-      bound.frameTop
-    );
-    expect(bound.textBottom, String(bound.label)).toBeLessThanOrEqual(
-      bound.frameBottom
-    );
-    expect(bound.centerOffset, String(bound.label)).toBeLessThanOrEqual(1);
-  }
-  await filters
-    .getByRole('button', { name: 'Clear Priority filter', exact: true })
+  await page.goto('/?searchbar');
+  const input = page.getByRole('textbox', {
+    name: 'Standalone search',
+    exact: true,
+  });
+  await page
+    .getByRole('button', { name: 'Set external address search', exact: true })
     .click();
+  await expect(input).toHaveText(
+    'comparison <ana@example.com> from:ana@example.com next'
+  );
+  await expect(input.locator('a')).toHaveCount(0);
+  await input.press('End');
+  await page.keyboard.type(' plan');
+  await expect(page.getByTestId('standalone-query')).toHaveText(
+    'comparison <ana@example.com> from:ana@example.com next plan'
+  );
+});
+
+test('the shared global Search input pastes formatted text as plain words', async ({
+  page,
+}) => {
+  await page.goto('/?searchbar');
+  const input = page.getByRole('textbox', {
+    name: 'Standalone search',
+    exact: true,
+  });
+  await input.click();
+  await input.evaluate((field) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'frogs\nzzqx');
+    data.setData('text/html', '<h2><b>frogs</b></h2><p>zzqx</p>');
+    field.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  });
+  await expect(page.getByTestId('standalone-query')).toHaveText('frogs zzqx');
+  await expect(input.locator('h2, strong, b')).toHaveCount(0);
+
+  await page.keyboard.type(' birds');
+  await expect(page.getByTestId('standalone-query')).toHaveText(
+    'frogs zzqx birds'
+  );
+});
+
+test('keeps typing in Search for in place while a sender is unresolved', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search messages from Pat about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.fill('type:channel from:pat@ budget');
   await expect(
-    filters.getByText('Any priority', { exact: true })
+    dialog.getByText('Choose a specific person or channel for pat@').first()
   ).toBeVisible();
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' plan', { delay: 80 });
+  await expect(query).toHaveText('type:channel from:pat@ budget plan');
+});
+
+test('a result that comes back on the next page offers every match it has', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search messages from julia about budget');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await expect(query).toHaveText('type:channel from:julia@macro.com budget');
+  await query.fill('minutes');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results.getByText('Board minutes')).toHaveCount(1);
+  await expect(
+    results.getByRole('button', { name: 'Show 2 matches', exact: true })
+  ).toBeVisible();
+  await dialog.getByRole('button', { name: 'Load more', exact: true }).click();
+  // Two matches on each page, all four on its one row.
+  await expect(results.getByText('Board minutes')).toHaveCount(1);
+  await expect(
+    results.getByRole('button', { name: 'Show 4 matches', exact: true })
+  ).toBeVisible();
+  const dir = process.env.GLOBAL_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/split-result-${test.info().project.name}.png`,
+    });
 });

@@ -274,7 +274,11 @@ impl ScheduledActionRepo for Repo {
     async fn update_last_executed(&self, _: &Uuid, _: DateTime<Utc>) -> Result<()> {
         Ok(())
     }
-    async fn create_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn create_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<crate::domain::routine_limit::RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         unimplemented!()
     }
     async fn get_owned_actions(&self, _: &MacroUserIdStr<'static>) -> Result<Vec<ScheduledAction>> {
@@ -289,7 +293,12 @@ impl ScheduledActionRepo for Repo {
     async fn get_next_unclaimed_actions(&self, _: i64) -> Result<Vec<ScheduledAction>> {
         unimplemented!()
     }
-    async fn update_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn update_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<crate::domain::routine_limit::RoutineLimit>,
+        _: Option<Uuid>,
+    ) -> Result<ScheduledAction> {
         unimplemented!()
     }
     async fn delete_action(&self, _: &Uuid) -> Result<()> {
@@ -314,6 +323,8 @@ struct Runner {
     finish: CancellationToken,
     dropped: CancellationToken,
     fail_create: bool,
+    /// Preparation finds an app the routine requires disconnected.
+    app_not_connected: bool,
     fail_run: bool,
     stall_prepare: bool,
     stall_before_resource: bool,
@@ -335,6 +346,11 @@ impl ScheduledAgentRunner for Runner {
             .unwrap()
             .push((handle.session_id, handle.action_id));
         anyhow::ensure!(!self.fail_create, "resource unavailable");
+        if self.app_not_connected {
+            return Err(
+                RoutineAppsError::NotConnected(vec!["Linear".into(), "Slack".into()]).into(),
+            );
+        }
         if self.stall_before_resource {
             std::future::pending::<()>().await;
         }
@@ -459,6 +475,7 @@ fn event_run() -> ClaimedEventRun {
         revision: action.configuration_revision,
         event,
         admitted_at: Utc::now(),
+        traceparent: None,
     };
     ClaimedEventRun {
         run: AuthorizedEventRun {
@@ -1011,6 +1028,47 @@ async fn failed_and_refused_runs_report_how_they_ended() {
             ends(&observer),
             [(RunTrigger::Scheduled, RunTarget::Model, end)]
         );
+    }
+}
+
+#[tokio::test]
+async fn a_run_refused_for_a_disconnected_app_names_the_apps_everywhere_it_is_told() {
+    let action = action();
+    let (refused, observer) = observed(executor(
+        Repo::default(),
+        Runner {
+            app_not_connected: true,
+            ..Runner::default()
+        },
+    ));
+    let refusal = RoutineAppsError::NotConnected(vec!["Linear".into(), "Slack".into()]);
+    // The person who started it, its notification and its history.
+    let error = refused.execute_action(action.clone()).await.unwrap_err();
+    assert_eq!(error.downcast_ref(), Some(&refusal));
+    drain(&refused).await;
+    {
+        let runs = observer.0.lock().unwrap();
+        assert_eq!(runs[0].end, RunEnd::Failed);
+        assert_eq!(runs[0].apps_to_connect, ["Linear", "Slack"]);
+    }
+    assert_eq!(
+        refused.repo.records.lock().unwrap()[0].result["error"],
+        refusal.to_string()
+    );
+
+    // Any other failure, or a success, names no app.
+    for runner in [
+        Runner {
+            fail_run: true,
+            ..Runner::default()
+        },
+        Runner::default(),
+    ] {
+        let (executor, observer) = observed(executor(Repo::default(), runner));
+        executor.runner.finish.cancel();
+        executor.execute_action(action.clone()).await.unwrap();
+        drain(&executor).await;
+        assert!(observer.0.lock().unwrap()[0].apps_to_connect.is_empty());
     }
 }
 

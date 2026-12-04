@@ -19,12 +19,13 @@ type Agent = {
     | 'starting'
     | 'running'
     | 'paused'
+    | 'unhealthy'
     | 'failed'
     | 'released';
   createdAt: string;
 };
 
-type SetupStep = 'billing' | 'creating' | 'booting' | 'connecting';
+type SetupStep = 'creating' | 'booting' | 'connecting';
 
 const OWNER = 'macro|maya@example.com';
 const MEMBER = 'macro|sam@example.com';
@@ -32,53 +33,19 @@ const ADMIN = 'macro|lee@example.com';
 const KAI = 'macro|kai@example.com';
 const ADA = 'macro|ada@agents.macro.invalid';
 
+/** The clone token the scripted agent_git mints. */
+const CLONE_TOKEN = `mct_${'0'.repeat(64)}`;
+const CLONE_COMMAND = `git clone https://x:${CLONE_TOKEN}@gateway.macro.com/agent-git/macro%7Cada%40agents.macro.invalid.git ada-brain`;
+
 /** Where to also copy every screenshot, for a PR; unset keeps them in test-results. */
 const screenshotDirectory = process.env.TEAM_AGENTS_SCREENSHOT_DIR;
 
-const OFFERS = [
-  {
-    size: 'standard',
-    vcpus: 4,
-    memoryGb: 8,
-    diskGb: 100,
-    soldOut: false,
-    quote: {
-      size: 'standard',
-      amount: 4000,
-      currency: 'usd',
-      interval: 'month',
-      priceId: 'price_standard',
-    },
-  },
-  {
-    size: 'large',
-    vcpus: 8,
-    memoryGb: 16,
-    diskGb: 200,
-    soldOut: false,
-    quote: {
-      size: 'large',
-      amount: 8000,
-      currency: 'usd',
-      interval: 'month',
-      priceId: 'price_large',
-    },
-  },
-  {
-    size: 'xl',
-    vcpus: 16,
-    memoryGb: 32,
-    diskGb: 400,
-    soldOut: true,
-    quote: {
-      size: 'xl',
-      amount: 16000,
-      currency: 'usd',
-      interval: 'month',
-      priceId: 'price_xl',
-    },
-  },
-];
+const OFFER = {
+  vcpus: 4,
+  memoryGb: 8,
+  diskGb: 100,
+  soldOut: false,
+};
 
 const VOICES = [
   {
@@ -133,7 +100,11 @@ async function scriptAuthService(
     failedVoiceSaves?: number;
     /** Invites the server refuses before one goes through, and how. */
     failedCreates?: number;
-    refusal?: 'payment_declined' | 'no_room';
+    refusal?: 'no_room';
+    /** Portrait uploads refused before one is stored. */
+    failedPortraits?: number;
+    /** A new agent's computer fails to set up instead of coming up. */
+    failSetup?: boolean;
     /** Whether macrod on an agent's computer has connected. */
     computerConnected?: boolean;
     /** Owners and admins own an agent computer's runtime; others don't see it. */
@@ -148,6 +119,10 @@ async function scriptAuthService(
     enterprise?: boolean;
     /** Seat plans that change at renewal, by user id. */
     scheduledSeatPlans?: Record<string, 'premium' | 'max'>;
+    /** Clone tokens agent_git refuses before it mints one. */
+    failedCloneTokens?: number;
+    /** Accounts the names list reports deactivated (removed teammates). */
+    deactivated?: string[];
   } = {}
 ) {
   const backend = {
@@ -155,6 +130,7 @@ async function scriptAuthService(
     created: [] as unknown[],
     removed: [] as string[],
     retries: [] as string[],
+    failSetup: options.failSetup ?? false,
     reads: 0,
     // The read on which an agent's computer came up.
     startedAt: 0,
@@ -163,15 +139,14 @@ async function scriptAuthService(
     voiceSaves: [] as unknown[],
     failedVoiceSaves: options.failedVoiceSaves ?? 0,
     failedCreates: options.failedCreates ?? 0,
+    portraits: 0,
+    failedPortraits: options.failedPortraits ?? 0,
+    /** While set, a portrait upload waits for it before the server answers. */
+    portraitGate: undefined as Promise<void> | undefined,
     samples: [] as string[],
     computerConnected: options.computerConnected ?? false,
-    // The agent computer's Claude: its mode, and the sign-in calls it saw.
-    claude: { mode: 'macro_credits' } as {
-      mode: 'macro_credits' | 'own_account';
-      account?: { signedInAt: string; signedInBy: string };
-    },
+    // Claude calls on an agent's computer, which no screen should make.
     claudeCalls: [] as string[],
-    claudeCodes: [] as string[],
     crmAccess: { [OWNER]: true, [MEMBER]: true } as Record<string, boolean>,
     crmSaves: [] as { user_id: string; enabled: boolean }[],
     failedCrmSaves: options.failedCrmSaves ?? 0,
@@ -180,6 +155,10 @@ async function scriptAuthService(
     removedMembers: [] as string[],
     /** While set, seat moves wait for it before the server answers. */
     planGate: undefined as Promise<void> | undefined,
+    /** Clone tokens asked for, by agent, and how many to refuse first. */
+    cloneTokens: [] as string[],
+    failedCloneTokens: options.failedCloneTokens ?? 0,
+    deactivated: [...(options.deactivated ?? [])],
   };
   const viewerOwnsRuntimes = options.viewerOwnsRuntimes ?? true;
   // Roles the owner changed take effect on the next read.
@@ -210,7 +189,6 @@ async function scriptAuthService(
   const computer = (agent: Agent) => ({
     id: agent.computerId,
     name: agent.name,
-    size: 'standard',
     vcpus: 4,
     memoryGib: 8,
     diskGib: 100,
@@ -220,10 +198,10 @@ async function scriptAuthService(
       starting: 'ready',
       running: 'ready',
       paused: 'stopped',
+      unhealthy: 'unhealthy',
       failed: 'failed',
       released: 'released',
     }[agent.status],
-    billing: 'active',
     setup:
       agent.status === 'provisioning'
         ? { step: backend.step, position: 1, total: 4 }
@@ -234,8 +212,6 @@ async function scriptAuthService(
         : undefined,
     poweredOn: agent.status === 'running' || agent.status === 'starting',
     agentCount: 0,
-    canUndoCancel: false,
-    canRestore: false,
     purchasedBy: OWNER,
     createdAt: agent.createdAt,
     harnessId: null,
@@ -256,6 +232,41 @@ async function scriptAuthService(
         body: JSON.stringify(body),
       });
 
+    // The names the DM reads: an agent account, and whether it was deactivated.
+    if (
+      path.endsWith('/user/get_names_with_email') &&
+      request.method() === 'POST'
+    ) {
+      const { user_ids } = request.postDataJSON() as { user_ids: string[] };
+      return json(200, {
+        names: user_ids.map((id) => ({
+          id,
+          first_name: id === ADA ? 'Ada' : null,
+          last_name: null,
+          is_agent: id.endsWith('@agents.macro.invalid'),
+          status: backend.deactivated.includes(id) ? 'deactivated' : 'active',
+        })),
+      });
+    }
+
+    // agent_git mints a clone token for a team admin (Clone brain).
+    if (
+      path.endsWith('/agent-git/clone-tokens') &&
+      request.method() === 'POST'
+    ) {
+      const { agentUserId } = request.postDataJSON() as { agentUserId: string };
+      backend.cloneTokens.push(agentUserId);
+      if (backend.failedCloneTokens > 0) {
+        backend.failedCloneTokens -= 1;
+        return json(500, { message: 'internal error' });
+      }
+      return json(200, {
+        cloneUrl: `https://x:${CLONE_TOKEN}@gateway.macro.com/agent-git/${encodeURIComponent(agentUserId)}.git`,
+        expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        expiresInSeconds: 600,
+      });
+    }
+
     if (path.endsWith('/team_agents') && request.method() === 'GET') {
       backend.reads += 1;
       // The computer comes up, then the agent reports itself online two
@@ -266,6 +277,14 @@ async function scriptAuthService(
           backend.reads > backend.startedAt + 2
         )
           agent.status = 'running';
+        if (
+          agent.status === 'provisioning' &&
+          backend.reads > provisioningReads &&
+          backend.failSetup
+        ) {
+          agent.status = 'failed';
+          continue;
+        }
         if (
           agent.status === 'provisioning' &&
           backend.reads > provisioningReads
@@ -282,9 +301,7 @@ async function scriptAuthService(
       backend.created.push(body);
       if (backend.failedCreates > 0) {
         backend.failedCreates -= 1;
-        return options.refusal === 'no_room'
-          ? json(409, { message: 'No room', code: 'no_room', size: body.size })
-          : json(402, { message: 'Declined', code: 'payment_declined' });
+        return json(409, { message: 'No room', code: 'no_room' });
       }
       backend.reads = 0;
       const agent: Agent = {
@@ -335,6 +352,8 @@ async function scriptAuthService(
     if (path.includes('/team_agents/') && request.method() === 'DELETE') {
       const userId = decodeURIComponent(path.split('/team_agents/')[1] ?? '');
       backend.removed.push(userId);
+      // Removing deactivates its account, as the names list then says.
+      backend.deactivated.push(userId);
       backend.agents = backend.agents.filter(
         (agent) => agent.userId !== userId
       );
@@ -343,7 +362,21 @@ async function scriptAuthService(
 
     if (path.endsWith('/team/computers/rollout'))
       return json(200, { enabled: true });
-    if (path.endsWith('/team/computers/offers')) return json(200, OFFERS);
+    if (path.endsWith('/team/computers/offer')) return json(200, OFFER);
+    // The generated portrait is stored as a static file.
+    if (path.endsWith('/api/file') && request.method() === 'PUT') {
+      if (backend.failedPortraits > 0) {
+        backend.failedPortraits -= 1;
+        return json(500, { message: 'storage down' });
+      }
+      await backend.portraitGate;
+      backend.portraits += 1;
+      return json(200, {
+        id: `portrait-${backend.portraits}`,
+        upload_url: `${new URL(request.url()).origin}/portrait-upload`,
+      });
+    }
+    if (path.endsWith('/portrait-upload')) return json(200, {});
 
     if (path.endsWith('/team/computers') && request.method() === 'GET')
       return json(
@@ -470,7 +503,7 @@ async function scriptAuthService(
                 connected: backend.computerConnected,
                 last_connected_at: null,
                 computer_id: `computer-${agent.name.toLowerCase()}`,
-                claude_mode: backend.claude.mode,
+                claude_mode: 'macro_credits',
               }))
           : []
       );
@@ -479,25 +512,13 @@ async function scriptAuthService(
       /\/harnesses\/([^/]+)\/(claude-sign-in(?:\/complete)?|claude-sign-out|claude-mode)$/
     );
     if (claude) {
-      const action = claude[2] ?? '';
       backend.claudeCalls.push(
-        `${decodeURIComponent(claude[1] ?? '')} ${action}`
+        `${decodeURIComponent(claude[1] ?? '')} ${claude[2] ?? ''}`
       );
-      if (action === 'claude-mode') return json(200, backend.claude);
-      if (action === 'claude-sign-in')
-        return json(200, {
-          url: 'https://claude.com/cai/oauth/authorize?state=scripted',
-        });
-      if (action === 'claude-sign-in/complete') {
-        backend.claudeCodes.push(request.postDataJSON().code);
-        backend.claude = {
-          mode: 'own_account',
-          account: { signedInAt: '2026-11-13T09:00:00Z', signedInBy: OWNER },
-        };
-        return json(200, { signedIn: true });
-      }
-      backend.claude = { mode: 'macro_credits' };
-      return json(200, backend.claude);
+      return json(400, {
+        message:
+          "an agent teammate runs on Macro's model access, with no Claude sign-in",
+      });
     }
 
     return route.fallback();
@@ -540,7 +561,8 @@ async function notify(page: Page, outcome: 'ready' | 'failed') {
   );
 }
 
-async function openInviteAgent(page: Page) {
+/** Members' Invite Agent, which opens the creator in place of Members. */
+async function openCreator(page: Page) {
   // The fixture's first, cold load can take longer than an expect's default.
   await expect(
     page.getByText('maya@example.com', { exact: false }).first()
@@ -550,65 +572,398 @@ async function openInviteAgent(page: Page) {
     page.getByRole('button', { name: 'Invite Human' })
   ).toBeVisible();
   await page.getByRole('button', { name: 'Invite Agent' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Invite an agent');
-  return dialog;
+  const creator = page.getByRole('form', { name: 'Invite an agent' });
+  await expect(creator).toBeVisible();
+  // No dialog: the creator is the pane.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  return creator;
 }
 
-async function fillAda(page: Page) {
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Name' }).fill('Ada');
+/** The creator is on `step`: in its step list and its footer. */
+async function expectStep(page: Page, step: string, number: number) {
+  const creator = page.getByRole('form');
+  await expect(creator.locator('[aria-current="step"]')).toHaveText(
+    new RegExp(step)
+  );
+  await expect(creator).toContainText(`Step ${number} of 5`);
 }
 
-test('adding an agent waits in the dialog until it is online, then closes into its DM', async ({
+/** Names the agent Ada and moves on to Confirm, past the character steps. */
+async function nameAda(creator: Locator) {
+  await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await creator.getByRole('button', { name: 'Next' }).click();
+  for (const step of ['Face', 'Role', 'Personality']) {
+    await expect(creator.getByRole('heading', { name: step })).toBeVisible();
+    await creator.getByRole('button', { name: 'Next' }).click();
+  }
+  await expect(
+    creator.getByRole('button', { name: 'Add agent' })
+  ).toBeVisible();
+}
+
+test('Invite Agent: a name, the character steps, then Confirm, and Add agent lands in its DM, setting up until it is running', async ({
   page,
 }, testInfo) => {
-  const backend = await scriptAuthService(page, 2);
+  const backend = await scriptAuthService(page, 3);
   await page.goto('/');
-  const dialog = await openInviteAgent(page);
+  const creator = await openCreator(page);
+  await expectStep(page, 'Name', 1);
+  await screenshot(page, testInfo, 'creator-name-empty');
 
-  // Disabled, with the reason beside it; a suggestion names it.
-  const add = dialog.getByRole('button', { name: /^Add/ });
-  await expect(add).toBeDisabled();
-  await expect(dialog).toContainText('Give your agent a name to continue.');
-  await screenshot(page, testInfo, 'add-agent-empty');
-  await dialog.getByRole('button', { name: 'Ada', exact: true }).click();
-  await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue(
-    'Ada'
-  );
+  // Next with no name marks the field and puts the caret there.
+  const nameField = creator.getByRole('textbox', { name: 'Name' });
+  await creator.getByRole('button', { name: 'Next' }).click();
+  await expect(nameField).toHaveAttribute('aria-invalid', 'true');
+  await expect(nameField).toBeFocused();
+  await expect(creator).toContainText('Give your agent a name to continue.');
+  await screenshot(page, testInfo, 'creator-name-asked');
 
-  // Standard is preselected; XL is sold out. The price is the computer's.
-  await expect(dialog.getByRole('radio', { name: 'Standard' })).toBeChecked();
-  await expect(dialog.getByRole('radio', { name: 'XL' })).toBeDisabled();
-  await dialog.getByText('Large', { exact: true }).click();
-  await expect(add).toHaveText('Add Ada · $80.00/month');
-  await screenshot(page, testInfo, 'add-agent-named');
-
-  await add.click();
+  // Its face starts as a generated portrait beside the name.
   await expect(
-    dialog.getByRole('button', { name: /Adding Ada/ })
+    creator.locator('[data-agent-name-face] [data-portrait-palette]')
   ).toBeVisible();
-  await screenshot(page, testInfo, 'add-agent-adding');
-  // It closes once the agent reports itself online: no notice, no setup card.
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
+  await nameField.fill('Ada');
+  // The DM's header and the teammate sidebar name it as it is typed.
+  await expect(page.locator('[data-agent-draft-name]')).toHaveText('Ada');
+  if (!onTouch(testInfo)) {
+    const sidebar = page.locator('[data-teammate-sidebar-body="draft"]');
+    await expect(sidebar).toContainText('Ada');
+    await expect(sidebar).toContainText('Not added yet');
+  }
+  await expect(nameField).not.toHaveAttribute('aria-invalid', 'true');
+  await screenshot(page, testInfo, 'creator-name');
+  // Enter moves on, like Next.
+  await nameField.press('Enter');
+
+  // The character steps are marked work in progress; each one is optional.
+  await expectStep(page, 'Face', 2);
+  await expect(creator.locator('[data-work-in-progress]:visible')).toHaveText(
+    'Work in progress'
+  );
+  // The portrait's colour and background, as the New agent dialog picks them.
+  const picker = creator.locator('[data-agent-face-picker]');
+  await picker.getByRole('button', { name: 'Teal' }).click();
+  await expect(picker.getByRole('button', { name: 'Teal' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await picker.getByText('Dunes', { exact: true }).click();
   await expect(
-    page.getByText("Ada is being set up. We'll let you know when it's ready.")
-  ).toHaveCount(0);
-  expect(backend.claudeCalls).toEqual([]);
+    picker.locator(
+      'svg[data-portrait-palette="teal"][data-portrait-background="dunes"]'
+    )
+  ).toHaveCount(2);
+  // The DM's header wears it too.
+  await expect(
+    page.locator(
+      '[data-portrait-palette="teal"][data-portrait-background="dunes"]'
+    )
+  ).not.toHaveCount(0);
+  await screenshot(page, testInfo, 'creator-face');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Role', 3);
+  await creator
+    .getByRole('textbox', { name: 'Role' })
+    .fill('Answer support email and file the bugs it finds.');
+  await screenshot(page, testInfo, 'creator-role');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Personality', 4);
+  const personality = creator.getByRole('textbox', { name: 'Personality' });
+  await creator.getByRole('button', { name: 'Friendly' }).click();
+  await expect(personality).toHaveValue(
+    'Warm and encouraging. Explains its reasoning in plain words.'
+  );
+  await expect(
+    creator.getByRole('button', { name: 'Friendly' })
+  ).toHaveAttribute('aria-pressed', 'true');
+  await screenshot(page, testInfo, 'creator-personality');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  // Confirm: one computer, no sizes, nothing charged; model usage from the
+  // AI allowance.
+  await expectStep(page, 'Confirm', 5);
+  await expect(creator).toContainText('Answer support email');
+  await expect(
+    creator.locator(
+      '[data-portrait-palette="teal"][data-portrait-background="dunes"]'
+    )
+  ).not.toHaveCount(0);
+  await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
+  await expect(creator).toContainText('API prices, from your AI allowance');
+  await expect(creator).not.toContainText('Computer time');
+  await expect(creator).not.toContainText('Update card');
+  await expect(creator.getByRole('radio')).toHaveCount(0);
+  await screenshot(page, testInfo, 'creator-confirm');
+
+  // Back keeps what was filled.
+  await creator.getByRole('button', { name: 'Back' }).click();
+  await expect(personality).toHaveValue(
+    'Warm and encouraging. Explains its reasoning in plain words.'
+  );
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  // Straight into the agent's DM: no dialog, no toast.
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  await expect(dm).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('[data-macro-toast]')).toHaveCount(0);
+  const setup = dm.locator('[data-agent-dm-setup]');
+  await expect(setup).toContainText('Setting up Ada');
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Setting up');
+  await expect(
+    setup.getByRole('listitem').filter({ hasText: 'Load agent brain' })
+  ).toBeVisible();
+  // The panel says it, so the banner above the composer doesn't.
+  await expect(dm.locator('[data-agent-dm-status]')).toHaveCount(0);
+  await screenshot(page, testInfo, 'dm-setting-up-after-add');
+
   expect(backend.created).toEqual([
     {
       name: 'Ada',
-      jobDescription: '',
-      personality: '',
-      size: 'large',
-      avatarUrl: null,
+      jobDescription: 'Answer support email and file the bugs it finds.',
+      personality:
+        'Warm and encouraging. Explains its reasoning in plain words.',
+      // The portrait, drawn to an image and stored as a static file.
+      avatarUrl: expect.stringMatching(/\/file\/portrait-1$/),
       purchaseKey: expect.any(String),
     },
   ]);
+  expect(
+    await page.evaluate(() =>
+      window.teamAgentsFixture.opened.find(
+        (content) => content.type === 'channel' && content.id.startsWith('dm-')
+      )
+    )
+  ).toEqual({ type: 'channel', id: `dm-${ADA}` });
 
+  // Once it is up, the panel and the chip go; its hello is the DM's first message.
+  await expect(setup).toHaveCount(0, { timeout: 30_000 });
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
+  await screenshot(page, testInfo, 'dm-running');
+});
+
+test('on a phone the floating New button stands down while the creator shows', async ({
+  page,
+}, testInfo) => {
+  test.skip(!onTouch(testInfo), 'The floating New button is phone chrome.');
+  await scriptAuthService(page, 3);
+  await page.goto('/');
+  const newButton = page.locator('[data-page-new]');
+  await expect(newButton).toBeVisible();
+
+  await openCreator(page);
+  await expect(newButton).toHaveCount(0);
+  await screenshot(page, testInfo, 'creator-no-new-button');
+
+  await page.evaluate(() => window.teamAgentsFixture.showMembers());
+  await expect(newButton).toBeVisible();
+});
+
+test('a portrait that cannot be stored stays on Face, with Try again or going on without a picture', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 1, { failedPortraits: 2 });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await creator.getByRole('button', { name: 'Next' }).click();
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  const failed = creator.locator('[data-agent-face-failed]');
+  await expect(failed).toContainText("Couldn't save its picture.");
+  await expect(creator.getByRole('heading', { name: 'Face' })).toBeVisible();
+  await screenshot(page, testInfo, 'creator-face-failed');
+
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(failed).toBeVisible();
+  await failed
+    .getByRole('button', { name: 'Continue without a picture' })
+    .click();
+  await expect(creator.getByRole('heading', { name: 'Role' })).toBeVisible();
+  for (const step of ['Role', 'Personality']) {
+    await expect(creator.getByRole('heading', { name: step })).toBeVisible();
+    await creator.getByRole('button', { name: 'Next' }).click();
+  }
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible({ timeout: 10_000 });
+  expect(backend.created).toEqual([
+    expect.objectContaining({ name: 'Ada', avatarUrl: null }),
+  ]);
+});
+
+/**
+ * Where the creator's footer starts, in the scrolled content of its pane: it
+ * moves only if the step card above it changes height.
+ */
+async function footerTop(page: Page) {
+  return page.evaluate(() => {
+    const footer = document.querySelector('[data-agent-creator-footer]');
+    const pane = document.querySelector('[data-agent-creator]');
+    const scroller = pane?.firstElementChild;
+    if (!footer || !pane || !scroller) return undefined;
+    return Math.round(
+      footer.getBoundingClientRect().top -
+        pane.getBoundingClientRect().top +
+        scroller.scrollTop
+    );
+  });
+}
+
+test('the step card keeps one height: the footer stays put on every step and while the picture saves', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 1);
+  let storePortrait = () => {};
+  backend.portraitGate = new Promise((resolve) => {
+    storePortrait = resolve;
+  });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  const tops: Record<string, number | undefined> = {};
+
+  tops.name = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-name');
+  await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Face', 2);
+  tops.face = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-face');
+  await creator.getByRole('button', { name: 'Next' }).click();
+  // Saving the picture says so on the action, without adding a line.
+  await expect(
+    creator.locator('button[type="submit"][aria-busy="true"]')
+  ).toContainText('Saving…');
+  await expectStep(page, 'Face', 2);
+  tops.faceSaving = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-face-saving');
+  storePortrait();
+
+  await expectStep(page, 'Role', 3);
+  tops.role = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-role');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Personality', 4);
+  tops.personality = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-personality');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Confirm', 5);
+  await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
+  tops.confirm = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-confirm');
+
+  testInfo.annotations.push({
+    type: 'footer-top',
+    description: JSON.stringify(tops),
+  });
+  expect(tops.name).toEqual(expect.any(Number));
+  expect(tops).toEqual({
+    name: tops.name,
+    face: tops.name,
+    faceSaving: tops.name,
+    role: tops.name,
+    personality: tops.name,
+    confirm: tops.name,
+  });
+});
+
+test('a setup that fails shows in the DM, and Retry sets the same computer up again', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 1, { failSetup: true });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await nameAda(creator);
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  const failed = dm.locator('[data-agent-dm-setup="setup_failed"]');
+  await expect(failed).toContainText("Ada didn't start on its computer", {
+    timeout: 20_000,
+  });
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Setup failed');
+  await expect(
+    failed.getByRole('button', { name: 'Remove agent' })
+  ).toBeVisible();
+  await screenshot(page, testInfo, 'dm-setup-failed-after-add');
+
+  backend.failSetup = false;
+  await failed.getByRole('button', { name: 'Retry' }).click();
+  await expect.poll(() => backend.retries).toEqual(['computer-ada']);
+  await expect(dm.locator('[data-agent-dm-setup="setting_up"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  // Retrying never bought anything.
+  expect(backend.created).toHaveLength(1);
+});
+
+test("removing an agent from its DM's failed setup leaves the DM to read, with no composer", async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('failed')],
+  });
+  await page.goto('/');
+  await page.evaluate(
+    (userId) => window.teamAgentsFixture.openDm(userId, true),
+    ADA
+  );
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  const failed = dm.locator('[data-agent-dm-setup="setup_failed"]');
+  await failed.getByRole('button', { name: 'Remove agent' }).click();
+  // The same confirmation as Members' ⋯.
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Ada?' });
+  await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(confirm).toBeHidden();
+  expect(backend.removed).toEqual([ADA]);
+
+  await expect(dm.locator('[data-agent-dm-removed]')).toHaveText(
+    'Ada was removed from the team. You can still read this conversation.'
+  );
+  await expect(dm.locator('[data-dm-composer]')).toHaveCount(0);
+  await screenshot(page, testInfo, 'dm-removed-from-setup');
+});
+
+test('no room for a computer says so, and Add agent tries again', async ({
+  page,
+}, testInfo) => {
+  await scriptAuthService(page, 0, { failedCreates: 1, refusal: 'no_room' });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await nameAda(creator);
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await expect(
+    creator.locator('[data-add-agent-state="no_room"]')
+  ).toContainText('no room for a new computer');
+  await screenshot(page, testInfo, 'creator-no-room');
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible({ timeout: 10_000 });
+});
+
+test("a running agent's row: its ⋯ holds Change voice, and Remove agent asks first", async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+  });
+  await page.goto('/');
   const agentRow = page.locator('[data-member-kind="agent"]');
   await expect(agentRow).toHaveCount(1);
   await expect(agentRow.getByRole('status')).toHaveText('Running');
+  // Its picture is its initial, as in the form.
+  await expect(agentRow.locator('[data-slot="avatar"]').first()).toHaveText(
+    'A'
+  );
   await expect(agentRow.locator('[data-agent-setup-step]')).toHaveCount(0);
   await screenshot(page, testInfo, 'members-online');
 
@@ -622,7 +977,7 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Ada?' });
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(
-    "Its computer and files are deleted. This can't be undone."
+    "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone."
   );
   await screenshot(page, testInfo, 'remove-agent-confirm');
   await confirm.getByRole('button', { name: 'Cancel' }).click();
@@ -640,460 +995,83 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   expect(backend.removed).toEqual([ADA]);
 });
 
-test('an agent still starting after five seconds closes the dialog, and its row shows the setup step', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 40);
-  await page.goto('/');
-  const dialog = await openInviteAgent(page);
-  await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add Ada/ }).click();
-  await expect(
-    dialog.getByRole('button', { name: /Adding Ada/ })
-  ).toBeVisible();
-  await expect(dialog).toBeVisible();
-
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
-  const agentRow = page.locator('[data-member-kind="agent"]');
-  await expect(agentRow.getByRole('status')).toHaveText('Setting up');
-  await expect(agentRow.locator('[data-agent-setup-step]')).toHaveText(
-    'Creating the computer'
-  );
-  await screenshot(page, testInfo, 'members-slow-path');
-});
-
-test('a declined card keeps the dialog, nothing behind, and Try again buys anew', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    failedCreates: 1,
-    refusal: 'payment_declined',
-  });
-  await page.goto('/');
-  const dialog = await openInviteAgent(page);
-  await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add Ada/ }).click();
-
-  const notice = dialog.locator('[data-add-agent-state="declined"]');
-  await expect(notice).toContainText('Nothing was charged');
-  await expect(notice).toBeInViewport();
-  await expect(
-    dialog.getByRole('button', { name: 'Update card' })
-  ).toBeVisible();
-  await expect(page.locator('[data-member-kind="agent"]')).toHaveCount(0);
-  await screenshot(page, testInfo, 'add-agent-declined');
-
-  await dialog.getByRole('button', { name: /^Try again/ }).click();
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
-  const [declined, again] = backend.created as { purchaseKey: string }[];
-  expect(again?.purchaseKey).not.toBe(declined?.purchaseKey);
-});
-
-test('a size with no room is marked and another size can be added', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 0, { failedCreates: 1, refusal: 'no_room' });
-  await page.goto('/');
-  const dialog = await openInviteAgent(page);
-  await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add Ada/ }).click();
-
-  await expect(dialog).toContainText('No room for a Standard computer');
-  await expect(dialog.getByRole('radio', { name: 'Standard' })).toBeDisabled();
-  await expect(dialog.getByRole('radio', { name: 'Large' })).toBeChecked();
-  await screenshot(page, testInfo, 'add-agent-no-room');
-  await dialog.getByRole('button', { name: /^Add Ada/ }).click();
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
-});
-
-test('the inviter hears when the agent is ready: Message Ada, and Connect Claude plan, closable', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  await page
-    .context()
-    .route('https://claude.com/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '' })
-    );
-  await page.goto('/');
-  await expect(page.locator('[data-member-kind="agent"]')).toContainText('Ada');
-
-  await notify(page, 'ready');
-  await expect(page.getByText('Ada is ready')).toBeVisible();
-  await expect(page.getByText('Message Ada to get started.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Message Ada' })).toBeVisible();
-  await expect(
-    page
-      .getByLabel('Ada is ready')
-      .getByRole('button', { name: 'Connect Claude plan' })
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Try it' })).toHaveCount(0);
-  await screenshot(page, testInfo, 'ready-notification-admin');
-
-  // Connect Claude plan opens the sign-in on Ada's row, never blocking; the
-  // agent stays on Macro credits when it closes.
-  await page
-    .getByLabel('Ada is ready')
-    .getByRole('button', { name: 'Connect Claude plan' })
-    .click();
-  const signIn = page.getByRole('dialog');
-  await expect(
-    signIn.getByRole('heading', { name: 'Connect Ada to your Claude plan' })
-  ).toBeVisible();
-  await expect(
-    signIn.getByRole('link', { name: 'Open claude.ai' })
-  ).toHaveAttribute('href', /claude\.com/);
-  await screenshot(page, testInfo, 'connect-claude-from-notification');
-  expect(backend.claudeCalls).toContain('harness-ada claude-sign-in');
-  await signIn
-    .getByRole('button', { name: 'Keep using Macro credits' })
-    .click();
-  await expect(signIn).toBeHidden();
-  expect(backend.claudeCalls).not.toContain('harness-ada claude-sign-out');
-
-  // Message Ada opens the DM with the agent.
-  await notify(page, 'ready');
-  await page.getByRole('button', { name: 'Message Ada' }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.teamAgentsFixture.opened.map((content) => content.type)
-      )
-    )
-    .toContain('channel');
-  expect(
-    await page.evaluate(() =>
-      window.teamAgentsFixture.opened.find(
-        (content) => content.type === 'channel'
-      )
-    )
-  ).toEqual({ type: 'channel', id: `dm-${ADA}` });
-});
-
-test("an admin signs the agent's computer in to Claude from its row", async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  await page
-    .context()
-    .route('https://claude.com/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '' })
-    );
-  await page.goto('/');
-
-  const agentRow = page.locator('[data-member-kind="agent"]');
-  const claude = agentRow.locator('[data-agent-claude]');
-  await expect(claude).toContainText('Claude: Macro credits');
-  await claude.getByRole('button', { name: 'Connect Claude plan' }).click();
-  const dialog = page.getByRole('dialog');
-  const open = dialog.getByRole('link', { name: 'Open claude.ai' });
-  await expect(open).toHaveAttribute(
-    'href',
-    'https://claude.com/cai/oauth/authorize?state=scripted'
-  );
-
-  const claudeTab = page.context().waitForEvent('page');
-  await open.click();
-  await (await claudeTab).close();
-  await dialog
-    .getByRole('textbox', { name: 'Paste the code Claude showed you' })
-    .fill(' code-123 ');
-  await dialog.getByRole('button', { name: 'Complete sign-in' }).click();
-  await expect(dialog).toBeHidden();
-  expect(backend.claudeCodes).toEqual(['code-123']);
-  await expect(claude).toContainText('Claude: your plan');
-  await screenshot(page, testInfo, 'row-signed-in');
-
-  await claude.getByRole('button', { name: 'Switch to Macro credits' }).click();
-  const confirm = page.getByRole('dialog');
-  await expect(confirm).toContainText('Switch Ada to Macro credits?');
-  await confirm
-    .getByRole('button', { name: 'Switch to Macro credits' })
-    .click();
-  await expect(claude).toContainText('Claude: Macro credits');
-  expect(backend.claudeCalls).toContain('harness-ada claude-sign-out');
-});
-
-/**
- * Answers the next sign-in call at `action` with `status` and `body` once,
- * then lets the scripted harness answer again.
- */
-async function failClaudeOnce(
-  page: Page,
-  action: 'claude-sign-in' | 'claude-sign-in/complete',
-  status: number,
-  body: unknown
-) {
-  let failed = false;
-  await page.route(`**/harnesses/harness-ada/${action}`, (route) => {
-    if (failed) return route.fallback();
-    failed = true;
-    return route.fulfill({
-      status,
-      contentType: 'application/json',
-      body: JSON.stringify(body),
-    });
-  });
-}
-
-async function openConnectClaude(page: Page) {
-  await page
-    .context()
-    .route('https://claude.com/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '' })
-    );
-  await page.goto('/');
-  await page
-    .locator('[data-agent-claude]')
-    .getByRole('button', { name: 'Connect Claude plan' })
-    .click();
-  return page.getByRole('dialog');
-}
-
-async function pasteCode(page: Page, code: string) {
-  const dialog = page.getByRole('dialog');
-  const claudeTab = page.context().waitForEvent('page');
-  await dialog
-    .getByRole('link', { name: /Open claude\.ai|Open again/ })
-    .click();
-  await (await claudeTab).close();
-  await dialog
-    .getByRole('textbox', { name: 'Paste the code Claude showed you' })
-    .fill(code);
-  await dialog.getByRole('button', { name: 'Complete sign-in' }).click();
-}
-
-test('a sign-in that expired on the computer offers a new link, which signs in', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  // The computer's pending sign-in is gone (too old, or another tab's).
-  await failClaudeOnce(page, 'claude-sign-in/complete', 410, {
-    message: 'no Claude sign-in is waiting; start one first',
-    code: 'sign_in_expired',
-  });
-  const dialog = await openConnectClaude(page);
-  await pasteCode(page, 'stale#code');
-
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toContainText('This link expired');
-  await expect(
-    dialog.getByRole('textbox', { name: 'Paste the code Claude showed you' })
-  ).toBeDisabled();
-  await screenshot(page, testInfo, 'connect-claude-expired');
-
-  await alert.getByRole('button', { name: 'Get a new link' }).click();
-  await expect(alert).toBeHidden();
-  await expect
-    .poll(
-      () =>
-        backend.claudeCalls.filter(
-          (call) => call === 'harness-ada claude-sign-in'
-        ).length
-    )
-    .toBe(2);
-  await pasteCode(page, 'fresh#code');
-  await expect(dialog).toBeHidden();
-  expect(backend.claudeCodes).toEqual(['fresh#code']);
-  await expect(page.locator('[data-agent-claude]')).toContainText(
-    'Claude: your plan'
-  );
-  await expect(page.getByText('Ada now uses your Claude plan')).toBeVisible();
-});
-
-test('a code Claude rejects asks for a new link; a malformed one keeps the field', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  await failClaudeOnce(page, 'claude-sign-in/complete', 400, {
-    message: 'paste the code Claude showed you',
-    code: 'malformed_code',
-  });
-  const dialog = await openConnectClaude(page);
-  await pasteCode(page, 'half-a-code');
-  // Back from claude.ai, the tab title asks for the code.
-  await expect(page).toHaveTitle(/Paste your Claude code/);
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toContainText("doesn't look like the whole code");
-  const field = dialog.getByRole('textbox', {
-    name: 'Paste the code Claude showed you',
-  });
-  await expect(field).toBeEnabled();
-  await expect(field).toHaveValue('half-a-code');
-  await expect(alert.getByRole('button')).toHaveCount(0);
-
-  await failClaudeOnce(page, 'claude-sign-in/complete', 422, {
-    message: "That code didn't work — sign in again to get a new one",
-    code: 'invalid_code',
-  });
-  await field.fill('wrong#code');
-  await dialog.getByRole('button', { name: 'Complete sign-in' }).click();
-  await expect(alert).toContainText("Claude didn't accept that code");
-  await expect(
-    alert.getByRole('button', { name: 'Get a new link' })
-  ).toBeVisible();
-  // That sign-in is over, so the tab no longer asks for its code.
-  await expect(page).not.toHaveTitle(/Paste your Claude code/);
-  await screenshot(page, testInfo, 'connect-claude-rejected');
-});
-
-test('a code that finishes after the dialog closed toasts, and leaves a reopened dialog open', async ({
+test("an agent's row draws one letter however many words its name has", async ({
   page,
 }) => {
-  const backend = await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
+  await scriptAuthService(page, 2, {
+    agents: [{ ...ada('running'), name: 'Ada Lovelace' }],
   });
-  // The computer answers the code only when the test says so.
-  let answer: () => void = () => {};
-  const answered = new Promise<void>((resolve) => {
-    answer = resolve;
-  });
-  await page.route(
-    '**/harnesses/harness-ada/claude-sign-in/complete',
-    async (route) => {
-      await answered;
-      return route.fallback();
-    }
-  );
-  const dialog = await openConnectClaude(page);
-  await pasteCode(page, 'slow#code');
-  await expect(
-    dialog.getByRole('button', { name: 'Complete sign-in' })
-  ).toHaveAttribute('aria-busy', 'true');
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-
-  // Opened again while the first code is still being checked.
-  await page
-    .locator('[data-agent-claude]')
-    .getByRole('button', { name: 'Connect Claude plan' })
-    .click();
-  const reopened = page.getByRole('dialog');
-  await expect(
-    reopened.getByRole('heading', { name: 'Connect Ada to your Claude plan' })
-  ).toBeVisible();
-
-  answer();
-  await expect(page.getByText('Ada now uses your Claude plan')).toBeVisible();
-  expect(backend.claudeCodes).toEqual(['slow#code']);
-  // The late answer belongs to the closed dialog; the reopened one stays.
-  await expect(reopened).toBeVisible();
+  await page.goto('/');
+  const row = page.locator('[data-member-kind="agent"]');
+  await expect(row).toContainText('Ada Lovelace');
+  await expect(row.locator('[data-slot="avatar"]').first()).toHaveText('A');
 });
 
-test('a runtime outside the rollout says so, and Try again starts the sign-in', async ({
+test("an agent's setup notification shows no toast: its DM says it", async ({
   page,
-}, testInfo) => {
+}) => {
   await scriptAuthService(page, 0, {
     agents: [ada('running')],
     computerConnected: true,
   });
-  await failClaudeOnce(page, 'claude-sign-in', 403, {
-    message: 'Macro computers are not enabled for this user',
-    code: 'rollout_disabled',
-  });
-  const dialog = await openConnectClaude(page);
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toHaveText(
-    /Computers aren't available for this account yet\./
-  );
-  await screenshot(page, testInfo, 'connect-claude-rollout-disabled');
-  await alert.getByRole('button', { name: 'Try again' }).click();
-  await expect(
-    dialog.getByRole('link', { name: 'Open claude.ai' })
-  ).toHaveAttribute('href', /claude\.com/);
-});
-
-test('a caller without rights to the computer is told so, with no way to retry', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  await failClaudeOnce(page, 'claude-sign-in', 403, {
-    message: 'you cannot do that on this computer',
-  });
-  const dialog = await openConnectClaude(page);
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toHaveText(
-    /You can't change this computer\. Ask a team owner or admin\./
-  );
-  await screenshot(page, testInfo, 'connect-claude-forbidden');
-  await expect(alert.getByRole('button')).toHaveCount(0);
-  await expect(
-    dialog.getByRole('textbox', { name: 'Paste the code Claude showed you' })
-  ).toBeDisabled();
-});
-
-test('an unreachable computer says so, and Try again starts the sign-in', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  await failClaudeOnce(page, 'claude-sign-in', 503, {
-    message: 'the computer is not reachable; is it running?',
-    code: 'computer_unreachable',
-  });
-  const dialog = await openConnectClaude(page);
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toContainText("Can't reach the computer");
-  await screenshot(page, testInfo, 'connect-claude-unreachable');
-  await alert.getByRole('button', { name: 'Try again' }).click();
-  await expect(
-    dialog.getByRole('link', { name: 'Open claude.ai' })
-  ).toHaveAttribute('href', /claude\.com/);
-  await expect(alert).toBeHidden();
-  // The first, refused start never reached the scripted computer.
-  expect(
-    backend.claudeCalls.filter((call) => call === 'harness-ada claude-sign-in')
-  ).toHaveLength(1);
-});
-
-test('a member hears the agent is ready, without Connect Claude plan', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-    viewerOwnsRuntimes: false,
-  });
-  await page.goto(`/?viewer=${encodeURIComponent(MEMBER)}`);
+  await page.goto('/');
   await expect(page.locator('[data-member-kind="agent"]')).toContainText('Ada');
-  // Members invite people; only admins and owners add agents.
-  await expect(
-    page.getByRole('button', { name: 'Invite Human' })
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Invite Agent' })).toHaveCount(
-    0
-  );
+  // Every toast that ever appears, since a phone's next toast replaces it.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seenToasts: seen });
+    new MutationObserver(() => {
+      for (const node of document.querySelectorAll('[data-macro-toast]'))
+        if (!seen.includes(node.textContent ?? ''))
+          seen.push(node.textContent ?? '');
+    }).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
 
   await notify(page, 'ready');
-  await expect(page.getByText('Ada is ready')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Message Ada' })).toBeVisible();
-  await expect(
-    page
-      .getByLabel('Ada is ready')
-      .getByRole('button', { name: 'Connect Claude plan' })
-  ).toHaveCount(0);
-  await screenshot(page, testInfo, 'ready-notification-member');
+  await notify(page, 'failed');
+  // A plain computer's notice, sent after Ada's, still shows: once it is up,
+  // Ada's have been handled.
+  await page.evaluate(() =>
+    window.teamAgentsFixture.notify({
+      computerId: 'computer-workbench',
+      harnessId: null,
+      computerName: 'Workbench',
+      agent: null,
+      outcome: { kind: 'failed', failureReason: 'The host is full.' },
+    })
+  );
+  await expect(page.getByText('Workbench could not be set up')).toBeVisible();
+  await expect(page.locator('[data-macro-toast]')).toHaveCount(1);
+  const seen = await page.evaluate(
+    () => (window as unknown as { seenToasts: string[] }).seenToasts
+  );
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.filter((text) => text.includes('Ada'))).toEqual([]);
 });
 
-test('a failed setup notifies with Retry, which sets the same computer up again', async ({
+test("an agent's row offers no Claude sign-in, even to an admin", async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+    computerConnected: true,
+  });
+  await page.goto('/');
+
+  const agentRow = page.locator('[data-member-kind="agent"]');
+  await expect(agentRow).toBeVisible();
+  // An agent runs on Macro's model access: no Claude plan to connect.
+  await expect(agentRow).not.toContainText('Claude');
+  await expect(agentRow.locator('[data-agent-claude]')).toHaveCount(0);
+  await screenshot(page, testInfo, 'agent-row-no-claude');
+  expect(backend.claudeCalls).toEqual([]);
+});
+
+test("a failed setup's row offers Retry, which sets the same computer up again", async ({
   page,
 }, testInfo) => {
   const backend = await scriptAuthService(page, 50, {
@@ -1105,13 +1083,7 @@ test('a failed setup notifies with Retry, which sets the same computer up again'
   await expect(agentRow.getByRole('button', { name: 'Retry' })).toBeVisible();
   await screenshot(page, testInfo, 'members-failed-retry');
 
-  await notify(page, 'failed');
-  await expect(page.getByText("Ada couldn't be set up")).toBeVisible();
-  await screenshot(page, testInfo, 'failed-notification');
-  await page
-    .locator('[data-macro-toast]')
-    .getByRole('button', { name: 'Retry' })
-    .click();
+  await agentRow.getByRole('button', { name: 'Retry' }).click();
   await expect.poll(() => backend.retries).toEqual(['computer-ada']);
   await expect(agentRow.getByRole('status')).toHaveText('Setting up', {
     timeout: 15_000,
@@ -1163,7 +1135,9 @@ test('a DM with an agent teammate that is not running says so', async ({
   await expect(banner.getByRole('button', { name: 'Retry' })).toBeVisible();
   await screenshot(page, testInfo, 'dm-setup-failed');
 
-  await show('running', false);
+  // Its computer stopped answering after setup: the server reports it
+  // unhealthy.
+  await show('unhealthy', false);
   await expect(banner).toHaveText(
     "Ada isn't running: its computer is offline."
   );
@@ -1179,6 +1153,26 @@ test('a DM with an agent teammate that is not running says so', async ({
   await expect(dm).toBeVisible();
   await expect(banner).toHaveCount(0);
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
+});
+
+test('a DM with a removed agent teammate says it was removed, and has no composer', async ({
+  page,
+}, testInfo) => {
+  // Removed: its seat is gone and its account deactivated, so the names
+  // list says so; nothing else about it is listed.
+  await scriptAuthService(page, 0, { agents: [], deactivated: [ADA] });
+  await page.goto('/');
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  // A note in the composer's place: the conversation stays to read.
+  await expect(dm.locator('[data-agent-dm-removed]')).toHaveText(
+    'Ada was removed from the team. You can still read this conversation.'
+  );
+  await expect(dm.locator('[data-dm-composer]')).toHaveCount(0);
+  await expect(dm.locator('[data-agent-dm-status]')).toHaveCount(0);
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Removed');
+  await screenshot(page, testInfo, 'dm-removed');
 });
 
 const CRM_ACCESS = { name: /^CRM access for/ };
@@ -1414,6 +1408,11 @@ test("a member's ⋯ holds their plan, role, CRM access and Remove", async ({
   const plans = await openRowMenu(page, testInfo, 'sam@example.com');
   await rowChoice(plans, testInfo, /^Max/).click();
   await expect(plans).toBeHidden();
+  // Moving a seat up charges the team's card today, so it asks first.
+  const raise = page.getByRole('dialog').filter({ hasText: 'Move to Max' });
+  await expect(raise).toContainText('sam@example.com');
+  expect(backend.planMoves).toEqual([]);
+  await raise.getByRole('button', { name: 'Move to Max' }).click();
   await expect
     .poll(() => backend.planMoves)
     .toEqual([{ userId: MEMBER, plan: 'max' }]);
@@ -1678,3 +1677,97 @@ for (const [who, query] of [
       `crm-settings-hidden-${who.split(' ')[0]}`
     );
   });
+
+/** What the page put on the clipboard. */
+async function clipboardText(page: Page) {
+  return await page.evaluate(() => navigator.clipboard.readText());
+}
+
+test("an owner copies a one-time clone of the agent's brain from its row", async ({
+  page,
+  context,
+}, testInfo) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+    failedCloneTokens: 1,
+  });
+  await page.goto('/');
+  // The fixture's first, cold load can take longer than an expect's default.
+  await expect(page.locator('[data-member-kind="agent"]')).toContainText(
+    'Ada',
+    { timeout: 15_000 }
+  );
+
+  const menu = await openRowMenu(page, testInfo, 'Ada');
+  await expect(rowAction(menu, testInfo, 'Clone brain')).toBeVisible();
+  await screenshot(page, testInfo, 'clone-brain-menu');
+
+  // A refused mint says so in the item, which stays, and the next try copies.
+  await rowAction(menu, testInfo, 'Clone brain').click();
+  await expect(
+    rowAction(menu, testInfo, "Couldn't copy. Try again")
+  ).toBeVisible();
+  await rowAction(menu, testInfo, "Couldn't copy. Try again").click();
+  const copied = rowAction(menu, testInfo, 'Copied · expires in 10 min');
+  await expect(copied).toBeVisible();
+  await expect(menu).toBeVisible();
+  expect(await clipboardText(page)).toBe(CLONE_COMMAND);
+  expect(backend.cloneTokens).toEqual([ADA, ADA]);
+  await screenshot(page, testInfo, 'clone-brain-copied');
+});
+
+test('a member is offered no Clone brain', async ({ page }) => {
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+  });
+  await page.goto(`/?viewer=${encodeURIComponent(MEMBER)}`);
+  // The fixture's first, cold load can take longer than an expect's default.
+  await expect(page.locator('[data-member-kind="agent"]')).toContainText(
+    'Ada',
+    { timeout: 15_000 }
+  );
+  await expect(
+    page.getByRole('button', { name: 'Settings for Ada' })
+  ).toHaveCount(0);
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Channel actions' })
+  ).toHaveCount(0);
+  expect(backend.cloneTokens).toEqual([]);
+});
+
+test("an owner copies the agent's brain from its DM's ⋯", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(
+    onTouch(testInfo),
+    'The DM ⋯ on touch is a sheet the fixture does not draw'
+  );
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('running')],
+  });
+  await page.goto('/');
+  // The fixture's first, cold load can take longer than an expect's default.
+  await expect(page.locator('[data-member-kind="agent"]')).toContainText(
+    'Ada',
+    { timeout: 15_000 }
+  );
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  await dm.getByRole('button', { name: 'Channel actions' }).click();
+  const menu = page.getByRole('menu');
+  await menu.getByRole('menuitem', { name: 'Clone brain' }).click();
+  await expect(
+    menu.getByRole('menuitem', { name: 'Copied · expires in 10 min' })
+  ).toBeVisible();
+  expect(await clipboardText(page)).toBe(CLONE_COMMAND);
+  expect(backend.cloneTokens).toEqual([ADA]);
+  await screenshot(page, testInfo, 'dm-clone-brain-copied');
+});

@@ -9,7 +9,7 @@ use model_entity::EntityType;
 use uuid::Uuid;
 
 use super::{
-    models::{Activity, ActivityRecord},
+    models::{Activity, ActivityRecord, PurgedActivity},
     overview::{ActivityOverview, ActivityWindow},
 };
 
@@ -94,8 +94,9 @@ pub trait ActivityRealtimePublisher: Send + Sync {
         self.publish_recorded(activities)
     }
 
-    /// Announces the durable removal of activity rows.
-    fn publish_invalidated(&self) -> impl Future<Output = ()> + Send;
+    /// Announces the durable removal of activity rows to whoever may still
+    /// show them.
+    fn publish_purged(&self, purged: &PurgedActivity) -> impl Future<Output = ()> + Send;
 }
 
 /// Announce through both publishers, in order; each remains best-effort.
@@ -120,9 +121,9 @@ impl<A: ActivityRealtimePublisher, B: ActivityRealtimePublisher> ActivityRealtim
             .await;
     }
 
-    async fn publish_invalidated(&self) {
-        self.0.publish_invalidated().await;
-        self.1.publish_invalidated().await;
+    async fn publish_purged(&self, purged: &PurgedActivity) {
+        self.0.publish_purged(purged).await;
+        self.1.publish_purged(purged).await;
     }
 }
 
@@ -201,11 +202,12 @@ pub trait ActivityRepo {
         activities: &[Activity],
     ) -> impl Future<Output = Result<Vec<ActivityReceipt>, Self::Err>> + Send;
 
-    /// Hard-deletes every activity for the purged entities.
+    /// Hard-deletes every activity for the purged entities, returning who
+    /// the removed rows may still be shown to.
     fn purge_entities(
         &self,
         entities: &[(EntityType, String)],
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    ) -> impl Future<Output = Result<PurgedActivity, Self::Err>> + Send;
 }
 
 /// Answers whether a subject did anything in a time range, without reading

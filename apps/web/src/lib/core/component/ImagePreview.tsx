@@ -1,3 +1,4 @@
+import { DialogClosesOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { internalDrag } from '@core/directive/internalDragState';
 
 false && internalDrag;
@@ -141,12 +142,12 @@ export function ImagePreview(props: ImagePreviewProps) {
     return platformFetch(sfsImageUrl()).then((r) => r.blob());
   };
 
-  const copyToClipboard = () =>
-    copyImageToClipboard(getBlob, sfsImageUrl(), { silent: true });
+  const copyToClipboard = () => copyImageToClipboard(getBlob, sfsImageUrl());
   const downloadImage = () => downloadImageAction(getBlob, props.image.id);
 
   return (
     <Dialog modal={true}>
+      <DialogClosesOnNavigation />
       <div class="flex group relative">
         <Show when={props.variant !== 'small'}>
           <div class="group-hover:visible invisible absolute top-2 right-2 bg-surface rounded-2xl border border-edge flex flex-row items-center gap-1 z-10">

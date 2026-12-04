@@ -2,14 +2,17 @@ import { BaseTool } from '@core/component/AI/component/tool/BaseTool';
 import { createToolRenderer } from '@core/component/AI/component/tool/ToolRenderer';
 import { ItemPreview } from '@core/component/ItemPreview';
 import Buildings from '@icon/system/regular/buildings.svg';
+import GitMergeIcon from '@icon/system/regular/git-merge.svg';
 import Globe from '@icon/system/regular/globe.svg';
 import UserPlus from '@icon/system/regular/user-plus.svg';
+import { queryClient } from '@queries/client';
 import { Show, Suspense } from 'solid-js';
 import {
   GetCompanyToolResponse,
   ListCompaniesToolResponse,
   pluralize,
 } from './components/tool-companies';
+import { refreshAfterMerge } from './queries/merges';
 
 const listCompaniesHandler = createToolRenderer({
   name: 'ListCompanies',
@@ -38,9 +41,6 @@ const listCompaniesHandler = createToolRenderer({
             <Show when={ctx.tool.data.search}>
               {(search) => <> matching "{search()}"</>}
             </Show>
-            <Show when={ctx.tool.data.stage}>
-              {(stage) => <> in stage {stage()}</>}
-            </Show>
           </span>
           <Show when={statusText()}>
             {(text) => (
@@ -58,11 +58,7 @@ const listCompaniesHandler = createToolRenderer({
 const getCompanyHandler = createToolRenderer({
   name: 'GetCompany',
   render: (ctx) => {
-    const statusText = () => {
-      if (!ctx.response) return undefined;
-      const data = ctx.response.data;
-      return data.stage?.label ?? data.domains[0];
-    };
+    const statusText = () => ctx.response?.data.domains[0];
 
     return (
       <BaseTool
@@ -160,6 +156,40 @@ const removeCompanyDomainHandler = createToolRenderer({
   ),
 });
 
+const previewMergeHandler = createToolRenderer({
+  name: 'PreviewMerge',
+  render: (ctx) => (
+    <BaseTool icon={GitMergeIcon} renderContext={ctx.renderContext} type="call">
+      <div class="min-w-0 flex-1">
+        {ctx.response ? 'Reviewed' : 'Review'} merging{' '}
+        {pluralize(ctx.tool.data.sourceIds.length, 'company', 'companies')} into{' '}
+        <CompanyPreview companyId={ctx.tool.data.survivorId} />
+      </div>
+    </BaseTool>
+  ),
+});
+
+const mergeRecordsHandler = createToolRenderer({
+  name: 'MergeRecords',
+  handleResponse: (ctx) =>
+    refreshAfterMerge(queryClient, {
+      companies: ctx.tool.data.mergedIds,
+      // People merged with the companies, when they shared an address.
+      contacts: (ctx.tool.data.peopleMerges ?? []).flatMap(
+        (merge) => merge.mergedIds
+      ),
+    }),
+  render: (ctx) => (
+    <BaseTool icon={GitMergeIcon} renderContext={ctx.renderContext} type="call">
+      <div class="min-w-0 flex-1">
+        {ctx.response ? 'Merged' : 'Merge'}{' '}
+        {pluralize(ctx.tool.data.sourceIds.length, 'company', 'companies')} into{' '}
+        <CompanyPreview companyId={ctx.tool.data.survivorId} />
+      </div>
+    </BaseTool>
+  ),
+});
+
 const createContactHandler = createToolRenderer({
   name: 'CreateContact',
   render: (ctx) => (
@@ -187,5 +217,7 @@ export {
   createContactHandler,
   getCompanyHandler,
   listCompaniesHandler,
+  mergeRecordsHandler,
+  previewMergeHandler,
   removeCompanyDomainHandler,
 };

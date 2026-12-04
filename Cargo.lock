@@ -301,6 +301,7 @@ dependencies = [
  "sqlx",
  "thiserror 2.0.18",
  "tokio",
+ "tracing",
  "workspace-hack",
  "zeroize",
 ]
@@ -363,6 +364,7 @@ dependencies = [
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
+ "model-error-response",
  "nom 8.0.0",
  "nutype",
  "rootcause",
@@ -429,6 +431,7 @@ dependencies = [
  "tokio",
  "tracing",
  "user_api_key",
+ "uuid",
  "workspace-hack",
  "zeroize",
 ]
@@ -464,6 +467,7 @@ dependencies = [
  "macro_uuid",
  "mcp_toolset",
  "model_owner",
+ "nom 8.0.0",
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rmcp",
@@ -473,6 +477,7 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "sse-stream",
+ "subtle",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
@@ -523,6 +528,7 @@ dependencies = [
  "axum-extra",
  "bytes",
  "chrono",
+ "clap",
  "feature_flags",
  "flate2",
  "futures",
@@ -531,14 +537,19 @@ dependencies = [
  "lazy-regex",
  "macro_authorization",
  "macro_db_migrator",
+ "macro_service_urls",
  "macro_tower_layers",
  "macro_user_id",
+ "nom 8.0.0",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rootcause",
  "rustix 1.1.6",
  "serde",
  "serde_json",
+ "serde_yaml",
  "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
@@ -548,6 +559,8 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
  "urlencoding",
  "uuid",
  "workspace-hack",
@@ -587,13 +600,13 @@ dependencies = [
  "documents",
  "dynamic_ui",
  "entity_access",
- "entity_access_db_utils",
  "entity_registry",
  "entity_registry_db_utils",
  "feature_flags",
  "futures",
  "genai_telemetry",
  "github",
+ "github_pull_requests",
  "harness_id",
  "harnesses",
  "jev",
@@ -664,6 +677,7 @@ dependencies = [
  "agent_session",
  "agent_session_realtime",
  "agent_trigger",
+ "agent_wake",
  "ai_billing",
  "ai_tools",
  "ai_toolset",
@@ -684,8 +698,10 @@ dependencies = [
  "base64 0.22.1",
  "bot_id",
  "bots",
+ "brain_gateway",
  "calendar_events",
  "call",
+ "capsolver_emulator",
  "channels",
  "chat",
  "chrono",
@@ -698,6 +714,7 @@ dependencies = [
  "cognition",
  "computer_id",
  "computer_screen",
+ "computer_wake_client",
  "connection_gateway",
  "connection_gateway_client",
  "connectors",
@@ -736,6 +753,11 @@ dependencies = [
  "http-body-util",
  "image_generation",
  "import",
+ "import_asana",
+ "import_attio",
+ "import_clickup",
+ "import_drive",
+ "import_hubspot",
  "import_jira",
  "import_linear",
  "import_notion",
@@ -777,6 +799,7 @@ dependencies = [
  "models_dcs",
  "models_email",
  "models_permissions",
+ "models_properties",
  "models_search",
  "nom 8.0.0",
  "non_empty",
@@ -818,7 +841,10 @@ dependencies = [
  "suggestions",
  "sync_service_client",
  "system_properties",
+ "task_date_firings",
  "team_agents",
+ "teammate_billing",
+ "teammate_work_log",
  "teams",
  "tempfile",
  "thiserror 2.0.18",
@@ -877,6 +903,7 @@ dependencies = [
  "http 1.4.0",
  "http-body-util",
  "jev",
+ "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
  "mcp_toolset",
@@ -895,9 +922,11 @@ dependencies = [
  "schemars 1.2.1",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "skills",
  "sqlx",
  "sse-stream",
+ "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -906,6 +935,109 @@ dependencies = [
  "tracing-subscriber",
  "trigger_context",
  "url",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_mail_events"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_event_broker",
+ "macro_event_topics",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_mail_realtime"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mail_events",
+ "broadcast",
+ "kafka_util",
+ "macro_event_broker",
+ "macro_user_id",
+ "opentelemetry",
+ "rdkafka",
+ "rootcause",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_mailbox"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mail_events",
+ "agent_mailbox",
+ "agent_mailbox_fake_vendor",
+ "axum",
+ "chrono",
+ "clap",
+ "computer_wake_client",
+ "email_utils",
+ "email_validator",
+ "feature_flags",
+ "hex",
+ "hmac 0.12.1",
+ "http 1.4.0",
+ "lazy-regex",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_event_broker",
+ "macro_service_urls",
+ "macro_tower_layers",
+ "macro_user_id",
+ "model_user",
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "tracing-opentelemetry",
+ "unicode-normalization",
+ "urlencoding",
+ "utoipa",
+ "uuid",
+ "wiremock",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_mailbox_fake_vendor"
+version = "0.1.0"
+dependencies = [
+ "agent_mailbox",
+ "axum",
+ "chrono",
+ "clap",
+ "hex",
+ "hmac 0.12.1",
+ "macro_service_urls",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
  "uuid",
  "workspace-hack",
 ]
@@ -959,6 +1091,7 @@ dependencies = [
  "axum",
  "futures",
  "macro_uuid",
+ "schemars 1.2.1",
  "serde",
  "serde_json",
  "specta",
@@ -999,7 +1132,6 @@ dependencies = [
  "entity_registry",
  "entity_registry_db_utils",
  "feature_flags",
- "futures",
  "genai_telemetry",
  "harness_id",
  "jev",
@@ -1018,12 +1150,14 @@ dependencies = [
  "model_owner",
  "model_user",
  "models_permissions",
+ "nom 8.0.0",
  "non_empty",
  "opentelemetry",
  "opentelemetry_sdk",
  "reqwest 0.13.4",
  "rootcause",
  "schemars 1.2.1",
+ "secret_masking",
  "serde",
  "serde_json",
  "share_permission_db_utils",
@@ -1069,6 +1203,7 @@ name = "agent_trigger"
 version = "0.1.0"
 dependencies = [
  "agent",
+ "agent_correlation",
  "agent_session",
  "ai_billing",
  "ai_usage",
@@ -1116,6 +1251,7 @@ dependencies = [
 name = "agent_trigger_service"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "agent_session",
  "agent_trigger",
  "ai_billing",
@@ -1149,6 +1285,16 @@ dependencies = [
  "system_properties",
  "tokio",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_wake"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "thiserror 2.0.18",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -1247,6 +1393,7 @@ dependencies = [
  "activity",
  "agent",
  "agent_code_mode",
+ "agent_correlation",
  "agent_session",
  "ai_billing",
  "ai_toolset",
@@ -1295,6 +1442,11 @@ dependencies = [
  "hosted_runtimes",
  "image_generation",
  "import",
+ "import_asana",
+ "import_attio",
+ "import_clickup",
+ "import_drive",
+ "import_hubspot",
  "import_jira",
  "import_linear",
  "import_notion",
@@ -1355,6 +1507,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
  "unicode-segmentation",
  "url",
  "uuid",
@@ -1677,6 +1830,12 @@ checksum = "c049c0be4daef0b145cb3555416b3b8ef5b7888a38aea1a3a155801fe7b0810b"
 dependencies = [
  "rustversion",
 ]
+
+[[package]]
+name = "archery"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33ca55ee147b1926dbea904f50fe4902494e97bc742205abbbf10c709e43815f"
 
 [[package]]
 name = "arcstr"
@@ -2282,6 +2441,7 @@ dependencies = [
  "agent_correlation",
  "agent_credentials",
  "agent_git",
+ "agent_mailbox",
  "ai_billing",
  "ai_usage",
  "analytics_client",
@@ -3518,15 +3678,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bitmaps"
-version = "2.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "031043d04099746d8db04daf1fa424b2bc8bd69d92b25962dcde24da39ab64a2"
-dependencies = [
- "typenum",
-]
-
-[[package]]
 name = "bitstream-io"
 version = "4.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3754,6 +3905,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "brain_gateway"
+version = "0.1.0"
+dependencies = [
+ "agent",
+ "agent_wake",
+ "ai_usage",
+ "axum",
+ "axum-extra",
+ "bytes",
+ "chrono",
+ "futures",
+ "lazy-regex",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tower 0.5.3",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "branches"
 version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3917,8 +4097,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "strum 0.27.2",
  "subsequence_match",
  "thiserror 2.0.18",
+ "tracing",
  "uuid",
  "zlib-rs",
 ]
@@ -4110,6 +4292,7 @@ dependencies = [
 name = "calendar_scheduling"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "ai_toolset",
  "anyhow",
  "async-trait",
@@ -4127,6 +4310,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "strum 0.27.2",
  "teams",
  "thiserror 2.0.18",
  "tokio",
@@ -4242,6 +4426,7 @@ dependencies = [
  "models_pagination",
  "models_permissions",
  "notification",
+ "opentelemetry",
  "pgvector",
  "rate_limit",
  "rootcause",
@@ -4255,6 +4440,7 @@ dependencies = [
  "subtle",
  "thiserror 2.0.18",
  "tokio",
+ "tokio-util",
  "tower 0.5.3",
  "tracing",
  "urlencoding",
@@ -4290,6 +4476,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e629a66d692cb9ff1a1c664e41771b3dcaf961985a9774c0eb0bd1b51cf60a48"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "capsolver_emulator"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "clap",
+ "macro_entrypoint",
+ "macro_env",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -4423,9 +4628,9 @@ checksum = "18758054972164c3264f7c8386f5fc6da6114cb46b619fd365d4e3b2dc3ae487"
 
 [[package]]
 name = "chacha20"
-version = "0.10.0"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f8d983286843e49675a4b7a2d174efe136dc93a18d69130dd18198a6c167601"
+checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
  "cipher 0.5.2",
@@ -4751,9 +4956,9 @@ dependencies = [
 
 [[package]]
 name = "clipboard-win"
-version = "5.4.1"
+version = "5.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bde03770d3df201d4fb868f2c9c59e66a3e4e2bd06692a0fe701e7103c7e84d4"
+checksum = "052af7878466feccda12ba7a6a67d019d712f296809559b47c12c8cc196d3a9a"
 dependencies = [
  "error-code",
 ]
@@ -4808,6 +5013,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "rustix 1.1.6",
+ "secret_masking",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5095,6 +5301,7 @@ dependencies = [
  "apollo-compiler",
  "async-graphql",
  "async-stream",
+ "async-trait",
  "attention_feed",
  "axum",
  "bot_id",
@@ -5123,11 +5330,13 @@ dependencies = [
  "graphql_initiative",
  "graphql_notification",
  "graphql_notification_inbox",
+ "graphql_passwords",
  "graphql_permission",
  "graphql_properties",
  "graphql_registered_work",
  "graphql_scheduled_action",
  "graphql_soup",
+ "graphql_team_agent_mail",
  "graphql_time_tracking",
  "graphql_work_feed",
  "item_filters",
@@ -5230,6 +5439,26 @@ dependencies = [
  "strum 0.27.2",
  "thiserror 2.0.18",
  "utoipa",
+ "workspace-hack",
+]
+
+[[package]]
+name = "computer_wake_client"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "macro_auth",
+ "macro_service_urls",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
  "workspace-hack",
 ]
 
@@ -5402,6 +5631,7 @@ dependencies = [
  "feature_flags",
  "futures",
  "http 1.4.0",
+ "httpdate",
  "macro_authorization",
  "macro_db_migrator",
  "macro_env",
@@ -5424,8 +5654,10 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-subscriber",
  "url",
  "utoipa",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -5657,7 +5889,7 @@ dependencies = [
  "macro_aws_config",
  "macro_config",
  "macro_cors",
- "macro_db_client",
+ "macro_db_migrator",
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
@@ -5665,6 +5897,7 @@ dependencies = [
  "macro_queues",
  "macro_uuid",
  "model",
+ "model_owner",
  "nix 0.29.0",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -5679,11 +5912,13 @@ dependencies = [
  "sqs_worker",
  "tempfile",
  "tokio",
+ "tokio-util",
  "tower 0.5.3",
  "tower-http",
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "url",
  "utoipa",
  "utoipa-swagger-ui",
  "workspace-hack",
@@ -5692,9 +5927,9 @@ dependencies = [
 
 [[package]]
 name = "cookie"
-version = "0.18.1"
+version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ddef33a339a91ea89fb53151bd0a4689cfce27055c291dfa69945475d22c747"
+checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
 dependencies = [
  "percent-encoding",
  "time",
@@ -5832,6 +6067,7 @@ checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 name = "crm"
 version = "0.1.0"
 dependencies = [
+ "activity",
  "agent_correlation",
  "ai_toolset",
  "anyhow",
@@ -5844,6 +6080,7 @@ dependencies = [
  "databases",
  "entity_access",
  "entity_access_db_utils",
+ "favorites",
  "feature_flags",
  "filter_ast",
  "futures",
@@ -5856,30 +6093,37 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "messages",
+ "model-entity",
  "model-error-response",
+ "model_notifications",
  "model_user",
  "models_databases",
  "models_pagination",
  "models_permissions",
  "models_properties",
+ "notification",
  "opentelemetry",
  "properties",
  "psl",
  "rdkafka",
  "readonly_pool",
  "rootcause",
+ "saved_views",
  "schemars 1.2.1",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
+ "strum 0.27.2",
  "system_properties",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
  "tracing-opentelemetry",
+ "tracing-subscriber",
  "unfurl",
+ "url",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -6001,9 +6245,9 @@ dependencies = [
 
 [[package]]
 name = "crypto-bigint"
-version = "0.7.6"
+version = "0.7.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6bb08299a6046833a879ace115697f12fd2bd6c8d3e93c909ffc9e0738e7cae0"
+checksum = "914c195c4d7fbc5ed7f88d14cbf85914d5c664967658d43404b263913a477e82"
 dependencies = [
  "cpubits",
  "ctutils",
@@ -6126,9 +6370,9 @@ dependencies = [
 
 [[package]]
 name = "ctutils"
-version = "0.4.5"
+version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38d28fb6aa7dd680b3ffd1a3e64e115c177bdba63c0ae7f9cd48129ff05c4fa0"
+checksum = "261af4dc7a06ea8a527a8717d8cbba3417530d6ea14e1edb3de6b67806be474f"
 dependencies = [
  "cmov",
  "subtle",
@@ -6203,9 +6447,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.0",
@@ -6489,6 +6733,7 @@ dependencies = [
  "models_databases",
  "models_permissions",
  "models_properties",
+ "pg_conflict_retry",
  "properties",
  "rootcause",
  "schemars 1.2.1",
@@ -6673,6 +6918,7 @@ dependencies = [
  "aws_lambda_events",
  "chat",
  "chrono",
+ "crm",
  "documents",
  "futures",
  "lambda_runtime",
@@ -7001,6 +7247,8 @@ dependencies = [
  "activity",
  "agent_changes",
  "agent_correlation",
+ "agent_credentials",
+ "agent_mail_realtime",
  "agent_session",
  "agent_session_realtime",
  "ai_billing",
@@ -7033,6 +7281,7 @@ dependencies = [
  "channels",
  "chat",
  "chrono",
+ "chrono-tz",
  "cloudfront_sign",
  "collab_surface",
  "comms_db_client",
@@ -7057,6 +7306,7 @@ dependencies = [
  "entity_mutation",
  "entity_registry",
  "entity_registry_db_utils",
+ "entity_templates",
  "external_chat",
  "favorites",
  "feature_flags",
@@ -7074,8 +7324,10 @@ dependencies = [
  "graphql_crm",
  "graphql_databases",
  "graphql_initiative",
+ "graphql_passwords",
  "graphql_scheduled_action",
  "graphql_soup",
+ "graphql_team_agent_mail",
  "graphql_time_tracking",
  "harnesses",
  "hex",
@@ -7131,6 +7383,7 @@ dependencies = [
  "opentelemetry_sdk",
  "password_events",
  "passwords",
+ "project_templates",
  "projects",
  "properties",
  "rate_limit",
@@ -7152,6 +7405,7 @@ dependencies = [
  "slack_integration",
  "soup",
  "soup_realtime",
+ "soup_sync_stream",
  "sqlx",
  "sqs_client",
  "sqs_worker",
@@ -7163,6 +7417,7 @@ dependencies = [
  "system_properties",
  "task_dedup",
  "task_templates",
+ "team_agents",
  "teams",
  "thiserror 2.0.18",
  "time_tracking",
@@ -7409,6 +7664,11 @@ dependencies = [
  "aws-sdk-lambda",
  "aws-sdk-sqs",
  "aws_lambda_events",
+ "bots",
+ "cfb",
+ "documents",
+ "entity_registry",
+ "entity_registry_db_utils",
  "futures",
  "lambda_client",
  "lambda_runtime",
@@ -7550,6 +7810,7 @@ dependencies = [
  "specta",
  "specta-serde",
  "specta-typescript",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
@@ -7636,7 +7897,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "ed25519 3.0.0",
  "rand_core 0.10.1",
  "serde",
@@ -7689,7 +7950,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9d65aa39b3a5c1c9c1b745c9a019234bb7a21b77abcb4f4d266d706e2d577d65"
 dependencies = [
  "base16ct 1.0.0",
- "crypto-bigint 0.7.6",
+ "crypto-bigint 0.7.11",
  "crypto-common 0.2.2",
  "digest 0.11.3",
  "ff 0.14.0",
@@ -7762,6 +8023,7 @@ dependencies = [
  "redis",
  "reqwest 0.13.4",
  "rootcause",
+ "rustls",
  "schemars 1.2.1",
  "scraper",
  "serde",
@@ -7775,6 +8037,7 @@ dependencies = [
  "subtle",
  "thiserror 2.0.18",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
@@ -7786,11 +8049,11 @@ dependencies = [
 
 [[package]]
 name = "email-encoding"
-version = "0.4.1"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9298e6504d9b9e780ed3f7dfd43a61be8cd0e09eb07f7706a945b0072b6670b6"
+checksum = "9f690ae2169f2ceb3f45b28b6fcd8fa16839f2f5c8818546774b9425f5f71004"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "memchr",
 ]
 
@@ -7850,6 +8113,7 @@ dependencies = [
  "doppleganger",
  "email_utils",
  "futures",
+ "item_filters",
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
@@ -7969,6 +8233,7 @@ dependencies = [
  "notification",
  "rootcause",
  "serde",
+ "serde_json",
  "sha2 0.10.9",
  "tracing",
  "workspace-hack",
@@ -8027,6 +8292,8 @@ name = "email_service"
 version = "0.1.0"
 dependencies = [
  "agent_correlation",
+ "agent_credentials",
+ "agent_mailbox",
  "anyhow",
  "authentication_service_client",
  "aws-sdk-s3",
@@ -8040,6 +8307,7 @@ dependencies = [
  "channels",
  "chrono",
  "cloudfront_sign",
+ "computer_wake_client",
  "connection_gateway_client",
  "contacts",
  "crm",
@@ -8106,6 +8374,7 @@ dependencies = [
  "sqs_client",
  "sqs_worker",
  "static_file_service_client",
+ "strum 0.27.2",
  "strum_macros 0.27.2",
  "system_properties",
  "thiserror 2.0.18",
@@ -8408,6 +8677,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "entity_templates"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "models_properties",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "enum-as-inner"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8566,9 +8849,9 @@ dependencies = [
  "image",
  "macro_authorization",
  "macro_user_id",
+ "media_shape",
  "model-entity",
  "models_permissions",
- "nom 8.0.0",
  "opentelemetry",
  "rootcause",
  "serde",
@@ -8830,11 +9113,13 @@ dependencies = [
  "memchr",
  "opentelemetry",
  "pinned_tls",
+ "reqwest 0.13.4",
  "rootcause",
  "rustix 1.1.6",
  "rustls",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "strum 0.27.2",
  "tempfile",
  "thiserror 2.0.18",
@@ -8848,6 +9133,7 @@ dependencies = [
  "utoipa",
  "uuid",
  "workspace-hack",
+ "zstd",
 ]
 
 [[package]]
@@ -8997,9 +9283,9 @@ dependencies = [
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -9375,9 +9661,9 @@ dependencies = [
 
 [[package]]
 name = "generic-btree"
-version = "0.10.7"
+version = "0.10.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0c1bce85c110ab718fd139e0cc89c51b63bd647b14a767e24bdfc77c83df79b"
+checksum = "81c1f4752b6bdab6bb44ef67e713ddb2373ed04f73b1772ddf98294259c2fe0b"
 dependencies = [
  "arref",
  "heapless 0.9.3",
@@ -9550,6 +9836,7 @@ dependencies = [
  "macro_event_broker",
  "macro_event_topics",
  "macro_service_urls",
+ "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
  "mockall",
@@ -9731,8 +10018,10 @@ dependencies = [
  "call",
  "chrono",
  "connectors",
+ "feature_flags",
  "hmac 0.12.1",
  "http 1.4.0",
+ "httpdate",
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
@@ -9745,6 +10034,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "url",
  "uuid",
  "workspace-hack",
@@ -9866,8 +10156,11 @@ dependencies = [
  "databases",
  "entity_access",
  "graphql_common",
+ "graphql_entity_mutation",
  "graphql_properties",
+ "graphql_soup",
  "macro_user_id",
+ "model-entity",
  "models_databases",
  "models_properties",
  "serde_json",
@@ -9893,7 +10186,9 @@ dependencies = [
  "model-entity",
  "models_databases",
  "rootcause",
+ "tokio",
  "tracing",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -9901,6 +10196,7 @@ dependencies = [
 name = "graphql_email"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "async-graphql",
  "chrono",
  "email",
@@ -9930,6 +10226,7 @@ dependencies = [
  "macro_user_id",
  "model-entity",
  "models_permissions",
+ "rootcause",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -10034,12 +10331,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "graphql_passwords"
+version = "0.1.0"
+dependencies = [
+ "async-graphql",
+ "chrono",
+ "graphql_common",
+ "macro_user_id",
+ "passwords",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "graphql_permission"
 version = "0.1.0"
 dependencies = [
  "async-graphql",
  "entity_access",
- "futures",
  "macro_user_id",
  "model-entity",
  "rootcause",
@@ -10054,6 +10365,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
+ "chrono-tz",
  "entity_access",
  "futures",
  "graphql_common",
@@ -10062,6 +10374,8 @@ dependencies = [
  "models_properties",
  "properties",
  "rootcause",
+ "serde",
+ "serde_json",
  "tokio",
  "tracing",
  "uuid",
@@ -10072,20 +10386,10 @@ dependencies = [
 name = "graphql_registered_work"
 version = "0.1.0"
 dependencies = [
- "agent_session",
  "async-graphql",
- "async-stream",
- "attention_feed",
- "chrono",
  "futures",
  "graphql_common",
  "graphql_soup",
- "macro_user_id",
- "model-entity",
- "soup_realtime",
- "tokio",
- "tracing",
- "uuid",
  "workspace-hack",
 ]
 
@@ -10118,6 +10422,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "chrono",
+ "chrono-tz",
  "email",
  "entity_access",
  "filter_ast",
@@ -10167,6 +10472,30 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "uuid",
+]
+
+[[package]]
+name = "graphql_team_agent_mail"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mail_realtime",
+ "async-graphql",
+ "async-stream",
+ "base64 0.22.1",
+ "broadcast",
+ "chrono",
+ "entity_access",
+ "futures",
+ "graphql_common",
+ "macro_user_id",
+ "rootcause",
+ "serde_json",
+ "team_agents",
+ "tokio",
+ "tracing",
+ "tracing-opentelemetry",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -10781,7 +11110,7 @@ dependencies = [
 name = "hosted_runtimes"
 version = "0.1.0"
 dependencies = [
- "async-stripe",
+ "aws-sdk-s3",
  "axum",
  "bot_id",
  "chrono",
@@ -10795,6 +11124,7 @@ dependencies = [
  "harness_id",
  "harnesses",
  "macro_authorization",
+ "macro_aws_config",
  "macro_db_migrator",
  "macro_env",
  "macro_user_id",
@@ -10806,6 +11136,7 @@ dependencies = [
  "pairing_id",
  "proptest",
  "rootcause",
+ "semver",
  "serde",
  "serde_json",
  "sqlx",
@@ -11357,21 +11688,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "im"
-version = "15.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0acd33ff0285af998aaf9b57342af478078f53492322fafc47450e09397e0e9"
-dependencies = [
- "bitmaps",
- "rand_core 0.6.4",
- "rand_xoshiro",
- "serde",
- "sized-chunks",
- "typenum",
- "version_check",
-]
-
-[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11505,6 +11821,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "imbl"
+version = "7.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46bad832b9b463ed9398b8506488cc2e3b897a9d44f13af115f382aac71f4fec"
+dependencies = [
+ "archery",
+ "equivalent",
+ "imbl-sized-chunks",
+ "rand_core 0.9.5",
+ "rand_xoshiro",
+ "serde_core",
+ "version_check",
+ "wide",
+]
+
+[[package]]
+name = "imbl-sized-chunks"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2a0813be332553f857953298749fa19549e8b61b80589757c29b4e2a804fa9c6"
+
+[[package]]
 name = "imgref"
 version = "1.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11527,17 +11865,25 @@ dependencies = [
  "connection_gateway_client",
  "connectors",
  "dateparser",
+ "documents",
+ "feature_flags",
  "futures",
+ "import_attio",
+ "import_drive",
+ "import_hubspot",
  "import_notion",
  "import_tracker",
+ "lazy-regex",
  "macro_authorization",
  "macro_db_migrator",
  "macro_user_id",
  "model-entity",
+ "model_file_type",
  "model_user",
  "models_databases",
  "models_properties",
  "properties",
+ "pulldown-cmark",
  "regex",
  "rootcause",
  "schemars 1.2.1",
@@ -11552,8 +11898,108 @@ dependencies = [
  "tower 0.5.3",
  "tracing",
  "tracing-subscriber",
+ "unicode-segmentation",
+ "url",
  "utoipa",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_asana"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_attio"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_clickup"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "lazy-regex",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_drive"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_hubspot"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
  "workspace-hack",
 ]
 
@@ -11594,6 +12040,7 @@ dependencies = [
 name = "import_notion"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "chrono",
  "connectors",
  "futures",
@@ -11602,13 +12049,19 @@ dependencies = [
  "lazy-regex",
  "macro_user_id",
  "models_databases",
+ "nom 8.0.0",
  "rand 0.9.4",
+ "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
+ "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
  "uuid",
  "workspace-hack",
 ]
@@ -11618,9 +12071,12 @@ name = "import_tracker"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "connectors",
+ "futures",
  "http 1.4.0",
  "macro_user_id",
+ "rand 0.9.4",
  "rootcause",
  "serde",
  "serde_json",
@@ -11885,6 +12341,7 @@ dependencies = [
  "askama",
  "macro_env",
  "macro_user_id",
+ "mention_utils",
  "model-entity",
  "notification",
  "rootcause",
@@ -11946,6 +12403,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
+name = "isocountry"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ea1dc4bf0fb4904ba83ffdb98af3d9c325274e92e6e295e4151e86c96363e04"
+dependencies = [
+ "serde",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "item-filter-index"
 version = "0.1.0"
 dependencies = [
@@ -11953,6 +12420,7 @@ dependencies = [
  "document_sub_type",
  "filter_ast",
  "item_filters",
+ "model_owner",
  "predicate-index",
  "system_properties",
  "thiserror 2.0.18",
@@ -12452,12 +12920,12 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 
 [[package]]
 name = "lettre"
-version = "0.11.22"
+version = "0.11.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0da65617f6cb926332d039cb578aad56178da86e128db6a1b09f4c94fa5b3349"
+checksum = "f294f3d7cdb313e578acef7d7727d4e8d897e0fcd0d6d58c19959cec95073f19"
 dependencies = [
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "email-encoding",
  "email_address",
  "fastrand 2.4.1",
@@ -12489,7 +12957,9 @@ dependencies = [
  "reqwest 0.13.4",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
+ "tracing-subscriber",
  "trigger_context",
  "workspace-hack",
 ]
@@ -12569,7 +13039,7 @@ name = "libsignal-core"
 version = "0.1.0"
 source = "git+https://github.com/signalapp/libsignal?tag=v0.105.2#b369755533ef5a3fae9b31b989114f22e074dfab"
 dependencies = [
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "derive_more 2.1.1",
  "displaydoc",
  "libsignal-debug",
@@ -12613,9 +13083,9 @@ dependencies = [
 
 [[package]]
 name = "libz-sys"
-version = "1.1.31"
+version = "1.1.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff20308ecabd635a2dc1dd5834a86c462cca20efba1d5d3ddab1f8aea3455cb2"
+checksum = "fee3f59f4321dab0c78d828942e7aa09d0bd8ad6e78a501977e6bf3d02938045"
 dependencies = [
  "cc",
  "libc",
@@ -12854,10 +13324,11 @@ dependencies = [
 
 [[package]]
 name = "loro"
-version = "1.17.1"
+version = "1.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "410c939fe3bee34b8ed61f7aea93201fb136629f685ffa557039c4d9952f9988"
+checksum = "b586d4a540ccbb17d45125517ff83d738a561257b6b195353fd0b8b4bb190000"
 dependencies = [
+ "bytes",
  "enum-as-inner 0.6.1",
  "generic-btree",
  "loro-common",
@@ -12870,9 +13341,9 @@ dependencies = [
 
 [[package]]
 name = "loro-common"
-version = "1.18.0"
+version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bc76e378b98f08fd308eeff42461d60566053076f4884a881d3429a29081e0e"
+checksum = "059f7fe8069d29b4b490fa707769ffb7ff6c6bb4fcfb124a9e7c28f1abf99629"
 dependencies = [
  "arbitrary",
  "enum-as-inner 0.6.1",
@@ -12889,9 +13360,9 @@ dependencies = [
 
 [[package]]
 name = "loro-delta"
-version = "1.13.0"
+version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96f381e7fb5d4bf5605b4f4a9241f3adf61403ded978d757552004c8302cccbb"
+checksum = "6145e8f26d6b3d8ff2f35799daca72645bff643abd13144fdd28990b75a61c1e"
 dependencies = [
  "arrayvec 0.7.6",
  "enum-as-inner 0.5.1",
@@ -12901,9 +13372,9 @@ dependencies = [
 
 [[package]]
 name = "loro-internal"
-version = "1.17.1"
+version = "1.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e533c1688430aa4fcdd933f00861e331c169a4158ee6d27d054e0558892d447"
+checksum = "e9ebc2a8d21db73a1b13b618cd4409f0962116c724c360e5213ec2bb5cc45b08"
 dependencies = [
  "append-only-bytes",
  "arref",
@@ -12914,7 +13385,7 @@ dependencies = [
  "enum_dispatch",
  "generic-btree",
  "getrandom 0.2.17",
- "im",
+ "imbl",
  "itertools 0.12.1",
  "leb128",
  "loom",
@@ -12929,8 +13400,6 @@ dependencies = [
  "num-traits",
  "once_cell",
  "parking_lot",
- "pest",
- "pest_derive",
  "postcard",
  "pretty_assertions",
  "rand 0.8.6",
@@ -12948,9 +13417,9 @@ dependencies = [
 
 [[package]]
 name = "loro-kv-store"
-version = "1.18.0"
+version = "1.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a169f32c2d2d6ffe67d03603b61bd17d8d90b1a7f8c2f2585304f3181be8089"
+checksum = "b2b2dfb97ef81bc4c1af522c7232d7543b339721e70b86d3bc7bd6e10357e6a7"
 dependencies = [
  "bytes",
  "ensure-cov",
@@ -12982,9 +13451,9 @@ checksum = "3f3d053a135388e6b1df14e8af1212af5064746e9b87a06a345a7a779ee9695a"
 
 [[package]]
 name = "loro_fractional_index"
-version = "1.13.0"
+version = "1.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aca7180674d0273ddf37049a5efcde4547fd5330d24abb7519bb9d9eb6780d5b"
+checksum = "ab66fa924d1686474de690d7842dc27a19aed96fd35308d3d6d4355c27d3f4d3"
 dependencies = [
  "once_cell",
  "rand 0.8.6",
@@ -13066,6 +13535,7 @@ dependencies = [
 name = "macro_authorization"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
  "axum",
  "bot_id",
  "bot_token",
@@ -13080,6 +13550,8 @@ dependencies = [
  "macro_user_id",
  "model-error-response",
  "model_user",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "rootcause",
  "serde",
  "serde_json",
@@ -13089,6 +13561,7 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-opentelemetry",
  "tracing-subscriber",
  "uuid",
  "workspace-hack",
@@ -13189,6 +13662,7 @@ dependencies = [
  "models_permissions",
  "models_team",
  "non_empty",
+ "pg_conflict_retry",
  "rand 0.9.4",
  "rootcause",
  "serde",
@@ -13633,6 +14107,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ebb8d8732c6a6df3d8f032a82911cfc747e00efb95cc46e8d0acd5b5b88570c"
 
 [[package]]
+name = "media_shape"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "nom 8.0.0",
+ "workspace-hack",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13751,6 +14234,7 @@ dependencies = [
  "connection_gateway_client",
  "entity_access",
  "futures",
+ "image",
  "initiative",
  "ip_extractor",
  "kafka_util",
@@ -13760,11 +14244,13 @@ dependencies = [
  "macro_event_topics",
  "macro_user_id",
  "macro_uuid",
+ "media_shape",
  "mention_utils",
  "message_write_gate",
  "mockall",
  "model",
  "model-entity",
+ "model_file_type",
  "model_notifications",
  "model_owner",
  "models_pagination",
@@ -13779,12 +14265,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "static_file_service_client",
  "system_properties",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
  "utoipa",
  "uuid",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -14209,6 +14697,7 @@ name = "models_grouping"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "serde",
  "utoipa",
  "uuid",
@@ -14267,6 +14756,7 @@ name = "models_properties"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "document_sub_type",
  "schemars 1.2.1",
  "serde",
@@ -14338,6 +14828,7 @@ dependencies = [
  "macro_user_id",
  "model-entity",
  "model_owner",
+ "models_forms",
  "models_pagination",
  "models_properties",
  "serde",
@@ -15864,8 +16355,11 @@ dependencies = [
 name = "passwords"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
+ "agent_wake",
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "feature_flags",
  "futures",
@@ -16097,6 +16591,18 @@ dependencies = [
  "fixedbitset 0.5.7",
  "hashbrown 0.15.5",
  "indexmap 2.14.0",
+]
+
+[[package]]
+name = "pg_conflict_retry"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -16480,9 +16986,9 @@ dependencies = [
 
 [[package]]
 name = "postgres-protocol"
-version = "0.6.11"
+version = "0.6.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56201207dac53e2f38e848e31b4b91616a6bb6e0c7205b77718994a7f49e70fc"
+checksum = "08808e3c483c46e999108051c78334f473d5adb59d78bb80a1268c7e6aa6c514"
 dependencies = [
  "base64 0.22.1",
  "byteorder",
@@ -16635,7 +17141,7 @@ version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c555a6e4eb7d4e158fcb028c835c3b8642206ddc279b5c6b202ef9a8bdb592f4"
 dependencies = [
- "crypto-bigint 0.7.6",
+ "crypto-bigint 0.7.11",
  "crypto-common 0.2.2",
  "ff 0.14.0",
  "rand_core 0.10.1",
@@ -16752,6 +17258,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "project_templates"
+version = "0.1.0"
+dependencies = [
+ "activity",
+ "chrono",
+ "chrono-tz",
+ "entity_access",
+ "entity_templates",
+ "initiative",
+ "macro_uuid",
+ "models_properties",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "system_properties",
+ "task_templates",
+ "thiserror 2.0.18",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "projects"
 version = "0.1.0"
 dependencies = [
@@ -16835,9 +17366,11 @@ dependencies = [
  "axum",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "document_sub_type",
  "entity_access",
  "entity_access_db_utils",
+ "feature_flags",
  "futures",
  "macro_authorization",
  "macro_db_migrator",
@@ -17070,6 +17603,17 @@ name = "psl-types"
 version = "2.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
+
+[[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags 2.11.1",
+ "memchr",
+ "unicase",
+]
 
 [[package]]
 name = "pxfm"
@@ -17339,11 +17883,11 @@ dependencies = [
 
 [[package]]
 name = "rand_xoshiro"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f97cdb2a36ed4183de61b2f824cc45c9f1037f28afe0a322e9fff4c108b5aaa"
+checksum = "f703f4665700daf5512dcca5f43afa6af89f09db47fb56be587f80636bda2d41"
 dependencies = [
- "rand_core 0.6.4",
+ "rand_core 0.9.5",
 ]
 
 [[package]]
@@ -17860,7 +18404,7 @@ version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4a459cddafb3fe76b31fd8f1108007566c40301feb64dc7b54656eb7388172b"
 dependencies = [
- "crypto-bigint 0.7.6",
+ "crypto-bigint 0.7.11",
  "hmac 0.13.0",
 ]
 
@@ -18067,6 +18611,7 @@ name = "routine_program"
 version = "0.1.0"
 dependencies = [
  "bots",
+ "model-entity",
  "nom 8.0.0",
  "serde",
  "serde_json",
@@ -18128,7 +18673,7 @@ dependencies = [
 [[package]]
 name = "rs-libreoffice-bindings"
 version = "0.0.7"
-source = "git+https://github.com/macro-inc/rs-libreoffice-bindings?rev=056a40ddfac1d9650be30b9f0b4b934e9266c7dc#056a40ddfac1d9650be30b9f0b4b934e9266c7dc"
+source = "git+https://github.com/macro-inc/rs-libreoffice-bindings?rev=814a7638279aa1d5112d0e3f3d54b7732f47410f#814a7638279aa1d5112d0e3f3d54b7732f47410f"
 dependencies = [
  "bindgen",
  "cc",
@@ -18168,9 +18713,9 @@ dependencies = [
  "bytes",
  "cbc 0.2.1",
  "cipher 0.5.2",
- "crypto-bigint 0.7.6",
+ "crypto-bigint 0.7.11",
  "ctr 0.10.1",
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "data-encoding",
  "delegate",
  "der 0.8.2",
@@ -18458,6 +19003,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "safe_arch"
+version = "0.7.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96b02de82ddbe1b636e6170c21be622223aea188ef2e139be0a5b219ec215323"
+dependencies = [
+ "bytemuck",
+]
+
+[[package]]
 name = "salsa20"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -18563,6 +19117,8 @@ dependencies = [
  "model-entity",
  "model_owner",
  "models_properties",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "properties",
  "rdkafka",
  "reqwest 0.13.4",
@@ -18576,11 +19132,14 @@ dependencies = [
  "suggestions",
  "suggestions_db_utils",
  "system_properties",
+ "task_date_firings",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
  "tower 0.5.3",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
  "trigger_context",
  "utoipa",
  "workspace-hack",
@@ -18827,17 +19386,20 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "comms_db_client",
+ "contacts",
  "crm",
  "document_sub_type",
  "email_db_client",
  "entity_access",
  "favorites",
  "feature_flags",
+ "futures",
  "indexmap 2.14.0",
  "item_filters",
  "macro_auth",
  "macro_authorization",
  "macro_db_client",
+ "macro_db_migrator",
  "macro_user_id",
  "model",
  "model-entity",
@@ -18860,6 +19422,7 @@ dependencies = [
  "system_properties",
  "thiserror 2.0.18",
  "tokio",
+ "tower 0.5.3",
  "tracing",
  "tracing-subscriber",
  "utoipa",
@@ -18931,6 +19494,21 @@ checksum = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a"
 dependencies = [
  "serde",
  "zeroize",
+]
+
+[[package]]
+name = "secret_masking"
+version = "0.1.0"
+dependencies = [
+ "lazy-regex",
+ "proptest",
+ "regex",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -19714,16 +20292,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ee5873ec9cce0195efcb7a4e9507a04cd49aec9c83d0389df45b1ef7ba2e649"
 
 [[package]]
-name = "sized-chunks"
-version = "0.6.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16d69225bde7a69b235da73377861095455d298f2b970996eec25ddbb42b3d1e"
-dependencies = [
- "bitmaps",
- "typenum",
-]
-
-[[package]]
 name = "skills"
 version = "0.1.0"
 dependencies = [
@@ -19943,6 +20511,7 @@ dependencies = [
  "call",
  "channels",
  "chrono",
+ "chrono-tz",
  "cool_asserts",
  "cowlike",
  "crm",
@@ -20001,11 +20570,13 @@ dependencies = [
  "graphql_soup_filter_input",
  "indexmap 2.14.0",
  "item-filter-index",
+ "maybe_send",
  "pollster",
  "predicate-index",
  "serde",
  "serde_json",
  "soup-filter-projection",
+ "soup_sync_stream",
  "tempfile",
  "thiserror 2.0.18",
  "tracing",
@@ -20067,6 +20638,27 @@ dependencies = [
  "tokio-retry",
  "tracing",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "soup_sync_stream"
+version = "0.1.0"
+dependencies = [
+ "apollo-compiler",
+ "async-graphql",
+ "bytes",
+ "chrono",
+ "chrono-tz",
+ "futures",
+ "graphql_soup_filter_input",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
  "workspace-hack",
 ]
 
@@ -20308,8 +20900,6 @@ dependencies = [
 [[package]]
 name = "sqlx-postgres"
 version = "0.8.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db58fcd5a53cf07c184b154801ff91347e4c30d17a3562a635ff028ad5deda46"
 dependencies = [
  "atoi",
  "base64 0.22.1",
@@ -20568,7 +21158,9 @@ dependencies = [
  "bytes",
  "macro_aws_config",
  "macro_service_urls",
+ "macro_tower_layers",
  "models_sfs",
+ "nom 8.0.0",
  "reqwest 0.13.4",
  "serde",
  "serde_json",
@@ -21086,6 +21678,7 @@ dependencies = [
  "sync_service_hex",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "uuid",
  "workspace-hack",
 ]
@@ -21253,6 +21846,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "task_date_firings"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "kafka_util",
+ "macro_db_migrator",
+ "macro_event_broker",
+ "macro_user_id",
+ "model_owner",
+ "models_properties",
+ "properties",
+ "rdkafka",
+ "rootcause",
+ "sqlx",
+ "strum 0.27.2",
+ "system_properties",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "task_dedup"
 version = "0.1.0"
 dependencies = [
@@ -21293,8 +21911,8 @@ name = "task_templates"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "entity_templates",
  "macro_uuid",
- "models_properties",
  "rootcause",
  "serde",
  "serde_json",
@@ -21312,36 +21930,123 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_git",
+ "agent_mail_events",
+ "agent_mailbox",
+ "ai_billing",
+ "aws-sdk-kms",
  "axum",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "entity_access",
  "feature_flags",
+ "futures",
  "harness_id",
  "hosted_runtimes",
+ "isocountry",
  "macro_authorization",
  "macro_db_migrator",
  "macro_service_urls",
+ "macro_tower_layers",
  "macro_user_id",
  "model-entity",
  "model-error-response",
  "model_notifications",
  "model_user",
+ "nom 8.0.0",
  "notification",
+ "opentelemetry",
+ "rand 0.9.4",
+ "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
+ "strum 0.27.2",
  "team_agents",
  "teams",
  "thiserror 2.0.18",
  "tokio",
+ "tokio-util",
  "tower 0.5.3",
  "tracing",
+ "url",
+ "urlencoding",
  "user_api_key",
  "utoipa",
  "uuid",
+ "wiremock",
  "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "teammate_billing"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_wake",
+ "chrono",
+ "futures",
+ "macro_db_migrator",
+ "macro_user_id",
+ "opentelemetry",
+ "rootcause",
+ "serde",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_work_log"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_db_migrator",
+ "macro_user_id",
+ "model-entity",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammates_admin"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mailbox",
+ "chrono",
+ "clap",
+ "feature_flags",
+ "hosted_runtimes",
+ "macro_authorization",
+ "macro_env_var",
+ "macro_service_urls",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde",
+ "sqlx",
+ "team_agents",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
 ]
 
 [[package]]
@@ -21357,7 +22062,6 @@ dependencies = [
  "bot_id",
  "channels",
  "chrono",
- "computer_id",
  "contacts",
  "database_env_vars",
  "entity_access",
@@ -21572,6 +22276,7 @@ dependencies = [
  "entity_access",
  "feature_flags",
  "http-body-util",
+ "kafka_util",
  "macro_authorization",
  "macro_db_migrator",
  "macro_event_broker",
@@ -21580,6 +22285,9 @@ dependencies = [
  "model-entity",
  "model-error-response",
  "model_user",
+ "models_properties",
+ "properties",
+ "rdkafka",
  "rootcause",
  "schemars 1.2.1",
  "serde",
@@ -21694,6 +22402,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a129d95275ebf4c493ec53bf0f8cd95f5ac161bc4f381700809a54f595d4470"
 dependencies = [
  "pin-project-lite",
+ "rand 0.10.1",
  "tokio",
 ]
 
@@ -22586,6 +23295,7 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-subscriber",
  "utoipa",
  "uuid",
  "wiremock",
@@ -22686,9 +23396,9 @@ dependencies = [
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",
@@ -23358,6 +24068,7 @@ name = "webhook"
 version = "0.1.0"
 dependencies = [
  "agent_fold",
+ "agent_mail_events",
  "agent_runtime_protocol",
  "agent_session",
  "agent_trigger",
@@ -23383,6 +24094,8 @@ dependencies = [
  "model-error-response",
  "model_owner",
  "model_user",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "password_events",
  "rate_limit",
  "rdkafka",
@@ -23398,6 +24111,8 @@ dependencies = [
  "tokio-retry",
  "tower 0.5.3",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
  "trigger_context",
  "url",
  "user_events",
@@ -23705,6 +24420,16 @@ checksum = "5d4a4db5077702ca3015d3d02d74974948aba2ad9e12ab7df718ee64ccd7e97d"
 dependencies = [
  "libredox",
  "wasite",
+]
+
+[[package]]
+name = "wide"
+version = "0.7.33"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ce5da8ecb62bcd8ec8b7ea19f69a51275e91299be594ea5cc6ef7819e16cd03"
+dependencies = [
+ "bytemuck",
+ "safe_arch",
 ]
 
 [[package]]
@@ -24406,6 +25131,8 @@ dependencies = [
  "chrono",
  "cipher 0.4.4",
  "cipher 0.5.2",
+ "clap",
+ "clap_builder",
  "crossbeam-epoch",
  "crossbeam-utils",
  "crypto-bigint 0.5.5",
@@ -24413,7 +25140,7 @@ dependencies = [
  "crypto-common 0.2.2",
  "ctutils",
  "curve25519-dalek 4.1.3",
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "data-encoding",
  "derive_more 2.1.1",
  "derive_more-impl",
@@ -24492,6 +25219,7 @@ dependencies = [
  "phf_shared 0.10.0",
  "phf_shared 0.11.3",
  "phf_shared 0.13.1",
+ "ppv-lite86",
  "prettyplease",
  "proc-macro2",
  "prost 0.12.6",
@@ -24501,6 +25229,7 @@ dependencies = [
  "rand 0.9.4",
  "rand_chacha 0.9.0",
  "rand_core 0.6.4",
+ "rand_core 0.9.5",
  "redis",
  "regex",
  "regex-automata",
@@ -24546,6 +25275,7 @@ dependencies = [
  "thiserror 2.0.18",
  "time",
  "tokio",
+ "tokio-retry",
  "tokio-rustls",
  "tokio-stream",
  "tokio-util",
@@ -24566,6 +25296,9 @@ dependencies = [
  "zerocopy",
  "zeroize",
  "zip",
+ "zstd",
+ "zstd-safe",
+ "zstd-sys",
 ]
 
 [[package]]
@@ -24624,7 +25357,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
 dependencies = [
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "rand_core 0.10.1",
  "zeroize",
 ]
@@ -24923,6 +25656,7 @@ version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13c156562582aa81c60cb29407084cdb54c4164760106ab78e6c5b0858cf64e"
 dependencies = [
+ "serde",
  "zeroize_derive",
 ]
 

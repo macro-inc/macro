@@ -176,6 +176,42 @@ export type AttachmentMetadata = {
 export type AttachmentType = 'document' | 'image' | 'channel' | 'email' | 'project' | 'skill';
 
 /**
+ * Up to 256 named yes/no questions about one JSON input, asked as parallel
+ * requests of at most 32 under one deadline.
+ */
+export type BatchDecisionRequest = {
+    /**
+     * Data to classify, sent with every request of the batch: the input and
+     * any 32 of the questions must fit in 64 KiB, and the whole batch in 192 KiB.
+     */
+    input: unknown;
+    /**
+     * One to 256 questions, each at most 500 characters. Keys must be nonblank
+     * and at most 80 UTF-8 bytes; they are preserved in the response.
+     */
+    questions: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * The probability of yes for every question that was answered in time, and
+ * the keys of those that were not.
+ */
+export type BatchDecisionResponse = {
+    /**
+     * Probabilities between zero and one, inclusive, under their original keys.
+     */
+    probabilities: {
+        [key: string]: number;
+    };
+    /**
+     * Keys whose request failed or missed the deadline.
+     */
+    unanswered: Array<string>;
+};
+
+/**
  * Request body for executing a pending tool call.
  */
 export type CallToolRequest = {
@@ -502,6 +538,40 @@ export type CompletionUsage = {
 };
 
 /**
+ * Objects confirmed in the current Notion write's ledger.
+ */
+export type ConfirmedNotionWrites = {
+    /**
+     * Rows inserted into databases, including writes from unfinished copies.
+     */
+    databaseRows: number;
+    /**
+     * Copied databases.
+     */
+    databases: number;
+    /**
+     * Copied pages.
+     */
+    documents: number;
+    /**
+     * The subset of database rows written before their source stopped.
+     */
+    partialDatabaseRows?: number;
+    /**
+     * The subset of tasks written before their source stopped.
+     */
+    partialTasks?: number;
+    /**
+     * Databases copied as task lists.
+     */
+    taskLists: number;
+    /**
+     * Tasks inserted into task lists, including writes from unfinished lists.
+     */
+    tasks: number;
+};
+
+/**
  * What the user must do next to connect. It never says whose flow it is.
  */
 export type ConnectStep = {
@@ -633,6 +703,79 @@ export type CreateChatRequest = {
 };
 
 /**
+ * Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,
+ * counted on the review card and in the final report. The serialized names
+ * are stored on ledger rows: never rename one.
+ */
+export type CrmLoss = 'owner_not_member' | 'deal_without_company' | 'deal_without_pipeline' | 'extra_company_links' | 'domain_rejected' | 'unsupported_currency' | 'additional_domains' | 'company_owner' | 'merged_company' | 'merged_contact' | 'contact_without_company' | 'deal_people' | 'archived_stage';
+
+/**
+ * How many records lost one thing.
+ */
+export type CrmLossCount = {
+    /**
+     * Records affected.
+     */
+    count: number;
+    /**
+     * What was lost.
+     */
+    loss: CrmLoss;
+};
+
+/**
+ * What a CRM plan (HubSpot or Attio) holds, for the review card.
+ */
+export type CrmReport = {
+    /**
+     * Records already in Macro from an earlier import, left as they are.
+     */
+    alreadyImported: number;
+    /**
+     * Companies.
+     */
+    companies: number;
+    /**
+     * Contacts (Attio's people).
+     */
+    contacts: number;
+    /**
+     * Records this import created in the CRM.
+     */
+    created?: number;
+    /**
+     * Properties (HubSpot) or attributes (Attio) the source workspace
+     * defined itself, as `object.name`; their values stay in the source.
+     */
+    customProperties: Array<string>;
+    /**
+     * Deals, each becoming an entry in its pipeline.
+     */
+    deals: number;
+    /**
+     * Records this import matched to ones already in the CRM (same domain,
+     * address or deal) or to a teammate's import, instead of creating them.
+     */
+    linked?: number;
+    /**
+     * What cannot be carried over, by kind.
+     */
+    losses: Array<CrmLossCount>;
+    /**
+     * Source owners named by the planned records.
+     */
+    owners: number;
+    /**
+     * Of those, owners matched to a team member by email.
+     */
+    ownersMatched: number;
+    /**
+     * Deal pipelines, each becoming a Macro pipeline.
+     */
+    pipelines: number;
+};
+
+/**
  * What a successful tool call committed to the user's databases.
  */
 export type DatabaseChange = {
@@ -753,6 +896,70 @@ export type DocumentTextPart = {
 };
 
 /**
+ * What a Drive item loses, or why it is not imported.
+ */
+export type DriveLoss = 'too_large' | 'unknown_size' | 'restricted' | 'unsupported_file_type' | 'unsupported_google_type' | 'shortcut';
+
+/**
+ * How many items lost one thing.
+ */
+export type DriveLossCount = {
+    /**
+     * Items affected.
+     */
+    count: number;
+    /**
+     * What was lost.
+     */
+    loss: DriveLoss;
+};
+
+/**
+ * What a Google Drive plan holds, for the review card.
+ */
+export type DriveReport = {
+    /**
+     * Items already in Macro from an earlier import, left as they are.
+     */
+    alreadyImported: number;
+    /**
+     * Bytes of the uploaded files to download, as Drive lists them.
+     * Exported as a number: totals stay far below 2^53.
+     */
+    bytes: number;
+    /**
+     * Google Docs, each becoming a markdown document.
+     */
+    documents: number;
+    /**
+     * Sheets and Slides among `files`, whose size is known only once they
+     * are exported (not in `bytes`).
+     */
+    exports?: number;
+    /**
+     * The largest file the import downloads, in bytes.
+     */
+    fileLimit: number;
+    /**
+     * Files (uploads, and Sheets and Slides exported), each becoming a file.
+     */
+    files: number;
+    /**
+     * Folders, each becoming a Macro folder.
+     */
+    folders: number;
+    /**
+     * What cannot be carried over, by kind.
+     */
+    losses: Array<DriveLossCount>;
+    /**
+     * Items the Drive account sees outside My Drive (shared with the user
+     * but not added, or in shared drives): not imported.
+     */
+    outsideMyDrive: number;
+};
+
+/**
  * Schema definition for dynamic structured completions.
  */
 export type DynamicSchema = {
@@ -858,7 +1065,7 @@ export type FileType = 'docx' | 'pdf' | 'md' | 'spreadsheet' | 'canvas' | 'coffe
 /**
  * A `provider/model` id every user may request without professional features.
  */
-export type FreeTierModel = 'google/gemini-3.8-flash';
+export type FreeTierModel = 'google/gemini-4-hydrogen';
 
 /**
  * Shape of the generated image.
@@ -1130,7 +1337,7 @@ export type ImportEntity = {
  * kinds; a Notion database and a Notion page, or a Linear project and a
  * Linear issue, are tracked and deduplicated separately.
  */
-export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel';
+export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal' | 'attio_pipeline' | 'attio_company' | 'attio_person' | 'attio_deal' | 'asana_task' | 'asana_project' | 'clickup_workspace' | 'clickup_space' | 'clickup_folder' | 'clickup_list' | 'clickup_task' | 'drive_folder' | 'drive_document' | 'drive_file';
 
 /**
  * Body for importing one Notion page.
@@ -1169,6 +1376,7 @@ export type ImportRun = {
      * Discovery failure detail, when the run failed.
      */
     error?: string | null;
+    error_kind?: null | RunErrorKind;
     /**
      * The review presenting the run's plan, once one does. A Notion plan is
      * presented while it is still `running`; rows staged after that take it.
@@ -1196,7 +1404,7 @@ export type ImportRun = {
 /**
  * External systems items can be imported from.
  */
-export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack';
+export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot' | 'attio' | 'asana' | 'clickup' | 'google_drive';
 
 /**
  * The full import aggregate for a user: discovery runs plus visible ledger
@@ -1371,9 +1579,45 @@ export type NotionAlreadyImported = {
      */
     entityId: string;
     /**
-     * That entity's type (`md`, `project`).
+     * That entity's type (`md`, `project`, `database`).
      */
     entityType: string;
+};
+
+/**
+ * Changes to one view of an imported database.
+ */
+export type NotionChangedView = {
+    /**
+     * Changes ordered by impact.
+     */
+    changes: Array<NotionViewChange>;
+    /**
+     * Display title.
+     */
+    title: string;
+    /**
+     * Stable Notion identity, separate from the title.
+     */
+    viewId: string;
+};
+
+/**
+ * Views that changed on one database.
+ */
+export type NotionDatabaseViewChanges = {
+    /**
+     * Stable Notion data source identity.
+     */
+    databaseId: string;
+    /**
+     * Display title.
+     */
+    title: string;
+    /**
+     * Views ordered by their highest impact.
+     */
+    views: Array<NotionChangedView>;
 };
 
 /**
@@ -1414,6 +1658,8 @@ export type NotionImportReport = {
      * they link to that copy and are not counted as copies.
      */
     alreadyInMacro?: number;
+    attio?: null | CrmReport;
+    confirmed?: null | ConfirmedNotionWrites;
     /**
      * Objects to copy as they are.
      */
@@ -1423,7 +1669,7 @@ export type NotionImportReport = {
      */
     dataSources: number;
     /**
-     * Rows those databases hold, every one counted while planning.
+     * Estimated database rows while planning, confirmed rows once completed.
      */
     databaseRows: number;
     /**
@@ -1435,14 +1681,25 @@ export type NotionImportReport = {
      * planning is still `running`.
      */
     deciding?: number;
+    details?: null | NotionReportDetails;
     /**
      * Pages written as documents.
      */
     documents: number;
+    drive?: null | DriveReport;
     /**
-     * Why the run failed, when it did.
+     * Why the run failed or what it could not finish, in text Macro wrote
+     * (a canned reason, a reviewed object's title, or the sentence for its
+     * kind; never a provider's text): the report keeps it only when the run
+     * recorded a kind. The agent's tool answers drop it and read
+     * `error_kind`.
      */
     error?: string | null;
+    errorKind?: null | RunErrorKind;
+    /**
+     * Total objects that failed, including those outside the sample.
+     */
+    failureCount?: number;
     /**
      * Objects that failed to import, with the failure.
      */
@@ -1455,8 +1712,9 @@ export type NotionImportReport = {
      * Objects that need handling by hand, with reasons.
      */
     handItems?: Array<NotionReportItem>;
+    hubspot?: null | CrmReport;
     /**
-     * Plan objects already imported.
+     * Plan objects finished so far, or confirmed new copies once completed.
      */
     imported: number;
     /**
@@ -1538,6 +1796,14 @@ export type NotionPlanItem = {
     alreadyImported?: null | NotionAlreadyImported;
     decision?: null | NotionDecision;
     /**
+     * Notion objects whose bodies require this external data source.
+     */
+    dependencyOf?: Array<string>;
+    /**
+     * Planned objects whose bodies display this source inline.
+     */
+    inlineOn?: Array<string>;
+    /**
      * Titles of the pages above it, outermost first.
      */
     path?: Array<string>;
@@ -1570,6 +1836,48 @@ export type NotionPlanItem = {
 };
 
 /**
+ * Details alongside the outcome on a Notion import card.
+ */
+export type NotionReportDetails = {
+    /**
+     * A sample of items deliberately left out, with the reviewed reasons.
+     */
+    notImported: Array<NotionReviewOmission>;
+    /**
+     * Totals for each kind of notice.
+     */
+    noteCounts?: Array<NotionReportNoteCount>;
+    /**
+     * A sample of legacy notices and non-view fidelity changes.
+     */
+    notes: Array<NotionReportNote>;
+    /**
+     * Totals for each review choice.
+     */
+    omissionCounts?: Array<NotionReviewOmissionCount>;
+    /**
+     * Total number of placements that used a default tab.
+     */
+    tabChoiceCount?: number;
+    /**
+     * A sample of tab selections caused by an unspecified Notion tab.
+     */
+    tabChoices: Array<NotionTabChoice>;
+    /**
+     * Total number of displayed and undisplayed change lines.
+     */
+    viewChangeCount?: number;
+    /**
+     * Saved view differences, sampled by impact and grouped by source and view.
+     */
+    viewChanges: Array<NotionDatabaseViewChanges>;
+    /**
+     * Total number of changed views.
+     */
+    viewCount?: number;
+};
+
+/**
  * One object a workspace import report calls out.
  */
 export type NotionReportItem = {
@@ -1596,6 +1904,110 @@ export type NotionReportItem = {
 };
 
 /**
+ * A counted content or compatibility note.
+ */
+export type NotionReportNote = {
+    /**
+     * Number of incidents represented by this notice.
+     */
+    count: number;
+    /**
+     * Semantic category.
+     */
+    kind: NotionReportNoteKind;
+    /**
+     * Human-readable text, with affected source and property titles.
+     */
+    message: string;
+};
+
+/**
+ * Counts for one kind of content note, including notes outside the sample.
+ */
+export type NotionReportNoteCount = {
+    /**
+     * Number of incidents described by the notices.
+     */
+    count: number;
+    /**
+     * Semantic category.
+     */
+    kind: NotionReportNoteKind;
+    /**
+     * Number of notices.
+     */
+    lines: number;
+};
+
+/**
+ * Content-level notes that do not describe a saved view or a reviewed skip.
+ */
+export type NotionReportNoteKind = 'omitted' | 'snapshot' | 'reference' | 'other';
+
+/**
+ * A review choice and the item it left out.
+ */
+export type NotionReviewOmission = {
+    /**
+     * Source title, link and review reason.
+     */
+    item: NotionReportItem;
+    /**
+     * Which review choice led to the omission.
+     */
+    kind: NotionReviewOmissionKind;
+};
+
+/**
+ * Counts for one review choice, including items outside the sample.
+ */
+export type NotionReviewOmissionCount = {
+    /**
+     * Databases left out.
+     */
+    databases: number;
+    /**
+     * The reviewed choice responsible.
+     */
+    kind: NotionReviewOmissionKind;
+    /**
+     * Other objects left out.
+     */
+    other: number;
+    /**
+     * Pages left out.
+     */
+    pages: number;
+};
+
+/**
+ * Why an item was left for the user in the reviewed plan.
+ */
+export type NotionReviewOmissionKind = 'left_out' | 'excluded' | 'by_hand';
+
+/**
+ * A first-tab choice when Notion omitted the view from a reference.
+ */
+export type NotionTabChoice = {
+    /**
+     * Container identity. Different linked placements may choose different tabs.
+     */
+    containerId: string;
+    /**
+     * Title of the page or row containing the reference.
+     */
+    containerTitle?: string | null;
+    /**
+     * Database name shown in the reference.
+     */
+    database: string;
+    /**
+     * Name of the returned first tab.
+     */
+    tab: string;
+};
+
+/**
  * Which Notion columns hold a task list's task fields, by property name.
  */
 export type NotionTaskFields = {
@@ -1616,6 +2028,29 @@ export type NotionTaskFields = {
      */
     status?: string | null;
 };
+
+/**
+ * A counted, readable difference in an imported view.
+ */
+export type NotionViewChange = {
+    /**
+     * Number of changed settings represented in this line.
+     */
+    count: number;
+    /**
+     * Semantic category used for ordering and grouping.
+     */
+    kind: NotionViewChangeKind;
+    /**
+     * Human-readable description.
+     */
+    message: string;
+};
+
+/**
+ * The kind and severity of a user-visible change to a saved view.
+ */
+export type NotionViewChangeKind = 'filter' | 'layout' | 'sort' | 'visibility' | 'display';
 
 /**
  * One user's onboarding row.
@@ -1750,6 +2185,13 @@ export type RejectToolCallRequest = {
  * The role of a message participant.
  */
 export type Role = 'user' | 'assistant' | 'system';
+
+/**
+ * Why a run failed, as a closed set readers branch on instead of the error
+ * text. Stored in `import_run.error_kind`; `None` on runs that failed
+ * before it was recorded.
+ */
+export type RunErrorKind = 'not_found' | 'forbidden' | 'access_lost' | 'connection_unavailable' | 'not_connected' | 'rate_limited' | 'project_quota' | 'unreachable' | 'usage_refused' | 'interrupted' | 'internal';
 
 /**
  * Outcome of accepting/declining staged rows via `POST /import/run`.
@@ -3242,6 +3684,10 @@ export type AddConnectorServerData = {
 export type AddConnectorServerErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -3305,6 +3751,10 @@ export type RemoveConnectorData = {
 export type RemoveConnectorErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -3336,6 +3786,10 @@ export type UpdateConnectorData = {
 export type UpdateConnectorErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -3367,6 +3821,10 @@ export type CompleteConnectorConnectData = {
 export type CompleteConnectorConnectErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     /**
      * Not connected yet; poll again while the connect page is open
      */
@@ -3401,6 +3859,10 @@ export type StartConnectorConnectData = {
 export type StartConnectorConnectErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -3492,6 +3954,59 @@ export type DecisionsResponses = {
 };
 
 export type DecisionsResponse = DecisionsResponses[keyof DecisionsResponses];
+
+export type DecisionsBatchData = {
+    body: BatchDecisionRequest;
+    path?: never;
+    query?: never;
+    url: '/decisions/batch';
+};
+
+export type DecisionsBatchErrors = {
+    /**
+     * Invalid or oversized compact request
+     */
+    400: DecisionErrorBody;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * AI allowance exhausted
+     */
+    402: DecisionErrorBody;
+    /**
+     * HTTP body exceeds 384 KiB
+     */
+    413: unknown;
+    /**
+     * Every decision of the batch failed in its task
+     */
+    500: DecisionErrorBody;
+    /**
+     * Every decision of the batch failed: the classifier could not produce a valid result
+     */
+    502: DecisionErrorBody;
+    /**
+     * Every decision of the batch failed: decision capacity, provider, or usage validation unavailable
+     */
+    503: DecisionErrorBody;
+    /**
+     * No decision of the batch answered by the deadline
+     */
+    504: DecisionErrorBody;
+};
+
+export type DecisionsBatchError = DecisionsBatchErrors[keyof DecisionsBatchErrors];
+
+export type DecisionsBatchResponses = {
+    /**
+     * Probability of yes for each question answered in time, and the keys of the rest
+     */
+    200: BatchDecisionResponse;
+};
+
+export type DecisionsBatchResponse = DecisionsBatchResponses[keyof DecisionsBatchResponses];
 
 export type SendConfirmedEmailData = {
     /**
@@ -4394,6 +4909,226 @@ export type StructuredCompletionResponses = {
 };
 
 export type StructuredCompletionResponse2 = StructuredCompletionResponses[keyof StructuredCompletionResponses];
+
+export type ListManagedConnectorsData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors';
+};
+
+export type ListManagedConnectorsErrors = {
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListManagedConnectorsError = ListManagedConnectorsErrors[keyof ListManagedConnectorsErrors];
+
+export type ListManagedConnectorsResponses = {
+    200: Array<Connector>;
+};
+
+export type ListManagedConnectorsResponse = ListManagedConnectorsResponses[keyof ListManagedConnectorsResponses];
+
+export type AddManagedConnectorServerData = {
+    body: AddServerRequest;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors';
+};
+
+export type AddManagedConnectorServerErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type AddManagedConnectorServerError = AddManagedConnectorServerErrors[keyof AddManagedConnectorServerErrors];
+
+export type AddManagedConnectorServerResponses = {
+    201: Connector;
+};
+
+export type AddManagedConnectorServerResponse = AddManagedConnectorServerResponses[keyof AddManagedConnectorServerResponses];
+
+export type RemoveManagedConnectorData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}';
+};
+
+export type RemoveManagedConnectorErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveManagedConnectorError = RemoveManagedConnectorErrors[keyof RemoveManagedConnectorErrors];
+
+export type RemoveManagedConnectorResponses = {
+    204: void;
+};
+
+export type RemoveManagedConnectorResponse = RemoveManagedConnectorResponses[keyof RemoveManagedConnectorResponses];
+
+export type UpdateManagedConnectorData = {
+    body: UpdateConnectorRequest;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}';
+};
+
+export type UpdateManagedConnectorErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UpdateManagedConnectorError = UpdateManagedConnectorErrors[keyof UpdateManagedConnectorErrors];
+
+export type UpdateManagedConnectorResponses = {
+    204: void;
+};
+
+export type UpdateManagedConnectorResponse = UpdateManagedConnectorResponses[keyof UpdateManagedConnectorResponses];
+
+export type CompleteManagedConnectorConnectData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}/complete';
+};
+
+export type CompleteManagedConnectorConnectErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    /**
+     * Not connected yet; poll again while the connect page is open
+     */
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CompleteManagedConnectorConnectError = CompleteManagedConnectorConnectErrors[keyof CompleteManagedConnectorConnectErrors];
+
+export type CompleteManagedConnectorConnectResponses = {
+    200: Connector;
+};
+
+export type CompleteManagedConnectorConnectResponse = CompleteManagedConnectorConnectResponses[keyof CompleteManagedConnectorConnectResponses];
+
+export type StartManagedConnectorConnectData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}/connect';
+};
+
+export type StartManagedConnectorConnectErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type StartManagedConnectorConnectError = StartManagedConnectorConnectErrors[keyof StartManagedConnectorConnectErrors];
+
+export type StartManagedConnectorConnectResponses = {
+    200: ConnectStep;
+};
+
+export type StartManagedConnectorConnectResponse = StartManagedConnectorConnectResponses[keyof StartManagedConnectorConnectResponses];
 
 export type FetchWebPageData = {
     body: WebFetch;

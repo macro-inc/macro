@@ -1,20 +1,9 @@
+import { clause, eq, type TargetExpr } from './clause';
 import {
-  AST,
-  type BackendAstMap,
-  type BackendAstNode,
-  clause,
-  compileExpr,
-  eq,
-  isBackendAstNode,
-  type TargetExpr,
-} from './clause';
-import {
-  ENTITY_ID_BACKENDS,
   ENTITY_ID_FIELDS,
   ENTITY_TARGETS,
   type EntityTarget,
   NIL_ID,
-  TARGETS,
   type Target,
 } from './constants';
 import type {
@@ -71,10 +60,17 @@ export const confine = (facetClause: FacetClause): FacetClause => {
 const isEntityTarget = (target: Target): target is EntityTarget =>
   ENTITY_TARGETS.includes(target as EntityTarget);
 
-// per target: combine each facet's active options by mode, then AND the facets.
-// Keep `confine`d NIL leaves inside each facet's expression so OR semantics
-// preserve targets admitted by another active option.
-export const compileFacets = <
+/** A facet the selection activates: each target's option expressions and how they combine. */
+export type ActiveFacet = {
+  mode: 'and' | 'or';
+  exprsByTarget: Map<Target, TargetExpr[]>;
+};
+
+/**
+ * The facets a selection activates, in facet order, and the entity targets
+ * every restricting facet admits (`undefined` when none restricts).
+ */
+export const activeFacets = <
   TItem,
   TContext,
   TOption extends FacetOption<TItem, TContext>,
@@ -82,8 +78,8 @@ export const compileFacets = <
   selection: FacetSelection,
   facets: Facet<TItem, TContext, TOption>[],
   context: TContext
-): BackendAstMap => {
-  const byTarget = new Map<Target, BackendAstNode[]>();
+): { active: ActiveFacet[]; allowed: Set<EntityTarget> | undefined } => {
+  const active: ActiveFacet[] = [];
   let allowed: Set<EntityTarget> | undefined;
 
   for (const facet of facets) {
@@ -124,66 +120,8 @@ export const compileFacets = <
           : new Set([...allowed].filter((target) => facetAllowed.has(target)));
     }
 
-    const mode = resolveFacetMode(facet, context);
-    for (const [target, exprs] of exprsByTarget) {
-      const combined: TargetExpr =
-        mode === 'or' ? { or: exprs } : { and: exprs };
-      const ast = compileExpr(target, combined);
-
-      if (!ast) continue;
-
-      const list = byTarget.get(target) ?? [];
-      list.push(ast);
-      byTarget.set(target, list);
-    }
+    active.push({ mode: resolveFacetMode(facet, context), exprsByTarget });
   }
 
-  const result: BackendAstMap = {};
-
-  for (const target of TARGETS) {
-    const asts = byTarget.get(target);
-    if (!asts?.length) continue;
-
-    const combined = AST.and(asts);
-    if (isBackendAstNode(combined)) result[target] = combined;
-  }
-
-  if (allowed !== undefined) {
-    for (const target of ENTITY_TARGETS) {
-      if (allowed.has(target)) continue;
-      result[target] = {
-        l: { [ENTITY_ID_BACKENDS[target]]: NIL_ID },
-      };
-    }
-  }
-
-  return result;
-};
-
-export const compileClause = (optionClause: FacetClause): BackendAstMap => {
-  const out: BackendAstMap = {};
-
-  for (const target of Object.keys(optionClause) as Target[]) {
-    const expr = optionClause[target];
-    if (!expr) continue;
-
-    const ast = compileExpr(target, expr);
-    if (ast) out[target] = ast;
-  }
-
-  return out;
-};
-
-export const mergeAst = (a: BackendAstMap, b: BackendAstMap): BackendAstMap => {
-  const out: BackendAstMap = { ...a };
-
-  for (const target of Object.keys(b) as Target[]) {
-    const incoming = b[target];
-    if (!incoming) continue;
-
-    const existing = out[target];
-    out[target] = existing ? { '&': [existing, incoming] } : incoming;
-  }
-
-  return out;
+  return { active, allowed };
 };

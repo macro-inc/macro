@@ -29,6 +29,20 @@ axum = [
   "entity_access/ports",
   "ports",
 ]
+# Merging records: one transaction across the owners of rows that name them.
+merge = [
+  "dep:activity",
+  "dep:macro_event_broker",
+  "dep:favorites",
+  "dep:model-entity",
+  "dep:model_notifications",
+  "dep:notification",
+  "dep:saved_views",
+  "favorites/postgres",
+  "messages/outbound",
+  "outbound",
+  "properties/outbound",
+]
 # Links archived call records to CRM records from the call topic.
 call_link = [
   "dep:call",
@@ -61,7 +75,9 @@ outbound = [
   "dep:unfurl",
   "ports",
 ]
-ports = ["dep:async-trait", "dep:bot_id", "dep:csv", "dep:databases", "dep:futures", "dep:models_databases", "dep:models_permissions", "dep:models_properties", "dep:macro_user_id", "dep:macro_uuid", "dep:rootcause", "dep:utoipa", "dep:properties", "entity_access/ports"]
+ports = ["dep:async-trait", "dep:bot_id", "dep:csv", "dep:databases", "dep:futures", "dep:models_databases", "dep:models_permissions", "dep:models_properties", "dep:macro_user_id", "dep:macro_uuid", "dep:rootcause", "dep:tokio", "dep:utoipa", "dep:properties", "dep:url", "entity_access/ports"]
+# The CRM Trash's expiry, for the deleted-item poller. Pulls only sqlx.
+trash_purge = ["dep:sqlx"]
 # Read-only CRM search (name/domain). Pulls only sqlx + ports — no
 # unfurl/axum — so search consumers stay lightweight.
 search = ["dep:sqlx", "ports"]
@@ -86,11 +102,18 @@ psl = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+url = { workspace = true, optional = true }
 call = { path = "../call", default-features = false, features = ["ports"], optional = true }
 entity_access = { path = "../entity_access", default-features = false }
 kafka_util = { path = "../kafka_util", optional = true }
 macro_event_broker = { path = "../macro_event_broker", default-features = false, optional = true }
 messages = { path = "../messages", default-features = false, features = ["ports"], optional = true }
+activity = { path = "../activity", default-features = false, features = ["outbound"], optional = true }
+favorites = { path = "../favorites", optional = true }
+model-entity = { workspace = true, optional = true }
+saved_views = { path = "../saved_views", optional = true }
+model_notifications = { path = "../model_notifications", optional = true }
+notification = { path = "../notification", optional = true }
 rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
@@ -105,6 +128,7 @@ properties = { path = "../properties", default-features = false, features = [
 ], optional = true }
 schemars = { workspace = true, optional = true }
 system_properties = { path = "../system_properties" }
+strum = { workspace = true }
 
 # Axum / inbound dependencies
 axum = { workspace = true, optional = true }
@@ -140,4 +164,5 @@ properties = { path = "../properties", default-features = false, features = [
 ] }
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
+tracing-subscriber = { workspace = true }
 tower = { workspace = true }

@@ -76,9 +76,7 @@ export interface DraftClientHandles {
 export interface SaveEmailDraft {
   draft: EmailDraft;
   clientHandles?: DraftClientHandles;
-  previousThreadId?: string;
   inboxId?: string;
-  completingThread?: boolean;
 }
 export interface DeleteEmailDraft {
   draftGeneration?: number;
@@ -183,6 +181,13 @@ export interface EmailDraftStorage {
     attachments: EmailMessage['attachments_draft'];
   }>;
   saveDraft(input: SaveEmailDraft): Promise<DraftSaveResult>;
+  /**
+   * Records a discard before the composer waits for its saves, so it is not
+   * lost if the page closes meanwhile; `deleteDraft` then carries it out.
+   */
+  requestDiscard?(
+    input: Pick<DeleteEmailDraft, 'draftId' | 'threadId'>
+  ): Promise<void>;
   deleteDraft(input: DeleteEmailDraft): Promise<void>;
   restoreDraft(input: {
     draftId: string;
@@ -224,6 +229,8 @@ export interface OutgoingEmail {
   inboxId: string;
   /** The provider confirmed delivery, so a fresh thread read shows it. */
   delivered: boolean;
+  /** When the server sends it, at the end of its undo window, once it accepted it. */
+  sendTime?: string;
   message: Pick<
     EmailMessage,
     | 'to'
@@ -260,7 +267,11 @@ export interface EmailDelivery {
   queueActive?: (inboxId?: string) => boolean;
   /** Persisted locks, scoped to the composing surface's owner. */
   sendLocked?: (draftId: string | undefined) => boolean;
-  /** Durable sends on their way; cancelled, failed and scheduled sends are excluded. */
+  /**
+   * Durable sends on their way; cancelled, failed and scheduled sends are
+   * excluded. A send that leaves the queue before it was read delivered stays
+   * until a status check answers, and once more if it was delivered.
+   */
   outgoing?: () => OutgoingEmail[];
   /** Reports each change until the send is sent, fails, is cancelled, or leaves this device. */
   watchSend?(

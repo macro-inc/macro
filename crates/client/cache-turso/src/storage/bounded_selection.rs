@@ -13,6 +13,7 @@
 //! cost each.
 
 use super::*;
+use crate::sql::Ordinals;
 use predicate_index::{IndexQuery, PartitionPredicate, ReferenceHit};
 
 const MIN_CANDIDATES: usize = 64;
@@ -31,6 +32,21 @@ pub(super) fn select(
     excluded_optimistic: &[i64],
     include_sort: bool,
 ) -> Result<driver::Rows, TursoStorageError> {
+    let compile = || {
+        if include_sort {
+            compile_predicate_selection(query, excluded_optimistic, true)
+        } else {
+            compile_predicate_sql(query)
+        }
+    };
+    if listed_within_window(connection, query.as_query())? {
+        let (sql, parameters) = compile();
+        // Turso can refuse the set-based SQL (a residual it flattens past the
+        // parser's depth) where the window's prepares: then take the window.
+        if let Some(mut statement) = driver::prepare_unless_refused(connection, &sql)? {
+            return driver::query_prepared(&mut statement, parameters);
+        }
+    }
     if let Some(hits) = try_select(connection, query, excluded_optimistic)? {
         return Ok(hits
             .into_iter()
@@ -43,12 +59,88 @@ pub(super) fn select(
             })
             .collect());
     }
-    let (sql, parameters) = if include_sort {
-        compile_predicate_selection(query, excluded_optimistic, true)
-    } else {
-        compile_predicate_sql(query)
-    };
+    let (sql, parameters) = compile();
     driver::query(connection, &sql, parameters)
+}
+
+/// Whether every partition the query searches starts from a list of exact
+/// values (an id list) whose facts number no more than the first window's
+/// candidates. The set-based plan then reads those facts through the lookup
+/// index, never more rows than the first window would, while a window walks
+/// the sort index and tests each candidate against the whole list, which past
+/// a few dozen values costs far more than the facts themselves: 500 channel
+/// ids took 40 to 200 ms in windows and 5 ms set-based. Both plans answer the
+/// same rows in the same order, so this only chooses the cheaper one.
+pub(super) fn listed_within_window(
+    connection: &Db,
+    query: &IndexQuery,
+) -> Result<bool, TursoStorageError> {
+    let mut lists = Vec::new();
+    for partition in searched_partitions(query) {
+        let seed =
+            conjunction::split(&partition.predicate).map_or(&partition.predicate, |(seed, _)| seed);
+        let mut list = match seed {
+            PredicateExpr::Exact { attribute, value } => (attribute, vec![value]),
+            PredicateExpr::Or(_, _) => match alternatives::exact_alternatives(seed) {
+                Some(list) => list,
+                None => return Ok(false),
+            },
+            _ => return Ok(false),
+        };
+        // A repeated value would count its facts twice.
+        list.1
+            .sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
+        list.1
+            .dedup_by(|left, right| left.as_bytes() == right.as_bytes());
+        lists.push(list);
+    }
+    // A single value per partition is what the window tests cheaply.
+    if !lists.iter().any(|(_, values)| values.len() > 1) {
+        return Ok(false);
+    }
+    let budget = candidate_budget(query);
+    // Driven from the values: one lookup-index seek each. `value IN (...)`
+    // would scan every fact of the attribute and test it against the list.
+    let mut parameters = Vec::new();
+    let mut wanted = Vec::new();
+    let mut ordinals = Ordinals::new();
+    let names: Vec<_> = lists.iter().map(|_| ordinals.take()).collect();
+    for ((_, values), name) in lists.iter().zip(&names) {
+        parameters.extend(
+            values
+                .iter()
+                .map(|value| Value::from_blob(value.as_bytes().to_vec())),
+        );
+        wanted.push(crate::sql!(
+            "{name}(value) AS (VALUES {rows})",
+            name = Sql::numbered("w", *name),
+            rows = Sql::repeat("(?)", values.len(), ", ")
+        ));
+    }
+    let mut branches = Vec::new();
+    for ((attribute, _), name) in lists.iter().zip(&names) {
+        parameters.push(text(attribute.as_str()));
+        branches.push(crate::sql!(
+            "SELECT 1 FROM {name} AS w CROSS JOIN exact_facts AS f INDEXED BY exact_facts_lookup_idx ON f.attribute = ? AND f.value = w.value",
+            name = Sql::numbered("w", *name)
+        ));
+    }
+    parameters.push(Value::from_i64(
+        i64::try_from(budget.saturating_add(1)).unwrap_or(i64::MAX),
+    ));
+    let rows = driver::query(
+        connection,
+        &crate::sql!(
+            "WITH {wanted} SELECT count(*) FROM ({branches} LIMIT ?)",
+            wanted = Sql::join(&wanted, ", "),
+            branches = Sql::join(&branches, " UNION ALL ")
+        ),
+        parameters,
+    )?;
+    match rows.as_slice() {
+        [row] => Ok(usize::try_from(required_i64(row, 0)?).is_ok_and(|facts| facts <= budget)),
+        _ => Err(invariant()),
+    }
 }
 
 fn candidate_budget(query: &IndexQuery) -> usize {
@@ -128,13 +220,17 @@ fn window_bound(query: &IndexQuery) -> Option<i64> {
 
 /// `terms` joined by `OR` as a balanced tree, so the SQL nests by the
 /// logarithm of the partition count instead of the count.
-fn balanced_or(terms: &[String]) -> String {
+fn balanced_or(terms: &[Sql]) -> Sql {
     match terms {
-        [] => "0".to_owned(),
+        [] => crate::sql!("0"),
         [term] => term.clone(),
         _ => {
             let (left, right) = terms.split_at(terms.len() / 2);
-            format!("({} OR {})", balanced_or(left), balanced_or(right))
+            crate::sql!(
+                "({left} OR {right})",
+                left = balanced_or(left),
+                right = balanced_or(right)
+            )
         }
     }
 }
@@ -157,7 +253,7 @@ fn candidate_sql(
     after: Option<Position>,
     budget: usize,
     pending: bool,
-) -> (String, Vec<Value>) {
+) -> (Sql, Vec<Value>) {
     let (facts, index, documents) = match source {
         conjunction::FactSource::Authority => {
             ("sort_facts", "sort_facts_lookup_idx", "index_documents")
@@ -201,13 +297,18 @@ fn candidate_sql(
     ]);
     let shadow = match source {
         // Any shadow suppresses authority, even a deleted, uncertain, or moved one.
-        conjunction::FactSource::Authority if !pending => String::new(),
-        conjunction::FactSource::Authority => " AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key)".to_owned(),
+        conjunction::FactSource::Authority if !pending => Sql::new(),
+        conjunction::FactSource::Authority => crate::sql!(
+            " AND NOT EXISTS (SELECT 1 FROM optimistic_index_documents AS o WHERE o.record_key = d.record_key)"
+        ),
         conjunction::FactSource::Optimistic if !excluded_optimistic.is_empty() => {
             parameters.extend(excluded_optimistic.iter().copied().map(Value::from_i64));
-            format!(" AND d.id NOT IN ({})", vec!["?"; excluded_optimistic.len()].join(", "))
+            crate::sql!(
+                " AND d.id NOT IN ({placeholders})",
+                placeholders = Sql::placeholders(excluded_optimistic.len())
+            )
         }
-        conjunction::FactSource::Optimistic => String::new(),
+        conjunction::FactSource::Optimistic => Sql::new(),
     };
     let mut joins = conjunction::ExactJoins::new(source);
     let partitions = searched_partitions(query)
@@ -215,7 +316,7 @@ fn candidate_sql(
             parameters.push(text(partition.partition.as_str()));
             let predicate =
                 conjunction::joined_condition(&partition.predicate, &mut parameters, &mut joins);
-            format!("(d.partition = ? AND ({predicate}))")
+            crate::sql!("(d.partition = ? AND ({predicate}))", predicate)
         })
         .collect::<Vec<_>>();
     let partitions = balanced_or(&partitions);
@@ -225,8 +326,16 @@ fn candidate_sql(
     // speculation into a full-index walk. Ordering document_id with value lets
     // Turso walk the existing index without sorting the corpus. Record-key
     // ordering is resolved only after proving the entire cutoff tie is present.
-    let sql = format!(
-        "WITH candidates AS MATERIALIZED (SELECT document_id, value FROM {facts} INDEXED BY {index} WHERE attribute = ?{boundary} ORDER BY value {direction}, document_id {direction} LIMIT ?) SELECT d.record_key, s.value, s.document_id, CASE WHEN d.profile = ? AND d.state = 0{shadow} AND ({partitions}) THEN 1 ELSE 0 END FROM candidates AS s CROSS JOIN {documents} AS d ON d.id = s.document_id{joins}"
+    let sql = crate::sql!(
+        "WITH candidates AS MATERIALIZED (SELECT document_id, value FROM {facts} INDEXED BY {index} WHERE attribute = ?{boundary} ORDER BY value {direction}, document_id {direction} LIMIT ?) SELECT d.record_key, s.value, s.document_id, CASE WHEN d.profile = ? AND d.state = 0{shadow} AND ({partitions}) THEN 1 ELSE 0 END FROM candidates AS s CROSS JOIN {documents} AS d ON d.id = s.document_id{joins}",
+        facts,
+        index,
+        boundary,
+        direction,
+        shadow,
+        partitions,
+        documents,
+        joins
     );
     (sql, parameters)
 }
@@ -337,7 +446,7 @@ fn has_optimistic_documents(connection: &Db) -> Result<bool, TursoStorageError> 
 /// Reads both fact sources' windows, continuing any that cannot yet prove the
 /// page past the candidates it already read, until every window is exhausted
 /// or reaches past the page's cutoff.
-fn try_select(
+pub(super) fn try_select(
     connection: &Db,
     query: &ValidatedIndexQuery,
     excluded_optimistic: &[i64],

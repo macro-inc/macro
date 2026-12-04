@@ -1,3 +1,6 @@
+vi.mock('@property/tags/drop-deleted-tags', () => ({
+  useDropDeletedTags: () => {},
+}));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({}),
 }));
@@ -7,6 +10,7 @@ vi.mock('@notifications/mark-row-seen', () => ({
 
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { cleanup, render } from '@solidjs/testing-library';
+import { createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -17,6 +21,10 @@ import {
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  /** The preview guard: claims a selection after the route changes. */
+  selectPreview: vi.fn((..._args: unknown[]) => true),
+  /** The preview guard's check before navigating. */
+  canSelectPreview: vi.fn((..._args: unknown[]) => true),
   useRouteParams: vi.fn(),
   useEmailLinksQuery: vi.fn(),
   /** Whether the remote flag with this PostHog key is on. */
@@ -24,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   tab: (): string => 'important',
   savedView: (): string | undefined => undefined,
   tagSets: (): TagSetResponse[] => [],
+  inboxLabels: (): { id: string; fullName: string; linkId?: string }[] => [],
   /** What the view hands its list: the tab or definition it queries. */
   list: undefined as
     | {
@@ -66,6 +75,8 @@ vi.mock('@app/lib/split-router', async (importOriginal) => ({
   useNavigate: () => mocks.navigate,
   useRouteParams: () => mocks.useRouteParams(),
   useMatches: () => () => [],
+  usePane: () => () => 'mail-pane',
+  useSplitRouter: () => ({ entry: () => undefined }),
   createSearchParams: () => [
     {
       get tab() {
@@ -89,7 +100,9 @@ vi.mock('@service-connection/websocket', () => ({
 }));
 vi.mock('@components/app/createPreviewSelectionGuard', () => ({
   createPreviewSelectionGuard: () =>
-    Object.assign(() => true, { canSelect: () => true }),
+    Object.assign(mocks.selectPreview, {
+      canSelect: mocks.canSelectPreview,
+    }),
 }));
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({ handle: { id: 'mail-panel' } }),
@@ -100,6 +113,9 @@ vi.mock('@core/mobile/isTouchDevice', () => ({ isTouchDevice: () => false }));
 vi.mock('@property/tags/tag-sets-context', () => ({
   useTagSets: () => () => mocks.tagSets(),
   useTagSetsReady: () => () => true,
+}));
+vi.mock('@queries/email/label-names', () => ({
+  useEmailInboxLabels: () => () => mocks.inboxLabels(),
 }));
 vi.mock('@queries/email/link', () => ({
   useEmailLinksQuery: () => mocks.useEmailLinksQuery(),
@@ -145,20 +161,22 @@ function mount() {
   mocks.useEmailLinksQuery.mockReturnValue(linksQuery);
   mocks.useRouteParams.mockReturnValue(params);
   mocks.navigate.mockImplementation(
-    (target: { params: { threadId?: string } }) =>
-      setParams('threadId', target.params.threadId)
+    (target: { params: { threadId?: string } }) => {
+      setParams('threadId', target.params.threadId);
+      return { status: 'committed', pane: 0 };
+    }
   );
   let view!: EmailViewContext;
   function ReadContext() {
     view = useEmailView();
     return null;
   }
-  render(() => (
+  const { unmount } = render(() => (
     <EmailViewProvider initialState={{ inboxIds: ['saved-inbox'] }}>
       <ReadContext />
     </EmailViewProvider>
   ));
-  return { view, setLinksQuery };
+  return { view, setLinksQuery, setParams, unmount };
 }
 
 describe('email view inbox reconciliation', () => {
@@ -290,17 +308,42 @@ it('keeps the search on screen while an in: filter has no words after it', () =>
 });
 
 it.each(['in:', 'in:se', 'in:sent '])(
-  'stays on the open tab’s list when %s follows no search',
+  'stays on the open tab’s list, under Search, when %s follows no search',
   (search) => {
     const { view } = mount();
     view.setTab('noise');
     view.setState('search', search);
     expect(view.showsInboxTabs()).toBe(false);
-    expect(view.shownTab()).toBe('noise');
+    expect(view.shownTab()).toBe('search');
     expect(mocks.list?.input.search).toBe('');
     expect(mocks.list?.input.tab).toBe('noise');
   }
 );
+
+it('shows an open, empty field as a search over the open tab’s list', () => {
+  const { view } = mount();
+  view.setTab('noise');
+  const [open, setOpen] = createSignal(false);
+  const dispose = createRoot((dispose) => {
+    view.registerSearchField({ open, close: () => setOpen(false) });
+    return dispose;
+  });
+  expect(view.shownTab()).toBe('noise');
+
+  setOpen(true);
+  expect(view.shownTab()).toBe('search');
+  expect(mocks.list?.input.search).toBe('');
+  expect(mocks.list?.input.tab).toBe('noise');
+
+  setOpen(false);
+  expect(view.shownTab()).toBe('noise');
+
+  // A tab with no search keeps its own name, whatever the field says.
+  view.setTab('trash');
+  setOpen(true);
+  expect(view.shownTab()).toBe('trash');
+  dispose();
+});
 
 it('opens a tab picked while the field holds no words, ending the search', () => {
   const { view } = mount();
@@ -328,6 +371,80 @@ it('opens a tab as usual when no search runs', () => {
   expect(view.shownTab()).toBe('sent');
 });
 
+describe('opening a thread', () => {
+  it('stops navigating the split once the view has left it', () => {
+    const { view, unmount } = mount();
+    expect(view.openThread({ id: 'next-thread' })).toBe(true);
+    expect(mocks.navigate).toHaveBeenCalledOnce();
+    mocks.navigate.mockClear();
+
+    unmount();
+
+    expect(view.openThread({ id: 'later-thread' })).toBe(false);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('asks the thread it opens to take the keyboard', async () => {
+    const { view } = mount();
+    view.openThread({ id: 'next-thread' }, { takeKeyboard: true });
+    expect(view.threadFocusRequest()).toBe('next-thread');
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(view.threadFocusRequest()).toBe('next-thread');
+  });
+
+  it('drops the request when the navigation to the thread is refused', async () => {
+    const { view } = mount();
+    mocks.navigate.mockReturnValueOnce(
+      Promise.resolve({ status: 'cancelled' })
+    );
+
+    view.openThread({ id: 'next-thread' }, { takeKeyboard: true });
+    expect(view.threadFocusRequest()).toBe('next-thread');
+
+    await vi.waitFor(() => expect(view.threadFocusRequest()).toBeUndefined());
+  });
+
+  it('drops the request when another split shows the thread instead', async () => {
+    const { view } = mount();
+    mocks.navigate.mockReturnValueOnce({ status: 'activated', owner: 1 });
+
+    view.openThread({ id: 'next-thread' }, { takeKeyboard: true });
+
+    await vi.waitFor(() => expect(view.threadFocusRequest()).toBeUndefined());
+  });
+
+  it('keeps the request of a later open when an earlier one is refused', async () => {
+    const { view } = mount();
+    const refusals: ((result: { status: 'cancelled' }) => void)[] = [];
+    const refused = () =>
+      new Promise<{ status: 'cancelled' }>((resolve) => refusals.push(resolve));
+    mocks.navigate
+      .mockReturnValueOnce(refused())
+      .mockReturnValueOnce(refused());
+
+    view.openThread({ id: 'first-thread' }, { takeKeyboard: true });
+    view.openThread({ id: 'later-thread' }, { takeKeyboard: true });
+    view.openThread({ id: 'later-thread' }, { takeKeyboard: true });
+    for (const refuse of refusals) refuse({ status: 'cancelled' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(view.threadFocusRequest()).toBe('later-thread');
+  });
+
+  it('asks nothing of a thread another split already shows', () => {
+    const { view } = mount();
+    mocks.canSelectPreview.mockReturnValueOnce(false);
+    expect(view.openThread({ id: 'next-thread' }, { takeKeyboard: true })).toBe(
+      true
+    );
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(view.threadFocusRequest()).toBeUndefined();
+  });
+});
+
 describe('tag view title', () => {
   const qaTag = '019a1f40-2c7e-7d10-9a4b-6f2b0c1d2e40';
   const userTags = (): TagSetResponse[] => [
@@ -349,7 +466,7 @@ describe('tag view title', () => {
     const { view } = mount();
     view.setTab('all');
     view.setFilters({ facets: { tags: [qaTag] } });
-    expect(view.tagViewTitle()).toBe('QA test tag');
+    expect(view.filterViewTitle()).toBe('QA test tag');
   });
 
   it('keeps the tab name when a tag only filters a tab', () => {
@@ -357,21 +474,46 @@ describe('tag view title', () => {
     const { view } = mount();
     view.filterByTag(qaTag);
     expect(view.state.tab).toBe('important');
-    expect(view.tagViewTitle()).toBeUndefined();
+    expect(view.filterViewTitle()).toBeUndefined();
   });
 });
 
-it('normalizes restored and route-driven Reminders when the rollout is disabled', () => {
-  const [flag, setFlag] = createStore({ enabled: true });
-  mocks.flag = (key) => key !== 'enable-reminders' || flag.enabled;
-  mocks.tab = () => 'reminders';
-  const { view } = mount();
-  expect(view.state.tab).toBe('reminders');
-  setFlag('enabled', false);
-  expect(view.state.tab).toBe('important');
-  expect(view.state.search).toBe('');
-  view.setTab('reminders');
-  expect(view.state.tab).toBe('important');
+describe('opening a label', () => {
+  const larkspur = '019a1f40-2c7e-7d10-9a4b-6f2b0c1d2e41';
+  const acme = '019a1f40-2c7e-7d10-9a4b-6f2b0c1d2e42';
+
+  it('shows All mail filtered to the label alone, named after it', () => {
+    mocks.inboxLabels = () => [
+      { id: larkspur, fullName: 'Customers / Larkspur' },
+      { id: acme, fullName: 'Customers / Acme' },
+    ];
+    const { view } = mount();
+    view.setFilters({ facets: { read: ['unread'] } });
+
+    view.openLabel(larkspur);
+    expect(view.state.tab).toBe('all');
+    expect(view.state.facets.labels).toEqual([larkspur]);
+    expect(view.state.facets.read ?? []).toEqual([]);
+    expect(view.activeLabelIds()).toEqual([larkspur]);
+    expect(view.filterViewTitle()).toBe('Customers / Larkspur');
+
+    view.openLabel(acme);
+    expect(view.state.facets.labels).toEqual([acme]);
+
+    // The open label again shows All mail without it.
+    view.openLabel(acme);
+    expect(view.state.tab).toBe('all');
+    expect(view.state.facets.labels ?? []).toEqual([]);
+    expect(view.filterViewTitle()).toBeUndefined();
+    mocks.inboxLabels = () => [];
+  });
+
+  it('counts a label as open only on All', () => {
+    const { view } = mount();
+    view.openLabel(larkspur);
+    view.setTab('sent');
+    expect(view.activeLabelIds()).toEqual([]);
+  });
 });
 
 it('leaves a restored Focus tab when Focus turns off', () => {
@@ -413,7 +555,7 @@ describe('saved views', () => {
   };
 
   /** The URL follows navigation; the detail source knows one view. */
-  function mountSavedViews(options: { known: boolean }) {
+  function mountSavedViews(options: { known: boolean; linkIds?: string[] }) {
     const [search, setSearch] = createStore<{
       tab: string;
       savedView?: string;
@@ -422,7 +564,12 @@ describe('saved views', () => {
     mocks.savedView = () => search.savedView;
     mocks.useEmailLinksQuery.mockReturnValue({
       isSuccess: true,
-      data: { links: [{ id: 'saved-inbox', email_address: 'me@example.com' }] },
+      data: {
+        links: (options.linkIds ?? ['saved-inbox']).map((id) => ({
+          id,
+          email_address: 'me@example.com',
+        })),
+      },
     });
     mocks.useRouteParams.mockReturnValue({});
     mocks.navigate.mockImplementation(
@@ -487,6 +634,46 @@ describe('saved views', () => {
     expect(view.state.conditions?.participants).toEqual([]);
     expect(view.state.inboxIds).toEqual(['saved-inbox']);
     expect(view.state.facets).toEqual({ done: ['not-done'] });
+  });
+
+  it("opens one of the view's labels with its inbox still picked", () => {
+    const label = '019a1f40-2c7e-7d10-9a4b-6f2b0c1d2e43';
+    mocks.inboxLabels = () => [
+      { id: label, fullName: 'Customers / Larkspur', linkId: OTHER_INBOX },
+    ];
+    const view = mountSavedViews({
+      known: true,
+      linkIds: ['saved-inbox', OTHER_INBOX],
+    });
+    view.selectSavedView(VIEW_ID);
+
+    view.openLabel(label);
+
+    expect(view.savedViewActive()).toBe(false);
+    expect(view.state.tab).toBe('all');
+    expect(view.state.facets.labels).toEqual([label]);
+    expect(view.state.inboxIds).toEqual(['saved-inbox', OTHER_INBOX]);
+    mocks.inboxLabels = () => [];
+  });
+
+  it('closes an open search field as a view opens and as it is left', () => {
+    const view = mountSavedViews({ known: true });
+    const [open, setOpen] = createSignal(true);
+    const dispose = createRoot((dispose) => {
+      view.registerSearchField({ open, close: () => setOpen(false) });
+      return dispose;
+    });
+    expect(view.showsInboxTabs()).toBe(false);
+
+    view.selectSavedView(VIEW_ID);
+    expect(open()).toBe(false);
+
+    setOpen(true);
+    view.leaveSavedView();
+    expect(open()).toBe(false);
+    expect(view.state.tab).toBe('important');
+    expect(view.showsInboxTabs()).toBe(true);
+    dispose();
   });
 
   it('offers Save view once a tab’s filters change, and Revert withdraws it', () => {
@@ -582,5 +769,37 @@ describe('tab filters', () => {
 
     expect(view.state.facets).toEqual({});
     expect(view.state.conditions?.starred).toBe(true);
+  });
+});
+
+describe('a thread another split already shows', () => {
+  it('keeps this split active for a step that follows the keyboard', () => {
+    const { view } = mount();
+    view.openThread({ id: 'next-thread' }, { replace: true, keepActive: true });
+    expect(mocks.canSelectPreview).toHaveBeenLastCalledWith(
+      { type: 'email', id: 'next-thread' },
+      undefined,
+      { keepActive: true }
+    );
+  });
+
+  it('hands the other split the keyboard for a click or Enter', () => {
+    const { view } = mount();
+    view.openThread({ id: 'next-thread' });
+    expect(mocks.canSelectPreview).toHaveBeenLastCalledWith(
+      { type: 'email', id: 'next-thread' },
+      undefined,
+      { focus: true }
+    );
+  });
+
+  it('keeps this split active when Back reaches it', () => {
+    const { setParams } = mount();
+    setParams('threadId', 'older-thread');
+    expect(mocks.selectPreview).toHaveBeenLastCalledWith(
+      { type: 'email', id: 'older-thread' },
+      undefined,
+      { keepActive: true }
+    );
   });
 });

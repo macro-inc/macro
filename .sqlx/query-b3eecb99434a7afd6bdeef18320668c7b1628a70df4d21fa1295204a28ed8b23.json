@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE task_date_firings\n            SET date_at = $5,\n                has_time = $6,\n                set_at = $7,\n                wake_at = $8,\n                claim_token = NULL,\n                claimed_at = NULL\n            WHERE task_id = $1\n              AND date_kind = $2\n              AND minutes_before = $3\n              AND claim_token = $4\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Uuid",
+        "Timestamptz",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b3eecb99434a7afd6bdeef18320668c7b1628a70df4d21fa1295204a28ed8b23"
+}

@@ -11,6 +11,8 @@ import { Button, cn } from '@ui';
 import {
   type Accessor,
   createEffect,
+  createMemo,
+  createUniqueId,
   For,
   Match,
   on,
@@ -22,12 +24,14 @@ import { match } from 'ts-pattern';
 import { ForYouSidebar, listName } from '../components/for-you-sidebar';
 import { RefreshSuggestions } from '../components/refresh-suggestions';
 import { SuggestionRow } from '../components/suggestion-row';
+import { TopicHeading } from '../components/topic-heading';
 import type {
   RoutinesSource,
   SuggestionItemParts,
 } from '../context/suggestions-source';
 import { type FeedEntry, type ForYouList, savedRoutineId } from '../core/lists';
 import type { Suggestion } from '../core/suggestion';
+import type { TopicGroup } from '../core/topics';
 import type { SuggestionsFeed } from '../primitives/feed';
 import type { Refresh } from '../primitives/refresh';
 
@@ -115,13 +119,18 @@ function emptyText(list: ForYouList): string {
 
 /**
  * The For you page: a sidebar of lists (Today, To do, Suggestions, Done)
- * with their counts and links to the person's routines, and the chosen
- * list's rows under its name and the date.
+ * with their counts, links to the person's routines and the topics of
+ * Today's rows, and the chosen list's rows under its name and the date.
+ * Today's are grouped by topic; a chosen topic's rows are shown alone, under
+ * its name and why it matters now.
  */
 export function ForYouView(props: {
   feed: SuggestionsFeed;
   list: ForYouList;
   onSelectList(list: ForYouList): void;
+  /** The key of the topic asked for, shown alone in place of the list. */
+  topicKey?: string;
+  onSelectTopic(key: string): void;
   routines: RoutinesSource;
   parts: SuggestionItemParts;
   refresh: Refresh;
@@ -129,13 +138,24 @@ export function ForYouView(props: {
   onRetry(): void;
 }) {
   const view = () => props.feed.view(props.list);
-  const entries = () => {
-    const current = view();
-    return current.kind === 'rows' ? current.entries : [];
+  // Undefined while the one asked for groups nothing: the list is shown.
+  const topic = () =>
+    props.feed.topics().find((other) => other.key === props.topicKey);
+  const shownTopicKey = createMemo(() => topic()?.key);
+  const groups = () => props.feed.groups(props.list, topic());
+  const name = () => {
+    const shown = topic();
+    if (shown) return shown.name;
+
+    // Which topic was asked for isn't known until the feed is.
+    return props.topicKey && view().kind === 'loading'
+      ? ''
+      : listName(props.list);
   };
   // Nothing in Today waits or runs; what settled here may still be held.
   const caughtUp = () =>
     props.list === 'today' &&
+    !topic() &&
     (view().kind === 'empty' || props.feed.counts()?.today === 0);
   // A routine Macro proposed since the last visit waits in Suggestions.
   const newIdea = () => {
@@ -158,6 +178,12 @@ export function ForYouView(props: {
       day: 'numeric',
     }).format(new Date());
 
+  /** The line under the page's name. */
+  const underName = () =>
+    caughtUp()
+      ? t('suggestions.dateNothingNeeded', { date: today() })
+      : today();
+
   const openRoutines = () => props.routines.openRoutines();
 
   const markDone = async (suggestion: Suggestion) => {
@@ -178,8 +204,7 @@ export function ForYouView(props: {
     });
   };
 
-  const accept = async (entry: FeedEntry) => {
-    const suggestion = entry.suggestion;
+  const accept = async (suggestion: Suggestion) => {
     const taken = await props.feed.accept(suggestion);
     if (!taken || suggestion.kind !== 'routine') return;
 
@@ -215,15 +240,24 @@ export function ForYouView(props: {
 
   // Rows are kept by suggestion id, so a feed read or a busy flag updates a
   // row in place: focus stays, and the scroll to the one asked for runs once.
+  // A row that changes groups is made anew, and doesn't scroll again.
+  let scrolledTo: string | undefined;
+  createEffect(() => {
+    if (props.focusedId !== scrolledTo) scrolledTo = undefined;
+  });
   const row = (entry: Accessor<FeedEntry>) => (
     <li
       class="scroll-mt-4"
       ref={(element) => {
-        if (untrack(entry).suggestion.id !== props.focusedId) return;
+        const { id } = untrack(entry).suggestion;
+        if (id !== props.focusedId) return;
 
-        onElementConnect(element, () =>
-          element.scrollIntoView({ block: 'start' })
-        );
+        onElementConnect(element, () => {
+          if (id !== props.focusedId || id === scrolledTo) return;
+
+          scrolledTo = id;
+          element.scrollIntoView({ block: 'start' });
+        });
       }}
     >
       <SuggestionRow
@@ -233,15 +267,17 @@ export function ForYouView(props: {
           const routineId = savedRoutineId(entry().suggestion);
           return routineId ? props.routines.enabled(routineId) : undefined;
         })()}
-        onAccept={() => fireAndForget(accept(entry()), 'suggestions.accept')}
+        onAccept={(suggestion) =>
+          fireAndForget(accept(suggestion), 'suggestions.accept')
+        }
         onLook={() =>
           fireAndForget(props.feed.look(entry().suggestion), 'suggestions')
         }
         onOpen={() =>
           fireAndForget(props.feed.open(entry().suggestion), 'suggestions')
         }
-        onMarkDone={() =>
-          fireAndForget(markDone(entry().suggestion), 'suggestions.done')
+        onMarkDone={(suggestion) =>
+          fireAndForget(markDone(suggestion), 'suggestions.done')
         }
         onUndoDone={() =>
           fireAndForget(props.feed.undoDone(entry().suggestion), 'suggestions')
@@ -259,19 +295,65 @@ export function ForYouView(props: {
           )
         }
         onRoutineEnabled={(enabled) => setRoutineEnabled(entry(), enabled)}
+        onOpenAbout={props.feed.openAbout}
       />
     </li>
   );
 
+  // A section has its name over its rows, and the rows in none, which come
+  // first, have no heading. A section shown alone is named by the page.
+  const heading = (group: TopicGroup) =>
+    topic() ? undefined : group.topic?.name;
+  const rowsOf = (group: Accessor<TopicGroup>) => {
+    const headingId = createUniqueId();
+    return (
+      <div
+        class={cn(heading(group()) && 'pt-4')}
+        role={heading(group()) ? 'group' : undefined}
+        aria-labelledby={heading(group()) ? headingId : undefined}
+        data-suggestion-group={group().topic?.key ?? ''}
+      >
+        <Show when={heading(group())}>
+          {(name) => <TopicHeading id={headingId} name={name()} />}
+        </Show>
+        <ul class="m-0 flex list-none flex-col p-0">
+          <Key each={group().entries} by={(entry) => entry.suggestion.id}>
+            {row}
+          </Key>
+        </ul>
+      </div>
+    );
+  };
+
   let scroller: HTMLElement | undefined;
-  // Each list starts at its top: the lists share one scroller, and a list
-  // can change from the sidebar or from history (Back). A link to one
-  // suggestion scrolls to it instead.
+  // Each list and topic starts at its top: they share one scroller, and what
+  // is shown can change from the sidebar or from history (Back). A feed read
+  // that leaves the same one shown moves nothing, and a link to one suggestion
+  // scrolls to it instead.
   createEffect(
     on(
-      () => props.list,
+      [() => props.list, shownTopicKey],
       () => {
         if (!props.focusedId) scroller?.scrollTo({ top: 0 });
+      },
+      { defer: true }
+    )
+  );
+  // A link to a suggestion whose row is already on screen (For you open in
+  // another split) makes no new row to scroll itself there, so scroll here.
+  createEffect(
+    on(
+      () => props.focusedId,
+      (id) => {
+        if (!id || id === scrolledTo) return;
+
+        const shown = scroller
+          ?.querySelector(`[data-suggestion="${CSS.escape(id)}"]`)
+          ?.closest('li');
+        if (!shown) return;
+
+        scrolledTo = id;
+        shown.scrollIntoView({ block: 'start' });
       },
       { defer: true }
     )
@@ -281,6 +363,10 @@ export function ForYouView(props: {
     // follows, but still starts it at its top.
     if (list === props.list) scroller?.scrollTo({ top: 0 });
     props.onSelectList(list);
+  };
+  const selectTopic = (key: string) => {
+    if (key === topic()?.key) scroller?.scrollTo({ top: 0 });
+    props.onSelectTopic(key);
   };
 
   return (
@@ -292,20 +378,21 @@ export function ForYouView(props: {
     >
       <ViewShell.Aside>
         <ForYouSidebar
-          list={props.list}
+          list={topic() ? undefined : props.list}
           counts={props.feed.counts()}
           onSelect={selectList}
           ideas={props.routines.ideas()}
           newIdea={newIdea()}
           routines={props.routines.routines()}
           onOpenRoutines={openRoutines}
+          topics={props.feed.topics()}
+          topic={topic()?.key}
+          onSelectTopic={selectTopic}
         />
       </ViewShell.Aside>
       <ViewShell.Main>
         <ViewShell.TopBar>
-          <ViewSidebar.Title caret={false}>
-            {listName(props.list)}
-          </ViewSidebar.Title>
+          <ViewSidebar.Title caret={false}>{name()}</ViewSidebar.Title>
           <div class="ml-auto">
             <ForYouRefresh refresh={props.refresh} />
           </div>
@@ -313,18 +400,20 @@ export function ForYouView(props: {
         <section
           ref={scroller}
           class="min-h-0 flex-1 overflow-y-auto px-8"
-          aria-label={listName(props.list)}
+          aria-label={name()}
         >
           <div class="mx-auto flex min-h-full w-full max-w-180 flex-col gap-6 pt-9 pb-16">
             <header class="flex flex-col gap-0.5 px-4">
-              <h1 class="text-[34px] leading-10 font-bold tracking-tight">
-                {listName(props.list)}
+              <h1 class="min-h-10 text-[34px] leading-10 font-bold tracking-tight">
+                {name()}
               </h1>
-              <p class="text-base text-ink-muted" data-suggestions-date>
-                {caughtUp()
-                  ? t('suggestions.dateNothingNeeded', { date: today() })
-                  : today()}
-              </p>
+              <Show when={underName()}>
+                {(line) => (
+                  <p class="text-base text-ink-muted" data-suggestions-date>
+                    {line()}
+                  </p>
+                )}
+              </Show>
             </header>
             <Switch>
               <Match when={view().kind === 'loading'}>
@@ -345,7 +434,7 @@ export function ForYouView(props: {
                 <Show when={caughtUp()}>
                   <CaughtUp
                     done={props.feed.counts()?.done ?? 0}
-                    fill={entries().length === 0}
+                    fill={groups().length === 0}
                     onSeeDone={() => selectList('done')}
                     onBrowseRoutines={openRoutines}
                   />
@@ -358,13 +447,12 @@ export function ForYouView(props: {
                     {emptyText(props.list)}
                   </p>
                 </Show>
-                <Show when={entries().length > 0}>
-                  <ul class="m-0 flex list-none flex-col p-0">
-                    <Key each={entries()} by={(entry) => entry.suggestion.id}>
-                      {row}
-                    </Key>
-                  </ul>
-                </Show>
+                <Key
+                  each={groups()}
+                  by={(group) => group.topic?.key ?? topic()?.key ?? ''}
+                >
+                  {rowsOf}
+                </Key>
               </Match>
             </Switch>
           </div>

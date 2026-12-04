@@ -658,11 +658,16 @@ pub struct GraphqlCalendar {
     name: String,
     /// Provider color.
     color: Option<String>,
+    /// The viewer's own color for this calendar, as lowercase `#rrggbb`,
+    /// shown instead of `color`. Provider sync never changes it.
+    custom_color: Option<String>,
     /// Whether this is its account's primary calendar.
     is_primary: bool,
     /// Whether the grant can create and modify events on this calendar.
     is_writable: bool,
-    /// Whether this is a shared system calendar (holidays, birthdays).
+    /// Whether the account subscribes to this calendar as a feed: one of
+    /// Google's system calendars (holidays, birthdays), or one added by URL in
+    /// Google or subscribed from the web in Outlook.
     is_subscription: bool,
     /// A persistent sync failure isolated to this calendar.
     sync_error: Option<String>,
@@ -680,6 +685,7 @@ impl From<VisibleCalendar> for GraphqlCalendar {
             capabilities: calendar.capabilities.into(),
             name: calendar.name,
             color: calendar.color,
+            custom_color: calendar.custom_color,
             is_primary: calendar.is_primary,
             is_writable: calendar.is_writable,
             is_subscription: calendar.is_subscription,

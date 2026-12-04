@@ -159,7 +159,6 @@ const OTHER_LINK: Uuid = Uuid::from_u128(2);
 fn inboxes() -> ViewerInboxes {
     ViewerInboxes {
         link_ids: vec![OWN_LINK],
-        user_ids: vec!["macro|viewer@example.com".into()],
     }
 }
 
@@ -198,7 +197,7 @@ async fn exclude_searches_only_the_viewers_inboxes() {
             .unwrap(),
     );
 
-    assert_eq!(scope.user_ids, vec!["macro|viewer@example.com".to_string()]);
+    assert_eq!(scope.inbox_link_ids, vec![OWN_LINK]);
     assert!(scope.thread_ids.is_empty());
     assert!(!scope.ids_only);
     assert!(service.0.shared_requests.lock().unwrap().is_empty());
@@ -219,7 +218,7 @@ async fn only_searches_shared_threads_and_never_the_viewers_inboxes() {
     );
 
     assert!(scope.ids_only);
-    assert!(scope.user_ids.is_empty());
+    assert!(scope.inbox_link_ids.is_empty());
     assert_eq!(
         scope.thread_ids,
         vec![Uuid::from_u128(10), Uuid::from_u128(11)]
@@ -239,6 +238,21 @@ async fn only_without_shares_searches_no_email() {
 }
 
 #[tokio::test]
+async fn a_viewer_without_inboxes_or_shares_searches_no_email() {
+    let service = EmailSearchService(Source::default());
+    let no_inboxes = ViewerInboxes::default();
+
+    for shared in [SharedEmailFilter::Exclude, SharedEmailFilter::Include] {
+        let scope = service
+            .scope(&viewer(), &filters(shared), &no_inboxes)
+            .await
+            .unwrap();
+
+        assert_eq!(scope, EmailScope::Nothing, "{shared:?}");
+    }
+}
+
+#[tokio::test]
 async fn include_adds_shared_threads_to_the_viewers_inboxes() {
     let service = EmailSearchService(Source {
         shared: vec![shared(10)],
@@ -253,7 +267,7 @@ async fn include_adds_shared_threads_to_the_viewers_inboxes() {
     );
 
     assert!(!scope.ids_only);
-    assert_eq!(scope.user_ids, vec!["macro|viewer@example.com".to_string()]);
+    assert_eq!(scope.inbox_link_ids, vec![OWN_LINK]);
     assert_eq!(scope.thread_ids, vec![Uuid::from_u128(10)]);
 }
 
@@ -580,7 +594,7 @@ async fn attachment_kinds_are_checked_hit_by_hit() {
     );
 
     assert!(!scope.ids_only);
-    assert_eq!(scope.user_ids, inboxes().user_ids);
+    assert_eq!(scope.inbox_link_ids, inboxes().link_ids);
     assert_eq!(scope.hit_states.attachments, vec![AttachmentKind::Document]);
 }
 
@@ -631,7 +645,7 @@ async fn folders_search_the_threads_the_folder_list_shows() {
         scope.thread_ids,
         vec![Uuid::from_u128(30), Uuid::from_u128(31)]
     );
-    assert!(scope.user_ids.is_empty());
+    assert!(scope.inbox_link_ids.is_empty());
     assert_eq!(
         service.0.project_requests.lock().unwrap().as_slice(),
         &[(vec!["folder".to_string()], vec![], true, false)]
@@ -809,7 +823,7 @@ async fn favorites_narrow_the_search_by_id() {
             .unwrap(),
     );
     assert_eq!(scope.required_thread_ids, vec![favorite, named]);
-    assert_eq!(scope.user_ids, inboxes().user_ids);
+    assert_eq!(scope.inbox_link_ids, inboxes().link_ids);
 
     let starred_and_named = EmailFilters {
         favorite: Some(true),
@@ -916,6 +930,114 @@ async fn a_label_name_matches_tags_and_inbox_labels_ignoring_case() {
                 exclude: true,
             },
         ]
+    );
+}
+
+#[tokio::test]
+async fn a_label_name_matches_with_its_quotes_left_out() {
+    let plan = Uuid::from_u128(42);
+    let hot = Uuid::from_u128(43);
+    let source = Source {
+        tags: vec![
+            TagOption {
+                label: "Q3 \"Plan\"".to_string(),
+                option_id: plan,
+            },
+            TagOption {
+                label: "🔥".to_string(),
+                option_id: hot,
+            },
+        ],
+        labels: vec!["“Waiting”".to_string()],
+        ..Source::default()
+    };
+    let service = EmailSearchService(source);
+    let filters = EmailFilters {
+        // As typed, then by the exact name an API caller can send.
+        label_names: ["q3 plan", "🔥", "waiting", "Q3 \"Plan\""]
+            .into_iter()
+            .map(|name| EmailLabelMatch {
+                name: name.to_string(),
+                exclude: false,
+            })
+            .collect(),
+        ..EmailFilters::default()
+    };
+
+    let scope = threads(
+        service
+            .scope(&viewer(), &filters, &inboxes())
+            .await
+            .unwrap(),
+    );
+
+    assert_eq!(
+        scope.label_conditions,
+        vec![
+            LabelCondition {
+                labels: Vec::new(),
+                tag_option_ids: vec![plan],
+                exclude: false,
+            },
+            LabelCondition {
+                labels: Vec::new(),
+                tag_option_ids: vec![hot],
+                exclude: false,
+            },
+            LabelCondition {
+                labels: vec!["“Waiting”".to_string()],
+                tag_option_ids: Vec::new(),
+                exclude: false,
+            },
+            LabelCondition {
+                labels: Vec::new(),
+                tag_option_ids: vec![plan],
+                exclude: false,
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_name_left_out_leaves_out_each_name_it_is_typed_as() {
+    let plain = Uuid::from_u128(44);
+    let quoted = Uuid::from_u128(45);
+    let source = Source {
+        tags: vec![
+            TagOption {
+                label: "Plan".to_string(),
+                option_id: plain,
+            },
+            TagOption {
+                label: "\"Plan\"".to_string(),
+                option_id: quoted,
+            },
+        ],
+        ..Source::default()
+    };
+    let service = EmailSearchService(source);
+    let filters = EmailFilters {
+        label_names: vec![EmailLabelMatch {
+            name: "plan".to_string(),
+            exclude: true,
+        }],
+        ..EmailFilters::default()
+    };
+
+    let scope = threads(
+        service
+            .scope(&viewer(), &filters, &inboxes())
+            .await
+            .unwrap(),
+    );
+
+    assert_eq!(
+        scope.label_conditions,
+        vec![LabelCondition {
+            labels: Vec::new(),
+            tag_option_ids: vec![plain, quoted],
+            exclude: true,
+        }]
     );
 }
 

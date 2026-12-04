@@ -1,7 +1,7 @@
 import { analytics } from '@app/lib/analytics';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import type { CalendarEvent as CalendarEventEntity } from '@service-calendar/generated/schemas/calendarEvent';
@@ -9,6 +9,7 @@ import type { CalendarGuestInputBody } from '@service-calendar/generated/schemas
 import { CalendarMutationErrorCode } from '@service-calendar/generated/schemas/calendarMutationErrorCode';
 import type { CreateCalendarEventRequest } from '@service-calendar/generated/schemas/createCalendarEventRequest';
 import type { UpdateCalendarEventRequest } from '@service-calendar/generated/schemas/updateCalendarEventRequest';
+import type { VisibleCalendar } from '@service-calendar/generated/schemas/visibleCalendar';
 import {
   type CalendarDeletionScope,
   type CalendarInviteScope,
@@ -21,16 +22,21 @@ import type { CalendarEventSourceContent } from '@service-storage/generated/sche
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import type { EventTime } from '@service-storage/generated/schemas/eventTime';
 import { useMutation } from '@tanstack/solid-query';
+import { queryAccountSession } from '../auth/account-scope';
 import { answeringGraphqlCalendarHost } from './graphql/flag';
 import {
   CalendarMutationError,
   committedEvent,
+  createdCalendarEventId,
   executeGraphqlCreate,
   executeGraphqlDelete,
   executeGraphqlInviteGuests,
   executeGraphqlRsvp,
   executeGraphqlUpdate,
+  isCalendarEventCreating,
+  type QueuedCalendarDeleteAnswer,
 } from './graphql/mutations';
+import { activeCalendarSyncController } from './graphql/sync-controller';
 import {
   type CalendarInvitationsData,
   invalidateCalendarInvitations,
@@ -39,7 +45,9 @@ import { calendarKeys, RSVP_MUTATION_KEY } from './keys';
 import { invalidateCalendarEventPreviews } from './mention-preview';
 import {
   type CalendarOccurrencesData,
+  holdOccurrencePatch,
   invalidateCalendarOccurrences,
+  patchOccurrenceViewports,
 } from './occurrences';
 
 export type {
@@ -48,6 +56,12 @@ export type {
 } from '@service-calendar/generated/schemas';
 
 type CalendarMutationContext = { rollback: () => void };
+
+/** A write's context while its patch is held over the week's reads. */
+type WeekPatchContext = CalendarMutationContext & {
+  release: () => void;
+  drop: () => void;
+};
 
 /**
  * Moves when a write starts patching the occurrence viewports. A refresh
@@ -59,26 +73,23 @@ let occurrenceWriteRevision = 0;
 
 /**
  * Optimistically rewrite every cached occurrence viewport (each visible
- * range is its own cache entry) and return a rollback that restores the
- * exact snapshots.
+ * range is its own cache entry) and return a rollback that takes the patch
+ * back off them (`patchOccurrenceViewports`). Reads that answer before the
+ * write settles keep the patch; `release` once it settles.
  */
 async function patchOccurrenceCaches(
   update: (items: CalendarOccurrenceItem[]) => CalendarOccurrenceItem[]
-): Promise<CalendarMutationContext> {
+): Promise<WeekPatchContext> {
+  const session = queryAccountSession();
   occurrenceWriteRevision += 1;
   await queryClient.cancelQueries({
     queryKey: calendarKeys.occurrences._def,
   });
-  const previous = queryClient.getQueriesData<CalendarOccurrencesData>({
-    queryKey: calendarKeys.occurrences._def,
-  });
-  patchOccurrenceQueries(update);
+  const patched = patchOccurrenceViewports(queryClient, update, session);
   return {
-    rollback: () => {
-      for (const [queryKey, data] of previous) {
-        queryClient.setQueryData(queryKey, data);
-      }
-    },
+    rollback: patched.undo,
+    release: patched.release,
+    drop: patched.drop,
   };
 }
 
@@ -160,6 +171,16 @@ let rsvpRevisionCounter = 0;
  * occurrence a newer mutation has since answered.
  */
 const rsvpLastWriter = new Map<string, number>();
+/**
+ * Answers whose held patch can still apply, oldest first, until none is out.
+ * A held answer gives way to any newer answer here for the same occurrence and
+ * attendee, settled or not, so an older answer never shows over a newer one.
+ */
+const rsvpAnswers: {
+  revision: number;
+  args: RsvpCalendarEventArgs;
+  settled: boolean;
+}[] = [];
 
 function respondingAttendee(
   item: CalendarOccurrenceItem,
@@ -182,6 +203,20 @@ function rsvpWriterKey(
     item.occurrence.occurrenceKey,
     attendee?.email.toLowerCase(),
   ]);
+}
+
+function answeredSince(
+  item: CalendarOccurrenceItem,
+  args: RsvpCalendarEventArgs,
+  revision: number
+) {
+  const key = rsvpWriterKey(item, args);
+  return rsvpAnswers.some(
+    (answer) =>
+      answer.revision > revision &&
+      answeredByRsvp(item, answer.args) &&
+      rsvpWriterKey(item, answer.args) === key
+  );
 }
 
 function withResponse(
@@ -307,6 +342,7 @@ export function useRsvpCalendarEventMutation(callbacks?: RsvpCallbacks) {
     >(
       {
         onMutate: async (args) => {
+          const session = queryAccountSession();
           occurrenceWriteRevision += 1;
           const revision = ++rsvpRevisionCounter;
           await queryClient.cancelQueries({
@@ -326,8 +362,24 @@ export function useRsvpCalendarEventMutation(callbacks?: RsvpCallbacks) {
                 : item
             )
           );
+          rsvpAnswers.push({ revision, args, settled: false });
+          const held = holdOccurrencePatch(
+            (items) =>
+              items.map((item) =>
+                answeredByRsvp(item, args) &&
+                !answeredSince(item, args, revision)
+                  ? withResponse(item, args, args.response)
+                  : item
+              ),
+            session
+          );
           return {
             rollback: () => {
+              held.drop();
+              const failed = rsvpAnswers.findIndex(
+                (answer) => answer.revision === revision
+              );
+              if (failed !== -1) rsvpAnswers.splice(failed, 1);
               patchRsvpQueries((items) =>
                 items.map((item) => {
                   if (!answeredByRsvp(item, args)) return item;
@@ -347,6 +399,14 @@ export function useRsvpCalendarEventMutation(callbacks?: RsvpCallbacks) {
               );
             },
             release: () => {
+              held.release();
+              const own = rsvpAnswers.find(
+                (answer) => answer.revision === revision
+              );
+              if (own) own.settled = true;
+              if (rsvpAnswers.every((answer) => answer.settled)) {
+                rsvpAnswers.length = 0;
+              }
               for (const key of previous.keys()) {
                 if (rsvpLastWriter.get(key) === revision) {
                   rsvpLastWriter.delete(key);
@@ -388,6 +448,8 @@ export interface InviteCalendarEventGuestsArgs {
   recurrenceId?: string;
   /** Cache key of the occurrence, for the optimistic update. */
   occurrenceKey?: string;
+  /** Runs once the invitation is saved locally and queued, before the server answers. */
+  onAccepted?: () => void;
 }
 
 /** The cached item with invited guests appended as unanswered. */
@@ -464,7 +526,7 @@ type InviteCallbacks = MutationCallbacks<
   InviteCalendarEventGuestsOutcome,
   Error,
   InviteCalendarEventGuestsArgs,
-  CalendarMutationContext
+  WeekPatchContext
 >;
 
 async function inviteCalendarEventGuests(
@@ -524,7 +586,7 @@ export function useInviteCalendarEventGuestsMutation(
       InviteCalendarEventGuestsOutcome,
       Error,
       InviteCalendarEventGuestsArgs,
-      CalendarMutationContext
+      WeekPatchContext
     >(
       {
         onMutate: (args) =>
@@ -537,7 +599,10 @@ export function useInviteCalendarEventGuestsMutation(
             )
           ),
         onError: (_error, _args, context) => context?.rollback(),
-        onSettled: (_data, _error, args) => refreshAfterWrite(args.eventId),
+        onSettled: (_data, _error, args, context) => {
+          context?.release();
+          refreshAfterWrite(args.eventId);
+        },
       },
       callbacks
     ),
@@ -554,6 +619,11 @@ export interface DeleteCalendarEventArgs {
   recurrenceId?: string;
   /** Cache key of the occurrence, for the optimistic update. */
   occurrenceKey?: string;
+  /**
+   * Runs when the server refuses a delete the queue held after the delete
+   * was reported done; the event is back on the calendar by then.
+   */
+  onRefused?: (error: Error) => void;
 }
 
 function survivesDeletion(
@@ -595,8 +665,9 @@ function canonicalContentOf(
  * Cached items after an optimistic deletion. Deleting a whole event that is
  * one copy among several retires only that copy at the provider, so the
  * event stays under its remaining calendars with that copy dropped and, when
- * the copy was canonical, the entity re-projected from the next one.
- * Everything else removes the covered occurrences.
+ * the copy was canonical, the entity re-projected from the next one; an
+ * event without that copy is left as it is. Everything else removes the
+ * covered occurrences.
  */
 function applyDeletion(
   items: CalendarOccurrenceItem[],
@@ -611,6 +682,11 @@ function applyDeletion(
       (copy) => copy.calendarId !== targetCalendarId
     );
     const [nextCanonical] = remaining;
+    const copyGone =
+      (args.scope ?? 'all') === 'all' &&
+      sources.length > 0 &&
+      remaining.length === sources.length;
+    if (copyGone) return [item];
     if (
       (args.scope ?? 'all') !== 'all' ||
       !nextCanonical ||
@@ -632,14 +708,33 @@ function applyDeletion(
   });
 }
 
+/**
+ * The deletion as a patch that gives the same items however often it runs,
+ * since it is held over answers that may already hold it: the copy it
+ * removes is chosen once.
+ */
+function deletionPatch(args: DeleteCalendarEventArgs) {
+  let calendarId = args.calendarId;
+  return (items: CalendarOccurrenceItem[]) => {
+    calendarId ??= items.find((item) => item.event.id === args.eventId)?.event
+      .sources?.[0]?.calendarId;
+    return applyDeletion(items, { ...args, calendarId });
+  };
+}
+
+/** A delete the queue holds carries the server's later answer. */
+type DeleteResult = { answer?: Promise<QueuedCalendarDeleteAnswer> };
+
 type DeleteCallbacks = MutationCallbacks<
-  unknown,
+  DeleteResult,
   Error,
   DeleteCalendarEventArgs,
-  CalendarMutationContext
+  WeekPatchContext
 >;
 
-async function deleteCalendarEvent(args: DeleteCalendarEventArgs) {
+async function deleteCalendarEvent(
+  args: DeleteCalendarEventArgs
+): Promise<DeleteResult> {
   return Telemetry.span('calendar.delete_event', async (span) => {
     const host = answeringGraphqlCalendarHost();
     span.setAttr('calendar.event_id', args.eventId);
@@ -647,16 +742,26 @@ async function deleteCalendarEvent(args: DeleteCalendarEventArgs) {
     span.setAttr('calendar.transport', host ? 'graphql' : 'rest');
     try {
       if (host) {
-        await executeGraphqlDelete(host, args);
-        return;
+        const outcome = await executeGraphqlDelete(host, args, { trace: span });
+        span.setAttr('calendar.delete.disposition', outcome.kind);
+        if (outcome.kind === 'queued') {
+          span.setAttr('mutation_queue.item_id', outcome.mutationUuid);
+          fireAndForget(
+            followQueuedDelete(span, { args, answer: outcome.answer }),
+            'calendar.delete_event'
+          );
+          return { answer: outcome.answer };
+        }
+        return {};
       }
-      return await throwOnErr(() =>
+      await throwOnErr(() =>
         emailClient.deleteCalendarEvent(args.eventId, {
           calendarId: args.calendarId,
           scope: args.scope,
           recurrenceId: args.recurrenceId,
         })
       );
+      return {};
     } catch (error) {
       // Provider messages can quote addresses; record only the category.
       span.error('Calendar event delete failed');
@@ -665,21 +770,83 @@ async function deleteCalendarEvent(args: DeleteCalendarEventArgs) {
   });
 }
 
+/**
+ * A delete the queue held was reported done. One the server refuses later
+ * is undone in the cache, so the calendar reads again and whoever deleted it
+ * hears why. One that found the event already gone is done: the calendar
+ * catches up with the server, which no longer has it.
+ */
+async function followQueuedDelete(
+  trace: Span,
+  {
+    args,
+    answer,
+  }: {
+    args: DeleteCalendarEventArgs;
+    answer: Promise<QueuedCalendarDeleteAnswer>;
+  }
+): Promise<void> {
+  const queuedAt = Date.now();
+  const answered = await answer;
+  // Opened on the answer, not held open while the device may be offline.
+  const span = trace.run(() =>
+    Telemetry.span('calendar.delete_event.answer', { startTime: queuedAt })
+  );
+  span.setAttr('calendar.event_id', args.eventId);
+  span.setAttr('calendar.delete.outcome', answered.kind);
+  if (answered.kind === 'refused') {
+    if (answered.error.code)
+      span.setAttr('calendar.error_code', answered.error.code);
+    span.error('Queued calendar event delete refused');
+  }
+  span.end();
+  if (answered.kind === 'gone') {
+    activeCalendarSyncController()?.markStale('poke');
+    refreshAfterWrite(args.eventId);
+  }
+  if (answered.kind === 'refused') {
+    refreshAfterWrite(args.eventId);
+    args.onRefused?.(answered.error);
+  }
+}
+
+/**
+ * A queued delete settles before the server has it, so its patch is held
+ * until the server answers, and dropped if the server refuses it.
+ */
+async function holdUntilAnswered(
+  answer: Promise<QueuedCalendarDeleteAnswer>,
+  context: WeekPatchContext | undefined
+) {
+  const answered = await answer;
+  if (answered.kind === 'refused') context?.drop();
+  else context?.release();
+}
+
 /** Deletes an event (a recurring event's entire series) at the provider. */
 export function useDeleteCalendarEventMutation(callbacks?: DeleteCallbacks) {
   return useMutation(() => ({
     mutationFn: deleteCalendarEvent,
     ...withCallbacks<
-      unknown,
+      DeleteResult,
       Error,
       DeleteCalendarEventArgs,
-      CalendarMutationContext
+      WeekPatchContext
     >(
       {
-        onMutate: (args) =>
-          patchOccurrenceCaches((items) => applyDeletion(items, args)),
+        onMutate: (args) => patchOccurrenceCaches(deletionPatch(args)),
         onError: (_error, _args, context) => context?.rollback(),
-        onSettled: (_data, _error, args) => refreshAfterWrite(args.eventId),
+        onSettled: (data, _error, args, context) => {
+          if (data?.answer) {
+            fireAndForget(
+              holdUntilAnswered(data.answer, context),
+              'calendar.delete_event'
+            );
+          } else {
+            context?.release();
+          }
+          refreshAfterWrite(args.eventId);
+        },
       },
       callbacks
     ),
@@ -700,20 +867,22 @@ export interface UpdateCalendarEventArgs {
     UpdateCalendarEventRequest,
     'calendarId' | 'scope' | 'recurrenceId'
   >;
+  /** Runs once the update is saved locally and queued, before the server answers. */
+  onAccepted?: () => void;
 }
 
 type UpdateCallbacks = MutationCallbacks<
   CalendarEventEntity | undefined,
   Error,
   UpdateCalendarEventArgs,
-  CalendarMutationContext
+  WeekPatchContext
 >;
 
 /** The per-copy fields a patch rewrites on one copy of the event. */
 function applyCopyPatch<
   T extends Pick<
     CalendarEventEntity,
-    'title' | 'description' | 'location' | 'reminders'
+    'title' | 'description' | 'location' | 'reminders' | 'visibility'
   >,
 >(copy: T, patch: UpdateCalendarEventArgs['patch']): T {
   const next = { ...copy };
@@ -725,6 +894,9 @@ function applyCopyPatch<
   }
   if (patch.location !== undefined) {
     next.location = patch.location;
+  }
+  if (patch.visibility !== undefined && patch.visibility !== null) {
+    next.visibility = patch.visibility;
   }
   if (patch.reminders !== undefined && patch.reminders !== null) {
     next.reminders = patch.reminders;
@@ -814,33 +986,65 @@ export function useUpdateCalendarEventMutation(callbacks?: UpdateCallbacks) {
       CalendarEventEntity | undefined,
       Error,
       UpdateCalendarEventArgs,
-      CalendarMutationContext
+      WeekPatchContext
     >(
       {
         onMutate: (args) => {
           const patchesOneOccurrence =
             args.scope === 'this_event' && args.occurrenceKey !== undefined;
+          // Held over later answers: the copy it edits is chosen once.
+          let calendarId = args.calendarId;
           return patchOccurrenceCaches(
-            patchEventItems(args.eventId, (item) =>
-              patchesOneOccurrence &&
-              item.occurrence.occurrenceKey !== args.occurrenceKey
+            patchEventItems(args.eventId, (item) => {
+              calendarId ??= item.event.sources?.[0]?.calendarId;
+              return patchesOneOccurrence &&
+                item.occurrence.occurrenceKey !== args.occurrenceKey
                 ? item
-                : applyEventPatch(item, args)
-            )
+                : applyEventPatch(item, { ...args, calendarId });
+            })
           );
         },
         onError: (_error, _args, context) => context?.rollback(),
-        onSettled: (_data, _error, args) => refreshAfterWrite(args.eventId),
+        onSettled: (_data, _error, args, context) => {
+          context?.release();
+          refreshAfterWrite(args.eventId);
+        },
       },
       callbacks
     ),
   }));
 }
 
+/**
+ * The id the server issued for a created event, or undefined while the
+ * create still waits in the queue under a local id.
+ */
+export function serverIssuedEventId(eventId: string): string | undefined {
+  const landed = createdCalendarEventId(eventId);
+  if (landed) return landed;
+  return isCalendarEventCreating(eventId) ? undefined : eventId;
+}
+
+export type CreateCalendarEventArgs = CreateCalendarEventRequest & {
+  /**
+   * Runs with the event under its local id once the create is saved locally
+   * and queued, before the server answers. Never runs over REST.
+   */
+  onAccepted?: (event: CalendarEventEntity) => void;
+  /**
+   * The calendar `calendarId` names, as the caller already holds it, so the
+   * local copy is built without reading the calendar list. Never sent.
+   */
+  calendar?: Pick<
+    VisibleCalendar,
+    'id' | 'emailLinkId' | 'emailAddress' | 'capabilities'
+  >;
+};
+
 type CreateCallbacks = MutationCallbacks<
   CalendarEventEntity | undefined,
   Error,
-  CreateCalendarEventRequest,
+  CreateCalendarEventArgs,
   unknown
 >;
 
@@ -853,15 +1057,16 @@ type CreateCallbacks = MutationCallbacks<
  */
 export function useCreateCalendarEventMutation(callbacks?: CreateCallbacks) {
   return useMutation(() => ({
-    mutationFn: async (args: CreateCalendarEventRequest) => {
+    mutationFn: async (args: CreateCalendarEventArgs) => {
       if (answeringGraphqlCalendarHost())
         return (await executeGraphqlCreate(args)).event;
-      return await throwOnErr(() => emailClient.createCalendarEvent(args));
+      const { onAccepted: _accepted, calendar: _calendar, ...request } = args;
+      return await throwOnErr(() => emailClient.createCalendarEvent(request));
     },
     ...withCallbacks<
       CalendarEventEntity | undefined,
       Error,
-      CreateCalendarEventRequest
+      CreateCalendarEventArgs
     >(
       {
         onSuccess: (event, args) => {

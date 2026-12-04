@@ -1,11 +1,14 @@
 //! Unit tests for the notification services.
 
 mod access_request_delivery;
+mod agent_session_settings;
 mod android;
 mod channel_settings;
 mod ios_navigation;
+mod mobile_push_preference;
 mod status_updates;
 
+use crate::domain::agent_session_settings::AgentSessionNotificationSettings;
 use crate::domain::channel_settings::ChannelNotificationSettings;
 use crate::domain::models::apple::APNSPushNotification;
 use crate::domain::models::device::DeviceType;
@@ -112,7 +115,10 @@ struct MockRepository {
     muted_users: HashSet<MacroUserIdStr<'static>>,
     unsubscribed_users: HashSet<MacroUserIdStr<'static>>,
     type_disabled_users: HashSet<MacroUserIdStr<'static>>,
+    disabled_types: HashMap<&'static str, HashSet<MacroUserIdStr<'static>>>,
     channel_settings: HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>,
+    agent_session_settings:
+        HashMap<(Uuid, MacroUserIdStr<'static>), AgentSessionNotificationSettings>,
     section_settings:
         HashMap<MacroUserIdStr<'static>, BTreeMap<ChannelSection, SectionNotificationSettings>>,
     device_endpoints: HashMap<MacroUserIdStr<'static>, Vec<DeviceEndpoint>>,
@@ -139,7 +145,9 @@ impl MockRepository {
             muted_users: HashSet::new(),
             unsubscribed_users: HashSet::new(),
             type_disabled_users: HashSet::new(),
+            disabled_types: HashMap::new(),
             channel_settings: HashMap::new(),
+            agent_session_settings: HashMap::new(),
             section_settings: HashMap::new(),
             device_endpoints: HashMap::new(),
             created_notifications: Mutex::new(Vec::new()),
@@ -212,6 +220,19 @@ impl MockRepository {
         self
     }
 
+    /// Disable only `notification_event_type` for `user_id`.
+    fn with_disabled_type(
+        mut self,
+        notification_event_type: &'static str,
+        user_id: MacroUserIdStr<'static>,
+    ) -> Self {
+        self.disabled_types
+            .entry(notification_event_type)
+            .or_default()
+            .insert(user_id);
+        self
+    }
+
     fn with_section_settings(
         mut self,
         user_id: MacroUserIdStr<'static>,
@@ -231,6 +252,17 @@ impl MockRepository {
         settings: ChannelNotificationSettings,
     ) -> Self {
         self.channel_settings.insert(user_id, settings);
+        self
+    }
+
+    fn with_agent_session_settings(
+        mut self,
+        session_id: Uuid,
+        user_id: MacroUserIdStr<'static>,
+        settings: AgentSessionNotificationSettings,
+    ) -> Self {
+        self.agent_session_settings
+            .insert((session_id, user_id), settings);
         self
     }
 
@@ -313,6 +345,19 @@ impl NotificationRepository for MockRepository {
             .iter()
             .filter(|(user_id, _)| user_ids.contains(user_id))
             .map(|(user_id, settings)| (user_id.clone(), settings.clone()))
+            .collect())
+    }
+
+    async fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report> {
+        Ok(self
+            .agent_session_settings
+            .iter()
+            .filter(|((session, user_id), _)| *session == session_id && user_ids.contains(user_id))
+            .map(|((_, user_id), settings)| (user_id.clone(), settings.clone()))
             .collect())
     }
 
@@ -627,10 +672,14 @@ impl NotificationRepository for MockRepository {
 
     async fn get_users_with_type_disabled<'a>(
         &self,
-        _notification_event_type: &str,
+        notification_event_type: &str,
         _user_ids: &[MacroUserIdStr<'a>],
     ) -> Result<HashSet<MacroUserIdStr<'static>>, Report> {
-        Ok(self.type_disabled_users.clone())
+        let mut disabled = self.type_disabled_users.clone();
+        if let Some(users) = self.disabled_types.get(notification_event_type) {
+            disabled.extend(users.iter().cloned());
+        }
+        Ok(disabled)
     }
 
     async fn get_disabled_notification_types(
@@ -683,6 +732,16 @@ impl NotificationRepository for std::sync::Arc<MockRepository> {
     ) -> Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report> {
         (**self)
             .get_channel_notification_settings(channel_id, user_ids)
+            .await
+    }
+
+    async fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report> {
+        (**self)
+            .get_agent_session_notification_settings(session_id, user_ids)
             .await
     }
 

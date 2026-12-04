@@ -10,14 +10,14 @@ use crate::domain::knob_entities::UnusableKnob;
 use crate::domain::models::{
     ActionConfiguration, ActionConfigurationUpdate, ActionExecutionRecord, ActionPolicyError,
     AlreadyRunningError, CreatedItem, CreatedRoutine, InProgressExecution, ListScope, ListedAction,
-    ListedRun, OwnerNotUserError, Requester, RoutineCheck, RunCaller, Schedule, ScheduledAction,
-    SubRoutineKey,
+    ListedRun, OwnerNotUserError, Requester, RoutineAppsError, RoutineCheck, RunCaller, Schedule,
+    ScheduledAction, SpawnSubRoutine, SubRoutineKey,
 };
 use crate::domain::ports::{SavedAction, ScheduledActionService};
 use crate::domain::target_validation::TargetValidationError;
 use crate::domain::templates::TemplateInputError;
 use agent_session::domain::routines::RoutineSessionError;
-use ai_billing::{AiAdmissionError, inbound::admission::AiAdmissionErrorBody};
+use ai_billing::{AiAdmissionError, PlanTier, inbound::admission::AiAdmissionErrorBody};
 use axum::extract::{FromRef, Path, Query, State, rejection::JsonRejection};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -41,8 +41,11 @@ use model_owner::Owner;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+mod app_refusal;
 #[cfg(test)]
 pub(crate) mod test;
+
+pub use app_refusal::{RoutineAppsCode, RoutineAppsErrorBody};
 
 /// Canonical trigger plus deprecated cron fields for existing clients. Event
 /// responses omit legacy fields rather than inventing a schedule or timezone.
@@ -134,7 +137,8 @@ pub struct ListActionsQuery {
 pub struct ExecutionRecordResponse {
     #[serde(flatten)]
     pub record: ActionExecutionRecord,
-    /// The sub-routines this run created that still follow the routine.
+    /// The sub-routines this run created, or last spawned from a definition
+    /// under their key, that still follow the routine.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<CreatedRoutine>,
 }
@@ -251,6 +255,10 @@ where
         .route(
             "/scheduled-actions/check",
             post(check_action::<S, Svc, Auth>),
+        )
+        .route(
+            "/scheduled-actions/spawn",
+            post(spawn_sub_routine::<S, Svc, Auth>),
         )
         .route("/scheduled-actions/catalog", get(catalog::<S, Svc, Auth>))
         .with_state(state)
@@ -381,6 +389,7 @@ where
         (status = 200, body = ScheduledActionResponse, description = "The sub-routine its key already named, updated"),
         (status = 400, body = String),
         (status = 401, body = String),
+        (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
         (status = 403, body = String),
         (status = 409, body = String, description = "The routine already has the most active sub-routines it can"),
         (status = 500, body = String),
@@ -450,6 +459,61 @@ where
     Ok((
         StatusCode::CREATED,
         Json(ScheduledActionResponse::from(created)),
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/scheduled-actions/spawn",
+    tag = "scheduled actions",
+    operation_id = "spawn_sub_routine",
+    request_body = SpawnSubRoutine,
+    responses(
+        (status = 201, body = ScheduledActionResponse),
+        (status = 200, body = ScheduledActionResponse, description = "The sub-routine its key already named, updated"),
+        (status = 400, body = String, description = "Not from a routine's run, no such sub-routine, or inputs that don't fit it"),
+        (status = 401, body = String),
+        (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
+        (status = 403, body = String),
+        (status = 409, body = String, description = "The routine already has the most active sub-routines it can"),
+        (status = 500, body = String),
+    )
+)]
+/// Spawn one of the sub-routines the running routine defines. Only a
+/// routine's run may, proven by its credential as a create is; the new
+/// routine is that routine's sub-routine.
+pub async fn spawn_sub_routine<S, Svc, Auth>(
+    State(state): State<ScheduledActionRouterState<S, Svc, Auth>>,
+    CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
+    user: Result<
+        MacroAuthorizationExtractor<Auth, UserOrInternal>,
+        macro_authorization::MacroAuthorizationRejection,
+    >,
+    headers: axum::http::HeaderMap,
+    body: Result<Json<SpawnSubRoutine>, JsonRejection>,
+) -> Result<impl IntoResponse, ScheduledActionApiError>
+where
+    S: ScheduledActionService + Send + Sync + 'static,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let Json(req) = body.map_err(ScheduledActionApiError::InvalidRequest)?;
+    let caller = RunCaller {
+        routine: agent_correlation::context::current_routine(),
+        correlation: agent_correlation::context::current(),
+        requester: requester(user.as_ref().ok().map(|user| &user.authorization), &headers),
+    };
+    let saved = state
+        .service
+        .spawn_sub_routine(&principal, req, caller)
+        .await?;
+    let status = match saved {
+        SavedAction::Created(_) => StatusCode::CREATED,
+        SavedAction::Updated(_) => StatusCode::OK,
+    };
+    Ok((
+        status,
+        Json(ScheduledActionResponse::from(saved.into_action())),
     ))
 }
 
@@ -534,6 +598,7 @@ where
     responses(
         (status = 200, body = ScheduledActionResponse),
         (status = 400, body = String),
+        (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
         (status = 409, body = String, description = "Configuration changed or execution is active"),
         (status = 401, body = String),
         (status = 404, body = String),
@@ -629,6 +694,7 @@ where
     responses(
         (status = 200, body = ScheduledActionResponse),
         (status = 400, body = String),
+        (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
         (status = 409, body = String, description = "Configuration changed or execution is active"),
         (status = 401, body = String),
         (status = 404, body = String),
@@ -739,6 +805,7 @@ where
         (status = 404, body = String),
         (status = 409, body = String, description = "Action is already running"),
         (status = 402, body = AiAdmissionErrorBody, description = "AI allowance exhausted"),
+        (status = 422, body = RoutineAppsErrorBody, description = "The routine's apps aren't all connected, or its agent can't use apps"),
         (status = 503, body = AiAdmissionErrorBody, description = "AI usage validation unavailable; retry later"),
         (status = 500, body = String),
     )
@@ -938,6 +1005,25 @@ impl From<anyhow::Error> for ScheduledActionApiError {
     }
 }
 
+/// A write that would activate more routines than the owner's plan allows.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct RoutineLimitErrorBody {
+    /// Human-readable explanation.
+    pub error: String,
+    pub code: RoutineLimitCode,
+    /// How many routines the plan allows to be active at once.
+    pub limit: u32,
+    /// The plan the limit comes from.
+    pub plan: PlanTier,
+}
+
+/// Stable code clients match on, distinct from AI allowance codes.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RoutineLimitCode {
+    RoutineLimitReached,
+}
+
 impl IntoResponse for ScheduledActionApiError {
     fn into_response(self) -> axum::response::Response {
         let error = match self {
@@ -957,6 +1043,18 @@ impl IntoResponse for ScheduledActionApiError {
         }
         if let Some(policy) = error.downcast_ref::<ActionPolicyError>() {
             let status = match policy {
+                ActionPolicyError::RoutineLimitReached(limit) => {
+                    return (
+                        StatusCode::PAYMENT_REQUIRED,
+                        Json(RoutineLimitErrorBody {
+                            error: policy.to_string(),
+                            code: RoutineLimitCode::RoutineLimitReached,
+                            limit: limit.max_active(),
+                            plan: limit.plan(),
+                        }),
+                    )
+                        .into_response();
+                }
                 ActionPolicyError::NotFound => StatusCode::NOT_FOUND,
                 ActionPolicyError::UpdateConflict
                 | ActionPolicyError::TooManySubRoutines
@@ -966,15 +1064,23 @@ impl IntoResponse for ScheduledActionApiError {
                 }
                 ActionPolicyError::NoFutureFirings
                 | ActionPolicyError::EventManagementDisabled
+                | ActionPolicyError::EmailLabelsDisabled
+                | ActionPolicyError::TaskDatesDisabled
+                | ActionPolicyError::SubRoutinesDisabled
                 | ActionPolicyError::ConditionsDisabled
                 | ActionPolicyError::InvalidAppearance(_)
                 | ActionPolicyError::GithubNotLinked
+                | ActionPolicyError::UnknownInboxes
                 | ActionPolicyError::DescriptionTooLong
                 | ActionPolicyError::KeyOutsideRun
+                | ActionPolicyError::SpawnOutsideRun
+                | ActionPolicyError::Spawn(_)
+                | ActionPolicyError::InvalidSubRoutine { .. }
                 | ActionPolicyError::InvalidKey
-                | ActionPolicyError::NotSubRoutine => StatusCode::BAD_REQUEST,
+                | ActionPolicyError::NotSubRoutine
+                | ActionPolicyError::NulCharacter(_) => StatusCode::BAD_REQUEST,
             };
-            return (status, policy.to_string()).into_response();
+            return (status, policy.for_caller()).into_response();
         }
         if let Some(draft) = error.downcast_ref::<InvalidDraft>() {
             return (StatusCode::BAD_REQUEST, draft.to_string()).into_response();
@@ -1005,9 +1111,13 @@ impl IntoResponse for ScheduledActionApiError {
                 | TargetValidationError::ItemsUnavailable => StatusCode::BAD_REQUEST,
                 TargetValidationError::ExplicitAgentRequired
                 | TargetValidationError::ExplicitAppsRequired
-                | TargetValidationError::ExplicitStepsRequired => StatusCode::CONFLICT,
+                | TargetValidationError::ExplicitStepsRequired
+                | TargetValidationError::ExplicitSubRoutinesRequired => StatusCode::CONFLICT,
             };
             return (status, validation.to_string()).into_response();
+        }
+        if let Some(refusal) = error.downcast_ref::<RoutineAppsError>() {
+            return app_refusal::response(refusal);
         }
         if let Some(session) = error.downcast_ref::<RoutineSessionError>() {
             let (status, message) = match session {

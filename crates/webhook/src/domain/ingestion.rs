@@ -15,6 +15,7 @@ use crate::domain::{
     models::{NormalizedWebhookEvent, WebhookEventQueueMessage},
     ports::{WebhookEventEnqueuer, WebhookRepo, WebhookWorkspaceResolver},
 };
+use agent_mail_events::AgentMailTopicEvent;
 use agent_session::domain::events::{AgentSessionLifecycleEvent, AgentSessionLifecycleEventName};
 use agent_trigger::domain::broker_events::AgentTriggerTopicEvent;
 use call::domain::notification_events::CallNotificationEvent;
@@ -42,6 +43,7 @@ const USER_ENTITY_TYPE: &str = "user";
 const WEBHOOK_ENTITY_TYPE: &str = "webhook";
 const AGENT_SESSION_ENTITY_TYPE: &str = "agent_session";
 const PASSWORD_ITEM_ENTITY_TYPE: &str = "password_item";
+const AGENT_MAIL_MESSAGE_ENTITY_TYPE: &str = "agent_mail_message";
 
 /// Webhook event ingestion error.
 #[derive(Debug, thiserror::Error)]
@@ -150,6 +152,12 @@ pub trait WebhookEventIngestionService: Clone + Send + Sync + 'static {
     fn ingest_password_event(
         &self,
         event: Event<PasswordTopicEvent>,
+    ) -> impl Future<Output = Result<(), WebhookEventIngestionError>> + Send;
+
+    /// Ingest one `macro.agent_mail` event envelope.
+    fn ingest_agent_mail_event(
+        &self,
+        event: Event<AgentMailTopicEvent>,
     ) -> impl Future<Output = Result<(), WebhookEventIngestionError>> + Send;
 }
 
@@ -309,7 +317,15 @@ pub(crate) fn normalized_document_event(
         });
     }
 
-    let broker_envelope = serde_json::to_value(event)?;
+    let mut broker_envelope = serde_json::to_value(event)?;
+    // Who a sharing change left out routes realtime removals; it is not part
+    // of what a subscriber is told about the document.
+    if let Some(metadata) = broker_envelope
+        .get_mut("metadata")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        metadata.remove("lost_access");
+    }
     Ok(Some(normalized_event(
         event.event_id,
         event.schema_version,
@@ -436,6 +452,11 @@ pub(crate) fn normalized_password_event(
             metadata.recipient_user_id.clone(),
             metadata.item_id.to_string(),
         ),
+        PasswordTopicEvent::CredentialChanged(metadata) => (
+            "passwords.credential.changed",
+            metadata.recipient_user_id.clone(),
+            metadata.item_id.to_string(),
+        ),
     };
     let mut broker_envelope = serde_json::to_value(event)?;
     if let Some(metadata) = broker_envelope
@@ -455,6 +476,45 @@ pub(crate) fn normalized_password_event(
         ),
         recipient,
     ))
+}
+
+/// Normalize one agent mailbox fact addressed to a single agent and remove its
+/// private routing field. The entity is the mailbox message; the agent is the
+/// only audience. The `traceparent` stays, so the agent's handling joins the
+/// delivery's trace. `None` for a `mail.changed` hint, which is for the web
+/// app's live mailbox view and reaches no webhook or stream.
+pub(crate) fn normalized_agent_mail_event(
+    event: &Event<AgentMailTopicEvent>,
+) -> Result<Option<(NormalizedWebhookEvent, MacroUserIdStr<'static>)>, WebhookEventIngestionError> {
+    let (event_name, recipient, message_id) = match &event.event {
+        AgentMailTopicEvent::Received(metadata) => (
+            "mail.received",
+            metadata.recipient_user_id.clone(),
+            metadata.message_id.as_str(),
+        ),
+        AgentMailTopicEvent::Changed(_) => {
+            tracing::debug!(event_id = %event.event_id, "skipping a mail.changed hint");
+            return Ok(None);
+        }
+    };
+    let mut broker_envelope = serde_json::to_value(event)?;
+    if let Some(metadata) = broker_envelope
+        .get_mut("metadata")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        metadata.remove("recipientUserId");
+    }
+    Ok(Some((
+        normalized_event(
+            event.event_id,
+            event.schema_version,
+            event_name,
+            AGENT_MAIL_MESSAGE_ENTITY_TYPE,
+            message_id,
+            broker_envelope,
+        ),
+        recipient,
+    )))
 }
 
 /// Normalize one message fact.
@@ -708,7 +768,6 @@ pub(crate) fn lifecycle_audience(event: &AgentSessionLifecycleEvent) -> Lifecycl
         | AgentSessionLifecycleEvent::Settled(_)
         | AgentSessionLifecycleEvent::WaitingForInput(_)
         | AgentSessionLifecycleEvent::InputReceived(_)
-        | AgentSessionLifecycleEvent::Mentioned(_)
         | AgentSessionLifecycleEvent::Stopped(_)
         | AgentSessionLifecycleEvent::Renamed(_) => LifecycleAudience::Session,
     }
@@ -872,6 +931,24 @@ where
     ) -> Result<(), WebhookEventIngestionError> {
         let (normalized, recipient) = normalized_password_event(&event)?;
         // Only the addressed account's personal workspace receives it.
+        self.match_and_enqueue(normalized, vec![recipient.as_ref().to_string()])
+            .await
+    }
+
+    #[tracing::instrument(
+        name = "webhook.ingest_agent_mail_event",
+        skip_all,
+        fields(event_id = %event.event_id),
+        err
+    )]
+    async fn ingest_agent_mail_event(
+        &self,
+        event: Event<AgentMailTopicEvent>,
+    ) -> Result<(), WebhookEventIngestionError> {
+        let Some((normalized, recipient)) = normalized_agent_mail_event(&event)? else {
+            return Ok(());
+        };
+        // Only the addressed agent's personal workspace receives it.
         self.match_and_enqueue(normalized, vec![recipient.as_ref().to_string()])
             .await
     }

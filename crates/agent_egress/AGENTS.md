@@ -28,8 +28,8 @@ MCP app, a custom server, or a GitHub installation token) on each request.
   `Forwarder`.
 - `src/outbound/mcp_credentials.rs` / `macro_mcp.rs` / `github_tokens.rs`:
   the credential resolvers. Connected apps and custom servers resolve only
-  through `connectors::McpConnectionsService` (`connections(owner)
-  .scoped(selection).permit(key)` then `upstream`); never read a connection
+  through `connectors::McpConnectionsService` (`connections_to(owner,
+  sought).scoped(selection).permit(key)` then `upstream`); never read a connection
   store, the flag or the overlay table here.
 - The agent's selected app list (`SessionGrant::selection`, from the
   session's `AgentMcpServers`) is a permission: a destination outside it is
@@ -46,6 +46,14 @@ MCP app, a custom server, or a GitHub installation token) on each request.
   answers the connect prompt. A `how_to_connect` call that reaches a
   connected app or server is answered locally too (the upstream has no
   such tool), saying its tools arrive with the next session.
+- `AccountMcpExchange` (`src/domain/service/account.rs`): `tools/list`/
+  `tools/call` on an account's own connected apps and custom servers, with no
+  session: an agent teammate's scripts calling with its own key. It resolves
+  over everything the account connected (`Selection::All`), never reaches
+  Macro's own server or previews, holds nothing for approval, and shares the
+  budgeted transport. `McpCaller` names who an exchange is for: a session
+  (whose agent Macro's own server signs in, and whose upstream MCP sessions
+  are its own) or an account (one upstream MCP session per app it calls).
 - `src/inbound/axum_router.rs`: the HTTP entry point the sandbox calls.
 - `SessionMcpExchange` (`src/domain/service/actor.rs`): in-process
   `tools/list`/`tools/call` on a connected app or custom server for a caller
@@ -122,6 +130,16 @@ scope, `dry_run` for a routine's dry run).
   results. A new upstream session's handshake is its own
   `connected_app.mcp_connect` child, and a `tools/call`'s pacing is its
   `mcp.call_budget` child (`wait_ms`, `attempts`, `rate_limited`).
+- The sandbox proxy's routes never mark a refusal as an error. A closed
+  session, a missing token, an unknown server or a disallowed method
+  (`EgressError::is_refusal`) is logged at `info` and leaves its spans unset,
+  so error spans and error logs stay about faults (upstream, internal, an
+  unreachable repository), which also mark the route's span through
+  `otel.status_code`. Log a new refusal through `log_proxy_error` (or, in a
+  step under the proxy, only a fault through `log_fault`), and never put `err`
+  on a route's, resolver's or the session authority's
+  `#[tracing::instrument]`: an event carrying the error marks the span at any
+  level.
 
 ## Gotchas
 
@@ -132,6 +150,11 @@ scope, `dry_run` for a routine's dry run).
   before sending: a custom server's URL is whatever its owner typed.
   Their `AddressPolicy` comes from the environment, so only a local stack
   reaches private addresses.
+- An MCP event-stream `GET` whose upstream answers 2xx with anything but
+  `text/event-stream` (some hosted servers answer a web page) is answered 405
+  with no body, as a server offering no stream would: an MCP client reads any
+  2xx as a stream and, when it ends, reopens it in a loop for the session's
+  life.
 
 ## Related
 

@@ -10,7 +10,6 @@ import {
   statusError,
 } from '@core/util/safeFetch';
 import { Telemetry } from '@macro-inc/observability';
-
 import { makePersisted } from '@solid-primitives/storage';
 import { ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
@@ -33,6 +32,8 @@ import type {
   GithubLinkStatusResponse,
   GithubPullRequestMergeabilityRequest,
   GithubPullRequestMergeabilityResponse,
+  GithubPullRequestMergeOptions,
+  GithubPullRequestNumber,
   GmailLinkStatusResponse,
   InitGithubLinkResponse,
   InitGmailLinkResponse,
@@ -41,7 +42,9 @@ import type {
   MergeGithubPullRequestResponse,
   PatchUserTutorialRequest,
   PutCursorDefaultModelRequest,
+  ReadGithubPullRequestMergeStatus,
   SendMobileWelcomeEmailResponse,
+  SetGithubPullRequestAutoMergeRequest,
   SetGithubPullRequestDraftRequest,
   SetGithubPullRequestDraftResponse,
   SetGithubPullRequestStateRequest,
@@ -50,8 +53,10 @@ import type {
   UserQuota,
 } from './generated/schemas';
 import type { AgentApiKey } from './generated/schemas/agentApiKey';
+import type { AgentSetupParams } from './generated/schemas/agentSetupParams';
 import type { AgentSetupResponse } from './generated/schemas/agentSetupResponse';
 import type { AppleLoginRequest } from './generated/schemas/appleLoginRequest';
+import type { BillingInterval } from './generated/schemas/billingInterval';
 import type { CreatedTeamInviteLinkResponse } from './generated/schemas/createdTeamInviteLinkResponse';
 import type { CreateGtmInviteLinkRequest } from './generated/schemas/createGtmInviteLinkRequest';
 import type { CreateTeamRequest } from './generated/schemas/createTeamRequest';
@@ -94,6 +99,7 @@ import type { UserName } from './generated/schemas/userName';
 import type { UserNames } from './generated/schemas/userNames';
 import type { UserOrganizationResponse } from './generated/schemas/userOrganizationResponse';
 import type { UserTokensResponse } from './generated/schemas/userTokensResponse';
+import { readTooManyPendingLinks } from './pending-links-refusal';
 
 const authHost = SERVER_HOSTS['auth-service'];
 
@@ -173,6 +179,9 @@ async function getAccessToken(): Promise<string | null> {
           accessToken,
           refreshToken,
         });
+        // A sign-out or sign-in replaced the tokens meanwhile: storing these
+        // would bring back the account this refresh started from.
+        if (accessTokenData()?.refreshToken !== refreshToken) return null;
 
         if (result.isOk()) {
           // After successful refresh, get the updated access token from storage
@@ -361,10 +370,12 @@ export const authServiceClient = {
     );
   },
   async logout() {
+    // A plain request, never refreshed: sign-out suspends refreshes, and the
+    // server ends this account's single sign-on sessions from its access
+    // token cookie even once it has expired. `endServerSession` refreshes
+    // and retries once if an older server answers 401.
     setAccessTokenData(null);
-    return (
-      await authApiFetch<EmptyResponse>(`/logout`, { method: 'POST' })
-    ).map((result) => result);
+    return authApiFetch<EmptyResponse>(`/logout`, { method: 'POST' });
   },
   async getUserInfo() {
     return (
@@ -469,9 +480,9 @@ export const authServiceClient = {
       )
     ).map((result) => result);
   },
-  async agentSetup() {
+  async agentSetup(args: AgentSetupParams) {
     return await fetchWithAuth<AgentSetupResponse>(
-      `${authHost}/user/agent_setup`,
+      `${authHost}/user/agent_setup${args.rotate === true ? '?rotate=true' : ''}`,
       { method: 'POST' }
     );
   },
@@ -611,6 +622,41 @@ export const authServiceClient = {
         }
       )
     ).map((result) => result);
+  },
+
+  async getGithubPullRequestMergeStatus(
+    args: ReadGithubPullRequestMergeStatus
+  ) {
+    return fetchWithAuth<MergeGithubPullRequestResponse, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/merge_status`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubMergeErrorResponseHandler,
+      }
+    );
+  },
+  async getGithubPullRequestMergeOptions(args: GithubPullRequestNumber) {
+    return fetchWithAuth<GithubPullRequestMergeOptions, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/merge_options`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubUpdateErrorResponseHandler,
+      }
+    );
+  },
+  async setGithubPullRequestAutoMerge(
+    args: SetGithubPullRequestAutoMergeRequest
+  ) {
+    return fetchWithAuth<GithubPullRequestMergeOptions, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/auto_merge`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubUpdateErrorResponseHandler,
+      }
+    );
   },
   async setGithubPullRequestDraft(args: SetGithubPullRequestDraftRequest) {
     return (
@@ -850,6 +896,9 @@ export const authServiceClient = {
     };
     /** The plan to subscribe to. The backend defaults to Premium. */
     plan?: PaidPlan;
+    /** How often it bills; the backend defaults to monthly. Premium is
+     * monthly only. */
+    interval?: BillingInterval;
     /** Request the server-validated first-subscription trial. */
     onboardingTrial?: boolean;
   }) {
@@ -863,6 +912,7 @@ export const authServiceClient = {
           discount: args.discount ?? undefined,
           metadata: args.metadata,
           plan: args.plan,
+          interval: args.interval,
           onboardingTrial: args.onboardingTrial,
         }),
         errorResponseHandler: async (response) => {
@@ -1243,10 +1293,7 @@ export const authServiceClient = {
             return { code: 'PAYMENT_REQUIRED', message: 'Payment required' };
           }
           if (response.status === 429) {
-            return {
-              code: 'TOO_MANY_PENDING_LINKS',
-              message: 'Too many pending inbox connections',
-            };
+            return readTooManyPendingLinks(response);
           }
           return {
             code: 'HTTP_ERROR',
@@ -1278,10 +1325,7 @@ export const authServiceClient = {
           return { code: 'PAYMENT_REQUIRED', message: 'Payment required' };
         }
         if (response.status === 429) {
-          return {
-            code: 'TOO_MANY_PENDING_LINKS',
-            message: 'Too many pending inbox connections',
-          };
+          return readTooManyPendingLinks(response);
         }
         return {
           code: 'HTTP_ERROR',

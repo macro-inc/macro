@@ -35,4 +35,5 @@ model_user = { path = "../model_user" }
 rootcause = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { workspace = true }
 wiremock = { workspace = true }

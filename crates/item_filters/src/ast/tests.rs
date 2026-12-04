@@ -1532,6 +1532,79 @@ fn crm_addresses_expand_to_any_direction_or() {
     assert!(s.contains("alice@acme.com"));
 }
 
+fn crm_ast(email_filters: crate::EmailFilters) -> EntityFilterAst {
+    EntityFilterAst::new_from_filters(EntityFilters {
+        email_filters,
+        ..Default::default()
+    })
+    .unwrap()
+    .unwrap()
+}
+
+#[test]
+fn a_scope_requires_its_tree_once() {
+    let typed = crm_ast(crate::EmailFilters {
+        crm_domains: vec!["Acme.com".to_string()],
+        senders: vec!["sender@example.com".to_string()],
+        ..Default::default()
+    });
+    let scope = typed.email_filter.crm_scope.clone().unwrap();
+    let tree = typed.email_filter.tree.clone();
+    let json = |tree: &LiteralTree<EmailLiteral>| serde_json::to_value(tree).unwrap();
+
+    // The typed filters' tree already has the scope: it is left as it is.
+    let kept = email::require_crm_scope(tree.clone(), &scope).unwrap();
+    assert!(Arc::ptr_eq(kept.as_ref().unwrap(), tree.as_ref().unwrap()));
+
+    // The tag alone reads the scope's records.
+    let scope_only = crm_ast(crate::EmailFilters {
+        crm_domains: vec!["acme.com".to_string()],
+        ..Default::default()
+    })
+    .email_filter
+    .tree;
+    assert_eq!(
+        json(&email::require_crm_scope(None, &scope).unwrap()),
+        json(&scope_only)
+    );
+
+    // Another tree beside the tag gets the scope ANDed in, and only once.
+    let other = crm_ast(crate::EmailFilters {
+        senders: vec!["sender@example.com".to_string()],
+        ..Default::default()
+    })
+    .email_filter
+    .tree;
+    let required = email::require_crm_scope(other.clone(), &scope).unwrap();
+    assert_eq!(json(&required), json(&tree));
+    let again = email::require_crm_scope(required.clone(), &scope).unwrap();
+    assert!(Arc::ptr_eq(
+        again.as_ref().unwrap(),
+        required.as_ref().unwrap()
+    ));
+
+    // A scope for other records is not taken for this one.
+    let other_scope = CrmScope::Domains(vec!["other.com".to_string()]);
+    assert_ne!(
+        json(&email::require_crm_scope(tree.clone(), &other_scope).unwrap()),
+        json(&tree)
+    );
+}
+
+#[test]
+fn a_scope_that_names_no_valid_record_is_rejected() {
+    let domain = CrmScope::Domains(vec!["not a domain".to_string()]);
+    assert_matches!(
+        email::require_crm_scope(None, &domain),
+        Err(ExpandErr::InvalidCrmDomain(_))
+    );
+    let address = CrmScope::Addresses(vec!["not-an-address".to_string()]);
+    assert_matches!(
+        email::require_crm_scope(None, &address),
+        Err(ExpandErr::InvalidCrmAddress(_))
+    );
+}
+
 #[test]
 fn crm_domains_and_addresses_together_is_rejected() {
     let f = EntityFilters {
@@ -2036,22 +2109,24 @@ fn date_property_expansion_preserves_utc_boundaries_and_negates_missing() {
         Some(DateRange {
             start: Some(start),
             end: Some(end),
+            whole_days_in: None,
         }),
         None,
     );
     assert_matches!(range.properties_filter.as_deref().unwrap(), Expr::Literal(properties::PropertiesLiteral {
-        value: PropertyMatchValue::DateRange(DateRange { start: lower, end: upper }), ..
+        value: PropertyMatchValue::DateRange(DateRange { start: lower, end: upper, whole_days_in: None }), ..
     }) if *lower == Some(start) && *upper == Some(end));
     let missing = make(None, Some(false));
     assert_matches!(missing.properties_filter.as_deref().unwrap(), Expr::Not(inner)
-        if matches!(inner.as_ref(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: None, end: None }), .. })));
+        if matches!(inner.as_ref(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: None, end: None, whole_days_in: None }), .. })));
     let present = make(None, Some(true));
     assert_matches!(
         present.properties_filter.as_deref().unwrap(),
         Expr::Literal(properties::PropertiesLiteral {
             value: PropertyMatchValue::DateRange(DateRange {
                 start: None,
-                end: None
+                end: None,
+                whole_days_in: None,
             }),
             ..
         })
@@ -2061,18 +2136,20 @@ fn date_property_expansion_preserves_utc_boundaries_and_negates_missing() {
         Some(DateRange {
             start: Some(start),
             end: None,
+            whole_days_in: None,
         }),
         None,
     );
-    assert_matches!(open_end.properties_filter.as_deref().unwrap(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: lower, end: None }), .. }) if *lower == Some(start));
+    assert_matches!(open_end.properties_filter.as_deref().unwrap(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: lower, end: None, whole_days_in: None }), .. }) if *lower == Some(start));
     let open_start = make(
         Some(DateRange {
             start: None,
             end: Some(end),
+            whole_days_in: None,
         }),
         None,
     );
-    assert_matches!(open_start.properties_filter.as_deref().unwrap(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: None, end: upper }), .. }) if *upper == Some(end));
+    assert_matches!(open_start.properties_filter.as_deref().unwrap(), Expr::Literal(properties::PropertiesLiteral { value: PropertyMatchValue::DateRange(DateRange { start: None, end: upper, whole_days_in: None }), .. }) if *upper == Some(end));
 }
 
 #[test]
@@ -2152,5 +2229,130 @@ fn email_attachment_literal_names_kinds_in_snake_case() {
     assert!(
         serde_json::from_value::<Expr<EmailLiteral>>(json!({ "l": { "Attachment": "zip" } }))
             .is_err()
+    );
+}
+
+#[test]
+fn whole_day_zones_take_only_zone_shaped_names() {
+    use properties::WholeDayZone;
+    for name in [
+        "UTC",
+        "America/Los_Angeles",
+        "America/Argentina/ComodRivadavia",
+        "America/Port-au-Prince",
+        "Etc/GMT+5",
+        "Etc/GMT-14",
+    ] {
+        assert_eq!(WholeDayZone::new(name).unwrap().as_str(), name);
+    }
+    for name in ["", "UTC'; --", "Europe/Berlin ", "A".repeat(65).as_str()] {
+        assert!(WholeDayZone::new(name).is_err(), "{name:?}");
+    }
+    let literal =
+        json!({"pd": Uuid::nil(), "et": null, "v": {"dr": {"whole_days_in": "UTC' OR TRUE"}}});
+    assert!(serde_json::from_value::<properties::PropertiesLiteral>(literal).is_err());
+}
+
+#[test]
+fn whole_day_zones_reach_every_date_literal_soup_reads_and_replace_old_ones() {
+    use properties::{DateRange, PropertiesLiteral, PropertyMatchValue, WholeDayZone};
+    let date = |zone: Option<&str>| PropertiesLiteral {
+        property_definition_id: Uuid::nil(),
+        entity_type: None,
+        value: PropertyMatchValue::DateRange(DateRange {
+            start: None,
+            end: None,
+            whole_days_in: zone.map(|zone| WholeDayZone::new(zone).unwrap()),
+        }),
+    };
+    let option = PropertiesLiteral {
+        property_definition_id: Uuid::nil(),
+        entity_type: None,
+        value: PropertyMatchValue::SelectOption(Uuid::nil()),
+    };
+    let filter = EntityFilterAst {
+        properties_filter: Some(Arc::new(Expr::and(
+            Expr::val(date(Some("Europe/Berlin"))),
+            Expr::is_not(Expr::or(Expr::val(date(None)), Expr::val(option.clone()))),
+        ))),
+        document_filter: Some(Arc::new(Expr::val(DocumentLiteral::Property(date(None))))),
+        ..EntityFilterAst::default()
+    };
+    let zones = |filter: &EntityFilterAst| {
+        let mut zones = Vec::new();
+        let mut visit = |literal: &PropertiesLiteral| {
+            if let PropertyMatchValue::DateRange(range) = &literal.value {
+                zones.push(
+                    range
+                        .whole_days_in
+                        .as_ref()
+                        .map(|zone| zone.as_str().to_owned()),
+                );
+            }
+        };
+        fn walk<T>(expr: &Expr<T>, visit: &mut impl FnMut(&T)) {
+            match expr {
+                Expr::And(a, b) | Expr::Or(a, b) => {
+                    walk(a, visit);
+                    walk(b, visit);
+                }
+                Expr::Not(a) => walk(a, visit),
+                Expr::Literal(literal) => visit(literal),
+            }
+        }
+        walk(filter.properties_filter.as_deref().unwrap(), &mut visit);
+        walk(filter.document_filter.as_deref().unwrap(), &mut |literal| {
+            if let DocumentLiteral::Property(literal) = literal {
+                visit(literal);
+            }
+        });
+        zones
+    };
+
+    let los_angeles = WholeDayZone::new("America/Los_Angeles").unwrap();
+    let stamped = filter.clone().with_whole_days_in(Some(&los_angeles));
+    assert_eq!(
+        zones(&stamped),
+        vec![Some("America/Los_Angeles".to_owned()); 3]
+    );
+    assert_matches!(
+        stamped.properties_filter.as_deref(),
+        Some(Expr::And(_, not)) if matches!(not.as_ref(), Expr::Not(or) if matches!(or.as_ref(), Expr::Or(_, kept) if matches!(kept.as_ref(), Expr::Literal(PropertiesLiteral { value: PropertyMatchValue::SelectOption(_), .. }))))
+    );
+    assert_eq!(zones(&stamped.with_whole_days_in(None)), vec![None; 3]);
+}
+
+#[test]
+fn initiative_due_bounds_take_the_viewer_zone_and_serialize_as_the_bare_instant() {
+    use initiative::{DueBound, InitiativeLiteral};
+    use properties::WholeDayZone;
+    let at: chrono::DateTime<chrono::Utc> = "2026-02-10T07:59:59.999Z".parse().unwrap();
+    let filter = EntityFilterAst {
+        initiative_filter: Some(Arc::new(Expr::and(
+            Expr::val(InitiativeLiteral::DueBefore(at.into())),
+            Expr::val(InitiativeLiteral::NameContains("launch".into())),
+        ))),
+        ..EntityFilterAst::default()
+    };
+    let los_angeles = WholeDayZone::new("America/Los_Angeles").unwrap();
+    let stamped = filter.with_whole_days_in(Some(&los_angeles));
+    assert_matches!(
+        stamped.initiative_filter.as_deref(),
+        Some(Expr::And(due, name)) if matches!(
+            due.as_ref(),
+            Expr::Literal(InitiativeLiteral::DueBefore(DueBound { at: bound, whole_days_in: Some(zone) }))
+                if *bound == at && zone.as_str() == "America/Los_Angeles"
+        ) && matches!(name.as_ref(), Expr::Literal(InitiativeLiteral::NameContains(_)))
+    );
+
+    let literal = InitiativeLiteral::DueBefore(DueBound {
+        at,
+        whole_days_in: Some(los_angeles),
+    });
+    let serialized = serde_json::to_value(&literal).unwrap();
+    assert_eq!(serialized, json!({"DueBefore": "2026-02-10T07:59:59.999Z"}));
+    assert_matches!(
+        serde_json::from_value::<InitiativeLiteral>(serialized).unwrap(),
+        InitiativeLiteral::DueBefore(DueBound { at: read, whole_days_in: None }) if read == at
     );
 }

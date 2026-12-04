@@ -61,6 +61,10 @@ Parsed message responses expose the draft generation captured in the same SQL sn
   Search reads attachment kinds per page from `email_attachments` with the
   same prefixes (`threads::search_filters`), since the kind flags are not
   backfilled everywhere.
+- A backfill over every mailbox walks the source table in heap-block batches,
+  one short transaction each (`backfill_attachment_kind_flags_in_blocks`): a
+  statement per mailbox reads the whole table again for each large one and
+  holds its row locks until the mailbox is done.
 - Undated provider drafts use creation time for All Mail eligibility; spam/junk
   and trash remain excluded, including the timestamp override for synced Macro
   drafts. Keep ingestion, recomputation, and cached projections aligned.
@@ -130,8 +134,12 @@ Parsed message responses expose the draft generation captured in the same SQL sn
   `crates/macro_db_client/migrations/` for real column spelling, don't guess.
 - A Macro draft (no provider id, or a live `email_mailbox_drafts` row) puts its
   thread in the inbox only when `email_threads.has_received_mail` is true.
-  `recompute_thread_metadata` and the email crate's
-  `thread_mail_projections_by_ids` restate this rule; change both together.
+  Provider mail puts it there only while in the inbox and in neither Trash
+  nor Spam: a staged Trash or Report spam write leaves the message's INBOX
+  label until Gmail's sync drops it (Gmail takes INBOX off mail that gains
+  TRASH) or the INBOX removal lands. `recompute_thread_metadata` and
+  the email crate's `thread_mail_projections_by_ids` restate these rules;
+  change both together.
 
 ## Related
 

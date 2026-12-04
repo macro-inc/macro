@@ -1,4 +1,5 @@
 mod owned_purge;
+mod routine_limit;
 
 use super::*;
 use crate::domain::service::test::{USER, configuration, grant_to, service, set_stored_owner};
@@ -90,14 +91,43 @@ async fn remote_session_admission_uses_the_same_public_http_contract() {
     }
 }
 
+#[tokio::test]
+async fn a_run_refused_over_its_apps_answers_which_apps_with_a_code() {
+    use crate::domain::models::RoutineAppsError;
+    for (refusal, code) in [
+        (
+            RoutineAppsError::NotConnected(vec!["GitHub".into()]),
+            "apps_not_connected",
+        ),
+        (
+            RoutineAppsError::Unsupported(vec!["GitHub".into()]),
+            "apps_unsupported",
+        ),
+    ] {
+        let response =
+            ScheduledActionApiError::from(anyhow::Error::new(refusal.clone())).into_response();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            body,
+            json!({"code": code, "apps": ["GitHub"], "error": refusal.to_string()})
+        );
+    }
+}
+
 #[test]
-fn manual_execution_documents_quota_and_retryable_validation_failures() {
+fn manual_execution_documents_quota_app_and_retryable_validation_failures() {
     let schema = serde_json::to_value(crate::swagger::ApiDoc::openapi()).unwrap();
     let responses = &schema["paths"]["/scheduled-actions/{id}/execute"]["post"]["responses"];
-    for status in ["402", "503"] {
+    for (status, body) in [
+        ("402", "AiAdmissionErrorBody"),
+        ("422", "RoutineAppsErrorBody"),
+        ("503", "AiAdmissionErrorBody"),
+    ] {
         assert_eq!(
             responses[status]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/AiAdmissionErrorBody"
+            format!("#/components/schemas/{body}")
         );
     }
 }
@@ -688,6 +718,10 @@ async fn maps_typed_errors_and_sanitizes_internal_failures() {
             anyhow::Error::from(ActionPolicyError::InvalidAppearance(
                 "Choose a single emoji".into(),
             )),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            anyhow::Error::from(ActionPolicyError::NulCharacter("the name".into())),
             StatusCode::BAD_REQUEST,
         ),
         (

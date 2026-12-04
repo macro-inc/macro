@@ -335,6 +335,9 @@ pub struct ChannelSideEffectClients {
     pub environment: macro_env::Environment,
     /// Reads `contacts-list-writes` elsewhere; `None` keeps those changes off.
     pub feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+    /// Reads the size of images and videos an agent attaches without one.
+    /// Build it with a timeout: it runs while a message is being sent.
+    pub static_files: static_file_service_client::StaticFileServiceClient,
 }
 
 /// Build the channel AI tool context dispatching the same side effects as the
@@ -460,7 +463,13 @@ fn message_service_with_side_effects(
             )),
         ),
     );
-    Arc::new(shared_message_service(pool, effects, lexical_client))
+    Arc::new(
+        shared_message_service(pool, effects, lexical_client).with_media_sizes(
+            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+                clients.static_files.clone(),
+            ),
+        ),
+    )
 }
 
 /// Build the channel AI tool context wired to `dispatcher`, so messages sent by
@@ -655,7 +664,7 @@ pub type ToolPipelineService = crm::domain::pipelines::PipelineServiceImpl<
     >,
     ToolDatabasesService,
     ToolEntityAccessService,
-    crm::outbound::stage_definitions::PropertiesStageDefinitionStore<ToolPropertiesService>,
+    crm::outbound::companies_repo::CompaniesRepositoryImpl,
 >;
 
 /// Pipeline workflows: entries by record and fields by name, for agents.
@@ -669,8 +678,8 @@ pub type ToolPipelineWorkflows = crm::domain::pipeline_workflows::PipelineWorkfl
 pub type ToolPipelineToolContext =
     crm::inbound::toolset::pipelines::PipelineToolContext<ToolPipelineWorkflows>;
 
-/// Build the pipeline tools over the database tools' service and access and
-/// the CRM tools' records and stage template.
+/// Build the pipeline tools over the database tools' service and access, the
+/// CRM tools' records, and the team's default stages.
 pub fn build_pipeline_tool_context(
     pool: sqlx::PgPool,
     databases: &ToolDatabasesToolContext,
@@ -681,14 +690,12 @@ pub fn build_pipeline_tool_context(
             pool.clone(),
             databases::outbound::pg_cell_store::PgCellStore::new(
                 pool.clone(),
-                properties::PropertiesPgRepo::new(pool),
+                properties::PropertiesPgRepo::new(pool.clone()),
             ),
         ),
         databases.service.clone(),
         databases.entity_access_service.clone(),
-        crm::outbound::stage_definitions::PropertiesStageDefinitionStore::new(
-            crm.properties.clone(),
-        ),
+        crm::outbound::companies_repo::CompaniesRepositoryImpl::new(pool),
     );
     crm::inbound::toolset::pipelines::PipelineToolContext {
         service: Arc::new(
@@ -699,6 +706,61 @@ pub fn build_pipeline_tool_context(
             ),
         ),
         actor: databases.actor,
+    }
+}
+
+/// Merging duplicate CRM records, moving pipeline cells through the database
+/// tools' service.
+pub type ToolMergeService = crm::domain::record_merge::service::RecordMergeService<
+    crm::outbound::record_merge::PgRecordMergeRepository<ToolDatabasesService>,
+>;
+
+/// Type alias for the CRM merge AI tool context.
+pub type ToolMergeToolContext =
+    crm::inbound::toolset::merge::MergeToolContext<ToolMergeService, ToolEntityAccessService>;
+
+/// The notices a merge sends members whose sharing rules it changed, through
+/// `ingress`.
+pub fn merge_sharing_notices<I: notification::domain::service::NotificationIngress>(
+    ingress: Arc<I>,
+) -> Arc<dyn crm::domain::record_merge::service::MergeNotices> {
+    Arc::new(crm::outbound::record_merge::SharingNotices(ingress))
+}
+
+/// Build the merge tools over the database tools' service and access. Without
+/// a feature flag client, or without `notices` to tell members whose sharing
+/// rules a merge rewrites, merging stays off.
+pub fn build_merge_tool_context(
+    pool: sqlx::PgPool,
+    databases: &ToolDatabasesToolContext,
+    feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+    event_broker: MaybeToolEventBroker,
+    notices: Option<Arc<dyn crm::domain::record_merge::service::MergeNotices>>,
+) -> ToolMergeToolContext {
+    let mut merges = crm::domain::record_merge::service::RecordMergeService::new(
+        crm::outbound::record_merge::PgRecordMergeRepository::new(
+            pool.clone(),
+            databases.service.clone(),
+        ),
+    )
+    .with_effects(Arc::new(crm::outbound::record_merge::PropertyMergeEffects(
+        event_broker,
+    )))
+    .with_pipeline_access(Arc::new(crm::outbound::record_merge::PipelineGrants(
+        databases.entity_access_service.clone(),
+    )))
+    .with_reference_access(Arc::new(crm::outbound::record_merge::ReferenceGrants::new(
+        pool,
+        databases.entity_access_service.clone(),
+    )));
+    if let (Some(flags), Some(notices)) = (feature_flags, notices) {
+        merges = merges
+            .with_gate(Arc::new(crm::outbound::record_merge::FlaggedMerge(flags)))
+            .with_notices(notices);
+    }
+    crm::inbound::toolset::merge::MergeToolContext {
+        merges: Arc::new(merges),
+        entity_access_service: databases.entity_access_service.clone(),
     }
 }
 
@@ -1113,6 +1175,26 @@ impl CallRtcClient for NoOpCallRtcClient {
     async fn dispatch_transcription_agent(&self, _room_name: &str) -> anyhow::Result<()> {
         Ok(())
     }
+
+    async fn stop_transcription(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn announce_recording_stopped(
+        &self,
+        _room_name: &str,
+        _resume_failed: bool,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn announce_recording_resumed(
+        &self,
+        _room_name: &str,
+        _consent_required: bool,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
 }
 
 /// No-op notification ingress used by the call tool context — reads never
@@ -1396,6 +1478,7 @@ pub fn build_properties_tool_context(
         service: properties,
         entity_access_service,
         actor: bot_id::MACRO_AI_BOT_ID,
+        whole_days: Arc::new(properties::domain::ports::WholeDayDatesOff),
     }
 }
 
@@ -1647,6 +1730,8 @@ pub(crate) enum ImportedContent {
 /// the import itself.
 #[derive(Clone)]
 pub struct ToolEntityCreator {
+    /// Internal link-only editing for newly imported markdown.
+    pub notion_link_editor: Option<crate::import_workspace::NotionLinkEditor>,
     /// Backend-owned document creation use case (shared with document tools).
     pub document_creator:
         documents::inbound::toolset::DefaultDocumentToolCreator<ToolDocumentService>,
@@ -1732,7 +1817,7 @@ impl ToolEntityCreator {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn create_doc(
+    pub(crate) async fn create_doc(
         &self,
         user: &MacroUserIdStr<'static>,
         id: Option<uuid::Uuid>,
@@ -1742,7 +1827,7 @@ impl ToolEntityCreator {
         folder: Option<uuid::Uuid>,
         dates: Option<import::domain::ports::SourceDates>,
         visibility: import::domain::ports::ImportVisibility,
-    ) -> anyhow::Result<String> {
+    ) -> anyhow::Result<documents::domain::create::CreatedDocument> {
         use std::str::FromStr as _;
         let mut metadata = imported_document_metadata(name, visibility);
         if let Some(id) = id {
@@ -1786,13 +1871,7 @@ impl ToolEntityCreator {
                     .await?
             }
         };
-        Ok(created
-            .into_response()
-            .document_response
-            .document_metadata
-            .metadata
-            .document_id
-            .to_string())
+        Ok(created)
     }
 
     /// The user's team id (when they have one) and its member ids.
@@ -1804,7 +1883,8 @@ impl ToolEntityCreator {
         let team_id = match self.entity_access_service.get_user_team(user).await {
             Ok(team) => team.map(|team| team.team_id),
             Err(e) => {
-                tracing::warn!(%user, error = ?e, "failed to get user's team");
+                // The user id is an email: never logged.
+                tracing::warn!(error = ?e, "failed to get user's team");
                 None
             }
         };
@@ -1820,7 +1900,7 @@ impl ToolEntityCreator {
                     .collect(),
             ),
             Err(e) => {
-                tracing::warn!(%user, %team_id, error = ?e, "failed to list team members");
+                tracing::warn!(%team_id, error = ?e, "failed to list team members");
                 (Some(team_id), Vec::new())
             }
         }
@@ -1857,7 +1937,9 @@ impl ToolEntityCreator {
         };
         let task_id = self
             .create_doc(user, id, name, content, subtype, folder, dates, visibility)
-            .await?;
+            .await?
+            .document_id()
+            .to_owned();
         let notice = self
             .apply_task_properties(user, &task_id, properties, &roster, visibility)
             .await;
@@ -1883,8 +1965,8 @@ impl ToolEntityCreator {
         folder: Option<uuid::Uuid>,
         dates: Option<import::domain::ports::SourceDates>,
         visibility: import::domain::ports::ImportVisibility,
-    ) -> anyhow::Result<String> {
-        let document_id = self
+    ) -> anyhow::Result<import::domain::ports::CreatedImportDocument> {
+        let created = self
             .create_doc(
                 user,
                 id,
@@ -1896,6 +1978,15 @@ impl ToolEntityCreator {
                 visibility,
             )
             .await?;
+        let document_id = created.document_id().to_owned();
+        let link_revision = match (id, &self.notion_link_editor, created.initial_snapshot()) {
+            (Some(_), Some(editor), Some(snapshot)) => editor.initial_revision(snapshot).await,
+            _ => None,
+        };
+        let output = import::domain::ports::CreatedImportDocument {
+            id: document_id.clone(),
+            link_revision,
+        };
         let access = match self
             .entity_access_service
             .generate_entity_access_receipt::<EditAccessLevel>(
@@ -1913,13 +2004,13 @@ impl ToolEntityCreator {
                     error = ?error,
                     "failed to authorize imported document properties"
                 );
-                return Ok(document_id);
+                return Ok(output);
             }
         };
         self.document_properties
             .apply(user, &access, &document_id, properties)
             .await;
-        Ok(document_id)
+        Ok(output)
     }
 
     /// Apply imported task properties best-effort: each one logs and is
@@ -1994,6 +2085,7 @@ impl ToolEntityCreator {
                             Some(SetPropertyValue::Date {
                                 value,
                                 has_time: false,
+                                time_zone: None,
                             }),
                         )
                         .await
@@ -2064,15 +2156,19 @@ impl ToolEntityCreator {
     }
 }
 
-/// The entity-access type an import from `source` is recorded as. Linear
-/// and Jira issues become tasks, which are documents.
+/// The entity-access type an import from `source` is recorded as. Linear,
+/// Jira and Asana issues become tasks, which are documents.
 fn imported_entity_type(source: import::domain::models::ImportSource) -> model_entity::EntityType {
     use import::domain::models::ImportSource;
     match source {
-        ImportSource::Linear | ImportSource::Jira | ImportSource::Notion => {
-            model_entity::EntityType::Document
-        }
+        ImportSource::Linear
+        | ImportSource::Jira
+        | ImportSource::Asana
+        | ImportSource::Clickup
+        | ImportSource::Notion => model_entity::EntityType::Document,
         ImportSource::Slack => model_entity::EntityType::Channel,
+        ImportSource::Hubspot | ImportSource::Attio => model_entity::EntityType::CrmCompany,
+        ImportSource::GoogleDrive => model_entity::EntityType::Document,
     }
 }
 
@@ -2158,6 +2254,7 @@ impl import::domain::ports::EntityCreator for ToolEntityCreator {
             import::domain::ports::ImportVisibility::Shared,
         )
         .await
+        .map(|document| document.id)
     }
 
     async fn create_channel(
@@ -2303,6 +2400,8 @@ pub struct ToolServiceContext {
     pub crm_tool_context: ToolCrmToolContext,
     /// CRM pipelines: deals by record, fields by name.
     pub pipeline_tool_context: ToolPipelineToolContext,
+    /// Merging duplicate CRM records.
+    pub merge_tool_context: ToolMergeToolContext,
     /// CRM CSV imports and exports.
     pub crm_transfer_tool_context: ToolCrmTransferToolContext,
     pub skill_tool_context: ToolSkillToolContext,

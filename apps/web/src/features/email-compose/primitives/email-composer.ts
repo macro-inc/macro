@@ -1021,6 +1021,9 @@ export function createEmailComposer(props: EmailComposerOptions) {
       },
     });
     let sent = false;
+    // Accepted sends move the composer to a new identity, yet what fails
+    // after that still needs reporting.
+    let accepted = false;
     try {
       // Durable sends need the latest local copy, without waiting for a server save.
       const epochBeforeSave = session.epoch();
@@ -1155,6 +1158,11 @@ export function createEmailComposer(props: EmailComposerOptions) {
         cleanupWatermark();
         setSentDraftId(currentDraftId());
         setCompleted(true);
+        // A save still queued behind one on the wire holds the sent text:
+        // after the reset it would make a new draft of it.
+        identityVersion += 1;
+        accepted = true;
+        autosave.cancel();
         session.dispatch({ type: 'reset' });
         setDraftGeneration(0);
         afterSend(
@@ -1173,7 +1181,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
       }
     } catch (error) {
       sendUi.finish('error');
-      if (sendGeneration !== identityVersion) return;
+      if (sendGeneration !== identityVersion && !accepted) return;
       props.notices.reportError(error);
       if (!completed()) props.notices.feedback.failure('Failed to send email');
     } finally {
@@ -1234,6 +1242,14 @@ export function createEmailComposer(props: EmailComposerOptions) {
       props.notices.reportError(error);
     }
     try {
+      // Recorded before waiting for a save still on its way, which can take
+      // the server's round trip: a page closed meanwhile still discards it.
+      await autosave.flushLocal().catch(props.notices.reportError);
+      const requested = currentDraftId();
+      if (requested)
+        await props.drafts
+          .requestDiscard?.({ draftId: requested, threadId: currentThreadId() })
+          .catch(props.notices.reportError);
       // A first save may still be creating the draft. Delete its returned ID
       // after it settles so discard cannot leave an orphan behind.
       await autosave.settled().catch(() => {});

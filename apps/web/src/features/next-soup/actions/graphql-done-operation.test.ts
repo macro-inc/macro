@@ -3,7 +3,7 @@ import type { UnifiedNotification } from '@notifications';
 import { authKeys } from '@queries/auth/keys';
 import { createGraphqlSoupDoneProjection } from '@queries/soup/graphql/done-projection';
 import { usePendingGraphqlSoupDone } from '@queries/soup/graphql/optimistic-done';
-import type { SoupAstItemsData } from '@queries/soup/items';
+import type { SoupItemsData } from '@queries/soup/items';
 import { QueryClient } from '@tanstack/solid-query';
 import { CombinedError } from '@urql/core';
 import { GraphQLError } from 'graphql';
@@ -84,7 +84,7 @@ function setup(
   targets: string[],
   knownIds: (id: string) => string[] = (id) => [`n-${id}`]
 ) {
-  const source: SoupAstItemsData = {
+  const source: SoupItemsData = {
     entities: [document('a'), document('b')],
     groups: grouped
       ? [

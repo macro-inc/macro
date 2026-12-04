@@ -30,53 +30,55 @@ export function ProjectListHeader(props: {
 }) {
   const projects = useProjectsContext();
   return (
-    <div
-      role="row"
-      class={cn(
-        'task-grid-row task-grid-icon-creator project-grid-row grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted',
-        projects.startDatesEnabled?.() && 'task-grid-dates'
-      )}
-      style={GRID_STYLE}
-    >
-      <span role="columnheader" style={{ 'grid-area': 'indicator' }} />
-      <span
-        role="columnheader"
-        class="ms-2 truncate"
-        style={{ 'grid-area': 'content' }}
+    <Show when={!isTouchDevice()}>
+      <div
+        role="row"
+        class={cn(
+          'task-grid-row task-grid-icon-creator project-grid-row grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted',
+          projects.startDatesEnabled?.() && 'task-grid-dates'
+        )}
+        style={GRID_STYLE}
       >
-        Project
-      </span>
-      <ListColumnHeader
-        label="Status"
-        area="status"
-        narrowIcon={<StatusIcon class="size-4" />}
-      />
-      <ListColumnHeader
-        label="Priority"
-        area="priority"
-        narrowIcon={<PriorityIcon class="size-4" />}
-      />
-      <ListColumnHeader
-        label="Assignees"
-        area="assignees"
-        narrowIcon={<UsersIcon class="size-4" />}
-      />
-      <ListColumnHeader
-        label="Due date"
-        area="dueDate"
-        narrowIcon={<CalendarIcon class="size-4" />}
-      />
-      <ListColumnHeader
-        label="Updated"
-        area="timestamp"
-        class="task-updated-cell @max-[840px]/u-list:justify-center"
-        align="end"
-        narrowIcon={<ClockIcon class="size-4" />}
-        onClick={props.onSortUpdated}
-        active={props.updatedSelected}
-        onWidthChange={props.onTimestampWidthChange}
-      />
-    </div>
+        <span role="columnheader" style={{ 'grid-area': 'indicator' }} />
+        <span
+          role="columnheader"
+          class="ms-2 truncate"
+          style={{ 'grid-area': 'content' }}
+        >
+          Project
+        </span>
+        <ListColumnHeader
+          label="Status"
+          area="status"
+          narrowIcon={<StatusIcon class="size-4" />}
+        />
+        <ListColumnHeader
+          label="Priority"
+          area="priority"
+          narrowIcon={<PriorityIcon class="size-4" />}
+        />
+        <ListColumnHeader
+          label="Assignees"
+          area="assignees"
+          narrowIcon={<UsersIcon class="size-4" />}
+        />
+        <ListColumnHeader
+          label="Due date"
+          area="dueDate"
+          narrowIcon={<CalendarIcon class="size-4" />}
+        />
+        <ListColumnHeader
+          label="Updated"
+          area="timestamp"
+          class="task-updated-cell @max-[840px]/u-list:justify-center"
+          align="end"
+          narrowIcon={<ClockIcon class="size-4" />}
+          onClick={props.onSortUpdated}
+          active={props.updatedSelected}
+          onWidthChange={props.onTimestampWidthChange}
+        />
+      </div>
+    </Show>
   );
 }
 

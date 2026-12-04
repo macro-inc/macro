@@ -1,3 +1,4 @@
+import { Telemetry } from '@macro-inc/observability';
 import { CombinedError } from '@urql/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClaimedMutation } from '../protocol';
@@ -15,15 +16,28 @@ import {
 const telemetry = vi.hoisted(() => {
   type Recorded = {
     name: string;
+    /** The trace context the span was opened in. */
+    parent: string | undefined;
     attributes: Record<string, unknown>;
     events: string[];
     errors: unknown[];
     ended: boolean;
   };
   const spans: Recorded[] = [];
+  const active: string[] = [];
+  const within = <T>(name: string | undefined, work: () => T): T => {
+    if (name === undefined) return work();
+    active.push(name);
+    try {
+      return work();
+    } finally {
+      active.pop();
+    }
+  };
   const makeSpan = (name: string) => {
     const recorded: Recorded = {
       name,
+      parent: active.at(-1),
       attributes: {},
       events: [],
       errors: [],
@@ -37,7 +51,7 @@ const telemetry = vi.hoisted(() => {
       },
       event: (event: string) => recorded.events.push(event),
       error: (error: unknown) => recorded.errors.push(error),
-      run: <T>(work: () => T) => work(),
+      run: <T>(work: () => T) => within(name, work),
       end: () => {
         recorded.ended = true;
       },
@@ -45,8 +59,13 @@ const telemetry = vi.hoisted(() => {
   };
   return {
     spans,
+    active,
     warn: vi.fn(),
     info: vi.fn(),
+    captureContext: () => {
+      const name = active.at(-1);
+      return { run: <T>(work: () => T) => within(name, work) };
+    },
     span: vi.fn(
       (name: string, work?: (span: ReturnType<typeof makeSpan>) => unknown) => {
         const span = makeSpan(name);
@@ -60,6 +79,7 @@ const telemetry = vi.hoisted(() => {
 vi.mock('@macro-inc/observability', () => ({
   Telemetry: {
     span: telemetry.span,
+    captureContext: telemetry.captureContext,
     warn: telemetry.warn,
     info: telemetry.info,
   },
@@ -185,6 +205,54 @@ describe('recoverySkipReason', () => {
 });
 
 describe('createMutationQueueTelemetry', () => {
+  it('opens a live attempt and its enqueue in the trace the caller named', () => {
+    const parent = {
+      run: <T>(work: () => T): T => {
+        telemetry.active.push('entity.move');
+        try {
+          return work();
+        } finally {
+          telemetry.active.pop();
+        }
+      },
+    };
+    const queue = create();
+    queue.enqueue({ uuid: 'item-1', operationName: 'MoveEntities', parent });
+    const live = queue.attempt(claimed());
+    live.sent('live', parent);
+    live.finish('committed');
+    const replay = queue.attempt(claimed({ transactionId: '8' }));
+    replay.sent('replay');
+    replay.finish('committed');
+
+    expect(
+      telemetry.spans
+        .filter((span) => span.name !== 'graphql.mutation_queue.loaded')
+        .map(({ name, parent }) => ({ name, parent }))
+    ).toEqual([
+      { name: 'graphql.mutation_queue.enqueue', parent: 'entity.move' },
+      { name: 'graphql.mutation_queue.attempt', parent: 'entity.move' },
+      { name: 'graphql.mutation_queue.attempt', parent: undefined },
+    ]);
+  });
+
+  it("lends a replayed attempt's span to the reads its reply starts", () => {
+    const replay = create().attempt(claimed());
+    expect(replay.traceContext()).toBeUndefined();
+    replay.sent('replay');
+    replay.traceContext()?.run(() => Telemetry.span('graphql.query'));
+    replay.finish('committed');
+
+    expect(
+      telemetry.spans
+        .filter((span) => span.name !== 'graphql.mutation_queue.loaded')
+        .map(({ name, parent }) => ({ name, parent }))
+    ).toEqual([
+      { name: 'graphql.mutation_queue.attempt', parent: undefined },
+      { name: 'graphql.query', parent: 'graphql.mutation_queue.attempt' },
+    ]);
+  });
+
   it('records one attempt span with ids, counts, and outcome only', () => {
     const queue = create();
     queue
@@ -227,6 +295,57 @@ describe('createMutationQueueTelemetry', () => {
     expect(exported).not.toContain('private draft body');
     expect(exported).not.toContain('a@example.com');
     expect(telemetry.warn).not.toHaveBeenCalled();
+  });
+
+  it("records the native engine's wait and hold for the enqueue and commit", () => {
+    const queue = create();
+    queue
+      .enqueue({ uuid: 'item-1', operationName: 'RenameEntities' })
+      .persisted({
+        transactionId: '7',
+        replaced: false,
+        claimed: true,
+        linkPatchesDegraded: false,
+        engine: { lockWaitMs: 4_100, lockHoldMs: 6 },
+      });
+    queue.attempt(claimed()).finish('committed', {
+      commitMs: 2_300,
+      commitEngine: { lockWaitMs: 2_250, lockHoldMs: 9 },
+    });
+
+    const enqueue = telemetry.spans.find(
+      (span) => span.name === 'graphql.mutation_queue.enqueue'
+    );
+    expect(enqueue?.attributes).toMatchObject({
+      'mutation_queue.enqueue.engine_lock_wait_ms': 4_100,
+      'mutation_queue.enqueue.engine_lock_hold_ms': 6,
+    });
+    const attempt = telemetry.spans.find(
+      (span) => span.name === 'graphql.mutation_queue.attempt'
+    );
+    expect(attempt?.attributes).toMatchObject({
+      'mutation_queue.commit_ms': 2_300,
+      'mutation_queue.commit.engine_lock_wait_ms': 2_250,
+      'mutation_queue.commit.engine_lock_hold_ms': 9,
+    });
+  });
+
+  it('records no engine timing where the engine sends none', () => {
+    const queue = create();
+    queue
+      .enqueue({ uuid: 'item-1', operationName: 'SaveEmailDraft' })
+      .persisted({
+        transactionId: '7',
+        replaced: false,
+        claimed: true,
+        linkPatchesDegraded: false,
+      });
+    queue.attempt(claimed()).finish('committed', { commitMs: 4 });
+
+    const keys = telemetry.spans.flatMap((span) =>
+      Object.keys(span.attributes)
+    );
+    expect(keys.filter((key) => key.includes('engine_lock'))).toEqual([]);
   });
 
   it('replaces an operation name that is not an identifier', () => {

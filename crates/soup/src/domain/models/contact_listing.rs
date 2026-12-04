@@ -1,16 +1,11 @@
 //! Translate Soup pagination into the CRM contact listing contract.
 
-use crm::domain::{
-    auth::CrmTeamReceipt,
-    companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor},
-    contact_listing::CrmContactListQuery,
-};
+use crm::domain::{auth::CrmTeamReceipt, contact_listing::CrmContactListQuery};
 use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
 use item_filters::ast::EntityFilterAst;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_pagination::{CursorWithValAndFilter, Query, SimpleSortMethod};
 
-use super::{SimpleQueryInner, SoupErr, SoupQuery, SoupRequest, SoupSortDirection};
+use super::{SoupErr, SoupRequest, SoupSortDirection};
 
 pub(crate) struct GetCrmContactsRequest {
     pub user_id: MacroUserIdStr<'static>,
@@ -32,20 +27,8 @@ impl SoupRequest<Option<EntityFilterAst>> {
         else {
             return Ok(None);
         };
-        let (sort, cursor) = match &self.cursor {
-            SoupQuery::Simple(SimpleQueryInner(Query::Sort(sort, _))) => (*sort, None),
-            SoupQuery::Simple(SimpleQueryInner(Query::Cursor(CursorWithValAndFilter {
-                id,
-                val,
-                ..
-            }))) => (
-                val.sort_type,
-                Some(CrmCompanySoupCursor {
-                    last_sort_ts: val.last_val,
-                    last_id: *id,
-                }),
-            ),
-            _ => return Ok(None),
+        let Some((sort, cursor)) = self.crm_list_order() else {
+            return Ok(None);
         };
         let access = team_receipt
             .cloned()
@@ -57,12 +40,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
             access,
             query: CrmContactListQuery {
                 filter: filter.clone(),
-                sort: match sort {
-                    SimpleSortMethod::CreatedAt => CrmCompanyListSort::CreatedAt,
-                    SimpleSortMethod::UpdatedAt => CrmCompanyListSort::UpdatedAt,
-                    SimpleSortMethod::ViewedAt => CrmCompanyListSort::ViewedAt,
-                    SimpleSortMethod::ViewedUpdated => CrmCompanyListSort::ViewedUpdated,
-                },
+                sort,
                 cursor,
                 ascending: matches!(self.sort_direction, SoupSortDirection::Asc),
                 limit: self.limit.clamp(1, 500),

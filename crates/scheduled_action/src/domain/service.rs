@@ -1,5 +1,7 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use ai_billing::PlanTier;
 use anyhow::{Result, bail};
 use bots::domain::models::AgentMcpServer;
 use chrono::{DateTime, Utc};
@@ -24,22 +26,25 @@ use super::code_check::{CodeCheckError, checked_task, named_steps, same_task};
 use super::code_upgrade::{CodeUpgrade, NoCodeUpgrades, UpgradeOutcome};
 use super::event_rollout::{EventRoutineRollout, EventRoutinesOff};
 use super::event_runs::ConfigurationRevision;
-use super::event_trigger::ActionTrigger;
+use super::event_trigger::{ActionTrigger, EventFilters};
 use super::models::{
     ActionConfiguration, ActionConfigurationUpdate, ActionPolicyError, CheckedStepProblems,
     CreatedItem, DispatchEvent, InProgressExecution, ListScope, ListedAction, ListedRun,
     MAX_DESCRIPTION_CHARS, OwnerNotUserError, Requester, RoutineCheck, RunCaller, RunningRun,
-    ScheduledAction, SubRoutine, SubRoutineKey,
+    ScheduledAction, SpawnSubRoutine, SubRoutine, SubRoutineKey,
 };
+use super::nul_characters::refuse_nul;
 use super::ports::{
-    CodeUpgrades, DraftHandBacks, NoRoutineCode, RequestSessions, RoutineCode, SavedAction,
-    ScheduledActionExecutor, ScheduledActionRepo, ScheduledActionService, StepProblems,
-    SubRoutines, SuggestionOrigins, TaskTargetValidator,
+    CodeUpgrades, DraftHandBacks, NoRoutineCode, OwnerInboxes, RequestSessions, RoutineCode,
+    RoutinePlans, SavedAction, ScheduledActionExecutor, ScheduledActionRepo,
+    ScheduledActionService, StepProblems, SubRoutines, SuggestionOrigins, TaskTargetValidator,
 };
+use super::routine_limit::RoutineLimit;
 
 mod sub_routines;
 use super::run_stops::RunStops;
-use super::target_validation::{ModelOnlyTargets, require_explicit_selection};
+use super::target_validation::{ModelOnlyTargets, keep_inputs, require_explicit_selection};
+use sub_routines::check_definitions;
 
 #[cfg(test)]
 pub(crate) mod test;
@@ -53,6 +58,7 @@ pub struct ScheduledActionServiceImpl<
     Code = NoRoutineCode,
     Upgrades = NoCodeUpgrades,
     Rollout = EventRoutinesOff,
+    Plans = FreePlans,
 > {
     repo: Arc<Rpo>,
     executor: Arc<Exe>,
@@ -72,8 +78,22 @@ pub struct ScheduledActionServiceImpl<
     origins: Option<Arc<dyn SuggestionOrigins>>,
     /// Finds the agent session behind a create, to tell a routine run's.
     run_sessions: Option<Arc<dyn RequestSessions>>,
+    /// Which inboxes an owner may pick in an inbox filter. Without it, none.
+    inboxes: Option<Arc<dyn OwnerInboxes>>,
     /// Where a stop of a run in progress is sent.
     stops: RunStops,
+    /// Each owner's plan, which limits their active routines.
+    plans: Plans,
+}
+
+/// Composition without plan lookups: every owner gets the Free routine
+/// limit, so a host that forgets to wire plans fails closed.
+pub struct FreePlans;
+
+impl RoutinePlans for FreePlans {
+    async fn plan(&self, _owner: &MacroUserIdStr<'static>) -> Result<PlanTier> {
+        Ok(PlanTier::Free)
+    }
 }
 
 /// What keeps a draft session's check as its answer.
@@ -123,18 +143,21 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants> ScheduledActionServiceImpl<Rpo, Exe,
             drafts: None,
             origins: None,
             run_sessions: None,
+            inboxes: None,
             stops: RunStops::default(),
+            plans: FreePlans,
         }
     }
 }
 
-impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout>
-    ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout>
+impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout, Plans>
+    ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout, Plans>
 {
     pub fn with_target_validation<T: TaskTargetValidator>(
         self,
         targets: T,
-    ) -> ScheduledActionServiceImpl<Rpo, Exe, Grants, T, Github, Code, Upgrades, Rollout> {
+    ) -> ScheduledActionServiceImpl<Rpo, Exe, Grants, T, Github, Code, Upgrades, Rollout, Plans>
+    {
         ScheduledActionServiceImpl {
             repo: self.repo,
             executor: self.executor,
@@ -149,7 +172,9 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             drafts: self.drafts,
             origins: self.origins,
             run_sessions: self.run_sessions,
+            inboxes: self.inboxes,
             stops: self.stops,
+            plans: self.plans,
         }
     }
 
@@ -157,7 +182,8 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
     pub fn with_github_links<G: GithubInstallationClaims>(
         self,
         github: G,
-    ) -> ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, G, Code, Upgrades, Rollout> {
+    ) -> ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, G, Code, Upgrades, Rollout, Plans>
+    {
         ScheduledActionServiceImpl {
             repo: self.repo,
             executor: self.executor,
@@ -172,7 +198,9 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             drafts: self.drafts,
             origins: self.origins,
             run_sessions: self.run_sessions,
+            inboxes: self.inboxes,
             stops: self.stops,
+            plans: self.plans,
         }
     }
 
@@ -180,7 +208,8 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
     pub fn with_event_routines<R: EventRoutineRollout>(
         self,
         rollout: R,
-    ) -> ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, R> {
+    ) -> ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, R, Plans>
+    {
         ScheduledActionServiceImpl {
             repo: self.repo,
             executor: self.executor,
@@ -195,7 +224,9 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             drafts: self.drafts,
             origins: self.origins,
             run_sessions: self.run_sessions,
+            inboxes: self.inboxes,
             stops: self.stops,
+            plans: self.plans,
         }
     }
 
@@ -205,7 +236,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         self,
         code: Arc<C>,
         upgrades: Arc<U>,
-    ) -> ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, Github, C, U, Rollout> {
+    ) -> ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, Github, C, U, Rollout, Plans> {
         ScheduledActionServiceImpl {
             repo: self.repo,
             executor: self.executor,
@@ -220,7 +251,35 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             drafts: self.drafts,
             origins: self.origins,
             run_sessions: self.run_sessions,
+            inboxes: self.inboxes,
             stops: self.stops,
+            plans: self.plans,
+        }
+    }
+
+    /// Limits each owner's active routines by their plan.
+    pub fn with_routine_plans<P: RoutinePlans>(
+        self,
+        plans: P,
+    ) -> ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout, P>
+    {
+        ScheduledActionServiceImpl {
+            repo: self.repo,
+            executor: self.executor,
+            grants: self.grants,
+            dispatcher_tx: self.dispatcher_tx,
+            rollout: self.rollout,
+            conditions_enabled: self.conditions_enabled,
+            targets: self.targets,
+            github: self.github,
+            code: self.code,
+            upgrades: self.upgrades,
+            drafts: self.drafts,
+            origins: self.origins,
+            run_sessions: self.run_sessions,
+            inboxes: self.inboxes,
+            stops: self.stops,
+            plans,
         }
     }
 
@@ -248,6 +307,12 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
     /// routine's sub-routines, finding the session through `sessions`.
     pub fn with_run_sessions(mut self, sessions: Arc<dyn RequestSessions>) -> Self {
         self.run_sessions = Some(sessions);
+        self
+    }
+
+    /// Check inbox filters against the inboxes `inboxes` says each owner has.
+    pub fn with_owner_inboxes(mut self, inboxes: Arc<dyn OwnerInboxes>) -> Self {
+        self.inboxes = Some(inboxes);
         self
     }
 
@@ -319,6 +384,76 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         if !enabled {
             return Err(ActionPolicyError::EventManagementDisabled.into());
         }
+        if trigger
+            .event_filters()
+            .is_some_and(EventFilters::watches_email_labels)
+        {
+            let labels = self
+                .rollout
+                .email_labels_enabled_for(owner)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        ?error,
+                        "feature flags unavailable; email label triggers stay off"
+                    );
+                })
+                .unwrap_or(false);
+            if !labels {
+                return Err(ActionPolicyError::EmailLabelsDisabled.into());
+            }
+        }
+        if trigger
+            .event_filters()
+            .is_some_and(EventFilters::watches_task_dates)
+        {
+            let task_dates = self
+                .rollout
+                .task_dates_enabled_for(owner)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        ?error,
+                        "feature flags unavailable; task date triggers stay off"
+                    );
+                })
+                .unwrap_or(false);
+            if !task_dates {
+                return Err(ActionPolicyError::TaskDatesDisabled.into());
+            }
+        }
+        Ok(())
+    }
+
+    /// A task that brings sub-routine definitions or inputs `previous` (the
+    /// stored task, on an edit) didn't hold needs the owner's rollout; a
+    /// flag that cannot be read counts as off. Until then replicas that
+    /// can't read them may still be serving.
+    async fn check_sub_routines(
+        &self,
+        task: &serde_json::Value,
+        previous: Option<&serde_json::Value>,
+        owner: &MacroUserIdStr<'_>,
+    ) -> Result<()>
+    where
+        Rollout: EventRoutineRollout,
+    {
+        if !sub_routines::uses_sub_routines(task)
+            || previous.is_some_and(sub_routines::holds_sub_routines)
+        {
+            return Ok(());
+        }
+        let enabled = self
+            .rollout
+            .sub_routines_enabled_for(owner)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(?error, "feature flags unavailable; sub-routines stay off");
+            })
+            .unwrap_or(false);
+        if !enabled {
+            return Err(ActionPolicyError::SubRoutinesDisabled.into());
+        }
         Ok(())
     }
 
@@ -331,6 +466,33 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             return Err(ActionPolicyError::ConditionsDisabled.into());
         }
         Ok(())
+    }
+
+    /// The limit a write must respect when it leaves `action` active and it
+    /// wasn't before. `None` when the write adds no active routine, so pausing,
+    /// deleting, and editing an active routine never depend on plan lookups.
+    #[tracing::instrument(
+        name = "routine.activation_limit",
+        err,
+        skip_all,
+        fields(plan = tracing::field::Empty, limit = tracing::field::Empty)
+    )]
+    async fn activation_limit(
+        &self,
+        was_active: bool,
+        action: &ScheduledAction,
+    ) -> Result<Option<RoutineLimit>>
+    where
+        Plans: RoutinePlans,
+    {
+        if was_active || !action.is_active() {
+            return Ok(None);
+        }
+        let limit = RoutineLimit::for_plan(self.plans.plan(action.owner_user()?).await?);
+        let span = tracing::Span::current();
+        span.record("plan", tracing::field::display(limit.plan()));
+        span.record("limit", limit.max_active());
+        Ok(Some(limit))
     }
 
     /// Every create goes through here, so only a person creates a routine
@@ -348,16 +510,19 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         suggestion_id: Option<Uuid>,
         sub_routine: Option<SubRoutine>,
         requester: Requester,
+        checked: Option<&serde_json::Value>,
     ) -> Result<ScheduledAction>
     where
         Targets: TaskTargetValidator,
         Github: GithubInstallationClaims,
         Code: RoutineCode,
         Rollout: EventRoutineRollout,
+        Plans: RoutinePlans,
     {
         if requester == Requester::Program && writes_as_owner(&input.task) {
             return Err(ActionPolicyError::OwnerIdentityNeedsPerson.into());
         }
+        refuse_nul(&input)?;
         let owner = principal.owner();
         let owner_user = owner.as_user().ok_or(OwnerNotUserError {
             owner_type: owner.owner_type(),
@@ -380,39 +545,42 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         let description = description(&input.description)?;
         self.check_event_management(&input.trigger, owner_user)
             .await?;
+        self.check_sub_routines(&input.task, None, owner_user)
+            .await?;
         self.check_conditions(&input.trigger)?;
+        self.check_inboxes(&input.trigger, owner_user).await?;
         self.targets.validate_task(&input.task, owner_user).await?;
-        let task = checked_task(self.code.as_ref(), &input.task, None).await?;
+        check_definitions(&input.task)?;
+        let task = checked_task(self.code.as_ref(), &input.task, checked).await?;
         if input.enabled {
             self.check_github(&input.trigger, owner_user).await?;
         }
         let now = Utc::now();
         let next_run_at = next_run(&input.trigger, now, |_| false)?;
         let event_activated_at = input.trigger.event_filters().is_some().then_some(now);
-        let created = self
-            .repo
-            .create_action(ScheduledAction {
-                id: None,
-                owner,
-                name: input.name,
-                trigger: input.trigger,
-                kind: input.kind,
-                task,
-                enabled: input.enabled,
-                run_visibility: input.run_visibility,
-                created_at: now,
-                updated_at: now,
-                configuration_revision: ConfigurationRevision::INITIAL,
-                event_activated_at,
-                next_run_at,
-                claimed: None,
-                template_id,
-                appearance,
-                suggestion_id,
-                description,
-                sub_routine,
-            })
-            .await?;
+        let action = ScheduledAction {
+            id: None,
+            owner,
+            name: input.name,
+            trigger: input.trigger,
+            kind: input.kind,
+            task,
+            enabled: input.enabled,
+            run_visibility: input.run_visibility,
+            created_at: now,
+            updated_at: now,
+            configuration_revision: ConfigurationRevision::INITIAL,
+            event_activated_at,
+            next_run_at,
+            claimed: None,
+            template_id,
+            appearance,
+            suggestion_id,
+            description,
+            sub_routine,
+        };
+        let activation = self.activation_limit(false, &action).await?;
+        let created = self.repo.create_action(action, activation).await?;
         self.dispatcher_tx
             .send(DispatchEvent::Create(created.clone()))
             .await
@@ -438,6 +606,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         let mut problems = Vec::new();
         let mut steps = Vec::new();
         let found = [
+            refuse_nul(&input).map_err(anyhow::Error::from),
             description(&input.description).map(|_| ()),
             input
                 .appearance
@@ -445,8 +614,10 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
                 .map_or(Ok(()), check_pick)
                 .map_err(anyhow::Error::from),
             self.check_event_management(&input.trigger, owner).await,
+            self.check_sub_routines(&input.task, None, owner).await,
             self.check_conditions(&input.trigger),
             self.targets.validate_task(&input.task, owner).await,
+            check_definitions(&input.task).map_err(anyhow::Error::from),
         ];
         for result in found {
             if let Err(error) = result {
@@ -463,6 +634,9 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         if input.enabled
             && let Err(error) = self.check_github(&input.trigger, owner).await
         {
+            problems.push(check_problem(error)?);
+        }
+        if let Err(error) = self.check_inboxes(&input.trigger, owner).await {
             problems.push(check_problem(error)?);
         }
         if let Err(error) = next_run(&input.trigger, Utc::now(), |_| false) {
@@ -524,6 +698,79 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Ok(())
     }
 
+    /// An inbox filter names only inboxes its owner receives mail in now.
+    async fn check_inboxes(
+        &self,
+        trigger: &ActionTrigger,
+        owner: &MacroUserIdStr<'_>,
+    ) -> Result<()> {
+        let picked: BTreeSet<Uuid> = trigger
+            .event_filters()
+            .into_iter()
+            .flat_map(|filters| filters.as_slice())
+            .filter_map(|filter| filter.inboxes())
+            .flatten()
+            .copied()
+            .collect();
+        if picked.is_empty() {
+            return Ok(());
+        }
+        self.check_picked_inboxes(&picked, owner).await
+    }
+
+    // The owner is an email address: never a span field. The request's own
+    // span names the routine an update changes.
+    #[tracing::instrument(
+        name = "routine.check_inboxes",
+        skip_all,
+        fields(
+            picked = picked.len(),
+            unknown = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+        ),
+        // A pick that isn't the owner's is the person's mistake; a failed lookup
+        // is also recorded as an error on `routine.owner_inboxes`.
+        err(level = "warn")
+    )]
+    async fn check_picked_inboxes(
+        &self,
+        picked: &BTreeSet<Uuid>,
+        owner: &MacroUserIdStr<'_>,
+    ) -> Result<()> {
+        let span = tracing::Span::current();
+        let unknown = self.unknown_inboxes(picked, owner).await;
+        span.record(
+            "outcome",
+            match &unknown {
+                Ok(0) => "accepted",
+                Ok(_) => "unknown_inboxes",
+                Err(_) => "lookup_failed",
+            },
+        );
+        let unknown = unknown?;
+        span.record("unknown", unknown);
+        if unknown == 0 {
+            Ok(())
+        } else {
+            Err(ActionPolicyError::UnknownInboxes.into())
+        }
+    }
+
+    /// How many of `picked` aren't inboxes `owner` receives mail in. With no
+    /// way to list inboxes, none can be checked, so every pick counts.
+    async fn unknown_inboxes(
+        &self,
+        picked: &BTreeSet<Uuid>,
+        owner: &MacroUserIdStr<'_>,
+    ) -> Result<usize> {
+        let Some(inboxes) = &self.inboxes else {
+            return Ok(picked.len());
+        };
+        let asked: Vec<Uuid> = picked.iter().copied().collect();
+        let theirs: BTreeSet<Uuid> = inboxes.among(owner, &asked).await?.into_iter().collect();
+        Ok(picked.difference(&theirs).count())
+    }
+
     /// Replace a routine's configuration, then make its sub-routines follow
     /// a change of whether it is on. A program may rename, describe or switch
     /// off a routine that writes as its owner, but not switch one to, change
@@ -541,6 +788,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Code: RoutineCode,
         Upgrades: CodeUpgrades,
         Rollout: EventRoutineRollout,
+        Plans: RoutinePlans,
     {
         if requester == Requester::Program
             && writes_as_owner(&input.task)
@@ -552,7 +800,11 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             return Err(ActionPolicyError::OwnerIdentityNeedsPerson.into());
         }
         let was_enabled = action.enabled;
-        let updated = self.replace_one(action, input, false).await?;
+        // An edit keeps a spawned routine's inputs; a keyed create or spawn
+        // replaces the task whole, so it never inherits them.
+        let mut input = input;
+        input.task = keep_inputs(&action.task, std::mem::take(&mut input.task));
+        let updated = self.replace_one(action, input, false, None).await?;
         if updated.sub_routine.is_none() && updated.enabled != was_enabled {
             self.follow_parent(&updated, requester).await;
         }
@@ -645,6 +897,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         mut action: ScheduledAction,
         mut input: ActionConfiguration,
         with_parent: bool,
+        spawned_by: Option<Uuid>,
     ) -> Result<ScheduledAction>
     where
         Targets: TaskTargetValidator,
@@ -652,8 +905,11 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Code: RoutineCode,
         Upgrades: CodeUpgrades,
         Rollout: EventRoutineRollout,
+        Plans: RoutinePlans,
     {
         require_explicit_selection(&action.task, &input.task)?;
+        refuse_nul(&input)?;
+        let was_active = action.is_active();
         input.task = named_steps(&input.task);
         // Clients don't echo the SDK the stored code was checked against.
         if same_task(&action.task, &input.task) {
@@ -673,7 +929,13 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             let owner = action.owner_user()?;
             self.check_event_management(&action.trigger, owner).await?;
             self.check_event_management(&input.trigger, owner).await?;
+            self.check_sub_routines(&input.task, Some(&action.task), owner)
+                .await?;
             self.check_conditions(&input.trigger)?;
+            // Only a changed trigger: a disconnected inbox mustn't block other edits.
+            if trigger_changed {
+                self.check_inboxes(&input.trigger, owner).await?;
+            }
         }
         let now = Utc::now();
         if claim_blocks_replacement(&action, now) && !disable_only {
@@ -683,6 +945,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             self.targets
                 .validate_task(&input.task, action.owner_user()?)
                 .await?;
+            check_definitions(&input.task)?;
             self.refuse_owner_identity_over_a_rewrite(&action, &input.task)
                 .await?;
             input.task = checked_task(self.code.as_ref(), &input.task, Some(&action.task)).await?;
@@ -732,7 +995,11 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             link.paused_by_parent = !input.enabled && (with_parent || link.paused_by_parent);
         }
 
-        let updated = self.repo.update_action(action).await?;
+        let activation = self.activation_limit(was_active, &action).await?;
+        let updated = self
+            .repo
+            .update_action(action, activation, spawned_by)
+            .await?;
         self.dispatcher_tx
             .send(DispatchEvent::Update(updated.clone()))
             .await
@@ -841,6 +1108,7 @@ fn check_problem(error: anyhow::Error) -> Result<String> {
     use agent_session::domain::routines::RoutineSessionError;
     let theirs = match error.downcast_ref::<ActionPolicyError>() {
         Some(ActionPolicyError::NotFound | ActionPolicyError::UpdateConflict) => false,
+        Some(policy @ ActionPolicyError::NulCharacter(_)) => return Ok(policy.for_caller()),
         Some(_) => true,
         None => {
             error.downcast_ref::<TargetValidationError>().is_some()
@@ -864,29 +1132,42 @@ fn check_problem(error: anyhow::Error) -> Result<String> {
     }
 }
 
-/// Failing code steps by their place among `task`'s steps; the checker
-/// counts code steps alone.
+/// Failing code steps by their place among the steps of `task` or of the
+/// sub-routine they belong to; the checker counts code steps alone.
 pub(crate) fn step_positions(
     task: &serde_json::Value,
     failing: Vec<StepProblems>,
 ) -> Vec<CheckedStepProblems> {
-    let positions: Vec<usize> = routine_program::RoutineProgram::from_task(task)
-        .map(|program| {
-            program
-                .steps
-                .iter()
-                .enumerate()
-                .filter(|(_, step)| matches!(step, routine_program::Step::Code(_)))
-                .map(|(index, _)| index)
-                .collect()
-        })
-        .unwrap_or_default();
+    use routine_program::Step;
+    let code_positions = |steps: &[Step]| -> Vec<usize> {
+        steps
+            .iter()
+            .enumerate()
+            .filter(|(_, step)| matches!(step, Step::Code(_)))
+            .map(|(index, _)| index)
+            .collect()
+    };
+    let program = routine_program::RoutineProgram::from_task(task).ok();
     failing
         .into_iter()
-        .map(|step| CheckedStepProblems {
-            index: positions.get(step.index).copied().unwrap_or(step.index),
-            title: step.title,
-            problems: step.problems,
+        .map(|step| {
+            let steps = program
+                .as_ref()
+                .and_then(|program| match &step.sub_routine {
+                    None => Some(program.steps.as_slice()),
+                    Some(id) => program
+                        .sub_routines
+                        .iter()
+                        .find(|definition| definition.id == *id)
+                        .map(|definition| definition.steps.as_slice()),
+                });
+            let positions = steps.map(code_positions).unwrap_or_default();
+            CheckedStepProblems {
+                index: positions.get(step.index).copied().unwrap_or(step.index),
+                sub_routine: step.sub_routine.map(String::from),
+                title: step.title,
+                problems: step.problems,
+            }
         })
         .collect()
 }
@@ -956,13 +1237,24 @@ fn same_trigger(left: &ActionTrigger, right: &ActionTrigger) -> bool {
     left == right
 }
 
-impl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout> ScheduledActionService
-    for ScheduledActionServiceImpl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout>
+impl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout, Plans> ScheduledActionService
+    for ScheduledActionServiceImpl<
+        Rpo,
+        Exe,
+        Grants,
+        Targets,
+        Github,
+        Code,
+        Upgrades,
+        Rollout,
+        Plans,
+    >
 where
     Github: GithubInstallationClaims,
     Code: RoutineCode,
     Upgrades: CodeUpgrades,
     Rollout: EventRoutineRollout,
+    Plans: RoutinePlans,
     Rpo: ScheduledActionRepo + SubRoutines,
     Grants: ScheduledActionGrants,
     Targets: TaskTargetValidator,
@@ -1024,6 +1316,7 @@ where
             None,
             None,
             Requester::Program,
+            None,
         )
         .await
     }
@@ -1050,7 +1343,8 @@ where
         }
         let saved = match self.creating_run(principal, caller).await? {
             Some(run) => {
-                self.create_sub_routine(principal, input, run, key, caller.requester)
+                sub_routines::record_creating_run(&span, &run);
+                self.create_sub_routine(principal, input, run, key, caller.requester, None)
                     .await
             }
             None if key.is_some() => Err(ActionPolicyError::KeyOutsideRun.into()),
@@ -1063,6 +1357,7 @@ where
                     None,
                     None,
                     caller.requester,
+                    None,
                 )
                 .await
                 .map(SavedAction::Created),
@@ -1072,6 +1367,8 @@ where
             Ok(SavedAction::Updated(_)) => "updated",
             Err(error) => match error.downcast_ref::<ActionPolicyError>() {
                 Some(ActionPolicyError::TooManySubRoutines) => "refused_cap",
+                Some(ActionPolicyError::RoutineLimitReached(_)) => "refused_limit",
+                Some(ActionPolicyError::NulCharacter(_)) => "refused_nul",
                 _ => "failed",
             },
         };
@@ -1082,6 +1379,15 @@ where
             span.record("routine.id", tracing::field::display(id));
         }
         saved
+    }
+
+    async fn spawn_sub_routine(
+        &self,
+        principal: &CreationPrincipal,
+        request: SpawnSubRoutine,
+        caller: RunCaller,
+    ) -> Result<SavedAction> {
+        self.spawn_from_definition(principal, request, caller).await
     }
 
     async fn detach_action(
@@ -1139,6 +1445,7 @@ where
             None,
             None,
             requester,
+            None,
         )
         .await
     }
@@ -1159,6 +1466,7 @@ where
                 Some(suggestion_id),
                 None,
                 requester,
+                None,
             )
             .await?;
         // Accepts by who suggested, kind and surface, for the suggestions

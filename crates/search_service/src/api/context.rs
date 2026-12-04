@@ -50,6 +50,9 @@ pub struct SearchHandlerState {
     /// The search allowance each account's user API keys share, counted in
     /// buckets every process reads.
     pub api_key_search_buckets: Arc<dyn crate::SearchTokenBuckets>,
+    /// The people a name after `from:`, `assignee:` or `author:` names in the
+    /// caller's directory.
+    pub people_names: Arc<dyn crate::SearchPeopleNames>,
 }
 
 impl SearchHandlerState {
@@ -65,6 +68,21 @@ impl SearchHandlerState {
                 favorites: favorites::outbound::pg_favorites_repo::PgFavoritesRepo::new(
                     (*self.db).clone(),
                 ),
+            },
+        )
+    }
+
+    /// Assemble the lookup of the names typed into search operators.
+    pub(crate) fn operator_names(
+        &self,
+    ) -> crate::domain::operator_names::OperatorNamesService<
+        crate::outbound::operator_names::OperatorNamesPgSource,
+    > {
+        crate::domain::operator_names::OperatorNamesService(
+            crate::outbound::operator_names::OperatorNamesPgSource {
+                db: self.db.clone(),
+                people: self.people_names.clone(),
+                calendar: self.calendar_event_labels.clone(),
             },
         )
     }

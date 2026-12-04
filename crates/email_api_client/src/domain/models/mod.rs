@@ -23,7 +23,7 @@ pub use mailbox::{
 };
 pub use mailbox_settings::*;
 pub use operation::ApiOperationKind;
-pub use permit::{MailboxLoad, RequestPermit};
+pub use permit::{IMPORT_CONCURRENT_REQUESTS, MailboxLoad, RequestPermit};
 pub use provider::*;
 #[cfg(feature = "ports")]
 pub use send::PreparedSendMessage;

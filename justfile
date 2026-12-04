@@ -129,6 +129,7 @@ stop-databases:
 import 'tooling/just/local_stack.just'
 import 'tooling/just/xtask.just'
 import 'tooling/just/check.just'
+import 'tooling/just/checks.just'
 import 'tooling/just/rust.just'
 
 # Sets up local database

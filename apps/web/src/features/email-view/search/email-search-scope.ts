@@ -6,6 +6,8 @@ import { t } from '@app/lib/i18n';
 import { EMAIL_TAB_LABELS } from '../constants';
 import type { EmailTab } from '../tabs';
 import {
+  type EmailUnsearchedFolder,
+  isEmailUnsearchedFolder,
   isUnfinishedEmailSearchOperator,
   readsAsEmailSearchOperator,
 } from './email-search-operators';
@@ -38,6 +40,11 @@ export type ParsedEmailSearch = {
   query: string;
   /** The view the search is narrowed to, by its last `in:` filter. */
   scope?: EmailSearchScopeId;
+  /**
+   * A folder the search names with `in:` that the search index never holds
+   * (`in:trash`, `in:spam`), so it can find nothing there.
+   */
+  unsearched?: EmailUnsearchedFolder;
 };
 
 const IN_FILTER = /^in:(\S*)$/i;
@@ -75,20 +82,33 @@ function isBeingTyped(token: string) {
  * the query.
  */
 export function parseEmailSearch(text: string): ParsedEmailSearch {
-  let scope: EmailSearchScopeId | undefined;
+  const tokens = searchTokens(text);
+  const views = tokens.map((word) => IN_FILTER.exec(word)?.[1]?.toLowerCase());
+  // The last `in:` naming a view or a folder wins, as on the service.
+  const last = views.findLast(
+    (value) =>
+      value !== undefined &&
+      (isEmailSearchScopeId(value) || isEmailUnsearchedFolder(value))
+  );
+  const scope = last && isEmailSearchScopeId(last) ? last : undefined;
+  const unsearched = last && isEmailUnsearchedFolder(last) ? last : undefined;
   const words: string[] = [];
 
-  for (const word of searchTokens(text)) {
-    const value = IN_FILTER.exec(word)?.[1]?.toLowerCase();
-    if (value !== undefined && isEmailSearchScopeId(value)) {
-      scope = value;
-      continue;
-    }
-
+  tokens.forEach((word, index) => {
+    const value = views[index];
+    if (value !== undefined && isEmailSearchScopeId(value)) return;
+    // A folder stays in the query, where the service reads it as matching
+    // nothing, unless a later view replaces it.
+    if (value !== undefined && isEmailUnsearchedFolder(value) && !unsearched)
+      return;
     if (!isBeingTyped(word)) words.push(word);
-  }
+  });
 
-  return { query: words.join(' '), ...(scope ? { scope } : {}) };
+  return {
+    query: words.join(' '),
+    ...(scope ? { scope } : {}),
+    ...(unsearched ? { unsearched } : {}),
+  };
 }
 
 /** The search text for `query` narrowed to `scope`, the filter first. */

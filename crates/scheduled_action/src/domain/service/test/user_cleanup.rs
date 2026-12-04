@@ -43,6 +43,9 @@ impl SubRoutines for FakeRepo {
     async fn child_by_key(&self, _: &Uuid, _: &SubRoutineKey) -> Result<Option<ScheduledAction>> {
         unreachable!()
     }
+    async fn record_spawning_run(&self, _: &ScheduledAction, _: &Uuid) -> Result<bool> {
+        unreachable!()
+    }
     async fn detach(&self, _: &Uuid) -> Result<Option<ScheduledAction>> {
         unreachable!()
     }
@@ -86,7 +89,11 @@ impl ScheduledActionRepo for FakeRepo {
         self.actions.lock().unwrap().retain(|a| a.id != Some(*id));
         Ok(())
     }
-    async fn create_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn create_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<RoutineLimit>,
+    ) -> Result<ScheduledAction> {
         unreachable!()
     }
     async fn get_action(&self, _: &Uuid) -> Result<Option<ScheduledAction>> {
@@ -95,7 +102,12 @@ impl ScheduledActionRepo for FakeRepo {
     async fn get_next_unclaimed_actions(&self, _: i64) -> Result<Vec<ScheduledAction>> {
         unreachable!()
     }
-    async fn update_action(&self, _: ScheduledAction) -> Result<ScheduledAction> {
+    async fn update_action(
+        &self,
+        _: ScheduledAction,
+        _: Option<RoutineLimit>,
+        _: Option<Uuid>,
+    ) -> Result<ScheduledAction> {
         unreachable!()
     }
     async fn claim_action(

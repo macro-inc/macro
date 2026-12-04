@@ -21,7 +21,8 @@ use uuid::Uuid;
 
 use crate::domain::{
     models::{
-        ActionDecodeError, Activity, ActivityRecord, Actor, NON_TOUCH_ACTION_TAGS, RecordedAction,
+        ActionDecodeError, Activity, ActivityRecord, Actor, NON_TOUCH_ACTION_TAGS, PurgedActivity,
+        RecordedAction,
     },
     overview::{ActivityOverview, ActivityWindow, DayCount, EntityRank, TOP_ENTITY_LIMIT},
     ports::{
@@ -107,16 +108,28 @@ where
     Ok(())
 }
 
-/// Remove entity history through a pool or the owning domain's transaction.
+/// Remove entity history through a pool or the owning domain's transaction,
+/// returning who the removed rows may still be shown to.
+#[tracing::instrument(
+    name = "activity.purge",
+    skip_all,
+    fields(
+        entity_count = entities.len(),
+        subject_count = tracing::field::Empty,
+        teammate_count = tracing::field::Empty,
+    ),
+    err
+)]
 pub async fn purge_entities<'e, E>(
     executor: E,
     entities: &[(EntityType, String)],
-) -> Result<(), sqlx::Error>
+) -> Result<PurgedActivity, sqlx::Error>
 where
     E: sqlx::PgExecutor<'e>,
 {
+    let mut purged = PurgedActivity::default();
     if entities.is_empty() {
-        return Ok(());
+        return Ok(purged);
     }
 
     let entity_types: Vec<String> = entities
@@ -125,18 +138,36 @@ where
         .collect();
     let entity_ids: Vec<String> = entities.iter().map(|(_, id)| id.clone()).collect();
 
-    sqlx::query!(
-        r#"
-            DELETE FROM activity_events
-            WHERE (entity_type, entity_id) IN
-                (SELECT * FROM UNNEST($1::text[], $2::text[]))
-            "#,
+    let rows = sqlx::query_file!(
+        "src/outbound/pg_activity_repo/purge.sql",
         &entity_types,
         &entity_ids,
     )
-    .execute(executor)
+    .fetch_all(executor)
     .await?;
-    Ok(())
+
+    // A row with an entity is a subject's; one without is a teammate's.
+    for row in rows {
+        match (row.entity_type, row.entity_id) {
+            (Some(entity_type), Some(entity_id)) => {
+                let Ok(entity_type) = EntityType::from_str(&entity_type) else {
+                    continue;
+                };
+                purged
+                    .subjects
+                    .entry(row.user_id)
+                    .or_default()
+                    .insert((entity_type, entity_id));
+            }
+            _ => {
+                purged.teammates.insert(row.user_id);
+            }
+        }
+    }
+    let span = tracing::Span::current();
+    span.record("subject_count", purged.subjects.len());
+    span.record("teammate_count", purged.teammates.len());
+    Ok(purged)
 }
 
 /// Whether an entity's history records more appearance changes than `known`,
@@ -185,7 +216,10 @@ impl ActivityRepo for PgActivityRepo {
         Ok(Vec::new())
     }
 
-    async fn purge_entities(&self, entities: &[(EntityType, String)]) -> Result<(), Self::Err> {
+    async fn purge_entities(
+        &self,
+        entities: &[(EntityType, String)],
+    ) -> Result<PurgedActivity, Self::Err> {
         purge_entities(&self.pool, entities).await
     }
 }

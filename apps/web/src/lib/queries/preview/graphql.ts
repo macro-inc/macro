@@ -8,6 +8,7 @@ import {
 import { createUrqlQuery } from '@app/lib/urql-solid';
 import { soupPropertyToProperty } from '@entity/extractors-property/property-helpers';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { DEFAULT_ITEM_TYPE, type ItemType } from '@service-storage/client';
 import type { FileType } from '@service-storage/generated/schemas/fileType';
@@ -28,7 +29,6 @@ import {
 import {
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
-  mapGraphqlProperties,
 } from '@service-storage/graphql-soup';
 import { type Client, stringifyDocument } from '@urql/core';
 import type { Accessor } from 'solid-js';
@@ -678,6 +678,13 @@ export function createGraphqlItemPreviewQuery(
     }
   );
   const [group, setGroup] = createSignal<PreviewBatch>();
+  // A cache that fails hands its readers to another client; the preview
+  // follows it (the host read tracks that), or writes through the new
+  // client would never reach it.
+  const client = createMemo(() => {
+    getGraphqlSoupCacheHost();
+    return getGraphqlSoupClient();
+  });
   let ready: Promise<PreviewBatch | undefined> = Promise.resolve(undefined);
   const isEnabled = () =>
     enabled() &&
@@ -689,10 +696,11 @@ export function createGraphqlItemPreviewQuery(
     setGroup(undefined);
     ready = Promise.resolve(undefined);
     if (!isEnabled()) return;
-    const subscription = previewBatcher(
-      getGraphqlSoupClient(),
-      includeProperties
-    ).acquire(`${epoch}:${normalizedRecordKey(current)!}`, current, setGroup);
+    const subscription = previewBatcher(client(), includeProperties).acquire(
+      `${epoch}:${normalizedRecordKey(current)!}`,
+      current,
+      setGroup
+    );
     ready = subscription.ready;
     onCleanup(subscription.dispose);
   });
@@ -701,8 +709,24 @@ export function createGraphqlItemPreviewQuery(
     const data = result()?.data;
     return data ? previewFromQuery(data, item()) : undefined;
   });
+  // The server stops answering for a company merged into another; only the
+  // REST preview names the company that stays, so a cached title of the
+  // merged one must not stand in once the server has answered without it.
+  const answeredWithout = () => {
+    const query = result();
+    return (
+      normalizedItemType(item()) === 'crm_company' &&
+      !!query?.isFetched &&
+      !query.isFetching &&
+      !query.stale &&
+      !query.error?.networkError &&
+      livePreview() === undefined
+    );
+  };
   const cachedPreview = () =>
-    group()?.cached().get(normalizedRecordKey(item())!);
+    answeredWithout()
+      ? undefined
+      : group()?.cached().get(normalizedRecordKey(item())!);
   const data = () => {
     const generation = group()?.generation;
     if (!generation || !cacheSessionGeneration.isCurrent(generation)) return;
