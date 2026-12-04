@@ -194,7 +194,15 @@ fn value_extent(g: &GroupModel) -> Option<(f64, f64)> {
                     Some(None) => [None, None],
                     None => [s.value(i), None],
                 };
-                for v in vals.into_iter().flatten() {
+                let marks = s
+                    .boxes
+                    .as_ref()
+                    .and_then(|b| b.points.get(i))
+                    .and_then(Option::as_ref);
+                let whiskers = marks
+                    .into_iter()
+                    .flat_map(|m| [m.low, m.high].into_iter().chain(m.dots.iter().copied()));
+                for v in vals.into_iter().flatten().chain(whiskers) {
                     lo = lo.min(v);
                     hi = hi.max(v);
                 }
