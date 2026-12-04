@@ -32,8 +32,10 @@ word docs, Illustrator/Photoshop files).
   extraction is pending, unless the unzip step kept the original upload of a
   file without Word parts: then that is the export. A document with neither,
   older than the upload bucket's one-day expiry (`UPLOAD_RETENTION`), is
-  `Unavailable` (404). Its entry point requires a checked
-  document receipt.
+  `Unavailable` (404). With the `docx-live-export` flag on, a seeded room
+  is exported instead (`DocxLiveCopy`): cached by room version, built on a
+  miss; a busy build is `Processing` (409), an oversized room `TooLarge`
+  (413). Its entry point requires a checked document receipt.
 - Native Canvas creation follows markdown: metadata → canonical shared snapshot →
   ready SyncService content, with compensation on failure. `create_canvas` and
   CreateDocument with empty Canvas content need no browser initialization.
@@ -49,6 +51,11 @@ word docs, Illustrator/Photoshop files).
   its stored parts (`S3DocumentFiles`), in the editor's exact Loro shape
   (`docx_engine::collab::loro::write_state`, mirroring the web
   `writeCollabState`).
+- `src/domain/docx_live.rs`: a Word document's room read on the server, as a
+  `.docx` (`room_docx`) or text (`room_text`). With the owner's
+  `docx-live-export` flag on (`DocxLiveFlag`, `outbound/docx_live_flag.rs`),
+  `/export` (`docx_export.rs`, `DocxLiveCopy`) reads the room; without a room
+  or with the flag off it reads the upload.
 - `src/inbound/toolset.rs`: one submodule per AI document tool (`create_document`,
   `edit_document`, `word_document`, `spreadsheet`, `presentation`, ...).
 - `src/inbound/axum_router.rs`: the HTTP surface; `axum_router/get_text.rs`
