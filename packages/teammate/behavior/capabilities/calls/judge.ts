@@ -12,6 +12,7 @@
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import type { ModelRole } from '../../agent/roles.ts';
+import type { SideOutcome } from '../../context/side.ts';
 import { fill } from '../../prompt/fill.ts';
 import { type Pending, pending, ruleOut, type World } from './arbiter.ts';
 import { after, elapsed } from './config.ts';
@@ -150,6 +151,12 @@ export const parseVerdict = (out: string): Verdict => {
         by: 'rule',
       };
 };
+
+/** A verdict as its side call's span records it: join, stay out, or unreadable. */
+export const verdictOutcome = (verdict: Verdict): SideOutcome => ({
+  label:
+    verdict.by === 'rule' ? 'unreadable' : verdict.join ? 'join' : 'stay_out',
+});
 
 /** One quick question to a model with no project and no tools. Throws if it didn't answer. */
 export type AskModel = (

@@ -146,6 +146,8 @@ export type Base = {
   readonly browserEndpoint: string;
   /** Where a use of the browser marks it busy (`Startup.browserBusy`). */
   readonly browserBusy?: string;
+  /** The image's snapshot of the browser's network (`Startup.browserNetwork`). */
+  readonly browserNetwork?: string;
   /**
    * Which process this is: the agent's own, which owns the relay and holds
    * the Macro key, or a script's (or a call's), which reaches both through
@@ -458,8 +460,7 @@ const source = (
 
 /** Builds the real context for the agent its startup configuration describes. */
 export const base = (
-  startup: Startup,
-  reportLegacySettings?: (keys: readonly string[]) => void
+  startup: Startup
 ): Configured<{ readonly base: Base; readonly wiring: Wiring }> => {
   const root = startup.workspace;
   // The settings are read once, as the process starts: a change takes a restart.
@@ -468,7 +469,7 @@ export const base = (
   const settings = (() => {
     try {
       return configured({
-        ...parseSettings(readSettings(file), file, reportLegacySettings),
+        ...parseSettings(readSettings(file), file),
         roles: roles(readSettings(rolesFile), rolesFile),
       });
     } catch (error) {
@@ -751,6 +752,9 @@ export const base = (
       ...(startup.browserBusy === undefined
         ? {}
         : { browserBusy: startup.browserBusy }),
+      ...(startup.browserNetwork === undefined
+        ? {}
+        : { browserNetwork: startup.browserNetwork }),
       side:
         given === undefined
           ? {

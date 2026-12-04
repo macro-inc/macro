@@ -88,7 +88,8 @@ fn row(
                 | ImportSource::Notion
                 | ImportSource::Slack
                 | ImportSource::Hubspot
-                | ImportSource::Attio => ImportKind::Issue,
+                | ImportSource::Attio
+                | ImportSource::GoogleDrive => ImportKind::Issue,
             },
             issue.title.clone(),
             Some(issue.url.clone()),

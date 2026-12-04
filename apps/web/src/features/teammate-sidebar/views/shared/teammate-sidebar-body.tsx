@@ -5,8 +5,10 @@ import {
 } from '@app/features/settings/views/remove-team-agent';
 import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
+import { ENABLE_TEAMMATE_PEOPLE } from '@core/constant/featureFlags';
 import { isMobile } from '@core/mobile/isMobile';
 import { agentInitial } from '@core/user/agent-initial';
+import { createBefore } from '@core/util/before';
 import { lazyNamed } from '@core/util/lazyNamed';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
@@ -41,6 +43,17 @@ const AccessPane = lazyNamed(
   'AccessPane'
 );
 const CostsPane = lazyNamed(() => import('../panes/costs-pane'), 'CostsPane');
+const PeoplePane = lazyNamed(
+  () => import('../panes/people-pane'),
+  'PeoplePane'
+);
+
+/** The panes this build shows: People only where its flag is on. */
+function shownPanes(): TeammatePane[] {
+  return TEAMMATE_PANES.filter(
+    (pane) => pane !== 'people' || ENABLE_TEAMMATE_PEOPLE
+  );
+}
 
 function paneLabel(pane: TeammatePane): string {
   return match(pane)
@@ -49,14 +62,20 @@ function paneLabel(pane: TeammatePane): string {
     .with('mail', () => t('teammateSidebar.mail'))
     .with('access', () => t('teammateSidebar.access'))
     .with('costs', () => t('teammateSidebar.costs'))
+    .with('people', () => t('teammatePeople.people'))
     .exhaustive();
 }
 
-function statusOf(agent: TeamAgent): { text: string; tone: TeammateTone } {
+function statusOf(
+  agent: TeamAgent,
+  listening: boolean
+): { text: string; tone: TeammateTone } {
   return match(teamAgentRunState(agent))
     .returnType<{ text: string; tone: TeammateTone }>()
     .with('running', () => ({
-      text: t('teammateSidebar.statusOnline'),
+      text: listening
+        ? t('teammateSidebar.statusListening')
+        : t('teammateSidebar.statusOnline'),
       tone: 'live',
     }))
     .with('setting_up', () => ({
@@ -158,9 +177,16 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
   // Removing it ends the sidebar (the teammate is no longer the team's);
   // the conversation stays, read only.
   const [removing, setRemoving] = createSignal(false);
-  const status = () => statusOf(props.agent);
+  const listening = createBefore(
+    () => props.agent.activity?.listeningUntil ?? undefined
+  );
+  const status = () => statusOf(props.agent, listening());
   const options = () =>
-    TEAMMATE_PANES.map((pane) => ({ value: pane, label: paneLabel(pane) }));
+    shownPanes().map((id) => ({ value: id, label: paneLabel(id) }));
+  // A pane this build doesn't show (People, saved where its flag was on)
+  // reads as Tasks.
+  const pane = () =>
+    shownPanes().includes(sidebar.pane()) ? sidebar.pane() : 'tasks';
 
   return (
     <div
@@ -208,36 +234,41 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
         aria-label={t('teammateSidebar.panes')}
         class="flex shrink-0 justify-start border-b border-edge-muted px-3 pb-3"
       >
+        {/* Six panes (People on) no longer fit a 360px sidebar on one line. */}
         <Tabs
           aria-label={t('teammateSidebar.panes')}
           variant="choices"
           size="sm"
+          wrap
           options={options()}
-          value={sidebar.pane()}
+          value={pane()}
           onChange={sidebar.setPane}
         />
       </nav>
       <section
-        aria-label={paneLabel(sidebar.pane())}
-        data-teammate-pane={sidebar.pane()}
+        aria-label={paneLabel(pane())}
+        data-teammate-pane={pane()}
         class="flex min-h-0 flex-1 flex-col"
       >
         <Suspense fallback={<PaneLoading />}>
           <Switch>
-            <Match when={sidebar.pane() === 'tasks'}>
+            <Match when={pane() === 'tasks'}>
               <TasksPane agent={props.agent} />
             </Match>
-            <Match when={sidebar.pane() === 'computer'}>
+            <Match when={pane() === 'computer'}>
               <ComputerPane agent={props.agent} />
             </Match>
-            <Match when={sidebar.pane() === 'mail'}>
+            <Match when={pane() === 'mail'}>
               <MailPane agent={props.agent} />
             </Match>
-            <Match when={sidebar.pane() === 'access'}>
+            <Match when={pane() === 'access'}>
               <AccessPane agent={props.agent} />
             </Match>
-            <Match when={sidebar.pane() === 'costs'}>
+            <Match when={pane() === 'costs'}>
               <CostsPane agent={props.agent} />
+            </Match>
+            <Match when={pane() === 'people'}>
+              <PeoplePane agent={props.agent} />
             </Match>
           </Switch>
         </Suspense>

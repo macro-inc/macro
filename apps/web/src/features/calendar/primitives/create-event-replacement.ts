@@ -1,15 +1,28 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createSignal } from 'solid-js';
-import type { EventReplacementSource } from '../context/event-replacement-source';
+import type {
+  EventReplacementError,
+  EventReplacementSource,
+} from '../context/event-replacement-source';
 import type {
   EventReplacementPreview,
   EventReplacementRequest,
 } from '../core/event-replacement';
 
+function failure(
+  step: EventReplacementError['step'],
+  cause: unknown
+): EventReplacementError {
+  return {
+    step,
+    detail: cause instanceof Error && cause.message ? cause.message : undefined,
+  };
+}
+
 export function createEventReplacement(source: EventReplacementSource) {
   const [open, setOpen] = createSignal(false);
   const [pending, setPending] = createSignal(false);
-  const [error, setError] = createSignal<string>();
+  const [error, setError] = createSignal<EventReplacementError>();
   const [preview, setPreview] = createSignal<EventReplacementPreview>();
   const [confirmationAttempted, setConfirmationAttempted] = createSignal(false);
   let request: EventReplacementRequest | undefined;
@@ -49,11 +62,7 @@ export function createEventReplacement(source: EventReplacementSource) {
         return;
       }
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Could not prepare the replacement.'
-      );
+      setError(failure('prepare', cause));
     } finally {
       setPending(false);
     }
@@ -82,11 +91,7 @@ export function createEventReplacement(source: EventReplacementSource) {
     try {
       setPreview(await source.confirm(current.operationId));
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Could not confirm progress. Check the saved operation before continuing.'
-      );
+      setError(failure('confirm', cause));
     } finally {
       setPending(false);
     }
@@ -101,9 +106,7 @@ export function createEventReplacement(source: EventReplacementSource) {
       setPreview(next);
       setConfirmationAttempted(next.status !== 'needs_confirmation');
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : 'Could not check progress.'
-      );
+      setError(failure('check', cause));
     } finally {
       setPending(false);
     }

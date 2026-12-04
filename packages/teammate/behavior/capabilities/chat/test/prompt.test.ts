@@ -30,6 +30,19 @@ test("a queued message's trace context never reaches the model", () => {
   }
 });
 
+test("a conversation's recent calls come after its history, and only when there were any", () => {
+  expect(replyPrompt(conversation, [])).not.toContain('## Calls');
+  expect(
+    replyPrompt(
+      conversation,
+      [],
+      ['10:00 (callId c1): Ada and you agreed on Tuesday.']
+    )
+  ).toEndWith(
+    '## Calls in this conversation\n- 10:00 (callId c1): Ada and you agreed on Tuesday.'
+  );
+});
+
 test('the prompt is what it was without telemetry', () => {
   const { traceparent: _, ...untraced } = message;
   const plain = { ...conversation, messages: [untraced] };

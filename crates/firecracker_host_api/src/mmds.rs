@@ -12,7 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ComputerId, ComputerRole, EnrollmentDocument};
+use crate::{ComputerId, ComputerRole, EnrollmentDocument, GuestImage};
 
 /// MMDS as the guest reaches it.
 pub const ADDRESS: &str = "http://169.254.169.254";
@@ -59,6 +59,11 @@ pub struct Identity {
     pub id: ComputerId,
     /// `person` or `agent`: what the guest grants its `macro` user.
     pub role: ComputerRole,
+    /// The image of the system disk this boot runs, e.g.
+    /// `macro-box-agent/2026-12-03f`: an image's files don't know the name
+    /// they were published under, so the guest learns it here and tags its
+    /// agent's spans with it. A guest that predates it ignores it.
+    pub image: GuestImage,
     /// Host wall clock when the document was written; the guest steps its
     /// clock to it.
     pub time_unix_ms: i64,

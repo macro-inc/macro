@@ -9,6 +9,11 @@ import { err, ok } from 'neverthrow';
 import type { JSX } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authKeys } from '../../auth/keys';
+import {
+  createdCalendarEventId,
+  isCalendarEventCreating,
+} from '../graphql/mutations';
 import {
   type CalendarSyncController,
   setActiveCalendarSyncController,
@@ -17,6 +22,7 @@ import { invalidateInvitationScheduling } from '../invitations';
 import { calendarKeys } from '../keys';
 import {
   isGuestInviteRefused,
+  useCreateCalendarEventMutation,
   useDeleteCalendarEventMutation,
   useInviteCalendarEventGuestsMutation,
   useRsvpCalendarEventMutation,
@@ -28,6 +34,7 @@ const rsvpCalendarEventMock = vi.hoisted(() => vi.fn());
 const deleteCalendarEventMock = vi.hoisted(() => vi.fn());
 const updateCalendarEventMock = vi.hoisted(() => vi.fn());
 const inviteCalendarEventGuestsMock = vi.hoisted(() => vi.fn());
+const createCalendarEventMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@service-email/client', () => ({
   emailClient: {
@@ -35,6 +42,7 @@ vi.mock('@service-email/client', () => ({
     deleteCalendarEvent: deleteCalendarEventMock,
     updateCalendarEvent: updateCalendarEventMock,
     inviteCalendarEventGuests: inviteCalendarEventGuestsMock,
+    createCalendarEvent: createCalendarEventMock,
   },
 }));
 
@@ -840,6 +848,161 @@ describe('useUpdateCalendarEventMutation', () => {
     expect(descriptionAt(keys[0])).toBe('shared notes');
     expect(descriptionAt(keys[1])).toBe('shared notes');
     expect(descriptionAt(keys[2])).toBe('shared notes');
+  });
+});
+
+describe('useCreateCalendarEventMutation before the local cache answers', () => {
+  const calendar = {
+    id: 'primary',
+    emailLinkId: 'link-1',
+    emailAddress: 'self@example.com',
+    capabilities: {
+      autoDecline: true,
+      customRecurrence: true,
+      emailReminders: true,
+      removeConference: true,
+      resetRsvp: true,
+      guestPolicy: true,
+    },
+  };
+  const time = {
+    kind: 'timed' as const,
+    startsAt: '2026-08-05T13:00:00Z',
+    endsAt: '2026-08-05T13:30:00Z',
+    timeZone: null,
+  };
+  const standup = () => ({
+    title: 'Standup',
+    time,
+    calendarId: 'primary',
+    calendar,
+  });
+  const standupIds = (range: typeof viewportA) =>
+    (viewportData(range)?.items ?? [])
+      .filter((item) => item.event.title === 'Standup')
+      .map((item) => item.event.id);
+
+  beforeEach(() => {
+    testQueryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'user',
+      authenticated: true,
+    });
+  });
+
+  it('shows the new event on every week holding it before the provider answers, then settles under the provider’s id while the week is read again', async () => {
+    const answer = deferredResult();
+    createCalendarEventMock.mockReturnValue(answer.promise);
+    const viewport = watchViewportA();
+    const create = renderHook(() => useCreateCalendarEventMutation());
+    let settled = false;
+
+    const saved = (async () => {
+      const event = await create.mutateAsync(standup());
+      settled = true;
+      return event;
+    })();
+    await vi.waitFor(() => expect(createCalendarEventMock).toHaveBeenCalled());
+    const [localId] = standupIds(viewportA);
+    expect(localId).toBeDefined();
+    expect(standupIds(viewportB)).toEqual([localId]);
+    expect(isCalendarEventCreating(localId!)).toBe(true);
+
+    const serverCopy = standaloneItem();
+    serverCopy.event.id = 'server-1';
+    serverCopy.event.title = 'Standup';
+    answer.resolve(ok(serverCopy.event));
+    // The composer closes when the create settles: at the provider's answer,
+    // not after the week's reread, which can take seconds.
+    await vi.waitFor(() => expect(settled).toBe(true));
+    expect(viewport.refetch).toHaveBeenCalledTimes(1);
+    expect(createdCalendarEventId(localId!)).toBe('server-1');
+    expect(standupIds(viewportA)).toEqual(['server-1']);
+    expect(standupIds(viewportB)).toEqual(['server-1']);
+
+    viewport.answer({ items: [serverCopy], syncStatus: 'ready' });
+    await saved;
+    await vi.waitFor(() =>
+      expect(
+        testQueryClient.getQueryState(
+          calendarKeys.occurrences('user', viewportA).queryKey
+        )?.fetchStatus
+      ).toBe('idle')
+    );
+    expect(standupIds(viewportA)).toEqual(['server-1']);
+    viewport.unsubscribe();
+  });
+
+  it('deletes the chip a settled create leaves on the week under the provider’s id', async () => {
+    const answer = deferredResult();
+    createCalendarEventMock.mockReturnValue(answer.promise);
+    deleteCalendarEventMock.mockResolvedValue(ok({}));
+    const actions = renderHook(() => ({
+      create: useCreateCalendarEventMutation(),
+      remove: useDeleteCalendarEventMutation(),
+    }));
+
+    const saved = actions.create.mutateAsync(standup());
+    await vi.waitFor(() => expect(standupIds(viewportA)).toHaveLength(1));
+    answer.resolve(ok({ id: 'server-1' }));
+    await saved;
+
+    // Before the week is read again, its chip is the provider's event.
+    const [shownId] = standupIds(viewportA);
+    expect(shownId).toBe('server-1');
+    await actions.remove.mutateAsync({ eventId: shownId! });
+    expect(deleteCalendarEventMock).toHaveBeenCalledWith(
+      'server-1',
+      expect.anything()
+    );
+    expect(standupIds(viewportA)).toEqual([]);
+  });
+
+  it('takes the new event off every week when the provider refuses it, leaving the composer to its caller', async () => {
+    const answer = deferredResult();
+    createCalendarEventMock.mockReturnValue(answer.promise);
+    const create = renderHook(() => useCreateCalendarEventMutation());
+    // The editor closes on `onAccepted`; a refused REST create must leave
+    // what was typed open to save again.
+    const accepted = vi.fn();
+
+    const saved = create.mutateAsync({ ...standup(), onAccepted: accepted });
+    await vi.waitFor(() => expect(standupIds(viewportA)).toHaveLength(1));
+    const [localId] = standupIds(viewportA);
+
+    answer.resolve(failure());
+    await expect(saved).rejects.toThrow();
+    expect(standupIds(viewportA)).toEqual([]);
+    expect(standupIds(viewportB)).toEqual([]);
+    expect(isCalendarEventCreating(localId!)).toBe(false);
+    expect(accepted).not.toHaveBeenCalled();
+  });
+
+  it('sends a write on the new event to the provider’s id once it has one, and none before', async () => {
+    const answer = deferredResult();
+    createCalendarEventMock.mockReturnValue(answer.promise);
+    deleteCalendarEventMock.mockResolvedValue(ok({}));
+    const actions = renderHook(() => ({
+      create: useCreateCalendarEventMutation(),
+      remove: useDeleteCalendarEventMutation(),
+    }));
+
+    const saved = actions.create.mutateAsync(standup());
+    await vi.waitFor(() => expect(standupIds(viewportA)).toHaveLength(1));
+    const [localId] = standupIds(viewportA);
+
+    await expect(
+      actions.remove.mutateAsync({ eventId: localId! })
+    ).rejects.toThrow('still being created');
+    expect(deleteCalendarEventMock).not.toHaveBeenCalled();
+
+    answer.resolve(ok({ id: 'server-1' }));
+    await saved;
+    await actions.remove.mutateAsync({ eventId: localId! });
+    expect(deleteCalendarEventMock).toHaveBeenCalledWith('server-1', {
+      calendarId: undefined,
+      scope: undefined,
+      recurrenceId: undefined,
+    });
   });
 });
 

@@ -210,6 +210,25 @@ function FilledChoicesDemo() {
   );
 }
 // #endregion
+
+// #region demo:ink
+function InkDemo() {
+  const [value, setValue] = createSignal<'de' | 'en'>('de');
+  return (
+    <Tabs
+      aria-label="Language"
+      variant="ink"
+      size="sm"
+      options={[
+        { value: 'de', label: 'Deutsch' },
+        { value: 'en', label: 'English' },
+      ]}
+      value={value()}
+      onChange={setValue}
+    />
+  );
+}
+// #endregion
 export default defineDoc({
   name: 'Tabs',
   category: 'Navigation',
@@ -240,6 +259,13 @@ export default defineDoc({
       description:
         'Separate 28px choices pair solid accent selection with its foreground token. Radio and keyboard behavior stays shared.',
       render: FilledChoicesDemo,
+    },
+    {
+      id: 'ink',
+      title: 'Ink switch',
+      description:
+        'A two-way switch on a page without the app’s chrome, such as a booking page’s language: one frame whose selected option is filled with ink, the same on touch, where options are 44px tall.',
+      render: InkDemo,
     },
     {
       id: 'counts',

@@ -93,6 +93,8 @@ export const variables = {
   browser: 'MUPPET_BROWSER_CDP_URL',
   /** Where a use of the browser marks it busy, so the image restarts it only when quiet; unset off a computer. */
   browserBusy: 'MUPPET_BROWSER_BUSY_DIRECTORY',
+  /** The image's snapshot of the network the browser started on; unset off a computer. */
+  browserNetwork: 'MUPPET_BROWSER_NETWORK_FILE',
   /** Set only in a script's process: the wake it runs in, and the tool call that ran it. */
   wake: 'MUPPET_WAKE_ID',
   invocation: 'MUPPET_INVOCATION_ID',
@@ -151,6 +153,8 @@ export type Startup = {
   readonly browserEndpoint: string;
   /** The image's browser busy directory, when the image watches it. */
   readonly browserBusy?: string;
+  /** The image's snapshot of the browser's network, when it has one. */
+  readonly browserNetwork?: string;
   /** In a script's process run by a wake's tool call: which, so its side effects are recorded in that run's session. */
   readonly invocation?: {
     readonly wakeId: string;
@@ -327,6 +331,9 @@ export const startup = (environment: Environment): Configured<Startup> => {
   const busy = given(environment, variables.browserBusy);
   if (busy !== undefined && !busy.startsWith('/'))
     return invalid(`${variables.browserBusy} is not an absolute path`);
+  const network = given(environment, variables.browserNetwork);
+  if (network !== undefined && !network.startsWith('/'))
+    return invalid(`${variables.browserNetwork} is not an absolute path`);
   return {
     kind: 'configured',
     value: {
@@ -337,6 +344,7 @@ export const startup = (environment: Environment): Configured<Startup> => {
       ...(remote.value === undefined ? {} : { gitRemote: remote.value }),
       browserEndpoint: browser,
       ...(busy === undefined ? {} : { browserBusy: busy }),
+      ...(network === undefined ? {} : { browserNetwork: network }),
       ...invocationOf(environment),
     },
   };

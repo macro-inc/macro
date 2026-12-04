@@ -166,6 +166,12 @@ async fn a_due_queued_send_goes_out_once_under_its_stored_key() {
         .await
         .unwrap();
     let send_key = service.repository.unsent()[0].send_key.unwrap();
+    let queued_id = QueueEntry::queued_id(send_key).0;
+    assert_eq!(
+        service.changes.take().last(),
+        Some(&(ada.as_ref().to_owned(), vec![queued_id.clone()])),
+        "queueing is a hint"
+    );
     service.repository.rewind(chrono::Duration::hours(2));
 
     let first_round = service.send_due().await.unwrap();
@@ -174,6 +180,19 @@ async fn a_due_queued_send_goes_out_once_under_its_stored_key() {
         .send(&ada, Uuid::from_u128(1000), message())
         .await
         .unwrap();
+
+    // Claimed (now sending), then sent: the queued entry goes, the sent one
+    // comes. Nothing after that changes the index.
+    assert_eq!(
+        service.changes.take(),
+        vec![
+            (ada.as_ref().to_owned(), vec![queued_id.clone()]),
+            (
+                ada.as_ref().to_owned(),
+                vec![queued_id, format!("sent-{send_key}")]
+            ),
+        ]
+    );
 
     assert_eq!(first_round, 1);
     assert_eq!(second_round, 0);
@@ -254,11 +273,21 @@ async fn a_queued_send_the_provider_cannot_take_now_is_retried_later() {
         .lock()
         .send_errors
         .push_back(ProviderError::Unavailable);
+    service.changes.take();
     let before = Utc::now();
 
     let sent = service.send_due().await.unwrap();
 
     let queued = service.repository.unsent();
+    let queued_id = QueueEntry::queued_id(queued[0].send_key.unwrap()).0;
+    assert_eq!(
+        service.changes.take(),
+        vec![
+            (ada.as_ref().to_owned(), vec![queued_id.clone()]),
+            (ada.as_ref().to_owned(), vec![queued_id]),
+        ],
+        "claimed, then back in the queue"
+    );
     assert_eq!(sent, 0);
     assert_eq!(queued[0].message.send_state, Some(SendState::Queued));
     assert_eq!(queued[0].attempts, 1);
@@ -282,6 +311,7 @@ async fn a_queued_reply_the_provider_rejects_fails_for_good() {
         cc: vec![],
         subject: "Lunch?".to_owned(),
         text_body: Some("Lunch?".to_owned()),
+        html_body: None,
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
@@ -310,6 +340,7 @@ async fn a_queued_reply_the_provider_rejects_fails_for_good() {
         .lock()
         .send_errors
         .push_back(ProviderError::Rejected);
+    service.changes.take();
 
     let sent = service.send_due().await.unwrap();
     let retried = service
@@ -321,7 +352,17 @@ async fn a_queued_reply_the_provider_rejects_fails_for_good() {
         )
         .await;
 
-    assert!(matches!(queued, SendOutcome::Queued(_)));
+    let SendOutcome::Queued(queued) = queued else {
+        panic!("not queued");
+    };
+    assert_eq!(
+        service.changes.take(),
+        vec![
+            (ada.as_ref().to_owned(), vec![queued.id.0.clone()]),
+            (ada.as_ref().to_owned(), vec![queued.id.0.clone()]),
+        ],
+        "claimed, then failed"
+    );
     assert_eq!(sent, 0);
     let failed = service.repository.unsent();
     assert_eq!(failed[0].message.send_state, Some(SendState::Failed));
@@ -354,6 +395,7 @@ async fn a_cancel_removes_a_queued_send_and_finds_no_sent_one() {
     let SendOutcome::Sent(first_sent) = &sent[0] else {
         panic!("not sent");
     };
+    service.changes.take();
 
     let cancelled = service.cancel_queued(&ada, &queued.id).await;
     let again = service.cancel_queued(&ada, &queued.id).await;
@@ -362,6 +404,11 @@ async fn a_cancel_removes_a_queued_send_and_finds_no_sent_one() {
     let round = service.send_due().await.unwrap();
 
     assert!(cancelled.is_ok());
+    assert_eq!(
+        service.changes.take(),
+        vec![(ada.as_ref().to_owned(), vec![queued.id.0.clone()])],
+        "only the cancel that removed it is a hint"
+    );
     assert!(matches!(again, Err(AgentMailboxError::NotFound)));
     assert!(matches!(not_queued, Err(AgentMailboxError::NotFound)));
     assert_eq!(round, 0);

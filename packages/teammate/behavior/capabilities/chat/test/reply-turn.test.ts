@@ -4,7 +4,8 @@ import { filePausedReplies, pausedLine } from '../../../agent/paused.ts';
 import { passthrough } from '../../../agent/trace.ts';
 import { wakes } from '../../../agent/wakes.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
-import { replyTurn } from '../../../events/handlers/chat.ts';
+import { replyTurn, startTyping } from '../../../events/handlers/chat.ts';
+import { readBehavior } from '../../settings/registry.ts';
 import type { Conversation, Queued } from '../entry.ts';
 import { receipts } from '../receipts.ts';
 
@@ -369,4 +370,33 @@ test('no paused line for a message nobody asked the agent directly, for another 
   expect(down.attributes['chat.turn.paused']).toBe('failed');
   await turn({ woke: outOfCredits, send: nothingSent, disk, posted });
   expect(posted).toHaveLength(1);
+});
+
+test('with showTyping off in config/behavior.json the reply starts no typing indicator; by default it does', async () => {
+  const started: (readonly [string, string | undefined])[] = [];
+  const typing = {
+    start: (channelId: string, root?: string) => {
+      started.push([channelId, root]);
+    },
+  };
+  const settingsFrom = (text: string | undefined) => ({
+    read: () =>
+      readBehavior({
+        read: async (path) =>
+          path === '/agent/config/behavior.json' ? text : undefined,
+        root: '/agent',
+      }),
+  });
+
+  await startTyping('dm1', undefined, {
+    typing,
+    behaviorSettings: settingsFrom('{ "showTyping": false }'),
+  });
+  expect(started).toEqual([]);
+
+  await startTyping('c1', 'm1', {
+    typing,
+    behaviorSettings: settingsFrom(undefined),
+  });
+  expect(started).toEqual([['c1', 'm1']]);
 });

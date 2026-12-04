@@ -1052,3 +1052,42 @@ fn a_channel_search_needs_a_word_unless_it_names_a_sender() {
         vec!["budget".to_string(), "plan".to_string()]
     );
 }
+
+/// An agent's channel search drops the `OR` between words, as channel names
+/// in `/search` do, and keeps one typed in quotes as a word to find.
+#[sqlx::test(
+    migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("operator_names"))
+)]
+async fn the_channel_name_search_drops_the_or_between_words(pool: sqlx::PgPool) {
+    let viewer = MacroUserId::parse_from_str("macro|viewer@example.com")
+        .unwrap()
+        .lowercase();
+    let names = |query: &'static str| {
+        let pool = pool.clone();
+        let viewer = viewer.clone();
+        async move {
+            search_names_for(
+                &pool,
+                &viewer,
+                query,
+                MatchType::Partial,
+                20,
+                SearchCursorOption::NotDone(None),
+            )
+            .await
+            .unwrap()
+            .0
+            .into_iter()
+            .map(|hit| hit.entity_id.to_string())
+            .collect::<Vec<_>>()
+        }
+    };
+
+    assert_eq!(
+        names("launch or plan").await,
+        ["d4000000-0000-0000-0000-000000000002"],
+        "Launch plan"
+    );
+    assert!(names(r#"launch "or" plan"#).await.is_empty());
+}

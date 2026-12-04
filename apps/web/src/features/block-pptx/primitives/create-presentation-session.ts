@@ -39,6 +39,7 @@ export interface PresentationSessionOptions {
   canEdit: Accessor<boolean>;
   notifyError: (message: string) => void;
   notifyInfo?: (message: string) => void;
+  notifyWarning?: (message: string) => void;
   /** Subscribes to outside changes of the stored file; returns an unsubscribe. */
   watchStoredFile?: (onChange: () => void) => () => void;
   /** The latest stored version. */
@@ -356,7 +357,7 @@ export function createPresentationSession(
       if (await reload()) {
         options.notifyInfo?.('Updated with changes made elsewhere.');
       } else if (!disposed && options.fetchLatest) {
-        options.notifyInfo?.(
+        options.notifyWarning?.(
           'This presentation was changed elsewhere. Saving your edits will replace those changes.'
         );
       }

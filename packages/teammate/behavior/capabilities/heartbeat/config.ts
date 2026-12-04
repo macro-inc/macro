@@ -47,6 +47,8 @@ export const settings = {
 
 /** How long things may take, in milliseconds. */
 export const limits = {
+  /** How long a land's check may take to lay its checkout's patches. */
+  patches: 120_000,
   /** A commit waits this long for the git lock, then leaves its change for the next commit. */
   commitLockWait: 60_000,
   landLockWait: 30 * 60_000,
