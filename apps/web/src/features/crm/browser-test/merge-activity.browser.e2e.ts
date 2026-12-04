@@ -542,8 +542,10 @@ for (const device of DEVICES) {
             ).toBeLessThanOrEqual(1);
           }
           const spoken = await run.ariaSnapshot();
-          expect(spoken, `${width}px: screen readers hear the count's words`)
-            .toContain('4 changes');
+          expect(
+            spoken,
+            `${width}px: screen readers hear the count's words`
+          ).toContain('4 changes');
           expect(spoken).not.toContain('×4');
           await feed.screenshot({
             path: test.info().outputPath(`cut-record-names-${width}.png`),
