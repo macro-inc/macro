@@ -32,9 +32,8 @@ pub mod tag_color;
 pub use crate::error::PropertiesErr;
 
 pub use crate::model::{
-    CRM_TEAM_STAGE_DEFINITION_NAME, EditReceipt, EntityPropertiesKey, EntityPropertyInfo,
-    PropertyAccessReceiptExt, PropertyOptionInfo, PropertyTargetKey, ViewReceipt,
-    canonical_entity_type,
+    EditReceipt, EntityPropertiesKey, EntityPropertyInfo, PropertyAccessReceiptExt,
+    PropertyOptionInfo, PropertyTargetKey, ViewReceipt, canonical_entity_type,
 };
 
 pub use crate::ports::{

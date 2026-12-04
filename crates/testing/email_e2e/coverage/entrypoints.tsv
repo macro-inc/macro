@@ -45,12 +45,12 @@ graphql	GraphqlSoupEmailThread.mailDraftState	both		crates/graphql/complete_grap
 graphql	GraphqlSoupEmailThread.mailSentPreview	both		crates/graphql/complete_graph/src/edges.rs:783
 graphql	GraphqlSoupEmailThread.messages	both		crates/graphql/complete_graph/src/edges.rs:796
 graphql	GraphqlSoupEmailThread.reminderReturnedAt	both		crates/graphql/complete_graph/src/edges.rs:700
-graphql	GraphqlUser.emailFocus	both		crates/graphql/complete_graph/src/schema.rs:1276
+graphql	GraphqlUser.emailFocus	both		crates/graphql/complete_graph/src/schema.rs:1279
 graphql	GraphqlUser.emailLabels	both		crates/graphql/graphql_email/src/user_query.rs:45
 graphql	GraphqlUser.emailLinks	both		crates/graphql/graphql_email/src/user_query.rs:62
-graphql	GraphqlUser.emailSendAttempt	both		crates/graphql/complete_graph/src/schema.rs:1237
-graphql	GraphqlUser.emailThread	both		crates/graphql/complete_graph/src/schema.rs:1248
-graphql	GraphqlUser.pendingEmailSends	both		crates/graphql/complete_graph/src/schema.rs:1226
+graphql	GraphqlUser.emailSendAttempt	both		crates/graphql/complete_graph/src/schema.rs:1240
+graphql	GraphqlUser.emailThread	both		crates/graphql/complete_graph/src/schema.rs:1251
+graphql	GraphqlUser.pendingEmailSends	both		crates/graphql/complete_graph/src/schema.rs:1229
 http	DELETE /email/agent-mailbox/queued/{queued_id}	both		crates/agents/agent_mailbox/inbound/src/axum_router.rs:181
 http	DELETE /email/backfill/gmail	gmail		services/email_service/src/api/email/backfill.rs:12
 http	DELETE /email/drafts/scheduled/{message_id}	both		services/email_service/src/api/email/drafts/scheduled.rs:10

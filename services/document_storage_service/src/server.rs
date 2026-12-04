@@ -2507,16 +2507,15 @@ async fn run_server() -> anyhow::Result<()> {
         let cancellation_token = consumer_cancellation_token.clone();
         async move {
             loop {
-                let result = match agent_mail_realtime_inbound::AgentMailTopicConsumer::from_env(
-                    &brokers,
-                ) {
-                    Ok(consumer) => tokio::select! {
-                        biased;
-                        _ = cancellation_token.cancelled() => break,
-                        result = service.run(&consumer) => result,
-                    },
-                    Err(error) => Err(error),
-                };
+                let result =
+                    match agent_mail_realtime_inbound::AgentMailTopicConsumer::from_env(&brokers) {
+                        Ok(consumer) => tokio::select! {
+                            biased;
+                            _ = cancellation_token.cancelled() => break,
+                            result = service.run(&consumer) => result,
+                        },
+                        Err(error) => Err(error),
+                    };
                 if cancellation_token.is_cancelled() {
                     break;
                 }

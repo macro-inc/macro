@@ -41,9 +41,12 @@ impl AgentMailTopicConsumer {
     pub fn from_env(brokers: &str) -> Result<Self, Report> {
         let consumer = KafkaEventConsumer::<Ungrouped>::from_env(brokers)
             .context("failed to create the agent mail hint consumer")?;
-        let consumer =
-            IndependentKafkaConsumer::new(consumer, InitialOffset::Latest, TOPIC_METADATA_TIMEOUT)
-                .context("failed to assign agent mail topic partitions")?;
+        let consumer = IndependentKafkaConsumer::new_ungrouped(
+            consumer,
+            InitialOffset::Latest,
+            TOPIC_METADATA_TIMEOUT,
+        )
+        .context("failed to assign agent mail topic partitions")?;
         tracing::info!(topics = ?DeclaredMacroEvent::topics(), "agent mail hint consumer listening");
         Ok(Self {
             consumer: MailEventConsumer::new(consumer),

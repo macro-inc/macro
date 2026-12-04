@@ -23,6 +23,7 @@ axum = {workspace = true}
 calendar_scheduling_core = {workspace = true, default-features = false, features = ["schema"]}
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
+model_user = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -37,7 +38,6 @@ macro_authorization_inbound = {workspace = true, default-features = false}
 [dev-dependencies]
 calendar_scheduling_core = { workspace = true, features = ["test-utils"], default-features = false }
 calendar_scheduling_outbound = {workspace = true, default-features = false, features = ["client", "postgres"]}
-model_user = {workspace = true}
 reqwest = {workspace = true, features = ["form", "hickory-dns", "json", "rustls"]}
 rootcause = {workspace = true, features = ["compat-anyhow1"]}
 sqlx = { workspace = true }
