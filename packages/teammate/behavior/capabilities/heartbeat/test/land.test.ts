@@ -603,7 +603,7 @@ test('a new capability with nothing tested beside it is refused before the check
   expect(await ci(waived)).toBe('red');
   expect(lines.at(-1)?.outcome).toBe('failed');
 
-  // Changing it later, still without a test beside it, is refused.
+  // The waiver is the tip's: a later commit without one is refused again.
   await box.write(
     `${worktree}/behavior/capabilities/other/index.ts`,
     'export const y = 2;\n'
@@ -612,7 +612,7 @@ test('a new capability with nothing tested beside it is refused before the check
   expect(lines.at(-1)).toMatchObject({
     outcome: 'untested',
     reason: expect.stringContaining(
-      'behavior/capabilities/other/index.ts changed and nothing under behavior/capabilities/other/ has a test'
+      'behavior/capabilities/other/index.ts is new and nothing under behavior/capabilities/other/ is tested'
     ),
   });
 });

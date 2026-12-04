@@ -99,8 +99,42 @@ test('new skills and migrations need tests too; edits, tests and other files do 
         'A\tbehavior/capabilities/habits/test/x.test.ts'
       ),
       '',
-      []
+      [
+        'AGENT.md',
+        'behavior/capabilities/habits/index.ts',
+        'behavior/capabilities/habits/test/x.test.ts',
+      ]
     )
+  ).toEqual([]);
+});
+
+test('a changed capability, skill or migration needs a test beside it in the commit, changed or not', () => {
+  const changed = diff('M\tcapabilities/weather/index.ts');
+  expect(
+    untestedProblems(changed, '', [
+      'capabilities/weather/index.ts',
+      'capabilities/habits/test/habits.test.ts',
+    ])
+  ).toEqual([
+    'capabilities/weather/index.ts changed and nothing under capabilities/weather/ has a test: add one beside it (test/<name>.test.ts), or say why in a No-Test: trailer on the last commit.',
+  ]);
+  expect(
+    untestedProblems(changed, '', [
+      'capabilities/weather/index.ts',
+      'capabilities/weather/test/forecast.test.ts',
+    ])
+  ).toEqual([]);
+  expect(
+    untestedProblems(diff('M\tskills/greet/skill.ts'), '', [
+      'skills/greet/skill.ts',
+    ])
+  ).toHaveLength(1);
+  // A deleted file needs nothing.
+  expect(
+    untestedProblems(diff('D\tcapabilities/weather/index.ts'), '', [])
+  ).toEqual([]);
+  expect(
+    untestedProblems(changed, 'fix\n\nNo-Test: a typo in a doc comment', [])
   ).toEqual([]);
 });
 
