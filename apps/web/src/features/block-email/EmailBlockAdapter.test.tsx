@@ -21,7 +21,6 @@ const state = vi.hoisted(() => ({
       >
     | undefined,
   onDeleted: undefined as (() => void) | undefined,
-  onMarkedUnread: undefined as (() => void) | undefined,
   touch: false,
 }));
 vi.mock('@core/mobile/isTouchDevice', () => ({
@@ -65,11 +64,10 @@ vi.mock('./views/email-thread', () => ({
 vi.mock('./views/mobile/email-thread', () => ({
   MobileEmailThread: (props: {
     host: EmailThreadHost;
-    list?: { onDeleted?: () => void; onMarkedUnread?: () => void };
+    list?: { onDeleted?: () => void };
   }) => {
     state.host = props.host;
     state.onDeleted = props.list?.onDeleted;
-    state.onMarkedUnread = props.list?.onMarkedUnread;
     return <p>Mobile email thread</p>;
   },
 }));
@@ -79,7 +77,6 @@ afterEach(() => {
   state.touch = false;
   state.split = undefined;
   state.onDeleted = undefined;
-  state.onMarkedUnread = undefined;
 });
 
 it.each([
@@ -114,39 +111,6 @@ it.each([
     } as ComponentProps<typeof EmailBlockAdapter>;
     render(() => <EmailBlockAdapter {...props} />);
     expect(state.onDeleted).toBe(returnsToList ? goBack : undefined);
-  }
-);
-
-it.each([
-  { list: 'search', marksUnreadBack: true },
-  { list: 'home', marksUnreadBack: false },
-])(
-  'uses Back after Mark unread only for a thread opened from Search ($list)',
-  ({ list, marksUnreadBack }) => {
-    state.touch = true;
-    state.search = { messageId: '', seek: '' };
-    const listContent = { type: 'component', id: list } as const;
-    const thread = { type: 'email', id: 'thread' } as const;
-    const goBack = vi.fn();
-    state.split = {
-      id: 'pane' as SplitId,
-      content: () =>
-        withListNavigationSource(thread, {
-          id: 'pane' as SplitId,
-          content: () => listContent,
-        }),
-      canGoBack: () => true,
-      goBack,
-      previousContent: () => listContent,
-    };
-    const props = {
-      title: 'Email',
-      threadId: () => 'thread',
-      source: {},
-    } as ComponentProps<typeof EmailBlockAdapter>;
-    render(() => <EmailBlockAdapter {...props} />);
-    expect(state.onDeleted).toBe(goBack);
-    expect(state.onMarkedUnread).toBe(marksUnreadBack ? goBack : undefined);
   }
 );
 
