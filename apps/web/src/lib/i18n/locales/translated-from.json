@@ -1261,6 +1261,7 @@
     "entityActions.toastCopied": "8d525e5f15",
     "entityActions.toastCopiedCount": "9a64625b23",
     "entityActions.toastCountNotRestored": "33ec6fa59a",
+    "entityActions.toastDeleted": "b48ff39c2e",
     "entityActions.toastDeleteFailed": "f625b14e1b",
     "entityActions.toastFavoritesUpdateFailed": "2f2f86feed",
     "entityActions.toastFolderUpdateFailed": "819e1b7af3",

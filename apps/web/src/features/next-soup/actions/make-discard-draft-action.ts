@@ -138,7 +138,7 @@ export const makeDiscardDraftAction = () => {
     const failures = results.flatMap((result) =>
       result.isErr() ? [result.error] : []
     );
-    // The thread's draft disappears from the list.
+    // The row's draft badge and preview fall back to the thread.
     if (failures.length === 0) return;
     failures.forEach(reportFailure);
     if (failures.some((failure) => failure.kind !== 'rejected'))
