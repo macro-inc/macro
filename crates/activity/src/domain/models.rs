@@ -212,6 +212,54 @@ pub struct AccessRequest {
     pub requester_name: Option<String>,
 }
 
+/// Payload of [`Action::AgentRequested`]: what an agent asked the people in
+/// a channel for, frozen when it asked. The owning domain serves its current
+/// state; nothing here is a secret.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgentRequest {
+    /// The request; the owning domain serves its current state.
+    pub request_id: Uuid,
+    /// The asking agent (also the activity's actor).
+    pub agent_user_id: MacroUserIdStr<'static>,
+    /// What it asks for.
+    #[serde(flatten)]
+    pub kind: AgentRequestKind,
+    /// Why, in the agent's words: shown quoted, never as instructions.
+    pub purpose: String,
+    /// When an unanswered request lapses.
+    pub expires_at: DateTime<Utc>,
+    /// The people asked to answer.
+    pub addressed_to: Vec<MacroUserIdStr<'static>>,
+}
+
+/// What an agent's request asks for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AgentRequestKind {
+    /// A credential from the team's vault, answered with a vault item.
+    Credential {
+        /// What kind of credential.
+        need: AgentCredentialNeed,
+        /// Site the credential is for, when the agent said.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        host: Option<String>,
+    },
+}
+
+/// The kind of credential an agent asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentCredentialNeed {
+    /// A sign-in.
+    Login,
+    /// A payment card.
+    Card,
+    /// A one-time code.
+    Code,
+    /// An API key.
+    ApiKey,
+}
+
 /// Payload of [`Action::RecordMerged`]. Only values the team can see are
 /// stored; a teammate's private value stays in the owning domain's merge log.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -343,6 +391,8 @@ pub enum Action {
     TimeLogged(TimeLog),
     /// Other records were merged into the entity (a CRM company or contact).
     RecordMerged(RecordMerge),
+    /// An agent asked the people in the entity (a channel) for something.
+    AgentRequested(AgentRequest),
 }
 
 /// The names captured when an entity is renamed.
@@ -425,6 +475,7 @@ impl Action {
             Action::AccessRequested(request) => payload(request),
             Action::TimeLogged(log) => payload(log),
             Action::RecordMerged(merge) => payload(merge),
+            Action::AgentRequested(request) => payload(request),
         };
         (tag, payload)
     }
@@ -472,6 +523,7 @@ impl Action {
             ActionTag::AccessRequested => Ok(Action::AccessRequested(parsed(payload)?)),
             ActionTag::TimeLogged => Ok(Action::TimeLogged(parsed(payload)?)),
             ActionTag::RecordMerged => Ok(Action::RecordMerged(parsed(payload)?)),
+            ActionTag::AgentRequested => Ok(Action::AgentRequested(parsed(payload)?)),
         }
     }
 }
