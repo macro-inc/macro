@@ -457,7 +457,9 @@ document, **Download** only: no retry would show it, so the location wait stops
 at the first failed answer. A `failed` answer without a `failure` is treated as
 `pending`. The Word editor shows the same panel instead of opening such a
 document. On touch both panels sit under the phone header, with the file's
-name and its menu (Share, Rename, Move, Delete).
+name and its menu (Share, Rename, Move, Delete). In Drive's desktop file view
+the header names the file beside either panel, and beside a file that failed
+to load.
 
 The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
 bytes. An encrypted compound file is marked failed as `password_protected`,
