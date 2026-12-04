@@ -41,7 +41,14 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `_agent-runtime.nix` builds its `node_modules` from `packages/teammate`'s
   own `bun.lock` (one fixed-output fetch), with `@macro-inc/teammate`,
   `@macro-inc/muppet` and `@macro-inc/observability` (TypeScript source) and
-  `@macro-inc/sdk` (built against those packages) beside them. Evaluation
+  `@macro-inc/sdk` (built against those packages) beside them. It is two
+  halves laid over each other: `passthru.base` (the packages and the built
+  SDK) and `passthru.sources` (the TypeScript, `bun.lock` and
+  `template.json`), which share no path; `files/agent-runtime-prewarm` then
+  fills `transpiler-cache` with `passthru.agentBun`. `run_local --computers
+  docker` builds the halves and does both outside the store (`xtask_local`'s
+  `teammate_runtime.rs`), so a TypeScript edit makes a local release in
+  seconds; keep both overlays a plain union. Evaluation
   fails when the teammate's `muppetApi` exceeds muppet's `apiLevel`; that
   is the teammate's compatibility check, since both ship in one runtime.
   That is `.#macro-agent-runtime`, which `main` releases; the image does not
@@ -100,6 +107,29 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   the script's (0 answered, 2 a request it can't read), 3 when the runtime
   has no `people-view.ts` (the harness answers outdated, as it does for 127
   on an image without the program), 1 on a broken selection.
+- `_home.nix` gives a teammate its own tools with Home Manager, native: the
+  `home-manager` CLI, and a flake registry (`flake-registry`, the one Nix
+  resolves a flake's inputs through; never downloaded) of `nixpkgs` (the image's),
+  `home-manager` (the `home-manager` input, pinned to a commit of the nixpkgs
+  lock's day; evaluation fails when its release differs from nixpkgs') and
+  `macro-base` (`_macro-base/`: Macro's defaults, whose home it is, all
+  overridable, with `settings.json` from the image). The teammate's brain
+  holds `home/flake.nix` and `home/home.nix` (seeded by
+  `packages/starter-agent` and brain migration 07, with `flake.lock`
+  gitignored so every switch locks to the running image) and runs
+  `home-manager switch --flake ~/workspace/home` itself through the nix
+  daemon (the `home-manager` guide in `packages/teammate`). Generations and
+  the profile live in its home (`~/.local/state/nix/profiles`), on the data
+  disk; the agent unit's PATH ends with `~/.nix-profile/bin`, so what it
+  installs never shadows the image's tools. `macro-home-activate` (in the
+  agent sandbox, wanted by `macro-agent.target` and the agent) runs
+  `files/home-activate` once per boot: it activates the newest generation
+  again when its store path is valid (a reboot) and otherwise builds
+  nothing (an image update replaced the store), writing `none`, `active`
+  or `needs-switch` to `~/.local/state/macro-home/status`; the next switch
+  builds against the new image. `min-free`/`max-free` collect garbage
+  during a build that would fill the store's disk. Nothing restricts what
+  it installs.
 - `files/` holds the enrollment probe script, the agent's `start-agent`,
   `agent-stopped`, `git-credential-agent`, the browser network's
   `agent-browser-net`, `agent-browser`, `agent-browser-check`,
@@ -695,7 +725,8 @@ the volume, and mounted at `/home` in the initrd. It holds every home
 profile) and `/home/.system/macrod`, which `/var/lib/macrod` links to (the
 enrollment marker), and Docker's data root `/home/.system/docker`. The root
 disk, `/etc/passwd` included, comes from the image: users created at runtime
-and `nix profile` installs do not survive. Size the volume for Docker images
+and store paths do not survive (a teammate's Home Manager configuration and
+generations do, and its next switch builds them again). Size the volume for Docker images
 too. After an update, `macrod-enroll` finds the marker on the data disk and no
 newer generation, and keeps the enrollment; macrod reconnects with its
 existing credentials: no new pairing and no Claude login.
@@ -865,6 +896,17 @@ existing credentials: no new pairing and no Claude login.
   in the inbox is installed as `/var/lib/macrod/agent.env`, 0600 macro).
   The cold boot, as an agent that never starts, gets both desktops from
   the timer, not before.
+- `nix build .#checks.x86_64-linux.macro-box-home` boots an agent computer
+  and uses Home Manager as the teammate does, in its sandbox's mount view
+  with its PATH: the starter's `home/` in a brain checkout, a package added
+  and switched to is on PATH, a second generation, rollback by activating
+  the previous one, a reboot that activates it again (`active`), and an
+  image update (its store paths deleted) that leaves `needs-switch` until a
+  switch brings the tools back. The VM is offline, so both generations are
+  built on the host from the same inputs; a switch inside that needed a
+  build would fail, so it also proves the brain's flake evaluates to the
+  image's nixpkgs. Run it after changing `_home.nix`, `_macro-base/`, the
+  starter's `home/` or the `home-manager` input.
 - `nix build .#checks.x86_64-linux.macro-box-claude-wrapper` runs
   `files/claude-wrapper` against a fake claude: no credential, a credential,
   an unreadable one and one without a token.

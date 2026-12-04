@@ -99,7 +99,9 @@ export const listLater = async ({ world }: WorldContext): Promise<string> => {
 /**
  * Tells whoever is waiting on a task you're doing where it stands, in a
  * plain line: kind "blocker" for something you can't get past on your own,
- * or "milestone" for progress worth knowing.
+ * or "milestone" for progress worth knowing. `stillWaiting` says the blocker
+ * the task was resumed from still stands; no task here was resumed from one,
+ * so, as in the runtime then, it is ignored and the line is reported.
  */
 export const reportProgress = async (
   context: WorldContext,
@@ -111,6 +113,7 @@ export const reportProgress = async (
     readonly taskId: string;
     readonly kind: 'milestone' | 'blocker';
     readonly text: string;
+    readonly stillWaiting?: boolean;
   }
 ): Promise<{ readonly delivery: Delivery['status'] }> => {
   if (text.trim() === '') throw new Error('text: empty');

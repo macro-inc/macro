@@ -11,3 +11,9 @@ config:
     provisionedIops: 40000
     provisionedThroughput: 1200
   firecracker-host:subnetCidr: 10.203.0.0/24
+  # The agent's listenAddress in nix/hosts/_nixos/firecracker-prod-1.nix.
+  firecracker-host:internalAddress: 10.203.0.2
+  # The harness's egress (its VPC's NAT, shared with dev); mTLS pins both
+  # ends, and only the production client certificate is admitted (S-17).
+  firecracker-host:controlPlaneSources:
+    - 35.171.97.195/32

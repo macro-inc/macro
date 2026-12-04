@@ -8,15 +8,22 @@
 }:
 let
   system = "x86_64-linux";
-  # herdr and its skill come from one tagged source; the tag must be the
-  # version that source builds.
+  # The flake inputs every guest takes. herdr and its skill come from one
+  # tagged source, whose tag must be the version that source builds.
   herdrTag = (lib.importJSON ../../flake.lock).nodes.herdr.original.ref;
   herdrVersion = (lib.importTOML "${inputs.herdr}/Cargo.toml").package.version;
-  herdr =
+  # Home Manager moves with nixpkgs: a teammate's configuration is built on
+  # the image's nixpkgs with this Home Manager.
+  homeManagerRelease = (lib.importJSON "${inputs.home-manager}/release.json").release;
+  sources =
     assert lib.assertMsg (herdrTag == "v${herdrVersion}")
       "the herdr input is pinned to ${herdrTag}, but its source builds herdr ${herdrVersion}; pin the input to the v${herdrVersion} tag";
+    assert lib.assertMsg (homeManagerRelease == lib.trivial.release)
+      "the home-manager input is release ${homeManagerRelease}, but nixpkgs is ${lib.trivial.release}; pin home-manager to a commit from the nixpkgs lock's day";
     {
       macro.box.herdrSource = inputs.herdr;
+      # Teammates' own tools (`_home.nix`).
+      macro.box.home.homeManager = inputs.home-manager;
     };
   guest =
     module:
@@ -26,7 +33,7 @@ let
         inherit system;
         modules = [
           module
-          herdr
+          sources
           {
             macro.box.macrod = self'.packages.macro-box-macrod;
             macro.box.harnessd.package = self'.packages.macro-box-harnessd;
@@ -150,7 +157,7 @@ in
           guest = {
             imports = [
               ./_guest.nix
-              herdr
+              sources
             ];
             # Never written, so enrollment fails with its reason.
             macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
@@ -164,19 +171,32 @@ in
           guest = {
             imports = [
               ./_guest.nix
-              herdr
+              sources
             ];
             macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
           };
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
         };
+        macro-box-home = import ./_home-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              sources
+            ];
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+          homeManager = inputs.home-manager;
+        };
         macro-box-firecracker-restore = import ./_firecracker-test.nix {
           inherit pkgs;
           guest = {
             imports = [
               ./_guest.nix
-              herdr
+              sources
             ];
           };
           macrod = self'.packages.macro-box-macrod;

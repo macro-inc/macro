@@ -52,6 +52,21 @@ export const blank = (id: string, name = ''): Person => ({
   details: [],
 });
 
+/** One more interaction with them at `at`: the record exists from their first one. Pure. */
+export const touched = (person: Person, at: string): Person => {
+  const { seen } = person;
+  if (seen === undefined)
+    return { ...person, seen: { first: at, last: at, count: 1 } };
+  return {
+    ...person,
+    seen: {
+      first: byTime({ at }, { at: seen.first }) < 0 ? at : seen.first,
+      last: byTime({ at }, { at: seen.last }) > 0 ? at : seen.last,
+      count: seen.count + 1,
+    },
+  };
+};
+
 /** Bounded: past the cap, the events worth least right now go first. */
 export const bounded = (person: Person, now: Temporal.Instant): Person => ({
   ...person,

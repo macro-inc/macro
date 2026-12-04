@@ -706,6 +706,11 @@ export type {
   TimelinePage,
 } from './entities/messages/thread';
 export { type MessageParent, MessageThread } from './entities/messages/thread';
+export {
+  type CredentialNeed,
+  CredentialRequest,
+  type CredentialRequestStatus,
+} from './entities/passwords/credential-request';
 export type {
   AgentAccessRequest,
   AgentAttribution,
