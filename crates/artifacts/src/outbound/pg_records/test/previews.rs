@@ -155,3 +155,55 @@ async fn a_shared_read_withdrawn_after_a_render_hides_the_picture_until_the_next
     records.rendered(&last, 1, at(41)).await.unwrap();
     assert_eq!(records.preview_version(DOCUMENT).await.unwrap(), Some(1));
 }
+
+/// A render that keeps failing after a shared read was withdrawn is not
+/// asked for again on every view: the picture stays hidden, and the next
+/// render waits a day like any other.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_failing_render_after_a_withdrawal_is_asked_for_once_a_day(pool: PgPool) {
+    let records = artifact(&pool, DOCUMENT).await;
+    records.request(DOCUMENT, at(0)).await.unwrap();
+    let due = records.claim_due(at(0), at(2), 5).await.unwrap().remove(0);
+    records.rendered(&due, 1, at(1)).await.unwrap();
+    sqlx::query!(
+        r#"
+        INSERT INTO artifact_grants
+            (id, document_id, name, kind, target_id, database_id, config,
+             approved_by, approved_at, revoked_at, revoked_reason)
+        VALUES ($1, $2, 'quotas', 'shared_read', $3, $4, '{}', 'macro|ava@example.com',
+                $5, $6, 'replaced')
+        "#,
+        uuid::Uuid::now_v7(),
+        DOCUMENT,
+        uuid::Uuid::now_v7(),
+        uuid::Uuid::now_v7(),
+        at(0),
+        at(30),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert!(
+        records
+            .request_if_stale(DOCUMENT, at(31), at(-1440))
+            .await
+            .unwrap()
+    );
+    let failing = records.claim_due(at(31), at(33), 5).await.unwrap().remove(0);
+    records.gave_up(&failing, at(40)).await.unwrap();
+
+    assert_eq!(records.preview_version(DOCUMENT).await.unwrap(), None);
+    assert!(
+        !records
+            .request_if_stale(DOCUMENT, at(41), at(-1440))
+            .await
+            .unwrap()
+    );
+    assert!(
+        records
+            .request_if_stale(DOCUMENT, at(41), at(41))
+            .await
+            .unwrap()
+    );
+}

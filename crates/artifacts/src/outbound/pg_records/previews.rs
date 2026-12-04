@@ -45,7 +45,10 @@ impl PreviewStore for PgArtifactRecords {
         stale_before: DateTime<Utc>,
     ) -> Result<bool, ArtifactError> {
         // Stale by age, or because a shared read the picture may show was
-        // withdrawn since it was rendered.
+        // withdrawn since the last render was tried. A render that gave up
+        // after the withdrawal counts as tried, so a page that keeps failing
+        // is asked for once a day, as any other, while `preview_version`
+        // keeps its old picture hidden.
         let asked = sqlx::query!(
             r#"
             UPDATE artifacts a
@@ -59,8 +62,7 @@ impl PreviewStore for PgArtifactRecords {
                     SELECT 1 FROM artifact_grants g
                     WHERE g.document_id = a.document_id
                       AND g.kind = 'shared_read'
-                      AND g.revoked_at >= COALESCE(a.preview_rendered_at, a.preview_checked_at)
-                        - make_interval(secs => $4)
+                      AND g.revoked_at >= a.preview_checked_at - make_interval(secs => $4)
                 )
               )
             "#,

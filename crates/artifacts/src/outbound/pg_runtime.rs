@@ -29,11 +29,21 @@ async fn live_consent<'e>(
 ) -> Result<Option<ViewerConsent>, ArtifactError> {
     // A consent covers the code of whoever published the version the
     // person agreed to, and their own. A version someone else published
-    // since then is code they never saw, so they are asked again.
+    // since then is code they never saw, so they are asked again. The
+    // version agreed to is read once (one backward probe of the primary
+    // key), so the check stays linear in the artifact's versions.
     let granted_at = sqlx::query_scalar!(
         r#"
         SELECT c.granted_at
         FROM artifact_viewer_consents c
+        LEFT JOIN LATERAL (
+            SELECT v.user_id
+            FROM artifact_versions v
+            WHERE v.document_id = c.document_id
+            AND v.created_at <= c.granted_at
+            ORDER BY v.number DESC
+            LIMIT 1
+        ) agreed ON true
         WHERE c.document_id = $1 AND c.user_id = $2 AND c.revoked_at IS NULL
         AND NOT EXISTS (
             SELECT 1
@@ -41,14 +51,7 @@ async fn live_consent<'e>(
             WHERE v.document_id = c.document_id
             AND v.created_at > c.granted_at
             AND v.user_id <> c.user_id
-            AND v.user_id IS DISTINCT FROM (
-                SELECT agreed.user_id
-                FROM artifact_versions agreed
-                WHERE agreed.document_id = c.document_id
-                AND agreed.created_at <= c.granted_at
-                ORDER BY agreed.number DESC
-                LIMIT 1
-            )
+            AND v.user_id IS DISTINCT FROM agreed.user_id
         )
         "#,
         document_id,
