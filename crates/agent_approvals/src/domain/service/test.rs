@@ -29,7 +29,7 @@ pub(crate) struct Fakes {
 struct Repository(Arc<Fakes>);
 struct Agents(Arc<Fakes>);
 struct Channels(Arc<Fakes>);
-struct Sink(Arc<Fakes>);
+struct Sink;
 
 #[async_trait::async_trait]
 impl ApprovalRepository for Repository {
@@ -223,7 +223,7 @@ pub(crate) fn service() -> (AgentApprovalService, Arc<Fakes>) {
         repository: Arc::new(Repository(fakes.clone())),
         agents: Arc::new(Agents(fakes.clone())),
         channels: Arc::new(Channels(fakes.clone())),
-        events: Arc::new(Sink(fakes.clone())),
+        events: Arc::new(Sink),
         clock: Arc::new(move || *clock_fakes.now.lock().unwrap()),
     };
     (service, fakes)

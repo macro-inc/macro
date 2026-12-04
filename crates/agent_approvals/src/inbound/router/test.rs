@@ -112,8 +112,14 @@ async fn an_approval_round_trip_over_http() {
         "addressedTo": [],
     });
 
-    let (status, created, cache) =
-        send(&app, "POST", "/agent-approvals/agent/requests", &agent, Some(ask.clone())).await;
+    let (status, created, cache) = send(
+        &app,
+        "POST",
+        "/agent-approvals/agent/requests",
+        &agent,
+        Some(ask.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(cache.as_deref(), Some("private, no-store"));
     let request = created["requestId"].as_str().unwrap().to_owned();
@@ -128,11 +134,25 @@ async fn an_approval_round_trip_over_http() {
             "usedAt": null,
         })
     );
-    let (status, existing, _) = send(&app, "POST", "/agent-approvals/agent/requests", &agent, Some(ask)).await;
+    let (status, existing, _) = send(
+        &app,
+        "POST",
+        "/agent-approvals/agent/requests",
+        &agent,
+        Some(ask),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(existing, created);
 
-    let (status, card, _) = send(&app, "GET", &format!("/agent-requests/approvals/{request}"), &owner, None).await;
+    let (status, card, _) = send(
+        &app,
+        "GET",
+        &format!("/agent-requests/approvals/{request}"),
+        &owner,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         card,
@@ -237,7 +257,11 @@ async fn each_route_takes_only_its_own_credential() {
             "/agent-approvals/agent/requests".to_owned(),
             format!("session:{AGENT}"),
         ),
-        ("POST", "/agent-approvals/agent/requests".to_owned(), format!("api:{AGENT}")),
+        (
+            "POST",
+            "/agent-approvals/agent/requests".to_owned(),
+            format!("api:{AGENT}"),
+        ),
         (
             "GET",
             format!("/agent-approvals/agent/requests/{request}"),

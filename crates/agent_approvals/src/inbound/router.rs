@@ -167,9 +167,9 @@ impl IntoResponse for Unauthorized {
 /// Only an agent's own user API key reaches agent routes.
 fn agent<A: MacroAuthorizationService>(
     user: MacroAuthorizationExtractor<A, UserOnly>,
-) -> Result<MacroUserIdStr<'static>, Response> {
+) -> Result<MacroUserIdStr<'static>, Unauthorized> {
     if user.authorization.origin != CredentialOrigin::UserApiKey {
-        return Err(Unauthorized.into_response());
+        return Err(Unauthorized);
     }
     Ok(user.authorization.macro_user_id)
 }
@@ -177,9 +177,9 @@ fn agent<A: MacroAuthorizationService>(
 /// Only a person's session reaches card routes.
 fn person<A: MacroAuthorizationService>(
     user: MacroAuthorizationExtractor<A, UserOnly>,
-) -> Result<MacroUserIdStr<'static>, Response> {
+) -> Result<MacroUserIdStr<'static>, Unauthorized> {
     if user.authorization.origin != CredentialOrigin::Session {
-        return Err(Unauthorized.into_response());
+        return Err(Unauthorized);
     }
     Ok(user.authorization.macro_user_id)
 }
@@ -211,7 +211,7 @@ pub async fn request<A: MacroAuthorizationService>(
     user: MacroAuthorizationExtractor<A, UserOnly>,
     payload: Result<Json<ApprovalRequestBody>, JsonRejection>,
 ) -> Result<Response, Response> {
-    let caller = agent(user)?;
+    let caller = agent(user).map_err(IntoResponse::into_response)?;
     let requested = state
         .service
         .request(&caller, body(payload))
@@ -243,7 +243,7 @@ pub async fn agent_request<A: MacroAuthorizationService>(
     user: MacroAuthorizationExtractor<A, UserOnly>,
     Path(request): Path<Uuid>,
 ) -> Result<Json<AgentApprovalState>, Response> {
-    let caller = agent(user)?;
+    let caller = agent(user).map_err(IntoResponse::into_response)?;
     state
         .service
         .agent_request(&caller, request)
@@ -276,7 +276,7 @@ pub async fn use_approval<A: MacroAuthorizationService>(
     Path(request): Path<Uuid>,
     payload: Result<Json<UseApprovalBody>, JsonRejection>,
 ) -> Result<Json<AgentApprovalState>, Response> {
-    let caller = agent(user)?;
+    let caller = agent(user).map_err(IntoResponse::into_response)?;
     state
         .service
         .use_approval(&caller, request, body(payload))
@@ -304,7 +304,7 @@ pub async fn state_of<A: MacroAuthorizationService>(
     user: MacroAuthorizationExtractor<A, UserOnly>,
     Path(request): Path<Uuid>,
 ) -> Result<Json<ApprovalRequestState>, Response> {
-    let viewer = person(user)?;
+    let viewer = person(user).map_err(IntoResponse::into_response)?;
     state
         .service
         .state(&viewer, request)
@@ -334,7 +334,7 @@ pub async fn approve<A: MacroAuthorizationService>(
     user: MacroAuthorizationExtractor<A, UserOnly>,
     Path(request): Path<Uuid>,
 ) -> Result<Json<ApprovalRequestState>, Response> {
-    let viewer = person(user)?;
+    let viewer = person(user).map_err(IntoResponse::into_response)?;
     state
         .service
         .answer(&viewer, request, Answer::Approve)
@@ -364,7 +364,7 @@ pub async fn decline<A: MacroAuthorizationService>(
     user: MacroAuthorizationExtractor<A, UserOnly>,
     Path(request): Path<Uuid>,
 ) -> Result<Json<ApprovalRequestState>, Response> {
-    let viewer = person(user)?;
+    let viewer = person(user).map_err(IntoResponse::into_response)?;
     state
         .service
         .answer(&viewer, request, Answer::Decline)
