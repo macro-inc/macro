@@ -1,0 +1,183 @@
+crates/agent_language/tests/productions/lexical.rs
+  s_63213cb608e169::t_3c6c09d1d2bcf6 1-3,5-106
+  s_63213cb608e169::t_91f3c67ee51f6c 4
+crates/agent_language/tests/productions/main.rs
+  s_63213cb608e169::t_20cd19886d95c7 1-85
+crates/agent_language/tests/productions/statements.rs
+  s_63213cb608e169::t_c092f197f23da4 1-163
+crates/agent_language/tests/productions/declarations.rs
+  s_63213cb608e169::t_ee5371740cb249 84
+  s_63213cb608e169::t_85db1878f6b196 1-83,85-107
+crates/agent_language/src/diagnostic.rs
+  s_63213cb608e169::t_d91d718654808c 494-495,506-508,542-557
+  s_63213cb608e169::t_36f41c6b475a55 558-559
+crates/agent_language/tests/productions/static_rules.rs
+  s_63213cb608e169::t_ea70fffb250202 14
+  s_63213cb608e169::t_71356a5bfc8677 1-13,15-157
+crates/agent_language/src/rules/scopes.rs
+  s_63213cb608e169::t_d91d718654808c 373,376,385,390-393,707-713
+crates/agent_language/tests/productions/members_calls.rs
+  s_63213cb608e169::t_9b9afd5a7b229c 1-114
+crates/agent_language/tests/productions/tree.rs
+  s_63213cb608e169::t_ea70fffb250202 20
+  s_63213cb608e169::t_2a3727e6ed5bcc 1-19,21-58
+crates/agent_language/src/parser/statements.rs
+  s_63213cb608e169::t_9637dca3ef1f35 719
+  s_63213cb608e169::t_d91d718654808c 168
+crates/agent_language/tests/productions/types.rs
+  s_63213cb608e169::t_6a9ff0b0385345 1-91
+crates/agent_language/tests/productions/expressions.rs
+  s_63213cb608e169::t_e5e21312efc725 1-50,52-203
+  s_63213cb608e169::t_ee0c3dc139165d 51
+crates/agent_language/tests/productions/literals.rs
+  s_63213cb608e169::t_33fa67dd935527 1-164
+crates/agent_language/tests/productions/functions.rs
+  s_63213cb608e169::t_355b85b942eef8 1-58,60-76
+  s_63213cb608e169::t_f649b16762425d 59
+crates/agent_language/tests/productions/program.rs
+  s_63213cb608e169::t_4b5c7101363340 1-74
+crates/agent_language/src/parser.rs
+  s_63213cb608e169::t_9637dca3ef1f35 226,445
+crates/agent_language/tests/productions/attacks.rs
+  s_eff7113b2bcb75::t_8caf2d689884ab 1-75
+crates/agent_language/tests/productions/coverage.rs
+  s_eff7113b2bcb75::t_ebba7ab50af445 1-43
+crates/agent_language/tests/productions/examples.rs
+  s_eff7113b2bcb75::t_15fb23e3491907 1-38
+crates/agent_language/tests/productions/limits.rs
+  s_eff7113b2bcb75::t_5919233dd8b58b 1-84
+crates/agent_language/tests/productions/snapshots/productions__declarations__binding_identifiers.snap
+  s_eff7113b2bcb75::t_12862b52d49acc 1-67
+crates/agent_language/tests/productions/snapshots/productions__declarations__binding_patterns.snap
+  s_63213cb608e169::t_15edba7e6465be 1-94
+crates/agent_language/tests/productions/snapshots/productions__declarations__lexical_declarations.snap
+  s_eff7113b2bcb75::t_eec630bde4436f 1-72
+crates/agent_language/tests/productions/snapshots/productions__declarations__literal_property_names.snap
+  s_eff7113b2bcb75::t_8b4f65999aeb2b 1-51
+crates/agent_language/tests/productions/snapshots/productions__expressions__array_literals.snap
+  s_eff7113b2bcb75::t_0b9f7bce0256e1 1-33
+crates/agent_language/tests/productions/snapshots/productions__expressions__binary_levels_follow_the_table.snap
+  s_eff7113b2bcb75::t_136a1b3e59e158 1-74
+crates/agent_language/tests/productions/snapshots/productions__expressions__conditional_expressions.snap
+  s_eff7113b2bcb75::t_fb48cb19edf0f6 1-25
+crates/agent_language/tests/productions/snapshots/productions__expressions__expressions_and_assignments.snap
+  s_eff7113b2bcb75::t_57bda94b1a5020 1-115
+crates/agent_language/tests/productions/snapshots/productions__expressions__object_literals.snap
+  s_eff7113b2bcb75::t_6ac59ce6327a3e 1-81
+crates/agent_language/tests/productions/snapshots/productions__expressions__primary_expressions.snap
+  s_eff7113b2bcb75::t_a9abbd6c2a37c8 1-80
+crates/agent_language/tests/productions/snapshots/productions__expressions__unary_and_update_expressions.snap
+  s_eff7113b2bcb75::t_4add581210abbb 1-59
+crates/agent_language/tests/productions/snapshots/productions__functions__arrow_functions.snap
+  s_eff7113b2bcb75::t_ceab1eeafe0f83 1-83
+crates/agent_language/tests/productions/snapshots/productions__functions__formal_parameters.snap
+  s_eff7113b2bcb75::t_4ee2073572c01f 1-51
+crates/agent_language/tests/productions/snapshots/productions__functions__function_declarations.snap
+  s_eff7113b2bcb75::t_a4dc319f07fecc 1-74
+crates/agent_language/tests/productions/snapshots/productions__lexical__characters_outside_ascii_are_refused_in_code.snap
+  s_eff7113b2bcb75::t_ee2f11ba70a45b 1-43
+crates/agent_language/tests/productions/snapshots/productions__lexical__html_comments_and_hashbangs_are_refused.snap
+  s_eff7113b2bcb75::t_f8a26725d5c275 1-27
+crates/agent_language/tests/productions/snapshots/productions__lexical__identifier_names.snap
+  s_eff7113b2bcb75::t_7afebd4ff6c68e 1-26
+crates/agent_language/tests/productions/snapshots/productions__lexical__punctuators.snap
+  s_eff7113b2bcb75::t_ec8d2aa3d5b51b 1-83
+crates/agent_language/tests/productions/snapshots/productions__lexical__white_space_comments_and_line_terminators.snap
+  s_eff7113b2bcb75::t_99ff17de7ae871 1-51
+crates/agent_language/tests/productions/snapshots/productions__limits__depth_diagnostic.snap
+  s_eff7113b2bcb75::t_0d8772156acc5c 1-11
+crates/agent_language/tests/productions/snapshots/productions__literals__escape_sequences.snap
+  s_eff7113b2bcb75::t_1ad3a09f6cda96 1-67
+crates/agent_language/tests/productions/snapshots/productions__literals__literal_after_reserved_shapes.snap
+  s_eff7113b2bcb75::t_c3563a543c365f 1-11
+crates/agent_language/tests/productions/snapshots/productions__literals__numeric_literals.snap
+  s_eff7113b2bcb75::t_6add70ef07aa3f 1-91
+crates/agent_language/tests/productions/snapshots/productions__literals__regular_expression_literals.snap
+  s_eff7113b2bcb75::t_59384079ac0dfb 1-59
+crates/agent_language/tests/productions/snapshots/productions__literals__string_literals.snap
+  s_eff7113b2bcb75::t_412313a497051a 1-27
+crates/agent_language/tests/productions/snapshots/productions__literals__template_literals.snap
+  s_eff7113b2bcb75::t_514ba2ddc7f47a 1-34
+crates/agent_language/tests/productions/snapshots/productions__members_calls__angle_brackets_and_type_arguments.snap
+  s_63213cb608e169::t_e2dc8a091de362 1-107
+crates/agent_language/tests/productions/snapshots/productions__members_calls__banned_property_names.snap
+  s_eff7113b2bcb75::t_ed6547adda82cc 1-67
+crates/agent_language/tests/productions/snapshots/productions__members_calls__member_and_call_chains.snap
+  s_eff7113b2bcb75::t_d9a8bf9e7afa19 1-71
+crates/agent_language/tests/productions/snapshots/productions__members_calls__new_expressions.snap
+  s_eff7113b2bcb75::t_6c5a86b9cfe420 1-83
+crates/agent_language/tests/productions/snapshots/productions__program__export_declaration.snap
+  s_eff7113b2bcb75::t_c4945b097815ae 1-67
+crates/agent_language/tests/productions/snapshots/productions__program__main_receives_only_the_context_names.snap
+  s_eff7113b2bcb75::t_308d7e5cb77b49 1-99
+crates/agent_language/tests/productions/snapshots/productions__program__modules_and_items.snap
+  s_63213cb608e169::t_d69daa59dede60 1-115
+crates/agent_language/tests/productions/snapshots/productions__statements__a_missing_semicolon_list_is_capped.snap
+  s_eff7113b2bcb75::t_345458e00597fa 1-11
+crates/agent_language/tests/productions/snapshots/productions__statements__expression_statements_and_semicolons.snap
+  s_eff7113b2bcb75::t_1a879b7a7d5b10 1-59
+crates/agent_language/tests/productions/snapshots/productions__statements__if_statements.snap
+  s_eff7113b2bcb75::t_4fc73361309d26 1-32
+crates/agent_language/tests/productions/snapshots/productions__statements__iteration_statements.snap
+  s_eff7113b2bcb75::t_f0ac967aa43039 1-87
+crates/agent_language/tests/productions/snapshots/productions__statements__jumps.snap
+  s_eff7113b2bcb75::t_bbbd0e18b1088c 1-59
+crates/agent_language/tests/productions/snapshots/productions__statements__restricted_productions_keep_their_line_rules.snap
+  s_eff7113b2bcb75::t_c46fc7fb419bab 1-43
+crates/agent_language/tests/productions/snapshots/productions__statements__statement_list_items_and_blocks.snap
+  s_eff7113b2bcb75::t_6e237f2321ef4c 1-98
+crates/agent_language/tests/productions/snapshots/productions__statements__try_statements.snap
+  s_eff7113b2bcb75::t_37fa0d95488c5a 1-40
+crates/agent_language/tests/productions/snapshots/productions__static_rules__await_only_inside_async-2.snap
+  s_eff7113b2bcb75::t_e80e8ae3e13e3d 1-11
+crates/agent_language/tests/productions/snapshots/productions__static_rules__await_only_inside_async.snap
+  s_eff7113b2bcb75::t_fd16524bce6a0d 1-35
+crates/agent_language/tests/productions/snapshots/productions__static_rules__break_and_continue_stay_in_their_loop.snap
+  s_eff7113b2bcb75::t_10ea399cfadbcf 1-43
+crates/agent_language/tests/productions/snapshots/productions__static_rules__built_in_names_only_in_their_forms.snap
+  s_63213cb608e169::t_f5de172717528b 1-195
+crates/agent_language/tests/productions/snapshots/productions__static_rules__fixed_names_stay_fixed-2.snap
+  s_eff7113b2bcb75::t_a8f8b0c42328df 1-19
+crates/agent_language/tests/productions/snapshots/productions__static_rules__fixed_names_stay_fixed.snap
+  s_63213cb608e169::t_810ffedff7bec9 1-99
+crates/agent_language/tests/productions/snapshots/productions__static_rules__names_resolve_statically-2.snap
+  s_63213cb608e169::t_d76be35786f1c9 1-19
+crates/agent_language/tests/productions/snapshots/productions__static_rules__names_resolve_statically.snap
+  s_63213cb608e169::t_143a040f1955a8 1-99
+crates/agent_language/tests/productions/snapshots/productions__static_rules__only_let_is_assigned.snap
+  s_eff7113b2bcb75::t_183cee06e4c270 1-59
+crates/agent_language/tests/productions/snapshots/productions__tree__prints_every_node_kind.snap
+  s_63213cb608e169::t_9f46d4cdde5c03 1-400
+crates/agent_language/tests/productions/snapshots/productions__types__object_types.snap
+  s_eff7113b2bcb75::t_73534a3d931af8 1-49
+crates/agent_language/tests/productions/snapshots/productions__types__tuple_types.snap
+  s_eff7113b2bcb75::t_3974b074b1b4c1 1-26
+crates/agent_language/tests/productions/snapshots/productions__types__type_annotations.snap
+  s_eff7113b2bcb75::t_e606023ed87552 1-114
+crates/agent_language/tests/productions/snapshots/productions__types__type_arguments.snap
+  s_eff7113b2bcb75::t_ed205276a7642c 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d4d6ead7fd7643bebd04702b19f5e6ebdfd94621",
+  "prompts": {},
+  "sessions": {
+    "s_63213cb608e169": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f64d62d-a443-47dc-b3fc-80782a3cba4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_eff7113b2bcb75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "30c7b4bb-296d-49b9-830a-39fdac9fd453",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
