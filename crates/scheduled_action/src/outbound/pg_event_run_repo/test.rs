@@ -1257,3 +1257,31 @@ async fn a_run_keeps_the_trace_its_event_was_admitted_in(pool: PgPool) {
     assert_eq!(kept(traced), admitted_in);
     assert_eq!(kept(untraced), None);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_run_whose_record_holds_a_nul_finishes_with_it_replaced(pool: PgPool) {
+    let (repo, id, event) = setup(&pool).await;
+    admit(&repo, id, &event).await;
+    let pending = repo.pending_runs(page(1)).await.unwrap().remove(0);
+    let started = claim(&repo, pending).await.unwrap();
+    let mut finished = completion(&started, EventRunOutcome::Succeeded);
+    finished.execution.record.as_mut().unwrap().result =
+        json!({ "type": "code", "output": { "note": "a\u{0}b", "k\u{0}": 1 } });
+
+    assert_eq!(
+        repo.finalize(finished).await.unwrap(),
+        FinalizationResult::Finalized
+    );
+    let (state, _, record) = state(&pool, started.run.pending.key()).await;
+    assert_eq!(state, "finished");
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT result FROM action_execution_record WHERE id = $1",
+            record.unwrap(),
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        json!({ "type": "code", "output": { "note": "a\u{FFFD}b", "k\u{FFFD}": 1 } })
+    );
+}
