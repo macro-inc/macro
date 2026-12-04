@@ -386,8 +386,10 @@ pub trait PlannedSessionRepository: Send + Sync + 'static {
         row: &NewEntryRow,
     ) -> impl Future<Output = Result<LogSessionOutcome, Self::Err>> + Send;
 
-    /// Remove the task's sessions, everyone's, that start after `after`, and
-    /// name each person who had one, once.
+    /// While the task's Status is Completed or Canceled, remove its sessions,
+    /// everyone's, that start after both `after` and that Status's last
+    /// change, and name each person who had one, once. A task open again
+    /// keeps its sessions.
     fn release_sessions(
         &self,
         task_id: &str,

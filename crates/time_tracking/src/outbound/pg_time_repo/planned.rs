@@ -20,6 +20,7 @@ mod test;
 use chrono::{DateTime, Utc};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::{Postgres, Transaction};
+use system_properties::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::{
@@ -451,7 +452,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
     #[tracing::instrument(
         name = "time.release_session_rows",
         skip(self),
-        fields(released = tracing::field::Empty),
+        fields(still_closed = tracing::field::Empty, released = tracing::field::Empty),
         err
     )]
     async fn release_sessions(
@@ -470,15 +471,46 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         )
         .fetch_all(&mut *tx)
         .await?;
+        // A close event read late (the consumer behind, or reading it again
+        // after a restart) must not take sessions planned after the task was
+        // reopened, nor ones already under way when it closed again. So the
+        // release happens only while Status is closed, counts from that
+        // Status's last change, and holds the row until it commits.
+        let closed_since = sqlx::query_scalar!(
+            r#"
+            SELECT updated_at
+            FROM entity_properties
+            WHERE entity_id = $1
+              AND entity_type = 'TASK'
+              AND property_definition_id = $2
+              AND values->'value' ?| $3::text[]
+            FOR SHARE
+            "#,
+            task_id,
+            SystemPropertyKey::STATUS_UUID,
+            &[
+                StatusOption::COMPLETED_UUID.to_string(),
+                StatusOption::CANCELED_UUID.to_string(),
+            ],
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let current = tracing::Span::current();
+        current.record("still_closed", closed_since.is_some());
+        let Some(closed_since) = closed_since else {
+            tx.commit().await?;
+            current.record("released", 0);
+            return Ok(Vec::new());
+        };
         let owners = sqlx::query_scalar!(
             "DELETE FROM time_planned_session WHERE task_id = $1 AND starts_at > $2 RETURNING user_id",
             task_id,
-            after,
+            after.max(closed_since),
         )
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
-        tracing::Span::current().record("released", owners.len());
+        current.record("released", owners.len());
         let mut people = owners;
         people.sort_unstable();
         people.dedup();

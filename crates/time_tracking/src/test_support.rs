@@ -58,6 +58,7 @@ struct RepoState {
     sessions: HashMap<Uuid, PlannedSession>,
     timers: HashMap<String, RunningTimer>,
     live_tasks: HashSet<String>,
+    closed_tasks: HashMap<String, DateTime<Utc>>,
     timer_changes_before_start: u8,
     edit_before_next_update: Option<u16>,
     stop_elsewhere_before_next_discard: Option<NewEntryRow>,
@@ -81,6 +82,15 @@ impl FakeRepo {
 
     pub(crate) fn trash(&self, task_id: &str) {
         self.0.lock().unwrap().live_tasks.remove(task_id);
+    }
+
+    /// The task's Status became Completed or Canceled at `at`.
+    pub(crate) fn close(&self, task_id: &str, at: DateTime<Utc>) {
+        self.0
+            .lock()
+            .unwrap()
+            .closed_tasks
+            .insert(task_id.to_string(), at);
     }
 
     pub(crate) fn put_timer(&self, user_id: &str, timer: RunningTimer) {
@@ -594,6 +604,10 @@ impl PlannedSessionRepository for FakeRepo {
         after: DateTime<Utc>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Infallible> {
         let mut state = self.0.lock().unwrap();
+        let Some(&closed_since) = state.closed_tasks.get(task_id) else {
+            return Ok(Vec::new());
+        };
+        let after = after.max(closed_since);
         let released: Vec<Uuid> = state
             .sessions
             .values()
