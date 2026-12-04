@@ -68,6 +68,8 @@ impl TriggerEvents for MessageTriggerEvents {
             MessageTopicEvent::Mentioned(_) => ("message.mentioned", None),
             MessageTopicEvent::AttachmentCreated(_) => ("message.attachment_created", None),
             MessageTopicEvent::AttachmentRemoved(_) => ("message.attachment_removed", None),
+            MessageTopicEvent::ReactionAdded(_) => ("message.reaction_added", None),
+            MessageTopicEvent::ReactionRemoved(_) => ("message.reaction_removed", None),
         };
         DecodedTrigger {
             event_id: envelope.event_id,

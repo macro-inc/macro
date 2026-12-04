@@ -123,6 +123,18 @@ export function hydrateMessageEvent(client: MacroClient, event: MessageEvent) {
       target: target(client, metadata),
       actor: userFromPrincipal(client, metadata.actor),
     }))
+    .with({ event_type: 'message.reaction_added' }, ({ metadata }) => ({
+      event_type: 'message.reaction_added' as const,
+      metadata,
+      target: target(client, metadata),
+      actor: userFromPrincipal(client, metadata.actor),
+    }))
+    .with({ event_type: 'message.reaction_removed' }, ({ metadata }) => ({
+      event_type: 'message.reaction_removed' as const,
+      metadata,
+      target: target(client, metadata),
+      actor: userFromPrincipal(client, metadata.actor),
+    }))
     .exhaustive((unknown) => {
       console.warn('macro sdk: unknown message event', unknown);
       return undefined;

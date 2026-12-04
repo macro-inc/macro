@@ -213,6 +213,10 @@ pub fn ingest_message_event(event_id: Uuid, event: &MessageTopicEvent) -> Ingest
         },
         // Derivative of the posted fact (the full mention list travels there).
         MessageTopicEvent::Mentioned(_) => Ingest::Ignore,
+        // A reaction leaves the channel's content unchanged.
+        MessageTopicEvent::ReactionAdded(_) | MessageTopicEvent::ReactionRemoved(_) => {
+            Ingest::Ignore
+        }
     }
 }
 

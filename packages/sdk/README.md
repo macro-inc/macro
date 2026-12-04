@@ -1070,7 +1070,8 @@ leave it undefined, and it is unvalidated.
 
 Five families are delivered: `document.*`, `channel.*`, `message.*`, `user.*`,
 and `agent_session.*`. Message events (`posted`, `patched`, `deleted`, `mentioned`,
-`attachment_created`, `attachment_removed`) cover channel messages and document
+`attachment_created`, `attachment_removed`, `reaction_added`,
+`reaction_removed`) cover channel messages and document
 comments alike: `metadata.parent` names the channel or document, and the
 hydrated `target` carries a `Channel` plus `Message` (and the `Thread` for a
 reply) or a `Document` plus `Comment`. `macro.events.onSelfMention` subscribes to

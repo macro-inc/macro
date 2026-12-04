@@ -142,9 +142,10 @@ fn message_fact(event: &MessageTopicEvent) -> MessageFact {
         MessageTopicEvent::Mentioned(data) => MessageFact::Mentioned(data.clone()),
         MessageTopicEvent::Patched(data) => MessageFact::Patched(data.clone()),
         MessageTopicEvent::AttachmentCreated(data) => MessageFact::AttachmentCreated(data.clone()),
-        MessageTopicEvent::Deleted(_) | MessageTopicEvent::AttachmentRemoved(_) => {
-            MessageFact::Other
-        }
+        MessageTopicEvent::Deleted(_)
+        | MessageTopicEvent::AttachmentRemoved(_)
+        | MessageTopicEvent::ReactionAdded(_)
+        | MessageTopicEvent::ReactionRemoved(_) => MessageFact::Other,
     }
 }
 

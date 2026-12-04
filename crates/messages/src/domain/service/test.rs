@@ -20,7 +20,8 @@ struct Repo {
     thread_deletes: Arc<Mutex<Vec<Uuid>>>,
     creates: Arc<Mutex<Vec<CreateMessage>>>,
     edits: Arc<Mutex<Vec<EditMessage>>>,
-    reaction_changed: bool,
+    /// Committed `(user, emoji)` reactions on `message`.
+    reactions: Arc<Mutex<std::collections::HashSet<(String, String)>>>,
     file_type: Option<String>,
     concurrent_create: bool,
     client_message_id: Option<Uuid>,
@@ -218,13 +219,21 @@ impl MessageRepository for Repo {
         &self,
         _: &MessageParent,
         _: Uuid,
-        _: &str,
-        _: &str,
-        _: bool,
+        user: &str,
+        emoji: &str,
+        add: bool,
     ) -> Result<ReactionResult, MessageError> {
+        // Like the Postgres insert-or-ignore and delete: membership changes at most once.
+        let mut reactions = self.reactions.lock().unwrap();
+        let reaction = (user.to_owned(), emoji.to_owned());
+        let changed = if add {
+            reactions.insert(reaction)
+        } else {
+            reactions.remove(&reaction)
+        };
         Ok(ReactionResult {
             message: self.message.clone(),
-            changed: self.reaction_changed,
+            changed,
         })
     }
     async fn patch_thread(
@@ -319,7 +328,7 @@ fn fixture() -> Repo {
         thread_deletes: Arc::default(),
         creates: Arc::default(),
         edits: Arc::default(),
-        reaction_changed: true,
+        reactions: Arc::default(),
         file_type: Some("md".into()),
         concurrent_create: false,
         client_message_id: None,
@@ -2039,32 +2048,52 @@ fn client_ids_must_be_recent_uuid_v7() {
 }
 
 #[tokio::test]
-async fn reaction_retries_return_the_message_without_publishing_another_change() {
-    for add in [true, false] {
-        for changed in [true, false] {
-            let mut repo = fixture();
-            repo.reaction_changed = changed;
-            let events = Events::default();
-            let service = MessageService::new(repo.clone(), events.clone());
-            let message = service
-                .react(
-                    access("macro|author@example.com", "doc", AccessLevel::Comment),
-                    repo.message.id,
-                    "👍".into(),
-                    add,
-                    Some("reaction-request".into()),
-                )
-                .await
-                .unwrap();
-            assert_eq!(message.id, repo.message.id);
-            let events = events.0.lock().unwrap();
-            assert_eq!(events.len(), usize::from(changed));
-            if changed {
-                assert!(
-                    matches!(&events[0].change, MessageChange::ReactionChanged { added, emoji, .. } if *added == add && emoji == "👍")
-                );
-            }
-        }
+async fn a_reaction_publishes_once_when_added_and_once_when_removed_but_not_on_retries() {
+    let repo = fixture();
+    let events = Events::default();
+    let service = MessageService::new(repo.clone(), events.clone());
+    // Add, retry the add, remove, retry the remove.
+    for add in [true, true, false, false] {
+        let message = service
+            .react(
+                access("macro|author@example.com", "doc", AccessLevel::Comment),
+                repo.message.id,
+                "👍".into(),
+                add,
+                Some("reaction-request".into()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(message.id, repo.message.id);
+    }
+    let events = events.0.lock().unwrap();
+    let changes: Vec<_> = events
+        .iter()
+        .map(|event| match &event.change {
+            MessageChange::ReactionChanged { emoji, added, .. } => (emoji.as_str(), *added),
+            other => panic!("expected a reaction change, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(changes, [("👍", true), ("👍", false)]);
+
+    // The same changes reach the message topic as one added and one removed fact.
+    #[cfg(feature = "broker")]
+    {
+        use crate::outbound::broker::{MessageTopicEvent, topic_events};
+        use macro_event_broker::MacroEvent as _;
+        let facts: Vec<_> = events
+            .iter()
+            .flat_map(topic_events)
+            .map(|fact| match &fact.event().event {
+                MessageTopicEvent::ReactionAdded(metadata) => ("added", metadata.emoji.clone()),
+                MessageTopicEvent::ReactionRemoved(metadata) => ("removed", metadata.emoji.clone()),
+                other => panic!("expected a reaction fact, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            facts,
+            [("added", "👍".to_owned()), ("removed", "👍".to_owned())]
+        );
     }
 }
 

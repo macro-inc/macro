@@ -16138,6 +16138,75 @@ export type MessagePostedMetadata = {
 };
 
 /**
+ * A reaction added to a message. Re-adding a reaction the user already has
+ * changes nothing and publishes nothing.
+ */
+export type MessageReactionAddedMetadata = {
+    /**
+     * User or bot that reacted.
+     */
+    actor: ChannelSender;
+    /**
+     * When the reaction was published, just after it committed.
+     */
+    added_at: string;
+    /**
+     * Emoji as the reactor sent it.
+     */
+    emoji: string;
+    /**
+     * Message the reaction was added to.
+     */
+    message_id: string;
+    /**
+     * Entity that owns the message.
+     */
+    parent: MessageParent;
+    /**
+     * Stable identity of the conversation.
+     */
+    root_id: string;
+    /**
+     * Root identifier for a reply; absent for a root.
+     */
+    thread_id?: string | null;
+};
+
+/**
+ * A reaction removed from a message by the user who added it.
+ */
+export type MessageReactionRemovedMetadata = {
+    /**
+     * User or bot whose reaction was removed.
+     */
+    actor: ChannelSender;
+    /**
+     * Emoji as the reactor sent it.
+     */
+    emoji: string;
+    /**
+     * Message the reaction was removed from.
+     */
+    message_id: string;
+    /**
+     * Entity that owns the message.
+     */
+    parent: MessageParent;
+    /**
+     * When the removal was published, just after it committed.
+     */
+    removed_at: string;
+    /**
+     * Stable identity of the conversation.
+     */
+    root_id: string;
+    /**
+     * Root identifier for a reply; absent for a root.
+     */
+    thread_id?: string | null;
+};
+
+/**
  * A discussion with its root and ordered replies, including root tombstones.
  */
 export type MessageThread = {
@@ -16254,7 +16323,7 @@ export type MessageTimelineQuery = {
 
 /**
  * Lifecycle events for the common message service, one per committed fact.
- * Reactions and typing never reach the topic.
+ * Typing never reaches the topic.
  */
 export type MessageTopicEvent = {
     event_type: 'message.posted';
@@ -16292,6 +16361,18 @@ export type MessageTopicEvent = {
      * Attachments were removed from a message.
      */
     metadata: MessageAttachmentRemovedMetadata;
+} | {
+    event_type: 'message.reaction_added';
+    /**
+     * A user or bot added a reaction to a message.
+     */
+    metadata: MessageReactionAddedMetadata;
+} | {
+    event_type: 'message.reaction_removed';
+    /**
+     * A user or bot removed their reaction from a message.
+     */
+    metadata: MessageReactionRemovedMetadata;
 };
 
 /**

@@ -59741,6 +59741,98 @@
           }
         }
       },
+      "MessageReactionAddedMetadata": {
+        "type": "object",
+        "description": "A reaction added to a message. Re-adding a reaction the user already has\nchanges nothing and publishes nothing.",
+        "required": [
+          "parent",
+          "message_id",
+          "root_id",
+          "actor",
+          "emoji",
+          "added_at"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/ChannelSender",
+            "description": "User or bot that reacted."
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the reaction was published, just after it committed."
+          },
+          "emoji": {
+            "type": "string",
+            "description": "Emoji as the reactor sent it."
+          },
+          "message_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Message the reaction was added to."
+          },
+          "parent": {
+            "$ref": "#/components/schemas/MessageParent",
+            "description": "Entity that owns the message."
+          },
+          "root_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable identity of the conversation."
+          },
+          "thread_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Root identifier for a reply; absent for a root."
+          }
+        }
+      },
+      "MessageReactionRemovedMetadata": {
+        "type": "object",
+        "description": "A reaction removed from a message by the user who added it.",
+        "required": [
+          "parent",
+          "message_id",
+          "root_id",
+          "actor",
+          "emoji",
+          "removed_at"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/ChannelSender",
+            "description": "User or bot whose reaction was removed."
+          },
+          "emoji": {
+            "type": "string",
+            "description": "Emoji as the reactor sent it."
+          },
+          "message_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Message the reaction was removed from."
+          },
+          "parent": {
+            "$ref": "#/components/schemas/MessageParent",
+            "description": "Entity that owns the message."
+          },
+          "removed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the removal was published, just after it committed."
+          },
+          "root_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable identity of the conversation."
+          },
+          "thread_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Root identifier for a reply; absent for a root."
+          }
+        }
+      },
       "MessageThread": {
         "type": "object",
         "description": "A discussion with its root and ordered replies, including root tombstones.",
@@ -60026,9 +60118,39 @@
                 "description": "Attachments were removed from a message."
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A user or bot added a reaction to a message.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["message.reaction_added"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/MessageReactionAddedMetadata",
+                "description": "A user or bot added a reaction to a message."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A user or bot removed their reaction from a message.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["message.reaction_removed"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/MessageReactionRemovedMetadata",
+                "description": "A user or bot removed their reaction from a message."
+              }
+            }
           }
         ],
-        "description": "Lifecycle events for the common message service, one per committed fact.\nReactions and typing never reach the topic."
+        "description": "Lifecycle events for the common message service, one per committed fact.\nTyping never reaches the topic."
       },
       "MoneyColumn": {
         "type": "object",

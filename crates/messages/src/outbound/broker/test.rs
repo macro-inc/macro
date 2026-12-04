@@ -192,7 +192,7 @@ async fn an_edit_publishes_patched_and_attachment_deltas() {
 }
 
 #[tokio::test]
-async fn deletions_publish_and_reactions_typing_and_thread_state_stay_off_the_topic() {
+async fn deletions_publish_and_typing_and_thread_state_stay_off_the_topic() {
     let parent = MessageParent::Channel(Uuid::from_u128(20));
     let mut deleted = reply(parent.clone(), vec![]);
     deleted.deleted_at = Some(Utc::now());
@@ -204,11 +204,6 @@ async fn deletions_publish_and_reactions_typing_and_thread_state_stay_off_the_to
     assert_eq!(event_types(&published), ["message.deleted"]);
     assert_eq!(published[0].2["metadata"]["root_id"], ROOT.to_string());
     for change in [
-        MessageChange::ReactionChanged {
-            message: reply(parent.clone(), vec![]),
-            emoji: "👍".to_string(),
-            added: true,
-        },
         MessageChange::Typing {
             thread_id: Some(ROOT),
             active: true,
@@ -227,6 +222,46 @@ async fn deletions_publish_and_reactions_typing_and_thread_state_stay_off_the_to
         },
     ] {
         assert!(publish(parent.clone(), change).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn reactions_publish_added_and_removed_facts_keyed_by_root_for_every_parent() {
+    for parent in [
+        MessageParent::Channel(Uuid::from_u128(20)),
+        MessageParent::parse("document", "legacy-doc").unwrap(),
+    ] {
+        for (added, event_type, at) in [
+            (true, "message.reaction_added", "added_at"),
+            (false, "message.reaction_removed", "removed_at"),
+        ] {
+            let published = publish(
+                parent.clone(),
+                MessageChange::ReactionChanged {
+                    message: reply(parent.clone(), vec![]),
+                    emoji: "1️⃣".to_string(),
+                    added,
+                },
+            )
+            .await;
+            assert_eq!(event_types(&published), [event_type]);
+            let (topic, key, payload) = &published[0];
+            assert_eq!(topic, "macro.messages");
+            assert_eq!(*key, ROOT.to_string());
+            let metadata = &payload["metadata"];
+            assert_eq!(metadata["parent"], serde_json::to_value(&parent).unwrap());
+            assert_eq!(metadata["message_id"], REPLY.to_string());
+            assert_eq!(metadata["thread_id"], ROOT.to_string());
+            assert_eq!(metadata["root_id"], ROOT.to_string());
+            assert_eq!(metadata["actor"], SENDER);
+            assert_eq!(metadata["emoji"], "1️⃣");
+            assert!(metadata[at].is_string());
+            let round_trip: MessageTopicEvent = serde_json::from_value(payload.clone()).unwrap();
+            assert_eq!(
+                matches!(round_trip, MessageTopicEvent::ReactionAdded(_)),
+                added
+            );
+        }
     }
 }
 

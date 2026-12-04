@@ -536,6 +536,10 @@ pub(crate) fn normalized_message_event(
         MessageTopicEvent::AttachmentRemoved(metadata) => {
             ("message.attachment_removed", &metadata.parent)
         }
+        MessageTopicEvent::ReactionAdded(metadata) => ("message.reaction_added", &metadata.parent),
+        MessageTopicEvent::ReactionRemoved(metadata) => {
+            ("message.reaction_removed", &metadata.parent)
+        }
     };
     let entity_id = parent.entity_id();
 
