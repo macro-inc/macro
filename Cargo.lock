@@ -25477,6 +25477,7 @@ dependencies = [
  "macro_queues",
  "rdkafka",
  "regex",
+ "semver",
  "serde",
  "serde_json",
  "serde_yaml",
