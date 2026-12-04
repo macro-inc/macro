@@ -1,6 +1,12 @@
 /** A request rejected before a reservation was accepted. */
 export class BookingRejectedError extends Error {}
 
+/**
+ * A booking or new time refused because the time is no longer free: someone
+ * took it first, or its day filled up.
+ */
+export class TimeTakenError extends Error {}
+
 /** A reschedule the host's calendar refused; the booking kept its time. */
 export class RescheduleRefusedError extends Error {}
 

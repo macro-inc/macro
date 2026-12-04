@@ -1014,6 +1014,7 @@ export default {
       'I tuoi dati vengono condivisi con gli organizzatori della riunione.',
     requestRejected:
       'La richiesta non è stata accettata. Controlla i tuoi dati e aggiorna la disponibilità prima di riprovare.',
+    timeTaken: 'Quell’orario non è più disponibile. Scegli un altro orario.',
     finishingTitle: 'Completamento della prenotazione',
     finishingHint: 'Ci vorrà un attimo. Tieni aperta questa pagina.',
     slowTitle: 'Stiamo ancora completando la prenotazione',

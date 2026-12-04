@@ -1019,6 +1019,7 @@ export default {
       'Os seus dados são partilhados com os anfitriões da reunião.',
     requestRejected:
       'O pedido não foi aceite. Verifique os seus dados e atualize a disponibilidade antes de tentar novamente.',
+    timeTaken: 'Esse horário já não está disponível. Escolha outro horário.',
     finishingTitle: 'A concluir a sua marcação',
     finishingHint: 'Isto demora um momento. Mantenha esta página aberta.',
     slowTitle: 'Ainda a concluir a sua marcação',

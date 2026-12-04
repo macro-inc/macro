@@ -945,6 +945,8 @@ export default {
     detailsShared: '입력한 정보는 회의 호스트에게 공유됩니다.',
     requestRejected:
       '요청이 수락되지 않았습니다. 입력한 정보를 확인하고 가능한 시간을 새로고침한 후 다시 시도해 주세요.',
+    timeTaken:
+      '이 시간은 더 이상 예약할 수 없습니다. 다른 시간을 선택해 주세요.',
     finishingTitle: '예약을 완료하는 중',
     finishingHint: '잠시만 기다려 주세요. 이 페이지를 닫지 마세요.',
     slowTitle: '아직 예약을 완료하는 중',

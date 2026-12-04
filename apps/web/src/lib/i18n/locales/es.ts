@@ -1015,6 +1015,7 @@ export default {
     detailsShared: 'Tus datos se comparten con los anfitriones de la reunión.',
     requestRejected:
       'No se aceptó la solicitud. Revisa tus datos y actualiza la disponibilidad antes de volver a intentarlo.',
+    timeTaken: 'Esa hora ya no está disponible. Elige otra hora.',
     finishingTitle: 'Completando tu reserva',
     finishingHint: 'Tardará un momento. Mantén esta página abierta.',
     slowTitle: 'Seguimos completando tu reserva',

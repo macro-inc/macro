@@ -950,6 +950,7 @@ export default {
     detailsShared: 'Thông tin của bạn được chia sẻ với người tổ chức cuộc họp.',
     requestRejected:
       'Yêu cầu không được chấp nhận. Hãy kiểm tra thông tin của bạn và làm mới thời gian rảnh trước khi thử lại.',
+    timeTaken: 'Thời gian này không còn trống. Hãy chọn thời gian khác.',
     finishingTitle: 'Đang hoàn tất lịch hẹn của bạn',
     finishingHint: 'Việc này mất một chút thời gian. Hãy giữ trang này mở.',
     slowTitle: 'Vẫn đang hoàn tất lịch hẹn của bạn',

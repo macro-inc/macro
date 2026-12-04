@@ -1,6 +1,6 @@
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BookingRejectedError } from '../core/booking-error';
+import { BookingRejectedError, TimeTakenError } from '../core/booking-error';
 import type { BookingReceipt } from '../core/types';
 import { type BookingSource, createBookingFlow } from './booking-flow';
 
@@ -238,4 +238,45 @@ it('allows a different time after a definite rejection', async () => {
   expect(flow.selected()).toBeUndefined();
   flow.select('2026-10-02T10:00:00Z');
   expect(flow.selected()).toBe('2026-10-02T10:00:00Z');
+});
+
+it('takes the visitor back to the day’s times, read again, when the time was taken', async () => {
+  const first = {
+    startsAt: '2026-10-02T09:00:00Z',
+    endsAt: '2026-10-02T09:30:00Z',
+  };
+  const second = {
+    startsAt: '2026-10-02T10:00:00Z',
+    endsAt: '2026-10-02T10:30:00Z',
+  };
+  const slots = vi
+    .fn<BookingSource['slots']>()
+    .mockResolvedValueOnce([first, second])
+    .mockResolvedValueOnce([second]);
+  const flow = createRoot(() =>
+    createBookingFlow(
+      { slots, book: vi.fn().mockRejectedValue(new TimeTakenError()) },
+      'profile'
+    )
+  );
+  await flow.chooseDate('event', '2026-10-02', 'UTC');
+  flow.select(first.startsAt);
+  await flow.submit('event', {
+    name: 'Guest',
+    email: 'guest@example.com',
+    timeZone: 'UTC',
+    answers: {},
+  });
+  expect(flow.error()).toBe('taken');
+  expect(flow.selected()).toBeUndefined();
+  await vi.waitFor(() => expect(flow.slots()).toEqual([second]));
+  expect(slots).toHaveBeenLastCalledWith(
+    'profile',
+    'event',
+    '2026-10-02',
+    'UTC'
+  );
+  expect(flow.error()).toBe('taken');
+  flow.select(second.startsAt);
+  expect(flow.error()).toBeUndefined();
 });

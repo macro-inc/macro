@@ -1020,6 +1020,7 @@ export default {
       'Vos coordonnées sont partagées avec les hôtes de la réunion.',
     requestRejected:
       'La demande n’a pas été acceptée. Vérifiez vos coordonnées et actualisez les disponibilités avant de réessayer.',
+    timeTaken: 'Ce créneau n’est plus disponible. Choisissez-en un autre.',
     finishingTitle: 'Finalisation de votre réservation',
     finishingHint: 'Cela prend un instant. Gardez cette page ouverte.',
     slowTitle: 'Votre réservation est toujours en cours',

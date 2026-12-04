@@ -933,6 +933,7 @@ export default {
     detailsShared: '你的資料會分享給會議主辦人。',
     requestRejected:
       '請求未被接受。請檢查你的資料並重新整理可預約時段後再試一次。',
+    timeTaken: '這個時段已無法預約。請選擇其他時段。',
     finishingTitle: '正在完成你的預約',
     finishingHint: '這需要一點時間，請保持此頁面開啟。',
     slowTitle: '仍在完成你的預約',

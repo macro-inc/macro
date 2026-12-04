@@ -140,7 +140,39 @@ test("a refused booking on a form's booking step gives the keyboard back to its 
   const email = page.getByLabel('Email address');
   await email.fill('ada@example.com');
   await email.press('Enter');
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText(/Check your details/);
   await expect(email).toBeFocused();
   await capture(page, 'booking-step-refused-focus-desktop');
+});
+
+test("a time taken first on a form's booking step goes back to its times", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(`${fixture}?form=taken`);
+  await answerName(page);
+  await page
+    .getByRole('button', { name: /^(Submit|Continue to booking)$/ })
+    .click();
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByLabel(/\b15, \d{4}$/).click();
+  await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
+  await page.getByLabel(/^Name/).fill('Ada Lovelace');
+  const email = page.getByLabel('Email address');
+  await email.fill('ada@example.com');
+  await email.press('Enter');
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText(
+    'That time is no longer available. Choose another time.'
+  );
+  await expect(
+    page.getByRole('heading', { name: 'Available times' })
+  ).toBeFocused();
+  await expect(page.getByRole('button', { name: /^2:00\sPM$/ })).toHaveCount(0);
+  await capture(page, 'booking-step-time-taken-desktop');
+  await page.getByRole('button', { name: /^3:00\sPM$/ }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByLabel(/^Name/)).toHaveValue('Ada Lovelace');
+  await expect(email).toHaveValue('ada@example.com');
 });

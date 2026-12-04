@@ -979,6 +979,7 @@ export default {
     detailsShared: 'Dina uppgifter delas med mötets värdar.',
     requestRejected:
       'Förfrågan godkändes inte. Kontrollera dina uppgifter och uppdatera tillgängligheten innan du försöker igen.',
+    timeTaken: 'Den tiden är inte längre ledig. Välj en annan tid.',
     finishingTitle: 'Din bokning slutförs',
     finishingHint: 'Det tar en liten stund. Låt sidan vara öppen.',
     slowTitle: 'Din bokning slutförs fortfarande',
