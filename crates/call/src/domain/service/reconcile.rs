@@ -11,10 +11,12 @@ use crate::domain::meetings::GuestId;
 pub(super) const RECONCILE_GRACE: TimeDelta = TimeDelta::minutes(2);
 
 /// A start or join records its member when the RTC token is issued, before the
-/// client connects. The web client abandons a connection 15 seconds after its
-/// token and leaves, so a member still missing from the room after this window
-/// is not coming (a closed tab, a crashed client). A late connection is added
-/// back by its `participant_joined` webhook.
+/// client connects. The web and native clients abandon a connection 15 seconds
+/// after their token and leave, so a member still missing from the room after
+/// this window is not coming (a closed tab, a crashed client). An agent's join
+/// builds its voice session between token and connect and was not measured
+/// against this window. A late connection is added back by its
+/// `participant_joined` webhook.
 pub(super) const CONNECT_GRACE: TimeDelta = TimeDelta::seconds(30);
 
 impl<R, C, Cn, E, N, S, Sm, V, Vr, B> CallServiceImpl<R, C, Cn, E, N, S, Sm, V, Vr, B>
@@ -59,7 +61,12 @@ where
 
     /// Marks members who have had [`CONNECT_GRACE`] to connect but are not in
     /// the call's RTC room as left. Returns whether anyone was.
-    #[tracing::instrument(err, skip(self, call), fields(call_id = %call.id))]
+    #[tracing::instrument(
+        name = "call.drop_absent_members",
+        err,
+        skip(self, call),
+        fields(call_id = %call.id, checked = tracing::field::Empty, removed = tracing::field::Empty)
+    )]
     pub(super) async fn drop_absent_members(
         &self,
         call: &Call,
@@ -82,7 +89,9 @@ where
             .into_iter()
             .filter(|(_, joined_at)| waited(*joined_at))
             .collect();
-        if participants.is_empty() && guests.is_empty() {
+        let checked = participants.len() + guests.len();
+        tracing::Span::current().record("checked", checked);
+        if checked == 0 {
             return Ok(false);
         }
 
@@ -100,19 +109,19 @@ where
             .filter_map(|identity| GuestId::parse_rtc_identity(identity))
             .collect();
 
-        let mut removed = false;
+        let mut removed = 0_usize;
         for participant in participants {
             if connected.contains(&participant.user_id) {
                 continue;
             }
             let user_id = MacroUserIdStr::parse_from_str(&participant.user_id)
                 .map_err(|e| CallError::Internal(e.into()))?;
-            tracing::info!(user_id = %participant.user_id, "marking disconnected participant as left");
+            tracing::info!("marking disconnected participant as left");
             self.repo
                 .remove_participant(&call.id, user_id)
                 .await
                 .map_err(|e| CallError::Internal(e.into()))?;
-            removed = true;
+            removed += 1;
         }
         for (guest_id, _) in guests {
             if connected_guests.contains(&guest_id) {
@@ -120,8 +129,9 @@ where
             }
             tracing::info!(%guest_id, "marking disconnected guest as left");
             self.repo.reconcile_guest(&call.id, guest_id, false).await?;
-            removed = true;
+            removed += 1;
         }
-        Ok(removed)
+        tracing::Span::current().record("removed", removed);
+        Ok(removed > 0)
     }
 }

@@ -1722,6 +1722,75 @@ async fn participant_left_keeps_a_remaining_member_who_is_still_connecting() {
     assert!(event_broker.events().is_empty());
 }
 
+/// A `participant_left` webhook that leaves the creator, recorded a minute
+/// ago, as the call's one member; the room lookup answers with `room`.
+async fn depart_leaving_settled_creator(
+    room: impl FnOnce() -> anyhow::Result<Option<Vec<String>>> + Send + 'static,
+) -> RecordingEventBroker {
+    let active_call = active_call_for_archived_event(ARCHIVED_EVENT_CREATOR, None);
+    let mut repo = MockCallRepository::new();
+    repo.expect_get_call_by_room_name()
+        .times(1)
+        .return_once(move |_| Box::pin(async move { Ok(Some(active_call)) }));
+    let creator = remaining_creator(Utc::now() - chrono::TimeDelta::minutes(1));
+    repo.expect_get_participants()
+        .times(1)
+        .return_once(move |_| Box::pin(async move { Ok(vec![creator]) }));
+    repo.expect_get_active_guests()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(vec![]) }));
+    // Only the departing participant is removed.
+    repo.expect_remove_participant()
+        .times(1)
+        .returning(|_, participant| {
+            assert_eq!(
+                participant.as_ref(),
+                user(ARCHIVED_EVENT_PARTICIPANT).as_ref()
+            );
+            Box::pin(async { Ok(()) })
+        });
+    // The empty-call check still runs, and the creator keeps the call open.
+    repo.expect_get_participant_count()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(1) }));
+
+    let mut rtc_client = webhook_rtc_client("participant_left", Some(ARCHIVED_EVENT_PARTICIPANT));
+    rtc_client
+        .expect_list_participant_identities()
+        .times(1)
+        .return_once(move |_| {
+            let room = room();
+            Box::pin(async move { room })
+        });
+    let event_broker = RecordingEventBroker::default();
+    let service = build_webhook_service(repo, rtc_client, event_broker.clone());
+
+    service
+        .process_webhook_event("webhook-body", "webhook-token")
+        .await
+        .expect("participant-left webhook succeeds");
+    event_broker
+}
+
+#[tokio::test]
+async fn participant_left_keeps_a_remaining_member_who_is_connected() {
+    let events = depart_leaving_settled_creator(|| {
+        Ok(Some(vec![
+            user(ARCHIVED_EVENT_CREATOR).as_ref().to_string(),
+        ]))
+    })
+    .await;
+
+    assert!(events.events().is_empty());
+}
+
+#[tokio::test]
+async fn participant_left_survives_a_failed_room_lookup() {
+    let events = depart_leaving_settled_creator(|| Err(anyhow::anyhow!("rtc unavailable"))).await;
+
+    assert!(events.events().is_empty());
+}
+
 #[tokio::test]
 async fn room_finished_publishes_room_finished_archived_event() {
     let active_call = active_call_for_archived_event(

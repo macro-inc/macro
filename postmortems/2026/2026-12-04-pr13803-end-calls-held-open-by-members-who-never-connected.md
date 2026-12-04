@@ -30,7 +30,7 @@ the call ended on its own.
 Starting or joining a call records the member when the RTC token is issued,
 before the client connects. The caller's client never connected and never
 left, so the database kept them as an active participant. `reconcile_call`
-only marked people left after they had been absent for 2 minutes
+only marked someone absent from the room as left 2 minutes after they joined
 (`RECONCILE_GRACE`), and the `participant_left` webhook re-counted database
 rows only, so the phantom member kept the call open after the real
 participants left, and the channel banner (which lists database participants)
@@ -43,6 +43,10 @@ gives up 15 s after its token and leaves) after joining is marked left by
 `drop_absent_members`. It runs on every `participant_left` webhook as well as
 in the minute sweeper, and the sweeper ends a call that this leaves empty even
 when the call is young. A late connection is re-added by `participant_joined`.
+While real participants stay in the call, a member who never connected can
+still show for up to about 90 s (30 s, then the next sweep). The 30 s window
+rests on the web and native clients' 15 s connect deadline; an agent's join
+time from token to connect was not measured.
 
 ## How it was found
 
@@ -55,8 +59,9 @@ available.
 ## Prevention
 
 Service tests: a departure ends a call whose remaining member never connected;
-a member inside the connect window is kept without reading the room; the
-sweeper ends a young call whose only member never connected.
+it keeps a member inside the connect window without reading the room, keeps a
+connected member, and still runs the empty-call check when the room lookup
+fails; the sweeper ends a young call whose only member never connected.
 
 ## Prior art
 
