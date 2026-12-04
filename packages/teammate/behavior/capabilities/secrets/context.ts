@@ -11,7 +11,7 @@ import { workLogPorts } from '../work-log/context.ts';
 import { attributionProblem, mintWakeId } from './attribution.ts';
 import { xClipboard } from './clipboard.ts';
 import { wakeVariable } from './config.ts';
-import { polling, type SecretsPorts } from './ports.ts';
+import { type AnswerHint, polling, type SecretsPorts } from './ports.ts';
 import { vault } from './vault.ts';
 
 const randomBytes = (): Uint8Array =>
@@ -68,7 +68,7 @@ export const agentVault = (
   });
 };
 
-const nothing: AsyncIterable<string> = {
+const nothing: AsyncIterable<AnswerHint> = {
   [Symbol.asyncIterator]: () => ({
     next: async () => ({ done: true, value: undefined }),
   }),
@@ -83,13 +83,13 @@ const answeredEvent = 'passwords.credential_request.answered';
  */
 const answerHints =
   ({ macro, side }: Pick<Base, 'macro' | 'side'>) =>
-  (): AsyncIterable<string> =>
+  (): AsyncIterable<AnswerHint> =>
     side.kind === 'script'
       ? nothing
-      : pushed<string>(async (emit) => {
+      : pushed<AnswerHint>(async (emit) => {
           const connected = await macro();
           connected.events.on(answeredEvent, (event) =>
-            emit(event.metadata.requestId)
+            emit({ requestId: event.metadata.requestId })
           );
           await connected.events.listen({
             filters: [{ events: [answeredEvent] }],
@@ -125,6 +125,8 @@ export const secretsContext = (
     monotonic: () => performance.now(),
     polling: polling(schedules),
     answers: answerHints({ macro, side }),
+    link: async (channelId) =>
+      (await macro()).channels.byId(channelId).webUrl(),
   };
   return behavior<Base>().decorate({ secrets });
 };

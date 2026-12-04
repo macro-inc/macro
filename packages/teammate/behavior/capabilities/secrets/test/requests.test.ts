@@ -6,6 +6,7 @@ import {
   noteAccess,
   pollAccess,
 } from '../../../events/handlers/secrets.ts';
+import type { Receipt } from '../../chat/receipts.ts';
 import { pollSchedule } from '../config.ts';
 import { requestFromPeople } from '../index.ts';
 import { readAsked } from '../requests.ts';
@@ -13,24 +14,56 @@ import { rig, teamId } from './rig.ts';
 
 const password = 'pw-0123456789abcdef';
 
-/** The rig with a stand-in for waking the agent. */
+/**
+ * The rig with a stand-in for waking the agent: every wake is `wake-1`, and
+ * posts in the conversations `postsIn` holds. What else is posted, with no
+ * model turn, lands in `notices`.
+ */
 const setup = () => {
   const made = rig();
   const woken: string[] = [];
+  const postsIn = new Set<string>();
+  const receipts = new Map<string, Receipt[]>();
+  const notices: (readonly [string, string])[] = [];
   const handling = {
     ...made.context,
     wake: async (request: string) => {
       woken.push(request);
-      return { kind: 'done' as const, reply: '' };
+      receipts.set(
+        'wake-1',
+        [...postsIn].map((channelId) => ({
+          kind: 'post' as const,
+          channelId,
+          messageId: `m-${channelId}`,
+          at: '2026-11-11T12:05:00Z',
+        }))
+      );
+      return { kind: 'done' as const, reply: 'Done.' };
+    },
+    wakes: { of: () => 'wake-1' },
+    receipts: {
+      of: async (wakeId: string) => receipts.get(wakeId) ?? [],
+      clear: async (wakeId: string) => {
+        receipts.delete(wakeId);
+      },
+    },
+    chat: {
+      send: async (channelId: string, text: string) => {
+        notices.push([channelId, text]);
+        return { channelId, messageId: `n-${notices.length}` };
+      },
     },
   };
-  return { ...made, woken, handling };
+  return { ...made, woken, handling, postsIn, notices };
 };
+
+/** Lets the work a wake started after it end. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const firing = { name: pollSchedule, due: '2026-11-11T12:05:00Z' };
 
 test('a card is posted in the conversation for a site, once, and polled until someone answers with an item, never its value', async () => {
-  const { context, stub, woken, handling, polling } = setup();
+  const { context, stub, woken, handling, polling, notices } = setup();
   const asked = await requestFromPeople(context, {
     kind: 'credential',
     need: 'login',
@@ -43,6 +76,7 @@ test('a card is posted in the conversation for a site, once, and polled until so
     status: 'open',
     item: null,
     expiresAt: '2026-11-12T12:00:00Z',
+    link: 'https://macro.com/app/channel/dm-owner',
   });
   expect(polling.on).toBe(true);
   expect(stub.cards.get(asked.requestId)).toMatchObject({
@@ -77,17 +111,27 @@ test('a card is posted in the conversation for a site, once, and polled until so
   expect(woken).toEqual([
     `Requests you posted for people have ended:
 
-- a login for app.example.com (you asked: "Signing in to Example to export the Q4 report."): answered with the vault item \`${itemId}\` (team \`${teamId}\`, kind \`login\`, version 1). It is usable now through your vault functions; pass it as \`item\` with that team, id and kind.
+- a login for app.example.com (you asked: "Signing in to Example to export the Q4 report.", in https://macro.com/app/channel/dm-owner): answered with the vault item \`${itemId}\` (team \`${teamId}\`, kind \`login\`, version 1). It is usable now through your vault functions; pass it as \`item\` with that team, id and kind.
 
-Pick up the work you asked for each one for, and tell whoever was waiting on it: with an item, carry on; declined or expired, say what you will do instead. You never see a value: use the item through your vault functions.`,
+Pick up the work you asked for each one for, and tell the people in the conversation each card is in what came of it, with a post or a reply there, before you end: with an item, say you have it and carry on, handing it to any task of yours waiting on it; declined or expired, say what you will do instead. If you post nothing there, a plain notice of the outcome is posted for you. You never see a value: use the item through your vault functions.`,
   ]);
   expect(woken.join('')).not.toContain(password);
   expect(await readAsked(context)).toEqual([]);
   expect(polling.on).toBe(false);
+  // The wake posted nothing in the DM, so the outcome is posted there for it.
+  await settled();
+  expect(notices).toEqual([
+    [
+      'dm-owner',
+      `What came of the requests I posted here:
+
+- a login for app.example.com ("Signing in to Example to export the Q4 report."): answered with a vault item.`,
+    ],
+  ]);
 });
 
 test('cards answered and declined in quick succession during a wake about something else each wake the agent, once, when the hint arrives', async () => {
-  const { context, stub, woken, handling, polling } = setup();
+  const { context, stub, woken, handling, polling, notices, postsIn } = setup();
   const ask = (need: 'card' | 'login', channelId: string, purpose: string) =>
     requestFromPeople(context, {
       kind: 'credential',
@@ -116,25 +160,36 @@ test('cards answered and declined in quick succession during a wake about someth
   expect(await readAsked(context)).toHaveLength(3);
 
   // The three hints, and the schedule, arrive together: one wake says all.
+  // It tells the first conversation, and says nothing in the second.
+  postsIn.add('c-1');
   await Promise.all([
-    answeredHint(card.requestId, handling),
-    answeredHint(login.requestId, handling),
-    answeredHint(other.requestId, handling),
+    answeredHint({ requestId: card.requestId }, handling),
+    answeredHint({ requestId: login.requestId }, handling),
+    answeredHint({ requestId: other.requestId }, handling),
     pollAccess(firing, handling),
   ]);
   expect(woken).toHaveLength(1);
   expect(woken[0]).toContain(
-    '- a payment card for shop.example.com (you asked: "Paying for the team plan."): answered with the vault item'
+    '- a payment card for shop.example.com (you asked: "Paying for the team plan.", in https://macro.com/app/channel/c-1): answered with the vault item'
   );
   expect(woken[0]).toContain(
-    '- a login for shop.example.com (you asked: "Signing in to the shop."): answered with the vault item'
+    '- a login for shop.example.com (you asked: "Signing in to the shop.", in https://macro.com/app/channel/c-1): answered with the vault item'
   );
   expect(woken[0]).toContain(
-    '- a login for shop.example.com (you asked: "Signing in for the other team."): declined.'
+    '- a login for shop.example.com (you asked: "Signing in for the other team.", in https://macro.com/app/channel/c-2): declined.'
   );
   expect(woken.join('')).not.toContain(password);
   expect(await readAsked(context)).toEqual([]);
   expect(polling.on).toBe(false);
+  await settled();
+  expect(notices).toEqual([
+    [
+      'c-2',
+      `What came of the requests I posted here:
+
+- a login for shop.example.com ("Signing in for the other team."): declined.`,
+    ],
+  ]);
 });
 
 test('an expired card, which sends no hint, wakes the agent from the schedule', async () => {
@@ -149,7 +204,7 @@ test('an expired card, which sends no hint, wakes the agent from the schedule', 
   await pollAccess(firing, handling);
   expect(woken).toHaveLength(1);
   expect(woken[0]).toContain(
-    '- a one-time code (you asked: "The code your bank sent."): nobody answered in time, so the card expired.'
+    '- a one-time code (you asked: "The code your bank sent.", in https://macro.com/app/channel/c-1): nobody answered in time, so the card expired.'
   );
 });
 

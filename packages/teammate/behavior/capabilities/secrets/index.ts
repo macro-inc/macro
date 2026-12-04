@@ -617,6 +617,8 @@ export type Requested = {
   /** The answer's vault item, never its value. */
   readonly item: CredentialRequestState['item'];
   readonly expiresAt: string;
+  /** The conversation the card is in, as a link to give people. */
+  readonly link: string;
 };
 
 /**
@@ -628,8 +630,9 @@ export type Requested = {
  * which you then use through your vault functions. `purpose` is shown on the
  * card as your words (at most 500 characters): say plainly what it is for.
  *
- * It returns at once: you are woken when someone answers, declines, or the
- * card expires (a day). Asking again for the same need and site in the same
+ * It returns at once, with the request's id, its status and the
+ * conversation's link: you are woken when someone answers, declines, or the
+ * card expires (a day), and then tell that conversation what came of it. Asking again for the same need and site in the same
  * conversation answers with the card already open.
  */
 export const requestFromPeople = async (
@@ -693,6 +696,7 @@ export const requestFromPeople = async (
     );
   }
   const { requestId, status, item, expiresAt } = answer.value;
+  const link = await context.secrets.link(channelId);
   if (status === 'open' || status === 'pending_review') {
     await addAsked(context, {
       teamId,
@@ -701,6 +705,7 @@ export const requestFromPeople = async (
       need,
       host,
       purpose: said,
+      link,
     });
     await polling.ensure();
   }
@@ -710,7 +715,7 @@ export const requestFromPeople = async (
     wake: answer.wake,
     outcome: status,
   });
-  return { requestId, status, item, expiresAt };
+  return { requestId, status, item, expiresAt, link };
 };
 
 /**

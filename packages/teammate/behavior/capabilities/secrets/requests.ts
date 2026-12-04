@@ -7,12 +7,14 @@
  * of a wake about something else. An answer is an item's handle (team, id,
  * kind, version), never its value.
  */
+import { match } from 'ts-pattern';
 import { z } from 'zod';
 import type { Base } from '../../context/index.ts';
 import { fill } from '../../prompt/fill.ts';
 import { logStream, owner, requestsFile } from './config.ts';
 import type { SecretsPorts } from './ports.ts';
 import answeredWakeText from './request-answered-wake.md' with { type: 'text' };
+import endedNoticeText from './request-ended-notice.md' with { type: 'text' };
 import type { Answer } from './vault.ts';
 import { CredentialNeed, type CredentialRequestState } from './wire.ts';
 
@@ -25,6 +27,8 @@ const Asked = z.array(
     host: z.string().nullable(),
     /** What the agent said it needed it for, in its own words. */
     purpose: z.string(),
+    /** The conversation the card is in, as a link. */
+    link: z.string(),
   })
 );
 export type Asked = z.infer<typeof Asked>[number];
@@ -114,21 +118,43 @@ const needNames: Record<CredentialNeed, string> = {
   api_key: 'an API key',
 };
 
-const line = (ended: Ended): string => {
-  const what = `${needNames[ended.asked.need]}${ended.asked.host === null ? '' : ` for ${ended.asked.host}`} (you asked: "${ended.asked.purpose}")`;
-  if (ended.outcome === 'answered')
-    return `- ${what}: answered with the vault item \`${ended.item.itemId}\` (team \`${ended.item.teamId}\`, kind \`${ended.item.kind}\`, version ${ended.item.version}). It is usable now through your vault functions; pass it as \`item\` with that team, id and kind.`;
-  if (ended.outcome === 'declined') return `- ${what}: declined.`;
-  if (ended.outcome === 'expired')
-    return `- ${what}: nobody answered in time, so the card expired.`;
-  return `- ${what}: the request is gone.`;
-};
+const what = ({ asked }: Ended): string =>
+  `${needNames[asked.need]}${asked.host === null ? '' : ` for ${asked.host}`}`;
 
-const lines = (ended: readonly Ended[]): string => ended.map(line).join('\n');
+const line = (ended: Ended): string => {
+  const asked = `${what(ended)} (you asked: "${ended.asked.purpose}", in ${ended.asked.link})`;
+  if (ended.outcome === 'answered')
+    return `- ${asked}: answered with the vault item \`${ended.item.itemId}\` (team \`${ended.item.teamId}\`, kind \`${ended.item.kind}\`, version ${ended.item.version}). It is usable now through your vault functions; pass it as \`item\` with that team, id and kind.`;
+  if (ended.outcome === 'declined') return `- ${asked}: declined.`;
+  if (ended.outcome === 'expired')
+    return `- ${asked}: nobody answered in time, so the card expired.`;
+  return `- ${asked}: the request is gone.`;
+};
 
 /** The wake that requests which ended give the agent. */
 export const answeredWake = (ended: readonly Ended[]): string =>
-  fill(answeredWakeText, { requests: lines(ended) });
+  fill(answeredWakeText, { requests: ended.map(line).join('\n') });
+
+const outcomeOf = ({ outcome }: Ended): string =>
+  match(outcome)
+    .with('answered', () => 'answered with a vault item')
+    .with('declined', () => 'declined')
+    .with('expired', () => 'nobody answered in time, so it expired')
+    .with('gone', () => 'it is gone')
+    .exhaustive();
+
+/**
+ * What the agent posts, with no model turn, in a conversation where requests
+ * ended and its wake said nothing there: the outcome, so nobody waits on it.
+ */
+export const endedNotice = (ended: readonly Ended[]): string =>
+  fill(endedNoticeText, {
+    requests: ended
+      .map(
+        (one) => `- ${what(one)} ("${one.asked.purpose}"): ${outcomeOf(one)}.`
+      )
+      .join('\n'),
+  });
 
 /**
  * Asks the vault about every open request and keeps the ones still waiting.

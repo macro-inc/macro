@@ -1,7 +1,11 @@
+import type { Woke } from '@macro-inc/muppet/core/agent';
 import type { Wake } from '@macro-inc/muppet/core/behavior';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import type { Source } from '@macro-inc/muppet/core/event';
 import type { Fired } from '@macro-inc/muppet/utilities/schedules';
+import type { Wakes } from '../../agent/wakes.ts';
+import type { Chat } from '../../capabilities/chat/macro.ts';
+import { deliveryIn, type Receipts } from '../../capabilities/chat/receipts.ts';
 import {
   checkAccessRequests,
   decidedNote,
@@ -10,11 +14,15 @@ import {
 } from '../../capabilities/secrets/access.ts';
 import { logStream, pollSchedule } from '../../capabilities/secrets/config.ts';
 import type { Needs } from '../../capabilities/secrets/index.ts';
+import type { AnswerHint } from '../../capabilities/secrets/ports.ts';
 import {
   answeredWake,
   checkCredentialRequests,
+  type Ended,
+  endedNotice,
 } from '../../capabilities/secrets/requests.ts';
 import { errorClass } from '../../context/log.ts';
+import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import type { secretsSources } from '../sources/secrets.ts';
 import type { Hook } from './prompt.ts';
 
@@ -45,10 +53,58 @@ const checked = async (context: Needs) => {
   return { decided, answered };
 };
 
+/** What waking the agent for requests that ended uses: the wake, and what it posted. */
+export type Following = Needs & {
+  readonly wake: Wake;
+  readonly chat: Pick<Chat, 'send'>;
+  readonly receipts: Pick<Receipts, 'of' | 'clear'>;
+  readonly wakes: Pick<Wakes, 'of'>;
+};
+
+/**
+ * Wakes the agent, once, with `request` and the requests that ended, then
+ * makes sure each conversation a card is in hears what came of it: one the
+ * wake posted nothing in gets a plain notice of the outcome. It doesn't
+ * wait on the agent's work: `payload` (the event that woke it) finds the
+ * wake's receipts once it ends.
+ */
+const wakeAndTell = (
+  payload: object,
+  request: string,
+  ended: readonly Ended[],
+  context: Following
+): void => {
+  void trackMaintenanceTask(async () => {
+    const woke = await context
+      .wake(request)
+      .catch(
+        (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
+      );
+    if (ended.length === 0) return;
+    const wakeId = context.wakes.of(payload);
+    const sent = wakeId === undefined ? [] : await context.receipts.of(wakeId);
+    if (wakeId !== undefined) await context.receipts.clear(wakeId);
+    const channels = [...new Set(ended.map(({ asked }) => asked.channelId))];
+    for (const channelId of channels) {
+      if (deliveryIn(sent, channelId) === 'posted') continue;
+      await context.chat.send(
+        channelId,
+        endedNotice(ended.filter(({ asked }) => asked.channelId === channelId))
+      );
+      await context.log.event(logStream, {
+        op: 'credential_request',
+        outcome: 'told',
+        wake: wakeId,
+        woke: woke.kind,
+      });
+    }
+  }).catch(failed(context, 'credential_request_follow_up'));
+};
+
 /** The poll schedule fired: a decision or an answer wakes the agent, once, with what came of it. */
 export const pollAccess = async (
   fired: Fired,
-  context: Needs & { readonly wake: Wake }
+  context: Following
 ): Promise<void> => {
   if (fired.name !== pollSchedule) return;
   const { decided, answered } = await checked(context);
@@ -57,8 +113,7 @@ export const pollAccess = async (
     ...(answered.length === 0 ? [] : [answeredWake(answered)]),
   ].join('\n\n');
   if (request === '') return;
-  // The firing doesn't wait on the agent's work.
-  void context.wake(request);
+  wakeAndTell(fired, request, answered, context);
 };
 
 /**
@@ -67,15 +122,15 @@ export const pollAccess = async (
  * the next poll.
  */
 export const answeredHint = async (
-  _requestId: string,
-  context: Needs & { readonly wake: Wake }
+  hint: AnswerHint,
+  context: Following
 ): Promise<void> => {
   const answered = await checkCredentialRequests(context).catch(
     failed(context, 'credential_request')
   );
   await keepPolling(context).catch(failed(context, 'polling'));
   if (answered.length === 0) return;
-  void context.wake(answeredWake(answered));
+  wakeAndTell(hint, answeredWake(answered), answered, context);
 };
 
 /**
@@ -107,7 +162,7 @@ export const secretsHandlers = (
   },
   events: ReturnType<typeof secretsSources>
 ) =>
-  behavior<Needs>()
+  behavior<Omit<Following, 'wake'>>()
     .use(events)
     .source({ schedules: clock.sources.schedules })
     .on((sources) => sources.schedules, pollAccess)

@@ -175,7 +175,9 @@ creates and updates items, and requests access, learning the owner's answer
 by polling. With no item it can find, it posts a request card in the
 conversation (`requestFromPeople`); the vault's
 `passwords.credential_request.answered` hint, or the poll for an expiry, wakes
-it with the item's handle or the refusal, each in a wake of its own. Items the agent created are usable at once; shared ones need the
+it with the item's handle or the refusal, each in a wake of its own. A
+conversation that wake posts nothing in gets a plain notice of the outcome,
+so nobody waits on a card that ended. Items the agent created are usable at once; shared ones need the
 owner's approval once. No value reaches the model, logs, traces or disk. Each
 call carries the wake id as `X-Macro-Agent-Session-Id`.
 
