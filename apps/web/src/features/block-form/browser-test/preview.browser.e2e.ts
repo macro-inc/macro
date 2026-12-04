@@ -103,6 +103,15 @@ test.describe('on a phone', () => {
           `${control}`
         ).toBeGreaterThanOrEqual(44);
     }
+    const days = page.locator(
+      '[role="gridcell"]:not([disabled]):not([aria-disabled="true"])'
+    );
+    await expect(days.first()).toBeVisible();
+    for (const day of await days.all()) {
+      const box = await day.boundingBox();
+      expect(box?.width, 'day width').toBeGreaterThanOrEqual(44);
+      expect(box?.height, 'day height').toBeGreaterThanOrEqual(44);
+    }
     await capture(page, 'booking-step-times-phone');
 
     await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
@@ -110,6 +119,7 @@ test.describe('on a phone', () => {
       page.getByRole('button', { name: /Choose another time/ }),
       page.getByLabel('Email address'),
       page.getByRole('button', { name: 'Booking is off in preview' }),
+      page.getByRole('button', { name: 'Start over' }),
     ]) {
       await expect(control).toBeVisible();
       expect(

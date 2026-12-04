@@ -267,7 +267,7 @@ export function RespondView(props: {
                 footer={
                   <Button
                     variant="secondary"
-                    class="self-start"
+                    class="self-start touch:min-h-11"
                     onClick={() => {
                       respond.restartPreview();
                       revealTop();
@@ -294,7 +294,7 @@ export function RespondView(props: {
                 <Show when={step().preview}>
                   <Button
                     variant="secondary"
-                    class="self-start"
+                    class="self-start touch:min-h-11"
                     onClick={() => {
                       respond.restartPreview();
                       revealTop();

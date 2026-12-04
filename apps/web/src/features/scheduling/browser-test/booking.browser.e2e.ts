@@ -888,6 +888,19 @@ for (const viewport of [
         ],
         viewport.touch
       );
+      // On desktop the days are wide already; on a phone they are the month's
+      // columns, so the whole square is checked.
+      if (viewport.touch) {
+        const days = page.locator(
+          '[role="gridcell"]:not([disabled]):not([aria-disabled="true"])'
+        );
+        await expect(days.first()).toBeVisible();
+        for (const day of await days.all()) {
+          const box = await day.boundingBox();
+          expect(box?.width, 'day width').toBeGreaterThanOrEqual(44);
+          expect(box?.height, 'day height').toBeGreaterThanOrEqual(44);
+        }
+      }
       await capture(page, `tap-size-times-${viewport.name}`);
 
       await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
