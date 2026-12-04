@@ -254,6 +254,16 @@ describe('withOrsBetween', () => {
       ['more', 'less'],
       ['more', 'or', 'less'],
     ],
+    [
+      ['tea', 'OR', '"OR"'],
+      ['tea', 'OR'],
+      ['tea', 'OR', 'OR'],
+    ],
+    [
+      ['OR', '"OR"', 'tea'],
+      ['OR', 'tea'],
+      ['OR', 'tea'],
+    ],
   ])(
     'puts back into %j, read as %j, the ORs between words: %j',
     (typed, terms, words) => {

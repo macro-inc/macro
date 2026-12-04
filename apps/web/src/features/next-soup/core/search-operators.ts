@@ -370,20 +370,28 @@ const hasWord = (text: string) => /[\p{Alphabetic}\p{N}]/u.test(text);
  * stood between two of them put back, past any term without a letter or
  * digit, which the reader drops: the words as a phrase holds them (`more or
  * less`). `terms` alone when they can't be found in `typed` in that
- * order, as the service's `with_ors_between` does.
+ * order, as the service's `with_ors_between` does. `typed` is split as
+ * `splitOperatorTerms` splits it: once an `OR` is typed in quotes, the reader
+ * has dropped every `OR` typed without them, so an `OR` in `terms` is the
+ * quoted one.
  */
 export function withOrsBetween(
   typed: readonly string[],
   terms: readonly string[]
 ): string[] {
+  const quotesAnOr = typed.some(
+    (token) => isOr(asSearched(token)) && !isOr(token)
+  );
   const words: string[] = [];
   let ors: string[] = [];
   let next = 0;
   let afterWord = false;
   for (const token of typed) {
-    if (next < terms.length && terms[next] === token) {
+    const word = asSearched(token);
+    const mayBeATerm = !(quotesAnOr && isOr(token));
+    if (mayBeATerm && next < terms.length && terms[next] === word) {
       if (afterWord) words.push(...ors);
-      words.push(token);
+      words.push(word);
       ors = [];
       next += 1;
       afterWord = true;
