@@ -28,10 +28,10 @@ members = [
   "crates/accounts/onboarding/inbound",
   "crates/accounts/onboarding/outbound",
   "crates/accounts/password_events",
-  "crates/accounts/password_realtime/core",
-  "crates/accounts/password_realtime/inbound",
   "crates/accounts/password_import",
   "crates/accounts/password_import_wasm",
+  "crates/accounts/password_realtime/core",
+  "crates/accounts/password_realtime/inbound",
   "crates/accounts/passwords/core",
   "crates/accounts/passwords/inbound",
   "crates/accounts/passwords/outbound",
@@ -1361,9 +1361,9 @@ outlook_emulator = { path = "crates/testing/outlook_emulator" }
 pagination_types = { path = "crates/types/pagination_types" }
 pairing_id = { path = "crates/types/pairing_id" }
 password_events = { path = "crates/accounts/password_events" }
+password_import = { path = "crates/accounts/password_import" }
 password_realtime_core = { path = "crates/accounts/password_realtime/core", default-features = false }
 password_realtime_inbound = { path = "crates/accounts/password_realtime/inbound", default-features = false }
-password_import = { path = "crates/accounts/password_import" }
 passwords_core = { path = "crates/accounts/passwords/core", default-features = false }
 passwords_inbound = { path = "crates/accounts/passwords/inbound", default-features = false }
 passwords_outbound = { path = "crates/accounts/passwords/outbound", default-features = false }

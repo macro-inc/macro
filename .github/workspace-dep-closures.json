@@ -7196,7 +7196,9 @@
       "crates/workspace_hack"
     ],
     "complete_graph": [
+      "crates/accounts/password_events",
       "crates/accounts/password_import",
+      "crates/accounts/password_realtime/core",
       "crates/accounts/passwords/core",
       "crates/accounts/user_api_key/core",
       "crates/agents/agent_credentials",
@@ -9164,6 +9166,8 @@
       "crates/accounts/last_online_tracker/core",
       "crates/accounts/password_events",
       "crates/accounts/password_import",
+      "crates/accounts/password_realtime/core",
+      "crates/accounts/password_realtime/inbound",
       "crates/accounts/passwords/core",
       "crates/accounts/passwords/inbound",
       "crates/accounts/passwords/outbound",
@@ -13774,17 +13778,23 @@
       "crates/workspace_hack"
     ],
     "graphql_passwords": [
+      "crates/accounts/password_events",
       "crates/accounts/password_import",
+      "crates/accounts/password_realtime/core",
       "crates/accounts/passwords/core",
       "crates/graphql/graphql_common",
       "crates/graphql/graphql_passwords",
+      "crates/platform/broadcast",
       "crates/platform/macro_auth",
       "crates/platform/macro_authorization/core",
       "crates/platform/macro_authorization/inbound",
       "crates/platform/macro_env",
       "crates/platform/macro_env_var",
+      "crates/platform/macro_event_broker/core",
+      "crates/platform/macro_event_topics",
       "crates/platform/remote_env_var",
       "crates/search/item_filters",
+      "crates/types/agent_attribution",
       "crates/types/agent_wake",
       "crates/types/bot_id",
       "crates/types/cowlike",
@@ -17167,6 +17177,33 @@
     "password_import_wasm": [
       "crates/accounts/password_import",
       "crates/accounts/password_import_wasm"
+    ],
+    "password_realtime_core": [
+      "crates/accounts/password_events",
+      "crates/accounts/password_realtime/core",
+      "crates/platform/broadcast",
+      "crates/platform/macro_event_broker/core",
+      "crates/platform/macro_event_topics",
+      "crates/types/agent_attribution",
+      "crates/types/cowlike",
+      "crates/types/macro_user_id",
+      "crates/workspace_hack"
+    ],
+    "password_realtime_inbound": [
+      "crates/accounts/password_events",
+      "crates/accounts/password_realtime/core",
+      "crates/accounts/password_realtime/inbound",
+      "crates/platform/broadcast",
+      "crates/platform/kafka_util",
+      "crates/platform/macro_env",
+      "crates/platform/macro_env_var",
+      "crates/platform/macro_event_broker/core",
+      "crates/platform/macro_event_broker/inbound",
+      "crates/platform/macro_event_topics",
+      "crates/types/agent_attribution",
+      "crates/types/cowlike",
+      "crates/types/macro_user_id",
+      "crates/workspace_hack"
     ],
     "passwords_core": [
       "crates/accounts/password_import",
