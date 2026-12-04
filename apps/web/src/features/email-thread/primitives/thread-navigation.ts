@@ -151,6 +151,18 @@ export function createThreadNavigation(
   const clearSelection = () => {
     releaseKeyboardPointer();
     context.messages.setFocused(undefined);
+    releaseCardFocus();
+  };
+
+  // A clicked card keeps the browser's focus outline after the selection
+  // leaves it. Hand the keyboard back to the thread, as arrows already do
+  // from a button, so the selection is the only mark and its keys still work.
+  const releaseCardFocus = () => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return;
+    if (!active.hasAttribute('data-message-body-id')) return;
+    if (!untrack(context.messagesListRef)?.contains(active)) return;
+    host.focusContainer?.();
   };
 
   const armKeyboardPointer = () => {
@@ -381,6 +393,7 @@ export function createThreadNavigation(
       activeElement.blur();
       host.focusContainer?.();
     }
+    releaseCardFocus();
 
     const stops = shownStops({
       length: messages.length,
@@ -656,6 +669,7 @@ export function createThreadNavigation(
       activeEl.closest(`[data-message-body-id="${CSS.escape(focusedId)}"]`)
     ) {
       activeEl.blur();
+      host.focusContainer?.();
     }
     return true;
   };

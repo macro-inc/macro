@@ -82,29 +82,56 @@ const ATTIO_HANDOFF: AgentImportHandoff = {
   ].join(' '),
 };
 
+/**
+ * Google Drive runs Macro's Drive importer: My Drive's folders, Docs and
+ * files, planned with ImportFromGoogleDrive and presented for review.
+ */
+const GOOGLE_DRIVE_HANDOFF: AgentImportHandoff = {
+  input: 'Import my Google Drive into Macro.',
+  instructions: [
+    "The user started this from Macro's import dialog and has just connected Google Drive.",
+    'Use ImportFromGoogleDrive to plan it and present the import review right away.',
+    'Never recreate documents or files with other tools, and never edit or delete anything in Google Drive.',
+  ].join(' '),
+};
+
 export function agentImportHandoff(
   config: ImportCategoryConfig,
   provider: ImportProvider
 ): AgentImportHandoff {
-  if (provider.ledger === 'notion') return NOTION_WORKSPACE_HANDOFF;
-  if (provider.ledger === 'hubspot') return HUBSPOT_HANDOFF;
-  if (provider.ledger === 'attio') return ATTIO_HANDOFF;
-  const trackerTool = match(provider.ledger)
-    .with('linear', () => 'ImportFromLinear')
-    .with('jira', () => 'ImportFromJira')
-    .with('asana', () => 'ImportFromAsana')
-    .with('clickup', () => 'ImportFromClickup')
-    .otherwise(() => null);
-  if (trackerTool) {
-    return {
-      input: `Import my ${provider.name} workspace into Macro.`,
-      instructions: [
-        `The user started this from Macro's import dialog and has just connected ${provider.name}.`,
-        `Use ${trackerTool} to plan their workspace, ask who should see it if required, and present the import review right away.`,
-        `Never recreate plan items with other tools, and never edit or delete anything in ${provider.name}.`,
-      ].join(' '),
-    };
-  }
+  return match(provider.ledger)
+    .with('notion', () => NOTION_WORKSPACE_HANDOFF)
+    .with('hubspot', () => HUBSPOT_HANDOFF)
+    .with('attio', () => ATTIO_HANDOFF)
+    .with('google_drive', () => GOOGLE_DRIVE_HANDOFF)
+    .with('linear', () => trackerHandoff(provider, 'ImportFromLinear'))
+    .with('jira', () => trackerHandoff(provider, 'ImportFromJira'))
+    .with('asana', () => trackerHandoff(provider, 'ImportFromAsana'))
+    .with('clickup', () => trackerHandoff(provider, 'ImportFromClickup'))
+    .with('slack', undefined, () => connectorHandoff(config, provider))
+    .exhaustive();
+}
+
+/** A tracker runs Macro's workspace importer through its own tool. */
+function trackerHandoff(
+  provider: ImportProvider,
+  tool: string
+): AgentImportHandoff {
+  return {
+    input: `Import my ${provider.name} workspace into Macro.`,
+    instructions: [
+      `The user started this from Macro's import dialog and has just connected ${provider.name}.`,
+      `Use ${tool} to plan their workspace, ask who should see it if required, and present the import review right away.`,
+      `Never recreate plan items with other tools, and never edit or delete anything in ${provider.name}.`,
+    ].join(' '),
+  };
+}
+
+/** Any other app is imported by the agent through its connector tools. */
+function connectorHandoff(
+  config: ImportCategoryConfig,
+  provider: ImportProvider
+): AgentImportHandoff {
   return {
     input: `Import my most recent ${config.items} from ${provider.name} into ${config.destination}.`,
     instructions: [
