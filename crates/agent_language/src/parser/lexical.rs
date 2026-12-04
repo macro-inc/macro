@@ -7,7 +7,7 @@ use nom::character::complete::satisfy;
 use nom::combinator::recognize;
 use nom::sequence::pair;
 
-use super::{PResult, Parser};
+use super::{PResult, Parser, cut};
 use crate::ast::{Ident, JsString, TemplateElement, TemplateLiteral};
 use crate::diagnostic::ErrorCode;
 
@@ -593,7 +593,7 @@ impl<'a> Parser<'a> {
                         span: self.span(piece_start, self.offset(after)),
                     });
                     let (after, ()) = self.ws(after)?;
-                    let (after, expression) = nom::combinator::cut(|i| self.expression(i)).parse(after)?;
+                    let (after, expression) = cut(self.expression(after))?;
                     expressions.push(expression);
                     if !after.starts_with('}') {
                         return self.unexpected(after, "`}` to close the template substitution");

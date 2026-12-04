@@ -1,10 +1,8 @@
 //! 2.4 Expressions, and the arrow functions of 2.3.
 
-use nom::Parser as _;
-use nom::combinator::cut;
 
 use super::lexical::is_reserved;
-use super::{PError, PResult, Parser};
+use super::{PError, PResult, Parser, cut};
 use crate::ast::{
     Argument, ArrayElement, ArrowBody, ArrowFunction, AsTarget, AssignOperator, BinaryOperator, Expression,
     ExpressionKind, Ident, LiteralPropertyName, PropertyDefinition, PropertyName, UnaryOperator, UpdateOperator,
@@ -233,7 +231,7 @@ impl<'a> Parser<'a> {
             );
         }
         let (rest, _) = self.punctuator(rest, op)?;
-        let (rest, value) = cut(|i| self.assignment_expression(i)).parse(rest)?;
+        let (rest, value) = cut(self.assignment_expression(rest))?;
         let kind = ExpressionKind::Assign {
             operator,
             target: Box::new(left),
@@ -374,7 +372,7 @@ impl<'a> Parser<'a> {
             );
         }
         let (rest, _) = self.punctuator(i, "=>")?;
-        let (rest, body) = cut(|i| self.concise_body(i)).parse(rest)?;
+        let (rest, body) = cut(self.concise_body(rest))?;
         let kind = ExpressionKind::Arrow(ArrowFunction { is_async, params, body });
         Ok((rest, self.node(kind, start, rest)))
     }
@@ -405,9 +403,9 @@ impl<'a> Parser<'a> {
             return Ok((rest, test));
         }
         let (rest, _) = self.punctuator(rest, "?")?;
-        let (rest, consequent) = cut(|i| self.assignment_expression(i)).parse(rest)?;
-        let (rest, _) = cut(|i| self.punctuator(i, ":")).parse(rest)?;
-        let (rest, alternate) = cut(|i| self.assignment_expression(i)).parse(rest)?;
+        let (rest, consequent) = cut(self.assignment_expression(rest))?;
+        let (rest, _) = cut(self.punctuator(rest, ":"))?;
+        let (rest, alternate) = cut(self.assignment_expression(rest))?;
         let kind = ExpressionKind::Conditional {
             test: Box::new(test),
             consequent: Box::new(consequent),
@@ -462,6 +460,7 @@ impl<'a> Parser<'a> {
     /// `ExponentiationExpression`) as one precedence-climbing loop over
     /// [`BINARY_LEVELS`].
     pub(crate) fn binary_expression(&self, i: &'a str, min_precedence: u8) -> PResult<'a, Expression> {
+        let _guard = self.enter(i)?;
         let start = self.offset(i);
         let (mut i, mut left) = self.unary_expression(i)?;
         let mut chain = 0;
@@ -481,7 +480,7 @@ impl<'a> Parser<'a> {
                         let (after, at) = self.keyword(rest, "const")?;
                         (after, AsTarget::Const(self.span(at, at + 5)))
                     } else {
-                        let (after, ty) = cut(|i| self.union_type(i)).parse(rest)?;
+                        let (after, ty) = cut(self.union_type(rest))?;
                         (after, AsTarget::Type(ty))
                     };
                     let kind = ExpressionKind::As {
@@ -528,7 +527,7 @@ impl<'a> Parser<'a> {
                     }
                     let (rest, _) = self.punctuator(i, op)?;
                     let next = if operator == BinaryOperator::Exponent { precedence } else { precedence + 1 };
-                    let (rest, right) = cut(|i| self.binary_expression(i, next)).parse(rest)?;
+                    let (rest, right) = cut(self.binary_expression(rest, next))?;
 
                     let coalesce = operator == BinaryOperator::Coalesce;
                     let logical = matches!(operator, BinaryOperator::Or | BinaryOperator::And);
@@ -568,7 +567,7 @@ impl<'a> Parser<'a> {
             match word {
                 "typeof" | "await" => {
                     let (rest, _) = self.keyword(i, if word == "typeof" { "typeof" } else { "await" })?;
-                    let (rest, argument) = cut(|i| self.unary_expression(i)).parse(rest)?;
+                    let (rest, argument) = cut(self.unary_expression(rest))?;
                     let kind = if word == "typeof" {
                         ExpressionKind::Unary {
                             operator: UnaryOperator::Typeof,
@@ -607,7 +606,7 @@ impl<'a> Parser<'a> {
             };
             if let Some(operator) = operator {
                 let (rest, _) = self.punctuator(i, punct)?;
-                let (rest, argument) = cut(|i| self.unary_expression(i)).parse(rest)?;
+                let (rest, argument) = cut(self.unary_expression(rest))?;
                 let kind = ExpressionKind::Unary {
                     operator,
                     argument: Box::new(argument),
@@ -616,7 +615,7 @@ impl<'a> Parser<'a> {
             }
             if punct == "++" || punct == "--" {
                 let (rest, _) = self.punctuator(i, punct)?;
-                let (rest, argument) = cut(|i| self.unary_expression(i)).parse(rest)?;
+                let (rest, argument) = cut(self.unary_expression(rest))?;
                 let kind = ExpressionKind::Update {
                     operator: if punct == "++" { UpdateOperator::Increment } else { UpdateOperator::Decrement },
                     prefix: true,
@@ -801,7 +800,7 @@ impl<'a> Parser<'a> {
             let at = self.offset(i);
             return self.removed(ErrorCode::Class, at, at + 1, "a private name `#…`", "a plain object property");
         }
-        let (rest, name) = cut(|i| self.identifier_name(i)).parse(i)?;
+        let (rest, name) = cut(self.identifier_name(i))?;
         self.check_property_name(&name.name, name.span.start, name.span.end, &format!("`.{}`", name.name))?;
         Ok((rest, name))
     }
@@ -809,8 +808,8 @@ impl<'a> Parser<'a> {
     /// `[ Expression ]` after an expression (G7 checked for string keys).
     fn member_index(&self, i: &'a str) -> PResult<'a, Expression> {
         let (rest, _) = self.punctuator(i, "[")?;
-        let (rest, index) = cut(|i| self.expression(i)).parse(rest)?;
-        let (rest, _) = cut(|i| self.punctuator(i, "]")).parse(rest)?;
+        let (rest, index) = cut(self.expression(rest))?;
+        let (rest, _) = cut(self.punctuator(rest, "]"))?;
         self.check_literal_key(&index)?;
         Ok((rest, index))
     }
@@ -863,7 +862,7 @@ impl<'a> Parser<'a> {
 
         let (rest, callee) = self.identifier_name(rest)?;
         let (rest, type_arguments) = if rest.starts_with('<') {
-            cut(|i| self.type_arguments(i)).parse(rest)?
+            cut(self.type_arguments(rest))?
         } else {
             (rest, Vec::new())
         };
@@ -897,14 +896,14 @@ impl<'a> Parser<'a> {
             let start = self.offset(rest);
             if self.at_punct(rest, "...") {
                 let (after, _) = self.punctuator(rest, "...")?;
-                let (after, argument) = cut(|i| self.assignment_expression(i)).parse(after)?;
+                let (after, argument) = cut(self.assignment_expression(after))?;
                 arguments.push(Argument::Spread {
                     argument,
                     span: self.span(start, self.end_of(after)),
                 });
                 rest = after;
             } else {
-                let (after, argument) = cut(|i| self.assignment_expression(i)).parse(rest)?;
+                let (after, argument) = cut(self.assignment_expression(rest))?;
                 arguments.push(Argument::Expression(argument));
                 rest = after;
             }
@@ -1012,7 +1011,7 @@ impl<'a> Parser<'a> {
         if self.at_punct(rest, ")") {
             return self.unexpected(rest, "an expression");
         }
-        let (rest, inner) = cut(|i| self.expression(i)).parse(rest)?;
+        let (rest, inner) = cut(self.expression(rest))?;
         if !self.at_punct(rest, ")") {
             return self.unexpected(rest, "`)`");
         }
@@ -1042,14 +1041,14 @@ impl<'a> Parser<'a> {
             }
             if self.at_punct(rest, "...") {
                 let (after, _) = self.punctuator(rest, "...")?;
-                let (after, argument) = cut(|i| self.assignment_expression(i)).parse(after)?;
+                let (after, argument) = cut(self.assignment_expression(after))?;
                 elements.push(ArrayElement::Spread {
                     argument,
                     span: self.span(at, self.end_of(after)),
                 });
                 rest = after;
             } else {
-                let (after, element) = cut(|i| self.assignment_expression(i)).parse(rest)?;
+                let (after, element) = cut(self.assignment_expression(rest))?;
                 elements.push(ArrayElement::Expression(element));
                 rest = after;
             }
@@ -1102,7 +1101,7 @@ impl<'a> Parser<'a> {
 
         if self.at_punct(i, "...") {
             let (rest, _) = self.punctuator(i, "...")?;
-            let (rest, argument) = cut(|i| self.assignment_expression(i)).parse(rest)?;
+            let (rest, argument) = cut(self.assignment_expression(rest))?;
             let span = self.span(start, self.end_of(rest));
             return Ok((rest, PropertyDefinition::Spread { argument, span }));
         }
@@ -1112,8 +1111,8 @@ impl<'a> Parser<'a> {
 
         let (rest, key) = if self.at_punct(i, "[") {
             let (rest, _) = self.punctuator(i, "[")?;
-            let (rest, expression) = cut(|i| self.assignment_expression(i)).parse(rest)?;
-            let (rest, _) = cut(|i| self.punctuator(i, "]")).parse(rest)?;
+            let (rest, expression) = cut(self.assignment_expression(rest))?;
+            let (rest, _) = cut(self.punctuator(rest, "]"))?;
             self.check_literal_key(&expression)?;
             let span = self.span(start, self.end_of(rest));
             (
@@ -1136,7 +1135,7 @@ impl<'a> Parser<'a> {
                     return method(self.offset(after));
                 }
             }
-            let (rest, key) = cut(|i| self.literal_property_name(i)).parse(i)?;
+            let (rest, key) = cut(self.literal_property_name(i))?;
 
             if let LiteralPropertyName::Identifier(name) = &key
                 && (self.at_punct(rest, ",") || self.at_punct(rest, "}"))
@@ -1170,8 +1169,8 @@ impl<'a> Parser<'a> {
         if self.at_punct(rest, "(") || rest.starts_with('<') {
             return method(self.offset(rest));
         }
-        let (rest, _) = cut(|i| self.punctuator(i, ":")).parse(rest)?;
-        let (rest, value) = cut(|i| self.assignment_expression(i)).parse(rest)?;
+        let (rest, _) = cut(self.punctuator(rest, ":"))?;
+        let (rest, value) = cut(self.assignment_expression(rest))?;
         let span = self.span(start, self.end_of(rest));
         Ok((rest, PropertyDefinition::Property { key, value, span }))
     }

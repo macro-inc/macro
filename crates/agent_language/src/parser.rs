@@ -107,7 +107,10 @@ pub const PRODUCTIONS: &[&str] = &[
 /// The deepest nesting of expressions, statements, patterns and types the
 /// parser accepts. Deeper input is refused with E-DEPTH instead of
 /// overflowing the stack.
-pub const MAX_DEPTH: u32 = 160;
+pub const MAX_DEPTH: u32 = 256;
+
+/// How many other missing `;` positions one E-SEMI lists.
+const MAX_LISTED_SEMICOLONS: usize = 20;
 
 /// Why a production did not match.
 #[derive(Debug)]
@@ -149,6 +152,17 @@ impl<'a> ParseError<&'a str> for PError {
     }
 }
 
+/// nom's `cut` applied to a result: a production that does not match
+/// after a committing token is an error there, not a reason to backtrack.
+/// (A plain function instead of the combinator keeps the recursion one
+/// stack frame shallower per level.)
+pub(crate) fn cut<T>(result: Result<T, nom::Err<PError>>) -> Result<T, nom::Err<PError>> {
+    result.map_err(|error| match error {
+        nom::Err::Error(error) => nom::Err::Failure(error),
+        other => other,
+    })
+}
+
 /// A parsing result over the rest of the source.
 pub(crate) type PResult<'a, T> = nom::IResult<&'a str, T, PError>;
 
@@ -174,6 +188,9 @@ pub(crate) struct Parser<'a> {
     depth: Cell<u32>,
     /// Offsets where a `;` is missing (G1), collected to report together.
     missing_semicolons: RefCell<Vec<usize>>,
+    /// Those of `missing_semicolons` that follow `return` with the value on
+    /// the next line (G2), which get their own wording.
+    return_breaks: RefCell<Vec<usize>>,
     /// Offsets of `(` where the arrow-parameter reading already failed, so it
     /// is never tried twice (keeps nested parentheses linear).
     failed_arrows: RefCell<HashSet<usize>>,
@@ -220,6 +237,7 @@ impl<'a> Parser<'a> {
             gaps: RefCell::new(HashMap::new()),
             depth: Cell::new(0),
             missing_semicolons: RefCell::new(Vec::new()),
+            return_breaks: RefCell::new(Vec::new()),
             failed_arrows: RefCell::new(HashSet::new()),
             speculative: Cell::new(0),
         }
@@ -365,6 +383,13 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Records a missing `;` right after `return` whose value is on the next
+    /// line (G2).
+    pub(crate) fn record_return_break(&self, offset: usize) {
+        self.record_missing_semicolon(offset);
+        self.return_breaks.borrow_mut().push(offset);
+    }
+
     /// One E-SEMI listing every missing `;`.
     fn missing_semicolon_diagnostic(&self, missing: &[usize]) -> Diagnostic {
         let mut sorted = missing.to_vec();
@@ -381,6 +406,10 @@ impl<'a> Parser<'a> {
             .collect();
         let found = if others.is_empty() {
             "the statement ends without `;`".to_string()
+        } else if others.len() > MAX_LISTED_SEMICOLONS {
+            let more = others.len() - MAX_LISTED_SEMICOLONS;
+            let listed = others.get(..MAX_LISTED_SEMICOLONS).unwrap_or(&[]).join(", ");
+            format!("the statement ends without `;` (also at {listed} and {more} more)")
         } else {
             format!("the statement ends without `;` (also at {})", others.join(", "))
         };
@@ -389,6 +418,19 @@ impl<'a> Parser<'a> {
         } else {
             "add `;` at each place listed"
         };
+        if self.return_breaks.borrow().contains(&first) {
+            let found = found.replace(
+                "the statement ends without `;`",
+                "a line break after `return`, where JavaScript ends the statement and returns nothing",
+            );
+            return Diagnostic::new(
+                ErrorCode::Semi,
+                self.span(first, first),
+                found,
+                "a line break after `return` ends the statement, so the value on the next line is never returned",
+                Some("put the value on the line of `return`: `return { … };`".to_string()),
+            );
+        }
 
         Diagnostic::new(
             ErrorCode::Semi,

@@ -1,10 +1,8 @@
 //! 2.5 Types: kept in the tree for the analyzer (K-ANNOT), erased at run time.
 
-use nom::Parser as _;
-use nom::combinator::cut;
 
 use super::lexical::is_reserved;
-use super::{PResult, Parser};
+use super::{PResult, Parser, cut};
 use crate::ast::{LiteralType, PredefinedType, PropertySignature, Type, TypeKind};
 use crate::diagnostic::ErrorCode;
 
@@ -32,7 +30,7 @@ impl<'a> Parser<'a> {
     /// `TypeAnnotation : : Type`.
     pub(crate) fn type_annotation(&self, i: &'a str) -> PResult<'a, Type> {
         let (rest, _) = self.punctuator(i, ":")?;
-        cut(|i| self.union_type(i)).parse(rest)
+        cut(self.union_type(rest))
     }
 
     /// A type node from `start` to the end of the last token before `i`.
@@ -67,7 +65,7 @@ impl<'a> Parser<'a> {
         let mut members = vec![first];
         while self.at_punct(rest, "|") {
             let (after, _) = self.punctuator(rest, "|")?;
-            let (after, member) = cut(|i| self.primary_type(i)).parse(after)?;
+            let (after, member) = cut(self.primary_type(after))?;
             members.push(member);
             rest = after;
             self.check_chain(rest, 0)?;
@@ -245,7 +243,7 @@ impl<'a> Parser<'a> {
             let at = self.offset(rest);
             return self.removed_type(start, at + 1, "a method signature in an object type".to_string());
         }
-        let (rest, type_annotation) = cut(|i| self.type_annotation(i)).parse(rest)?;
+        let (rest, type_annotation) = cut(self.type_annotation(rest))?;
         let span = self.span(start, self.end_of(rest));
         Ok((
             rest,
