@@ -1664,7 +1664,7 @@ export default {
     previewDateTime: '{{date}}, {{time}}',
     previewOpen: 'Avaa',
     previewEventGone: 'Tämä tapahtuma on poistettu tai peruttu.',
-    previewEventNoAccess: 'Sinulla ei ole pääsyä tähän tapahtumaan',
+    previewEventNoAccess: 'Sinulla ei ole käyttöoikeutta tähän tapahtumaan',
     previewSignedInAs: 'Kirjautuneena: {{email}}',
     askToJoin: 'Pyydä osallistua',
     joinRequested: 'Pyydetty',

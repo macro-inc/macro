@@ -29,7 +29,7 @@ const DATE: Intl.DateTimeFormatOptions = {
   day: 'numeric',
 };
 
-type Service = { joinRequested: boolean; previewReads: number };
+type Service = { joinRequested: boolean };
 
 /**
  * Answers the services the card calls: nothing reaches a real one, and the
@@ -37,11 +37,10 @@ type Service = { joinRequested: boolean; previewReads: number };
  * request once they have asked.
  */
 async function stubServices(page: Page): Promise<Service> {
-  const service: Service = { joinRequested: false, previewReads: 0 };
+  const service: Service = { joinRequested: false };
   await page.route('https://**', (route) => route.abort());
   await page.route('**/__macro_dev/**', (route) => route.abort());
   await page.route('**/calendar-events/preview', (route) => {
-    service.previewReads += 1;
     const body: { items: { eventId: string }[] } = route
       .request()
       .postDataJSON();
@@ -182,17 +181,28 @@ for (const { locale, messages } of LANGUAGES) {
       await page.goto(fixture);
 
       const shared = await openCard(page, 'Shared series');
+      const reread = page.waitForResponse('**/calendar-events/preview');
       await shared
         .getByRole('button', { name: words.askToJoin, exact: true })
         .click();
       await expect(
         page.getByText(words.askedToJoin, { exact: true })
       ).toBeVisible();
-      await expect.poll(() => service.previewReads).toBeGreaterThan(0);
+      await reread;
       await expect(
         shared.getByText(words.joinRequested, { exact: true })
       ).toBeVisible();
       await expectNoEnglish(shared, messages, FIXTURE_WORDS);
+
+      // Opened again, the card shows the request the preview read returned,
+      // not the one it just sent.
+      const reopened = await openCard(page, 'Shared series');
+      await expect(
+        reopened.getByText(words.joinRequested, { exact: true })
+      ).toBeVisible();
+      await expect(
+        reopened.getByRole('button', { name: words.askToJoin, exact: true })
+      ).toHaveCount(0);
     });
 
     // Class web-cal-interface-language: when this fails, a meeting that
