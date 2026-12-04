@@ -299,6 +299,9 @@ function LoadedReplyInputView(
     else fireAndForget(deleteDraftAndReset(), 'email-compose');
   };
   const saveAndClose = async () => {
+    // Leaving can follow the last keystroke at once: send the edit the
+    // autosave still holds now, not on unmount.
+    state.flushPending();
     try {
       await state.flushLocal();
     } catch (error) {
