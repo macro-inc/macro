@@ -532,7 +532,7 @@
     },
     "packages/teammate": {
       "name": "@macro-inc/teammate",
-      "version": "3.0.0",
+      "version": "4.0.0",
       "dependencies": {
         "@earendil-works/pi-ai": "1.7.0",
         "@earendil-works/pi-coding-agent": "1.7.0",

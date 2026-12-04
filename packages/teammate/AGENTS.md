@@ -19,7 +19,7 @@ version it was made for. The repository's `cli.ts` imports this package's.
 - `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
 - `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
   `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
-- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 33 fixtures
+- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 34 fixtures
   woken through each arm's real brain, charter, requests and guards, in a world
   of stand-in Macro capabilities. Each stand-in is checked against the real
   function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
@@ -82,6 +82,12 @@ in `packages/sdk`:
   counts only). The "What you are" section shows today's spend from the
   ledger and the last 30 days from the meter as last read: a read older than
   10 minutes is refreshed behind the wake, so no wake waits on it.
+  `myCapabilities` is the agent's own library (`library.ts`): each
+  capability it wrote (`capabilities/<name>/`, the modules `context/own.ts`
+  loaded), its functions, its test files, which are untested, and the
+  latest land check from the tests digest (span `agent.about.capabilities`,
+  counts only); `aboutMe` names them with a tested flag, and its skills
+  include the packaged guides (`write-brain-tests`).
 
 - `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
   the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),
@@ -160,9 +166,9 @@ in `packages/sdk`:
   `budgeted` reads the code from the wake's error (`refusal.ts`
   `refusalOf`, a typed `RefusalCode` from the provider body or the
   message's leading code, checked against
-  `crates/brain_gateway/contract/refusals.json`), never the prose, and ends the wake with its own prefix
-  (`creditsRefused`, outcome category `credits`), keeping the provider's
-  error for logs and spans. The owner hears "I'm out of AI credits …" in
+  `crates/brain_gateway/contract/refusals.json`), never the prose, and ends the wake
+  for reason `credits` (muppet's `WakeFailure`, also the outcome category),
+  keeping the provider's error for logs and spans. The owner hears "I'm out of AI credits …" in
   their DM once a day (`state/run/budget/told-credits`, the instant they
   were told); a line that timed out counts as told, so a late send is never
   said twice.
@@ -191,9 +197,8 @@ in `packages/sdk`:
   (`WakeStops` in `agent/wake.ts`, on the steer ports: the Pi brain
   registers each wake's stop, then checks whether its job was called off
   before that); every other process forwards over the relay
-  (`/local/jobs/cancel`). Muppet's wake has no cancelled kind (and changing
-  muppet's API needs a teammate major), so a stopped wake ends `failed`
-  with `cancelledError`, which the failure telemetry and spans skip; the
+  (`/local/jobs/cancel`). A stopped wake ends `failed` for reason
+  `cancelled` (`cancelledWake`), which the failure telemetry and spans skip; the
   runner never reads it, and settles the job from the `cancel` on its
   digest. A job's own wake cancelling itself is answered `stopping` at
   once: waiting would wait on itself. See `capabilities/steer/DESIGN.md`.

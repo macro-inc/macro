@@ -113,7 +113,6 @@ export default {
   turnOffPending: 'Turning off calendar and removing synced events…',
   turnOffConfirm: 'Turn off',
   turnOffConfirming: 'Turning off…',
-  turnOffDone: 'Calendar turned off',
   turnOffFailed: 'Failed to turn off calendar. Please try again.',
   // The sidebar card that asks for another calendar account, or for access
   // an account's calendar lost.
