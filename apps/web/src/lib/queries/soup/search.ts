@@ -13,9 +13,8 @@ import { soupKeys } from '@queries/soup/keys';
 import { straightenQuotes } from '@queries/soup/search-quotes';
 import {
   followSearchReadStates,
-  forgetChangedReadStates,
+  forgetMovedReadStates,
   NO_SEARCH_READ_STATES,
-  type ReadStatesAtFetch,
   readStatesAtFetch,
   type SearchReadStates,
   withCachedReadStates,
@@ -32,13 +31,12 @@ import {
 import type { UnifiedSearchRequest } from '@service-search/generated/models';
 import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import {
-  type InfiniteData,
   infiniteQueryOptions,
   keepPreviousData,
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/solid-query';
-import { type Accessor, createMemo, createSignal, untrack } from 'solid-js';
+import { type Accessor, createMemo, createSignal } from 'solid-js';
 
 export type SearchSoupQueryArgs = {
   params: {
@@ -210,7 +208,7 @@ export const useSearchSoupQuery = (
   const channelMetadata = createMemo(() => channelSearchMetadata(channels()));
   const [readStates, setReadStates] = createSignal(NO_SEARCH_READ_STATES);
 
-  const query = useInfiniteQuery(() =>
+  const queryOptions = createMemo(() =>
     searchSoupQueryOptions(
       { params: args().params, body: request() },
       channelMetadata(),
@@ -219,26 +217,18 @@ export const useSearchSoupQuery = (
       options?.().staleTime
     )
   );
-  const client = useQueryClient();
+  const query = useInfiniteQuery(queryOptions);
   const cacheHost = createMemo(() => getGraphqlSoupCacheHost());
   followSearchReadStates(
     cacheHost,
     () => (queryReadyGate(query) ? query.data : undefined),
-    (states) => {
-      setReadStates(states);
-      client.setQueryData<
-        InfiniteData<{ readStatesAtFetch?: ReadStatesAtFetch }>
-      >(
-        soupKeys.search({
-          params: untrack(args).params,
-          body: untrack(request),
-        }).queryKey,
-        (data) => {
-          const pages = data && forgetChangedReadStates(data.pages, states);
-          return pages ? { ...data, pages } : undefined;
-        }
-      );
-    }
+    setReadStates
+  );
+  forgetMovedReadStates(
+    useQueryClient(),
+    () => queryOptions().queryKey,
+    () => query.dataUpdatedAt,
+    readStates
   );
   return query;
 };

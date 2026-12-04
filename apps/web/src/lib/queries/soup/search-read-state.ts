@@ -3,6 +3,11 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
 import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
+import type {
+  InfiniteData,
+  QueryClient,
+  QueryKey,
+} from '@tanstack/solid-query';
 import {
   type Accessor,
   createEffect,
@@ -31,6 +36,8 @@ export type SearchReadStates = ReadonlyMap<string, boolean>;
  * arrived, by thread id; absent when the cache could not say.
  */
 export type ReadStatesAtFetch = Readonly<Record<string, boolean>>;
+
+type PageWithReadStates = { readStatesAtFetch?: ReadStatesAtFetch };
 
 type ReadStateHost = Pick<
   CacheHost,
@@ -75,7 +82,7 @@ export async function readStatesAtFetch(
       span.setAttr('search.read_states.cached', states.size);
       return Object.fromEntries(states);
     } catch (error) {
-      // The search shows its own states without them.
+      // Without a record, the page's rows show any state the cache holds.
       span.setAttr('search.read_states.outcome', 'failed');
       if (!(error instanceof CacheUnavailableError))
         Telemetry.error(error, { surface: 'soup-search-read-state' });
@@ -125,6 +132,36 @@ export function forgetChangedReadStates<
     return { ...page, readStatesAtFetch: Object.fromEntries(kept) };
   });
   return changed ? next : undefined;
+}
+
+/**
+ * Drops from a search's cached pages each fetch-time state the cache has moved
+ * off, and again whenever the pages change: a page that lands later is built
+ * from the pages its fetch started from. The write keeps the query's update
+ * time, and an invalidated query is left to its refetch. Call it under an
+ * owner.
+ */
+export function forgetMovedReadStates(
+  client: QueryClient,
+  queryKey: Accessor<QueryKey>,
+  dataUpdatedAt: Accessor<number>,
+  states: Accessor<SearchReadStates>
+): void {
+  createEffect(() => {
+    const key = queryKey();
+    dataUpdatedAt();
+    const current = states();
+    if (current.size === 0) return;
+    const state = client.getQueryState<InfiniteData<PageWithReadStates>>(key);
+    if (!state?.data || state.isInvalidated) return;
+    const pages = forgetChangedReadStates(state.data.pages, current);
+    if (!pages) return;
+    client.setQueryData<InfiniteData<PageWithReadStates>>(
+      key,
+      { ...state.data, pages },
+      { updatedAt: state.dataUpdatedAt }
+    );
+  });
 }
 
 /**

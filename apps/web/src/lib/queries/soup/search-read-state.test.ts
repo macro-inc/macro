@@ -3,12 +3,19 @@ import type { CacheChangeListener } from '@graphql-cache/host/types';
 import { CacheUnavailableError } from '@graphql-cache/host/worker-host';
 import { parseCacheRevision } from '@graphql-cache/protocol';
 import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
+import {
+  type InfiniteData,
+  InfiniteQueryObserver,
+  QueryClient,
+} from '@tanstack/solid-query';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   followSearchReadStates,
   forgetChangedReadStates,
+  forgetMovedReadStates,
   NO_SEARCH_READ_STATES,
+  type ReadStatesAtFetch,
   readStatesAtFetch,
   type SearchReadStates,
   withCachedReadStates,
@@ -170,6 +177,120 @@ it('keeps following the cache once it moves off the state recorded, even back to
   expect(
     forgetChangedReadStates(pages, new Map([['stale', false]]))
   ).toBeUndefined();
+});
+
+type Page = { results: string[]; readStatesAtFetch?: ReadStatesAtFetch };
+
+function cachedSearch(pages: Page[]) {
+  const client = new QueryClient();
+  const queryKey = ['search', 'guest'];
+  const held: Array<() => void> = [];
+  let holdNext = false;
+  const observer = new InfiniteQueryObserver<
+    Page,
+    Error,
+    InfiniteData<Page, number>,
+    string[],
+    number
+  >(client, {
+    queryKey,
+    queryFn: async ({ pageParam }) => {
+      if (holdNext) {
+        holdNext = false;
+        await new Promise<void>((release) => held.push(release));
+      }
+      return pages[pageParam];
+    },
+    initialPageParam: 0,
+    getNextPageParam: (_last, all) =>
+      all.length < pages.length ? all.length : undefined,
+  });
+  const [dataUpdatedAt, setDataUpdatedAt] = createSignal(0);
+  const [states, setStates] = createSignal<SearchReadStates>(
+    NO_SEARCH_READ_STATES
+  );
+  disposers.push(
+    observer.subscribe((result) => setDataUpdatedAt(result.dataUpdatedAt)),
+    () => client.clear()
+  );
+  createRoot((dispose) => {
+    disposers.push(dispose);
+    forgetMovedReadStates(client, () => queryKey, dataUpdatedAt, states);
+  });
+  return {
+    client,
+    queryKey,
+    observer,
+    held,
+    setStates,
+    holdNextPage: () => {
+      holdNext = true;
+    },
+    recorded: () =>
+      client
+        .getQueryData<InfiniteData<Page>>(queryKey)
+        ?.pages.map((page) => page.readStatesAtFetch),
+    state: () => client.getQueryState(queryKey),
+  };
+}
+
+it("drops a cached search's record of a thread the cache has moved off, without making the search look newer", async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const search = cachedSearch([
+    {
+      results: ['opened', 'other'],
+      readStatesAtFetch: { opened: false, other: true },
+    },
+  ]);
+  await vi.waitFor(() =>
+    expect(search.recorded()).toEqual([{ opened: false, other: true }])
+  );
+  const fetchedAt = search.state()?.dataUpdatedAt;
+  vi.setSystemTime(Date.now() + 60_000);
+
+  search.setStates(
+    new Map([
+      ['opened', true],
+      ['other', true],
+    ])
+  );
+
+  expect(search.recorded()).toEqual([{ other: true }]);
+  expect(search.state()?.dataUpdatedAt).toBe(fetchedAt);
+});
+
+it('leaves an invalidated search to its refetch', async () => {
+  const search = cachedSearch([
+    { results: ['opened'], readStatesAtFetch: { opened: false } },
+  ]);
+  await vi.waitFor(() => expect(search.recorded()).toHaveLength(1));
+  await search.client.invalidateQueries({
+    queryKey: search.queryKey,
+    refetchType: 'none',
+  });
+
+  search.setStates(new Map([['opened', true]]));
+
+  expect(search.recorded()).toEqual([{ opened: false }]);
+  expect(search.state()?.isInvalidated).toBe(true);
+});
+
+it('drops the record again from a page that lands after it was dropped', async () => {
+  const search = cachedSearch([
+    { results: ['opened'], readStatesAtFetch: { opened: false } },
+    { results: ['next'], readStatesAtFetch: {} },
+  ]);
+  await vi.waitFor(() => expect(search.recorded()).toHaveLength(1));
+  search.holdNextPage();
+  const nextPage = search.observer.fetchNextPage();
+  await vi.waitFor(() => expect(search.held).toHaveLength(1));
+
+  search.setStates(new Map([['opened', true]]));
+  expect(search.recorded()).toEqual([{}]);
+  for (const release of search.held.splice(0)) release();
+  await nextPage;
+
+  await vi.waitFor(() => expect(search.recorded()).toEqual([{}, {}]));
 });
 
 it('records the read state the cache holds for the threads a page lists', async () => {
