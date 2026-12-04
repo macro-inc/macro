@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { desktopAction } from '../../../agent/computer.ts';
 import type { TraceSpan } from '../../../agent/trace.ts';
-import { scriptTool } from '../../../agent/wake.ts';
+import { scriptTool } from '../../../agent/guard.ts';
 import { fixedClock } from '../../../context/test/fakes.ts';
 import {
   checkLine,
