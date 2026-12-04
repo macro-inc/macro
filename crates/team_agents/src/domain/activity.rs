@@ -204,8 +204,11 @@ pub struct Reported {
 /// A changed line, pushed to the people viewing one of the agent's 1:1
 /// direct messages: realtime message `team_agent_activity`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "inbound", schema(as = TeamAgentActivityPush))]
 pub struct DmActivity {
     /// The agent (its user id, the team agent's id).
+    #[cfg_attr(feature = "inbound", schema(value_type = String))]
     pub team_agent_id: MacroUserIdStr<'static>,
     /// The direct message.
     pub channel_id: Uuid,
