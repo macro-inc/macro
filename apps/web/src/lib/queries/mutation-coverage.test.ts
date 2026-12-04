@@ -131,7 +131,7 @@ const policies = {
     'custom: the moved span, queued per session, in the planned session lists',
   DeletePlannedSession: 'custom: the block leaves the planned session lists',
   LogPlannedSession:
-    'custom: the entry takes the session id, and Time logged on the task',
+    'custom: the session leaves the planned lists as an entry of its id in the logged lists, and Time logged on the task',
   StartTimer:
     'authoritative: the server clock starts it and may stop and save another timer',
   StopTimer:
