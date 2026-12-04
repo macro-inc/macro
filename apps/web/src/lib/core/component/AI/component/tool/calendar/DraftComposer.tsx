@@ -429,20 +429,22 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
           <Show
             when={isTouchDevice()}
             fallback={
-              <div
-                data-calendar-tool-composer
-                class="flex min-h-80 max-h-128 min-w-0 flex-col gap-3 overflow-hidden rounded-xl border border-edge-muted bg-surface text-ink shadow-sm"
-              >
-                {status()}
-                <ComposerRoot model={agent.model} class="min-h-0 flex-1">
-                  <AgentComposer
-                    onCancel={() =>
-                      fireAndForget(agent.cancel(), 'ai-calendar-compose')
-                    }
-                    resolveAppLink={resolveAppLink}
-                  />
-                </ComposerRoot>
-              </div>
+              <Layer depth={3}>
+                <div
+                  data-calendar-tool-composer
+                  class="menu-surface flex min-h-80 max-h-128 min-w-0 flex-col overflow-hidden"
+                >
+                  {status()}
+                  <ComposerRoot model={agent.model} class="min-h-0 flex-1">
+                    <AgentComposer
+                      onCancel={() =>
+                        fireAndForget(agent.cancel(), 'ai-calendar-compose')
+                      }
+                      resolveAppLink={resolveAppLink}
+                    />
+                  </ComposerRoot>
+                </div>
+              </Layer>
             }
           >
             <MobileAgentComposer

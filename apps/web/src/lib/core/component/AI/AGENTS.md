@@ -13,6 +13,10 @@ primitives; agent-session runtime behavior remains in `features/block-agent`.
 - Append drop context at the draft end regardless of the retained caret; preserve source selection and reject unknown block names.
 - Keep disabled, read-only and dictation surfaces ineligible for drops.
 
+## Calendar drafts
+
+Keep the desktop calendar draft composer on menu-surface at Layer depth 3; retain the mobile inline Card frame instead of adding a floating shadow or composer-specific outline.
+
 ## Checks
 
 From `apps/web`:
