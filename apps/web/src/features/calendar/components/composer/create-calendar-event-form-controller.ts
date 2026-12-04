@@ -558,6 +558,14 @@ export function createCalendarEventFormController(
         (option) => option.id === effectiveCalendarId()
       ));
 
+  // A title the person typed, or one a new event was given, is saved on one
+  // line; an edited event's untouched title stays as its calendar has it, so
+  // saving other fields never rewrites it.
+  const submittedTitle = (title: string) =>
+    options.isEdit === true && title === initialValue().title
+      ? title
+      : singleLineTitle(title);
+
   const submitValues = (): EventEditorSubmitValues | undefined => {
     const time = recurrence.eventTime();
     if (!time || !canSave()) return undefined;
@@ -586,13 +594,7 @@ export function createCalendarEventFormController(
         ? undefined
         : providerConference;
     return {
-      // A title the person typed, or one a new event was given, is saved on
-      // one line; an edited event's untouched title stays as its calendar has
-      // it, so saving other fields never rewrites it.
-      title:
-        options.isEdit === true && current.title === initialValue().title
-          ? current.title
-          : singleLineTitle(current.title),
+      title: submittedTitle(current.title),
       time,
       recurrenceLines: recurrence.recurrenceLines(),
       calendarId: effectiveCalendarId(),
