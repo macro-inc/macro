@@ -81,7 +81,9 @@ export type CreateChannelMessageActionsOptions = {
 };
 
 /** `owner` is the channel view's: leaving it closes an open confirmation. */
-function createDefaultEffects(owner: Owner | null): ChannelMessageActionEffects {
+function createDefaultEffects(
+  owner: Owner | null
+): ChannelMessageActionEffects {
   return {
     getLocationHref: () =>
       getWebOrigin() +
