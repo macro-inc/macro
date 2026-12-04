@@ -28,7 +28,7 @@ pub struct BrainRequest {
     pub main_loop: bool,
     /// The brain's own id for the wake or turn (`x-macro-invocation`), which
     /// the usage journal keeps as the call's run.
-    pub invocation: Option<uuid::Uuid>,
+    pub invocation: Option<RunId>,
     /// The teammate's wake the call is part of (`agent_wake::WAKE_HEADER`).
     pub wake: Option<agent_wake::WakeId>,
     /// The JSON body.
@@ -129,9 +129,7 @@ where
             }
         };
 
-        let run = invocation
-            .and_then(|id| RunId::try_from(id).ok())
-            .unwrap_or_default();
+        let run = invocation.unwrap_or_default();
         // The call's start; its answer's end is stamped when its meter drops.
         let end = match wake {
             Some(wake) => {

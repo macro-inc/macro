@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai_usage::financial::RunId;
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -35,6 +36,8 @@ const MAIN_LOOP: &str = "main";
 /// What a call whose wake header names no wake is told.
 const BAD_WAKE: &str =
     "x-macro-agent-session-id names no wake: send a UUIDv7 from the last day, or no header";
+/// What a call whose invocation header is not a run id is told.
+const BAD_INVOCATION: &str = "x-macro-invocation is not a non-nil UUID: send one, or no header";
 /// The largest request body taken.
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
 
@@ -191,9 +194,13 @@ where
         if let Some(wake) = wake {
             span.record("agent.wake.id", tracing::field::display(wake));
         }
-        let invocation = invocation(&parts.headers);
+        let invocation =
+            invocation(&parts.headers).map_err(|()| Rejection::invalid(BAD_INVOCATION))?;
         if let Some(invocation) = invocation {
-            span.record("brain.invocation", tracing::field::display(invocation));
+            span.record(
+                "brain.invocation",
+                tracing::field::display(invocation.as_uuid()),
+            );
         }
         let request = BrainRequest {
             target,
@@ -233,11 +240,19 @@ fn main_loop(headers: &HeaderMap) -> bool {
         .is_some_and(|value| value.trim().eq_ignore_ascii_case(MAIN_LOOP))
 }
 
-fn invocation(headers: &HeaderMap) -> Option<uuid::Uuid> {
-    headers
-        .get(INVOCATION_HEADER)
-        .and_then(|value| value.to_str().ok())
+/// The run an `x-macro-invocation` header names: none without the header, an
+/// error for one that is not a run id, so a malformed id never splits a
+/// brain's usage across fresh runs.
+fn invocation(headers: &HeaderMap) -> Result<Option<RunId>, ()> {
+    let Some(value) = headers.get(INVOCATION_HEADER) else {
+        return Ok(None);
+    };
+    let id = value
+        .to_str()
+        .ok()
         .and_then(|value| uuid::Uuid::parse_str(value.trim()).ok())
+        .ok_or(())?;
+    RunId::try_from(id).map(Some).map_err(|_| ())
 }
 
 fn passed_on(answer: BrainAnswer) -> Response {
