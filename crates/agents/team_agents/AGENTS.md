@@ -297,8 +297,8 @@ priced as billing prices usage: the days and total are everything the agent
 spent (every priced `ai_usage` row; agent session usage is recorded
 uncounted), and `countedCostCents` is the part counted against the AI
 allowance (`count_usage = TRUE`). The computer's cost is not shown until its
-awake time is metered. `GET /team_agents/me/costs` (`domain/own_costs.rs`,
-`inbound/own_costs_router.rs`) is the agent's read of its own, through the
+awake time is metered. `GET /team_agents/me/costs` (`core/src/own_costs.rs`,
+`inbound/src/own_costs_router.rs`) is the agent's read of its own, through the
 same `AgentModelCosts` port: today, the last 7 and the last 30 UTC days
 (`TeamAgentSpend`, each with its counted part) and each of those 30 days,
 authorized as `PATCH /team_agents/me` is (its own key, `MemberTeamRole`,
