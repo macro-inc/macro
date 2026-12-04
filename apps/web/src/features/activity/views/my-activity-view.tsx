@@ -8,6 +8,7 @@ import {
 } from '@components/app/split-layout/layoutUtils';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { isMobileWidth } from '@core/mobile/mobileWidth';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import {
   createEffect,
@@ -373,6 +374,7 @@ function NamedActivityRow(props: {
         entry={props.entry}
         actorName={name()}
         rail={props.rail}
+        severalOptionsBelow={isMobileWidth()}
         onOpen={props.onOpen}
       />
     </Suspense>

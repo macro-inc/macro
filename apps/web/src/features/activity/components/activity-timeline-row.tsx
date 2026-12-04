@@ -13,7 +13,11 @@ import { ActionGlyph } from './action-glyph';
 import { ActionPhrase } from './action-phrase';
 import { ActorName } from './actor-name';
 import { EntityMention } from './entity-mention';
-import { PropertyChangeText } from './property-change';
+import {
+  type PropertyChangedAction,
+  PropertyChangeText,
+  PropertyChangeValues,
+} from './property-change';
 
 const NO_RAIL: RailEnds = { above: false, below: false };
 
@@ -32,11 +36,14 @@ function Separator() {
 /**
  * Glyph-rail activity line for a single event or a collapsed run. Reads
  * "<actor> <verb> [connector] <entity> [count] · <time>" on one line; long
- * content truncates, except a merge's, which wraps. The glyph is a plain
+ * content truncates, a property change's name first, except a merge's,
+ * which wraps. The glyph is a plain
  * icon; `rail` says which connector segments run from it toward the
  * neighbouring rows, so the rows read as one line with a gap around each
  * glyph. Mentions and click-to-open handlers arrive already resolved so this
- * leaf stays presentational. `compact` is the side panel's density.
+ * leaf stays presentational. `compact` is the side panel's density;
+ * `propertyValuesBelow` ends a property change at its name, for a caller
+ * that lists the values under the line.
  */
 export function ActivityTimelineRow(props: {
   entry: FeedEntry;
@@ -47,6 +54,7 @@ export function ActivityTimelineRow(props: {
   display?: EntityDisplay;
   propertyDefinition?: PropertyDefinitionDomain;
   propertyValueLabel?: (raw: unknown) => string | undefined;
+  propertyValuesBelow?: boolean;
   rowProps?: JSX.HTMLAttributes<HTMLDivElement>;
 }) {
   const showActor = () => props.showActor !== false;
@@ -149,6 +157,7 @@ export function ActivityTimelineRow(props: {
                   count={entrySize(props.entry)}
                   propertyDefinition={props.propertyDefinition}
                   propertyValueLabel={props.propertyValueLabel}
+                  propertyValuesBelow={props.propertyValuesBelow}
                   capitalize={!showActor()}
                 />
               </span>
@@ -156,7 +165,12 @@ export function ActivityTimelineRow(props: {
           >
             {(display) => (
               <>
-                <span class="shrink-0 text-ink-muted">
+                <span
+                  class={cn(
+                    'text-ink-muted',
+                    propertyChange() ? 'flex min-w-0' : 'shrink-0'
+                  )}
+                >
                   <Show
                     when={propertyChange()}
                     fallback={
@@ -168,6 +182,7 @@ export function ActivityTimelineRow(props: {
                         action={change()}
                         definition={props.propertyDefinition}
                         valueLabel={props.propertyValueLabel}
+                        valuesBelow={props.propertyValuesBelow}
                         capitalize={!showActor()}
                       />
                     )}
@@ -209,6 +224,53 @@ export function ActivityTimelineRow(props: {
             {formatCompactRelativeTimestamp(head().occurredAt)}
           </time>
         </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A property change's values on lines under its row, for a row too narrow to
+ * hold several options: indented to the row's text, the rail running past
+ * to the next row.
+ */
+export function ActivityRowValues(props: {
+  action: PropertyChangedAction;
+  definition: PropertyDefinitionDomain | undefined;
+  compact?: boolean;
+  railBelow: boolean;
+}) {
+  return (
+    <div
+      class={cn(
+        'flex items-stretch',
+        props.compact
+          ? 'gap-1.5 text-xs'
+          : 'mx-1 w-[calc(100%-0.5rem)] gap-2 px-2 text-sm'
+      )}
+      data-activity-property-values
+    >
+      <span
+        class={cn(
+          'flex shrink-0 justify-center',
+          props.compact ? 'w-3.5' : 'w-4'
+        )}
+      >
+        <span
+          aria-hidden
+          class={cn('w-px bg-edge-muted', !props.railBelow && 'invisible')}
+        />
+      </span>
+      <div
+        class={cn(
+          'flex min-w-0 flex-1 flex-col gap-1 pb-1.5 text-ink-muted',
+          props.compact ? 'px-1' : 'px-2'
+        )}
+      >
+        <PropertyChangeValues
+          action={props.action}
+          definition={props.definition}
+        />
       </div>
     </div>
   );

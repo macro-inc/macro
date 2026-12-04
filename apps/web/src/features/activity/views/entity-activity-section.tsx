@@ -10,7 +10,11 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
-import { ActivityTimelineRow } from '../components/activity-timeline-row';
+import {
+  ActivityRowValues,
+  ActivityTimelineRow,
+} from '../components/activity-timeline-row';
+import { hasSeveralOptions } from '../components/property-change';
 import { useActivityContext } from '../context/activity-context';
 import {
   collapseRuns,
@@ -143,18 +147,37 @@ function PanelRow(props: { entry: FeedEntry; rail: RailEnds }) {
       ? action
       : undefined;
   };
+  // Several options don't fit the panel's line, so they go under it.
+  const severalOptions = () => {
+    const action = entryAction(props.entry);
+    return action.kind === 'property-changed' &&
+      hasSeveralOptions(action, definition())
+      ? action
+      : undefined;
+  };
   return (
     <>
       <ActivityTimelineRow
         entry={props.entry}
         actorName={name()}
         propertyDefinition={definition()}
+        propertyValuesBelow={severalOptions() !== undefined}
         rail={props.rail}
         compact
       />
       <Show when={merge()}>
         {(current) => (
           <MergeDropped merge={current()} railBelow={props.rail.below} />
+        )}
+      </Show>
+      <Show when={severalOptions()}>
+        {(change) => (
+          <ActivityRowValues
+            action={change()}
+            definition={definition()}
+            railBelow={props.rail.below}
+            compact
+          />
         )}
       </Show>
     </>

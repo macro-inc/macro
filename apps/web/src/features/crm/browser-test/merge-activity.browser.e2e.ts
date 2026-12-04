@@ -25,6 +25,13 @@ function shownOf(element: Element) {
   };
 }
 
+const REGIONS = [
+  'North America enterprise accounts',
+  'Europe and Middle East mid-market',
+  'Asia Pacific channel partners',
+  'Latin America direct sales',
+];
+
 const DEVICES = [
   { name: 'desktop', width: 1280, height: 800, hasTouch: false },
   { name: 'phone', width: 390, height: 844, hasTouch: true },
@@ -59,7 +66,7 @@ for (const device of DEVICES) {
         false
       );
       const panel = await page
-        .getByRole('region', { name: 'Activity' })
+        .getByRole('region', { name: 'Activity', exact: true })
         .boundingBox();
       const box = await phrase.boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(panel!.x + panel!.width);
@@ -90,6 +97,7 @@ for (const device of DEVICES) {
       await page.route('**/__macro_dev/**', (route) => route.abort());
       await page.goto('/src/features/crm/browser-test/merge-activity.html');
       const row = page
+        .getByRole('region', { name: 'Activity', exact: true })
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Expected Story Points' });
       await expect(row).toContainText('2 changes', { timeout: 30_000 });
@@ -107,20 +115,76 @@ for (const device of DEVICES) {
       ).toBe(true);
     });
 
-    test('a change to several long options in Activity shows the first and how many more', async ({
+    test('a change to several long options in the side panel lists them under its line', async ({
       page,
     }) => {
       await page.routeWebSocket('**', (socket) => socket.close());
       await page.route('https://**', (route) => route.abort());
       await page.route('**/__macro_dev/**', (route) => route.abort());
       await page.goto('/src/features/crm/browser-test/merge-activity.html');
-      const row = page
+      const panel = page.getByRole('region', { name: 'Activity', exact: true });
+      const row = panel
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Regions covered' });
+      await expect(
+        row.getByText('Regions covered', { exact: true })
+      ).toBeVisible({ timeout: 30_000 });
+      await expect(row).toContainText('4 changes');
+      await expect(row.getByText(REGIONS[0], { exact: true })).toHaveCount(0);
+      const values = panel
+        .locator('[data-activity-property-values]')
+        .filter({ hasText: REGIONS[3] });
+      await expect(values).toContainText('to');
+      await expect(values).not.toContainText('from');
+      const edge = await panel.boundingBox();
+      for (const region of REGIONS) {
+        const option = values.getByText(region, { exact: true });
+        await expect(option).toBeVisible();
+        expect(
+          await option.evaluate(
+            (element) => element.scrollWidth > element.clientWidth
+          ),
+          `${region} shows whole`
+        ).toBe(false);
+        const box = await option.boundingBox();
+        expect(box!.x + box!.width).toBeLessThanOrEqual(edge!.x + edge!.width);
+      }
+      await page.screenshot({
+        path: test.info().outputPath('several-options-panel.png'),
+      });
+    });
+
+    test('adding one option to several in the side panel lists both sides under its line', async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const panel = page.getByRole('region', { name: 'Activity', exact: true });
+      const values = panel
+        .locator('[data-activity-property-values]')
+        .filter({ hasText: 'Urgent' });
+      await expect(values).toContainText('from', { timeout: 30_000 });
+      await expect(values).toContainText('to');
+      await expect(values.getByText('Bug', { exact: true })).toHaveCount(2);
+      await expect(values.getByText('Urgent', { exact: true })).toHaveCount(1);
+    });
+
+    test('a change to several long options on the Activity screen shows the first and how many more', async ({
+      page,
+    }) => {
+      test.skip(device.hasTouch, 'a phone lists them under the line');
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const screen = page.getByRole('region', { name: 'Activity screen' });
+      const row = screen
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Regions covered' });
       await expect(row).toContainText('4 changes', { timeout: 30_000 });
-      const first = row.getByText('North America enterprise accounts', {
-        exact: true,
-      });
+      const first = row.getByText(REGIONS[0], { exact: true });
       await expect(first).toBeVisible({ timeout: 30_000 });
       const firstShown = await first.evaluate(shownOf);
       expect(
@@ -132,21 +196,56 @@ for (const device of DEVICES) {
       const moreShown = await more.evaluate(shownOf);
       expect(moreShown.clipped, 'the count is not cut').toBe(false);
       expect(moreShown.inside, 'the count is inside the row').toBe(true);
-      const rest = await row
-        .getByText(
-          'Europe and Middle East mid-market, Asia Pacific channel partners, Latin America direct sales'
-        )
-        .boundingBox();
+      const rest = REGIONS.slice(1).join(', ');
+      const named = await row.getByText(rest).boundingBox();
       expect(
-        rest!.width,
-        'the other options are named for screen readers only'
+        named!.width,
+        'the other options are named for screen readers'
       ).toBeLessThanOrEqual(1);
+      await more.hover();
+      await expect(page.getByRole('tooltip')).toHaveText(rest);
       await page.screenshot({
-        path: test.info().outputPath('several-options.png'),
+        path: test.info().outputPath('several-options-screen.png'),
       });
     });
 
-    test('adding one option to several in Activity names the one added', async ({
+    test('on a phone the Activity screen lists several long options under the line', async ({
+      page,
+    }) => {
+      test.skip(!device.hasTouch, 'a desktop line holds the first and +N');
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const screen = page.getByRole('region', { name: 'Activity screen' });
+      const row = screen
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Regions covered' });
+      await expect(row).toContainText('4 changes', { timeout: 30_000 });
+      await expect(row.getByText(REGIONS[0], { exact: true })).toHaveCount(0);
+      await expect(row.getByText('Sam Rivera')).toBeVisible();
+      const values = screen
+        .locator('[data-activity-property-values]')
+        .filter({ hasText: REGIONS[3] });
+      const edge = await screen.boundingBox();
+      for (const region of REGIONS) {
+        const option = values.getByText(region, { exact: true });
+        await expect(option).toBeVisible();
+        expect(
+          await option.evaluate(
+            (element) => element.scrollWidth > element.clientWidth
+          ),
+          `${region} shows whole`
+        ).toBe(false);
+        const box = await option.boundingBox();
+        expect(box!.x + box!.width).toBeLessThanOrEqual(edge!.x + edge!.width);
+      }
+      await page.screenshot({
+        path: test.info().outputPath('several-options-screen-phone.png'),
+      });
+    });
+
+    test('a property change on the Activity screen shows its value, its name giving way first', async ({
       page,
     }) => {
       await page.routeWebSocket('**', (socket) => socket.close());
@@ -154,6 +253,35 @@ for (const device of DEVICES) {
       await page.route('**/__macro_dev/**', (route) => route.abort());
       await page.goto('/src/features/crm/browser-test/merge-activity.html');
       const row = page
+        .getByRole('region', { name: 'Activity screen' })
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Expected Story Points' });
+      await expect(row).toContainText('2 changes', { timeout: 30_000 });
+      const value = row.getByText('3', { exact: true });
+      const shown = await value.evaluate(shownOf);
+      expect(shown.width, 'the new value keeps its width').toBeGreaterThan(0);
+      expect(shown.clipped, 'the new value is not cut').toBe(false);
+      expect(shown.inside, 'the new value is inside the row').toBe(true);
+      const person = await row.getByText('Sam Rivera').evaluate(shownOf);
+      expect(
+        person.visible,
+        'the person keeps its first letters'
+      ).toBeGreaterThanOrEqual(10);
+      await page.screenshot({
+        path: test.info().outputPath('single-value-screen.png'),
+      });
+    });
+
+    test('adding one option to several on the Activity screen names the one added', async ({
+      page,
+    }) => {
+      test.skip(device.hasTouch, 'a phone lists both sides under the line');
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const row = page
+        .getByRole('region', { name: 'Activity screen' })
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Tags' });
       const added = row.getByText('Urgent', { exact: true });

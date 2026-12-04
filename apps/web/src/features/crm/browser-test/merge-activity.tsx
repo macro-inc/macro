@@ -1,12 +1,16 @@
 import '@app/index.css';
+import { isMobileWidth } from '@core/mobile/mobileWidth';
 import type { PropertyDefinitionDomain } from '@property/types';
 import type { Client } from '@urql/core';
+import { For } from 'solid-js';
 import { render } from 'solid-js/web';
 import {
   type ActivityContext,
   ActivityContextProvider,
 } from '../../activity/context/activity-context';
+import { collapseRuns } from '../../activity/core/collapse-runs';
 import type { ActivityEvent } from '../../activity/core/event';
+import { ActivityTimelineRow } from '../../activity/views/activity-timeline-row';
 import { ReadyActivityList } from '../../activity/views/entity-activity-section';
 import { applyTheme } from '../../theme/utils/themeUtils';
 
@@ -14,7 +18,8 @@ import { applyTheme } from '../../theme/utils/themeUtils';
 // a merge of a namesake, whose line and dropped value name the address that
 // tells them apart, two changes to a property with a long name, four picks
 // that leave a multi-select with four long options, and one option added to
-// another.
+// another. Below it, the property changes as the full Activity screen lists
+// them, on a wider line that names the person.
 applyTheme('Macro Light');
 document.documentElement.dataset.touchDevice = String(
   matchMedia('(pointer: coarse)').matches
@@ -125,7 +130,7 @@ const context: ActivityContext = {
   botName: () => () => undefined,
   entityTypeShown: () => true,
   entityDisplay: () => ({
-    name: () => '',
+    name: () => 'Sam Rivera',
     icon: () => null,
     isLoading: () => false,
     blockOrFileType: () => null,
@@ -138,26 +143,52 @@ const context: ActivityContext = {
     }) as PropertyDefinitionDomain,
 };
 
+const multiSelectChanges = [
+  tagAdded,
+  regionsPick(4),
+  regionsPick(3),
+  regionsPick(2),
+  regionsPick(1),
+];
+
 render(
   () => (
-    <main class="min-h-dvh bg-panel p-4 text-ink">
+    <main class="flex min-h-dvh flex-col gap-4 bg-panel py-4 text-ink">
       <section
         aria-label="Activity"
-        class="w-full max-w-80 rounded-lg border border-edge-muted p-2"
+        class="mx-4 max-w-80 rounded-lg border border-edge-muted p-2"
       >
         <ActivityContextProvider value={context}>
           <ReadyActivityList
             events={[
-              tagAdded,
-              regionsPick(4),
-              regionsPick(3),
-              regionsPick(2),
-              regionsPick(1),
+              ...multiSelectChanges,
               merge,
               pointsChange('event-points-2', 3, 120_000),
               pointsChange('event-points-1', 2, 180_000),
             ]}
           />
+        </ActivityContextProvider>
+      </section>
+      <section
+        aria-label="Activity screen"
+        class="w-full max-w-3xl border-edge-muted border-y py-2"
+      >
+        <ActivityContextProvider value={context}>
+          <For
+            each={collapseRuns([
+              ...multiSelectChanges,
+              pointsChange('event-points-2', 3, 120_000),
+              pointsChange('event-points-1', 2, 180_000),
+            ])}
+          >
+            {(entry) => (
+              <ActivityTimelineRow
+                entry={entry}
+                actorName="You"
+                severalOptionsBelow={isMobileWidth()}
+              />
+            )}
+          </For>
         </ActivityContextProvider>
       </section>
     </main>
