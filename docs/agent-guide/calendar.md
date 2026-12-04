@@ -191,7 +191,9 @@ its summary in place and moves focus to its first field; several groups can rema
 open. Tab and Shift+Tab leave Description like any field, and an Escape there that
 no menu takes moves to the next field (on touch it only leaves the field). A new
 event opened as a popover split (`b` on an email thread, a Mail draft's Create
-event) starts on its title. Dates and times join with a
+event) starts on its title. A title is one line: Enter saves, Shift+Enter adds
+nothing, and a pasted line break goes in as a space at the caret; a save sends
+it on one line, except an edited event's untouched title. Dates and times join with a
 comma. The date group contains the shared All day switch, Time zone, and Repeat,
 without Duration or More/Fewer. Desktop and agent date/time controls use the same
 control surface, height, and radius. Guest/reminder multiselects preserve protected
@@ -221,7 +223,8 @@ consume Escape before the composer closes.
 One sheet owns the header, scroll body, and fixed footer. Its order is title,
 creation kind, When, People, Call/Calendar/Reminders/Visibility, optional fields,
 and guest permissions. The compact title overlays scrolling without shifting
-content. Adding an optional field opens it in place; blur leaves it open and its
+content. Return in the title puts the keyboard away (its key reads Done) and adds
+no line. Adding an optional field opens it in place; blur leaves it open and its
 remove action restores the add row.
 Drawer input focus leaves already visible fields and pinned chrome in place.
 When the keyboard covers a field, only the drawer's scroll body moves enough to

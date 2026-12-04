@@ -1120,6 +1120,31 @@ export default {
     subscriptionCalendar: 'Kalendarz subskrybowany',
     syncFailed: 'Synchronizacja nie powiodła się: {{error}}',
     connectAccount: 'Połącz konto kalendarza',
+    setupConnectTitle: 'Połącz swój kalendarz',
+    setupConnectDescription:
+      'Połącz konto Google lub Microsoft, aby wyświetlać wydarzenia z kalendarza.',
+    setupConnectAction: 'Połącz kalendarz',
+    setupPermissionTitle: 'Włącz kalendarz',
+    setupPermissionDescription:
+      'Przyznaj dostęp do kalendarza, aby wyświetlać swoje wydarzenia w Macro.',
+    setupPermissionAction: 'Przyznaj dostęp',
+    setupDisabledTitle: 'Kalendarz jest wyłączony',
+    setupDisabledDescription:
+      'Przyznaj ponownie dostęp do kalendarza, aby wyświetlać swoje wydarzenia w Macro.',
+    setupDisabledAction: 'Włącz',
+    setupReauthTitle: 'Połącz kalendarz ponownie',
+    setupReauthDescription:
+      'Połącz ponownie konto, aby wznowić synchronizację kalendarza.',
+    setupReconnect: 'Połącz ponownie',
+    setupStoppedTitle: 'Kalendarz przestał się synchronizować',
+    setupStoppedTitleFor: 'Kalendarz {{address}} przestał się synchronizować',
+    setupStoppedDescription:
+      'Połącz ponownie, aby znów wyświetlać jego wydarzenia w Macro.',
+    syncingTitle: 'Synchronizowanie kalendarza…',
+    syncingDescription:
+      'Trwa importowanie wydarzeń. Może to chwilę potrwać. W tym czasie możesz normalnie korzystać z Macro.',
+    rangeUnavailable:
+      'Wydarzenia z kalendarza nie są dostępne dla tego zakresu dat.',
     team: 'Zespół',
     options: 'Opcje kalendarza',
     color: 'Kolor kalendarza',

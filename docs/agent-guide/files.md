@@ -466,7 +466,11 @@ document, **Download** only: no retry would show it, so the location wait stops
 at the first failed answer. A `failed` answer without a `failure` is treated as
 `pending`. The Word editor shows the same panel instead of opening such a
 document. On touch both panels sit under the phone header, with the file's
-name and its menu (Share, Rename, Move, Delete). In Drive's and Home's desktop
+name and its menu (Share, Rename, Move, Delete). A block's panel on desktop
+(the Word editor, `/app/write/<id>`, or the PDF block, opened on its own and
+not as a card in a document) puts the same name and
+menu in the split's title, read from the document's metadata and access
+queries, since the block's own header is not rendered. In Drive's and Home's desktop
 file views the header names the file beside either panel, and beside a file
 that failed to load. A touch view that shows the file beside its list (Drive
 on a tablet) puts the file's icon and name in its header there, without the

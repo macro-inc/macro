@@ -8,6 +8,7 @@ import { subscribeToVisibleCacheChanges } from '@queries/subscribe-to-visible-ca
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import type { CalendarOccurrenceResponse } from '@service-storage/generated/schemas/calendarOccurrenceResponse';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
+import type { EventTime } from '@service-storage/generated/schemas/eventTime';
 import { CalendarOccurrencesDocument } from '@service-storage/graphql/generated/graphql';
 import {
   hashKey,
@@ -21,6 +22,7 @@ import {
 } from '@tanstack/solid-query';
 import { type Result, ResultAsync } from 'neverthrow';
 import { type Accessor, createEffect, on, onCleanup, untrack } from 'solid-js';
+import { match } from 'ts-pattern';
 import { queryAccountSession } from '../auth/account-scope';
 import { cacheReadSummary, withinReadDeadline } from '../cache-read';
 import {
@@ -389,8 +391,9 @@ function calendarOccurrencesQueryOptions(
         return keepUnchangedOccurrences(
           client,
           queryKey,
-          withHeldPatches(() =>
-            readOnHost(client, host, queryKey, range, signal)
+          withHeldPatches(
+            () => readOnHost(client, host, queryKey, range, signal),
+            () => shownOccurrences(client, queryKey)
           )
         );
       },
@@ -427,7 +430,10 @@ function calendarOccurrencesQueryOptions(
       return keepUnchangedOccurrences(
         client,
         queryKey,
-        withHeldPatches(() => fetchDirectViewport(range, signal))
+        withHeldPatches(
+          () => fetchDirectViewport(range, signal),
+          () => shownOccurrences(client, queryKey)
+        )
       );
     },
     enabled,
@@ -528,7 +534,9 @@ function countFetchedAnswers(client: QueryClient) {
 }
 
 type OccurrencePatch = (
-  items: CalendarOccurrenceItem[]
+  items: CalendarOccurrenceItem[],
+  /** What the viewport shows as the patch applies. */
+  shown: readonly CalendarOccurrenceItem[]
 ) => CalendarOccurrenceItem[];
 
 /**
@@ -606,6 +614,99 @@ export function holdOccurrencePatch(
   };
 }
 
+/** A created event as a viewport can show it while its create is out. */
+type ShownCreate = {
+  /** Its local id, and the server's once the create lands. */
+  ids: () => readonly string[];
+  /** Whether the create is still out or has landed; false once it is refused. */
+  live: () => boolean;
+  /**
+   * What the create sent, which the server's copy carries until the create
+   * is answered, whatever later writes do to the local copy meanwhile.
+   */
+  sent: Pick<CalendarOccurrenceItem['event'], 'title' | 'calendarId' | 'time'>;
+};
+
+/**
+ * Keeps a new event on each viewport that shows it while its create is out.
+ * The server has no copy of it until the create commits, and a viewport read
+ * can still be answered by the server meanwhile (a cache busy past the read
+ * deadline races it), or by one that began before the commit and lands after
+ * it. The server's copy can reach a viewport before its id is known, so a
+ * copy that arrives where the local one is shown, with the title, calendar
+ * and time the create sent, stands for it. `drop`, for a create that failed,
+ * also takes the local copy off.
+ */
+export function holdShownEvent(
+  client: QueryClient,
+  create: ShownCreate,
+  session = queryAccountSession()
+) {
+  /** Server ids of copies that arrived where a local copy is shown. */
+  const arrived = new Set<string>();
+  const held = holdOccurrencePatch((items, shown) => {
+    if (!create.live()) return items;
+    const ids = new Set([...create.ids(), ...arrived]);
+    const isCreated = (item: CalendarOccurrenceItem) => ids.has(item.event.id);
+    if (items.some(isCreated)) return items;
+    const kept = shown.filter(isCreated);
+    if (kept.length === 0) return items;
+    const before = new Set(shown.map(occurrenceIdentity));
+    const serverCopy = items.find(
+      (item) =>
+        !before.has(occurrenceIdentity(item)) && isSentCopy(create.sent, item)
+    );
+    if (!serverCopy) return [...items, ...kept];
+    arrived.add(serverCopy.event.id);
+    return items;
+  }, session);
+  return {
+    release: held.release,
+    drop: () => {
+      held.drop();
+      removeShownEvent(client, create.ids());
+    },
+  };
+}
+
+function isSentCopy(sent: ShownCreate['sent'], item: CalendarOccurrenceItem) {
+  return (
+    item.event.title === sent.title &&
+    (sent.calendarId == null || item.event.calendarId === sent.calendarId) &&
+    sameEventTime(sent.time, item.event.time)
+  );
+}
+
+function sameEventTime(a: EventTime, b: EventTime) {
+  return match([a, b])
+    .with(
+      [{ kind: 'timed' }, { kind: 'timed' }],
+      ([x, y]) =>
+        Date.parse(x.startsAt) === Date.parse(y.startsAt) &&
+        Date.parse(x.endsAt) === Date.parse(y.endsAt)
+    )
+    .with(
+      [{ kind: 'allDay' }, { kind: 'allDay' }],
+      ([x, y]) => x.startDate === y.startDate && x.endDate === y.endDate
+    )
+    .otherwise(() => false);
+}
+
+function removeShownEvent(client: QueryClient, eventIds: readonly string[]) {
+  const isEvent = (item: CalendarOccurrenceItem) =>
+    eventIds.includes(item.event.id);
+  for (const query of client
+    .getQueryCache()
+    .findAll({ queryKey: calendarKeys.occurrences._def })) {
+    const data = client.getQueryData<CalendarOccurrencesData>(query.queryKey);
+    if (!data?.items.some(isEvent)) continue;
+    client.setQueryData(query.queryKey, {
+      ...data,
+      items: data.items.filter((item) => !isEvent(item)),
+    });
+  }
+}
+
 /**
  * What a write's patch changed in one viewport: each occurrence it changed or
  * removed, as it was before, which of them it removed, and the order the
@@ -652,7 +753,7 @@ export function patchOccurrenceViewports(
     .findAll({ queryKey: calendarKeys.occurrences._def })) {
     const data = client.getQueryData<CalendarOccurrencesData>(query.queryKey);
     if (!data) continue;
-    const items = patch(data.items);
+    const items = patch(data.items, data.items);
     if (items === data.items) continue;
     const after = new Map(
       items.map((item) => [occurrenceIdentity(item), item])
@@ -729,7 +830,7 @@ function undoPatch(client: QueryClient, undo: WriteUndo) {
     if (!data) continue;
     const reverted = withOccurrencesBack(data.items, before, removed, keys);
     const held = new Map(
-      withEveryHeldPatch(reverted).map((item) => [
+      withEveryHeldPatch(reverted, data.items).map((item) => [
         occurrenceIdentity(item),
         item,
       ])
@@ -778,17 +879,26 @@ function withOccurrencesBack(
   return result;
 }
 
-function withEveryHeldPatch(items: CalendarOccurrenceItem[]) {
+function withEveryHeldPatch(
+  items: CalendarOccurrenceItem[],
+  shown: readonly CalendarOccurrenceItem[]
+) {
   let patched = items;
   for (const held of heldPatches) {
-    if (held.session === queryAccountSession()) patched = held.patch(patched);
+    if (held.session === queryAccountSession())
+      patched = held.patch(patched, shown);
   }
   return patched;
 }
 
+function shownOccurrences(client: QueryClient, queryKey: QueryKey) {
+  return client.getQueryData<CalendarOccurrencesData>(queryKey)?.items ?? [];
+}
+
 /** A viewport read's answer with the held patches it could not see applied. */
 async function withHeldPatches(
-  read: () => Promise<CalendarOccurrencesData>
+  read: () => Promise<CalendarOccurrencesData>,
+  shown: () => readonly CalendarOccurrenceItem[]
 ): Promise<CalendarOccurrencesData> {
   const out = { startedAt: readTick };
   readsOut.add(out);
@@ -798,7 +908,7 @@ async function withHeldPatches(
     for (const held of heldPatches) {
       if (held.session !== queryAccountSession()) continue;
       if (held.releasedAt === undefined || held.releasedAt > out.startedAt)
-        items = held.patch(items);
+        items = held.patch(items, shown());
     }
     return items === data.items ? data : { ...data, items };
   } finally {

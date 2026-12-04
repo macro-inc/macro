@@ -111,6 +111,34 @@ export default {
   connectYourCalendar: 'Connect your calendar',
   connectForBookingLink:
     'Connect a Google or Microsoft account to get your booking link.',
+  // The setup banner above the grid and in Agenda. Its connect and reconnect
+  // wording is its own: the booking link prompts saying the same aren't
+  // translated yet.
+  setupConnectTitle: 'Connect your calendar',
+  setupConnectDescription:
+    'Connect a Google or Microsoft account to show your calendar events.',
+  setupConnectAction: 'Connect calendar',
+  setupPermissionTitle: 'Enable calendar',
+  setupPermissionDescription:
+    'Grant calendar access to show your events in Macro.',
+  setupPermissionAction: 'Grant access',
+  setupDisabledTitle: 'Calendar is off',
+  setupDisabledDescription:
+    'Grant calendar access again to show your events in Macro.',
+  setupDisabledAction: 'Turn on',
+  setupReauthTitle: 'Reconnect calendar',
+  setupReauthDescription: 'Reconnect your account to resume calendar sync.',
+  setupReconnect: 'Reconnect',
+  setupStoppedTitle: 'Calendar stopped syncing',
+  setupStoppedTitleFor: 'Calendar for {{address}} stopped syncing',
+  setupStoppedDescription: 'Reconnect to show its events in Macro again.',
+  // Shown in the same place while the first sync runs, and for dates the
+  // calendar doesn't hold. The syncing title is its own: the composer says
+  // the same through syncingCalendar.
+  syncingTitle: 'Syncing your calendar…',
+  syncingDescription:
+    'Events are being imported. This may take a while. You can keep using Macro as normal.',
+  rangeUnavailable: 'Calendar events aren’t available for this date range.',
   team: 'Team',
   options: 'Calendar options',
   color: 'Calendar color',

@@ -905,7 +905,10 @@ description editor for the fields beside it (an Escape the mention search
 takes stays), a folded summary opened by Enter or a click focuses the first
 field it reveals, and `?popover` opens a new event in the real popover split,
 with the composer's chunk held until the test calls `loadComposer`, which must
-start on the title.
+start on the title. A title stays on one line: Shift+Enter adds no line, a
+pasted one goes in as a space with the caret after it, a title imported with
+one keeps it until edited, Enter saves, and on a phone Return puts the
+keyboard away.
 
 An agent's event draft (the real `CalendarDraftComposer` over the calendar and
 inbox queries, with its preview) has a backend-free desktop/phone regression:
@@ -957,7 +960,12 @@ search. The Tasks list's rows and its empty and failed states are checked in
 translated yet (the header's view names, the desktop Booking links, the
 composer), it reads its own `calendar.menu*` key; Settings → Calendar keeps
 the color picker in English (`CalendarColorPicker`'s `english`), which
-`colors.browser.e2e.ts` checks in German.
+`colors.browser.e2e.ts` checks in German. The banners above the grid and in
+Agenda speak it too (`setup.browser.e2e.ts`, the real `SetupBanner`,
+`SyncStatus` and `RangeUnavailableBanner` over the inbox and calendar
+queries): each setup state (connect, grant access, turned off, reconnect, a
+calendar that stopped syncing), the first sync, dates the calendar doesn't
+hold, and German messages that arrive after the banner draws.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
