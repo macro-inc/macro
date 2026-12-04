@@ -5,10 +5,12 @@ import { Popover } from '@kobalte/core/popover';
 import type { TimeEntryFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { Dropdown } from '@ui';
 import {
+  createEffect,
   createMemo,
   createSignal,
   type JSX,
   Match,
+  onCleanup,
   Show,
   Switch,
 } from 'solid-js';
@@ -105,15 +107,28 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
       row: at.width,
     };
   };
+  const resized = (width: number) =>
+    held !== undefined && Math.abs(width - held.row) > 0.5;
   const openPanel = (next: boolean) => {
     held = next ? hold() : undefined;
     setOpen(next);
   };
+  // A row can change width without moving the pill, which places nothing
+  // again; its place is taken then, before a later rewrap reads as a resize.
+  createEffect(() => {
+    const row = open() ? anchor?.parentElement : undefined;
+    if (!row) return;
+    const observer = new ResizeObserver(() => {
+      if (resized(row.getBoundingClientRect().width)) held = hold();
+    });
+    observer.observe(row);
+    onCleanup(() => observer.disconnect());
+  });
   const heldRect = (pill?: HTMLElement) => {
     const row = pill?.parentElement;
     if (!held || !row) return undefined;
     const at = row.getBoundingClientRect();
-    if (at.width !== held.row) held = hold();
+    if (resized(at.width)) held = hold();
     if (!held) return undefined;
     return {
       x: at.x + held.x,

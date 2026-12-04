@@ -223,7 +223,8 @@ test.describe('desktop pill and panel', () => {
     const [x, y] = await offset();
     const pillAt = (await pill(page).boundingBox())?.y ?? 0;
 
-    // A wider window gives the pill room beside the status.
+    // A wider row, as a wider window or a closed sidebar leaves it, gives the
+    // pill room beside the status.
     await pill(page).evaluate((element) => {
       if (element.parentElement) element.parentElement.style.width = '40rem';
     });
@@ -232,6 +233,44 @@ test.describe('desktop pill and panel', () => {
       .not.toBeCloseTo(pillAt, 0);
     await expect.poll(async () => (await offset())[0]).toBeCloseTo(x, 0);
     await expect.poll(async () => (await offset())[1]).toBeCloseTo(y, 0);
+  });
+
+  test('the open panel stays where it opened when its row changes width and the pill stays, then rewraps', async ({
+    page,
+  }) => {
+    await open(page, 'surface=desktop&planning=1&row');
+    const panel = await openPanel(page);
+    const where = await panel.boundingBox();
+    const pillAt = (await pill(page).boundingBox())?.y ?? 0;
+    const frames = () =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          )
+      );
+
+    // A little wider, still too narrow for the pill with its next session
+    // beside the status: nothing moves, so nothing places the panel again.
+    await pill(page).evaluate((element) => {
+      if (element.parentElement) element.parentElement.style.width = '17rem';
+    });
+    await frames();
+    expect((await pill(page).boundingBox())?.y).toBeCloseTo(pillAt, 0);
+
+    await panel
+      .getByRole('button', { name: 'Planned session actions' })
+      .nth(1)
+      .click();
+    await page.getByRole('menuitem', { name: 'Remove' }).click();
+    await expect(pill(page)).toHaveAccessibleName('Time logged: 1h 10m');
+    await expect
+      .poll(async () => (await pill(page).boundingBox())?.y ?? 0)
+      .not.toBeCloseTo(pillAt, 0);
+    await frames();
+    const after = await panel.boundingBox();
+    expect(after?.x).toBeCloseTo(where?.x ?? 0, 0);
+    expect(after?.y).toBeCloseTo(where?.y ?? 0, 0);
   });
 
   test("a viewer who can't edit the task removes a planned session but can't log it", async ({
