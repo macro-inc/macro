@@ -30,7 +30,7 @@ import {
 } from '../../context/teammate-sidebar';
 import { TEAMMATE_PANES, type TeammatePane } from '../../core/panes';
 import { createTeammateEdits } from '../../primitives/teammate-edits';
-import { PaneLoading, PaneMessage } from '../panes/pane-states';
+import { AdminsOnly, PaneLoading, PaneMessage } from '../panes/pane-states';
 import { TeammateFaceDialog } from './teammate-face-dialog';
 
 // The frame and head render with the conversation; each pane's code loads
@@ -258,13 +258,17 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
               <ComputerPane agent={props.agent} />
             </Match>
             <Match when={pane() === 'mail'}>
-              <MailPane agent={props.agent} />
+              <AdminsOnly teamId={props.agent.teamId}>
+                <MailPane agent={props.agent} />
+              </AdminsOnly>
             </Match>
             <Match when={pane() === 'access'}>
               <AccessPane agent={props.agent} />
             </Match>
             <Match when={pane() === 'costs'}>
-              <CostsPane agent={props.agent} />
+              <AdminsOnly teamId={props.agent.teamId}>
+                <CostsPane agent={props.agent} />
+              </AdminsOnly>
             </Match>
             <Match when={pane() === 'people'}>
               <PeoplePane agent={props.agent} />
