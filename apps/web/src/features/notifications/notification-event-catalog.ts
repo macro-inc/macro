@@ -36,6 +36,8 @@ export type NotificationEventDefinition = {
   description: string;
   /** Shown only with `enable-macro-computers` on. */
   macroComputers?: true;
+  /** Shown only with `enable-routine-sharing` on. */
+  routineSharing?: true;
 };
 
 export type NotificationEventGroup = {
@@ -225,6 +227,13 @@ export const NOTIFICATION_EVENT_GROUPS: readonly NotificationEventGroup[] = [
         description: 'When one of your routines finishes or fails a run',
       },
       {
+        type: 'routine_template_updated',
+        label: 'Routine template updates',
+        description:
+          'When a template one of your routines was made from has a new version',
+        routineSharing: true,
+      },
+      {
         type: 'agent_sign_in_expiry',
         label: 'Computer agent sign-ins',
         description:
@@ -280,17 +289,23 @@ export const NOTIFICATION_EVENT_GROUPS: readonly NotificationEventGroup[] = [
 
 /**
  * The events of `group` a person can set. Agent pings are left out while
- * `enable-agent-notifications` is off for them, and Macro computer events
- * while `enable-macro-computers` is.
+ * `enable-agent-notifications` is off for them, Macro computer events while
+ * `enable-macro-computers` is, and routine template events while
+ * `enable-routine-sharing` is.
  */
 export function listedNotificationEvents(
   group: NotificationEventGroup,
-  options: { agentNotifications: boolean; macroComputers: boolean }
+  options: {
+    agentNotifications: boolean;
+    macroComputers: boolean;
+    routineSharing: boolean;
+  }
 ): readonly NotificationEventDefinition[] {
   return group.events.filter(
     (event) =>
       (options.agentNotifications || event.type !== AGENT_PINGS_EVENT_TYPE) &&
-      (options.macroComputers || !event.macroComputers)
+      (options.macroComputers || !event.macroComputers) &&
+      (options.routineSharing || !event.routineSharing)
   );
 }
 

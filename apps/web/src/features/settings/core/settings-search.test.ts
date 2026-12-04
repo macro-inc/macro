@@ -100,6 +100,15 @@ describe('individual settings search', () => {
       })[0]
     ).toMatchObject({ tab: 'Notifications' });
   });
+  it('lists routine template updates only while routine sharing is on', () => {
+    const updates = (routineSharing?: boolean) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'routine template updates', {
+        routineSharing,
+      }).filter((result) => result.title.startsWith('Routine template'));
+
+    expect(updates(true)).toMatchObject([{ tab: 'Notifications' }]);
+    expect(updates(false)).toEqual([]);
+  });
   it('lists WhatsApp on mobile only while linked WhatsApp is on', () => {
     const whatsappOnMobile = (whatsappLinked?: boolean) =>
       searchSettings(SETTINGS_TAB_GROUPS, 'whatsapp mobile', {

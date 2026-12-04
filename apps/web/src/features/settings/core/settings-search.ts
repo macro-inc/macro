@@ -16,6 +16,8 @@ type Setting = {
   keywords: string;
   /** Listed only with `enable-macro-computers` on. */
   macroComputers?: true;
+  /** Listed only with `enable-routine-sharing` on. */
+  routineSharing?: true;
   /** The notification event this setting toggles. */
   eventType?: string;
   /** Listed only with `enable-whatsapp-linked` on. */
@@ -69,6 +71,7 @@ const SETTINGS: Setting[] = [
       target: group.label,
       keywords: `${group.label} ${event.description}`,
       macroComputers: event.macroComputers,
+      routineSharing: event.routineSharing,
       eventType: event.type,
     }))
   ),
@@ -440,6 +443,8 @@ export function searchSettings(
     emailRowStyle?: boolean;
     outlook?: boolean;
     macroComputers?: boolean;
+    /** Whether search lists routine template settings. */
+    routineSharing?: boolean;
     /** The desktop app's Downloads page has no installers to find. */
     desktopDownload?: boolean;
     /** Whether search lists the Agent pings notification setting. */
@@ -469,6 +474,7 @@ export function searchSettings(
           setting.title !== 'Email row style') &&
         (options.outlook !== false || setting.title !== 'Outlook') &&
         (options.macroComputers !== false || !setting.macroComputers) &&
+        (options.routineSharing !== false || !setting.routineSharing) &&
         (options.desktopDownload !== false ||
           setting.title !== 'Download the desktop app') &&
         (options.agentNotifications !== false ||
