@@ -17,8 +17,9 @@ const isEnter = (hotkey: ValidHotkey) =>
 
 /**
  * Whether a conversation a pane has just shown takes keyboard focus in its
- * composer. A click, Enter, or Cmd+K opened it to write in; arrowing or
- * `j` / `k` through a list only previews it, so focus stays in the list.
+ * composer. Enter or Cmd+K opened it to write in. A click only shows it, so
+ * the list it came from keeps its keys (`e` marks it done, Enter then
+ * focuses the composer); arrowing or `j` / `k` through a list previews it.
  * Back/Forward and view switches leave focus alone, and a tap never takes it,
  * since that would raise the on-screen keyboard.
  */
@@ -30,7 +31,9 @@ export function arrivalFocusesComposer(pane: PaneArrival): boolean {
   const source = pane.lastNavigationSource();
   if (shouldAutofocusNavigation(source, cause)) return true;
   if (source && VIEW_SWITCH_SOURCES.has(source)) return false;
-  if (isModality('mouse')) return true;
 
+  // The last command stays recorded through later clicks, so an Enter
+  // counts only while the keyboard is still the last input.
+  if (!isModality('keyboard')) return false;
   return lastExecutedCommand()?.hotkeys?.some(isEnter) ?? false;
 }
