@@ -42,13 +42,12 @@ mod import_requests;
 /// Bounded live rule discovery for readers and owner authoring.
 pub mod email_rule_discovery;
 
-/// Shared fixtures for CRM repository and HTTP integration tests.
-#[cfg(any(test, feature = "test-utils"))]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "test fixtures use runtime SQL so the test-utils feature builds with SQLx offline"
-)]
-pub mod company_test_fixtures;
+#[cfg(test)]
+extern crate self as crm_outbound;
+
+#[cfg(test)]
+#[path = "../../tests/support/company_test_fixtures.rs"]
+mod company_test_fixtures;
 
 #[cfg(test)]
 mod test_receipts;

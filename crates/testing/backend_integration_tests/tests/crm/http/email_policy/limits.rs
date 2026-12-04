@@ -1,6 +1,6 @@
 //! Admission is identical for validation and activation, with atomic refusal.
 use super::*;
-use crm_outbound::company_test_fixtures::{insert_company, insert_contact};
+use crate::company_test_fixtures::{insert_company, insert_contact};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn resource_refusal_keeps_legacy_consent_history_and_identity_unchanged(

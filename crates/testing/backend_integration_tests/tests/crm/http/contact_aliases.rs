@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use crm_outbound::company_test_fixtures::insert_contact_alias;
+use crate::company_test_fixtures::insert_contact_alias;
 
 use super::previews::{MEMBER, OUTSIDER, OWNER, app, send};
 

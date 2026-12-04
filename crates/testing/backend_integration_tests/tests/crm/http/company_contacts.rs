@@ -1,5 +1,6 @@
 //! The company read and Team list routes over real access checks, the real
 //! service and migrated storage.
+use crate::company_test_fixtures::{insert_company, insert_named, seed_company, seed_team};
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -8,11 +9,8 @@ use axum::{
 };
 use crm_core::service::CrmServiceImpl;
 use crm_inbound::axum_router::{CrmRouterState, get_company, list_company_contacts_page};
+use crm_outbound::companies_repo::CompaniesRepositoryImpl;
 use crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver;
-use crm_outbound::{
-    companies_repo::CompaniesRepositoryImpl,
-    company_test_fixtures::{insert_company, insert_named, seed_company, seed_team},
-};
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;

@@ -1,7 +1,7 @@
 use super::*;
+use crate::company_test_fixtures::{fetch_company_hidden, fetch_email_sync, seed_team};
 use crm_core::model::{CrmError, MailboxDomainConflict};
 use crm_inbound::axum_router::blocked_domains;
-use crm_outbound::company_test_fixtures::{fetch_company_hidden, fetch_email_sync, seed_team};
 
 const GUARD_OWNER: &str = "macro|owner@mail.example.com";
 // Reserved example domains are not personal providers; build a synthetic fixture.

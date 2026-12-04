@@ -1,5 +1,9 @@
 //! Real HTTP extraction, domain policy and migrated persistence in an owned fixture.
 mod mailbox_domains;
+use crate::company_test_fixtures::{
+    count_contacts, email_thread_allowed as allowed, fetch_company_for_domain, insert_company,
+    insert_contact, insert_email_link, insert_interaction, seed_email_privacy as setup,
+};
 use chrono::Utc;
 use crm_core::{
     companies_repo::CompaniesRepository,
@@ -7,13 +11,7 @@ use crm_core::{
     email_privacy::EmailPrivacyRepository,
     email_rules::{EmailPolicyActorKind, EmailPolicyAuditAction},
 };
-use crm_outbound::{
-    companies_repo::CompaniesRepositoryImpl,
-    company_test_fixtures::{
-        count_contacts, email_thread_allowed as allowed, fetch_company_for_domain, insert_company,
-        insert_contact, insert_email_link, insert_interaction, seed_email_privacy as setup,
-    },
-};
+use crm_outbound::companies_repo::CompaniesRepositoryImpl;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;

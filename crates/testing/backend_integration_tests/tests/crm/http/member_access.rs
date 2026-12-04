@@ -1,4 +1,5 @@
 //! Revocation through the real HTTP, search and aggregate-list service paths.
+use crate::company_test_fixtures::{insert_company, seed_team};
 use axum::{
     Router,
     body::Body,
@@ -15,7 +16,6 @@ use crm_core::{
     service::{CrmService, CrmServiceImpl},
 };
 use crm_inbound::axum_router::{self, CrmRouterState};
-use crm_outbound::company_test_fixtures::{insert_company, seed_team};
 use crm_outbound::{
     companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
     search_repo::CrmSearchRepositoryImpl,

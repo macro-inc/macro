@@ -1,10 +1,10 @@
 use super::*;
+use crate::company_test_fixtures::{
+    insert_company, insert_contact_with_source, insert_interaction,
+};
 use chrono::Utc;
 use crm_core::email_policy_api::EmailPolicyActor;
 use crm_core::{email_policy_preview::*, email_privacy::EmailBlockScope};
-use crm_outbound::company_test_fixtures::{
-    insert_company, insert_contact_with_source, insert_interaction,
-};
 
 async fn start(app: &Router, rules: Value, previous: Option<Uuid>) -> (StatusCode, Value) {
     let token = request(app, "owner", "/policy", None).await.1["token"].clone();

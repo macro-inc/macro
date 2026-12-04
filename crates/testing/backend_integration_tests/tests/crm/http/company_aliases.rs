@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use crm_outbound::company_test_fixtures::insert_company_alias;
+use crate::company_test_fixtures::insert_company_alias;
 
 use super::previews::{MEMBER, OUTSIDER, OWNER, app, send};
 
@@ -71,12 +71,12 @@ async fn a_contact_moved_to_an_old_id_joins_the_company_it_was_merged_into(pool:
     insert_company_alias(&pool, into_visible, Uuid::from_u128(105)).await;
     insert_company_alias(&pool, into_foreign, Uuid::from_u128(201)).await;
     let contact = Uuid::now_v7();
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO crm_contacts (id, team_id, name, first_interaction, last_interaction)
          VALUES ($1, $2, 'By name', now(), now())",
+        contact,
+        Uuid::from_u128(0xa),
     )
-    .bind(contact)
-    .bind(Uuid::from_u128(0xa))
     .execute(&pool)
     .await
     .unwrap();

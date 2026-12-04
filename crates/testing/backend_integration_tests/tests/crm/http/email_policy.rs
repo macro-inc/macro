@@ -2,14 +2,12 @@
 mod authority;
 mod limits;
 mod preview;
+use crate::company_test_fixtures::{consent_to_mailbox, seed_email_policy as setup};
 use crm_core::{
     email_policy::*,
     email_privacy::{EmailPrivacyChange, EmailPrivacyRepository},
 };
-use crm_outbound::{
-    companies_repo::{CompaniesRepositoryImpl, ContactWriteGate},
-    company_test_fixtures::{consent_to_mailbox, seed_email_policy as setup},
-};
+use crm_outbound::companies_repo::{CompaniesRepositoryImpl, ContactWriteGate};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;

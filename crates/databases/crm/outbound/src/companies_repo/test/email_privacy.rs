@@ -4,9 +4,7 @@ mod thread_exclusions;
 
 use super::helpers::*;
 use crate::companies_repo::CompaniesRepositoryImpl;
-use crate::company_test_fixtures::{
-    deliver_contact as deliver, email_thread_allowed as allowed, seed_email_privacy as setup,
-};
+use crate::company_test_fixtures::{email_thread_allowed as allowed, seed_email_privacy as setup};
 use chrono::Utc;
 use crm_core::companies_repo::CompaniesRepository;
 use crm_core::email_policy_api::{EmailPolicyActor, EmailPolicyAuthoringRepository};
@@ -17,6 +15,26 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 const OWNER: &str = "macro|owner@example.com";
+
+async fn deliver(
+    repo: &CompaniesRepositoryImpl,
+    team: Uuid,
+    link: Uuid,
+    email: &str,
+) -> anyhow::Result<()> {
+    repo.populate_contact(
+        &team,
+        &link,
+        email.split('@').nth(1).unwrap(),
+        email,
+        None,
+        Utc::now(),
+        Utc::now(),
+        true,
+    )
+    .await?;
+    Ok(())
+}
 
 #[sqlx::test(migrations = false)]
 async fn rollout_and_rollback_preserve_records_and_do_not_inherit_consent(
