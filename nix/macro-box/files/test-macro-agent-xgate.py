@@ -139,8 +139,9 @@ class DriverFile(unittest.TestCase):
             path = os.path.join(directory, "driver")
             driver = xgate.Driver(path)
             logged = []
-            original = xgate.log
-            xgate.log = logged.append
+            gate = sys.modules["macro_agent_gate"]
+            original = gate.log
+            gate.log = logged.append
             try:
                 for present in (False, False, True, True, False):
                     if present:
@@ -150,7 +151,7 @@ class DriverFile(unittest.TestCase):
                     driver.checked = float("-inf")
                     driver.driving()
             finally:
-                xgate.log = original
+                gate.log = original
             self.assertEqual(len(logged), 3)
             self.assertIn("nobody drives", logged[0])
             self.assertIn("a person drives", logged[1])
