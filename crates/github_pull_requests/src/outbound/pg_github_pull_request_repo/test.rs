@@ -763,3 +763,59 @@ async fn stack_payload_chunks_commit_atomically(pool: PgPool) {
         "accepted"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stack_guards_leave_single_connection_data_pool_available(pool: PgPool) {
+    use crate::domain::models::GithubPullRequestStackUpdate;
+    use std::time::Duration;
+
+    let data = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let repo = PgGithubPullRequestRepo::new(data.clone());
+    repo.upsert_row(&row("macro/app/pull/7", None).into())
+        .await
+        .unwrap();
+
+    let guards = tokio::time::timeout(Duration::from_secs(2), async {
+        let mut guards = Vec::new();
+        for number in 0..5 {
+            guards.push(
+                repo.lock_stack_sync(&format!("owner/repo-{number}"))
+                    .await
+                    .unwrap(),
+            );
+        }
+        assert_eq!(repo.stored_stack("macro/app/pull/7").await.unwrap(), None);
+        assert_eq!(
+            repo.stored_stacks(&["macro/app/pull/7".into()])
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            repo.update_stacks(&[GithubPullRequestStackUpdate {
+                github_key: "macro/app/pull/7".into(),
+                stack: None,
+            }])
+            .await
+            .unwrap()
+            .len(),
+            1
+        );
+        guards
+    })
+    .await
+    .expect("all guard slots must leave data reads and writes available");
+
+    assert_eq!(data.size(), 1);
+    drop(guards);
+    tokio::time::timeout(Duration::from_secs(2), repo.lock_stack_sync("OWNER/REPO-0"))
+        .await
+        .expect("dropping a guard must release the repository lock")
+        .unwrap();
+    data.close().await;
+}

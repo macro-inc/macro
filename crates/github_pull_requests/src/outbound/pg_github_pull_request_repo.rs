@@ -8,6 +8,7 @@ mod listing;
 mod test;
 
 use sqlx::PgPool;
+use std::time::Duration;
 
 use crate::domain::{
     models::{
@@ -21,12 +22,22 @@ use crate::domain::{
 #[derive(Clone)]
 pub struct PgGithubPullRequestRepo {
     pool: PgPool,
+    locks: PgPool,
 }
 
 impl PgGithubPullRequestRepo {
     /// Create a repository over `pool`.
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        // Guards span provider calls, so neither holders nor waiters use data connections.
+        let locks = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .acquire_timeout(Duration::from_secs(5))
+            .connect_lazy_with(
+                (*pool.connect_options())
+                    .clone()
+                    .options([("lock_timeout", "5s"), ("statement_timeout", "10s")]),
+            );
+        Self { pool, locks }
     }
 }
 
@@ -365,7 +376,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
 
     #[tracing::instrument(skip_all, err)]
     async fn lock_stack_sync(&self, repository: &str) -> Result<Box<dyn Send>, Self::Err> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.locks.begin().await?;
         sqlx::query!("SET LOCAL statement_timeout = '5s'")
             .execute(&mut *tx)
             .await?;
