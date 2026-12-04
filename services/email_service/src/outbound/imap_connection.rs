@@ -758,14 +758,14 @@ impl ImapConnectionRepository for PgImapConnections {
 #[derive(Clone)]
 pub struct ImapConnectionClient {
     pub(super) accounts: std::sync::Arc<dyn ImapAccounts>,
-    hints: std::sync::Arc<imap_engine::outbound::provider_hint::ProviderHints>,
+    hints: std::sync::Arc<dyn imap_engine::domain::inbound::ImapProviderHints>,
 }
 impl ImapConnectionClient {
-    pub fn new(accounts: std::sync::Arc<dyn ImapAccounts>) -> Self {
-        Self {
-            accounts,
-            hints: Default::default(),
-        }
+    pub fn new(
+        accounts: std::sync::Arc<dyn ImapAccounts>,
+        hints: std::sync::Arc<dyn imap_engine::domain::inbound::ImapProviderHints>,
+    ) -> Self {
+        Self { accounts, hints }
     }
 }
 impl ImapConnectionGateway for ImapConnectionClient {

@@ -24,7 +24,7 @@ use feature_flags::outbound::posthog::PostHogFeatureFlags;
 use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
 use tokio_util::task::TaskTracker;
 
-pub use imap::imap_engine;
+pub use imap::{imap_engine, imap_provider_hints};
 
 /// The IMAP gateway over this process's engine, for interactive work; workers
 /// derive their background classes with `with_operation_class`.

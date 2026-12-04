@@ -591,6 +591,7 @@ async fn main() -> anyhow::Result<()> {
             repository: email_service::outbound::imap_connection::PgImapConnections(db.clone()),
             gateway: email_service::outbound::imap_connection::ImapConnectionClient::new(
                 engine.clone(),
+                email_service::composition::imap_provider_hints(),
             ),
             enrollment: imap_flags.clone(),
         },

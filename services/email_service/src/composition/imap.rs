@@ -120,3 +120,8 @@ pub(crate) fn engine_pool(url: &str) -> Result<sqlx::PgPool, sqlx::Error> {
 
 #[cfg(test)]
 mod test;
+
+/// The passive provider classification enrollment shows before verification.
+pub fn imap_provider_hints() -> Arc<dyn imap_engine::domain::inbound::ImapProviderHints> {
+    Arc::new(imap_engine::outbound::provider_hint::ProviderHints::default())
+}
