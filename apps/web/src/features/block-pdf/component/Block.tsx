@@ -2,8 +2,6 @@ import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { SidePanel } from '@components/app/side-panel';
 import { blockDataSignalAs, useBlockId, useIsNestedBlock } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
-import { FileDisplayFailedPanel } from '@core/component/FileDisplayFailedPanel';
-import { PreviewUnavailable } from '@core/component/PreviewUnavailable';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createMethodRegistration } from '@core/orchestrator';
 import { blockHandleSignal, blockMetadataSignal } from '@core/signal/load';
@@ -13,9 +11,8 @@ import {
   useIsDocumentOwner,
 } from '@core/signal/permissions';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
-import { Telemetry } from '@macro-inc/observability';
 import { useSearchParams } from '@solidjs/router';
-import { ErrorBoundary, Show } from 'solid-js';
+import { Show } from 'solid-js';
 import { usePdfDocument } from '../context/pdf-document-context';
 import type { PdfBlockData } from '../definition';
 import { createPdfRouteTarget } from '../primitives/create-pdf-route-target';
@@ -51,40 +48,26 @@ export default function BlockPdf() {
 
   return (
     <DocumentBlockContainer fileLabel="PDF">
-      <ErrorBoundary
-        fallback={(error, reset) => {
-          Telemetry.error(error, {
-            surface: 'pdf-block',
-            'document.id': documentId,
-          });
-          return (
-            <PreviewUnavailable documentId={documentId} entityKind="pdf">
-              <FileDisplayFailedPanel label="PDF" onRetry={reset} />
-            </PreviewUnavailable>
-          );
+      <PdfDocument
+        documentId={documentId}
+        documentVersionId={metadata()?.documentVersionId}
+        documentName={documentName()}
+        documentProxy={data()?.documentProxy}
+        viewLocation={data()?.viewLocation}
+        modificationData={data()?.documentMetadata.modificationData}
+        isNested={isNested}
+        portalScope="block"
+        permissions={{
+          canComment: canComment(),
+          canEdit: canEdit(),
+          isOwner: isOwner(),
         }}
+        locationParams={getLocationParams(searchParams)}
+        navigationTarget={target()}
+        registerMethods={registerMethods}
       >
-        <PdfDocument
-          documentId={documentId}
-          documentVersionId={metadata()?.documentVersionId}
-          documentName={documentName()}
-          documentProxy={data()?.documentProxy}
-          viewLocation={data()?.viewLocation}
-          modificationData={data()?.documentMetadata.modificationData}
-          isNested={isNested}
-          portalScope="block"
-          permissions={{
-            canComment: canComment(),
-            canEdit: canEdit(),
-            isOwner: isOwner(),
-          }}
-          locationParams={getLocationParams(searchParams)}
-          navigationTarget={target()}
-          registerMethods={registerMethods}
-        >
-          <PdfBlockContent />
-        </PdfDocument>
-      </ErrorBoundary>
+        <PdfBlockContent />
+      </PdfDocument>
     </DocumentBlockContainer>
   );
 }
