@@ -377,11 +377,14 @@ export function Channel(props: ChannelProps) {
     onDestinationsChanged: () => threadListNavigation()?.requestLayoutUpdate(),
   });
   // While the unread pill points down it sits over the list's end: the list
-  // keeps that room free, so the pill never covers the last lines.
+  // keeps that room free, so the pill never covers the last lines. The chip is
+  // a new object on every scroll state the list publishes: read only its
+  // direction, or each publish changes the insets and the list publishes again.
+  const unreadChipDirection = createMemo(() => unread.chip()?.direction);
   const threadListInsets = () => {
     const base = threadListScrollInsets();
     const pillBelow =
-      !callPanel && !findBar.isOpen() && unread.chip()?.direction === 'below';
+      !callPanel && !findBar.isOpen() && unreadChipDirection() === 'below';
     return pillBelow
       ? { ...base, end: base.end + BELOW_PILL_RESERVE_PX }
       : base;

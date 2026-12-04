@@ -853,6 +853,10 @@ export function ThreadList(props: ThreadListProps) {
   createEffect(
     on(insets, (current, previous) => {
       if (!previous || !lifecycle.isReady()) return;
+      // Callers may pass an equal new object on every render; publishing for
+      // it would feed their next render.
+      if (current.start === previous.start && current.end === previous.end)
+        return;
       const delta = current.start + current.end - previous.start - previous.end;
       const previousDistance =
         virtualizer.getTotalSize() -
