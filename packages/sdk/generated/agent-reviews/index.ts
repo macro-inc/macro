@@ -240,6 +240,69 @@ export type DecisionVia =
 /**  One to [`MAX_DRAFTS`] drafts of one kind. */
 export type DraftList<Draft> = Draft[];
 
+/**  What a Drive item loses, or why it is not imported. */
+export type DriveLoss =
+/**  A file over the import's size limit; it is not imported. */
+"too_large" |
+/**
+ *  A file Drive lists without a size; it is not imported, since its size
+ *  cannot be checked against the limit.
+ */
+"unknown_size" |
+/**
+ *  An item whose owner turned off downloading and copying
+ *  (`capabilities.canDownload` is false); it is not imported.
+ */
+"restricted" |
+/**  A file whose type Macro cannot store; it is not imported. */
+"unsupported_file_type" |
+/**
+ *  A Form, Drawing, Site, Map or other Google-native item with no file
+ *  to import; it is not imported.
+ */
+"unsupported_google_type" |
+/**  A shortcut; it is not imported (its target is, when it is in My Drive). */
+"shortcut";
+
+/**  How many items lost one thing. */
+export type DriveLossCount = {
+	/**  What was lost. */
+	loss: DriveLoss,
+	/**  Items affected. */
+	count: number,
+};
+
+/**  What a Google Drive plan holds, for the review card. */
+export type DriveReport = {
+	/**  Folders, each becoming a Macro folder. */
+	folders: number,
+	/**  Google Docs, each becoming a markdown document. */
+	documents: number,
+	/**  Files (uploads, and Sheets and Slides exported), each becoming a file. */
+	files: number,
+	/**
+	 *  Bytes of the uploaded files to download, as Drive lists them.
+	 *  Exported as a number: totals stay far below 2^53.
+	 */
+	bytes: number | null,
+	/**
+	 *  Sheets and Slides among `files`, whose size is known only once they
+	 *  are exported (not in `bytes`).
+	 */
+	exports?: number,
+	/**
+	 *  Items the Drive account sees outside My Drive (shared with the user
+	 *  but not added, or in shared drives): not imported.
+	 */
+	outsideMyDrive: number,
+	/**  Items already in Macro from an earlier import, left as they are. */
+	alreadyImported: number,
+	/**  The largest file the import downloads, in bytes. */
+	fileLimit: number | null,
+	/**  What cannot be carried over, by kind. */
+	losses: DriveLossCount[],
+};
+
 /**  An address that passes [`is_valid_email`]; decoding rejects any other string. */
 export type EmailAddress = string;
 
@@ -420,7 +483,16 @@ export type ImportKind =
 /**  A ClickUp List. */
 "clickup_list" |
 /**  A ClickUp task or subtask. */
-"clickup_task";
+"clickup_task" |
+/**  A Google Drive folder. */
+"drive_folder" |
+/**  A Google Doc, imported as a markdown document. */
+"drive_document" |
+/**
+ *  A Drive file (uploaded, or a Sheet or Slides deck exported), imported
+ *  as a file document.
+ */
+"drive_file";
 
 /**  Which source's staged plan an import review presents. */
 export type ImportReviewSource =
@@ -437,7 +509,9 @@ export type ImportReviewSource =
 /**  An Asana plan, staged by ImportFromAsana. */
 "asana" |
 /**  A ClickUp plan, staged by ImportFromClickup. */
-"clickup";
+"clickup" |
+/**  A Google Drive plan, staged by ImportFromGoogleDrive. */
+"google_drive";
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =
@@ -568,6 +642,8 @@ export type NotionImportReport_Deserialize = {
 	failureCount?: number,
 	/**  A HubSpot plan's counts, owners and losses. */
 	hubspot?: CrmReport | null,
+	/**  A Google Drive plan's counts, sizes and losses. */
+	drive?: DriveReport | null,
 	/**  An Attio plan's counts, owners and losses. */
 	attio?: CrmReport | null,
 };
@@ -665,6 +741,8 @@ export type NotionImportReport_Serialize = {
 	failureCount: number,
 	/**  A HubSpot plan's counts, owners and losses. */
 	hubspot?: CrmReport | null,
+	/**  A Google Drive plan's counts, sizes and losses. */
+	drive?: DriveReport | null,
 	/**  An Attio plan's counts, owners and losses. */
 	attio?: CrmReport | null,
 };
@@ -1105,6 +1183,8 @@ export type RunErrorKind =
 "not_connected" |
 /**  The source kept rate limiting the import. */
 "rate_limited" |
+/**  Macro's daily quota with the source ran out; it resets the next day. */
+"project_quota" |
 /**  The source could not be reached or answered with an error. */
 "unreachable" |
 /**  The AI work planning needs was refused (usage or billing). */

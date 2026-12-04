@@ -177,6 +177,11 @@ pub struct MergedRecord {
     pub id: Uuid,
     /// Display name, as listings show it.
     pub name: String,
+    /// What the review calls it when another record in the merge shares its
+    /// name: the name and, in parentheses, what tells it apart. Absent when
+    /// the name is enough.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// A pipeline in which the record that stays will have more than one entry.

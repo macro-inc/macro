@@ -18,7 +18,8 @@ no I/O.
   (`src/code_steps.md`, how to write a code step: the one description
   CreateRoutine, the scheduler's drafter and the Compose Routines skill read),
   `STEP_CONTEXT` (the type of
-  `main`'s argument: `run`, `routine`, `trigger`, `steps`, `knobs`), `code_version`
+  `main`'s argument: `run`, `routine`, `trigger`, `steps`, `knobs`, `inputs`,
+  `subRoutines`), `code_version`
   (the SDK fingerprint plus a hash of `STEP_CONTEXT`, recorded as `sdk`),
   `assign_step_ids` (ids from titles, on save) and `check_files` (each code
   step's file, with `steps` typed from the code steps before it).
@@ -30,6 +31,17 @@ no I/O.
   `sentence_runs`, that sentence read with its knobs as text and values, as a
   routine suggestion's card shows it (none for a sentence showing an entity
   knob, whose item's name this crate doesn't know).
+- `src/sub_routine.rs`: sub-routine definitions (`sub_routines` on a
+  program): routines its runs spawn, each with an id code names it by
+  (`subRoutines.<id>.spawn`), a name, look, description, trigger (`once`,
+  optionally `after_minutes`, or `cron`), typed `inputs` (what changes with
+  each spawn, read as `inputs.<name>`, unlike knobs) and its own steps and
+  knobs. `SubRoutineDefinition::spawn` checks the inputs a spawn gives and
+  returns the program the spawned routine runs (its `inputs` holding their
+  values); `check_files` writes a file per definition code step
+  (`sub_<id>_<n>.ts`, `CheckFile::sub_routine`), typed exactly as the
+  spawned routine's own file, so the parent's check stands for every spawn.
+  One level: a definition has no definitions.
 - `src/plan.rs`: `StepRecord`, what each step of a run did and how long it
   took. A code step can hold a failed call's diagnostic and the full call
   tally even when its detail list is truncated.

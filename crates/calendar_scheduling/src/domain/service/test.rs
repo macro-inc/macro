@@ -333,6 +333,12 @@ impl Directory for Members {
             },
         ])
     }
+    async fn user_name(&self, user: &str) -> Result<Option<String>, Error> {
+        Ok((user == "admin").then(|| "Ada Lovelace".into()))
+    }
+    async fn team_name(&self, _: Uuid) -> Result<Option<String>, Error> {
+        Ok(Some("Analytical Engines".into()))
+    }
 }
 type TestService = Service<Arc<Memory>, Arc<Calendar>, Members>;
 fn profile(team: Option<Uuid>) -> Profile {
@@ -701,6 +707,12 @@ async fn approval_rechecks_assigned_hosts_even_after_link_removal() {
         }
         async fn members(&self, _: Uuid) -> Result<Vec<TeamMember>, Error> {
             Ok(self.0.lock().unwrap().clone())
+        }
+        async fn user_name(&self, _: &str) -> Result<Option<String>, Error> {
+            Ok(None)
+        }
+        async fn team_name(&self, _: Uuid) -> Result<Option<String>, Error> {
+            Ok(None)
         }
     }
     let members = Arc::new(Mutex::new(vec![
@@ -1770,6 +1782,7 @@ mod booking_account;
 mod booking_links;
 
 mod management;
+mod page_name;
 mod replacement;
 
 #[cfg(all(feature = "client", feature = "inbound"))]

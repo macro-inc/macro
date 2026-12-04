@@ -22,7 +22,7 @@ import {
   parseISO,
   startOfDay,
 } from 'date-fns';
-import { type Accessor, createMemo } from 'solid-js';
+import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
 import {
   type CalendarEvent,
   DEFAULT_GUEST_POLICY,
@@ -194,7 +194,7 @@ function mapTeamOooItem(item: TeamOutOfOfficeItem): CalendarEvent {
     attendees: [],
     guestPolicy: DEFAULT_GUEST_POLICY,
     viewerCan: NO_VIEWER_CAPABILITIES,
-    recurrenceLines: [],
+    recurrenceLines: [...(item.recurrenceLines ?? [])],
     sourceCalendarIds: [TEAM_OOO_SOURCE_ID],
     eventType: EventType.out_of_office,
     timeZone: time.kind === 'timed' ? (time.timeZone ?? undefined) : undefined,
@@ -403,8 +403,12 @@ export function useTeamOooEvents(
 
 /** One teammate absence window for list surfaces. */
 export interface TeamOooWindow {
+  /** The occurrence's id, the same as its event model's. */
+  id: string;
   ownerId: string;
   eventId: string;
+  /** Whether the absence belongs to a repeating series. */
+  recurring: boolean;
   /** Read-only event model used to open the shared event details surface. */
   event: CalendarEvent;
   occurrenceKey: string;
@@ -429,8 +433,15 @@ export interface UpcomingTeamOoo {
   isError: Accessor<boolean>;
 }
 
-/** Teammates' out-of-office windows from today forward, soonest first. */
+/**
+ * Teammates' out-of-office windows that have not ended, soonest first, so a
+ * repeating series' row moves on to its next occurrence while the list stays
+ * open.
+ */
 export function useUpcomingTeamOoo(): UpcomingTeamOoo {
+  const [now, setNow] = createSignal(Date.now());
+  const clock = setInterval(() => setNow(Date.now()), 60_000);
+  onCleanup(() => clearInterval(clock));
   const rangeStart = new Date();
   rangeStart.setHours(0, 0, 0, 0);
   const rangeEnd = new Date(rangeStart);
@@ -438,7 +449,7 @@ export function useUpcomingTeamOoo(): UpcomingTeamOoo {
   const range = createCalendarOccurrenceQueryRange(rangeStart, rangeEnd);
   const teamOoo = useTeamOooItems(() => range);
 
-  const windows = createMemo<TeamOooWindow[]>(() => {
+  const fetched = createMemo<TeamOooWindow[]>(() => {
     // Refresh errors retain same-window rows; isError remains available to
     // show the failure alongside the last known absences.
     return teamOoo.items().map((item) => {
@@ -447,12 +458,15 @@ export function useUpcomingTeamOoo(): UpcomingTeamOoo {
         time.kind === 'timed'
           ? [new Date(time.startsAt), new Date(time.endsAt), false]
           : [parseISO(time.startDate), parseISO(time.endDate), true];
+      const event = mapTeamOooItem(item);
       return {
+        id: event.id,
         ownerId: item.ownerId,
         eventId: item.eventId,
+        recurring: event.recurrenceLines.length > 0,
         occurrenceKey: item.occurrenceKey,
         name: getDisplayName(tryMacroId(item.ownerId)),
-        event: mapTeamOooItem(item),
+        event,
         title: item.title ?? undefined,
         start,
         end,
@@ -460,6 +474,10 @@ export function useUpcomingTeamOoo(): UpcomingTeamOoo {
       };
     });
   });
+
+  const windows = createMemo(() =>
+    fetched().filter((window) => window.end.getTime() > now())
+  );
 
   return {
     windows,

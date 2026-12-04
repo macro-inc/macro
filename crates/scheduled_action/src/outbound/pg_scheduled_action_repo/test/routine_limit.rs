@@ -134,7 +134,10 @@ async fn enabling_at_the_limit_leaves_the_routine_paused(pool: PgPool) {
         configuration_revision: paused.configuration_revision.next().unwrap(),
         ..paused.clone()
     };
-    let error = repo.update_action(enabled, Some(FREE)).await.unwrap_err();
+    let error = repo
+        .update_action(enabled, Some(FREE), None)
+        .await
+        .unwrap_err();
     assert!(limit_reached(&error));
     let stored = repo.get_action(&paused.id.unwrap()).await.unwrap().unwrap();
     assert!(!stored.enabled);

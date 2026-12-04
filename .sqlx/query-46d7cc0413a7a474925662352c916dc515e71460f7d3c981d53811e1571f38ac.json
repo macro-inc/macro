@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT 1 AS \"one!\" FROM \"Document\"\n        WHERE id = $1 AND owner = $2 AND \"deletedAt\" IS NULL AND \"contentState\" = 'ready'\n        FOR SHARE\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "one!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "46d7cc0413a7a474925662352c916dc515e71460f7d3c981d53811e1571f38ac"
+}

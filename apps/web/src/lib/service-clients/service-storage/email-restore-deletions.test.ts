@@ -84,6 +84,16 @@ const update = (id: string) => ({
   __typename: 'SoupUpdated',
   item: { __typename: 'GraphqlSoupEmailThread', id },
 });
+/** The Trash's update of 'one', read from the primary before the restore
+ * committed. */
+const outOfInbox = {
+  __typename: 'SoupUpdated',
+  item: {
+    __typename: 'GraphqlSoupEmailThread',
+    id: 'one',
+    inboxVisible: false,
+  },
+};
 
 type Frame = {
   data: { soupUpdates: unknown[] };
@@ -162,6 +172,7 @@ async function deliver({
       stamp: result.extensions?.cacheSessionGeneration,
     })),
     outcome: span.attributes['email.deletion_recheck.outcome'],
+    patch: span.attributes['email.deletion_recheck.patch'],
   };
 }
 
@@ -195,6 +206,7 @@ describe('createEmailRestoreDeletionExchange', () => {
       expect(await deliver({ soupEntity })).toEqual({
         delivered: [updateOfTwo],
         outcome: 'kept',
+        patch: 'deletion',
       });
     }
   );
@@ -211,6 +223,7 @@ describe('createEmailRestoreDeletionExchange', () => {
           { soupUpdates: [deletion('one')], failed: false },
         ],
         outcome: 'deleted',
+        patch: 'deletion',
       });
     }
   );
@@ -222,6 +235,7 @@ describe('createEmailRestoreDeletionExchange', () => {
     expect(await deliver(read)).toEqual({
       delivered: [updateOfTwo],
       outcome: 'unread',
+      patch: 'deletion',
     });
   });
 
@@ -242,6 +256,7 @@ describe('createEmailRestoreDeletionExchange', () => {
         { soupUpdates: [deletion('one')], failed: false, stamp },
       ],
       outcome: 'deleted',
+      patch: 'deletion',
     });
   });
 
@@ -256,6 +271,7 @@ describe('createEmailRestoreDeletionExchange', () => {
       expect(await deliver({ soupEntity: null })).toEqual({
         delivered: [updateOfTwo],
         outcome: 'deferred',
+        patch: 'deletion',
       });
       expect(pending).toHaveLength(1);
     } finally {
@@ -275,6 +291,33 @@ describe('createEmailRestoreDeletionExchange', () => {
     ).toEqual({
       delivered: [{ soupUpdates: [], failed: true }],
       outcome: 'kept',
+      patch: 'deletion',
+    });
+  });
+
+  it("keeps the Trash's late update out of the Inbox from the cache when the primary shows the thread in Mail", async () => {
+    expect(
+      await deliver({
+        soupEntity: IN_INBOX,
+        frame: { data: { soupUpdates: [outOfInbox, update('two')] } },
+      })
+    ).toEqual({
+      delivered: [updateOfTwo],
+      outcome: 'kept',
+      patch: 'update',
+    });
+  });
+
+  it('passes an update out of the Inbox on when the primary shows the thread out of Mail', async () => {
+    expect(
+      await deliver({
+        soupEntity: IN_TRASH,
+        frame: { data: { soupUpdates: [outOfInbox, update('two')] } },
+      })
+    ).toEqual({
+      delivered: [updateOfTwo, { soupUpdates: [outOfInbox], failed: false }],
+      outcome: 'deleted',
+      patch: 'update',
     });
   });
 });

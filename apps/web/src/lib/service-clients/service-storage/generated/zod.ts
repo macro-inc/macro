@@ -2571,6 +2571,12 @@ export const listTeamOutOfOfficeResponse = zod
           ownerId: zod
             .string()
             .describe('Macro user id of the teammate who is out.'),
+          recurrenceLines: zod
+            .array(zod.string())
+            .optional()
+            .describe(
+              'RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the\nseries this occurrence belongs to, empty for a one-off absence.'
+            ),
           time: zod
             .union([
               zod
@@ -12281,6 +12287,12 @@ export const previewCrmMergeResponse = zod
                                 zod
                                   .object({
                                     id: zod.uuid().describe('Record id.'),
+                                    label: zod
+                                      .string()
+                                      .nullish()
+                                      .describe(
+                                        'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+                                      ),
                                     name: zod
                                       .string()
                                       .describe(
@@ -12293,6 +12305,12 @@ export const previewCrmMergeResponse = zod
                             survivor: zod
                               .object({
                                 id: zod.uuid().describe('Record id.'),
+                                label: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+                                  ),
                                 name: zod
                                   .string()
                                   .describe(
@@ -12384,6 +12402,12 @@ export const previewCrmMergeResponse = zod
         zod
           .object({
             id: zod.uuid().describe('Record id.'),
+            label: zod
+              .string()
+              .nullish()
+              .describe(
+                'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+              ),
             name: zod.string().describe('Display name, as listings show it.'),
           })
           .describe('A record as the review names it.')
@@ -12392,6 +12416,12 @@ export const previewCrmMergeResponse = zod
     survivor: zod
       .object({
         id: zod.uuid().describe('Record id.'),
+        label: zod
+          .string()
+          .nullish()
+          .describe(
+            'What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough.'
+          ),
         name: zod.string().describe('Display name, as listings show it.'),
       })
       .describe('A record as the review names it.'),

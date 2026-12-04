@@ -18,7 +18,9 @@ composition root.
   import map (`NODE_ALLOWED`, `NODE_BUILTINS`; blocked built-ins resolve to
   `deno/unavailable.mjs`).
 - `src/outbound/deno/bootstrap.mjs`: program loading, unattended dry runs
-  (a routine's entity knobs, marked `$entity`, reach `main` as SDK handles),
+  (a routine's entity knobs, marked `$entity`, reach `main` as SDK handles;
+  its `subRoutines` ids become `{ spawn }` over `macro.routines.spawn`, and
+  `inputs` defaults to `{}`),
   removing every way to the network but `fetch`, and final JSON protocol.
   Before building the program's client it installs the process's SDK
   policies: the per-operation call budget, diagnostics, and a search limit

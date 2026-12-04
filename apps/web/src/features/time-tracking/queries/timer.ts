@@ -131,9 +131,16 @@ export async function readRunningTimer(
  * half a minute. Not queued offline: the server's
  * clock decides the start. `startedAt` restores an earlier start (Undo).
  * The timer keeps `id`, so a caller can recognize it without the reply.
+ * `plannedSessionId` works from one of the viewer's planned sessions on the
+ * task: the entry the timer saves replaces that session.
  */
 export async function startTimer(
-  args: { id: string; taskId: string; startedAt?: string },
+  args: {
+    id: string;
+    taskId: string;
+    startedAt?: string;
+    plannedSessionId?: string;
+  },
   dependencies: TimerDependencies
 ): Promise<TimeWriteResult<StartTimerMutation['startTimer']>> {
   const { client } = dependencies;
@@ -144,6 +151,7 @@ export async function startTimer(
         taskId: args.taskId,
         timeZone: deviceTimeZone(),
         startedAt: args.startedAt,
+        plannedSessionId: args.plannedSessionId,
       },
     })
     .toPromise();

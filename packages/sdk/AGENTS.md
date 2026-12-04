@@ -86,7 +86,12 @@ enforced by the ordinary backend APIs.
   scheduler's `RoutineTask`. `routines.create(options, { key })` passes
   `?key=`; inside a routine's run the server makes the new routine a
   sub-routine of the running routine, from the credential alone, and a
-  repeated key updates it. `routines.list()` returns top-level routines;
+  repeated key updates it. `subRoutines` (`SubRoutineOptions`) on a steps
+  routine defines the routines its runs spawn, sent as the task's
+  `sub_routines` (their `apps` as `mcp_servers`); `routines.spawn(id, {
+  inputs, at, key, name, trigger, enabled })` (`POST
+  /scheduled-actions/spawn`) spawns one from inside a run, and the Deno
+  bootstrap gives code steps `subRoutines.<id>.spawn` over it. `routines.list()` returns top-level routines;
   `{ includeChildren }` adds active sub-routines and `{ parent }` returns one
   routine's. `Routine.parent()`, `createdByRun()` (a `RoutineRun`), `key()`,
   `children()` and `keepAsOwn()` read and change the link, and
@@ -389,7 +394,11 @@ the existing gateway prefixes.
   the system Status and Priority option ids to names; keep its tables in step
   with `system_properties`' `StatusOption` and `PriorityOption`. Task create
   `propertyValues` replace the service defaults (creator assigned, Not
-  started), so `Task.create` spells them out when it sends any.
+  started), so `Task.create` spells them out when it sends any. Its
+  `dueDate`/`startDate` also take a `'YYYY-MM-DD'` day, sent as that date at
+  00:00 UTC. Viewers with `enable-whole-day-dates` on see that day; with it
+  off, a viewer west of UTC sees the day before. A Date is sent as its
+  instant.
 - Omit `shareWithTeam` from task requests when unspecified so the backend applies session-aware defaults; preserve explicit true and false.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
 - `crm.sharedMailboxes` and `crm.trash` (`src/entities/crm-mailbox-removal/`,

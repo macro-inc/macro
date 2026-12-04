@@ -26,6 +26,7 @@ import type {
   ActionConfiguration,
   ActionConfigurationUpdate,
   AgentTask,
+  RoutineSubRoutine,
   RoutineTask,
   ScheduledAction,
 } from '@service-scheduled-action/generated/schemas';
@@ -40,6 +41,11 @@ import { getCronTrigger } from './triggers';
 /** The apps a program requires, stored beside its steps. */
 function programApps(task: RoutineTask): ScheduleDraft['apps'] {
   return 'steps' in task ? (task.mcp_servers ?? []) : [];
+}
+
+/** The sub-routines a program defines, kept as stored. */
+function programSubRoutines(task: RoutineTask): RoutineSubRoutine[] {
+  return 'steps' in task ? (task.sub_routines ?? []) : [];
 }
 
 /** Whether a program's code steps write as its owner; absent means as the agent. */
@@ -102,6 +108,7 @@ function programDraft(
     dangerouslyOperateAsUser: programOperatesAsUser(schedule.task),
     triggers,
     steps,
+    subRoutines: programSubRoutines(schedule.task),
   };
 }
 
@@ -184,6 +191,7 @@ function buildTask(draft: ScheduleDraft): RoutineTask {
     ? programTaskFor(draft.steps, {
         apps: draft.apps,
         operatesAsUser: draft.dangerouslyOperateAsUser ?? false,
+        subRoutines: draft.subRoutines ?? [],
       })
     : buildAgentTask(draft);
 }
@@ -198,12 +206,16 @@ function programTaskFor(
   options: {
     apps: ScheduleDraft['apps'];
     operatesAsUser: boolean;
+    subRoutines: RoutineSubRoutine[];
     clearsApps?: boolean;
     clearsOperatesAsUser?: boolean;
   }
 ) {
   return {
     steps: stepsToWire(steps),
+    ...(options.subRoutines.length
+      ? { sub_routines: options.subRoutines }
+      : {}),
     ...(options.apps.length || options.clearsApps
       ? { mcp_servers: options.apps }
       : {}),
@@ -249,6 +261,7 @@ function programTask(draft: ScheduleDraft, previous: ScheduledAction) {
     ? programTaskFor(draft.steps, {
         apps: draft.apps,
         operatesAsUser: draft.dangerouslyOperateAsUser ?? false,
+        subRoutines: draft.subRoutines ?? [],
         ...clears,
       })
     : buildTask(draft);
@@ -259,6 +272,7 @@ function programTask(draft: ScheduleDraft, previous: ScheduledAction) {
         programTaskFor(previousSteps, {
           apps: previousApps,
           operatesAsUser: previousOperatesAsUser,
+          subRoutines: programSubRoutines(previous.task),
           ...clears,
         })
       )

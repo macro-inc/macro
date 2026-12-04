@@ -84,7 +84,8 @@ function EmailDetailHeader(
  */
 export function EmailDetail(
   props: EmailBlockViewProps & {
-    listNavigation: NonNullable<EmailThreadToolsOptions['listNavigation']>;
+    /** Mail's list around the thread, when the thread was reached from it. */
+    listNavigation?: EmailThreadToolsOptions['listNavigation'];
     /** The reading pane shows the list beside the thread, so no Back. */
     inReadingPane: boolean;
     hotkeyScope: string;
