@@ -12,10 +12,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use {
-    entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt,
-    entity_access_core::models::EntityPermission, entity_access_core::models::EntityType,
-    entity_access_core::models::TeamRole, entity_access_core::models::ViewAccessLevel,
-    entity_access_core::ports::EntityAccessService,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType,
+    entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService,
 };
 
 use crm_core::{
