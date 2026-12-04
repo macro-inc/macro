@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import en from '../../../lib/i18n/locales/en';
 import { answerCalendar } from './calendar-routes';
 import { openFixture } from './serve-from-node';
 import { VIEWER_ID } from './stubs/user-context';
@@ -230,4 +231,40 @@ test.describe('the calendar setup banner while German loads', () => {
       banner.getByRole('button', { name: 'Kalender verbinden', exact: true })
     ).toBeVisible();
   });
+});
+
+test.describe('the range banner on a phone', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  for (const view of ['grid', 'agenda'] as const) {
+    // When this fails, a phone paged past the dates the calendar holds hides
+    // the banner saying so under its floating bottom bar.
+    test(`shows above the ${view} and clear of the bottom bar`, async ({
+      page,
+    }) => {
+      await openSetup(page, HEALTHY, `?range=later&phone=${view}`);
+      const banner = page
+        .getByRole('status')
+        .filter({ hasText: en.calendar.rangeUnavailable });
+      await expect(banner).toBeVisible();
+      await page.waitForFunction(() => document.getAnimations().length === 0);
+
+      const box = await banner.boundingBox();
+      const content = await page.getByTestId('calendar-content').boundingBox();
+      expect(box!.y + box!.height).toBeLessThanOrEqual(content!.y);
+      const covered = await banner.evaluate((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          left + width / 2,
+          top + height / 2
+        );
+        return !element.contains(hit);
+      });
+      expect(covered).toBe(false);
+    });
+  }
 });
