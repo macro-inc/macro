@@ -26,7 +26,7 @@ Frontmatter:
 | `crates` | Crates, services, apps, and packages touched, by directory name. |
 | `paths` | Files changed (at most 100). |
 | `severity` | `user-facing`, `internal` (tooling, docs, tests, infra), or `ci`. |
-| `source` | `written` by the fixer, or `backfilled` from GitHub. |
+| `source` | `written` by the fixer, `backfilled` from GitHub, or `enriched`: backfilled, then rewritten from the PR's diff. |
 
 Sections, in order: Symptom, Root cause, Fix, How it was found, Prevention,
 Prior art. Keep each to a few lines. Write `_not recorded_` rather than
@@ -43,8 +43,12 @@ Prevention lists the test files the PR changed when the body said nothing.
 Severity is a heuristic from the changed paths. Emails, tokens, and @mentions
 were scrubbed, and a section the PII or privacy patterns still matched was
 dropped. Rerun the script to add newly merged PRs; it skips existing files and
-never rewrites a `written` one. When you improve a backfilled file by hand,
-set `source: written`.
+rewrites only `backfilled` ones with `--refresh`.
+
+Files with `source: enriched` were then rewritten section by section by agents
+reading each PR's merge diff and description; a section the evidence did not
+support stays `_not recorded_`. When you improve a backfilled or enriched file
+by hand, set `source: written`.
 
 ## Searching
 
