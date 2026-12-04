@@ -175,7 +175,8 @@ to the right of Call (an island on touch). While the agent runs, its status
 line follows the Messages / Attachments / Calls tabs on desktop, giving up
 width with an ellipsis as the header narrows (its full text as the tooltip).
 The sidebar shows its face, role and status, then one pane at a time picked from
-**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. For the team's
+**Tasks**, **Computer**, **Costs**, **Mail**, **People** (dev builds only,
+`ENABLE_TEAMMATE_PEOPLE`) and **Access**. For the team's
 owners and admins the head edits in place: the face (and the DM header's
 avatar) opens the creator's portrait editor, whose Save stores it as the
 teammate's picture; the name renames it (Enter or leaving the field saves,
@@ -205,7 +206,13 @@ text; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, its account manager row (see Account manager
 requests), and the channels it is in; Costs shows this
 month's actual model usage at API prices, per day, with the part counted
-against the AI allowance on a line under the total.
+against the AI allowance on a line under the total; People, shown only to
+the teammate's creator and read only, lists who the teammate knows with a
+status (Close … On thin ice), sortable by closeness or recency, and a person
+opens on two tabs: **Opinion** (the teammate's own words and its like, trust
+and respect over 90 days) and **Interactions** (its log of conversations,
+calls and mail with them). It reads invented people from an in-memory fixture
+until teammates expose their records.
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
