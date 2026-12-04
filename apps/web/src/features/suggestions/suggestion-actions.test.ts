@@ -1,7 +1,7 @@
+import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import type { SplitHandle } from '@components/app/split-layout/layoutManager';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import { createSuggestionActions, openSuggestion } from './suggestion-actions';
 
 const preview = vi.hoisted(() => ({
@@ -228,9 +228,9 @@ describe('opening a prompt in the composer', () => {
 
   /** The chips the composer would show, as the agent receives them. */
   function chips(draft: string) {
-    return [...draft.matchAll(/<m-document-mention>(.*?)<\/m-document-mention>/g)].map(
-      ([, json]) => JSON.parse(json ?? '')
-    );
+    return [
+      ...draft.matchAll(/<m-document-mention>(.*?)<\/m-document-mention>/g),
+    ].map(([, json]) => JSON.parse(json ?? ''));
   }
 
   it('types the prompt after the items it is about, attached as chat attaches them', async () => {
@@ -262,7 +262,9 @@ describe('opening a prompt in the composer', () => {
     ]);
 
     const draft = vi.mocked(openChatWithInput).mock.calls[0]?.[0] ?? '';
-    expect(draft.endsWith('\n\nRead the attached message and plan.')).toBe(true);
+    expect(draft.endsWith('\n\nRead the attached message and plan.')).toBe(
+      true
+    );
     expect(chips(draft)).toEqual([
       expect.objectContaining({
         documentId: 'channel-1',

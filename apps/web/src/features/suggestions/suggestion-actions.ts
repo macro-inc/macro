@@ -19,10 +19,10 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getItemPreview } from '@queries/preview/preview';
 import { isAccessiblePreviewItem } from '@queries/preview/types';
-import { stringToItemType } from '@service-storage/client';
 import type { SuggestionActions } from './context/suggestions-source';
 import type { Suggestion, SuggestionTarget } from './core/suggestion';
 import { forYouSearch } from './for-you-search';
+import { itemType } from './suggestion-items';
 
 /** The split an suggestion's item opens in, or undefined for items with no view. */
 function targetContent(target: SuggestionTarget): SplitContent | undefined {
@@ -147,10 +147,7 @@ export function openSuggestion(
 async function aboutMention(
   target: SuggestionTarget
 ): Promise<ChatAttachmentMention | undefined> {
-  const type =
-    target.entityType === 'scheduled_action'
-      ? 'routine'
-      : stringToItemType(target.entityType);
+  const type = itemType(target);
   if (!type || type === 'foreign' || type === 'agent_session') return;
 
   // The ternary narrows `type` to the preview's channel or other entity.

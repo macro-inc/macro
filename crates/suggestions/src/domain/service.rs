@@ -1662,7 +1662,11 @@ fn run_prompt(about: &[Target], prompt: &str, sends: Option<&str>) -> String {
             .to_owned(),
     };
     let items = item_mentions(about);
-    let items = if items.is_empty() { items } else { format!("{items}\n\n") };
+    let items = if items.is_empty() {
+        items
+    } else {
+        format!("{items}\n\n")
+    };
     format!(
         "{items}{prompt}\n\nThe user started this run from a suggestion card and isn't watching: never stop \
          to ask a question or wait for an approval; decide from what you can read, and say in \

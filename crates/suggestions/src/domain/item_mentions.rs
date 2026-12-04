@@ -17,7 +17,11 @@ pub fn item_mentions(about: &[Target]) -> String {
         .filter_map(|target| {
             mention(target)?
                 .inspect_err(|error| {
-                    tracing::warn!(error = ?error, entity_type = %target.entity_type, "suggestion item mention failed");
+                    tracing::warn!(
+                        error = ?error,
+                        entity_type = %target.entity_type,
+                        "suggestion item mention failed"
+                    );
                 })
                 .ok()
         })
