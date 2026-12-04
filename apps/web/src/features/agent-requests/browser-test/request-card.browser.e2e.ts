@@ -125,6 +125,23 @@ test('the picker reads the kind ranked by the site, then by what is typed', asyn
     .toBe('lab');
 });
 
+test('a full page of the site still offers other sites, listed by name', async ({
+  page,
+}) => {
+  await open(page, 'scenario=owner&crowded');
+  await row(page).getByRole('button', { name: 'Choose from vault' }).click();
+  const picker = page.getByRole('dialog');
+  await expect(picker.getByText('GitLab', { exact: true })).toHaveCount(0);
+  await expect(
+    picker.getByText('Not every item is listed.', { exact: false })
+  ).toBeVisible();
+  await picker.getByRole('button', { name: 'Show other sites' }).click();
+  await expect(picker.getByText('GitLab', { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => window.calls.pickerQueries.at(-1)?.search)
+  ).toBe('');
+});
+
 test('an item the owner cannot manage goes to its reviewers', async ({
   page,
 }) => {

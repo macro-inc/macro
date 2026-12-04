@@ -30,10 +30,10 @@ export function VaultPickerPart(props: {
   const context = useAgentRequestsContext();
   const [search, setSearch] = createSignal('');
   const typed = debouncedDependent(search);
-  const page = context.createPickerItems(() =>
-    pickerQuery(props.request, typed())
-  );
   const [allSites, setAllSites] = createSignal(false);
+  const page = context.createPickerItems(() =>
+    pickerQuery(props.request, typed(), allSites())
+  );
   // A search looks across every site.
   const widened = () => allSites() || typed().trim() !== '';
   const [busy, setBusy] = createSignal(false);
@@ -72,7 +72,7 @@ export function VaultPickerPart(props: {
       canWiden={
         !widened() &&
         canWidenToAllSites(
-          ready()?.items ?? [],
+          ready() ?? { items: [], more: false },
           props.request.need,
           props.request.host
         )

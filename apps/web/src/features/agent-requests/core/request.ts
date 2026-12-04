@@ -197,33 +197,40 @@ export function pickerItems(
 }
 
 /**
- * Whether the site filter hides anything: there is a host to filter by and
- * items of the kind for other sites.
+ * Whether the site filter may hide anything: there is a site to filter by,
+ * and items of the kind for other sites are on the page or may be past it
+ * (`more`: the page is full, and ranked by the site, so its other sites come
+ * last).
  */
 export function canWidenToAllSites(
-  items: readonly VaultPickerItem[],
+  page: VaultPickerPage,
   need: CredentialNeed,
   host: string | null
 ): boolean {
+  if (!needsSite(need) || !host || !normalizeHost(host)) return false;
   return (
-    pickerItems(items, need, host, true).length >
-    pickerItems(items, need, host, false).length
+    page.more ||
+    pickerItems(page.items, need, host, true).length >
+      pickerItems(page.items, need, host, false).length
   );
 }
 
 /**
  * What the picker asks the vault for: the need's kind, ranked by what the
- * viewer typed, else by the site, so that site's items lead the page.
+ * viewer typed, else by the site, so that site's items lead the page. Across
+ * every site (`allSites`) with nothing typed, the page is by name.
  */
 export function pickerQuery(
   request: Pick<AgentRequestEvent, 'need' | 'host' | 'agentUserId'>,
-  typed: string
+  typed: string,
+  allSites: boolean
 ): VaultPickerQuery {
   const site = request.host ? normalizeHost(request.host) : undefined;
+  const bySite = needsSite(request.need) && !allSites && site;
   return {
     kind: needKind(request.need),
     agentId: request.agentUserId,
-    search: typed.trim() || (needsSite(request.need) && site) || '',
+    search: typed.trim() || bySite || '',
   };
 }
 

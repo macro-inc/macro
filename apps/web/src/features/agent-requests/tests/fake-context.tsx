@@ -28,15 +28,17 @@ export type FakeCalls = {
 };
 
 /**
- * The vault's answer to a picker read: the kind's items, those whose name or
- * site contains the search first, as the server ranks them.
+ * The vault's answer to a picker read: the kind's items by name, those whose
+ * name or site contains the search first, as the server ranks them.
  */
 function fakePickerPage(items: VaultPickerItem[], query: VaultPickerQuery) {
   const search = query.search.toLowerCase();
   const contains = (item: VaultPickerItem) =>
     search !== '' &&
     `${item.name} ${item.url ?? ''}`.toLowerCase().includes(search);
-  const ofKind = items.filter((item) => item.kind === query.kind);
+  const ofKind = items
+    .filter((item) => item.kind === query.kind)
+    .sort((left, right) => left.name.localeCompare(right.name));
   const ranked = [
     ...ofKind.filter(contains),
     ...ofKind.filter((item) => !contains(item)),

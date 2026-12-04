@@ -89,6 +89,19 @@ const VAULT = [
   item('travel-card', 'Travel card', 'card', null),
   item('github-key', 'GitHub API token', 'api', 'https://api.github.com'),
 ];
+// `crowded`: more GitHub logins than a picker page holds, so the first page,
+// ranked by the site, is all GitHub. Their names sort last, so the page by
+// name still reaches the other sites.
+const CROWD = params.has('crowded')
+  ? Array.from({ length: 120 }, (_, index) =>
+      item(
+        `github-${index}`,
+        `Zeta bot ${index}`,
+        'login',
+        'https://github.com'
+      )
+    )
+  : [];
 
 const base: CredentialRequestState = {
   requestId: 'request-1',
@@ -128,7 +141,7 @@ const answerAs: FakeAnswer =
 
 const { context, calls } = createFakeAgentRequestsContext({
   states: [STATES[scenario] ?? base],
-  items: VAULT,
+  items: [...CROWD, ...VAULT],
   answerAs,
   viewer: OWNER,
   names: NAMES,

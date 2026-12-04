@@ -634,7 +634,9 @@ live state comes from `GET /passwords/teams/{team}/credential-requests/{request}
 - **Choose from vault** lists the viewer's vault items of the needed kind
   (the first 100, ranked by the host; **Search your vault** ranks by what is
   typed and looks across every site), for a login or API key only those for the
-  host (and its subdomains) until **Show other sites**. Each row shows the site,
+  host (and its subdomains) until **Show other sites**, which appears whenever
+  other sites' items are on the page or may be past it, and lists every site
+  by name. Each row shows the site,
   "Added by `<who>`", and **Shares now** or **Needs review**. Picking answers
   with the item id: shared at once if the viewer may grant it to the agent,
   else "Sent to the item's reviewers for approval". A 403 shows a toast and

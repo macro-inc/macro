@@ -127,7 +127,9 @@ describe('pickerItems', () => {
       'gitlab-login',
       'login-without-site',
     ]);
-    expect(canWidenToAllSites(VAULT, 'login', 'github.com')).toBe(true);
+    expect(
+      canWidenToAllSites({ items: VAULT, more: false }, 'login', 'github.com')
+    ).toBe(true);
   });
 
   it('matches API keys by their endpoint host', () => {
@@ -145,7 +147,36 @@ describe('pickerItems', () => {
     expect(
       pickerItems(VAULT, 'code', 'github.com', false).map((each) => each.id)
     ).toEqual(['github-codes']);
-    expect(canWidenToAllSites(VAULT, 'card', 'shop.example.com')).toBe(false);
+    expect(
+      canWidenToAllSites(
+        { items: VAULT, more: true },
+        'card',
+        'shop.example.com'
+      )
+    ).toBe(false);
+  });
+});
+
+describe('canWidenToAllSites', () => {
+  const sameSite = [
+    item('github-login', 'login', 'https://github.com'),
+    item('gist-login', 'login', 'https://gist.github.com'),
+  ];
+
+  it('offers other sites past a full page that is all the site', () => {
+    expect(
+      canWidenToAllSites({ items: sameSite, more: true }, 'login', 'github.com')
+    ).toBe(true);
+  });
+
+  it('hides the choice when the whole vault is the site', () => {
+    expect(
+      canWidenToAllSites(
+        { items: sameSite, more: false },
+        'login',
+        'github.com'
+      )
+    ).toBe(false);
   });
 });
 
@@ -158,19 +189,29 @@ describe('pickerQuery', () => {
       host: 'www.GitHub.com',
       agentUserId,
     } as const;
-    expect(pickerQuery(request, '')).toEqual({
+    expect(pickerQuery(request, '', false)).toEqual({
       kind: 'login',
       agentId: agentUserId,
       search: 'github.com',
     });
-    expect(pickerQuery(request, '  deploy ')).toMatchObject({
+    expect(pickerQuery(request, '  deploy ', false)).toMatchObject({
       search: 'deploy',
     });
   });
 
+  it('lists every site by name once widened', () => {
+    expect(
+      pickerQuery({ need: 'login', host: 'github.com', agentUserId }, '', true)
+    ).toMatchObject({ search: '' });
+  });
+
   it('never ranks a card by the site it is for', () => {
     expect(
-      pickerQuery({ need: 'card', host: 'shop.example.com', agentUserId }, '')
+      pickerQuery(
+        { need: 'card', host: 'shop.example.com', agentUserId },
+        '',
+        false
+      )
     ).toEqual({ kind: 'card', agentId: agentUserId, search: '' });
   });
 });
