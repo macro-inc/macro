@@ -213,6 +213,9 @@ in
         macro-box-agent-xgate = pkgs.runCommand "macro-box-agent-xgate" {
           nativeBuildInputs = [ pkgs.python3 ];
         } "python3 -I ${./files}/test-macro-agent-xgate.py ${./files}/macro-agent-xgate.py && touch $out";
+        macro-box-agent-cdpgate = pkgs.runCommand "macro-box-agent-cdpgate" {
+          nativeBuildInputs = [ pkgs.python3 ];
+        } "python3 -I ${./files}/test-macro-agent-cdpgate.py ${./files}/macro-agent-cdpgate.py && touch $out";
       };
     };
 }

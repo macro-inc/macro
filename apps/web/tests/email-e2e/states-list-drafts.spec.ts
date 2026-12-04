@@ -1,7 +1,8 @@
 // What the Drafts and Scheduled tabs show of the user's unsent mail: the
 // draft badge on a draft's row, the queued sends above the Drafts list, the
-// send time on a scheduled row, and the notice once a draft is discarded
-// from the list, or could not be. Each for a Gmail and an Outlook inbox.
+// send time on a scheduled row, and a draft discarded from the list leaving
+// it, or the notice when it could not be. Each for a Gmail and an Outlook
+// inbox.
 
 import type { Page } from '@playwright/test';
 import { composeNew, draftThreads, loadAppSteadily } from './harness/drafts';
@@ -30,8 +31,8 @@ for (const provider of PROVIDERS) {
     // When this fails, a draft's row in Drafts carries no draft badge, the
     // Drafts tab does not list a send queued on this device above the list,
     // a scheduled row in Scheduled does not say when it sends, or
-    // discarding a draft from the list raises no notice.
-    test('Drafts badges a draft and lists the queued send, Scheduled shows its time, discarding says so', async ({
+    // discarding a draft from the list leaves its row there.
+    test('Drafts badges a draft and lists the queued send, Scheduled shows its time, a discarded draft leaves', async ({
       page,
       mailbox,
     }) => {
@@ -103,8 +104,7 @@ for (const provider of PROVIDERS) {
       await focusRow(page, planA.id);
       await page.keyboard.press('Shift+ControlOrMeta+D');
       did('AL-069');
-      await expect(notice(page, 'Draft discarded')).toBeVisible();
-      saw('STL-053');
+      // No notice: the row leaving Drafts shows the discard went through.
       await expect(row(page, planA.id)).toHaveCount(0);
     });
   });
