@@ -37,6 +37,7 @@ function CalendarTasksContent() {
       { defer: true }
     )
   );
+  let trigger: HTMLButtonElement | undefined;
   const open = () => !sections.collapsedSidebarSectionIds.includes(SECTION_ID);
   const setOpen = (value: boolean) =>
     setSections(
@@ -51,7 +52,11 @@ function CalendarTasksContent() {
       onOpenChange={setOpen}
     >
       <CollapsibleSection.Header>
-        <CollapsibleSection.Trigger>
+        <CollapsibleSection.Trigger
+          ref={(element: HTMLButtonElement) => {
+            trigger = element;
+          }}
+        >
           <span class="min-w-0 truncate">{t('calendar.tasks')}</span>
           <CollapsibleSection.Indicator />
         </CollapsibleSection.Trigger>
@@ -60,7 +65,7 @@ function CalendarTasksContent() {
         </span>
       </CollapsibleSection.Header>
       <CollapsibleSection.Content>
-        <CalendarTasksList />
+        <CalendarTasksList heading={() => trigger} />
       </CollapsibleSection.Content>
     </CollapsibleSection.Root>
   );

@@ -1,5 +1,6 @@
 import { ViewSidebar } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
+import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
 import type { CalendarTask } from '../../core/calendar-task';
@@ -14,6 +15,11 @@ export function TaskSidebarRow(props: {
   dueLabel?: string;
   urgency?: 'danger' | 'warning';
   canComplete: boolean;
+  /**
+   * Its checkbox was pressed and the list still holds it: it reads done until
+   * the list lets it go, or until the write is refused.
+   */
+  completing?: boolean;
   onComplete: () => void;
   onOpen: (event: MouseEvent) => void;
   ref?: (element: HTMLDivElement) => void;
@@ -28,9 +34,13 @@ export function TaskSidebarRow(props: {
       <span class="absolute top-1/2 left-(--sidebar-item-inset) z-1 flex size-(--sidebar-icon-slot) -translate-y-1/2 items-center justify-center">
         <TaskCheck
           title={title()}
-          statusId={props.task.statusId}
-          completed={props.task.completed}
-          canComplete={props.canComplete}
+          statusId={
+            props.completing
+              ? PROPERTY_OPTION_IDS.STATUS.COMPLETED
+              : props.task.statusId
+          }
+          completed={props.completing || props.task.completed}
+          canComplete={props.canComplete && !props.completing}
           onComplete={props.onComplete}
           class="size-(--sidebar-icon-size)"
         />
