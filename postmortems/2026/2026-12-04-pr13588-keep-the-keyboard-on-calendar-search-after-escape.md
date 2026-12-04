@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13588
 title: "fix(calendar): keep the keyboard on Search after Escape in a narrow calendar"
 date: 2026-12-04
 area: "calendar"
@@ -22,7 +22,7 @@ source: written
 
 # fix(calendar): keep the keyboard on Search after Escape in a narrow calendar
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#13588](https://github.com/macro-inc/macro/pull/13588), opened 2026-12-04.
 
 ## Symptom
 
