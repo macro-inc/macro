@@ -18497,6 +18497,7 @@ name = "routine_program"
 version = "0.1.0"
 dependencies = [
  "bots",
+ "model-entity",
  "nom 8.0.0",
  "serde",
  "serde_json",

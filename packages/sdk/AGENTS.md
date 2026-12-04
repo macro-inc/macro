@@ -86,7 +86,12 @@ enforced by the ordinary backend APIs.
   scheduler's `RoutineTask`. `routines.create(options, { key })` passes
   `?key=`; inside a routine's run the server makes the new routine a
   sub-routine of the running routine, from the credential alone, and a
-  repeated key updates it. `routines.list()` returns top-level routines;
+  repeated key updates it. `subRoutines` (`SubRoutineOptions`) on a steps
+  routine defines the routines its runs spawn, sent as the task's
+  `sub_routines` (their `apps` as `mcp_servers`); `routines.spawn(id, {
+  inputs, at, key, name, trigger, enabled })` (`POST
+  /scheduled-actions/spawn`) spawns one from inside a run, and the Deno
+  bootstrap gives code steps `subRoutines.<id>.spawn` over it. `routines.list()` returns top-level routines;
   `{ includeChildren }` adds active sub-routines and `{ parent }` returns one
   routine's. `Routine.parent()`, `createdByRun()` (a `RoutineRun`), `key()`,
   `children()` and `keepAsOwn()` read and change the link, and
