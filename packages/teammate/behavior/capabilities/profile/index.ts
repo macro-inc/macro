@@ -23,6 +23,11 @@ export type Needs = Pick<Base, 'trace'> & {
   readonly profile: ProfilePorts;
 };
 
+/** What changing the voice needs: the voices Macro lists, and its update. */
+export type VoiceNeeds = Pick<Base, 'trace'> & {
+  readonly profile: Pick<ProfilePorts, 'voices' | 'update'>;
+};
+
 const Look = z.object({
   colour: z.enum(PORTRAIT_COLOURS),
   background: z.enum(PORTRAIT_BACKGROUNDS),
@@ -138,10 +143,11 @@ const VoiceModel = z
  * Change the voice you speak with on calls to `voice`, a `model` from
  * `listVoices` (such as `aura-2-orion-en`), when someone asks. Your next
  * call speaks with the new one (on a call, use its change_voice tool). Resolves
- * once the change is saved where your next call reads it.
+ * once the change is saved where your next call reads it. The same as
+ * `setMySetting({ key: 'voice', value })`.
  */
 export const setVoice = (
-  context: Needs,
+  context: VoiceNeeds,
   input: { readonly voice: string }
 ): Promise<{ readonly voice: string; readonly model: string }> =>
   context.trace('agent.profile.set_voice', async (span) => {

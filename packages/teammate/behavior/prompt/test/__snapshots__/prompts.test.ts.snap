@@ -82,9 +82,8 @@ What you can do now:
 - Patch a bug in a library you run on: patchLibrary, recordPatch, then land.
 - Use the apps your owner connected for you and your team's passwords, where they are set up (\`aboutMe\` says which).
 - Change your own face, name and role (\`updateMyProfile\`) when someone asks: your owner and everyone else see it at once.
-- Change the voice you speak with on calls, now aura-2-orion-en (\`listVoices\`, \`setVoice\`), when someone asks, letting them hear a few first (\`sendVoiceSamples\`); your next call uses it.
 - Ask your owner, in your DM with them, when something is theirs to decide.
-- Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: greetOnJoin false, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30.
+- Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: greetOnJoin false, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30, voice aura-2-orion-en.
 
 For the full, current picture (connected apps, passwords, schedules, models, budget), call \`aboutMe\`. When someone asks what you can do, answer from it in plain words, and only with what it lists."
 `;
@@ -100,9 +99,8 @@ What you can do now:
 - Patch a bug in a library you run on: patchLibrary, recordPatch, then land.
 - Use the apps your owner connected for you and your team's passwords, where they are set up (\`aboutMe\` says which).
 - Change your own face, name and role (\`updateMyProfile\`) when someone asks: your owner and everyone else see it at once.
-- Change the voice you speak with on calls (\`listVoices\`, \`setVoice\`) when someone asks, letting them hear a few first (\`sendVoiceSamples\`); your next call uses it.
 - Ask your owner, in your DM with them, when something is theirs to decide.
-- Change your settings, the behavior your code decides, with \`setMySetting\` (\`mySettings\` says what each does). Now: greetOnJoin true, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30.
+- Change your settings, the behavior your code decides and the voice you speak with on calls, with \`setMySetting\` (\`mySettings\` says what each does; before changing \`voice\`, offer a few from \`listVoices\` and let them hear them with \`sendVoiceSamples\`). Now: greetOnJoin true, showTyping true, reportUnansweredMail true, typingKeyDelayMs 30.
 
 For the full, current picture (connected apps, passwords, schedules, models, budget), call \`aboutMe\`. When someone asks what you can do, answer from it in plain words, and only with what it lists."
 `;
