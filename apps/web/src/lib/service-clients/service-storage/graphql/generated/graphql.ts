@@ -570,7 +570,7 @@ export type DeleteChannelMessageInput = {
   channelId: string | number;
   /** Message to delete. Deleting it again returns the tombstone. */
   id: string | number;
-  /** Echoed on the realtime event. */
+  /** Echoed on the connection gateway's `message_update`. */
   nonce?: string | null | undefined;
 };
 
@@ -624,7 +624,7 @@ export type EditChannelMessageInput = {
   id: string | number;
   /** Replacement mentions; absent keeps the current ones. */
   mentions?: Array<ChannelMentionInput> | null | undefined;
-  /** Echoed on the realtime event. */
+  /** Echoed on the connection gateway's `message_update`. */
   nonce?: string | null | undefined;
   /** Stored attachment ids to remove. */
   removeAttachmentIds?: Array<string | number>;
@@ -2698,7 +2698,7 @@ export type ReactToChannelMessageInput = {
   emoji: string;
   /** Message to react to. */
   id: string | number;
-  /** Echoed on the realtime event. */
+  /** Echoed on the connection gateway's `message_update`. */
   nonce?: string | null | undefined;
 };
 
@@ -2853,7 +2853,10 @@ export type SendChannelMessageInput = {
   id: string | number;
   /** Mentions tracked by the editor. */
   mentions?: Array<ChannelMentionInput>;
-  /** Echoed on the realtime event so the sender can recognize its own write. */
+  /**
+   * Echoed on the connection gateway's `message_update` so the sender can
+   * recognize its own write.
+   */
   nonce?: string | null | undefined;
   /** Root message to reply to; absent for a root. */
   threadId?: string | number | null | undefined;
