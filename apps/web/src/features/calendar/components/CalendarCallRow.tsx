@@ -31,6 +31,7 @@ function CallIcon(props: {
   url?: string;
   empty?: boolean;
   mobile?: boolean;
+  viewing?: boolean;
 }) {
   const kind = () =>
     props.choice === 'existing'
@@ -39,8 +40,13 @@ function CallIcon(props: {
   return (
     <span
       aria-hidden="true"
-      class="flex w-5 shrink-0 items-center justify-center text-ink-muted"
-      classList={{ 'h-8': !props.mobile, 'h-[22px]': props.mobile }}
+      class="flex shrink-0 items-center justify-center text-ink-muted"
+      classList={{
+        'h-8': !props.mobile,
+        'h-[22px]': props.mobile,
+        'w-6': props.viewing,
+        'w-5': !props.viewing,
+      }}
     >
       <Switch fallback={<CameraIcon class="size-[18px]" />}>
         <Match when={kind() === 'macro'}>
@@ -159,17 +165,25 @@ export function CalendarCallRow(props: {
   choiceMarker?: boolean;
 }) {
   const content = () => (
-    <span class="flex min-w-0 flex-1 items-start gap-3">
+    <span
+      class="flex min-w-0 flex-1 items-start"
+      classList={{
+        'gap-2.5': props.mode === 'view',
+        'gap-3': props.mode === 'edit',
+      }}
+    >
       <CallIcon
         choice={props.choice}
         url={props.url}
         empty={props.empty}
         mobile={props.mobile}
+        viewing={props.mode === 'view'}
       />
       <span
         class="flex min-w-0 flex-1 items-center"
         classList={{
-          'min-h-8 py-1 pl-3': !props.mobile,
+          'min-h-8 py-1': !props.mobile,
+          'pl-3': !props.mobile && props.mode === 'edit',
           'pr-1.5': !props.mobile && !!props.url,
           'pr-2.5': !props.mobile && !props.url,
         }}
