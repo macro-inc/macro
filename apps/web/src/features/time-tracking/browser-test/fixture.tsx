@@ -80,6 +80,7 @@ const stop = () => {
           updatedAt: now,
           canEdit: true,
         },
+        replacedSessionId: null,
         task: null,
       },
     })

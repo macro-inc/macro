@@ -155,6 +155,23 @@ mutation StartTimer($input: StartTimerInput!) {
     stoppedEntry {
       ...TimeEntryFields
     }
+    stoppedReplacedSessionId
+    stoppedTask {
+      ...TimeTrackedTaskFields
+    }
+  }
+}
+
+# For a server from before planned sessions, which refuses a document selecting
+# the session a stopped timer's entry replaced.
+mutation StartTimerWithoutSession($input: StartTimerInput!) {
+  startTimer(input: $input) {
+    timeTracking {
+      ...TimeTrackingFields
+    }
+    stoppedEntry {
+      ...TimeEntryFields
+    }
     stoppedTask {
       ...TimeTrackedTaskFields
     }
@@ -162,6 +179,23 @@ mutation StartTimer($input: StartTimerInput!) {
 }
 
 mutation StopTimer($input: StopTimerInput!) {
+  stopTimer(input: $input) {
+    timeTracking {
+      ...TimeTrackingFields
+    }
+    entry {
+      ...TimeEntryFields
+    }
+    replacedSessionId
+    task {
+      ...TimeTrackedTaskFields
+    }
+  }
+}
+
+# For a server from before planned sessions, which refuses a document selecting
+# the session the entry replaced.
+mutation StopTimerWithoutSession($input: StopTimerInput!) {
   stopTimer(input: $input) {
     timeTracking {
       ...TimeTrackingFields

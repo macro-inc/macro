@@ -19,6 +19,7 @@ pub const SHAPES_JSON: &str = include_str!("../shapes.json");
     Eq,
     Hash,
     Deserialize,
+    serde::Serialize,
     strum::Display,
     strum::EnumIter,
     strum::IntoStaticStr,
@@ -170,6 +171,7 @@ pub(crate) enum CompiledSecret {
 }
 
 pub(crate) struct CompiledShape {
+    pub(crate) kind: SecretKind,
     pub(crate) secret: CompiledSecret,
     pub(crate) starts_in_word: bool,
     pub(crate) holds: Option<Holds>,
@@ -252,6 +254,7 @@ pub(crate) fn compile(table: Table) -> Result<Compiled, TableError> {
                 },
             };
             Ok(CompiledShape {
+                kind: shape.kind,
                 secret,
                 starts_in_word: shape.starts_in_word,
                 holds: shape.holds,

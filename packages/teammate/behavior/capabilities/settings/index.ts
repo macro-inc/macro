@@ -4,6 +4,7 @@
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import { z } from 'zod';
 import type { Trace } from '../../agent/trace.ts';
 import type { BehaviorSettingsPorts, SettingsContext } from './context.ts';
 import {
@@ -11,6 +12,7 @@ import {
   behaviorText,
   defaultSettings,
   SettingKey,
+  type SettingValue,
   settingDocs,
 } from './registry.ts';
 
@@ -19,11 +21,19 @@ type Needs = {
   readonly trace: Trace;
 };
 
+/** What a setting takes, for a refusal: a boolean, or a whole number in its bounds. */
+const valueKind = (key: SettingKey): string => {
+  const shape = BehaviorSettings.shape[key].unwrap();
+  if (shape instanceof z.ZodNumber)
+    return `a whole number from ${shape.minValue} to ${shape.maxValue}`;
+  return typeof defaultSettings[key];
+};
+
 /** One setting as it stands. */
 export type SettingLine = {
   readonly key: SettingKey;
-  readonly value: boolean;
-  readonly default: boolean;
+  readonly value: SettingValue;
+  readonly default: SettingValue;
   readonly description: string;
 };
 
@@ -66,11 +76,11 @@ export const mySettings = ({
  */
 export const setMySetting = (
   { behaviorSettings, trace }: Needs,
-  input: { readonly key: SettingKey; readonly value: boolean }
+  input: { readonly key: SettingKey; readonly value: SettingValue }
 ): Promise<{
   readonly key: SettingKey;
-  readonly value: boolean;
-  readonly previous: boolean;
+  readonly value: SettingValue;
+  readonly previous: SettingValue;
 }> =>
   trace('agent.settings.set', async (span) => {
     const key = SettingKey.safeParse(input.key);
@@ -87,7 +97,7 @@ export const setMySetting = (
     });
     if (input.value === undefined || !next.success)
       throw new Error(
-        `${key.data} takes ${typeof defaultSettings[key.data]}, not ${JSON.stringify(input.value)}`
+        `${key.data} takes ${valueKind(key.data)}, not ${JSON.stringify(input.value)}`
       );
     await behaviorSettings.write(behaviorText(next.data));
 
@@ -107,7 +117,7 @@ export const setMySetting = (
 export const settingsModule = module({
   name: 'settings',
   summary:
-    'How you behave where your code decides it (greeting on calls, typing, mail reports): read your settings and change one when your owner asks.',
+    'How you behave where your code decides it (greeting on calls, the typing indicator, mail reports, how fast you type in the browser): read your settings and change one when your owner asks.',
   file: import.meta.path,
   functions: { mySettings, setMySetting },
 });
