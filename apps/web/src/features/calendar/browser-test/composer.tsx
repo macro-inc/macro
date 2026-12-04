@@ -105,6 +105,7 @@ function Fixture() {
   const [drawerHeader, setDrawerHeader] = createSignal<HTMLElement>();
   const panel = {
     handle: { close: () => setEditing(undefined), setDisplayName: () => {} },
+    panelRef: () => null,
     drawerHeader: isTouchDevice() ? drawerHeader : undefined,
   } as unknown as SplitPanelContextType;
 

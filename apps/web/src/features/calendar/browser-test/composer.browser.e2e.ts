@@ -592,6 +592,15 @@ test.describe('the keyboard in the composer', () => {
   // drops the keyboard on the page while the composer stays open, opening a
   // folded group leaves the keyboard nowhere, or a popover composer starts
   // on its dialog instead of its title.
+  let pageErrors: string[] = [];
+  test.beforeEach(({ page }) => {
+    pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+  });
+  test.afterEach(() => {
+    expect(pageErrors).toEqual([]);
+  });
+
   test('Tab, Shift+Tab and Escape leave the description for the fields beside it', async ({
     page,
   }) => {

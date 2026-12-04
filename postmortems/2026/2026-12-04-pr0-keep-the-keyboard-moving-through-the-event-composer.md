@@ -46,9 +46,9 @@ field, and focused the dialog itself.
 ## Fix
 
 The description claims Tab at critical priority without preventing the
-default, so the browser moves focus as in any field, and takes an Escape no
-editor menu claimed (a new `onUnclaimedEscape` on `MarkdownTextarea`) to focus
-the next control in the composer form. Opening a group focuses its first
+default, so the browser moves focus as in any field, and on desktop takes an
+Escape no editor menu claimed (a new `onUnclaimedEscape` on `MarkdownTextarea`)
+to focus the next control in the composer form. Opening a group focuses its first
 control. `EventComposerSplit` moves focus to the field marked `autofocus` when
 it mounts while its popover's dialog still holds focus.
 
@@ -60,9 +60,10 @@ description editor.
 ## Prevention
 
 `composer.browser.e2e.ts` walks Tab, Shift+Tab and Escape out of the real
-description editor (and an Escape the mention search takes), Enter and a
-click on each folded summary, and a popover composer whose chunk arrives after
-its dialog opened. The fixture no longer stubs `MarkdownTextarea`.
+description editor (and an Escape the mention search takes), Enter on the
+date and guests summaries and a click on the reminder summary, and a popover
+composer whose chunk arrives after its dialog opened. The fixture no longer
+stubs `MarkdownTextarea`.
 
 ## Prior art
 
