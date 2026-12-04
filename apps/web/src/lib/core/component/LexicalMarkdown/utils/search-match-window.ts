@@ -37,22 +37,42 @@ export function windowToFirstSearchMatch(
 }
 
 function $windowToFirstSearchMatch(chars: number): boolean {
-  let match: LexicalNode | undefined;
-  for (const { node } of $dfsIterator()) {
-    if ($isSearchMatchNode(node)) {
-      match = node;
-      break;
-    }
-  }
+  const match = $firstSearchMatch();
   if (!match) return false;
   const block = match.getTopLevelElementOrThrow();
   if (!$isElementNode(block)) return false;
+
+  const { before, changed: droppedLines } = $dropEarlierLines(match, block);
+  const droppedText = $dropToBudget(before, match, block, chars);
+  const changed = droppedLines || droppedText;
+
+  const first = block.getFirstDescendant();
+  if (changed && $isTextNode(first)) {
+    const text = first.getTextContent().trimStart();
+    if (text) first.setTextContent(text);
+    else $removeWithEmptyParents(first, block);
+  }
+  return changed;
+}
+
+function $firstSearchMatch(): LexicalNode | undefined {
+  for (const { node } of $dfsIterator()) {
+    if ($isSearchMatchNode(node)) return node;
+  }
+  return undefined;
+}
+
+/** Removes the blocks, list items and line breaks before the match's line.
+ * Returns the leaves left before the match on its line. */
+function $dropEarlierLines(
+  match: LexicalNode,
+  block: ElementNode
+): { before: LexicalNode[]; changed: boolean } {
   const line =
     $findMatchingParent(
       match,
       (node) => $isElementNode(node) && !node.isInline()
     ) ?? block;
-
   const earlier = block.getPreviousSiblings();
   const gone: LexicalNode[] = [];
   let before: LexicalNode[] = [];
@@ -68,8 +88,17 @@ function $windowToFirstSearchMatch(chars: number): boolean {
   }
   for (const node of earlier) node.remove();
   for (const node of gone) $removeWithEmptyParents(node, block);
-  let changed = earlier.length > 0 || gone.length > 0;
+  return { before, changed: earlier.length > 0 || gone.length > 0 };
+}
 
+/** Drops text from the start of `before` until the match sits in the middle
+ * of what the row holds. */
+function $dropToBudget(
+  before: LexicalNode[],
+  match: LexicalNode,
+  block: ElementNode,
+  chars: number
+): boolean {
   const visibleBefore = before.reduce(
     (size, node) => size + node.getTextContentSize(),
     0
@@ -78,35 +107,29 @@ function $windowToFirstSearchMatch(chars: number): boolean {
   // quarter fewer.
   const fits = Math.floor((chars * 2 * 3) / 4);
   const matchSize = match.getTextContentSize();
-  if (visibleBefore + matchSize > fits) {
-    let drop = visibleBefore - Math.max(0, Math.floor((fits - matchSize) / 2));
-    for (const [index, node] of before.entries()) {
-      if (drop <= 0) break;
-      changed = true;
-      const size = node.getTextContentSize();
-      if (size <= drop || !$isTextNode(node)) {
-        $removeWithEmptyParents(node, block);
-        drop -= size;
-        continue;
-      }
-      const text = node.getTextContent();
-      const kept = keptFromWord(text, drop);
-      if (kept === undefined && $wordStartsIn(before.slice(index + 1))) {
-        $removeWithEmptyParents(node, block);
-        drop = 1;
-        continue;
-      }
-      if (kept === '') $removeWithEmptyParents(node, block);
-      else node.setTextContent(kept ?? text.slice(drop));
-      drop = 0;
-    }
-  }
+  if (visibleBefore + matchSize <= fits) return false;
 
-  const first = block.getFirstDescendant();
-  if (changed && $isTextNode(first)) {
-    const text = first.getTextContent().trimStart();
-    if (text) first.setTextContent(text);
-    else $removeWithEmptyParents(first, block);
+  let changed = false;
+  let drop = visibleBefore - Math.max(0, Math.floor((fits - matchSize) / 2));
+  for (const [index, node] of before.entries()) {
+    if (drop <= 0) break;
+    changed = true;
+    const size = node.getTextContentSize();
+    if (size <= drop || !$isTextNode(node)) {
+      $removeWithEmptyParents(node, block);
+      drop -= size;
+      continue;
+    }
+    const text = node.getTextContent();
+    const kept = keptFromWord(text, drop);
+    if (kept === undefined && $wordStartsIn(before.slice(index + 1))) {
+      $removeWithEmptyParents(node, block);
+      drop = 1;
+      continue;
+    }
+    if (kept === '') $removeWithEmptyParents(node, block);
+    else node.setTextContent(kept ?? text.slice(drop));
+    drop = 0;
   }
   return changed;
 }

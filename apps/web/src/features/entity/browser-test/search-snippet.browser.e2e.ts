@@ -374,4 +374,17 @@ test.describe('phone', () => {
     await expect(row).not.toContainText('m-user-mention');
     await expect(row).not.toContainText('"}');
   });
+
+  test('a screen reader still reads a trimmed row from its start', async ({
+    page,
+  }) => {
+    await openFixture(page);
+
+    await expect(matchIn(page, 'list-far-phone', 'Quokka')).toBeAttached();
+    await expect(
+      page
+        .getByTestId('list-far-phone')
+        .locator('.sr-only', { hasText: 'Quokka' })
+    ).toContainText('Notes from the planning review');
+  });
 });

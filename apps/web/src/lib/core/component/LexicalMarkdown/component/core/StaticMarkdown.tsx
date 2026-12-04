@@ -1218,11 +1218,13 @@ function Document(
     singleLine?: boolean;
     inert?: boolean;
     promptBlocks?: boolean;
+    /** The whole text a screen reader reads when the rendered tree is a trimmed copy. */
+    accessibleText?: string;
   } & StaticRenderOptions
 ): JSX.Element {
   // Read while the parsed editor state is active, before rendering decorators.
   const accessibleText = props.inert
-    ? props.rootNode.getTextContent()
+    ? (props.accessibleText ?? props.rootNode.getTextContent())
     : undefined;
   return (
     <>
@@ -1408,7 +1410,13 @@ export function StaticMarkdown(props: {
   });
 
   const domTree = createMemo(() => {
-    return shownState()?.read(() => {
+    const shown = shownState();
+    const parsed = editorState();
+    const accessibleText =
+      props.inert && shown !== parsed
+        ? parsed?.read(() => $getRoot().getTextContent())
+        : undefined;
+    return shown?.read(() => {
       return Document({
         rootNode: $getRoot(),
         theme: mergedTheme(),
@@ -1416,6 +1424,7 @@ export function StaticMarkdown(props: {
         rootRef: props.rootRef,
         inert: props.inert,
         promptBlocks: props.promptBlocks,
+        accessibleText,
       });
     });
   });
