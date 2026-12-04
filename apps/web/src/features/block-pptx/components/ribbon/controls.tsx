@@ -486,7 +486,9 @@ export function RibbonGroup(props: {
         class="flex flex-col gap-1"
       >
         <h3 class="px-1 font-medium text-ink-muted text-xs">{props.label}</h3>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] items-start gap-1">
+        {/* Tiles share the grid; anything else (a font box, a number
+            field, a labelled row) takes a row of its own. */}
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] items-start gap-1 [&>*:not(button)]:col-span-full [&>.contents>*:not(button)]:col-span-full [&>.contents>.contents>*:not(button)]:col-span-full">
           {props.children}
         </div>
       </section>
@@ -688,7 +690,7 @@ export function RibbonPopover(props: {
             {props.icon}
           </span>
           <span class="flex min-w-0 max-w-full items-center gap-0.5">
-            <span class="line-clamp-2 min-w-0 break-words">
+            <span class="line-clamp-2 min-w-0">
               {props.text ?? props.label}
             </span>
             <CaretDown class="size-2.5 shrink-0 opacity-60" />
