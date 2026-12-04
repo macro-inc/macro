@@ -1828,7 +1828,7 @@ off unless explicitly enabled, including in development. Configure it for both
 client and server evaluation. While off, sharing actions, message cards, and
 **Created from template** links are hidden; someone else's routine link shows
 **Routine sharing is unavailable.** after flags finish loading. Template queries
-and activation dialogs do not mount. The API also rejects publishing, reading,
+and template drafts do not mount. The API also rejects publishing, reading,
 and activation with 404 when the flag is off, missing, or cannot be evaluated.
 Owners can still stop sharing through the API; their existing routines and
 already activated copies keep working. `VITE_ENABLE_ROUTINE_SHARING` overrides
@@ -1847,30 +1847,44 @@ re-sharing keeps the fills an earlier template set.
 
 In a channel composer (including thread replies), the owner's routines appear
 under **Routines** in the `@` menu. Picking one publishes its template the same
-way, then inserts the mention, so everyone in the channel gets a card they can
-activate from. If publishing fails, the mention is not inserted.
+way, then inserts the mention, so everyone in the channel gets the template's
+card, whose **View template** opens it as their own new routine. If publishing
+fails, the mention is not inserted.
 
-Opening a shared routine someone else owns shows the template laid out like a
-routine's Overview: **Activate for me** at the right of the top bar, then the
-name, description, **Template by author**, activation count, triggers (marked
-"Doesn't run until you activate it"), its steps read-only (each step in a line,
-branches indented) or, for a single-agent routine, its read-only instructions,
-and **References**: dashed chips fill in as the viewer, amber ones they can't
-open. **Activate for me** opens **Activate for me: name**: the routine as it
-will run on the left, and on the right **Your call · N left** for each reference
-they can't open or must choose (**Keep it** / **Leave out**), **Filled in as
-you**, and **Works for you as is**. **Activate** stays disabled until every
-reference is decided, then creates the viewer's own enabled routine and opens
-it. A left-out reference becomes plain text. References come from the
-instructions (a routine with steps: its **Ask AI** step's); its actions and
-required apps carry over as they are. That routine behaves like any other, with
-**From a template ↗** under its title linking back.
+Opening a shared routine someone else owns opens the new routine page
+(`/app/routines/<id>`, the same page as **New routine**) filled in from its
+template for them. The author's mentions and person knobs name the viewer,
+schedules run in the viewer's time zone, and every other value the author set
+is filled in as it is; the viewer edits any field they want. A value that
+can't be filled in for the viewer is required, and its field shows red: an
+item knob naming something they can't open (emptied, with its dashed **+**
+pick), the items an event trigger watches (**Choose …**), a task property
+filter's projects they can't open, a once time already past, an Ask AI
+step's agent that their own agent picker doesn't offer (emptied; its **Who**
+picker shows red, listed as **Agent for step N**), and a mention in
+the instructions of an item they can't open, which becomes a red **Missing
+document** (or channel …) placeholder, named by kind only, that they replace
+by mentioning one of theirs or delete. One of the author's items in
+several places of the same kind (a knob, the instructions, the items a trigger
+watches) is one value: listed once, and picking it in a knob or the trigger
+fills the other places too. Above the trigger, **From author’s
+template** says how many template values were inferred from their workspace
+and how many require their attention, and lists those in red; once none do,
+it offers **Create routine**. The same list, under **Fill in N values to
+create it**, sits above the bottom **Create routine**, which stays disabled
+until it is empty. Choosing a listed value scrolls to its field and flashes
+it. Either Create creates the viewer's own routine with everything as filled
+in, by activating the template, and opens it, with **From a template ↗**
+under its title linking back; a placeholder is never posted. The browser
+builds the viewer's draft from the template (`core/template-draft.ts`). The
+draft is kept like a new routine's, so leaving
+and coming back to the same template keeps the edits.
 
 A channel message that mentions a shared routine shows a template card under
-its text: name, author, description, triggers, activation count, **View
-template**, and **Activate for me** (hidden for the author). Mentions of
-routines that aren't shared show no card. On phones both dialogs open as
-bottom sheets.
+its text: name, author, description, triggers, activation count, and **View
+template**, which opens the template as above; for the author it reads **Open
+routine** and opens their routine. Mentions of routines that aren't shared show
+no card.
 
 **Runs** shows outcome, duration, and firing time. History loads fifty
 rows at a time; **Load more runs** reveals older records. Accessible run rows

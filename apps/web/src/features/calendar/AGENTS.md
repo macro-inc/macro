@@ -17,8 +17,9 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
 - Agenda stays on the navigation contract and phone Month on `MonthGrid`, never
   a (hidden) FullCalendar view.
 - Carry event ID + occurrence key (a series ID is not one). Provider ends are
-  exclusive, all-day form ends inclusive. Reject nonexistent DST times, keep
-  RRULE fields across zone edits, and keep unknown availability unknown.
+  exclusive, all-day form ends inclusive. Read clock times and custom repeat
+  ends in `clockTimeZone` (never device zone); reject nonexistent DST times,
+  keep RRULE fields across zone edits, and keep unknown availability unknown.
 - The server stores the time zone on the event, not its occurrences:
   `mapCalendarOccurrence` gives an occurrence the series' zone. Details name it
   (Original time) only when it differs from the reader's and isn't UTC.
@@ -37,9 +38,8 @@ is `../calendar-view/`; the legacy host is `../block-calendar/`.
 - Banners go before the grid on every device (`CalendarGridColumn`): the phone
   bottom bar floats over the column's end.
 - Seed async defaults only into untouched drafts.
-- The calendar page speaks the interface language; the email invitation card
-  and Settings' Calendar page don't yet. A part both render takes an `english`
-  option (`inEnglishWhen`) or an `InEnglish` variant.
+- Calendar and Settings → Calendar speak the interface language; email invites
+  and Settings → Email calendar rows don't yet (`inEnglishWhen` / `InEnglish`).
 
 ## Checks
 

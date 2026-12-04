@@ -35,7 +35,7 @@ export function DesktopTimeZoneSettings(props: {
                 size="sm"
                 onClick={() => props.timeZone.retry()}
               >
-                {t('common.retry')}
+                {t('calendar.retry')}
               </Button>
             </Match>
             <Match when={props.timeZone.settings()}>
