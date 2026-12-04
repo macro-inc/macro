@@ -1,26 +1,29 @@
 ---
-pr: 0
+pr: 13812
 title: "fix(drive): put the filter buttons back on the second row with the app's filter menus"
 date: 2026-12-04
 area: "drive"
 crates:
   - "web"
 paths:
+  - "apps/web/src/components/view-shell/ListDropdowns.tsx"
+  - "apps/web/src/components/view-shell/index.ts"
   - "apps/web/src/features/drive-view/AGENTS.md"
   - "apps/web/src/features/drive-view/browser-test/drive-redesign.browser.e2e.ts"
   - "apps/web/src/features/drive-view/views/redesign/drive-filter-bar.tsx"
+  - "apps/web/src/features/drive-view/views/redesign/drive-redesign-header.tsx"
   - "apps/web/src/features/next-soup/soup-view/filters-bar/filter-menu.tsx"
   - "apps/web/src/features/next-soup/soup-view/filters-bar/searchable-multi-select.tsx"
   - "apps/web/src/lib/i18n/locales/en/drive.ts"
   - "docs/agent-guide/files.md"
-  - "postmortems/2026/2026-12-04-pr0-drive-filter-buttons-back-on-the-second-row.md"
+  - "postmortems/2026/2026-12-04-pr13812-drive-filter-buttons-back-on-the-second-row.md"
 severity: user-facing
 source: written
 ---
 
 # fix(drive): put the filter buttons back on the second row with the app's filter menus
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13812](https://github.com/macro-inc/macro/pull/13812), merged 2026-12-04.
 
 ## Symptom
 
