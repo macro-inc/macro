@@ -654,11 +654,14 @@ export async function cacheStoppedTimer(
   generation: unknown
 ): Promise<void> {
   if (typeof generation !== 'string') return;
+  const { entry, replacedSessionId } = stopped;
   try {
-    if (stopped.entry) await listLoggedEntry(host, generation, stopped.entry);
-    if (stopped.replacedSessionId) {
-      await unlistSession(host, generation, stopped.replacedSessionId);
-    }
+    await Promise.all([
+      entry ? listLoggedEntry(host, generation, entry) : undefined,
+      replacedSessionId
+        ? unlistSession(host, generation, replacedSessionId)
+        : undefined,
+    ]);
   } catch (error) {
     console.warn('Stopped timer cache update failed', error);
   }
