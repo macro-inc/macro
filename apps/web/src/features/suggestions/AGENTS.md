@@ -11,9 +11,9 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
 - `primitives/feed.ts`: rows, actions, optimistic dismiss and undo, focus.
 - `queries/suggestions-source.ts` + `queries/generation.ts`: feed reads,
   write-followed reads, and bounded polling.
-- `suggestion-actions.ts`: the only bridge to splits, composer, and routines.
-- `draft-origin.tsx`: the email footer linking a drafted reply to its
-  suggestion.
+- `suggestion-actions.ts`: For you's bridge to splits, routines, and the
+  composer, which gets a prompt after its items' chips (`composerDraft`).
+- `draft-origin.tsx`: the email footer tying a drafted reply to its suggestion.
 
 ## Gotchas
 
@@ -26,12 +26,6 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
 - Accept and Mark done send the snapshot shown when pressed (its `updatedAt`),
   not the live row: a 409 returns fresh text. Check the signed-in account
   before applying accept or regenerate answers.
-- Open chat and Edit in chat type a mention chip for each item the prompt is
-  about (`composerDraft`; sessions and outside chats have none), then the
-  prompt, so "the attached thread" reaches the agent in every composer mode.
-  Open chat reads the items' previews while the server accepts; one not read
-  within 1.5 s is attached by id, and nothing opens if the account changed
-  meanwhile.
 - Dismiss holds the row for the visit (`core/hold.ts`); Undo calls `/restore`.
   Never cancel feed reads on restore (`followReplacingReads`). Run actions
   after `onCloseAutoFocus`, so closing never steals focus from Undo.
