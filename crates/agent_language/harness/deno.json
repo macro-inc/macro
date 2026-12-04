@@ -24,6 +24,7 @@
   },
   "tasks": {
     "check": "deno check *.ts scripts/*.ts",
-    "differential": "deno run -A differential.ts corpus cases"
+    "differential": "deno run -A differential.ts corpus cases",
+    "test": "deno test -A harness_test.ts"
   }
 }
