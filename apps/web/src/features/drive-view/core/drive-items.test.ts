@@ -149,6 +149,9 @@ describe('drive-items', () => {
 
   it('classifies Drive item kinds and computes Finder-style rename selections', () => {
     expect(driveItemKind({ type: 'project' })).toBe('folder');
+    expect(driveItemKind({ type: 'project', initiativeId: 'init-1' })).toBe(
+      'project'
+    );
     expect(driveItemKind({ type: 'database' })).toBe('database');
     expect(driveItemKind({ type: 'form' })).toBe('form');
     expect(driveItemKind({ type: 'document', fileType: 'md' })).toBe(

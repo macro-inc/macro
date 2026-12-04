@@ -2057,3 +2057,22 @@ The Task, Subtask, Project, and Tag entries use a wide menu with original icons 
 Opening a row clears its unread state immediately; direct details mark read when
 ready. See [reading items](notifications.md#reading-items) for failure, keyboard,
 mobile, and email inbox checks.
+
+## Project Files tab & Drive location (`enable-project-folders`)
+
+When `enable-project-folders` is enabled:
+
+- Desktop and tablet project detail headers include a **Files** section tab
+  (`/projects/:projectId/files`), lazily provisioning the backing Drive folder
+  for legacy projects via `ensureInitiativeFolder`. The tab displays
+  project-rooted breadcrumbs, search, List/Grid toggle, inline subfolder
+  creation, document/database/form creation, drag-and-drop move and upload, and
+  **Open in Drive**. Task documents (`subType: 'TASK'`) are excluded from the
+  Files view.
+- Mobile project detail workspaces mount a dedicated 44px+ **Files** section
+  above **Tasks** in the single-scroll layout.
+- The project Details side panel displays a **Location** section with clickable
+  Drive ancestor breadcrumbs and an owner **Move** picker (preventing moves
+  into self or descendants). **Move to folder…** is also available from the
+  project title menu, and the project composer includes an optional Drive
+  location pill.

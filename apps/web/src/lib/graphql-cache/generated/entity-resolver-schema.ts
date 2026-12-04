@@ -9,6 +9,10 @@ export const entityResolverSchema = {
         ['input', 'propertyDefinitionId'],
       ],
     },
+    createInitiative: {
+      targets: ['GraphqlSoupInitiative'],
+      argumentPaths: [['input', 'parentFolderId']],
+    },
     createSavedView: {
       targets: ['GraphqlSavedView'],
       argumentPaths: [
@@ -61,7 +65,7 @@ export const entityResolverSchema = {
     },
     updateInitiative: {
       targets: ['GraphqlSoupInitiative'],
-      argumentPaths: [['initiativeId']],
+      argumentPaths: [['initiativeId'], ['input', 'parentFolderId']],
     },
     updatePropertyOption: {
       targets: ['GraphqlPropertyOption'],
@@ -119,6 +123,14 @@ export const entityResolverSchema = {
       ],
       argumentPaths: [['input', 'entityId']],
     },
+    teamAgentMailMessage: {
+      targets: ['TeamAgentMailMessage'],
+      argumentPaths: [['id']],
+    },
+    teamAgentMailbox: {
+      targets: ['TeamAgentMailbox'],
+      argumentPaths: [['agentId']],
+    },
     visibleInitiative: {
       targets: ['GraphqlSoupInitiative'],
       argumentPaths: [['initiativeId']],
@@ -151,8 +163,11 @@ export type GeneratedEntityResolverTarget =
   | 'GraphqlSoupInitiative'
   | 'GraphqlSoupProject'
   | 'GraphqlSoupReminder'
-  | 'GraphqlSoupTeam';
+  | 'GraphqlSoupTeam'
+  | 'TeamAgentMailMessage'
+  | 'TeamAgentMailbox';
 export type GeneratedEntityResolverArgumentPath =
+  | readonly ['agentId']
   | readonly ['id']
   | readonly ['initiativeId']
   | readonly ['input', 'calendarId']
@@ -162,6 +177,7 @@ export type GeneratedEntityResolverArgumentPath =
   | readonly ['input', 'labelId']
   | readonly ['input', 'messageId']
   | readonly ['input', 'optionId']
+  | readonly ['input', 'parentFolderId']
   | readonly ['input', 'propertyDefinitionId']
   | readonly ['input', 'sharedTeamId']
   | readonly ['input', 'sharing', 'teamId']

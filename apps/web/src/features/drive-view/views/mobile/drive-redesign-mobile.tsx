@@ -592,7 +592,7 @@ function MobileDriveGridCard(props: {
             <span class="truncate text-[11px] text-ink-muted">
               {props.row.subfolderCount > 0
                 ? t('drive.subfolderCount', { count: props.row.subfolderCount })
-                : t('drive.kindFolder')}
+                : driveKindLabel(kind())}
             </span>
           </div>
           <Button

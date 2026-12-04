@@ -596,3 +596,29 @@ Verification: run the backend-free Playwright regression suite with
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
 from `apps/web`, and verify live persistence on a seeded local stack with
 `enable-drive-redesign` on and off.
+
+## Project folders (`enable-project-folders`)
+
+When `enable-project-folders` (`VITE_ENABLE_PROJECT_FOLDERS`) is enabled, every
+native Project (`initiative`) owns a 1:1 backing Drive folder (`"Project".initiative_id`):
+
+- **Projects in Drive**: Projects appear in Drive's sidebar, List, Grid, Type
+  filter (`Project`), and Move-to picker with their linked project icon and
+  custom appearance, and can nest inside Drive folders (or other projects).
+  Opening a project in Drive keeps Drive's sidebar and breadcrumbs intact and
+  exposes an inline **Files | Tasks | Overview** switcher plus **Open in
+  Projects**. **New → Project** opens the project composer pre-placed in the
+  current folder.
+- **Canonical sharing & deletion**: Sharing a project-backed folder opens the
+  project's canonical Share modal (collaborators, team share, channels, and
+  inheritance). Backing folders cannot be duplicated or dragged to Trash;
+  deleting a project explicitly moves direct files and subfolders up to the
+  project's parent folder and preserves its tasks.
+- **Per-item inheritance restriction**: Any item filed inside a folder or
+  project shows its parent-access inheritance banner in the Share modal. Owners
+  can click **Restrict access** (`setEntityAccessInheritance`) to exclude a
+  document or subfolder from inheriting parent grants (removing inherited
+  grants while preserving direct shares) or **Restore inherited access** later.
+- **Flag-off isolation**: With `enable-project-folders` off, backing folders
+  are filtered out of Drive's sidebar, folder listings, and Move-to picker so
+  legacy behavior is unchanged.

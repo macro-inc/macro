@@ -10,8 +10,10 @@ import { createFolderDropTargets } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { EntityIcon } from '@core/component/EntityIcon';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ShareIcon from '@icon/share.svg';
+import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import ColumnsIcon from '@icon/system/regular/columns.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
@@ -41,10 +43,14 @@ import {
 } from '../shared/use-drive-display-items';
 import { DriveDesktopFilterBar } from './drive-filter-bar';
 
+export type DriveHeaderProjectMode = 'files' | 'tasks' | 'overview';
+
 export function DriveRedesignHeader(props: {
   onStartInlineFolder: () => void;
+  projectMode?: () => DriveHeaderProjectMode;
+  onProjectModeChange?: (mode: DriveHeaderProjectMode) => void;
 }) {
-  const { state, sidebar, actions } = useDriveView();
+  const { state, sidebar, actions, projectFoldersEnabled } = useDriveView();
   const { preferences, inlineEdit, host, registerFocusSearch } =
     useDriveRedesign();
   const display = useDriveDisplayItems();
@@ -156,9 +162,23 @@ export function DriveRedesignHeader(props: {
     },
   });
 
-  const showFilters = () => !isTrash() && !isStarred();
-  const showViewModeControls = () => !isTrash();
-  const showSortMenu = () => !isTrash() && !isRecent() && !isStarred();
+  const activeProject = createMemo(() => {
+    if (!projectFoldersEnabled?.()) return undefined;
+    const folder = activeFolder();
+    return folder?.initiativeId ? folder : undefined;
+  });
+  const currentProjectMode = (): DriveHeaderProjectMode =>
+    activeProject() ? (props.projectMode?.() ?? 'files') : 'files';
+
+  const showFilters = () =>
+    !isTrash() && !isStarred() && currentProjectMode() === 'files';
+  const showViewModeControls = () =>
+    !isTrash() && currentProjectMode() === 'files';
+  const showSortMenu = () =>
+    !isTrash() &&
+    !isRecent() &&
+    !isStarred() &&
+    currentProjectMode() === 'files';
   const showRootTabs = () =>
     display.isMyDriveRoot() && !display.isSearching() && !display.hasFilters();
 
@@ -227,6 +247,25 @@ export function DriveRedesignHeader(props: {
                           <DotsIcon class="size-4" aria-hidden="true" />
                         </Dropdown.Trigger>
                         <Dropdown.Content class="min-w-48">
+                          <Show
+                            when={
+                              folder().initiativeId && host.openInProjects
+                                ? folder().initiativeId
+                                : undefined
+                            }
+                          >
+                            {(initId) => (
+                              <Dropdown.Item
+                                onSelect={() => host.openInProjects?.(initId())}
+                              >
+                                <ArrowSquareOutIcon
+                                  class="size-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>{t('drive.openInProjects')}</span>
+                              </Dropdown.Item>
+                            )}
+                          </Show>
                           <Show when={canMutate()}>
                             <Dropdown.Item
                               onSelect={() => props.onStartInlineFolder()}
@@ -278,11 +317,38 @@ export function DriveRedesignHeader(props: {
                               <span>{t('drive.openInNewSplit')}</span>
                             </Dropdown.Item>
                           </Show>
+                          <Show
+                            when={
+                              folder().initiativeId && host.openInProjects
+                                ? folder().initiativeId
+                                : undefined
+                            }
+                          >
+                            {(initId) => (
+                              <Dropdown.Item
+                                onSelect={() => host.openInProjects?.(initId())}
+                              >
+                                <ArrowSquareOutIcon
+                                  class="size-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>{t('drive.openInProjects')}</span>
+                              </Dropdown.Item>
+                            )}
+                          </Show>
                           <Show when={canMutate()}>
                             <Dropdown.Separator />
                             <Dropdown.Item
                               class="text-failure-ink"
                               onSelect={() => {
+                                const initId = folder().initiativeId;
+                                if (initId && host.deleteProject) {
+                                  fireAndForget(
+                                    host.deleteProject(initId, folder().name),
+                                    'drive-header-delete-project'
+                                  );
+                                  return;
+                                }
                                 const parent = parentFolder();
                                 const trashAndLeave = async () => {
                                   const ok = await host.trashEntitiesWithUndo([
@@ -302,7 +368,11 @@ export function DriveRedesignHeader(props: {
                                 class="size-3.5 shrink-0"
                                 aria-hidden="true"
                               />
-                              <span>{t('drive.moveToTrash')}</span>
+                              <span>
+                                {folder().initiativeId
+                                  ? t('drive.deleteProject')
+                                  : t('drive.moveToTrash')}
+                              </span>
                             </Dropdown.Item>
                           </Show>
                         </Dropdown.Content>
@@ -416,6 +486,58 @@ export function DriveRedesignHeader(props: {
           }}
         />
       </ListHeader>
+
+      <Show when={activeProject()}>
+        {(project) => (
+          <div
+            data-drive-project-bar=""
+            class="flex shrink-0 items-center justify-between gap-3 border-b border-edge-muted bg-panel/40 px-4 py-1.5"
+          >
+            <div class="flex min-w-0 items-center gap-2.5">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                <EntityIcon
+                  targetType="initiative"
+                  appearance={project().appearance}
+                  size="xs"
+                />
+                <span>{t('drive.kindProject')}</span>
+              </div>
+              <Show when={props.onProjectModeChange}>
+                {(onChange) => (
+                  <Tabs<DriveHeaderProjectMode>
+                    aria-label={t('drive.projectModeLabel')}
+                    size="sm"
+                    value={currentProjectMode()}
+                    onChange={onChange()}
+                    options={[
+                      { value: 'files', label: t('drive.projectModeFiles') },
+                      { value: 'tasks', label: t('drive.projectModeTasks') },
+                      {
+                        value: 'overview',
+                        label: t('drive.projectModeOverview'),
+                      },
+                    ]}
+                  />
+                )}
+              </Show>
+            </div>
+            <Show when={host.openInProjects && project().initiativeId}>
+              <Button
+                variant="ghost"
+                size="xs"
+                class="shrink-0 gap-1 text-xs text-ink-muted hover:text-ink"
+                onClick={() => {
+                  const id = project().initiativeId;
+                  if (id) host.openInProjects?.(id);
+                }}
+              >
+                <span>{t('drive.openInProjects')}</span>
+                <ArrowSquareOutIcon class="size-3.5" aria-hidden="true" />
+              </Button>
+            </Show>
+          </div>
+        )}
+      </Show>
 
       <Show when={display.isSearching() ? activeFolder() : undefined}>
         {(folder) => (

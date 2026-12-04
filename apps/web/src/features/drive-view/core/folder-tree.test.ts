@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFolderTree,
+  filterBackingFolders,
   filterFolderTree,
   folderAncestors,
+  isDescendantFolder,
 } from './folder-tree';
 
 const folders = [
@@ -51,5 +53,34 @@ describe('Drive folder navigation', () => {
     expect(buildFolderTree(cyclic)).toHaveLength(2);
     expect(folderAncestors(cyclic, 'a')).toHaveLength(2);
     expect(folderAncestors(folders, 'missing')).toEqual([]);
+  });
+
+  it('detects self and descendant folders for cycle prevention', () => {
+    expect(isDescendantFolder(folders, 'root', 'root')).toBe(true);
+    expect(isDescendantFolder(folders, 'root', 'child')).toBe(true);
+    expect(isDescendantFolder(folders, 'root', 'nested')).toBe(true);
+    expect(isDescendantFolder(folders, 'child', 'root')).toBe(false);
+    expect(isDescendantFolder(folders, 'root', 'orphan')).toBe(false);
+    expect(isDescendantFolder(folders, 'root', null)).toBe(false);
+    const cyclic = [
+      { id: 'a', name: 'A', parentId: 'b' },
+      { id: 'b', name: 'B', parentId: 'a' },
+    ];
+    expect(isDescendantFolder(cyclic, 'a', 'b')).toBe(true);
+    expect(isDescendantFolder(cyclic, 'other', 'a')).toBe(false);
+  });
+
+  it('hides project-backed folders when enable-project-folders is off', () => {
+    const mixed = [
+      { id: 'plain', name: 'Clients', initiativeId: null },
+      { id: 'proj', name: 'Website Redesign', initiativeId: 'init-1' },
+    ];
+    expect(filterBackingFolders(mixed, false).map((f) => f.id)).toEqual([
+      'plain',
+    ]);
+    expect(filterBackingFolders(mixed, true).map((f) => f.id)).toEqual([
+      'plain',
+      'proj',
+    ]);
   });
 });

@@ -4,6 +4,10 @@ export type Project = {
   id: string;
   name: string;
   appearance?: EntityAppearance | null;
+  /** Backing folder ID in Drive, if provisioned. */
+  folderId?: string | null;
+  /** Parent folder ID in Drive where this project is nested (null = Drive root). */
+  parentFolderId?: string | null;
   updatedAt: string;
   createdAt?: string;
   access?: ProjectAccess;
@@ -87,28 +91,43 @@ export const canDeleteProject = (project: Pick<Project, 'access'>) =>
 export const canDiscussProject = (project: ProjectDetail) =>
   project.access !== 'view';
 
-export type ProjectSection = 'overview' | 'tasks' | 'time';
+export type ProjectSection = 'overview' | 'tasks' | 'files' | 'time';
 
 export function isProjectSection(value: unknown): value is ProjectSection {
-  return value === 'overview' || value === 'tasks' || value === 'time';
+  return (
+    value === 'overview' ||
+    value === 'tasks' ||
+    value === 'files' ||
+    value === 'time'
+  );
 }
 
-/** A project's sections: Time only while time tracking is on. */
+/** A project's sections: Files when project folders are on, Time when time tracking is on. */
 export function projectSections(
-  timeTracking: boolean
+  timeTracking: boolean,
+  projectFolders = false
 ): readonly ProjectSection[] {
-  return timeTracking ? ['overview', 'tasks', 'time'] : ['overview', 'tasks'];
+  const sections: ProjectSection[] = ['overview', 'tasks'];
+  if (projectFolders) sections.push('files');
+  if (timeTracking) sections.push('time');
+  return sections;
 }
 
 /**
- * The section a project route shows: a Time link opened with time tracking
+ * The section a project route shows: a gated section opened with its flag known
  * off shows the Overview. A flag still loading is not off.
  */
 export function shownProjectSection(
   section: ProjectSection,
-  timeTracking: { enabled: boolean; loading: boolean }
+  timeTracking: { enabled: boolean; loading: boolean },
+  projectFolders: { enabled: boolean; loading: boolean } = {
+    enabled: false,
+    loading: false,
+  }
 ): ProjectSection {
-  if (section !== 'time' || timeTracking.enabled || timeTracking.loading)
-    return section;
-  return 'overview';
+  if (section === 'time' && !timeTracking.enabled && !timeTracking.loading)
+    return 'overview';
+  if (section === 'files' && !projectFolders.enabled && !projectFolders.loading)
+    return 'overview';
+  return section;
 }

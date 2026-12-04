@@ -179,6 +179,9 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       }
       return false;
     }
+    if (entity.type === 'project' && entity.initiativeId) {
+      return false;
+    }
     // The types the delete mutation supports; it skips any other.
     if (
       entity.type !== 'agent_session' &&

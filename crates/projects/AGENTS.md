@@ -85,6 +85,13 @@ soft delete/restore/purge, and bulk upload into a project tree.
   field that isn't a grant joins that check. Creating a folder in, or moving
   one under, another calls `project_grants::refuse_filing_in` in the
   transaction that writes `parentId`.
+- Backing folders (`"Project".initiative_id IS NOT NULL`) belong to native
+  initiatives: direct trash/purge/duplicate on a backing folder is rejected so
+  lifecycle flows through the initiative service, while renaming or reparenting
+  a backing folder stays synchronized with its initiative and checks ancestor
+  cycles. Per-item parent-access inheritance overrides live in
+  `entity_access_inheritance_override` and are respected during container grant
+  propagation and moves.
 
 ## Checks
 

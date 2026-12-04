@@ -104,6 +104,15 @@ legacy workspace intact when the flag is off.
 - Files in `views/mobile/` must obey FE-70 (`tsx-mobile-view-closed`): no
   `isTouchDevice`, no `touch:`/`not-touch:` modifiers, and shared view helpers
   must live in `views/shared/` or `components/`.
+- When `enable-project-folders` (`enableProjectFolders`) is enabled, project-backed
+  folders (`initiativeId != null`) appear in Drive's sidebar, list, grid, and
+  move picker with their linked initiative's icon and appearance, expose an
+  inline `Files | Tasks | Overview` switcher (`views/redesign/drive-project-inline-view.tsx`)
+  plus `Open in Projects`, route Share to the canonical initiative Share modal,
+  disable Duplicate/Trash in favor of explicit project deletion, and exclude
+  task documents (`subType: 'TASK'`) inside folder queries. When the flag is
+  off, `filterBackingFolders` and `hideProjectBackingFolders` keep Drive
+  identical to legacy folder-only behavior.
 
 ## Related
 

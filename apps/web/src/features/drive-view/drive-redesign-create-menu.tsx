@@ -10,13 +10,14 @@ import {
   ContextMenuContent,
   ContextMenuTrigger,
 } from '@core/component/ContextMenu';
+import CubeIcon from '@icon/system/regular/cube.svg';
 import FileIcon from '@icon/system/regular/file.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import UploadIcon from '@icon/system/regular/upload-simple.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { Dropdown } from '@ui';
-import { For, type ParentProps } from 'solid-js';
+import { For, type ParentProps, Show } from 'solid-js';
 import { KeepTextFieldMenu } from './components/redesign/keep-text-field-menu';
 import { useDriveView } from './context/drive-context';
 import { useDriveRedesign } from './context/drive-redesign-context';
@@ -44,7 +45,7 @@ const CREATABLE_ORDER: readonly CreatableName[] = [
 
 /** Every creation choice in the current Drive location, in menu groups. */
 function DriveCreateMenuItems(props: { onStartInlineFolder: () => void }) {
-  const { state, sidebar, actions } = useDriveView();
+  const { state, sidebar, actions, projectFoldersEnabled } = useDriveView();
   const { host } = useDriveRedesign();
   const isEnabled = useCreatableEnabled();
 
@@ -76,6 +77,22 @@ function DriveCreateMenuItems(props: { onStartInlineFolder: () => void }) {
           description={t('create.guideFolderProject')}
           onSelect={props.onStartInlineFolder}
         />
+        <Show
+          when={
+            projectFoldersEnabled?.() && host.openCreateProject
+              ? host.openCreateProject
+              : undefined
+          }
+        >
+          {(openCreateProject) => (
+            <CreateMenuItem
+              icon={CubeIcon}
+              title={t('drive.newProject')}
+              description={t('drive.newProjectDescription')}
+              onSelect={() => openCreateProject()(state.projectId() ?? null)}
+            />
+          )}
+        </Show>
         <CreateMenuItem
           icon={FolderIcon}
           title={t('drive.newFolderWithFiles')}
