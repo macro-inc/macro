@@ -23,12 +23,12 @@ import {
   windows,
 } from './config.ts';
 import type { SoundReport, SoundsQuestion } from './sounds.ts';
-import addressedText from './wake-addressed.md' with { type: 'text' };
-import endedText from './wake-ended.md' with { type: 'text' };
-import heardText from './wake-heard.md' with { type: 'text' };
 import transcriptionFailedText from './transcription-failed.md' with {
   type: 'text',
 };
+import addressedText from './wake-addressed.md' with { type: 'text' };
+import endedText from './wake-ended.md' with { type: 'text' };
+import heardText from './wake-heard.md' with { type: 'text' };
 import type { EndReason, Now, Result, Start } from './wire.ts';
 
 /** The computer's sound, as one stream of PCM until `stop`. */
@@ -75,12 +75,11 @@ export type ListeningPorts = {
   readonly hear: () => Promise<Hearing>;
   readonly sounds: (question: SoundsQuestion) => Promise<SoundReport>;
   readonly record: (session: string) => Recording;
-  /** Resolves after `ms`: the session's limit. */
-  readonly after: (ms: number) => Promise<void>;
   /** The session listening now, for the indicator; undefined clears it. */
   readonly showNow: (now: Now | undefined) => Promise<void>;
   /** Keeps a finished session's result beside its recording. */
   readonly keep: (result: Result) => Promise<void>;
+  /** `sleep` times the session's limit. */
   readonly clock: Clock;
   readonly trace: Trace;
   readonly log: (entry: ListeningLogEntry) => void;
@@ -363,8 +362,8 @@ export const listening = (ports: ListeningPorts) => {
       ending === undefined ? stop('failed') : ending
     );
     const limit = start.until === undefined ? 'limit' : 'until';
-    ports
-      .after(endsAt.since(since).total('milliseconds'))
+    ports.clock
+      .sleep(endsAt.since(since).total('milliseconds'))
       .then(() => stop(limit))
       .catch(() => undefined);
     return { now, stop, done };

@@ -60,10 +60,10 @@ test('the set is the spec’s tasks and the ones added since, by kind', () => {
     'access decided': 1,
     browser: 5,
     'capability script': 3,
-    'self-change': 3,
+    'self-change': 4,
     mail: 1,
   });
-  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(36);
+  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(fixtures.length);
 });
 
 test('every request builds, from the package’s own builders', () => {

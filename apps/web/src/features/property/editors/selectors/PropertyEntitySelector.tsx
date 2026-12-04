@@ -1,11 +1,5 @@
-import { useCrmCompanySearchSource } from '@app/features/crm/crm-search';
-import { useCrmContactMentionSource } from '@app/features/crm/record-adapter';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
-import { UserIcon } from '@core/component/UserIcon';
-import { disableCrmContactSearch } from '@core/constant/featureFlags';
-import { keepUnchangedRows } from '@core/context/quickAccess/unchanged-rows';
 import { useEmail, useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { emailToId, useAugmentUserWithDmActivity } from '@core/user';
@@ -14,12 +8,10 @@ import {
   rankAgentsAfterPeople,
 } from '@core/user/people-before-agents';
 import type { IUser } from '@core/user/types';
-import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createFreshSearch } from '@core/util/freshSort';
 import { preserveOrderedWindow } from '@core/util/ordered-window';
 import { createSelectionAnchor } from '@core/util/selection-anchor';
-import { matchesTokenSubsequences } from '@core/util/string';
 import { useKeyPressed } from '@core/util/useKeyPressed';
 import { useSelectedFirst } from '@core/util/useSelectedFirst';
 import { createEmailsInfiniteQuery, type EmailEntity } from '@entity';
@@ -50,6 +42,11 @@ import {
   createAddressLookup,
   type TypedAddress,
 } from './address-lookup';
+import { assigneeSections } from './assignee-options';
+import {
+  createCompanySearchRows,
+  createContactSearchRows,
+} from './crm-search-rows';
 import {
   createEntityCreationOffer,
   EntityCreationRow,
@@ -72,8 +69,12 @@ import {
   userToEntity,
   withServerContacts,
 } from './entityUtils';
-import { OptionCheckBox } from './OptionCheckBox';
-import { getEntityName, PropertyEntityRow } from './PropertyEntityRow';
+import {
+  type AddressRow,
+  getEntityName,
+  PropertyAddressRow,
+  PropertyEntityRow,
+} from './PropertyEntityRow';
 import type { CreatedEntity, EntitySelectorConfig } from './types';
 
 type EntityInputProps = {
@@ -94,18 +95,9 @@ type EntityInputProps = {
   emptyState?: JSX.Element;
 };
 
-type AddressRow = {
-  email: string;
-  label: string;
-  /** A multiselect picker checks it, as it would a listed person. */
-  checkbox: boolean;
-  choose: () => void;
-};
-
 const MAX_LIST_HEIGHT = 192;
 const ROW_HEIGHT = 36;
 const TOUCH_ROW_HEIGHT = 48;
-const SERVER_SEARCH_DEBOUNCE_MS = 250;
 
 export function PropertyEntitySelector(props: EntityInputProps) {
   const [inputValue, setRawInputValue] = createSignal(
@@ -165,88 +157,28 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   );
   const isQuickAccessLoading = quickAccess.isLoading;
 
-  // Quick Access holds recent and cached contacts only. A typed search also
-  // reads the server's CRM contact search, as Cmd+K and @ mentions do, so any
-  // contact Customers > People finds is found here too.
-  const contactSearchDisabled = useFeatureFlag(disableCrmContactSearch);
-  const typedContactSearch = () =>
-    allowsEntityType(props.config.specificEntityType, 'CONTACT') &&
-    !contactSearchDisabled().enabled
-      ? search().trim()
-      : '';
-  const contactSearch = debouncedDependent(
-    typedContactSearch,
-    SERVER_SEARCH_DEBOUNCE_MS
+  const contacts = createContactSearchRows(
+    () => props.config.specificEntityType,
+    search,
+    (id) =>
+      !!props.config.excludedIds?.().has(id) ||
+      (props.config.selfFilter?.entityType === 'CONTACT' &&
+        props.config.selfFilter.blockId === id)
   );
-  const contactSearchEnabled = () =>
-    typedContactSearch().length > 0 && contactSearch().length > 0;
-  const serverContacts = useCrmContactMentionSource(
-    contactSearch,
-    contactSearchEnabled,
-    () => false
-  );
-  const contactSearchPending = () =>
-    typedContactSearch().length > 0 &&
-    (typedContactSearch() !== contactSearch() || serverContacts.isLoading());
-  const isExcludedContact = (id: string) =>
-    !!props.config.excludedIds?.().has(id) ||
-    (props.config.selfFilter?.entityType === 'CONTACT' &&
-      props.config.selfFilter.blockId === id);
   const quickAccessItems = createMemo(() =>
-    contactSearchEnabled()
+    contacts.enabled()
       ? withServerContacts(
           quickAccess.items(),
-          serverContacts.entities(),
-          isExcludedContact
+          contacts.source.entities(),
+          contacts.isExcluded
         )
       : quickAccess.items()
   );
 
-  // Quick Access holds the 500 most recent companies. A typed search also
-  // reads the search service's company name and domain match, where Cmd+K's
-  // company results come from, so any company Customers lists is found here.
-  const typedCompanySearch = () =>
-    allowsEntityType(props.config.specificEntityType, 'COMPANY')
-      ? search().trim()
-      : '';
-  const companySearch = debouncedDependent(
-    typedCompanySearch,
-    SERVER_SEARCH_DEBOUNCE_MS
+  const companies = createCompanySearchRows(
+    () => props.config.specificEntityType,
+    search
   );
-  const typedCompanySearchValid = () =>
-    typedCompanySearch().length > 0 &&
-    validateSearchServiceText(typedCompanySearch());
-  const companySearchEnabled = () =>
-    typedCompanySearchValid() && validateSearchServiceText(companySearch());
-  const serverCompanies = useCrmCompanySearchSource(
-    companySearch,
-    companySearchEnabled
-  );
-  const companySearchPending = () =>
-    typedCompanySearchValid() &&
-    (typedCompanySearch() !== companySearch() || serverCompanies.isLoading());
-  // Rows answering an earlier search stay only while they still match. A row
-  // keeps its object while its company is unchanged, so a further page does
-  // not remount the rows already listed.
-  const serverCompanyEntities = createMemo((previous: CombinedEntity[]) => {
-    if (!companySearchEnabled()) return [];
-    const term = typedCompanySearch();
-    const settled = companySearch() === term;
-    const rows = serverCompanies
-      .companies()
-      .map(
-        (company): CombinedEntity => ({
-          kind: 'entity',
-          id: company.id,
-          data: company,
-        })
-      )
-      .filter(
-        (entity) =>
-          settled || matchesTokenSubsequences(getEntitySearchText(entity), term)
-      );
-    return keepUnchangedRows(previous, rows);
-  }, []);
 
   // Fetch emails for browsing whenever threads are allowed: THREAD alone,
   // among several kinds, or any kind.
@@ -288,26 +220,26 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     needsEmailSearch() && validateSearchServiceText(search().trim());
   const hasMore = () =>
     quickAccess.hasMore() ||
-    (contactSearchEnabled() && serverContacts.hasMore()) ||
-    (companySearchEnabled() && serverCompanies.hasMore()) ||
+    (contacts.enabled() && contacts.source.hasMore()) ||
+    (companies.enabled() && companies.source.hasMore()) ||
     (needsEmailSearch() &&
       (emailsQuery.hasNextPage ||
         (emailSearchEnabled() && emailSearchQuery.hasNextPage)));
   const isLoadingMore = () =>
     quickAccess.isLoadingMore() ||
-    (contactSearchEnabled() && serverContacts.isLoadingMore()) ||
-    (companySearchEnabled() && serverCompanies.isLoadingMore()) ||
+    (contacts.enabled() && contacts.source.isLoadingMore()) ||
+    (companies.enabled() && companies.source.isLoadingMore()) ||
     (needsEmailSearch() &&
       (emailsQuery.isFetchingNextPage || emailSearchQuery.isFetchingNextPage));
   const paginationError = () => {
     const quickAccessError = quickAccess.error();
     if (quickAccessError) return quickAccessError;
-    const contactError = contactSearchEnabled()
-      ? serverContacts.error()
+    const contactError = contacts.enabled()
+      ? contacts.source.error()
       : undefined;
     if (contactError) return contactError;
-    const companyError = companySearchEnabled()
-      ? serverCompanies.error()
+    const companyError = companies.enabled()
+      ? companies.source.error()
       : undefined;
     if (companyError) return companyError;
     if (!needsEmailSearch()) return undefined;
@@ -320,18 +252,18 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       requests.push(quickAccess.loadMore());
     }
     if (
-      contactSearchEnabled() &&
-      serverContacts.hasMore() &&
-      !serverContacts.isLoadingMore()
+      contacts.enabled() &&
+      contacts.source.hasMore() &&
+      !contacts.source.isLoadingMore()
     ) {
-      requests.push(serverContacts.loadMore());
+      requests.push(contacts.source.loadMore());
     }
     if (
-      companySearchEnabled() &&
-      serverCompanies.hasMore() &&
-      !serverCompanies.isLoadingMore()
+      companies.enabled() &&
+      companies.source.hasMore() &&
+      !companies.source.isLoadingMore()
     ) {
-      requests.push(serverCompanies.loadMore());
+      requests.push(companies.source.loadMore());
     }
     if (needsEmailSearch()) {
       if (emailsQuery.hasNextPage && !emailsQuery.isFetchingNextPage) {
@@ -467,13 +399,11 @@ export function PropertyEntitySelector(props: EntityInputProps) {
         emailsQuery.isLoading ||
         emailsQuery.isPending ||
         emailSearchQuery.isFetching ||
-        contactSearchPending() ||
-        companySearchPending()
+        contacts.pending() ||
+        companies.pending()
       );
     }
-    return (
-      isQuickAccessLoading() || contactSearchPending() || companySearchPending()
-    );
+    return isQuickAccessLoading() || contacts.pending() || companies.pending();
   });
 
   const rosterSearch = createRosterSearch(currentUserDomain, currentUserId);
@@ -496,9 +426,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     const maxLocalResults = getMaxLocalResults(
       props.config.specificEntityType === 'USER' && !!props.config.users,
       !!term,
-      allEntities.length +
-        serverEmails().length +
-        serverCompanyEntities().length
+      allEntities.length + serverEmails().length + companies.entities().length
     );
 
     // Filter out the current entity when selecting same entity type
@@ -573,16 +501,18 @@ export function PropertyEntitySelector(props: EntityInputProps) {
         userId
       );
       localResults = props.config.users
-        ? capPeople(ordered, (entity) => entity.id, maxLocalResults)
+        ? capPeople(
+            ordered,
+            (entity) => entity.id,
+            maxLocalResults,
+            props.config.outsideTeam
+          )
         : ordered.slice(0, maxLocalResults);
     }
 
     // Server matches (email threads, companies) follow the local results.
     const serverMatches = term
-      ? [
-          ...(needsEmailSearch() ? serverEmails() : []),
-          ...serverCompanyEntities(),
-        ]
+      ? [...(needsEmailSearch() ? serverEmails() : []), ...companies.entities()]
       : [];
     if (serverMatches.length > 0 || (needsEmailSearch() && term)) {
       const localIds = new Set(localResults.map((e) => e.id));
@@ -713,8 +643,8 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     settled: () =>
       search() === inputValue().toLowerCase() &&
       !quickAccess.isSearching() &&
-      !contactSearchPending() &&
-      !companySearchPending(),
+      !contacts.pending() &&
+      !companies.pending(),
     listedNames: () => entities().map(getEntityName),
     onCreated: (created) => {
       const selected = props.config.isMultiSelect
@@ -776,11 +706,11 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     fireAndForget(
       Promise.all([
         quickAccess.error() ? quickAccess.retry() : undefined,
-        contactSearchEnabled() && serverContacts.error()
-          ? serverContacts.retry()
+        contacts.enabled() && contacts.source.error()
+          ? contacts.source.retry()
           : undefined,
-        companySearchEnabled() && serverCompanies.error()
-          ? serverCompanies.retry()
+        companies.enabled() && companies.source.error()
+          ? companies.source.retry()
           : undefined,
         needsEmailSearch() ? retryEmailPages(emailsQuery) : undefined,
         emailSearchEnabled() ? retryEmailPages(emailSearchQuery) : undefined,
@@ -873,6 +803,15 @@ export function PropertyEntitySelector(props: EntityInputProps) {
 
     return index === selectedCount;
   };
+  const sections = createMemo(() => {
+    const isOutside = props.config.outsideTeam;
+    if (!isOutside || search()) return { outside: -1, agents: -1 };
+    return assigneeSections(
+      sortedEntities().map((entity) => entity.id),
+      selectedEntityCountAtOpen(),
+      isOutside
+    );
+  });
 
   return (
     <div class={cn(fills() && 'flex min-h-0 flex-1 flex-col')}>
@@ -940,7 +879,15 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                     selected={props.selectedOptions().has(entity.id)}
                     highlighted={index() === selectedIndex()}
                     keyboardMode={keyboardMode()}
-                    divider={!inSheet() && shouldShowSelectedDivider(index())}
+                    divider={
+                      (!inSheet() && shouldShowSelectedDivider(index())) ||
+                      sections().agents === index()
+                    }
+                    heading={
+                      sections().outside === index()
+                        ? t('viewMenus.outsideYourTeam')
+                        : undefined
+                    }
                     multiselect={props.config.isMultiSelect}
                     visibleCheckboxes={props.config.visibleCheckboxes}
                     inSheet={inSheet()}
@@ -961,39 +908,17 @@ export function PropertyEntitySelector(props: EntityInputProps) {
             </div>
           </Show>
           <Show when={addressRow()}>
-            {(row) => {
-              const rowIndex = () => sortedEntities().length;
-              return (
-                <div
-                  class="group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
-                  classList={{
-                    'bg-hover': rowIndex() === selectedIndex(),
-                  }}
-                  onClick={() => row().choose()}
-                  onMouseEnter={() => {
-                    if (!keyboardMode()) setSelectedIndex(rowIndex());
-                  }}
-                >
-                  <Show when={props.config.isMultiSelect && row().checkbox}>
-                    <div class="shrink-0">
-                      <OptionCheckBox checked={false} multiselect />
-                    </div>
-                  </Show>
-                  <div class="flex items-center gap-2 flex-1 min-w-0">
-                    <div class="size-4 shrink-0 flex items-center">
-                      <UserIcon
-                        id={emailToId(row().email)}
-                        name={row().email}
-                        size="sm"
-                        isDeleted={false}
-                        suppressClick={true}
-                      />
-                    </div>
-                    <span class="truncate min-w-0">{row().label}</span>
-                  </div>
-                </div>
-              );
-            }}
+            {(row) => (
+              <PropertyAddressRow
+                row={row()}
+                multiselect={props.config.isMultiSelect}
+                highlighted={sortedEntities().length === selectedIndex()}
+                onMouseEnter={() => {
+                  if (!keyboardMode())
+                    setSelectedIndex(sortedEntities().length);
+                }}
+              />
+            )}
           </Show>
         </div>
       </Show>

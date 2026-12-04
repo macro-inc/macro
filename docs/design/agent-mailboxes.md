@@ -176,7 +176,8 @@ provider webhook (message.received, signed)
 - **Screened in code, before any model.** Automated mail (`Auto-Submitted`
   other than `no`, `Precedence: bulk|list|junk`, `List-Id`, `List-Unsubscribe`,
   no-reply senders) is recorded and never published or woken; it is listed in
-  the Mail pane. Mail the provider rates a high injection risk is never silent:
+  the Mail pane. Received mail the provider rates a high injection risk (or sends
+  without a verdict, or with one the adapter does not know) is never silent:
   it is published and wakes the computer like any other, and the teammate's
   code (no model turn) DMs the owner that it was screened out and why, by
   message id only. Medium risk wakes the agent, whose guidance is to tell its

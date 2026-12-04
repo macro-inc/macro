@@ -114,6 +114,7 @@ fn release() -> Job {
         .add_step(with_bucket(
             Step::new("Publish the release unless its runtime is released")
                 .run(concat!(
+                    include_str!("scripts/agent_runtime_pack.sh"),
                     include_str!("scripts/agent_runtime_bundle.sh"),
                     include_str!("scripts/teammate_runtime_release.sh")
                 ))
