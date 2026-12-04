@@ -1,6 +1,8 @@
 import { useDragDropContext } from '@thisbeyond/solid-dnd';
 import { onCleanup, onMount } from 'solid-js';
 
+export const ITEM_DRAG_SENSOR_ID = 'item-mouse-sensor';
+
 /** Own the entire mouse drag, including releases that never reach the document. */
 export function createItemDragSensor(options: {
   move: (position: { x: number; y: number }) => void;
@@ -9,7 +11,7 @@ export function createItemDragSensor(options: {
   const context = useDragDropContext();
   if (!context) throw new Error('Item drag sensor requires DragDropProvider');
   const [state, actions] = context;
-  const id = 'item-mouse-sensor';
+  const id = ITEM_DRAG_SENSOR_ID;
   let pendingId: string | number | undefined;
   let origin = { x: 0, y: 0 };
   let timer: number | undefined;

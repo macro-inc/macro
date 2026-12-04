@@ -7,6 +7,7 @@ import {
   useDragDropContext,
 } from '@thisbeyond/solid-dnd';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createDistancePointerSensor } from '../drag-drop/create-distance-pointer-sensor';
 import { ItemDndProvider, useDragOperation } from './ItemDragAndDrop';
 import { createItemDragSensor } from './item-drag-sensor';
 
@@ -419,6 +420,62 @@ describe('ItemDndProvider', () => {
       fireEvent.mouseMove(window, { buttons: 1, clientX: 30, clientY: 40 });
       fireEvent.mouseUp(window, { button: 0, clientX: 30, clientY: 40 });
       expect(operations).toEqual(['copy', 'copy']);
+      view.unmount();
+    } finally {
+      Reflect.deleteProperty(document, 'elementFromPoint');
+    }
+  });
+
+  it('finds the target under the pointer of a drag another sensor drives', () => {
+    const drops: (string | number | undefined)[] = [];
+    let target: HTMLElement | undefined;
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: (_x: number, y: number) => (y > 30 ? target : document.body),
+    });
+    const Section = () => {
+      const draggable = createDraggable('source', { dndScope: 'sections' });
+      const droppable = createDroppable('target', { dndScope: 'sections' });
+      const pointer = createDistancePointerSensor(8, () => {}, {
+        id: 'section-handle',
+        manual: true,
+      });
+      const [state, actions] = useDragDropContext()!;
+      actions.onDragEnd(({ droppable }) => drops.push(droppable?.id));
+      return (
+        <>
+          <div
+            data-testid="handle"
+            ref={draggable.ref}
+            onMouseDown={(event) => pointer.start(event, 'source')}
+          />
+          <div
+            ref={(element) => {
+              target = element;
+              droppable.ref(element);
+            }}
+          />
+          <span data-testid="over">{state.active.droppableId ?? 'none'}</span>
+        </>
+      );
+    };
+    try {
+      const view = render(() => (
+        <ItemDndProvider>
+          <Section />
+        </ItemDndProvider>
+      ));
+      fireEvent.mouseDown(screen.getByTestId('handle'), {
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+      });
+      fireEvent.mouseMove(document, { buttons: 1, clientX: 10, clientY: 20 });
+      expect(screen.getByTestId('over').textContent).toBe('none');
+      fireEvent.mouseMove(document, { buttons: 1, clientX: 10, clientY: 40 });
+      expect(screen.getByTestId('over').textContent).toBe('target');
+      fireEvent.mouseUp(document, { button: 0, clientX: 10, clientY: 40 });
+      expect(drops).toEqual(['target']);
       view.unmount();
     } finally {
       Reflect.deleteProperty(document, 'elementFromPoint');

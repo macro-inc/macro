@@ -22,8 +22,10 @@ import {
   Show,
   useContext,
 } from 'solid-js';
-import { createItemDragSensor } from './item-drag-sensor';
+import { createItemDragSensor, ITEM_DRAG_SENSOR_ID } from './item-drag-sensor';
 import { createPointerCollisionDetector } from './pointer-collision';
+
+type DragDropState = NonNullable<ReturnType<typeof useDragDropContext>>[0];
 
 type DragOperationContextValue = {
   isAltKey: Accessor<boolean>;
@@ -135,7 +137,15 @@ function ItemDragOverlay() {
 
 export function ItemDndProvider(props: { children: JSXElement }) {
   let pointerPosition: { x: number; y: number } | undefined;
-  const pointerWithin = createPointerCollisionDetector(() => pointerPosition);
+  let dragState: DragDropState | undefined;
+  // Hit-test where the sensor driving the drag points: the item sensor tracks
+  // its pointer and clears it to cancel; another sensor, such as a sidebar
+  // section's handle, reports its own through the provider.
+  const pointerWithin = createPointerCollisionDetector(() =>
+    !dragState || dragState.active.sensorId === ITEM_DRAG_SENSOR_ID
+      ? pointerPosition
+      : dragState.active.sensor?.coordinates.current
+  );
   const [isAltPressed, setIsAltPressed] = createSignal(false);
 
   const handleKeyDown = (e: KeyboardEvent) => {
@@ -157,6 +167,7 @@ export function ItemDndProvider(props: { children: JSXElement }) {
   const resetAlt = () => setIsAltPressed(false);
 
   const ItemSensors = () => {
+    [dragState] = useDragDropContext() ?? [];
     createItemDragSensor({
       move: (position) => {
         pointerPosition = position;
