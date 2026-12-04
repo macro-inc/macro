@@ -110,7 +110,7 @@ vi.mock('@queries/email/undo-intents', () => ({
 }));
 vi.mock('@queries/soup/cache', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@queries/soup/cache')>()),
-  searchEntityRestorePoint: vi.fn(() => ({
+  hideSearchEntities: vi.fn(() => ({
     restore: operationMocks.searchRestore,
     refresh: operationMocks.searchRefresh,
   })),
@@ -131,6 +131,7 @@ vi.mock('@service-email/client', () => ({
   },
 }));
 
+import { hideSearchEntities } from '@queries/soup/cache';
 import { trashEmails, undoTrashWithNotice } from './utils';
 
 afterEach(() => {
@@ -213,6 +214,18 @@ describe('trashEmails', () => {
     answerTrash();
     await handle.done;
     await undone;
+  });
+
+  it('takes the threads out of the searches before the trash is answered', () => {
+    operationMocks.setMailboxState.mockReturnValue(new Promise(() => {}));
+    trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+
+    expect(hideSearchEntities).toHaveBeenCalledTimes(1);
+    expect(hideSearchEntities).toHaveBeenCalledWith(
+      new Set(['thread-a']),
+      'email'
+    );
+    expect(operationMocks.searchRestore).not.toHaveBeenCalled();
   });
 
   it('puts the threads back in the searches at Undo and again once the restore is answered', async () => {

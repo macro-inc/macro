@@ -4,18 +4,21 @@ use crate::domain::{
     },
     models::{
         EmailErr, Link, LinkLabel, MAX_BULK_ARCHIVE_THREADS, SetThreadsArchivedResult,
-        SimpleMessage, UpdateThreadLabelsResult, label::system_labels,
+        SimpleMessage, StagedLabelChange, UpdateThreadLabelsResult, label::system_labels,
     },
     ports::{EmailMessageEnqueuer, EmailRepo},
 };
 use frecency::domain::ports::FrecencyQueryService;
 use macro_event_broker::MacroEventBroker;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::ops::Range;
 use uuid::Uuid;
 
 use super::EmailServiceImpl;
-use crate::domain::models::{UserProvider, mailbox_action::MailboxAction};
+use crate::domain::models::{
+    UserProvider,
+    mailbox_action::{GmailFolderMove, MailboxAction},
+};
 
 /// One thread's label change, committed to the DB but not yet sent to Gmail.
 struct StagedThreadLabels {
@@ -29,6 +32,16 @@ struct StagedThreadLabels {
 }
 
 impl StagedThreadLabels {
+    fn new(thread_id: Uuid, staged: StagedLabelChange) -> Self {
+        Self {
+            thread_id,
+            all_ids: staged.messages.iter().map(|m| m.db_id).collect(),
+            messages: staged.messages,
+            changed_ids: staged.changed_ids,
+            gained: staged.thread_gained,
+        }
+    }
+
     /// Changed messages Gmail knows about; Macro-only drafts have no provider id.
     fn changed_provider_messages(&self) -> impl Iterator<Item = (Uuid, String)> + '_ {
         self.messages
@@ -151,12 +164,12 @@ where
             MailboxAction::Flagged(value) => (system_labels::STARRED, *value),
             MailboxAction::Trashed(value) => {
                 return self
-                    .set_gmail_thread_trash(&link, thread_id, actor, *value)
+                    .move_gmail_thread(&link, thread_id, actor, GmailFolderMove::Trash(*value))
                     .await;
             }
             MailboxAction::Junk(value) => {
                 return self
-                    .set_gmail_thread_junk(&link, thread_id, actor, *value)
+                    .move_gmail_thread(&link, thread_id, actor, GmailFolderMove::Spam(*value))
                     .await;
             }
             MailboxAction::Category { name, present } => (name.as_str(), *present),
@@ -170,109 +183,88 @@ where
             .len())
     }
 
-    /// Report spam and Not spam for a Gmail thread. Gmail's own buttons move
-    /// the conversation between the inbox and Spam, as the Outlook path moves
-    /// it to and from the Junk Email folder; the SPAM label alone would leave
-    /// reported mail in the inbox and bring rescued mail back archived. Each
-    /// label is its own write, and the one that keeps the thread where the
-    /// user can try again goes last: Report spam files the thread under Spam
-    /// before it leaves the inbox, Not spam puts it in the inbox before it
-    /// leaves Spam. The number of messages the SPAM write covers.
-    #[tracing::instrument(err, skip_all, fields(link_id = %link.id, %thread_id, junk = junk))]
-    async fn set_gmail_thread_junk(
+    /// Report spam and Not spam, Trash and Restore for a Gmail thread. Gmail's
+    /// own buttons move the conversation between the inbox and Spam or Trash,
+    /// as the Outlook path moves it to and from the Junk Email and Deleted
+    /// Items folders; the folder label alone would leave reported mail in the
+    /// inbox and bring rescued or restored mail back archived. Gmail takes mail
+    /// out of the inbox as it gains TRASH, so taking it out here too keeps
+    /// Macro's copy in step before Gmail's sync arrives. Each label is its own
+    /// write, decided and staged under the thread's label-write lock (see
+    /// [`GmailFolderMove::label_writes`]) and sent in order. The number of
+    /// messages the folder write covers.
+    #[tracing::instrument(err, skip_all, fields(link_id = %link.id, %thread_id, ?folder_move))]
+    async fn move_gmail_thread(
         &self,
         link: &Link,
         thread_id: Uuid,
         actor: macro_user_id::user_id::MacroUserIdStr<'static>,
-        junk: bool,
+        folder_move: GmailFolderMove,
     ) -> Result<usize, EmailErr> {
-        let spam = self
-            .link_label_by_provider_id(link.id, system_labels::SPAM)
-            .await?;
-        let messages = self
+        let labels = self
             .email_repo
-            .mailbox_action_messages(link.id, thread_id)
+            .list_labels_by_link_id(link.id)
             .await
             .map_err(|e| EmailErr::RepoErr(anyhow::Error::from(e)))?;
-        let present = || messages.iter().filter(|message| message.is_present);
-        if junk {
-            let filed = self
-                .update_thread_labels_with_actor(
-                    link,
-                    thread_id,
-                    spam.id,
-                    true,
-                    Some(actor.clone()),
-                )
-                .await?;
-            if present().any(|message| message.in_inbox) {
-                self.set_thread_inbox(link, thread_id, actor, false).await?;
-            }
-            return Ok(filed.successful_ids.len());
-        }
-        // Only received mail that was in Spam goes back to the inbox: Not spam
-        // on a thread that is not spam leaves an archived thread archived, and
-        // the user's own sent mail in Spam, even addressed to themselves,
-        // only leaves Spam. (Move to inbox also takes a note to self.)
-        if present().any(|message| message.in_junk && !message.is_draft && !message.is_sent) {
-            self.set_thread_inbox(link, thread_id, actor.clone(), true)
-                .await?;
-        }
-        Ok(self
-            .update_thread_labels_with_actor(link, thread_id, spam.id, false, Some(actor))
-            .await?
-            .successful_ids
-            .len())
-    }
+        let label = |provider_label_id: &str| {
+            labels
+                .iter()
+                .find(|label| label.provider_label_id == provider_label_id)
+                .cloned()
+                .ok_or(EmailErr::LabelNotFound)
+        };
+        let folder = label(folder_move.folder_label())?;
+        let inbox = label(system_labels::INBOX)?;
 
-    /// Trash and Restore for a Gmail thread. Gmail takes mail out of the inbox
-    /// as it gains TRASH, so Trash files the thread under Trash and then takes
-    /// it out of the inbox, as Report spam does, which keeps Macro's copy in
-    /// step before Gmail's sync arrives; Restore puts received mail back in
-    /// the inbox before TRASH comes off, as Not spam does, and the user's own
-    /// sent mail only leaves Trash. Taking TRASH away alone would leave
-    /// restored mail archived. The number of messages the TRASH write covers.
-    #[tracing::instrument(err, skip_all, fields(link_id = %link.id, %thread_id, trashed = trashed))]
-    async fn set_gmail_thread_trash(
-        &self,
-        link: &Link,
-        thread_id: Uuid,
-        actor: macro_user_id::user_id::MacroUserIdStr<'static>,
-        trashed: bool,
-    ) -> Result<usize, EmailErr> {
-        let trash = self
-            .link_label_by_provider_id(link.id, system_labels::TRASH)
-            .await?;
-        let messages = self
+        let mut writes: VecDeque<ThreadLabelWrite> = self
             .email_repo
-            .mailbox_action_messages(link.id, thread_id)
+            .stage_gmail_folder_move(thread_id, link.id, folder_move)
             .await
-            .map_err(|e| EmailErr::RepoErr(anyhow::Error::from(e)))?;
-        let present = || messages.iter().filter(|message| message.is_present);
-        if trashed {
-            let filed = self
-                .update_thread_labels_with_actor(
-                    link,
-                    thread_id,
-                    trash.id,
-                    true,
-                    Some(actor.clone()),
-                )
-                .await?;
-            if present().any(|message| message.in_inbox) {
-                self.set_thread_inbox(link, thread_id, actor, false).await?;
+            .map_err(|e| EmailErr::RepoErr(anyhow::Error::from(e)))?
+            .ok_or(EmailErr::ThreadEmpty)?
+            .into_iter()
+            .map(|staged| ThreadLabelWrite {
+                link: link.clone(),
+                label: if staged.write.provider_label_id == system_labels::INBOX {
+                    inbox.clone()
+                } else {
+                    folder.clone()
+                },
+                add: staged.write.add,
+                write_id: staged.write_id,
+                threads: vec![StagedThreadLabels::new(thread_id, staged.change)],
+            })
+            .collect();
+
+        let mut covered = 0;
+        while let Some(write) = writes.pop_front() {
+            let messages = write.threads.iter().map(|t| t.all_ids.len()).sum();
+            let files = write.label.id == folder.id;
+            if let Err(unsent) = self
+                .commit_thread_label_write(write, Some(actor.clone()))
+                .await
+            {
+                // The writes after it were staged with it, and Gmail will
+                // never receive them either.
+                for later in writes.iter().rev() {
+                    for thread in &later.threads {
+                        self.revert_label_db_changes(
+                            link,
+                            thread,
+                            &later.label.provider_label_id,
+                            later.add,
+                            later.write_id,
+                        )
+                        .await;
+                    }
+                }
+                return Err(unsent.error);
             }
-            return Ok(filed.successful_ids.len());
+            if files {
+                covered = messages;
+            }
         }
-        if present().any(|message| message.in_trash && !message.is_draft && !message.is_sent) {
-            self.set_thread_inbox(link, thread_id, actor.clone(), true)
-                .await?;
-        }
-        Ok(self
-            .update_thread_labels_with_actor(link, thread_id, trash.id, false, Some(actor))
-            .await?
-            .successful_ids
-            .len())
+        Ok(covered)
     }
 
     /// The email domain selects a bounded message set; persistence commits the
@@ -744,13 +736,7 @@ where
             .map_err(|e| EmailErr::RepoErr(anyhow::Error::from(e)))?
             .ok_or(EmailErr::ThreadEmpty)?;
 
-        Ok(StagedThreadLabels {
-            thread_id,
-            all_ids: staged.messages.iter().map(|m| m.db_id).collect(),
-            messages: staged.messages,
-            changed_ids: staged.changed_ids,
-            gained: staged.thread_gained,
-        })
+        Ok(StagedThreadLabels::new(thread_id, staged))
     }
 
     /// Send staged label changes to Gmail through the gmail_ops worker, then

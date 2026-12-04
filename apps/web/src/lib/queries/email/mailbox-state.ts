@@ -1,6 +1,7 @@
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { withinBudget } from '@core/util/within-budget';
 import {
   optimisticMutationContext,
   optimisticMutationDispositionOf,
@@ -643,22 +644,6 @@ function keepTrashRestorePoint(
     span.setAttr('email.restore_point.from_cache', fromCache);
     span.setAttr('email.restore_point.kept', shown.size + fromCache);
   });
-}
-
-/** The read's answer, or undefined once `budgetMs` has passed without one. */
-async function withinBudget<T>(
-  read: Promise<T>,
-  budgetMs: number
-): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), budgetMs);
-  });
-  try {
-    return await Promise.race([read, late]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /** The threads a restore can predict back: none before the cache owner's

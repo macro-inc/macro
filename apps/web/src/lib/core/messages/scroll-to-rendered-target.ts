@@ -2,6 +2,7 @@ import {
   captureElementScrollAnchor,
   holdScrollAnchor,
   SCROLL_HOLD_MS,
+  type ScrollAnchor,
 } from '../util/scrollAnchor';
 import { getScrollParentElement } from '../util/scrollParent';
 
@@ -138,6 +139,35 @@ export function jumpToLinkedElement(element: HTMLElement, coveredBelow = 0) {
 }
 
 /**
+ * `anchor` on `element`, raised just enough to keep the element in view when
+ * it grows past the bottom of its view and still fits there, such as a comment
+ * landed last in a phone's Discussion sheet whose task link then fills in
+ * its details on a new line. It rises by at most what the element grew.
+ * Growth within the view, or beyond its height, leaves the anchor as captured.
+ */
+function liftedWhenGrown(
+  element: HTMLElement,
+  scroller: HTMLElement,
+  anchor: ScrollAnchor
+): ScrollAnchor {
+  const landedHeight = element.getBoundingClientRect().height;
+  return {
+    measure: anchor.measure,
+    get top() {
+      const { height } = element.getBoundingClientRect();
+      if (height <= landedHeight) return anchor.top;
+      const area = visibleArea(element);
+      if (height > area.bottom - area.top) return anchor.top;
+      const bottom = area.bottom - scroller.getBoundingClientRect().top;
+      return Math.max(
+        anchor.top - (height - landedHeight),
+        Math.min(anchor.top, bottom - height)
+      );
+    },
+  };
+}
+
+/**
  * Keeps a linked element where it landed while the content above it settles
  * (an image loading, the editor laying out), until the reader scrolls, types
  * or presses anywhere.
@@ -145,7 +175,11 @@ export function jumpToLinkedElement(element: HTMLElement, coveredBelow = 0) {
 export function holdLinkedElement(element: HTMLElement) {
   const captured = captureElementScrollAnchor(element);
   if (!captured) return;
-  const release = holdScrollAnchor(captured.scroller, captured.anchor);
+  const { scroller, anchor } = captured;
+  const release = holdScrollAnchor(
+    scroller,
+    liftedWhenGrown(element, scroller, anchor)
+  );
   const stopWatching = watchReaderTakeover(release);
   setTimeout(stopWatching, SCROLL_HOLD_MS);
 }

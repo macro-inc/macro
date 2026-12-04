@@ -17,7 +17,7 @@ export function MobileVideoReview(props: {
   const session = createVideoSession(props.comments);
 
   return (
-    <div class="flex size-full min-h-0 flex-col gap-3 mobile:px-3 px-5 pb-3">
+    <div class="flex size-full min-h-0 flex-col gap-3 mobile:px-3 px-5 pt-(--mobile-content-inset-top) pb-[calc(var(--mobile-content-inset-bottom,0px)+0.75rem)] [&>*]:[--mobile-content-inset-bottom:0px] [&>*]:[--mobile-content-inset-top:0px]">
       <div class="h-1/2 min-h-0 shrink-0">
         <VideoStage
           videoUrl={props.videoUrl}

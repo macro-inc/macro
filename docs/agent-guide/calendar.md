@@ -75,8 +75,15 @@ calendar account metadata and other conferencing providers keep their original U
 
 With the calendar cache, `Create event` and `Save` close the composer as soon as
 the write is saved locally and queued (as property saves do), before the provider
-answers; the event is already on the grid under a local id. The composer hands
-the create the calendar it shows, so the create reads no calendar list first.
+answers; the event is already on the grid under a local id. The create puts that
+copy on every week whose dates hold it as the queue takes the create, without
+waiting for the cache to read the week again (`calendar.create_event` records
+how many as `calendar.create.shown_viewports`). The create reads no calendar
+list first: the composer hands it the calendar it shows. A create given only a
+calendar id builds its local copy from the id, coloured once the list names that
+calendar; one made before the composer had a list carries no calendar, in the
+default colour, until the server's copy lands (with the cache, the cache's own
+ranges leave such a copy out, so only the weeks open at the time show it).
 Its details open while the reply is on its way and move to the server's copy
 the create's answer carries as soon as it arrives, before the grid's own reads
 draw it; only then does the URL name the event, and the new chip stays selected
@@ -85,7 +92,11 @@ until the grid replaces it. A local copy, new or moved, shows no
 occurrences. A refused save shows
 `Failed to create event` or `Failed to update event` afterwards, and a refused
 create leaves the grid. An edit that adds a new Macro call still waits for the
-call to be linked. Over REST the composer closes when the provider answers.
+call to be linked. Over REST the composer closes when the provider answers,
+without waiting for the week to be read again; a create sent before the cache
+has answered a read still shows the same local copy at once, and the copy takes
+the provider's id as the provider answers, so a delete or move made on it
+before the week is read again addresses the provider's event.
 
 A moved event keeps its id, but its occurrence is keyed by its start, so the
 server's answer to a drag or a time edit that changes the start replaces the
@@ -93,8 +104,17 @@ occurrence. Details opened on it stay open while the move is answered, then
 follow the occurrence the answer names to its chip, and the URL drops a link's
 locator for the old one. A resize, and a one-occurrence move of a series, keep
 the key. When the answer cannot say
-which occurrence replaced the moved one (a whole series moved, a queued move),
-the details close as the old occurrence leaves the grid.
+which occurrence replaced the moved one (a queued move), or another tab or
+device moved the event, details opened from the grid on a standalone event
+follow it to its new chip when the page has exactly one occurrence of it, and
+leave the event's notifications as they were; only a landing the answer names
+marks the event read. Following any of these keeps the card or drawer the same
+element, so an open delete confirmation and the keyboard in it stay. They close as the old occurrence leaves the grid for a
+series (a whole series moved, or an event that became a series elsewhere), an
+event with more than one occurrence on the page, a teammate's card, and a move
+onto a hidden calendar or out of the dates shown. Details opened from a list
+are left to it: Agenda closes them as the moved event's row leaves it, and the
+Calls view's Upcoming list keeps them on the event as it was.
 
 If a permission change retires a successful create response, the composer uses
 the preserved server identity. If that identity cannot be read yet, it closes
@@ -191,7 +211,9 @@ its summary in place and moves focus to its first field; several groups can rema
 open. Tab and Shift+Tab leave Description like any field, and an Escape there that
 no menu takes moves to the next field (on touch it only leaves the field). A new
 event opened as a popover split (`b` on an email thread, a Mail draft's Create
-event) starts on its title. Dates and times join with a
+event) starts on its title. A title is one line: Enter saves, Shift+Enter adds
+nothing, and a pasted line break goes in as a space at the caret; a save sends
+it on one line, except an edited event's untouched title. Dates and times join with a
 comma. The date group contains the shared All day switch, Time zone, and Repeat,
 without Duration or More/Fewer. Desktop and agent date/time controls use the same
 control surface, height, and radius. Guest/reminder multiselects preserve protected
@@ -221,7 +243,8 @@ consume Escape before the composer closes.
 One sheet owns the header, scroll body, and fixed footer. Its order is title,
 creation kind, When, People, Call/Calendar/Reminders/Visibility, optional fields,
 and guest permissions. The compact title overlays scrolling without shifting
-content. Adding an optional field opens it in place; blur leaves it open and its
+content. Return in the title puts the keyboard away (its key reads Done) and adds
+no line. Adding an optional field opens it in place; blur leaves it open and its
 remove action restores the add row.
 Drawer input focus leaves already visible fields and pinned chrome in place.
 When the keyboard covers a field, only the drawer's scroll body moves enough to
@@ -303,7 +326,10 @@ grid. Long touch/trackpad sequences must keep adjacent real grids visible;
 recycled inactive pages must not take keyboard focus.
 Background refreshes retain current events without skeletons or a transient loading
 pill. On a cold reload, the first event paint waits for calendar metadata so events
-appear in their configured colors. A handoff between the cache and a read without it for the same user and
+appear in their configured colors. A list read with no list on screen gives the
+cache the read deadline, then takes whichever of the cache and REST answers
+first, as week reads do; a failed REST read waits on a cache that has answered
+before (`calendar.read_list` records the source and why). A handoff between the cache and a read without it for the same user and
 date range keeps the visible events and calendar list while the new reader loads;
 changing the user or date range must not retain the old events. Verify both handoff
 directions with delayed responses and delay calendar metadata past occurrences.
@@ -624,7 +650,8 @@ Outlook puts on every event of a read-only calendar are not meetings. The switch
 saves at once and restores itself with a toast when the save fails. Phones reach
 the same rows from the global mobile Settings sheet's **Calendar** page or from
 Calendar's drawer → **Settings** → **Availability** → **Busy calendars**. The latter
-is a full-page drill-in, not another drawer. Visibility and colors remain separate
+is a full-page drill-in, not another drawer, that lists each account's calendars
+under its address, as the drawer does. Visibility and colors remain separate
 controls in Calendar's navigation drawer.
 
 The **Sidebar** section's **Next meeting countdown** switch (on by default, saved in
@@ -672,8 +699,9 @@ Cancel / **Plan**. Arrow keys move through the tasks from the search,
 Enter or Plan plans the selected one on the slot (`usePlanSpan('calendar.popover')`)
 and closes the popover, Escape closes it as before, a slot that can't be planned
 (ended, over 24 hours, more than a year ahead) says why with Plan off, and a
-refused plan shows its reason in the popover. Focus moves to the search when
-the Task choice opens it and back to the title on Event. B on a focused row of the Tasks section plans time on that
+refused plan shows its reason in the popover. A click on the Task choice moves
+focus to the search, and one on Event back to the title; arrow keys keep it on
+the choices. B on a focused row of the Tasks section plans time on that
 task (see Planned time in the tasks walkthrough).
 
 With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
@@ -783,7 +811,11 @@ and 15 seconds); after four unanswered resends it says `Still finishing your boo
 six it stops and offers `Try again`, which resends the same request. Each resend that reaches the
 server before a booking exists spends the link's public booking budget, hence the cap. A refusal
 of an automatic resend also stops there with the request held, since the first send may still be
-reserving; only the visitor's `Try again` settles a refusal. Never create a replacement booking. Receipt pages poll while the calendar update is
+reserving; only the visitor's `Try again` settles a refusal. A refusal because the time is no
+longer free (a 409: someone else took it, or its day filled) says `That time is no longer
+available. Choose another time.`, reads the day's times again and returns the guest to them with
+their details kept; rescheduling to such a time does the same with the new times, choosing none.
+Other refusals keep their messages. Never create a replacement booking. Receipt pages poll while the calendar update is
 pending: every 2 seconds while `processing`, every 5 while a failed write is being retried. A receipt
 read that fails on a dropped connection or a server fault (not a 404 or 403) is retried three times,
 and a receipt that still can't be read offers `Try again`. A link the server refuses outright (404,
@@ -1104,6 +1136,13 @@ preselect that Google account. The consent callback explains that it is finishin
 the connection, provides `Back to app`, and restores the previous layout on completion.
 It applies the grant even if the old inbox list is still loading.
 
+An AI event draft shows and edits its times in the zone the agent gave it, or
+the person's own when it gave none, as the composer does a new event (a time in
+that zone's repeated daylight-saving hour stays in the device's zone): a device
+in another zone still reads the agent's noon New York as noon New York, with
+its repeat rule's weekday there, and creating it keeps the agent's zone unless
+the person changed it.
+
 An AI event draft defaults to the primary inbox's primary calendar. If that calendar
 is disconnected or still syncing, the draft offers reconnection or an explicit
 calendar choice and disables submission until a usable calendar is selected. It
@@ -1185,7 +1224,9 @@ meeting countdown, and flag-gated team sharing. The Settings page places its car
 at Layer depth 2 over the page surface in both themes, including the busy-calendar subpage.
 Its Back action uses the shared circular mobile-header control. Cards use the
 32px radius token and consistent 8px vertical row padding, including account
-connection actions and the Busy calendars drill-in.
+connection actions and the Busy calendars drill-in. While a persistent prompt
+such as Enable notifications shows, both pages leave room under their last row
+for it, so that row scrolls above the prompt instead of sitting under it.
 
 On desktop, clicking or dragging empty grid time opens the event composer.
 While an event's details are open, a press on empty grid time closes them and

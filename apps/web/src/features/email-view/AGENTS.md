@@ -75,7 +75,9 @@ the Soup-backed thread list, and saved email views.
   which the Search view uses with its own list.
   Operators are drawn by the shared
   `components/view-shell/search-operator-text.tsx`, which keeps a quoted
-  value in its token.
+  value in its token. A token typed in quotes from its start
+  (`"is:unread"`) is text, never an operator (`readToken`), as the service
+  reads it.
 - `filters/email-saved-view.ts`: the `kind: "email"` definition codec: strict
   capture, permissive read with skipped-setting issues, materialization,
   canonical comparison, scope resolution, and each tab's own filters.

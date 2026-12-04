@@ -21,6 +21,17 @@ function capitalize(value: string): string {
   return value.length === 0 ? value : value[0].toUpperCase() + value.slice(1);
 }
 
+// The record keeps its icon and a value's floor of letters (6ch). A name of
+// up to 8 letters is about that wide, so it never truncates instead: a floor
+// wider than the name would leave a gap after it.
+const RECORD_FLOOR_LETTERS = 8;
+
+function recordFloor(name: string | undefined) {
+  return (name?.length ?? 0) > RECORD_FLOOR_LETTERS
+    ? 'min-w-[calc(6ch+1.5em)]'
+    : 'shrink-0';
+}
+
 function Separator() {
   return (
     <span aria-hidden class="shrink-0 text-ink-extra-muted">
@@ -32,11 +43,14 @@ function Separator() {
 /**
  * Glyph-rail activity line for a single event or a collapsed run. Reads
  * "<actor> <verb> [connector] <entity> [count] · <time>" on one line; long
- * content truncates, except a merge's, which wraps. The glyph is a plain
+ * content truncates, a property change's name first, except a merge's,
+ * which wraps. The glyph is a plain
  * icon; `rail` says which connector segments run from it toward the
  * neighbouring rows, so the rows read as one line with a gap around each
  * glyph. Mentions and click-to-open handlers arrive already resolved so this
- * leaf stays presentational. `compact` is the side panel's density.
+ * leaf stays presentational. `compact` is the side panel's density;
+ * `propertyValuesBelow` ends a property change at its name, for a caller
+ * that lists the values under the line.
  */
 export function ActivityTimelineRow(props: {
   entry: FeedEntry;
@@ -47,6 +61,7 @@ export function ActivityTimelineRow(props: {
   display?: EntityDisplay;
   propertyDefinition?: PropertyDefinitionDomain;
   propertyValueLabel?: (raw: unknown) => string | undefined;
+  propertyValuesBelow?: boolean;
   rowProps?: JSX.HTMLAttributes<HTMLDivElement>;
 }) {
   const showActor = () => props.showActor !== false;
@@ -126,9 +141,11 @@ export function ActivityTimelineRow(props: {
             <ActorName name={actorName()} />
           </span>
         </Show>
-        {/* The sentence gives way in order: the entity name truncates to its
-            icon, then the sentence clips at its right edge. The actor, the
-            count and the time outside this box always stay. */}
+        {/* The sentence gives way in order: a property change's name
+            truncates to its first letters, then its values and the entity
+            name share what is left down to their first letters (the entity
+            keeping its icon), then the sentence clips at its right edge. The
+            actor, the count and the time outside this box always stay. */}
         <span
           class={cn(
             'flex min-w-0 max-w-max flex-1 items-center overflow-hidden',
@@ -149,6 +166,7 @@ export function ActivityTimelineRow(props: {
                   count={entrySize(props.entry)}
                   propertyDefinition={props.propertyDefinition}
                   propertyValueLabel={props.propertyValueLabel}
+                  propertyValuesBelow={props.propertyValuesBelow}
                   capitalize={!showActor()}
                 />
               </span>
@@ -156,7 +174,12 @@ export function ActivityTimelineRow(props: {
           >
             {(display) => (
               <>
-                <span class="shrink-0 text-ink-muted">
+                <span
+                  class={cn(
+                    'text-ink-muted',
+                    propertyChange() ? 'contents' : 'shrink-0'
+                  )}
+                >
                   <Show
                     when={propertyChange()}
                     fallback={
@@ -168,7 +191,9 @@ export function ActivityTimelineRow(props: {
                         action={change()}
                         definition={props.propertyDefinition}
                         valueLabel={props.propertyValueLabel}
+                        valuesBelow={props.propertyValuesBelow}
                         capitalize={!showActor()}
+                        class="contents"
                       />
                     )}
                   </Show>
@@ -178,9 +203,7 @@ export function ActivityTimelineRow(props: {
                     <span class="shrink-0 text-ink-muted">{connector()}</span>
                   )}
                 </Show>
-                {/* Zero basis grown to its own content: the mention takes
-                    only the room left, so a long name gives way first. */}
-                <span class="min-w-[3ch] max-w-max flex-1 truncate">
+                <span class={cn('truncate', recordFloor(display().name()))}>
                   <EntityMention
                     entityId={head().entityId}
                     display={display()}
@@ -209,6 +232,50 @@ export function ActivityTimelineRow(props: {
             {formatCompactRelativeTimestamp(head().occurredAt)}
           </time>
         </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Lines under an activity row (a change's options, a merge's dropped
+ * values), indented to the row's text, with the rail running past to the
+ * next row. `contentProps` makes them open what the row opens.
+ */
+export function ActivityRowDetail(props: {
+  compact?: boolean;
+  railBelow: boolean;
+  contentProps?: JSX.HTMLAttributes<HTMLDivElement>;
+  children: JSX.Element;
+}) {
+  return (
+    <div
+      class={cn(
+        'flex items-stretch',
+        props.compact
+          ? 'gap-1.5 text-xs'
+          : 'mx-1 w-[calc(100%-0.5rem)] gap-2 px-2 text-sm'
+      )}
+    >
+      <span
+        class={cn(
+          'flex shrink-0 justify-center',
+          props.compact ? 'w-3.5' : 'w-4'
+        )}
+      >
+        <span
+          aria-hidden
+          class={cn('w-px bg-edge-muted', !props.railBelow && 'invisible')}
+        />
+      </span>
+      <div
+        {...props.contentProps}
+        class={cn(
+          'min-w-0 flex-1 pb-1.5 text-ink-muted',
+          props.compact ? 'px-1' : 'px-2'
+        )}
+      >
+        {props.children}
       </div>
     </div>
   );

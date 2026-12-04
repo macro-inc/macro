@@ -82,7 +82,15 @@ export function SourceControls(props: SourceControlsProps) {
                 </Checkbox>
                 <span class="absolute right-(--sidebar-action-inset) top-1/2 flex -translate-y-1/2">
                   <ViewSidebar.Control
-                    aria-label={`${expanded() ? 'Collapse' : 'Expand'} ${group().emailAddress}`}
+                    aria-label={
+                      expanded()
+                        ? t('calendar.collapseAccount', {
+                            email: group().emailAddress,
+                          })
+                        : t('calendar.expandAccount', {
+                            email: group().emailAddress,
+                          })
+                    }
                     aria-expanded={expanded()}
                     onClick={() => toggleExpanded(group().key)}
                   >

@@ -272,15 +272,16 @@ fn apply_changes(
         fields.insert(field.clone(), value.clone());
     }
     if let Some(description) = &changes.description {
+        let description = description::html_body(description);
         // The old meeting's block goes with the old meeting, as it does from
         // the copied body.
         let content = match join_url(source) {
             Some(join) => conference_body::without_meeting(
-                description,
+                &description,
                 source["body"]["content"].as_str().unwrap_or_default(),
                 join,
             )?,
-            None => description.clone(),
+            None => description.into_owned(),
         };
         fields.insert(
             "body".into(),

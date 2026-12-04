@@ -33,7 +33,8 @@ pub use email_filter::{EmailFilter, EmailFilterWrite, UpsertEmailFilterInput};
 pub use error::EmailErr;
 pub use label::{
     Label, LabelListVisibility, LabelType, LinkLabel, MAX_BULK_ARCHIVE_THREADS, MessageLabel,
-    MessageListVisibility, SetThreadsArchivedResult, StagedLabelChange, UpdateThreadLabelsResult,
+    MessageListVisibility, SetThreadsArchivedResult, StagedGmailLabelWrite, StagedLabelChange,
+    UpdateThreadLabelsResult,
 };
 pub use link::{
     EmailBackfillStatus, EmailInboxDetails, EmailSyncStatus, Link, ResolvedSendingInbox,

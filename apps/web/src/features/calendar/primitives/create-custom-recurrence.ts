@@ -3,7 +3,7 @@ import { addMonths, format } from 'date-fns';
 import { createMemo } from 'solid-js';
 import {
   buildRecurrenceLines,
-  formatRecurrenceDescriptionInEnglish,
+  formatRecurrenceDescription,
   type RecurrenceConfig,
   type RecurrenceFrequency,
   type WeekdayCode,
@@ -40,8 +40,9 @@ export function createCustomRecurrence(input: CustomRecurrenceInput) {
     count,
     description: createMemo(
       () =>
-        formatRecurrenceDescriptionInEnglish(
-          buildRecurrenceLines(input.value, input.allDay)
+        formatRecurrenceDescription(
+          buildRecurrenceLines(input.value, input.allDay),
+          { start: input.start }
         ) ?? t('calendar.recurringEvent')
     ),
     interval: (value: number) => patch({ interval: value }),

@@ -32,8 +32,12 @@ when the bar opened, or to what the person clicked while it was open before
 coming back to its field. A page takes it back without the PDF moving from
 where the search left it, so `Cmd+F` and Page Down reach the PDF again; when
 that element is gone, the viewer takes it. This is the channel find
-bar's rule (`createFindBarFocus`), checked by
-`bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`.
+bar's rule (`createFindBarFocus`). On a phone the bar sits as the channel's
+does: below the floating top bar (`--mobile-content-inset-top`) and no wider
+than the pane, so its close button takes a tap wherever the PDF opened
+(Drive, Home, Search). Both are checked by
+`bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`
+(its `phone` project runs on an iPhone viewport, which finds with `Cmd+F`).
 
 Supported file/folder/chat moves, trash,
 restore, permanent deletion, duplication, and share-policy changes use GraphQL
@@ -110,6 +114,20 @@ touch width, this sheet covers floating list controls and app navigation chrome.
 At narrow touch widths, selecting a file opens its standalone view. Router middleware
 preserves explicit Drive detail routes so folding an open preview can keep its
 editor mounted.
+
+On touch, a PDF's toolbar row (page number, markup tools, tabs toggle) starts
+below the floating header, so its tools take taps wherever Drive's PDF view
+opens (Drive, Home, a CRM item, a Word file's PDF preview): `PdfDetailFrame`
+pads by `--mobile-content-inset-top` and zeroes it for the viewer, which would
+pad again. Checked by Drive's browser suite (`pdf-detail-frame`).
+
+On touch, an opened image or video sits between the floating header and the
+bottom bar wherever it opens (Drive, Home, a CRM item, `/app/image`,
+`/app/video`), and the video's comment field takes taps above the bar: the
+pinch-zoom image (`ImageContent`) and the phone video review
+(`MobileVideoReview`) pad by `--mobile-content-inset-top` and `-bottom` and
+zero them inside, so a host never pads for them. Checked by the image block's
+browser suite (`touch-pane`) and the video block's (`phone` project).
 
 On touch devices (phones and tablets), the Drive header holds only **Show
 sidebar** and the filter-drawer button, like Tasks; tabs and folders are picked
@@ -466,25 +484,42 @@ document, **Download** only: no retry would show it, so the location wait stops
 at the first failed answer. A `failed` answer without a `failure` is treated as
 `pending`. The Word editor shows the same panel instead of opening such a
 document. On touch both panels sit under the phone header, with the file's
-name and its menu (Share, Rename, Move, Delete). In Drive's and Home's desktop
+name and its menu (Share, Rename, Move, Delete). A block's panel on desktop
+(the Word editor, `/app/write/<id>`, or the PDF block, opened on its own and
+not as a card in a document) puts the same name and
+menu in the split's title, read from the document's metadata and access
+queries, since the block's own header is not rendered. In Drive's and Home's desktop
 file views the header names the file beside either panel, and beside a file
-that failed to load. A touch view that shows the file beside its list (Drive
-on a tablet) puts the file's icon and name in its header there, without the
-menu its access decides.
+of any type that failed to load, with the same menu (Rename, Move to folder,
+Delete; `UnavailableFileMenu`) read the same way. A touch view that shows the
+file beside its list (Drive on a tablet) puts the file's icon, name and that
+menu, with Share, in its header there.
 
 A PDF whose bytes pdf.js can't read (a damaged file, or another format named
-`.pdf`) shows **This PDF couldn’t be displayed.** with **Try again**: in the
-Drive file view, and in the PDF block (the standalone `/app/pdf/<id>` view a
-phone opens), where the block's load answers `UNREADABLE` instead of throwing
-to the app's error page. On touch the panel sits under the phone header.
+`.pdf`) shows **This PDF couldn’t be displayed.** with **Try again** and
+**Download**: in the Drive file view, and in the PDF block (the standalone
+`/app/pdf/<id>` view a phone opens), where the block's load answers
+`UNREADABLE` instead of throwing to the app's error page. On touch the panel
+sits under the phone header. **Download** saves the file as Drive's row menu
+does, since there is no open viewer to bake markup and comments in: a `.docx`
+previewed as a PDF rebuilt from its stored parts, any other file as stored.
 
 The unzip step (`docx_unzip_handler`) reads a `.docx` upload by its first
-bytes. An encrypted compound file is marked failed as `password_protected`,
-and a zip or compound file that can't be opened as `damaged`; neither is
-converted. Any other upload without Word parts (a legacy `.doc`, a zip without
-a Word main part, or a PDF, RTF, HTML or text file renamed `.docx`) converts
-as before, since the conversion opens files by their content, and stays
-`pending` until its PDF lands. Every upload without parts is kept at
+bytes. An encrypted compound file, or a legacy Word file (`.doc`, a compound
+file with a `WordDocument` stream) whose File Information Block is marked
+encrypted, is marked failed as `password_protected`, and a zip or compound
+file that can't be opened as `damaged`; neither is converted. Any other
+legacy Word file goes through the `.doc` upgrade's conversion (Doc to Docx),
+written beside the upload at `{bom}.upgraded[.{trace_id}].docx`: its
+object-created event brings it back to the unzip step, which continues as for
+any `.docx` upload when it is a Word document, so it opens in the Word editor
+and downloads as a `.docx`, and marks it `damaged` otherwise (never another
+upgrade). It stays `pending` meanwhile, and stays so if the conversion itself
+fails: nothing marks a failed conversion yet. Any other upload without Word parts (a legacy `.xls` or `.ppt`,
+a zip without a Word main part, or a PDF, RTF, HTML or text file renamed
+`.docx`) converts as before, since the conversion opens files by their
+content, and stays `pending` until its PDF lands. Every upload without parts,
+legacy Word files included, is kept at
 `{owner}/{document_id}/original.docx` in document storage (the upload bucket
 expires objects after a day), and **Download** (`/documents/{id}/export`)
 serves that copy whenever the document has no parts. Nothing writes
@@ -622,5 +657,7 @@ existing workspace intact when the flag is off.
 
 Verification: run the backend-free Playwright regression suite with
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
-from `apps/web`, and verify live persistence on a seeded local stack with
+from `apps/web` (its `phone-webkit` project, which scrolls every touch view at
+390x844 in WebKit, needs `bunx playwright install webkit`; `--project chromium`
+skips it), and verify live persistence on a seeded local stack with
 `enable-drive-redesign` on and off.

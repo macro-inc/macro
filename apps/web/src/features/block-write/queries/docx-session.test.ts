@@ -1,3 +1,4 @@
+import { ThrownResultError } from '@core/util/result';
 import { noopChatter } from '@macro-inc/collaboration/collab/chatter';
 import type { SnapshotStore } from '@macro-inc/collaboration/collab/snapshot-store';
 import { InMemoryWALStore } from '@macro-inc/collaboration/collab/wal';
@@ -28,9 +29,12 @@ const officePackage = (part: string) =>
 const WORD_PACKAGE = officePackage('word/document.xml');
 
 let dispose: (() => void) | undefined;
-afterEach(() => dispose?.());
+afterEach(() => {
+  dispose?.();
+  vi.restoreAllMocks();
+});
 
-function open(original: Uint8Array, canEdit = true) {
+function open(fetchOriginal: () => Promise<Uint8Array>, canEdit = true) {
   const buildSeed = vi.fn(async () => new Uint8Array());
   const connect = vi.fn(() => {
     throw new Error('not connected in this test');
@@ -42,7 +46,7 @@ function open(original: Uint8Array, canEdit = true) {
       canEdit: () => canEdit,
       canComment: () => canEdit,
       exists: async () => false,
-      fetchOriginal: async () => original,
+      fetchOriginal,
       buildSeed,
       initialize: async () => {},
       connect,
@@ -70,7 +74,7 @@ describe('createDocxSession', () => {
   ])(
     'leaves %s named .docx to its preview without seeding it',
     async (_name, original) => {
-      const { settled, buildSeed, connect } = open(original);
+      const { settled, buildSeed, connect } = open(async () => original);
 
       expect(await settled()).toEqual({ t: 'not-word' });
       expect(buildSeed).not.toHaveBeenCalled();
@@ -79,8 +83,28 @@ describe('createDocxSession', () => {
   );
 
   it('still shows a Word package to someone who can only read it', async () => {
-    const { settled } = open(WORD_PACKAGE, false);
+    const { settled } = open(async () => WORD_PACKAGE, false);
 
     expect(await settled()).toEqual({ t: 'original', bytes: WORD_PACKAGE });
   });
+
+  it.each([
+    ['NOT_FOUND', 'The original file is no longer available. Upload it again.'],
+    [
+      'CONFLICT',
+      'This document is still processing. Try opening it again shortly.',
+    ],
+    ['SERVER_ERROR', 'Unable to open this document.'],
+  ])(
+    'says why the original couldn’t be downloaded (%s)',
+    async (code, message) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { settled, buildSeed } = open(async () => {
+        throw new ThrownResultError([{ code, message: 'refused' }]);
+      });
+
+      expect(await settled()).toEqual({ t: 'error', message });
+      expect(buildSeed).not.toHaveBeenCalled();
+    }
+  );
 });

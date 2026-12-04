@@ -17,6 +17,7 @@ import {
   calendarOccurrencesAnswer,
   isCalendarOccurrencesRead,
 } from './graphql-occurrences';
+import { expectNoEnglish, LANGUAGES, wordsIn } from './language';
 import { openFixture } from './serve-from-node';
 import { VIEWER_ID } from './stubs/user-context';
 
@@ -373,37 +374,29 @@ const whenOf = (composer: Locator) =>
     )
   );
 
-for (const { locale, newEvent } of [
-  { locale: 'de-DE', newEvent: 'Neuer Termin' },
-  { locale: 'ja-JP', newEvent: '新しい予定' },
-]) {
+for (const { locale, messages } of LANGUAGES) {
+  const words = wordsIn(messages).calendar;
   test.describe(`a new event's composer in ${locale}`, () => {
     test.use({ locale });
 
-    // Class web-cal-interface-language: when this fails, the composer, which
-    // isn't translated yet, names a new event in the interface language above
-    // its English fields, because it reads the message the grid's translated
-    // new-event block shares. Translating the composer whole changes what
-    // this expects.
-    test('names the new event in the language of its fields', async ({
-      page,
-    }) => {
+    // Class web-cal-interface-language: when this fails, the composer names
+    // a new event in English beside the grid's block, which names it in the
+    // interface language.
+    test('names the new event as the grid does', async ({ page }) => {
       await answerCalendar(page, { events: [] });
       await openFixture(page, '/composer.html?grid');
       const start = await emptyTime(page);
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
       await page.mouse.move(start.x, start.y + 40, { steps: 8 });
-      // The grid's block is translated: once it reads in the interface
-      // language, the messages have loaded.
       await expect(
         page.locator('.calendar-event-selection-preview span').first()
-      ).toHaveText(newEvent);
+      ).toHaveText(words.newEvent);
       await page.mouse.up();
       const composer = page.getByRole('region', { name: 'Event composer' });
       await expect(
-        composer.getByLabel('Title', { exact: true })
-      ).toHaveAttribute('placeholder', 'New event');
+        composer.getByLabel(words.composerTitle, { exact: true })
+      ).toHaveAttribute('placeholder', words.newEvent);
     });
   });
 }
@@ -415,7 +408,7 @@ test.describe('a click on empty grid time with a composer menu open', () => {
       popup: (page: Page) =>
         page.getByRole('dialog', { name: 'Choose date range' }),
       open: (composer: Locator) =>
-        composer.getByRole('button', { name: 'Edit Event start date' }).click(),
+        composer.getByRole('button', { name: 'Edit event start date' }).click(),
     },
     {
       name: 'the start time list',
@@ -631,8 +624,9 @@ test.describe('the keyboard in the composer', () => {
   // Class web-cal-composer-focus: when this fails, Tab and Shift+Tab indent
   // inside an event's description instead of moving between fields, Escape
   // drops the keyboard on the page while the composer stays open, opening a
-  // folded group leaves the keyboard nowhere, or a popover composer starts
-  // on its dialog instead of its title.
+  // folded group leaves the keyboard nowhere, a popover composer starts
+  // on its dialog instead of its title, or a title takes a line break (Shift+
+  // Enter, a paste, or Return on a phone) and saves it.
   let pageErrors: string[] = [];
   test.beforeEach(({ page }) => {
     pageErrors = [];
@@ -684,7 +678,7 @@ test.describe('the keyboard in the composer', () => {
     await composer.getByRole('button', { name: /^Thu, Jan 3, / }).focus();
     await page.keyboard.press('Enter');
     await expect(
-      composer.getByRole('button', { name: 'Edit Event start date' })
+      composer.getByRole('button', { name: 'Edit event start date' })
     ).toBeFocused();
 
     await composer.getByRole('button', { name: /^Add guests/ }).focus();
@@ -723,35 +717,255 @@ test.describe('the keyboard in the composer', () => {
       )
     ).toBe(true);
   });
+
+  test('a title stays on one line, typed or pasted, and Enter saves it', async ({
+    page,
+  }) => {
+    const calendar = await answerCalendar(page, { events: [planning()] });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Planning' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    const title = composer.getByLabel('Title');
+    await title.click();
+    await page.keyboard.press('End');
+
+    await page.keyboard.press('Shift+Enter');
+    await expect(title).toHaveValue('Planning');
+    await page.keyboard.insertText('\nwith\r\nthe team');
+    await expect(title).toHaveValue('Planning with the team');
+    // Text with a line break goes in where the caret is, and the caret stays
+    // after it.
+    await page.keyboard.press('Home');
+    await page.keyboard.insertText('Team\n');
+    await page.keyboard.type('Q1 ');
+    await expect(title).toHaveValue('Team Q1 Planning with the team');
+
+    await page.keyboard.press('Enter');
+    await expect(saves(page)).toHaveText('Saved 1');
+    expect(calendar.patches.map(({ body }) => body.title)).toEqual([
+      'Team Q1 Planning with the team',
+    ]);
+  });
+
+  test("a title imported with a line break keeps it until it's edited, then saves on one line", async ({
+    page,
+  }) => {
+    const calendar = await answerCalendar(page, {
+      events: [
+        organizedEvent({
+          id: 'event-board',
+          title: 'Board\nmeeting',
+          startsAt: '2030-01-03T15:00:00Z',
+          endsAt: '2030-01-03T16:00:00Z',
+        }),
+      ],
+    });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Board meeting' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    const title = composer.getByLabel('Title');
+    await expect(title).toHaveValue('Board\nmeeting');
+
+    await title.focus();
+    await title.evaluate((field: HTMLTextAreaElement) =>
+      field.setSelectionRange(2, 2)
+    );
+    await page.keyboard.type('xy');
+    await expect(title).toHaveValue('Boxyard\nmeeting');
+
+    await page.keyboard.press('Enter');
+    await expect(saves(page)).toHaveText('Saved 1');
+    expect(calendar.patches.map(({ body }) => body.title)).toEqual([
+      'Boxyard meeting',
+    ]);
+  });
+
+  test.describe('on a phone', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+
+    test('Return in the title puts the keyboard away and adds no line', async ({
+      page,
+    }) => {
+      const composer = await editPlanning(page);
+      const title = composer.getByLabel('Title');
+      await expect(title).toHaveAttribute('enterkeyhint', 'done');
+      await title.tap();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' review');
+
+      await page.keyboard.press('Enter');
+      await expect(title).not.toBeFocused();
+      await expect(title).toHaveValue('Planning review');
+    });
+  });
 });
 
-for (const { locale, allDay } of [
-  { locale: 'de-DE', allDay: 'Ganztägig' },
-  { locale: 'ja-JP', allDay: '終日' },
-]) {
-  test.describe(`a new event's composer in ${locale}`, () => {
+/** Escapes `text` for use inside a regular expression. */
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The fixture's own words that match a message: its calendar is named
+// "Calendar".
+const FIXTURE_WORDS = ['Calendar'];
+
+for (const { locale, messages } of LANGUAGES) {
+  const { calendar: words, common } = wordsIn(messages);
+  // Wednesday, January 2, 2030, the weekly review's day.
+  const day = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, options).format(new Date(2030, 0, 2));
+
+  /** Opens the weekly review once the language's messages have loaded. */
+  async function editInLanguage(page: Page) {
+    await answerCalendar(page, { events: [weeklyReview()] });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Weekly review' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    await expect(
+      composer.getByLabel(words.composerTitle, { exact: true })
+    ).toHaveValue('Weekly review');
+    return composer;
+  }
+
+  test.describe(`the composer in ${locale}`, () => {
     test.use({ locale });
 
-    // Class web-cal-interface-language: when this fails, the composer, which
-    // isn't translated yet, shows a label in the interface language among its
-    // English ones, because it reads a message that a translated surface
-    // (Agenda, the grid) shares.
-    test('speaks one language', async ({ page }) => {
+    // Class web-cal-interface-language: when this fails, the composer shows
+    // English labels, choices or dates (Does not repeat, Add description,
+    // Wed, Jan 2) beside the calendar in the interface language.
+    test('edits an event in the interface language', async ({ page }) => {
+      const composer = await editInLanguage(page);
+      const when = composer.getByRole('button', {
+        name: new RegExp(
+          `^${literal(day({ weekday: 'short', month: 'short', day: 'numeric' }))}`
+        ),
+      });
+      // The summary says how the series repeats as the language writes
+      // it: German keeps the weekday's capital.
+      await expect(when).toContainText(day({ weekday: 'long' }));
+      await when.click();
+      await expect(composer.locator('[data-composer-date="start"]')).toHaveText(
+        day({ month: 'short', day: 'numeric' })
+      );
+      await composer
+        .getByRole('button', {
+          name: new RegExp(`^${literal(words.guestSummaryEmpty)}`),
+        })
+        .click();
+      await composer
+        .getByRole('button', {
+          name: new RegExp(literal(words.visibilityDefaultSummary)),
+        })
+        .click();
+      await expect(
+        composer.getByRole('button', { name: words.visibility, exact: true })
+      ).toBeVisible();
+      await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+
+      await composer
+        .getByRole('button', { name: words.composerRepeats, exact: true })
+        .click();
+      await expect(
+        composer.getByRole('menuitemradio', { name: words.repeatNone })
+      ).toBeVisible();
+      await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+      await composer
+        .getByRole('menuitem', { name: words.customRepeat, exact: true })
+        .click();
+      const custom = page.getByRole('dialog', { name: words.customRepeat });
+      await expect(
+        custom.getByRole('button', { name: words.done, exact: true })
+      ).toBeVisible();
+      await expect(
+        custom.getByRole('button', { name: day({ weekday: 'long' }) })
+      ).toBeVisible();
+      await expectNoEnglish(custom, messages);
+      await custom.getByLabel(words.repeatInterval, { exact: true }).fill('2');
+      await expect(
+        custom.getByRole('button', { name: words.repeatUnit, exact: true })
+      ).toHaveText(words.recurrenceWeek.other);
+      await custom
+        .getByRole('button', { name: common.cancel, exact: true })
+        .click();
+      await capture(page, `language-${locale}`);
+    });
+
+    // Class web-cal-interface-language: when this fails, an out-of-office
+    // event's decline settings and notice stay in English.
+    test('sets up time off in the interface language', async ({ page }) => {
       await answerCalendar(page, { events: [] });
       await openFixture(page, '/composer.html?grid');
       // The grid's hidden all-day label is translated: once it is, the
       // interface language has loaded.
       await expect(page.locator('.fc-timegrid-axis-cushion').last()).toHaveText(
-        allDay
+        words.allDay
       );
       const slot = await emptyTime(page);
       await page.mouse.click(slot.x, slot.y);
       const composer = page.getByRole('region', { name: 'Event composer' });
-      await expect(composer.getByLabel('Title', { exact: true })).toBeVisible();
-      await composer.getByRole('button', { name: /:30/ }).click();
+      await composer
+        .getByRole('radiogroup', { name: words.eventKind })
+        .getByText(words.eventKindOutOfOffice, { exact: true })
+        .click();
       await expect(
-        composer.getByRole('switch', { name: 'All day' })
+        composer.getByText(words.outOfOfficeDeclinesNone, { exact: true })
       ).toBeVisible();
+      await composer
+        .getByRole('button', { name: words.declineMode, exact: true })
+        .click();
+      const declineNew = composer.getByRole('menuitemradio', {
+        name: words.declineNew,
+        exact: true,
+      });
+      await expect(declineNew).toBeVisible();
+      await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+      await declineNew.click();
+      await expect(
+        composer.getByText(words.outOfOfficeDeclinesNew, { exact: true })
+      ).toBeVisible();
+      await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      });
+
+      // Class web-cal-interface-language: when this fails, the phone
+      // composer, its repeat pages or its time wheel keep English labels.
+      test('edits an event in the interface language', async ({ page }) => {
+        const composer = await editInLanguage(page);
+        await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+
+        await composer
+          .getByRole('button', { name: words.startTime, exact: true })
+          .click();
+        await expect(
+          composer.getByLabel(words.wheelHour, { exact: true })
+        ).toBeVisible();
+        await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+        await composer
+          .getByRole('button', { name: words.startTime, exact: true })
+          .click();
+
+        await composer
+          .getByRole('button', { name: words.composerRepeats, exact: true })
+          .click();
+        await expect(
+          composer.getByText(words.repeatNone, { exact: true })
+        ).toBeVisible();
+        await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+        await composer.getByText(words.customRepeat, { exact: true }).click();
+        await expect(
+          composer.getByLabel(words.repeatInterval, { exact: true })
+        ).toBeVisible();
+        await expectNoEnglish(composer, messages, FIXTURE_WORDS);
+        await capture(page, `language-phone-${locale}`);
+      });
     });
   });
 }
@@ -821,6 +1035,33 @@ test.describe("a new event's Task tab", () => {
     await expect(composer.getByLabel('Title')).toHaveValue('brief');
     await expect(composer.getByLabel('Title')).toBeFocused();
     expect(await planned(page)).toEqual([]);
+  });
+
+  test('the arrow keys move through Event, Task and Out of office, keeping focus on the choices', async ({
+    page,
+  }) => {
+    const { composer } = await newEvent(page, '&plan');
+    const choice = (name: string) =>
+      kinds(composer).getByRole('radio', { name, exact: true });
+    await composer.getByLabel('Title').press('Tab');
+    await expect(choice('Event')).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(search(composer)).toBeVisible();
+    await expect(choice('Task')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(choice('Out of office')).toBeChecked();
+    await expect(choice('Out of office')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(choice('Task')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(composer.getByLabel('Title')).toBeVisible();
+    await expect(choice('Event')).toBeFocused();
+
+    await chooseKind(composer, 'Task');
+    await expect(search(composer)).toBeFocused();
+    await chooseKind(composer, 'Out of office');
+    await expect(composer.getByLabel('Title')).toBeFocused();
   });
 
   test('keeps a typed title unsaved while the Task tab is open', async ({

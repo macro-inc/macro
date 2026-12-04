@@ -34,7 +34,7 @@ import {
   clipCalendarDisplayRange,
   isCalendarRangeSupported,
 } from '@app/features/calendar/utils/calendar-supported-range';
-import { GUEST_EDITS_RESTRICTED } from '@app/features/calendar/utils/event-guest-editing';
+import { guestEditsRestrictedMessage } from '@app/features/calendar/utils/event-guest-editing';
 import {
   type CalendarEventTimeChange,
   calendarEventTimeFromFullCalendar,
@@ -482,7 +482,7 @@ export function Page(props: {
         onError: (error) => {
           change.revert();
           if (isGuestEditRefused(error)) {
-            toast.failure(GUEST_EDITS_RESTRICTED);
+            toast.failure(guestEditsRestrictedMessage());
             return;
           }
           toast.failure('Failed to update event', {
