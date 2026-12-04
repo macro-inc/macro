@@ -2390,6 +2390,7 @@ export * from './optionRemoval';
 export * from './optionRename';
 export * from './otherCompanyPerson';
 export * from './otherCompanyPersonName';
+export * from './outsideTeamPeopleResponse';
 export * from './pageInitiativesParams';
 export * from './pairingDetails';
 export * from './pairingDetailsHost';
