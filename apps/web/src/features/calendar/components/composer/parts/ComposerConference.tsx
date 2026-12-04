@@ -121,7 +121,7 @@ export function ComposerConference(props: ComposerConferenceProps) {
       <Show
         when={open()}
         fallback={
-          <div class="relative isolate flex min-w-0 items-center gap-1 px-6 py-3 hover:bg-hover">
+          <div class="relative isolate flex min-w-0 items-center gap-1 px-6 py-2 hover:bg-hover">
             <CalendarCallRow
               mode="edit"
               choice={props.value}
@@ -153,15 +153,14 @@ export function ComposerConference(props: ComposerConferenceProps) {
           ref={choices}
           role="group"
           aria-label={t('calendar.conferencing')}
-          class="flex flex-col gap-0.5 px-3 py-3"
+          class="flex flex-col gap-0.5 px-3 py-2"
         >
           <For each={orderedChoices()}>
             {(choice) => (
               <div
                 class="relative isolate flex min-w-0 items-center gap-1 rounded-lg px-3"
                 classList={{
-                  'bg-accent-bg ring-1 ring-inset ring-accent/30':
-                    props.value === choice.value,
+                  'bg-active': props.value === choice.value,
                   'hover:bg-hover': props.value !== choice.value,
                 }}
               >

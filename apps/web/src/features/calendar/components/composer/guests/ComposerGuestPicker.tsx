@@ -24,20 +24,22 @@ export function ComposerGuestPicker(props: ComposerGuestPickerProps) {
     onChange: (selected) => props.onChange(selected),
   });
   return (
-    <PropertyEntitySelector
-      config={{
-        isMultiSelect: true,
-        placeholder: t('calendar.addGuests'),
-        specificEntityType: 'USER',
-        additionalUsers: selection.users,
-        excludedIds: selection.excludedIds,
-        allowCustomEmail: true,
-        fillHeight: props.fillHeight,
-      }}
-      selectedOptions={selection.selectedIds}
-      onUserSelected={selection.pick}
-      setSelectedOptions={selection.commit}
-      onClose={props.onClose}
-    />
+    <div class="calendar-composer-inputs contents">
+      <PropertyEntitySelector
+        config={{
+          isMultiSelect: true,
+          placeholder: t('calendar.addGuests'),
+          specificEntityType: 'USER',
+          additionalUsers: selection.users,
+          excludedIds: selection.excludedIds,
+          allowCustomEmail: true,
+          fillHeight: props.fillHeight,
+        }}
+        selectedOptions={selection.selectedIds}
+        onUserSelected={selection.pick}
+        setSelectedOptions={selection.commit}
+        onClose={props.onClose}
+      />
+    </div>
   );
 }

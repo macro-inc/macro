@@ -116,8 +116,7 @@ export function MobileComposerConference() {
               <div
                 class="relative isolate flex min-w-0 items-center gap-1 rounded-[20px] px-3 py-2"
                 classList={{
-                  'bg-accent-bg ring-1 ring-inset ring-accent/30':
-                    choice.value === value(),
+                  'bg-active': choice.value === value(),
                   'not-touch:hover:bg-hover': choice.value !== value(),
                 }}
               >

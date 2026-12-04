@@ -164,10 +164,14 @@ export function CalendarCallRow(props: {
   buttonProps?: ComponentProps<'button'>;
   choiceMarker?: boolean;
 }) {
+  const noLinkChoice = () =>
+    props.mode === 'edit' && props.choice === 'none' && !props.detail;
   const content = () => (
     <span
-      class="flex min-w-0 flex-1 items-start"
+      class="flex min-w-0 flex-1"
       classList={{
+        'items-start': !noLinkChoice(),
+        'items-center': noLinkChoice(),
         'gap-2.5': props.mode === 'view',
         'gap-3': props.mode === 'edit',
       }}
@@ -182,7 +186,10 @@ export function CalendarCallRow(props: {
       <span
         class="flex min-w-0 flex-1 items-center"
         classList={{
-          'min-h-8 py-1': !props.mobile,
+          'py-1': !props.mobile,
+          'min-h-8': !props.mobile && !noLinkChoice(),
+          'min-h-[50px]': !props.mobile && noLinkChoice(),
+          'min-h-[42px]': props.mobile && noLinkChoice(),
           'pl-3': !props.mobile && props.mode === 'edit',
           'pr-1.5': !props.mobile && !!props.url,
           'pr-2.5': !props.mobile && !props.url,

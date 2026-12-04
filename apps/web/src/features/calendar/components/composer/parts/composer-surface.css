@@ -18,3 +18,15 @@
 .calendar-composer-sections > * + * {
   border-top: 1px solid var(--color-divider);
 }
+
+/* Text entry uses neutral filled focus; buttons retain their keyboard rings. */
+:is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer]) {
+  --color-input-focus: var(--color-edge-muted);
+}
+
+:is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer])
+  :is(input:not([type='checkbox']):not([type='radio']), textarea, [contenteditable='true']):focus-visible:not([aria-invalid='true']) {
+  outline: none;
+  box-shadow: none;
+  background-color: var(--color-active);
+}

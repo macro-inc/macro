@@ -199,9 +199,9 @@ The floating composer flips and shifts within the visible calendar pane with
 16px collision padding. Narrow splits cap its width and height to that pane;
 content scrolls inside the editor rather than clipping beyond either edge.
 The desktop header sizes to its controls. The body has a 20px top inset; the title
-block ends with 12px of spacing. Field sections have 12px vertical padding and
+block ends with 8px of spacing. Field sections have 8px vertical padding and
 edge-to-edge dividers only between fields, not below the title or above the footer.
-Hover fills each section's entire width. The footer retains 16px vertical padding.
+Hover fills each section's entire width. The footer has 12px vertical padding.
 
 Drag an empty header toward the sidebar target to pin, or away to float. Editing
 pinned details keeps the composer pinned. Controls do not start drags. Escape,
@@ -228,6 +228,10 @@ without Duration or More/Fewer. Desktop and agent date/time controls use the sam
 control surface, height, and radius. Guest/reminder multiselects preserve protected
 guests and non-popup reminders; Custom accepts minutes. Long Description/Location
 fields scroll inside. The footer keeps Cancel and Create event/Save on the right.
+Description and Location start as summary rows, including saved content. Pressing
+one mounts and focuses its filled, slightly rounded editor; the editor is absent
+before that press. Open editors retain their values through focus handoffs. Text
+inputs use neutral filled focus feedback; buttons keep keyboard-only focus rings.
 Guest permissions use one checkmarked menu; toggles keep it open, and Modify event
 requires Invite others. The description placeholder advertises the shared @mention syntax.
 For recurring edits, Save opens exactly two translated choices: Apply to this event
@@ -259,9 +263,10 @@ consume Escape before the composer closes.
 
 The call row shows the provider's logo and name above its link. Before saving a
 new call, the second line is a placeholder host stub, not a working link. Pressing
-the row replaces its summary with inline type choices; the selected type has an
-accent tint and ring. Choosing No meeting link closes the choices and shows Add
-meeting link above the available types. While editing, saved links offer Copy
+the row replaces its summary with inline type choices; the selected type has a
+neutral active background without an accent ring. No meeting link keeps the same
+two-line height as the other choices, with its label centered. Choosing it closes
+the choices and shows Add meeting link above the available types. While editing, saved links offer Copy
 only; it preserves the saved URL. Event details use the same two-line row with
 Copy and Join instead of a full-width Join button. A kept other-provider link shows its known provider or hostname
 and offers only keeping that link or removing it.
@@ -281,8 +286,9 @@ One sheet owns the header, scroll body, and fixed footer. Its order is title,
 creation kind, When, People, Call/Calendar/Reminders/Visibility, optional fields,
 and guest permissions. The compact title overlays scrolling without shifting
 content. Return in the title puts the keyboard away (its key reads Done) and adds
-no line. Adding an optional field opens it in place; blur leaves it open and its
-remove action restores the add row.
+no line. Description and Location start as summary rows, including saved content;
+pressing a row mounts its filled editor in place and focuses it. Blur leaves an
+opened editor intact, and removing an empty editor restores its summary row.
 Drawer input focus leaves already visible fields and pinned chrome in place.
 When the keyboard covers a field, only the drawer's scroll body moves enough to
 reveal that field; switching fields during keyboard opening targets the latest one.
