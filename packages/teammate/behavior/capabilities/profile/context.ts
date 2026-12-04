@@ -50,6 +50,16 @@ export type ProfilePorts = {
   readonly store: (png: Uint8Array) => Promise<StaticImage>;
   readonly update: (change: OwnProfileChange) => Promise<OwnProfile>;
   readonly voices: () => Promise<readonly VoiceOption[]>;
+  /**
+   * Posts in `channelId` one message with `text` and each voice's sample
+   * attached as audio, played inline like a voice memo; resolves to the
+   * message's id.
+   */
+  readonly sendSamples: (input: {
+    readonly models: readonly string[];
+    readonly channelId: string;
+    readonly text: string;
+  }) => Promise<string>;
 };
 
 const sharpOf = async () => {
@@ -121,6 +131,23 @@ export const profilePorts = (
       role: updated.jobDescription,
       ...(updated.portrait === undefined ? {} : { portrait: updated.portrait }),
     };
+  },
+  sendSamples: async ({ models, channelId, text }) => {
+    const macro = await base.macro();
+    const known = await macro.me.agentVoices();
+    const audio = [];
+    for (const model of models) {
+      const voice = known.find((option) => option.model === model);
+      if (voice === undefined) throw new Error(`voice: ${model} isn't listed`);
+      audio.push(
+        await macro.audio.upload(await macro.me.agentVoiceSample(voice), {
+          fileName: `${voice.name}.wav`,
+          contentType: 'audio/wav',
+        })
+      );
+    }
+    const message = await macro.channels.byId(channelId).send(text, { audio });
+    return message.id;
   },
   voices: async () =>
     (await (await base.macro()).me.agentVoices()).map((voice) => ({

@@ -158,12 +158,55 @@ export const setVoice = (
     return { voice: known.name, model };
   });
 
+/** How many voices one message of samples may hold. */
+const mostSamples = 4;
+
+/**
+ * Let someone hear a few voices before you change yours: posts one message
+ * in `channelId` (their DM with you, usually) with a short sample of each
+ * voice in `voices` (models from `listVoices`, at most four) attached as
+ * audio they can play inline. `text` introduces them, naming each voice in
+ * order so they can answer with one. Then `setVoice` the one they pick.
+ */
+export const sendVoiceSamples = (
+  context: Needs,
+  input: {
+    readonly voices: readonly string[];
+    readonly channelId: string;
+    readonly text: string;
+  }
+): Promise<{ readonly messageId: string; readonly voices: number }> =>
+  context.trace('agent.profile.voice_samples', async (span) => {
+    const models = z
+      .array(VoiceModel)
+      .min(1)
+      .max(mostSamples)
+      .parse(input.voices.map((voice) => voice.trim()));
+    const text = z.string().trim().min(1).parse(input.text);
+    const channelId = z.string().trim().min(1).parse(input.channelId);
+    const known = new Set(
+      (await context.profile.voices()).map((voice) => voice.model)
+    );
+    const unknown = models.filter((model) => !known.has(model));
+    if (unknown.length > 0)
+      throw new Error(
+        `voices: ${unknown.join(', ')} aren't among your voices; pick models from listVoices`
+      );
+    span.set('profile.samples', models.length);
+    const messageId = await context.profile.sendSamples({
+      models,
+      channelId,
+      text,
+    });
+    return { messageId, voices: models.length };
+  });
+
 export const profileModule = module({
   name: 'profile',
   summary:
     'Your own face, name, role and call voice in Macro: change them when someone asks.',
   file: import.meta.path,
-  functions: { updateMyProfile, listVoices, setVoice },
+  functions: { updateMyProfile, listVoices, sendVoiceSamples, setVoice },
 });
 
 export const profileCapabilities =

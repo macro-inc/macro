@@ -64,7 +64,8 @@ in `packages/sdk`:
 - `capabilities/profile`: the agent changes its own face (`updateMyProfile`:
   a portrait drawn from `@macro-inc/agent-portrait` with sharp, or an image
   of its own squared to 256 px, stored with `macro.me.uploadProfilePicture`),
-  name, role and call voice (`listVoices`, `setVoice`) through
+  name, role and call voice (`listVoices`, `sendVoiceSamples` to let someone
+  hear a few as inline audio in a channel, `setVoice`) through
   `macro.me.updateAgentProfile` (`PATCH /team_agents/me`). `setVoice`
   resolves once Macro has committed `config/voice.json` to the repository's
   main, which the next call reads at join.

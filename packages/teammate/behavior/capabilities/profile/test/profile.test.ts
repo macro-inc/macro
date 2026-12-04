@@ -3,7 +3,12 @@ import { portraitSvg } from '@macro-inc/agent-portrait';
 import { Macro } from '@macro-inc/sdk';
 import { passthrough } from '../../../agent/trace.ts';
 import type { OwnProfileChange, ProfilePorts } from '../context.ts';
-import { listVoices, setVoice, updateMyProfile } from '../index.ts';
+import {
+  listVoices,
+  sendVoiceSamples,
+  setVoice,
+  updateMyProfile,
+} from '../index.ts';
 
 const macro = new Macro({ auth: { type: 'user', apiKey: 'mak_test' } });
 const stored = macro.images.byId('face-1');
@@ -13,6 +18,11 @@ const recording = () => {
   const drawn: string[] = [];
   const squared: string[] = [];
   const changes: OwnProfileChange[] = [];
+  const samples: {
+    models: readonly string[];
+    channelId: string;
+    text: string;
+  }[] = [];
   const profile: ProfilePorts = {
     draw: async (svg) => {
       drawn.push(svg);
@@ -45,8 +55,12 @@ const recording = () => {
         description: 'American, masculine',
       },
     ],
+    sendSamples: async (input) => {
+      samples.push(input);
+      return 'message-1';
+    },
   };
-  return { profile, drawn, squared, changes };
+  return { profile, drawn, squared, changes, samples };
 };
 
 test('an agent asked for a new face draws the shared portrait, stores it and changes its own record', async () => {
@@ -160,4 +174,50 @@ test('a voice that is not listed, or not a voice, is refused before anything cha
   );
   await expect(setVoice(context, { voice: 'thalia' })).rejects.toThrow();
   expect(changes).toEqual([]);
+});
+
+test('an agent lets someone hear a few voices in one message before changing its own', async () => {
+  const { profile, samples, changes } = recording();
+
+  const sent = await sendVoiceSamples(
+    { profile, trace: passthrough },
+    {
+      voices: ['aura-2-thalia-en', ' aura-2-orion-en'],
+      channelId: 'dm-1',
+      text: 'First Thalia, then Orion: which do you like?',
+    }
+  );
+
+  expect(sent).toEqual({ messageId: 'message-1', voices: 2 });
+  expect(samples).toEqual([
+    {
+      models: ['aura-2-thalia-en', 'aura-2-orion-en'],
+      channelId: 'dm-1',
+      text: 'First Thalia, then Orion: which do you like?',
+    },
+  ]);
+  // Hearing them changes nothing.
+  expect(changes).toEqual([]);
+});
+
+test('samples are only of listed voices, at most four at once', async () => {
+  const { profile, samples } = recording();
+  const send = (voices: string[]) =>
+    sendVoiceSamples(
+      { profile, trace: passthrough },
+      { voices, channelId: 'dm-1', text: 'Have a listen.' }
+    );
+
+  await expect(send(['aura-2-zeus-en'])).rejects.toThrow('listVoices');
+  await expect(send([])).rejects.toThrow();
+  await expect(
+    send([
+      'aura-2-thalia-en',
+      'aura-2-orion-en',
+      'aura-2-thalia-en',
+      'aura-2-orion-en',
+      'aura-2-thalia-en',
+    ])
+  ).rejects.toThrow();
+  expect(samples).toEqual([]);
 });
