@@ -155,7 +155,9 @@ Decks are behind the `enable-slides` flag (`useDecksOffered`, passed to
 Canvas/Slides tabs go, a canvas (the `slides` alias included) opens on its board
 for editors and viewers, and Import refuses a deck (`deck-not-offered`); design
 canvases still import. A canvas that would open on its slides renders nothing
-until PostHog answers. Hosts other than the block pass the flag themselves.
+until PostHog answers (the `canvas.decks_flag` phase of its load), and a deck
+picked before then waits for the answer. Hosts other than the block pass the
+flag themselves.
 
 **Editing inside an artifact** (`primitives/create-artifact-editing.ts`): with an
 edit token, `core/artifact-runtime/edit-bridge.js` runs before the artifact's

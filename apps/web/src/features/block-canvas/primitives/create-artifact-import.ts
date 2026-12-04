@@ -78,8 +78,11 @@ export interface ArtifactImportSource {
   uploadImage: (file: File) => Promise<string | undefined>;
   /** The canvas's shared styles and components. */
   library: () => ArtifactLibrary;
-  /** Whether slide decks may come in; design canvases always may. */
-  decks: () => boolean;
+  /**
+   * Whether slide decks may come in, once that is known; design canvases
+   * always may.
+   */
+  decks: () => Promise<boolean>;
   /**
    * Makes a change to the scene with library edits in the same step of
    * history. Absent where the canvas cannot be edited.
@@ -374,7 +377,7 @@ export function createArtifactImport(
         (span) => readProject(files, span)
       );
       if (read.isErr()) return fail(read.error);
-      if (read.value.value.kind === 'deck' && !source.decks())
+      if (read.value.value.kind === 'deck' && !(await source.decks()))
         return fail({ kind: 'deck-not-offered' });
       // What the canvas cannot take is refused before its images are stored.
       const fitting = withinCanvasLimits(read.value.value);

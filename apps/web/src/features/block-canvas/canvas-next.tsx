@@ -1,3 +1,4 @@
+import { usePending } from '@app/observability/flow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
@@ -23,6 +24,7 @@ import {
   type GraphicsPresence,
 } from '@macro-inc/graphics/loro';
 import { fetchDocumentMetadata } from '@queries/storage/document-metadata';
+import { until } from '@solid-primitives/promise';
 import type { LoroDoc } from 'loro-crdt';
 import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -190,6 +192,15 @@ export function CanvasNextEditor(props: {
   /** Undefined while it waits to learn whether decks are offered. */
   const readOnlyMode = () =>
     props.isEmbedded ? 'canvas' : openingMode(opensOnSlides, props.decks);
+  // A canvas that would open on its slides shows nothing until then.
+  usePending(
+    'canvas.decks_flag',
+    () =>
+      !props.isEmbedded &&
+      !isTouchDevice() &&
+      opensOnSlides &&
+      props.decks === undefined
+  );
   return (
     <ArtifactLibraryContext.Provider
       value={{
@@ -341,11 +352,21 @@ function EditableCanvasNext(props: {
     props.decks === false
       ? 'canvas'
       : (chosen() ?? openingMode(opensOnSlides, props.decks));
+  let cancelDecksWait: (() => void) | undefined;
+  onCleanup(() => cancelDecksWait?.());
   const importer = createArtifactImport(state, {
     uploadImage: (file) =>
       artifacts.images?.upload(file) ?? Promise.resolve(undefined),
     library: artifacts.library,
-    decks: () => props.decks === true,
+    decks: async () => {
+      if (props.decks !== undefined) return props.decks;
+      // A deck picked before PostHog answers waits for it: loading is not off.
+      const known = until(() => props.decks !== undefined);
+      cancelDecksWait = known.dispose;
+      await known.catch(() => undefined);
+      cancelDecksWait = undefined;
+      return props.decks === true;
+    },
     editWith: () => artifacts.editWith,
   });
   /** Bring in a Claude project: a deck opens as slides, a design on the board. */

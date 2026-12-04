@@ -956,6 +956,27 @@ test.describe('Decks not offered', () => {
     await page.evaluate(() => window.slidesFixture.offerDecks(true));
     await expect(page.getByTestId('slides-pager')).toHaveText('1 / 1');
   });
+
+  test('a deck picked before the flag answers waits for it', async ({
+    page,
+  }) => {
+    await open(page, '?decks=pending');
+    await importProject(page, 'deck', syntheticDeck(3).files);
+    await expect(page.getByText('Importing…')).toBeVisible();
+    // Long enough to read the project, so the answer comes while it waits; a
+    // slower read still passes, it only checks less.
+    await page.waitForTimeout(2_000);
+    const refusal = page.getByText(
+      'That project is a slide deck, which cannot be imported yet'
+    );
+    await expect(refusal).toHaveCount(0);
+    await expect(page.getByText('Importing…')).toBeVisible();
+    expect(await artifactHtml(page)).toHaveLength(0);
+
+    await page.evaluate(() => window.slidesFixture.offerDecks(true));
+    await expect(page.getByTestId('slides-pager')).toHaveText('1 / 3');
+    await expect(refusal).toHaveCount(0);
+  });
 });
 
 test.describe('Canvas text', () => {
