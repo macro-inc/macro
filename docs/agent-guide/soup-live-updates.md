@@ -195,13 +195,14 @@ local cache has processed it, so an email Trash takes its threads out of them
 the same way at once (`hideSearchEntities`). A restore pushes nothing those
 results keep, so an email Trash's Undo, or a Trash that fails, puts its threads
 back where they were in every search it took them from and stops taking them
-from searches still loading (`searchEntityRestorePoint`). While a restore holds a
-thread (`restoredEmailKeys`), a deletion of it leaves the searches alone: one
-that reached the socket before the Undo can be processed after it. A deletion
-the restore deletion exchange passed on after reading the thread again still
-drops it (`emailDeletionConfirmedAfterRestore`). Sessions without the local cache
-have no such exchange, so there a held thread keeps its rows until the hold
-ends. Each search page records
+from searches still loading (`searchEntityRestorePoint`). A thread's deletion
+leaves the searches alone while a restore that began after it passed the
+restore deletion exchange holds the thread: one that reached the socket before
+the Undo can be processed after it. A deletion the exchange passed on after
+reading the thread again counts from then, so it still drops the thread unless
+a later restore brought it back (`emailDeletionPredatesRestore`). Sessions without
+the local cache have no such exchange, so there a held thread keeps its rows
+until the hold ends. Each search page records
 the cache's read state of its threads as it arrives (`readStatesAtFetch`); a
 thread whose cached state changes after that, as opening it or marking it
 unread changes it, shows the cache's state in every search, read again when the

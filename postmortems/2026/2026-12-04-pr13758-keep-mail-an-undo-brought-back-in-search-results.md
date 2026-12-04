@@ -7,7 +7,10 @@ crates:
   - "docs"
   - "web"
 paths:
+  - "apps/web/AGENTS.md"
+  - "apps/web/src/lib/queries/email/trash-visibility.ts"
   - "apps/web/src/lib/queries/soup/graphql/search-result-deletions.ts"
+  - "apps/web/src/lib/service-clients/service-storage/email-restore-deletions.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/email-restore-deletions.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.test.ts"
   - "docs/agent-guide/soup-live-updates.md"
@@ -45,10 +48,12 @@ caught it. Preview runs where it came first showed the same loss on both.
 
 ## Fix
 
-The search drop leaves a thread alone while a restore holds it
-(`restoredEmailKeys`), the same hold Mail's lists already use. A deletion that
-the exchange passed on after reading the thread again from the primary
-(`emailDeletionConfirmedAfterRestore`) still drops it.
+The search drop leaves a thread alone while a restore that began after the
+deletion passed the restore deletion exchange holds the thread. A deletion that
+the exchange passed on after reading the thread again from the primary is
+stamped then, so it still drops the thread unless a later restore brought it
+back (`emailDeletionPredatesRestore`). Each restore registers with the exchange
+which threads it holds, from the same holds Mail's lists respect.
 
 ## How it was found
 
@@ -57,6 +62,28 @@ tab's cache writes delayed and the soup socket tapped.
 
 ## Prevention
 
-Anything that drops rows from cached search results because of a server push
-now respects the restore hold that Mail's lists respect. A new consumer of the
-deletion push should check the same holds.
+The websocket tests in `graphql-soup-websocket.test.ts` pin both orders: a
+Trash deletion that lands after the restore began leaves the search row alone,
+and a deletion confirmed during the restore drops it unless a later restore
+began first.
+
+## Prior art
+
+- [#13290](https://github.com/macro-inc/macro/pull/13290)
+  `postmortems/2026/2026-12-03-pr13290-keep-a-thread-brought-back-with-undo-in-mail-lists.md`:
+  restore holds and the deletion recheck kept Mail's lists safe from a late
+  Trash deletion, but cached searches never consulted them.
+- [#13663](https://github.com/macro-inc/macro/pull/13663)
+  `postmortems/2026/2026-12-04-pr13663-bring-a-mail-back-into-search-results-after-undo.md`:
+  a restore pushes nothing cached searches keep, so whatever drops a restored
+  row from them leaves it out until the search reloads.
+- [#12526](https://github.com/macro-inc/macro/pull/12526)
+  `postmortems/2026/2026-12-01-pr12526-drop-items-deleted-elsewhere-from-cached-search.md`:
+  added the realtime deletion drop for cached searches, the consumer that
+  lacked the hold.
+- [#13682](https://github.com/macro-inc/macro/pull/13682)
+  `postmortems/2026/2026-12-04-pr13682-stop-a-thread-brought-back-with-undo-from-vanishing.md`:
+  the restore hold covered list membership but not a late field change.
+
+Pattern: each reader of the Trash's late deletion or prediction has had to
+learn about restore holds separately.

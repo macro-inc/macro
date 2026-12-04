@@ -1669,7 +1669,11 @@ stays cut off.
   it is written: in a busy cache the Trash's own late writes can land in
   between. A failed read drops the deletion. Holds live in the
   tab that sent the write, like Trash holds: another open tab's socket still
-  applies the deletion.
+  applies the deletion. Cached search results skip a held thread's deletion
+  that passed the exchange before its restore began, which a slow cache can
+  hand on after Undo put the thread back, and one the exchange confirmed before
+  a later restore of it began (`emailDeletionPredatesRestore`, from
+  `dropDeletedSearchResults`).
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the
 resolved session ID; keep the existing `AgentSessionProvider` subscription to
