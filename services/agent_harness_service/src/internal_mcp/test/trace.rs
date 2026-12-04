@@ -1,10 +1,9 @@
 use super::*;
 use agent_code_mode::domain::{
-    CodeModeError, ExecutionId, ExecutionReceipt, ExecutionRecord, SessionCodeMode,
+    CodeModeError, ExecutionId, ExecutionReceipt, ExecutionRecord, ProgramRequest, SessionCodeMode,
 };
 use agent_session::domain::model::AgentSession;
 use async_trait::async_trait;
-use code_execution::domain::ExecuteRequest;
 use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
 use opentelemetry::trace::{SpanContext, TraceContextExt as _};
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
@@ -23,7 +22,7 @@ impl SessionCodeMode for SpanRecordingCodeMode {
         _: ExecutionId,
         _: ai_toolset::actor::ToolActor,
         _: macro_uuid::Uuid,
-        _: ExecuteRequest,
+        _: ProgramRequest,
         _: tokio_util::sync::CancellationToken,
     ) -> Result<ExecutionReceipt, CodeModeError> {
         let context = tracing::Span::current().context();

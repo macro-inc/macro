@@ -1,12 +1,24 @@
 import { untrack } from 'solid-js';
 import type { HistoryAdapter } from '../history/types';
 import { layoutShape } from '../panes/layout-tree';
-import { encodePanes, sameExternalLocation } from '../routes/codec';
+import {
+  decodePanes,
+  encodePanes,
+  sameExternalLocation,
+} from '../routes/codec';
 import type { SplitRoutesManifest } from '../routes/manifest';
-import type { ExternalLocation, PaneId, WriteMode } from '../routes/types';
+import type {
+  Entry,
+  ExternalLocation,
+  PaneId,
+  WriteMode,
+} from '../routes/types';
 import type { RouterPanes } from './types';
 
 export type Url = ReturnType<typeof createUrl>;
+
+/** The most removals whose entries Back and Forward pass over; the oldest are dropped first. */
+const REMOVALS_LIMIT = 500;
 
 /** Writes the panes to the URL, and remembers the URL they were last known to show. */
 export function createUrl(options: {
@@ -16,6 +28,17 @@ export function createUrl(options: {
 }) {
   const { routes, history, panes } = options;
   let lastKnown: ExternalLocation = history.read();
+  let removals: ((entry: Entry) => boolean)[] = [];
+
+  /** Entry ids in some pane's history, open or parked. */
+  const heldIds = () =>
+    new Set(
+      untrack(panes.retained).flatMap(
+        (pane) =>
+          untrack(() => panes.read(pane))?.entries.map((entry) => entry.id) ??
+          []
+      )
+    );
 
   const shownPanes = () =>
     untrack(panes.ids).flatMap((pane) => {
@@ -51,6 +74,36 @@ export function createUrl(options: {
       // A write that throws never reached the URL, so it isn't known yet.
       history.write(next, { mode });
       lastKnown = next;
+    },
+
+    /** Entries dropped from the panes' histories, which Back and Forward pass over. */
+    forget(entryIds: readonly string[]) {
+      if (entryIds.length === 0) return;
+
+      history.forget?.(entryIds);
+    },
+
+    /**
+     * For the rest of the session, Back and Forward also pass over a host entry
+     * showing what `showed` matches under an id no pane holds: one the
+     * router's own Back rewrote, one from before a reload, or one of a closed pane.
+     */
+    passOverShowing(showed: (entry: Entry) => boolean) {
+      if (removals.includes(showed)) return;
+
+      removals = [...removals, showed].slice(-REMOVALS_LIMIT);
+    },
+
+    /** Whether `location` shows something removed under an id no pane holds. */
+    showsRemoved(location: ExternalLocation): boolean {
+      if (removals.length === 0) return false;
+
+      const held = heldIds();
+
+      return decodePanes(routes, location).panes.some(
+        ({ entry }) =>
+          !held.has(entry.id) && removals.some((showed) => showed(entry))
+      );
     },
 
     /** An href for one pane's current entry, for copying or a new tab. */

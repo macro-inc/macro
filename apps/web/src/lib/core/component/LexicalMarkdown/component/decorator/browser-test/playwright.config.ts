@@ -14,10 +14,26 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}`,
     headless: true,
-    launchOptions: {
-      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
-    },
   },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        browserName: 'chromium',
+        launchOptions: {
+          executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+        },
+      },
+    },
+    {
+      // Safari keeps a control that turns disabled focused until the next
+      // frame, which Chromium doesn't: the event card's keyboard handles both.
+      name: 'webkit',
+      testMatch: 'event-mention.browser.e2e.ts',
+      grep: /from the keyboard/,
+      use: { browserName: 'webkit' },
+    },
+  ],
   webServer: {
     command: `MACRO_DEV_HTTPS=false bunx vite --port ${port} --strictPort`,
     cwd: webDirectory,

@@ -31,4 +31,15 @@ export interface HistoryAdapter {
   /** A string for `<a href>` and copying, including base path and hash prefix. */
   href(location: Omit<ExternalLocation, 'state'>): string;
   intercept?(handler: InterceptHandler): () => void;
+  /**
+   * Entries the router dropped from its panes' histories. Back and Forward
+   * pass over host entries that show one, as the router's own Back does.
+   */
+  forget?(entryIds: readonly string[]): void;
+  /**
+   * Back and Forward also pass over host entries `test` matches, until the
+   * returned function stops it: the router's check for entries it no longer
+   * holds that show what it removed.
+   */
+  skip?(test: (location: ExternalLocation) => boolean): () => void;
 }
