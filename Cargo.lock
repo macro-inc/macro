@@ -938,6 +938,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_language"
+version = "0.1.0"
+dependencies = [
+ "insta",
+ "nom 8.0.0",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "workspace-hack",
+]
+
+[[package]]
 name = "agent_mail_events"
 version = "0.1.0"
 dependencies = [
