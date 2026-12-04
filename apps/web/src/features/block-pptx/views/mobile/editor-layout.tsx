@@ -26,14 +26,7 @@ import Printer from '@icon/system/regular/printer.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
 import WarningIcon from '@icon/system/regular/warning.svg';
 import { Button, Tabs } from '@ui';
-import {
-  type Component,
-  createSignal,
-  For,
-  type JSX,
-  onMount,
-  Show,
-} from 'solid-js';
+import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
 import type { EditorLayoutProps } from '../../components/editor-layout';
 import { RibbonProvider } from '../../components/ribbon/ribbon';
 
@@ -205,11 +198,6 @@ function FileSheet(props: { layout: EditorLayoutProps; onClose: () => void }) {
 
 export function PhoneEditorLayout(props: EditorLayoutProps) {
   const env = props.env;
-  // A phone opens a deck to view it, as PowerPoint and Google Slides do;
-  // Edit turns editing on.
-  onMount(() => {
-    if (props.canEdit) props.onViewing(true);
-  });
   const [sheet, setSheet] = createSignal<'ribbon' | 'file' | null>(null);
   const hold = holdFocus(props);
   const openRibbon = (tab: string) => {
@@ -397,3 +385,7 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
     </>
   );
 }
+
+// A phone opens a deck to view it, as PowerPoint and Google Slides do; Edit
+// turns editing on.
+PhoneEditorLayout.opensToView = true;

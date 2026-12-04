@@ -248,7 +248,7 @@ export function PptxEditor() {
    * Viewing on a phone (its layout opens decks to view, with an Edit
    * button): nothing on the slide can be changed until Edit.
    */
-  const [viewing, setViewing] = createSignal(false);
+  const [viewing, setViewing] = createSignal(!!layout.opensToView);
   const canEdit = () => context.canEdit() && !viewing();
   const readonly = () => !canEdit();
 
@@ -2483,6 +2483,12 @@ export function PptxEditor() {
         viewing={viewing()}
         onViewing={(on) => {
           if (on) {
+            // Done leaves no mode running: what was being edited stays.
+            painter.cancel();
+            if (crop.active()) fireAndForget(crop.commit(), 'pptx-editor');
+            if (editPoints.active()) editPoints.exit();
+            setCellEdit(null);
+            setTableRange(null);
             if (editor.editing()) editor.stopEditing();
             editor.select(null);
           }
