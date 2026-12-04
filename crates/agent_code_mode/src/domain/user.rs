@@ -112,6 +112,10 @@ impl UserCodeModeService {
     ) -> Result<String, CodeModeError> {
         match program {
             Program::Source(source) => Ok(source),
+            // The public MCP runs TypeScript only; its tool can't send one.
+            Program::Sdk(_) => Err(CodeModeError::Invalid(
+                super::TYPESCRIPT_ONLY_PROGRAM.into(),
+            )),
             Program::Revision(revision) => {
                 let Some(earlier) = self.programs.get(user, revision.execution_id).await? else {
                     return Err(CodeModeError::Invalid(format!(

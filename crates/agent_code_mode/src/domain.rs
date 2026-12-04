@@ -22,3 +22,12 @@ pub mod connected_apps;
 pub mod teammate_apps;
 
 pub mod ui_commands;
+
+pub mod permissions;
+
+mod gate;
+pub use gate::*;
+
+mod kinds;
+
+pub mod permission_settings;

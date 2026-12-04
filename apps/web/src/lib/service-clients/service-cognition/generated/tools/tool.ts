@@ -38,6 +38,10 @@ type ToolParserMap = {
     response: types.SpreadsheetResponse;
   };
   ChangeBooking: { call: types.ChangeBooking; response: types.Booking };
+  ChangePermissions: {
+    call: types.ChangePermissions;
+    response: types.PermissionsChanged;
+  };
   Comment: { call: types.Comment; response: types.CommentResponse };
   CommentOnText: {
     call: types.CommentOnText;
@@ -553,6 +557,10 @@ type ToolParserMap = {
     call: types.ShareWithChannel;
     response: types.ShareWithChannelResponse;
   };
+  ShowPermissions: {
+    call: types.ShowPermissions;
+    response: types.PermissionsShown;
+  };
   Subagent: { call: types.Subagent; response: types.SubagentResponse };
   TextEditorCodeExecution: {
     call: types.TextEditorCodeExecution;
@@ -631,6 +639,10 @@ const toolParserMap = {
     response: schemas.SpreadsheetResponse,
   },
   ChangeBooking: { call: schemas.ChangeBooking, response: schemas.Booking },
+  ChangePermissions: {
+    call: schemas.ChangePermissions,
+    response: schemas.PermissionsChanged,
+  },
   Comment: { call: schemas.Comment, response: schemas.CommentResponse },
   CommentOnText: {
     call: schemas.CommentOnText,
@@ -1206,6 +1218,10 @@ const toolParserMap = {
     call: schemas.ShareWithChannel,
     response: schemas.ShareWithChannelResponse,
   },
+  ShowPermissions: {
+    call: schemas.ShowPermissions,
+    response: schemas.PermissionsShown,
+  },
   Subagent: { call: schemas.Subagent, response: schemas.SubagentResponse },
   TextEditorCodeExecution: {
     call: schemas.TextEditorCodeExecution,
@@ -1298,6 +1314,10 @@ type ToolDataMap = {
     response: types.SpreadsheetResponse;
   };
   ChangeBooking: { call: types.ChangeBooking; response: types.Booking };
+  ChangePermissions: {
+    call: types.ChangePermissions;
+    response: types.PermissionsChanged;
+  };
   Comment: { call: types.Comment; response: types.CommentResponse };
   CommentOnText: {
     call: types.CommentOnText;
@@ -1812,6 +1832,10 @@ type ToolDataMap = {
   ShareWithChannel: {
     call: types.ShareWithChannel;
     response: types.ShareWithChannelResponse;
+  };
+  ShowPermissions: {
+    call: types.ShowPermissions;
+    response: types.PermissionsShown;
   };
   Subagent: { call: types.Subagent; response: types.SubagentResponse };
   TextEditorCodeExecution: {

@@ -1,6 +1,6 @@
 //! SDK discovery and one awaited code execution exposed as ordinary tools.
 use crate::domain::{
-    CodeModeError, ExecutionId, ExecutionReceipt, Program, ProgramRequest, Revision,
+    CodeModeError, CodeModeKind, ExecutionId, ExecutionReceipt, Program, ProgramRequest, Revision,
     SessionCodeMode, SymbolReferences, TaskDocumentation, UserCodeMode, UserExecutionReceipt,
     documentation_for_task, read_symbols, with_attached_skill,
 };
@@ -31,12 +31,26 @@ pub struct CodeModeToolContext {
     pub cognition: Option<Arc<dyn Cognition>>,
 }
 
-/// Tools advertised only when a runner is configured.
+/// Tools advertised only when a runner is configured: a
+/// [`CodeModeKind::TypeScript`] turn's.
 pub fn toolset() -> AsyncToolCollection<CodeModeToolContext> {
     AsyncToolCollection::new()
         .add_tool::<ExecuteCode, CodeModeToolContext>()
         .add_tool::<DescribeCodeTools, CodeModeToolContext>()
         .add_tool::<ReadCodeDocs, CodeModeToolContext>()
+}
+
+pub mod permissions;
+
+/// The code-mode tools of a turn of `kind`: [`toolset`] when agent
+/// permissions are off, else an `ExecuteCode` that takes `{sdk, module?}`.
+/// The permission tools are listed beside them by the hosts, for
+/// [`CodeModeKind::Permissions`] only.
+pub fn session_toolset(kind: CodeModeKind) -> AsyncToolCollection<CodeModeToolContext> {
+    match kind {
+        CodeModeKind::TypeScript => toolset(),
+        CodeModeKind::Permissions => permissions::toolset(),
+    }
 }
 
 /// Facts supplied by an adapter that authenticated a user, not a session.
