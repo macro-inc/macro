@@ -44,6 +44,10 @@ pub mod email_rule_discovery;
 
 /// Shared fixtures for CRM repository and HTTP integration tests.
 #[cfg(any(test, feature = "test-utils"))]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures use runtime SQL so the test-utils feature builds with SQLx offline"
+)]
 pub mod company_test_fixtures;
 
 #[cfg(test)]
