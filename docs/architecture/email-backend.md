@@ -74,8 +74,9 @@ different producers within a millisecond. Keep local blocking in
 per link and wake one successor for their entity
 in their transaction and again after commit to catch a concurrent insert. The
 post-commit wake is best effort: its failure is logged while the committed
-finish stays successful. A keyed quarantine wakes its successor after the
-quarantine commits. Wakes write only when clearing a deferral. New successor
+finish stays successful. An event this binary cannot decode keeps its place:
+its successors for the entity wait behind it (see decode deferral below).
+Wakes write only when clearing a deferral. New successor
 deferrals use a two- to three-minute jittered backstop if a wake is missed.
 A maintenance-only claim polls for more work immediately.
 Inactive work parks outside the due index. Catalog, folder/live streams and
@@ -108,9 +109,19 @@ budget of 128 reserved probes per claim; the first eligible row stops the walk.
 Commands charge their target count, drafts charge their candidate scope's live
 lease count; early EXISTS exits may execute fewer probes than reserved. One
 loop bounds evaluation to two seconds, with a one-second database statement
-limit. A corrupt mutation is marked terminal within its claim transaction. The
-quarantine records only its work identity and a closed reason. Command overlay
-cleanup runs in the parked-work worker, in separate bounded, retryable pages.
+limit. Each row's evaluation runs in a savepoint. Work this binary cannot
+decode (a newer binary's payload, during a rollout or after a rollback) is
+rolled back to that savepoint, so its lease, state, attempts and payload stay
+as they were, and only `blocked_until` moves: 5 minutes, doubling per failure up
+to an hour. `email_mailbox_work_decode_deferrals` counts it per work item and a
+successful claim removes the row; projection events defer the same way and keep
+their entity's successors waiting. The claim span records the backlog and its
+oldest age (`mailbox.decode_*`, `projection.decode_*`), which the
+`imap-mailbox-backlog` monitors read. Only a probe-budget, probe-accounting or
+missing-disposition failure is terminal: it is marked within its claim
+transaction, keeps its payload, and the quarantine records only its work
+identity and a closed reason. Command overlay cleanup runs in the parked-work
+worker, in separate bounded, retryable pages.
 Commit is
 awaited separately so the evaluation timer cannot report a committed lease
 as an evaluation timeout; transport failures at commit can still be ambiguous. A 65-row count

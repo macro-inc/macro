@@ -196,6 +196,8 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'imap-credentials-unreadable-spike',
     'imap-host-catchup-deferred',
     'imap-host-hint-stalled',
+    'imap-mailbox-decode-deferral-aged',
+    'imap-mailbox-decode-deferred',
     'kafka-consumer-lag-high',
     'kafka-consumer-not-caught-up',
     'macrodb-blocked-connections',

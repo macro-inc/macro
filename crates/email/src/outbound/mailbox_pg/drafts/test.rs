@@ -25,7 +25,7 @@ mod sent_view;
 const ACTOR: &str = "macro|outlook-test@example.com";
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_corrupt_draft_checkpoint_is_quarantined_without_releasing_submission(db: PgPool) {
+async fn a_draft_this_binary_cannot_decode_is_deferred_unchanged_until_one_can(db: PgPool) {
     let (sync, _, input, link) = setup(&db, true).await;
     sqlx::query!("INSERT INTO email_scheduled_messages (link_id,message_id,send_time,actor_id,processing) VALUES ($1,$2,now(),$3,true)",link,input.db_id,ACTOR).execute(&db).await.unwrap();
     sqlx::query!(
@@ -35,24 +35,87 @@ async fn a_corrupt_draft_checkpoint_is_quarantined_without_releasing_submission(
     .execute(&db)
     .await
     .unwrap();
+    let before = sqlx::query!(
+        "SELECT state,error_code,revision,checkpoint FROM email_mailbox_drafts WHERE message_id=$1",
+        input.db_id
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+
     assert!(matches!(
         sync.claim_draft(Uuid::now_v7(), DraftClaimMode::All)
             .await
             .unwrap(),
         SyncClaim::Progress
     ));
-    let row = sqlx::query!("SELECT d.state,d.error_code,d.lease_id,s.processing FROM email_mailbox_drafts d JOIN email_scheduled_messages s ON d.message_id=s.message_id WHERE d.message_id=$1",input.db_id)
-        .fetch_one(&db).await.unwrap();
-    assert_eq!(row.state, "unknown");
-    assert_eq!(row.error_code.as_deref(), Some("send_unknown"));
+    let row = sqlx::query!(
+        r#"SELECT d.state,d.error_code,d.revision,d.checkpoint,d.lease_id,s.processing,
+            d.blocked_until > now() + interval '4 minutes' AS "held!"
+        FROM email_mailbox_drafts d JOIN email_scheduled_messages s ON d.message_id=s.message_id
+        WHERE d.message_id=$1"#,
+        input.db_id
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(row.state, before.state);
+    assert_eq!(row.error_code, before.error_code);
+    assert_eq!(row.revision, before.revision);
+    assert_eq!(row.checkpoint, before.checkpoint);
     assert!(row.lease_id.is_none());
     assert!(row.processing);
+    assert!(row.held);
+    let deferral = sqlx::query!(
+        "SELECT deferrals FROM email_mailbox_work_decode_deferrals WHERE work='drafts' AND work_id=$1",
+        input.db_id
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(deferral.deferrals, 1);
+    assert!(
+        sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM email_mailbox_work_quarantine WHERE work_id=$1"#,
+            input.db_id
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap()
+            == 0
+    );
     assert!(matches!(
         sync.claim_draft(Uuid::now_v7(), DraftClaimMode::All)
             .await
             .unwrap(),
         SyncClaim::Idle
     ));
+
+    // A binary that can read it takes it up once its retry time comes.
+    sqlx::query!(
+        "UPDATE email_mailbox_drafts SET checkpoint=NULL,blocked_until=now() WHERE message_id=$1",
+        input.db_id
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let lease = sync
+        .claim_draft(Uuid::now_v7(), DraftClaimMode::All)
+        .await
+        .unwrap()
+        .into_lease()
+        .unwrap();
+    assert_eq!(lease.message_id, input.db_id);
+    assert_eq!(
+        sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM email_mailbox_work_decode_deferrals WHERE work_id=$1"#,
+            input.db_id
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap(),
+        0
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

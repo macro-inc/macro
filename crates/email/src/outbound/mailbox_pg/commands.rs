@@ -187,6 +187,7 @@ struct CommandClaim {
 impl MutationAcquirer for CommandClaim {
     type Lease = CommandLease;
     const WORK: &'static str = "commands";
+    const QUEUE: QuarantinedWork = QuarantinedWork::Commands;
 
     fn link_id(lease: &CommandLease) -> Uuid {
         lease.mailbox.link_id
@@ -275,6 +276,27 @@ impl MutationAcquirer for CommandClaim {
         .await
         .map_err(db_error)?;
         record_quarantine(tx, QuarantinedWork::Commands, id, link_id, reason).await
+    }
+
+    async fn defer(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        id: Uuid,
+        retry_seconds: i64,
+    ) -> Result<Uuid, MailboxError> {
+        sqlx::query_scalar!(
+            r#"
+            UPDATE email_mailbox_commands
+            SET blocked_until = now() + make_interval(secs => $2::bigint)
+            WHERE id = $1
+            RETURNING link_id
+            "#,
+            id,
+            retry_seconds,
+        )
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db_error)
     }
 }
 

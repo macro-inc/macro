@@ -5,15 +5,15 @@ use crate::domain::mailbox::projection::MailboxProjectionRepository;
 use crate::domain::mailbox::projection::ProjectionClaim;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn projection_discards_a_payload_without_an_entity_and_claims_the_next_notice(db: PgPool) {
+async fn projection_defers_a_payload_it_cannot_decode_and_claims_the_next_notice(db: PgPool) {
     let (repo, link) = fixture(&db).await;
-    let malformed = Uuid::now_v7();
+    let unreadable = Uuid::now_v7();
     let notice = Uuid::now_v7();
     sqlx::query!(
         r#"INSERT INTO email_projection_outbox (id,link_id,generation,payload,available_at)
            VALUES ($1,$3,1,'{}',now()-interval '1 second'),
                   ($2,$3,1,'{"kind":"link_changed"}',now())"#,
-        malformed,
+        unreadable,
         notice,
         link,
     )
@@ -24,14 +24,26 @@ async fn projection_discards_a_payload_without_an_entity_and_claims_the_next_not
         repo.claim_projection(Uuid::now_v7()).await.unwrap(),
         ProjectionClaim::Progress
     ));
-    let quarantined = sqlx::query_scalar!(
-        "SELECT reason FROM email_mailbox_work_quarantine WHERE work='projection' AND work_id=$1",
-        malformed,
+    let kept = sqlx::query!(
+        r#"SELECT payload,lease_id,attempts,blocked_until > now() + interval '4 minutes' AS "held!"
+           FROM email_projection_outbox WHERE id=$1"#,
+        unreadable,
     )
     .fetch_one(&db)
     .await
     .unwrap();
-    assert_eq!(quarantined, "decode");
+    assert_eq!(kept.payload, serde_json::json!({}));
+    assert!(kept.lease_id.is_none());
+    assert_eq!(kept.attempts, 0);
+    assert!(kept.held);
+    let deferrals = sqlx::query_scalar!(
+        "SELECT deferrals FROM email_mailbox_work_decode_deferrals WHERE work='projection' AND work_id=$1",
+        unreadable,
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(deferrals, 1);
     let ProjectionClaim::Acquired(lease) = repo.claim_projection(Uuid::now_v7()).await.unwrap()
     else {
         panic!("the valid notice must be claimable");
@@ -39,78 +51,67 @@ async fn projection_discards_a_payload_without_an_entity_and_claims_the_next_not
     assert_eq!(lease.id, notice);
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn quarantining_a_keyed_head_wakes_its_same_thread_successor(db: PgPool) {
-    let (repo, link) = fixture(&db).await;
-    let (_, successor) = malformed_projection_and_successor(&db, link).await;
-    assert!(matches!(
-        repo.claim_projection(Uuid::now_v7()).await.unwrap(),
-        ProjectionClaim::Progress
-    ));
-    let ProjectionClaim::Acquired(lease) = repo.claim_projection(Uuid::now_v7()).await.unwrap()
-    else {
-        panic!("the same-thread successor must be claimable as soon as its head is quarantined");
-    };
-    assert_eq!(lease.id, successor);
-}
-
-async fn malformed_projection_and_successor(db: &PgPool, link: Uuid) -> (Uuid, Uuid) {
-    let malformed = Uuid::now_v7();
+async fn unreadable_projection_and_successor(db: &PgPool, link: Uuid) -> (Uuid, Uuid) {
+    let unreadable = Uuid::now_v7();
     let successor = Uuid::now_v7();
     sqlx::query!(
         r#"INSERT INTO email_projection_outbox (id,link_id,generation,payload,available_at)
            VALUES ($1,$3,1,'{"kind":"message","thread_id":"00000000-0000-0000-0000-000000000010"}',now()-interval '1 second'),
                   ($2,$3,1,'{"kind":"organization","thread_id":"00000000-0000-0000-0000-000000000010"}',now())"#,
-        malformed, successor, link
+        unreadable, successor, link
     )
     .execute(db)
     .await
     .unwrap();
-    (malformed, successor)
+    (unreadable, successor)
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn quarantined_projection_successor_has_a_bounded_lost_wake_backstop(db: PgPool) {
+async fn a_deferred_keyed_head_keeps_its_successor_waiting_until_a_reader_drains_it(db: PgPool) {
     let (repo, link) = fixture(&db).await;
-    let (malformed, successor) = malformed_projection_and_successor(&db, link).await;
-    let mut tx = repo.begin_claim().await.unwrap();
-    let window = repo.lock_projection_window(&mut tx).await.unwrap();
-    let outcome = repo
-        .claim_locked_projection(&mut tx, Uuid::now_v7(), &window)
-        .await
-        .unwrap();
-    assert!(matches!(outcome.claim, ProjectionClaim::Progress));
-    // A failed replica committed the quarantine but never ran the wake.
-    tx.commit().await.unwrap();
-    let reason = sqlx::query_scalar!(
-        "SELECT reason FROM email_mailbox_work_quarantine WHERE work='projection' AND work_id=$1",
-        malformed,
-    )
-    .fetch_one(&db)
-    .await
-    .unwrap();
-    assert_eq!(reason, "decode");
-    let deadline_is_bounded = sqlx::query_scalar!(
-        r#"SELECT COALESCE(blocked_until > now() AND blocked_until <= now() + interval '3 minutes', false) AS "bounded!"
-           FROM email_projection_outbox WHERE id=$1"#,
-        successor,
-    )
-    .fetch_one(&db)
-    .await
-    .unwrap();
-    assert!(deadline_is_bounded);
+    let (unreadable, successor) = unreadable_projection_and_successor(&db, link).await;
+    assert!(matches!(
+        repo.claim_projection(Uuid::now_v7()).await.unwrap(),
+        ProjectionClaim::Progress
+    ));
+    // The successor is due, but its head still waits: entity order holds.
     sqlx::query!(
-        "UPDATE email_projection_outbox SET blocked_until=now() WHERE id=$1",
+        "UPDATE email_projection_outbox SET blocked_until=NULL WHERE id=$1",
         successor,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(!matches!(
+        repo.claim_projection(Uuid::now_v7()).await.unwrap(),
+        ProjectionClaim::Acquired(_)
+    ));
+
+    // A binary that can read the head takes it first once it is due again.
+    sqlx::query!(
+        r#"UPDATE email_projection_outbox
+           SET payload='{"kind":"organization","thread_id":"00000000-0000-0000-0000-000000000010"}',blocked_until=NULL
+           WHERE id=$1"#,
+        unreadable,
     )
     .execute(&db)
     .await
     .unwrap();
     let ProjectionClaim::Acquired(lease) = repo.claim_projection(Uuid::now_v7()).await.unwrap()
     else {
-        panic!("the backstop must wake the successor after expiry");
+        panic!("the head must be claimable once it decodes");
     };
-    assert_eq!(lease.id, successor);
+    assert_eq!(lease.id, unreadable);
+    assert_eq!(
+        sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM email_mailbox_work_decode_deferrals WHERE work_id=$1"#,
+            unreadable
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap(),
+        0
+    );
 }
 
 /// 64 parked projection rows on `link`, behind a trigger that sleeps 0.4 s

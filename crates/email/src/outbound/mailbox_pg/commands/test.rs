@@ -729,25 +729,20 @@ async fn unresumable_commands_are_not_reported_as_pending(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_corrupt_command_does_not_roll_back_the_next_claim(db: PgPool) {
+async fn a_command_this_binary_cannot_decode_is_deferred_unchanged_until_one_can(db: PgPool) {
     let (sync, repo, work, thread) = setup(&db).await;
     let link = work.mailbox.link_id;
     let messages = repo.mailbox_action_messages(link, thread).await.unwrap();
-    let first = MailboxAction::Read(true);
-    let next = MailboxAction::Flagged(true);
-    let corrupt = repo
-        .enqueue_mailbox_action(link, owner(), &first, &first.targets(&messages))
-        .await
-        .unwrap();
-    let healthy = repo
-        .enqueue_mailbox_action(link, owner(), &next, &next.targets(&messages))
+    let action = MailboxAction::Read(true);
+    let unreadable = repo
+        .enqueue_mailbox_action(link, owner(), &action, &action.targets(&messages))
         .await
         .unwrap();
     sqlx::query!(
         r#"UPDATE email_mailbox_commands
         SET intent='{"kind":"read","value":"invalid"}', available_at=now()-interval '1 minute'
         WHERE id=$1"#,
-        corrupt
+        unreadable
     )
     .execute(&db)
     .await
@@ -757,27 +752,104 @@ async fn a_corrupt_command_does_not_roll_back_the_next_claim(db: PgPool) {
         sync.claim_command(Uuid::now_v7()).await.unwrap(),
         SyncClaim::Progress
     ));
+    let state = sqlx::query!(
+        r#"SELECT status, lease_id, attempts, intent,
+            blocked_until > now() + interval '4 minutes' AS "held!"
+        FROM email_mailbox_commands WHERE id=$1"#,
+        unreadable
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(state.status, "pending");
+    assert!(state.lease_id.is_none());
+    assert_eq!(state.attempts, 0);
+    assert_eq!(state.intent["value"], "invalid");
+    assert!(state.held);
+    let overlays = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM email_pending_mailbox_state WHERE command_id=$1"#,
+        unreadable,
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(
+        overlays > 0,
+        "its pending overlay stays for the binary that runs it"
+    );
+    let deferral = sqlx::query!(
+        "SELECT deferrals FROM email_mailbox_work_decode_deferrals WHERE work='commands' AND work_id=$1",
+        unreadable
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(deferral.deferrals, 1);
+    assert!(
+        sync.claim_command(Uuid::now_v7())
+            .await
+            .unwrap()
+            .into_lease()
+            .is_none()
+    );
+
+    // A binary that can read it takes it up once its retry time comes.
+    sqlx::query!(
+        r#"UPDATE email_mailbox_commands SET intent='{"kind":"read","value":true}', blocked_until=now() WHERE id=$1"#,
+        unreadable
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     let lease = sync
         .claim_command(Uuid::now_v7())
         .await
         .unwrap()
         .into_lease()
         .unwrap();
-    assert_eq!(lease.id, healthy);
-    let state = sqlx::query!(
-        "SELECT status, lease_id FROM email_mailbox_commands WHERE id=$1",
-        corrupt
+    assert_eq!(lease.id, unreadable);
+    assert_eq!(
+        sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM email_mailbox_work_decode_deferrals WHERE work_id=$1"#,
+            unreadable
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap(),
+        0
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_quarantined_command_overlay_is_cleaned_once_its_lock_frees(db: PgPool) {
+    let (sync, repo, work, thread) = setup(&db).await;
+    let link = work.mailbox.link_id;
+    let messages = repo.mailbox_action_messages(link, thread).await.unwrap();
+    let action = MailboxAction::Read(true);
+    let quarantined = repo
+        .enqueue_mailbox_action(link, owner(), &action, &action.targets(&messages))
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE email_mailbox_commands SET status='failed' WHERE id=$1",
+        quarantined
     )
-    .fetch_one(&db)
+    .execute(&db)
     .await
     .unwrap();
-    assert_eq!(state.status, "failed");
-    assert!(state.lease_id.is_none());
+    sqlx::query!(
+        "INSERT INTO email_mailbox_work_quarantine (work,work_id,link_id,reason,cleanup_at) VALUES ('commands',$1,$2,'probe_budget',now())",
+        quarantined,
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
 
     let mut overlay_lock = db.begin().await.unwrap();
     sqlx::query!(
         "SELECT message_id FROM email_pending_mailbox_state WHERE command_id=$1 FOR UPDATE",
-        corrupt
+        quarantined
     )
     .fetch_one(&mut *overlay_lock)
     .await
@@ -785,14 +857,14 @@ async fn a_corrupt_command_does_not_roll_back_the_next_claim(db: PgPool) {
     sync.cleanup_command_quarantine().await.unwrap();
     let quarantine = sqlx::query!(
         "SELECT reason,cleanup_at>now() AS deferred FROM email_mailbox_work_quarantine WHERE work='commands' AND work_id=$1",
-        corrupt
+        quarantined
     ).fetch_one(&db).await.unwrap();
-    assert_eq!(quarantine.reason, "decode");
+    assert_eq!(quarantine.reason, "probe_budget");
     assert_eq!(quarantine.deferred, Some(true));
     overlay_lock.rollback().await.unwrap();
     sqlx::query!(
         "UPDATE email_mailbox_work_quarantine SET cleanup_at=now() WHERE work='commands' AND work_id=$1",
-        corrupt
+        quarantined
     ).execute(&db).await.unwrap();
     let (first, second) = tokio::join!(
         sync.cleanup_command_quarantine(),
@@ -802,7 +874,7 @@ async fn a_corrupt_command_does_not_roll_back_the_next_claim(db: PgPool) {
     second.unwrap();
     let overlays = sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!" FROM email_pending_mailbox_state WHERE command_id=$1"#,
-        corrupt,
+        quarantined,
     )
     .fetch_one(&db)
     .await

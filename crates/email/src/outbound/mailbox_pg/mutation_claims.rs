@@ -1,6 +1,10 @@
 //! Bounded dependency wakes for draft and overlapping-target command claims.
-use super::quarantine::QuarantineReason;
+use super::quarantine::{
+    QuarantineReason, QuarantinedWork, clear_decode_deferral, decode_retry_seconds,
+    previous_decode_deferrals, record_decode_deferral,
+};
 use super::*;
+use sqlx::Acquire;
 use std::{future::Future, time::Duration};
 use tracing::Instrument;
 
@@ -41,6 +45,7 @@ pub(super) struct MutationStep<L> {
 pub(super) trait MutationAcquirer: Sync {
     type Lease: Send;
     const WORK: &'static str;
+    const QUEUE: QuarantinedWork;
 
     fn link_id(lease: &Self::Lease) -> Uuid;
 
@@ -63,6 +68,15 @@ pub(super) trait MutationAcquirer: Sync {
         id: Uuid,
         reason: QuarantineReason,
     ) -> impl Future<Output = Result<(), MailboxError>> + Send;
+
+    /// Hold back work this binary could not decode for `retry_seconds`,
+    /// changing nothing else, and return its link.
+    fn defer(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        id: Uuid,
+        retry_seconds: i64,
+    ) -> impl Future<Output = Result<Uuid, MailboxError>> + Send;
 }
 
 #[derive(Clone)]
@@ -112,6 +126,9 @@ impl PgMailboxSync {
             mailbox.acquire_calls = tracing::field::Empty,
             mailbox.blocked_rows = tracing::field::Empty,
             mailbox.quarantine = tracing::field::Empty,
+            mailbox.decode_deferred = tracing::field::Empty,
+            mailbox.decode_backlog = tracing::field::Empty,
+            mailbox.decode_oldest_seconds = tracing::field::Empty,
             mailbox.legacy_wide = tracing::field::Empty,
             mailbox.exclusion_overflow = tracing::field::Empty,
             mailbox.exclusion_leases_at_least = tracing::field::Empty,
@@ -137,14 +154,30 @@ impl PgMailboxSync {
                         break;
                     }
                     calls += 1;
-                    let step = match acquirer.acquire(&mut tx, id, remaining, !evaluated).await {
-                        Ok(Some(step)) => step,
-                        Ok(None) => continue,
-                        Err(error @ MailboxError::Database(DatabaseFailure::Decode)) => {
-                            let reason = QuarantineReason::Decode;
-                            acquirer.quarantine(&mut tx, id, reason).await?;
-                            span.record("mailbox.quarantine", reason.as_ref());
-                            tracing::warn!(work_id = %id, work = A::WORK, ?error, "Corrupt mailbox mutation quarantined");
+                    // Each row's evaluation runs in a savepoint, so work this
+                    // binary cannot decode (written by a newer one) is given
+                    // back exactly as it was: lease, state and attempts.
+                    let mut row_tx = tx.begin().await.map_err(db_error)?;
+                    let step = match acquirer.acquire(&mut row_tx, id, remaining, !evaluated).await {
+                        Ok(step) => {
+                            row_tx.commit().await.map_err(db_error)?;
+                            match step {
+                                Some(step) => step,
+                                None => continue,
+                            }
+                        }
+                        Err(MailboxError::Database(DatabaseFailure::Decode)) => {
+                            row_tx.rollback().await.map_err(db_error)?;
+                            let previous = previous_decode_deferrals(&mut tx, A::QUEUE, id).await?;
+                            let link_id = acquirer
+                                .defer(&mut tx, id, decode_retry_seconds(previous))
+                                .await?;
+                            let backlog = record_decode_deferral(&mut tx, A::QUEUE, id, link_id).await?;
+                            span.record("mailbox.decode_deferred", true);
+                            span.record("mailbox.decode_backlog", backlog.backlog);
+                            span.record("mailbox.decode_oldest_seconds", backlog.oldest_seconds);
+                            tracing::warn!(work_id = %id, work = A::WORK, deferrals = backlog.deferrals,
+                                "Mailbox mutation this binary cannot decode deferred");
                             // A decode failure hides the actual probe count.
                             // Commit this row and give the next row a fresh budget.
                             break;
@@ -182,6 +215,7 @@ impl PgMailboxSync {
                     exclusion_leases_at_least =
                         exclusion_leases_at_least.max(step.exclusion_leases_at_least);
                     if let Some(acquired) = step.lease {
+                        clear_decode_deferral(&mut tx, A::QUEUE, id).await?;
                         lease = Some(acquired);
                         break;
                     }

@@ -1,18 +1,15 @@
-use super::quarantine::{QuarantineReason, QuarantinedWork, record_quarantine};
+use super::quarantine::{
+    QuarantinedWork, clear_decode_deferral, decode_retry_seconds, previous_decode_deferrals,
+    record_decode_deferral,
+};
 use super::*;
 use crate::domain::mailbox::projection::*;
 use macro_user_id::user_id::MacroUserIdStr;
+use sqlx::Acquire;
 use std::collections::HashSet;
 
 pub(super) struct LockedProjectionClaim {
     pub(super) claim: ProjectionClaim,
-    wake: Option<ProjectionWake>,
-}
-
-struct ProjectionWake {
-    link_id: Uuid,
-    entity: String,
-    id: Uuid,
 }
 
 impl MailboxProjectionRepository for PgMailboxSync {
@@ -30,7 +27,8 @@ impl MailboxProjectionRepository for PgMailboxSync {
     }
     #[tracing::instrument(skip_all, name = "email.projection.claim", fields(
         projection.outcome = tracing::field::Empty,
-        projection.quarantine = tracing::field::Empty,
+        projection.decode_backlog = tracing::field::Empty,
+        projection.decode_oldest_seconds = tracing::field::Empty,
     ), err)]
     async fn claim_projection(&self, lease_id: Uuid) -> Result<ProjectionClaim, MailboxError> {
         let mut tx = self.begin().await.map_err(db_error)?;
@@ -51,13 +49,6 @@ impl MailboxProjectionRepository for PgMailboxSync {
             .claim_locked_projection(&mut tx, lease_id, &ids)
             .await?;
         tx.commit().await.map_err(db_error)?;
-        if let Some(wake) = result.wake {
-            // A concurrent claim may already hold the successor's window lock.
-            // Wait after committing the quarantine, so it can finish deferring
-            // the successor without either transaction waiting on the other.
-            self.wake_projection_after_commit(wake.link_id, &wake.entity, wake.id)
-                .await;
-        }
         Ok(result.claim)
     }
 
@@ -268,6 +259,9 @@ impl PgMailboxSync {
         // NULL sequence cohort drains. Order-independent legacy rechecks may be v4.
         // Each claim inspects at most 64 rows; an unfinished predecessor blocks
         // even while backed off or locked before its lease has committed.
+        // The claim runs in a savepoint, so an event this binary cannot
+        // decode (written by a newer one) is given back exactly as it was.
+        let mut claim_tx = tx.begin().await.map_err(db_error)?;
         let row = sqlx::query!(
             r#"
             WITH due AS MATERIALIZED (
@@ -348,15 +342,13 @@ impl PgMailboxSync {
                 o.attempts,
                 o.unfinished_claims,
                 l.sync_generation,
-                l.grant_generation,
-                c.entity
+                l.grant_generation
             )
             SELECT
                 claimed.id AS "id?", claimed.link_id AS "link_id?",
                 claimed.generation AS "generation?", claimed.payload AS "payload?",
                 claimed.attempts AS "attempts?", claimed.unfinished_claims AS "unfinished_claims?",
                 claimed.sync_generation AS "sync_generation?", claimed.grant_generation AS "grant_generation?",
-                claimed.entity AS "entity?",
                 (SELECT count(*) FROM deferred) AS "deferred!"
             FROM (VALUES (1)) anchor(value)
             LEFT JOIN claimed ON true
@@ -364,17 +356,17 @@ impl PgMailboxSync {
             lease_id,
             ids,
         )
-        .fetch_one(&mut **tx)
+        .fetch_one(&mut *claim_tx)
         .await
         .map_err(db_error)?;
         if row.id.is_none() {
+            claim_tx.commit().await.map_err(db_error)?;
             return Ok(LockedProjectionClaim {
                 claim: if row.deferred > 0 {
                     ProjectionClaim::Progress
                 } else {
                     ProjectionClaim::Idle
                 },
-                wake: None,
             });
         }
         let (
@@ -399,33 +391,37 @@ impl PgMailboxSync {
         else {
             return Err(MailboxError::Persistence);
         };
-        let event = match serde_json::from_value(payload) {
-            Ok(event) => event,
-            Err(_) => {
-                sqlx::query!(
-                    "DELETE FROM email_projection_outbox WHERE id=$1 AND lease_id=$2",
-                    id,
-                    lease_id
-                )
-                .execute(&mut **tx)
-                .await
-                .map_err(db_error)?;
-                let reason = QuarantineReason::Decode;
-                record_quarantine(tx, QuarantinedWork::Projection, id, link_id, reason).await?;
-                let span = tracing::Span::current();
-                span.record("projection.outcome", "quarantined");
-                span.record("projection.quarantine", reason.as_ref());
-                tracing::warn!(projection_id = %id, %link_id, reason = reason.as_ref(), "Malformed mailbox projection quarantined");
-                return Ok(LockedProjectionClaim {
-                    claim: ProjectionClaim::Progress,
-                    wake: row.entity.map(|entity| ProjectionWake {
-                        link_id,
-                        entity,
-                        id,
-                    }),
-                });
-            }
+        let Ok(event) = serde_json::from_value(payload) else {
+            claim_tx.rollback().await.map_err(db_error)?;
+            let previous = previous_decode_deferrals(tx, QuarantinedWork::Projection, id).await?;
+            // Its successors for the same entity keep waiting behind it, so
+            // per-entity order holds until a binary that can read it drains it.
+            sqlx::query!(
+                r#"
+                UPDATE email_projection_outbox
+                SET blocked_until = now() + make_interval(secs => $2::bigint)
+                WHERE id = $1
+                "#,
+                id,
+                decode_retry_seconds(previous),
+            )
+            .execute(&mut **tx)
+            .await
+            .map_err(db_error)?;
+            let backlog =
+                record_decode_deferral(tx, QuarantinedWork::Projection, id, link_id).await?;
+            let span = tracing::Span::current();
+            span.record("projection.outcome", "decode_deferred");
+            span.record("projection.decode_backlog", backlog.backlog);
+            span.record("projection.decode_oldest_seconds", backlog.oldest_seconds);
+            tracing::warn!(projection_id = %id, %link_id, deferrals = backlog.deferrals,
+                "Mailbox projection this binary cannot decode deferred");
+            return Ok(LockedProjectionClaim {
+                claim: ProjectionClaim::Progress,
+            });
         };
+        claim_tx.commit().await.map_err(db_error)?;
+        clear_decode_deferral(tx, QuarantinedWork::Projection, id).await?;
         Ok(LockedProjectionClaim {
             claim: ProjectionClaim::Acquired(Box::new(ProjectionLease {
                 id,
@@ -440,7 +436,6 @@ impl PgMailboxSync {
                 attempts,
                 unfinished_claims,
             })),
-            wake: None,
         })
     }
 

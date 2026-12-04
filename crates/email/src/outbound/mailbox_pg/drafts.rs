@@ -108,6 +108,7 @@ struct DraftClaim {
 impl MutationAcquirer for DraftClaim {
     type Lease = DraftLease;
     const WORK: &'static str = "drafts";
+    const QUEUE: QuarantinedWork = QuarantinedWork::Drafts;
 
     fn link_id(lease: &DraftLease) -> Uuid {
         lease.mailbox.link_id
@@ -217,6 +218,27 @@ impl MutationAcquirer for DraftClaim {
             id
         ).fetch_one(&mut **tx).await.map_err(db_error)?;
         record_quarantine(tx, QuarantinedWork::Drafts, id, link_id, reason).await
+    }
+
+    async fn defer(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        id: Uuid,
+        retry_seconds: i64,
+    ) -> Result<Uuid, MailboxError> {
+        sqlx::query_scalar!(
+            r#"
+            UPDATE email_mailbox_drafts
+            SET blocked_until = now() + make_interval(secs => $2::bigint)
+            WHERE message_id = $1
+            RETURNING link_id
+            "#,
+            id,
+            retry_seconds,
+        )
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db_error)
     }
 }
 
