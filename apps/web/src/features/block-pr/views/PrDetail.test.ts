@@ -1380,7 +1380,10 @@ describe('PR discussion and direct branch copying', () => {
       expect(container.querySelectorAll('article')).toHaveLength(1);
       const context = [
         ...container.querySelectorAll('button[aria-expanded]'),
-      ].find((button) => button !== discussion);
+      ].find(
+        (button) =>
+          button !== discussion && !button.hasAttribute('aria-controls')
+      );
       if (!(context instanceof HTMLButtonElement))
         throw new Error('Missing reply context');
       expect(context.getAttribute('aria-expanded')).toBe('false');

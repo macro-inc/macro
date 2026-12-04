@@ -123,6 +123,7 @@ export default {
   postComment: 'Post comment',
   commentPlaceholder: 'Leave a comment…',
   reply: 'Reply',
+  replyCount: { one: '{{count}} reply', other: '{{count}} replies' },
   resolve: 'Resolve',
   outdated: 'Outdated',
   suggestion: 'Suggested change',

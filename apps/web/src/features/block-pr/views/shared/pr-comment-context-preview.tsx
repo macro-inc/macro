@@ -55,7 +55,17 @@ export function PrCommentContextPreview() {
                 <div class="min-w-0 rounded-lg bg-panel p-4">
                   <h3 class="text-sm font-medium">{item.title}</h3>
                   <PrTimelineComment
+                    threadRoot={comment}
                     comment={comment}
+                    replies={[
+                      {
+                        ...comment,
+                        id: comment.id + 100,
+                        inReplyToId: comment.id,
+                        authorLogin: 'example-user',
+                        body: 'Follow-up on this review thread.',
+                      },
+                    ]}
                     diffs={item.diffs}
                     onFile={() => undefined}
                   />

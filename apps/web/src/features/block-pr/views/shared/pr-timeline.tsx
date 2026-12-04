@@ -1,8 +1,9 @@
 import { DiffExcerpt } from '@app/components/diff-view/DiffExcerpt';
 import { parsePatch } from '@app/components/diff-view/model/patch';
+import { CollapsibleSection } from '@app/components/view-shell';
 import { useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
-import { useFlow } from '@app/observability/flow';
+import { beginInteraction, useFlow } from '@app/observability/flow';
 import {
   StaticMarkdown,
   StaticMarkdownContext,
@@ -18,13 +19,22 @@ import type { FileDiffMetadata } from '@pierre/diffs';
 import { Key } from '@solid-primitives/keyed';
 import { Badge, Button, cn, Layer, ToggleSwitch } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
-import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { usePrPage } from '../../context/pr-page-context';
 import type {
   PrPageComment,
   PrPageReadModel,
 } from '../../context/pr-page-read-model';
+import { prCommentIsOutdated } from '../../primitives/create-pr-thread-disclosure';
 import { prCommentDiffContext } from '../../primitives/pr-comment-diff';
 import { parsePrSuggestion } from '../../primitives/pr-page-state';
 import {
@@ -142,6 +152,67 @@ function PrTimelineReviewEvent(props: { review: PrPageComment }) {
   );
 }
 
+function PrCommentMetadata(props: {
+  comment: PrPageComment;
+  pending?: boolean;
+  anchor?: PrPageComment;
+  children?: JSX.Element;
+}) {
+  return (
+    <>
+      <span class="text-sm font-medium text-ink">
+        {props.comment.authorLogin}
+      </span>
+      {props.children}
+      <Show
+        when={props.pending}
+        fallback={
+          <Show when={props.comment.source === 'review'}>
+            <PrReviewStatus review={props.comment} />
+          </Show>
+        }
+      >
+        <span class="text-accent">{t('prPage.pendingReview')}</span>
+      </Show>
+      <PrOpenedDate value={props.comment.createdAt} />
+      <Show when={prCommentIsOutdated(props.anchor ?? props.comment)}>
+        <Badge
+          variant="violet"
+          size="xs"
+          class="ring-1 ring-inset ring-violet/25"
+        >
+          {t('prPage.outdated')}
+        </Badge>
+      </Show>
+    </>
+  );
+}
+
+function PrCommentFileAnchor(props: {
+  comment: PrPageComment;
+  onFile?: (path: string) => void;
+}) {
+  return (
+    <Show when={props.comment.path}>
+      {(path) => (
+        <button
+          type="button"
+          class="pointer-events-auto relative inline-flex min-w-0 max-w-full items-center gap-1 rounded bg-hover px-2 py-0.5 font-mono text-xs not-touch:hover:bg-active"
+          onClick={() => props.onFile?.(path())}
+        >
+          <File class="size-3 shrink-0" />
+          <span class="truncate">
+            {path()}
+            <Show when={props.comment.line ?? props.comment.originalLine}>
+              {(line) => <>:{line()}</>}
+            </Show>
+          </span>
+        </button>
+      )}
+    </Show>
+  );
+}
+
 export function PrTimelineComment(props: {
   comment: PrPageComment;
   replies?: PrPageComment[];
@@ -149,11 +220,28 @@ export function PrTimelineComment(props: {
   diffs?: ReadonlyMap<string, FileDiffMetadata>;
   pending?: boolean;
   isReply?: boolean;
+  /** Canonical review-thread root; omit outside the timeline. */
+  threadRoot?: PrPageComment;
+  threadContext?: JSX.Element;
 }) {
-  const { actions } = usePrPage();
+  const { actions, threadDisclosure } = usePrPage();
   const flow = useFlow();
+  const headerId = createUniqueId();
+  const anchor = () => props.threadRoot ?? props.comment;
+  const threadOpen = () =>
+    props.threadRoot ? threadDisclosure.isOpen(props.threadRoot) : true;
+  const setThreadOpen = (open: boolean) => {
+    const root = props.threadRoot;
+    if (!root) return;
+    const interaction = beginInteraction('pr.thread.toggle');
+    try {
+      threadDisclosure.setOpen(root, open);
+    } finally {
+      interaction.end();
+    }
+  };
   const diffContext = createMemo(() =>
-    props.diffs ? prCommentDiffContext(props.comment, props.diffs) : undefined
+    props.diffs ? prCommentDiffContext(anchor(), props.diffs) : undefined
   );
   const [reply, setReply] = createStore({
     open: false,
@@ -172,160 +260,178 @@ export function PrTimelineComment(props: {
       setReply('pending', false);
     }
   };
-  return (
-    <article class="flex min-w-0 items-start gap-3 py-3">
-      <Show when={props.comment.authorLogin}>
-        {(login) => (
-          <PrGithubAvatar
-            login={login()}
-            class="not-touch:size-(--user-icon-width) touch:size-8"
+  const content = () => (
+    <div class="flex min-w-0 flex-col gap-2">
+      {props.threadContext}
+      <Show when={!diffContext() && anchor().path}>
+        <div class="flex min-w-0">
+          <PrCommentFileAnchor comment={anchor()} onFile={props.onFile} />
+        </div>
+      </Show>
+      <Show when={diffContext()}>
+        {(context) => (
+          <DiffExcerpt
+            showMore={t('prPage.showMore')}
+            showLess={t('prPage.showLess')}
+            context={context()}
+            onFile={props.onFile}
           />
         )}
       </Show>
-      <div class="flex min-w-0 flex-1 flex-col gap-2">
-        <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-ink-muted">
-          <span class="text-sm font-medium text-ink">
-            {props.comment.authorLogin}
-          </span>
-          <Show
-            when={props.pending}
-            fallback={
-              <Show when={props.comment.source === 'review'}>
-                <PrReviewStatus review={props.comment} />
-              </Show>
-            }
+      <PrCommentBody comment={props.comment} pending={props.pending} />
+      <Key each={props.replies ?? []} by="id">
+        {(comment) => (
+          <PrTimelineComment
+            comment={comment()}
+            onFile={props.onFile}
+            diffs={props.diffs}
+            isReply
+          />
+        )}
+      </Key>
+      <div class="flex items-center gap-1 empty:hidden">
+        <Show
+          when={
+            !props.isReply &&
+            !props.pending &&
+            props.comment.source === 'review_comment' &&
+            actions.reply.available()
+          }
+        >
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setReply('open', !reply.open)}
           >
-            <span class="text-accent">{t('prPage.pendingReview')}</span>
-          </Show>
-          <PrOpenedDate value={props.comment.createdAt} />
-          <Show
-            when={
-              props.comment.source === 'review_comment' &&
-              props.comment.line == null &&
-              props.comment.originalLine != null
-            }
-          >
-            <Badge variant="outline" size="xs">
-              {t('prPage.outdated')}
-            </Badge>
-          </Show>
-        </div>
-        <Show when={!diffContext() ? props.comment.path : undefined}>
-          {(path) => (
-            <div class="flex min-w-0">
-              <button
-                type="button"
-                class="inline-flex min-w-0 items-center gap-1 rounded bg-hover px-2 py-0.5 font-mono text-xs not-touch:hover:bg-active"
-                onClick={() => props.onFile?.(path())}
-              >
-                <File class="size-3 shrink-0" />
-                <span class="truncate">
-                  {path()}
-                  <Show when={props.comment.line ?? props.comment.originalLine}>
-                    {(line) => <>:{line()}</>}
-                  </Show>
-                </span>
-              </button>
-            </div>
-          )}
+            {t('prPage.reply')}
+          </Button>
         </Show>
-        <Show when={diffContext()}>
-          {(context) => (
-            <DiffExcerpt
-              showMore={t('prPage.showMore')}
-              showLess={t('prPage.showLess')}
-              context={context()}
-              onFile={props.onFile}
-            />
-          )}
-        </Show>
-        <PrCommentBody comment={props.comment} pending={props.pending} />
-        <Key each={props.replies ?? []} by="id">
-          {(comment) => (
-            <PrTimelineComment
-              comment={comment()}
-              onFile={props.onFile}
-              diffs={props.diffs}
-              isReply
-            />
-          )}
-        </Key>
-        <div class="flex items-center gap-1 empty:hidden">
-          <Show
-            when={
-              !props.isReply &&
-              !props.pending &&
-              props.comment.source === 'review_comment' &&
-              actions.reply.available()
+        <Show
+          when={
+            !props.isReply &&
+            !props.pending &&
+            props.comment.source === 'review_comment' &&
+            actions.resolveThread.available()
+          }
+        >
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              fireAndForget(
+                Promise.resolve(actions.resolveThread.run?.(props.comment.id)),
+                'pr-resolve-thread'
+              )
             }
           >
+            {t('prPage.resolve')}
+          </Button>
+        </Show>
+      </div>
+      <Show when={reply.open}>
+        <form
+          class="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            fireAndForget(sendReply(), 'pr-reply');
+          }}
+        >
+          <textarea
+            aria-label={t('prPage.reply')}
+            class="min-h-20 w-full rounded-md bg-input p-3 text-sm"
+            value={reply.body}
+            readOnly={reply.pending}
+            onInput={(event) => setReply('body', event.currentTarget.value)}
+          />
+          <div class="flex items-center gap-2">
             <Button
               size="sm"
-              variant="ghost"
-              onClick={() => setReply('open', !reply.open)}
+              type="submit"
+              disabled={!reply.body.trim() || reply.pending}
             >
               {t('prPage.reply')}
             </Button>
-          </Show>
-          <Show
-            when={
-              !props.isReply &&
-              !props.pending &&
-              props.comment.source === 'review_comment' &&
-              actions.resolveThread.available()
-            }
-          >
             <Button
               size="sm"
               variant="ghost"
-              onClick={() =>
-                fireAndForget(
-                  Promise.resolve(
-                    actions.resolveThread.run?.(props.comment.id)
-                  ),
-                  'pr-resolve-thread'
-                )
-              }
+              onClick={() => setReply('open', false)}
             >
-              {t('prPage.resolve')}
+              {t('prPage.cancel')}
             </Button>
+          </div>
+        </form>
+      </Show>
+    </div>
+  );
+  return (
+    <Show
+      when={props.threadRoot}
+      fallback={
+        <article class="flex min-w-0 items-start gap-3 py-3">
+          <Show when={props.comment.authorLogin}>
+            {(login) => (
+              <PrGithubAvatar
+                login={login()}
+                class="not-touch:size-(--user-icon-width) touch:size-8"
+              />
+            )}
           </Show>
-        </div>
-        <Show when={reply.open}>
-          <form
-            class="flex flex-col gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              fireAndForget(sendReply(), 'pr-reply');
-            }}
-          >
-            <textarea
-              aria-label={t('prPage.reply')}
-              class="min-h-20 w-full rounded-md bg-input p-3 text-sm"
-              value={reply.body}
-              readOnly={reply.pending}
-              onInput={(event) => setReply('body', event.currentTarget.value)}
-            />
-            <div class="flex items-center gap-2">
-              <Button
-                size="sm"
-                type="submit"
-                disabled={!reply.body.trim() || reply.pending}
-              >
-                {t('prPage.reply')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setReply('open', false)}
-              >
-                {t('prPage.cancel')}
-              </Button>
+          <div class="flex min-w-0 flex-1 flex-col gap-2">
+            <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-ink-muted">
+              <PrCommentMetadata
+                comment={props.comment}
+                pending={props.pending}
+              />
             </div>
-          </form>
-        </Show>
-      </div>
-    </article>
+            {content()}
+          </div>
+        </article>
+      }
+    >
+      <CollapsibleSection.Root
+        as="article"
+        open={threadOpen()}
+        onOpenChange={setThreadOpen}
+        class="py-3 [--sidebar-row-height:100%]"
+      >
+        <CollapsibleSection.Header class="relative h-auto min-h-11 gap-3 pr-0">
+          {/* A stretched native trigger keeps the file action outside the button. */}
+          <CollapsibleSection.Trigger
+            class="absolute inset-0"
+            aria-labelledby={headerId}
+          />
+          <Show when={props.comment.authorLogin}>
+            {(login) => (
+              <PrGithubAvatar
+                login={login()}
+                class="pointer-events-none relative not-touch:size-(--user-icon-width) touch:size-8"
+              />
+            )}
+          </Show>
+          <div
+            id={headerId}
+            class="pointer-events-none relative flex min-w-0 flex-1 flex-wrap items-center gap-2 py-1 text-xs text-ink-muted"
+          >
+            <PrCommentMetadata
+              comment={props.comment}
+              anchor={anchor()}
+              pending={props.pending}
+            >
+              <CollapsibleSection.Indicator class="opacity-100" />
+            </PrCommentMetadata>
+            <Show when={!threadOpen()}>
+              <PrCommentFileAnchor comment={anchor()} onFile={props.onFile} />
+            </Show>
+            <span class="shrink-0">
+              {t('prPage.replyCount', { count: props.replies?.length ?? 0 })}
+            </span>
+          </div>
+        </CollapsibleSection.Header>
+        <CollapsibleSection.Content class="pt-2 pl-11">
+          {content()}
+        </CollapsibleSection.Content>
+      </CollapsibleSection.Root>
+    </Show>
   );
 }
 
@@ -468,53 +574,60 @@ function PrTimelineItemView(props: {
     <Switch>
       <Match when={props.item.kind === 'comment' ? props.item : undefined}>
         {(entry) => (
-          <div class="flex min-w-0 flex-col gap-2">
-            <Show when={entry().replyTo}>
-              {(root) => (
-                <div class="flex min-w-0 flex-col gap-2">
-                  <button
-                    type="button"
-                    class="flex min-w-0 items-center gap-2 text-left text-xs text-ink-extra-muted not-touch:hover:text-ink"
-                    aria-expanded={contextOpen()}
-                    onClick={() => setContextOpen(!contextOpen())}
-                  >
-                    <ArrowBendUpLeft class="size-3.5 shrink-0" />
-                    <Show when={root().authorLogin}>
-                      {(login) => <PrGithubAvatar login={login()} size="sm" />}
+          <PrTimelineComment
+            comment={entry().comment}
+            replies={entry().replies}
+            onFile={props.onFile}
+            diffs={props.diffs}
+            threadRoot={
+              entry().comment.source === 'review_comment'
+                ? (entry().replyTo ?? entry().comment)
+                : undefined
+            }
+            threadContext={
+              <Show when={entry().replyTo}>
+                {(root) => (
+                  <div class="flex min-w-0 flex-col gap-2">
+                    <button
+                      type="button"
+                      class="flex min-w-0 items-center gap-2 text-left text-xs text-ink-extra-muted not-touch:hover:text-ink"
+                      aria-expanded={contextOpen()}
+                      onClick={() => setContextOpen(!contextOpen())}
+                    >
+                      <ArrowBendUpLeft class="size-3.5 shrink-0" />
+                      <Show when={root().authorLogin}>
+                        {(login) => (
+                          <PrGithubAvatar login={login()} size="sm" />
+                        )}
+                      </Show>
+                      <span class="shrink-0 font-medium">
+                        {root().authorLogin}
+                      </span>
+                      <span class="min-w-0 truncate text-ink-subtle">
+                        {root().body.replace(/\s+/g, ' ').trim()}
+                      </span>
+                      <CaretDown
+                        class={cn(
+                          'size-3 shrink-0',
+                          !contextOpen() && '-rotate-90'
+                        )}
+                      />
+                    </button>
+                    <Show when={contextOpen()}>
+                      <StaticMarkdownContext>
+                        <blockquote class="ph-no-capture m-0 min-w-0 pl-9 text-sm text-ink-muted wrap-break-word">
+                          <StaticMarkdown
+                            markdown={normalizeGithubMarkdown(root().body)}
+                            target="internal"
+                          />
+                        </blockquote>
+                      </StaticMarkdownContext>
                     </Show>
-                    <span class="shrink-0 font-medium">
-                      {root().authorLogin}
-                    </span>
-                    <span class="min-w-0 truncate text-ink-subtle">
-                      {root().body.replace(/\s+/g, ' ').trim()}
-                    </span>
-                    <CaretDown
-                      class={cn(
-                        'size-3 shrink-0',
-                        !contextOpen() && '-rotate-90'
-                      )}
-                    />
-                  </button>
-                  <Show when={contextOpen()}>
-                    <StaticMarkdownContext>
-                      <blockquote class="ph-no-capture m-0 min-w-0 pl-9 text-sm text-ink-muted wrap-break-word">
-                        <StaticMarkdown
-                          markdown={normalizeGithubMarkdown(root().body)}
-                          target="internal"
-                        />
-                      </blockquote>
-                    </StaticMarkdownContext>
-                  </Show>
-                </div>
-              )}
-            </Show>
-            <PrTimelineComment
-              comment={entry().comment}
-              replies={entry().replies}
-              onFile={props.onFile}
-              diffs={props.diffs}
-            />
-          </div>
+                  </div>
+                )}
+              </Show>
+            }
+          />
         )}
       </Match>
       <Match when={props.item.kind === 'review' ? props.item : undefined}>

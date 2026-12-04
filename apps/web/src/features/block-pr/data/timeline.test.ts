@@ -4,8 +4,10 @@ import type {
   DiscussionThread,
 } from '@core/comments/discussion';
 import type { GithubPullRequestComment } from '@service-storage/generated/schemas';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import type { PrPageComment } from '../context/pr-page-read-model';
+import { createPrThreadDisclosure } from '../primitives/create-pr-thread-disclosure';
 import { prCommentDiffContext } from '../primitives/pr-comment-diff';
 import {
   prPageThreadHasRenderedRow,
@@ -595,6 +597,93 @@ describe('PR page timeline', () => {
     );
     expect(feed).toHaveLength(1);
     expect(feed[0]).toMatchObject({ kind: 'comment', comment: { id: 8 } });
+  });
+});
+
+describe('page-session review-thread disclosure', () => {
+  it('starts outdated threads closed without mistaking missing anchors or current lines for outdatedness', () => {
+    createRoot((dispose) => {
+      const threads = createPrThreadDisclosure(() => 'page-1');
+      expect(threads.isOpen(reviewComment(1, 0, { originalLine: 12 }))).toBe(
+        false
+      );
+      expect(
+        threads.isOpen(reviewComment(2, 0, { line: null, originalLine: 12 }))
+      ).toBe(false);
+      expect(
+        threads.isOpen(reviewComment(3, 0, { line: 15, originalLine: 12 }))
+      ).toBe(true);
+      expect(threads.isOpen(reviewComment(4, 0))).toBe(true);
+      dispose();
+    });
+  });
+
+  it('retains independent choices across filtering, reparenting and refreshed comment objects', () => {
+    createRoot((dispose) => {
+      const threads = createPrThreadDisclosure(() => 'page-1');
+      const outdated = reviewComment(1, 0, { originalLine: 12 });
+      const current = reviewComment(2, 0, { line: 15, originalLine: 12 });
+      threads.setOpen(outdated, true);
+      threads.setOpen(current, false);
+      const filtered = prPageTimelineFeed([current], [], true);
+      expect(
+        filtered[0].kind === 'comment' && threads.isOpen(filtered[0].comment)
+      ).toBe(false);
+      const refreshed = prPageTimelineFeed(
+        [
+          { ...outdated, pullRequestReviewId: 7 },
+          { ...current, pullRequestReviewId: 7 },
+          comment(7, { source: 'review', reviewState: 'approved', body: '' }),
+        ],
+        []
+      );
+      const review = refreshed.find((entry) => entry.kind === 'review');
+      if (!review || review.kind !== 'review')
+        throw new Error('Expected review');
+      expect(
+        review.threads.map((thread) => threads.isOpen(thread.comment))
+      ).toEqual([true, false]);
+      threads.setOpen(current, true);
+      expect(threads.isOpen({ ...current, line: null })).toBe(true);
+      dispose();
+    });
+  });
+
+  it('isolates choices by page, account and source namespace without persisting beyond the owner', () => {
+    createRoot((dispose) => {
+      const [scope, setScope] = createSignal('account-1:page-1');
+      const threads = createPrThreadDisclosure(scope);
+      const current = reviewComment(1, 0, { line: 15 });
+      threads.setOpen(current, false);
+      expect(threads.isOpen(comment(1))).toBe(true);
+      setScope('account-1:page-2');
+      expect(threads.isOpen(current)).toBe(true);
+      threads.setOpen(current, false);
+      setScope('account-2:page-1');
+      expect(threads.isOpen(current)).toBe(true);
+      setScope('account-1:page-1');
+      expect(threads.isOpen(current)).toBe(false);
+      const nextSession = createPrThreadDisclosure(scope);
+      expect(nextSession.isOpen(current)).toBe(true);
+      dispose();
+    });
+  });
+
+  it('notifies mounted consumers when their thread or page scope changes, not for sibling choices', () => {
+    createRoot((dispose) => {
+      const [scope, setScope] = createSignal('page-1');
+      const threads = createPrThreadDisclosure(scope);
+      const current = reviewComment(1, 0, { line: 15 });
+      const observed: boolean[] = [];
+      createComputed(() => observed.push(threads.isOpen(current)));
+      threads.setOpen(current, false);
+      threads.setOpen(reviewComment(2, 0), false);
+      setScope('page-2');
+      setScope('page-1');
+      threads.setOpen(current, true);
+      expect(observed).toEqual([true, false, true, false, true]);
+      dispose();
+    });
   });
 });
 
