@@ -7,7 +7,8 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import LockSimpleIcon from '@icon/system/regular/lock-simple.svg';
 import {
   type AccessInheritanceState,
-  fetchAccessInheritance,
+  accessInheritanceQueryKey,
+  accessInheritanceQueryOptions,
   shareItemTypeToAccessInheritanceRef,
   updateEntityAccessInheritance,
 } from '@queries/share/access-inheritance';
@@ -120,15 +121,9 @@ export function AccessInheritanceBanner(props: {
   const enabled = () =>
     props.open && !flag().loading && flag().enabled && Boolean(entityRef());
 
-  const query = useQuery(() => {
-    const ref = entityRef();
-    return {
-      queryKey: ['access-inheritance', ref?.type ?? '', ref?.id ?? ''] as const,
-      queryFn: () => fetchAccessInheritance(ref!),
-      enabled: enabled(),
-      staleTime: 0,
-    };
-  });
+  const query = useQuery(() =>
+    accessInheritanceQueryOptions(entityRef(), enabled())
+  );
 
   const state = () => query.data;
   const shouldShow = () => {
@@ -143,10 +138,7 @@ export function AccessInheritanceBanner(props: {
     setPending(true);
     try {
       const updated = await updateEntityAccessInheritance(ref, nextInherit);
-      queryClient.setQueryData(
-        ['access-inheritance', ref.type, ref.id],
-        updated
-      );
+      queryClient.setQueryData(accessInheritanceQueryKey(ref), updated);
       toast.success(
         nextInherit
           ? t('drive.toastAccessRestored')
