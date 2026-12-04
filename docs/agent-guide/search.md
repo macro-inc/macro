@@ -74,7 +74,7 @@ organizer too, so the field draws both as operators there; with no type
 task: `from:me author:me` finds the events the person organized. With no type,
 operators that share no kind of item (`from:me assignee:me`, `status:open
 from:me`) are all drawn and find nothing, and the empty state says
-`"from:me" and "assignee:me" find different kinds of items`
+`“from:me” and “assignee:me” find different kinds of items.`
 (`searchOperatorsApart`). `in:<name>`
 without a `#` the channel called that and the Mail label, each kind by its
 own filter; Mail's views, the Mail field's own search and a single `-from:`
