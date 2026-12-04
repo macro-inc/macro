@@ -1,44 +1,9 @@
 # ai_tools
 
-## What it is
-
-Part of AI: assembles every domain crate's AI tools into the one
-`AsyncToolCollection` every AI surface (chat, agent sessions, MCP) calls
-through, plus cross-cutting tools with no single domain owner (search, deferred
-execution, display, self-knowledge, memory) and the import writers that create
-Macro entities for the import crates.
-
-## Start here
-
-- `src/lib.rs`: the composition point; imports each domain crate's
-  `inbound::toolset` and builds the collection and frontend schema set.
-- `src/build_context.rs` + `src/tool_context.rs`: building per-host tool context.
-- `src/search.rs`, `src/search_tools.rs`, `src/deferred.rs`: cross-domain tools.
-- `src/import_workspace.rs`: `ToolEntityCreator`, the import crate's
-  `WorkspaceWriter` (folders, documents, tasks, databases as Macro AI).
-- `src/import_trackers.rs`, `src/crm_import.rs`: tracker and CRM import writers.
-- `src/import_jobs.rs`: `ImportJobs`, which every host hands over at shutdown so
-  running imports move to another process.
-
-## Scope
-
-- Owns: toolset assembly, cross-domain tools, and the import writers.
-- Not here: a domain's own tools → that crate's `inbound::toolset`; import
-  planning and retries → `crates/import`.
-
-## Boundaries
-
-- Depends on: nearly every domain crate with tools, plus `ai_toolset`,
-  `ai_billing`, `web_search`, `attachment`, `static_file`.
-- Used by: `services/document_storage_service`,
-  `services/agent_harness_service` (sessions, cognition and public MCP).
-
-## Recipes
-
-- Add a tool to a domain: implement it in that crate's `inbound::toolset`; it is
-  picked up through `src/lib.rs`.
-- Add a cross-domain tool: a module in `src/` → register it in `src/lib.rs` →
-  regenerate schemas (Checks).
+Assembles every domain crate's `inbound::toolset` into the one
+`AsyncToolCollection` (`src/lib.rs`), plus cross-domain tools and the import
+writers. A domain's own tools live in that crate; import planning and retries
+live in `crates/import`.
 
 ## Checks
 
@@ -64,8 +29,9 @@ Macro entities for the import crates.
 - Import access tests run the real `ToolEntityCreator` → owning service →
   Postgres path (`src/tool_context/test/import_link_access.rs`); mock external
   endpoints, never permission resolution.
+- Every host hands `ImportJobs` over at shutdown so running imports move to
+  another process.
 
 ## Related
 
-- Rules: `.agents/rules/rust/architecture.md`
-- Skill: `create-ai-tool`; docs: `crates/import/AGENTS.md`
+- Skill: `create-ai-tool`; `crates/import/AGENTS.md`

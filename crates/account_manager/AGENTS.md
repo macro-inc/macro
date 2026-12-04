@@ -1,30 +1,13 @@
 # account_manager
 
-## What it is
+Lets an agent account manage a person's account: either side asks in their DM,
+the other approves, the agent claims a credential once, and the managed account
+revokes it from settings. Status changes in `pg_account_manager_repo.rs` are
+single conditional writes, so races resolve in the database.
 
-Part of account security: lets an agent account (`User."isAgent"`) manage a
-person's account. Either side asks in their DM, the other approves, and the
-agent claims a credential once; the managed account revokes it from settings.
-
-## Start here
-
-- `src/domain/service.rs`: who may ask, respond, claim and revoke.
-- `src/domain/models.rs`: the grant and its statuses.
-- `src/outbound/pg_account_manager_repo.rs`: `account_manager_grants`; status
-  changes are single conditional writes, so races resolve in the database.
-- `src/outbound/dm_delivery.rs`: posts the request card and claim link.
-- `src/inbound/axum_router.rs`: routes, mounted by `document_storage_service`.
-
-## Scope
-
-- Not here: authenticating with a manager credential → `macro_authorization`
-  (`CredentialOrigin::AccountManager`, `AccountHolderOrInternal`); the card UI
-  → `apps/web/src/features/account-manager`.
-
-## Boundaries
-
-- Depends on: `channels`, `messages`, `entity_access`, `macro_authorization`,
-  `user_api_key` (credential format and hashing).
+Not here: authenticating with a manager credential → `macro_authorization`
+(`CredentialOrigin::AccountManager`, `AccountHolderOrInternal`); the card UI →
+`apps/web/src/features/account-manager`.
 
 ## Checks
 
@@ -51,7 +34,3 @@ agent claims a credential once; the managed account revokes it from settings.
   accounts.
 - Revocation stops the credential at once but doesn't undo what the manager
   already created (routines, webhooks).
-
-## Related
-
-- Rules: `.agents/rules/rust/security.md`

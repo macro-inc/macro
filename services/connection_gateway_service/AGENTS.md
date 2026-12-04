@@ -1,51 +1,22 @@
 # connection_gateway
 
-## What it is
-
-Shared infrastructure: manages per-entity WebSocket connections so other
-services can push messages to a connected entity without holding the socket.
-
-## Start here
-
-- `src/api/connection.rs`: the WebSocket upgrade and connection lifecycle.
-- `src/api/message.rs`: HTTP endpoints services call to send to a connected
-  entity, or to every open connection (`/message/broadcast`).
-- `src/service/connection.rs` + `src/service/dynamodb.rs`: the connection
-  registry in DynamoDB (which entity is on which instance).
-- `src/service/sender.rs` + `src/service/redis.rs`: the cross-instance relay.
-- `src/service/entity_grants.rs`: which entities a connection may subscribe to.
-- `src/service/seen.rs`: seen times for the activity check.
-
-## Scope
-
-- Owns: connection tracking, delivery to a connected entity across instances,
-  and authorizing subscriptions.
-- Not here: payloads and who may send to whom; callers decide that first.
-
-## Boundaries
-
-- Depends on: `connection_gateway_models`, `macro_authorization`,
-  `entity_access`, `activity`.
-- Used by: nearly every service and many domain crates, through
-  `connection_gateway_client`.
-
-## Recipes
-
-- Add a sendable message type: `src/model/message.rs` → `src/api/message.rs` →
-  `connection_gateway_client`.
-- Find stale connections: the `stale_connections` bin
-  (`scripts/stale_connections.rs`); `README.md` has usage.
+Per-entity WebSocket connections, so other services can push to a connected
+entity without holding the socket: a DynamoDB registry of which entity is on
+which instance, a Redis cross-instance relay, and subscription authorization.
+Payloads and who may send to whom are the callers' decision. A sendable message
+type goes through `src/model/message.rs`, `src/api/message.rs` and
+`connection_gateway_client`. `README.md` covers the `stale_connections` bin.
 
 ## Checks
 
-- `cargo test -p connection_gateway` (`SQLX_OFFLINE` unset).
+- `cargo test -p connection_gateway`.
 - `cargo run -p connection_gateway --features local_auth`, then connect on port
-  8085 (`README.md`).
+  8085 ([README](README.md)).
 
 ## Gotchas
 
-- Every send goes through the Redis relay, never an in-process lookup, since the
-  connection may be on another instance.
+- Every send goes through the Redis relay, never an in-process lookup, since
+  the connection may be on another instance.
 - Every subscription frame is authorized: a `user` entity only for that user,
   other types by `EntityAccessService`. Types with no check are refused, so a
   new tracked entity type needs an access check first. Grants are cached per
@@ -59,8 +30,3 @@ services can push messages to a connected entity without holding the socket.
   agents and internal callers never mark a person seen.
 - Broadcasts skip DynamoDB and receipts and cost one message per open tab; keep
   them rare (such as the platform status banner).
-
-## Related
-
-- Rules: `.agents/rules/config-and-service-urls.md`
-- Docs: [README](README.md)
