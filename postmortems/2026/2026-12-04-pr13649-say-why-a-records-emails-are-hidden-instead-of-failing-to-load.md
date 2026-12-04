@@ -12,6 +12,7 @@ paths:
   - "apps/web/src/features/crm/views/company-emails-section.tsx"
   - "apps/web/src/features/crm/core/contact.ts"
   - "apps/web/src/features/crm/browser-test/archive/preview-adapters.ts"
+  - "apps/web/src/features/crm/browser-test/archive/fixture.tsx"
   - "apps/web/src/features/crm/browser-test/archive/archive.browser.e2e.ts"
 severity: user-facing
 source: written
@@ -31,15 +32,15 @@ The person's email lists asked for mail by the person's addresses whatever the r
 
 ## Fix
 
-Each record kind's email lists share one rule (`views/record-mail.ts`): no read while the record is archived or its company's sync is off, and a note saying why. A person's page reads its company for the sync setting, which the contact detail doesn't carry, before it reads the mail. When the record is restored or sync turned on, the input gets its addresses back, the key changes, and the list reads in place.
+Each record kind's email lists share one rule (`views/record-mail.ts`): no read while the record is archived or its company's sync is off, and a note saying why. A person's page reads its company for the sync setting, which the contact detail doesn't carry, before it reads the mail. When the record is restored or sync turned on, the input gets its addresses back, the key changes, and the list reads in place. While the mail isn't read, the lists get an empty, disabled source: the GraphQL Soup list keeps a previous input's rows until the next input's page arrives, which a disabled read never does, so a list open during an archive would keep its threads.
 
 ## How it was found
 
-Seen on dev while checking the archive and restore flow, on a throwaway person. A review of the first fix found the company-restore case.
+Seen on dev while checking the archive and restore flow, on a throwaway person. A review of the first fix found the company-restore case, and the walk on the PR preview found the lists keeping their threads when archived in place.
 
 ## Prevention
 
-The CRM archive browser harness now serves Recent emails and the Emails tab from a fake that refuses mail the way the server does. Its tests cover an archived person and company, a person restored in place, a person under a company with sync off, and a person read without a company summary, on desktop and phone. Each fails without the fix.
+The CRM archive browser harness now serves Recent emails and the Emails tab from a fake that refuses mail the way the server does. Like the real list, it keeps a previous input's rows. Its tests cover an archived person and company, a person restored in place, a person archived with each list open, a person under a company with sync off, and a person read without a company summary, on desktop and phone. Each fails without the fix.
 
 ## Prior art
 
