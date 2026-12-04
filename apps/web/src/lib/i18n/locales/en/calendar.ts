@@ -38,8 +38,8 @@ export default {
   // translated yet.
   bookingLinksConnectCalendar: 'Connect calendar',
   copyAvailability: 'Copy availability',
-  // The Copy availability dialog. Settings keeps its own keys for the same
-  // fields (settingsStartTime, excludeWeekends) while it isn't translated.
+  // The Copy availability dialog. Settings has its own keys for the same
+  // fields (settingsStartTime, excludeWeekends).
   copyAvailabilityClose: 'Close availability dialog',
   copyAvailabilitySettings: 'Availability settings',
   copyAvailabilityStartTime: 'Start time',
@@ -133,8 +133,6 @@ export default {
   views: 'Calendar views',
   calendars: 'Calendars',
   subscriptionCalendar: 'Subscription calendar',
-  // Settings → Calendar isn't translated yet; the phone calendar menu is.
-  settingsSubscriptionCalendar: 'Subscription calendar',
   syncFailed: 'Sync failed: {{error}}',
   connectAccount: 'Connect a calendar account',
   connectCalendar: 'Connect calendar',
@@ -250,6 +248,42 @@ export default {
     'Teammates see your time off titles, and their agents can read your events, except private ones.',
   sharingNothingDescription:
     "Teammates don't see your availability or time off.",
+  sharingLoadFailed: 'Could not load your sharing setting.',
+  sharingSaveFailed: 'Could not update calendar sharing',
+  teamSharing: 'Team sharing',
+  teamSharingDescription:
+    'What teammates can see in Macro. Sharing in Google Calendar or Outlook stays the same.',
+  settingsPageDescription:
+    'Manage your connected accounts, calendar visibility, colors, and which calendars make you busy.',
+  settingsLoadingConnections: 'Loading calendar connections…',
+  settingsConnectFailed: 'Could not connect your calendar. Please try again.',
+  connectedCalendars: 'Connected calendars',
+  connectedCalendarsDescription:
+    'Connect your accounts, choose which calendars appear in Macro, and which ones make you busy.',
+  calendarAccounts: 'Calendar accounts',
+  calendarAccountsDescription: 'Keep work and personal calendars together.',
+  calendarAccountsGrantAccess: 'Give Macro access to {{email}}.',
+  connectingAccount: 'Connecting…',
+  connectAccountButton: 'Connect account',
+  connectAccountAction: 'Connect',
+  calendarsLoadFailed: 'Could not load calendars.',
+  accountDefaultColor: 'Default color for {{email}}',
+  connectAccountCalendar: 'Connect calendar',
+  disconnectAccount: 'Disconnect',
+  accountNeedsAccess: 'Connect to give Macro access to this calendar.',
+  accountCalendarsAfterSync: 'Your calendars will appear here after syncing.',
+  primaryCalendar: 'Primary',
+  calendarColorFor: 'Color for {{calendar}} ({{email}})',
+  // The switch beside each calendar: whether its events make you busy.
+  countsAsBusy: 'Busy',
+  calendarCountsAsBusy: '{{calendar}} counts as busy',
+  connectedCalendarsNote:
+    "Calendar colors follow your account. Visibility and the account default color are saved in this browser. Busy is saved to your account: events on a Busy calendar block your booking links and your availability, shown or hidden. Turn Busy off for a calendar that isn't your schedule, such as a coworker's you follow. Meetings you're invited to, or organize with guests, still count unless you decline them.",
+  busyCalendarsLoadFailed: 'Could not load which calendars make you busy.',
+  settingsSidebar: 'Sidebar',
+  // "Now" is what the sidebar's badge shows while a meeting is on.
+  meetingCountdownDescription:
+    "Count down to your next meeting on the sidebar's Calendar icon, and show Now while one is happening.",
   searchPageTitle: 'Calendar search',
   backToSearch: 'Back to search',
   searchOutsideRange: "Outside the calendar's navigable range",
