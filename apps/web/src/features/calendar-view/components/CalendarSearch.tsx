@@ -759,7 +759,7 @@ function CalendarSearchControl(props: {
         >
           {/* Hidden, not unmounted, while the field shows: the header's collapse
               measure shows the field for a moment, and a remounted icon would
-              take the keyboard focus that dismissing gave it. */}
+              lose the keyboard focus that dismissing gave it. */}
           <Button
             aria-label={t('calendar.searchEvents')}
             tooltip={{

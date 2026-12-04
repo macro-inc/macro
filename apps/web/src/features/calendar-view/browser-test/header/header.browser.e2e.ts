@@ -326,11 +326,12 @@ test('an open Search hides the controls it covers in a one-row pane', async () =
   await expect(pane.getByRole('heading')).toBeVisible();
 });
 
-// Escape in an open Search hands the keyboard back to Search, and the collapse
-// measure that follows starts again from nothing collapsed, showing the field
-// for a moment: the Search icon must come out of it still focused, so Tab and
-// Shift+Tab go on from it. Where Search is a field, they go on from the field.
-test('Escape from Search leaves the keyboard on Search in every collapse state', async () => {
+// Escape in an open Search hands the keyboard back to the Search icon, and the
+// collapse measure that follows starts again from nothing collapsed, showing
+// the field for a moment: the icon must come out of it still focused, so Tab
+// and Shift+Tab go on from it. Where Search is a field, Escape leaves the field
+// and Tab and Shift+Tab go on from there.
+test('Escape from Search keeps the keyboard at Search in every collapse state', async () => {
   const pane = page.locator('[data-fixture-pane="header"]');
   const icon = pane.getByRole('button', { name: 'Search events' });
   const field = pane.getByRole('searchbox', { name: 'Search events' });
@@ -347,6 +348,7 @@ test('Escape from Search leaves the keyboard on Search in every collapse state',
         inHeader: !!active?.closest(
           '[data-fixture-pane="header"] [data-view-shell-top-bar]'
         ),
+        inSearch: !!active?.closest('[data-calendar-header-search]'),
       };
     });
   const views: CalendarPeriodView[] = [
@@ -354,7 +356,7 @@ test('Escape from Search leaves the keyboard on Search in every collapse state',
     'timeGridDay',
     'dayGridMonth',
   ];
-  const states = new Set<string>();
+  const layouts = new Set<string>();
   for (const sidebar of ['open', 'closed'] as const) {
     for (const view of views) {
       for (const width of [400, 436, 480, 560, 700, 860, 1040, 1599]) {
@@ -364,7 +366,9 @@ test('Escape from Search leaves the keyboard on Search in every collapse state',
         if (!shown) throw new Error('Not measured');
         const label = `${view} at ${width}px, sidebar ${sidebar}`;
         const collapsed = shown.header.collapsed.includes('search');
-        states.add(`${shown.header.collapsed.join(',')} ${shown.header.rows}`);
+        if (!collapsed) layouts.add('field');
+        else
+          layouts.add(shown.header.rows > 1 ? 'icon, rows' : 'icon, one row');
         await (collapsed ? icon : field).click();
         await expect(field, label).toBeFocused();
         await page.keyboard.press('Escape');
@@ -373,8 +377,10 @@ test('Escape from Search leaves the keyboard on Search in every collapse state',
         else expect(await focused(), label).toMatchObject({ name: 'BODY' });
         await page.keyboard.press('Shift+Tab');
         const before = await focused();
-        expect(before.inHeader, `${label}: ${before.name}`).toBe(true);
-        expect(before.name, label).not.toBe('Search events');
+        expect(before, `${label}: ${before.name}`).toMatchObject({
+          inHeader: true,
+          inSearch: false,
+        });
         await page.keyboard.press('Tab');
         await expect(collapsed ? icon : field, label).toBeFocused();
         if (!collapsed) await page.keyboard.press('Escape');
@@ -385,6 +391,5 @@ test('Escape from Search leaves the keyboard on Search in every collapse state',
       }
     }
   }
-  // Search as an icon on one row, in two rows, and as a field.
-  expect(states.size).toBeGreaterThan(3);
+  expect([...layouts].sort()).toEqual(['field', 'icon, one row', 'icon, rows']);
 });

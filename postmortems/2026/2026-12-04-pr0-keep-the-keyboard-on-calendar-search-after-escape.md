@@ -27,8 +27,8 @@ source: written
 ## Symptom
 
 In a calendar pane narrow enough that Search is an icon, Escape in the open
-Search field closed it but left keyboard focus on the page body, so the next
-Tab started from the top of the page instead of at Search.
+Search field closed it but left keyboard focus on the page body instead of
+the Search icon.
 
 ## Root cause
 
@@ -52,8 +52,9 @@ A focus log during a dev check of the header's collapse order (#13407).
 
 The header browser suite now mounts the real `CalendarSearch` with its queries
 stubbed, instead of a stand-in, and presses Escape from Search in Week, Day and
-Month across pane widths: focus must stay on the icon (or go on from the field)
-and Tab and Shift+Tab must continue from it. It fails with the `Show`.
+Month across pane widths: focus must stay on the icon, and Tab and Shift+Tab
+must continue from it (from the field where Search is one). It fails with the
+`Show`.
 
 ## Prior art
 

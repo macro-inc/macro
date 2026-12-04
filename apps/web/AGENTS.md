@@ -813,8 +813,9 @@ server): the whole month and year on one row in 1100–1920px windows, a header
 that never moves while paging months, a loading skeleton that collapses and wraps
 where the header does in every view, labels that, once dropped, stay dropped
 in every narrower pane, an open Search that hides the controls it covers, and
-Escape from Search leaving the keyboard on the Search icon (or the field)
-through the measure that follows, with Tab and Shift+Tab going on from there.
+Escape from Search leaving the keyboard on the Search icon through the measure
+that follows, with Tab and Shift+Tab going on from it (from the field where
+Search is one).
 It mounts the real Search, its queries stubbed (`header/stubs`); keep both of
 its faces mounted, since the measure starts again from nothing collapsed and a
 remounted icon drops the focus. The details fixture
