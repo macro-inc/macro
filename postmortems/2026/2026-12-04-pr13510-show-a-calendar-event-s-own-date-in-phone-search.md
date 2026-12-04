@@ -43,15 +43,15 @@ without a formatter per row.
 
 ## How it was found
 
-Using Search on a phone; reproduced on the PR preview with the browser
-in a UTC-negative and a UTC-positive zone.
+Using Search on a phone, then reading `NarrowLayout`'s timestamp
+fallback; the fix was checked on the PR preview in UTC, Los Angeles and
+Tokyo time.
 
 ## Prevention
 
 `calendar.test.tsx` covers timed, near-midnight, all-day and multi-day
-events in both zones. `search-snippet.browser.e2e.ts` renders event rows
-in every layout on phone and desktop and fails when a row shows anything
-but the event's date.
+events in both zones. `search-snippet.browser.e2e.ts` checks event rows
+on phone and desktop in both zones.
 
 ## Prior art
 
