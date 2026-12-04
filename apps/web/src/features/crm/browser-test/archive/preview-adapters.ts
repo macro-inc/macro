@@ -76,6 +76,11 @@ export const [selectedContact, selectContact] = createSignal('contact-1');
 export const [role, setRole] = createSignal('admin');
 export const [writes, setWrites] = createSignal(0);
 export const [message, setMessage] = createSignal('');
+const said: string[] = [];
+function say(text: string) {
+  said.push(text);
+  setMessage(text);
+}
 let failNext = false;
 let release: (() => void) | undefined;
 let hold = false;
@@ -569,7 +574,7 @@ export const useCrmContext = () => ({
       .split(' ')
       .map((part) => part[0])
       .join(''),
-  feedback: { success: setMessage, failure: setMessage },
+  feedback: { success: say, failure: say },
   openCreateContact() {},
   openEmailComposer(recipient?: string | readonly string[]) {
     const recipients = typeof recipient === 'string' ? [recipient] : recipient;
@@ -611,6 +616,7 @@ Object.assign(window, {
     selectContact,
     writes,
     emailReads: () => emailReads,
+    said: () => [...said],
     opened,
     snapshot: () => ({ company, contacts }),
   },
@@ -636,6 +642,7 @@ declare global {
       selectContact(value: string): void;
       writes(): number;
       emailReads(): number;
+      said(): string[];
       opened(): OpenedAction[];
       snapshot(): {
         company: CrmCompanyResponse;

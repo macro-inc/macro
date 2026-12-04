@@ -39,7 +39,7 @@ Seen while walking #13703's keyboard focus fixes on a dev preview: after archivi
 
 ## Prevention
 
-The CRM archive browser harness restores a person and a company from Record details on Emails by keyboard, checks that a person archived with their company is sent to the company from there, checks where focus lands after archiving from the details, holds the refresh after a save to check the flipped control is usable and focused before the lists catch up, and walks the phone picker with arrows, Home, End and Tab. They fail without the fix.
+The CRM archive browser harness restores a person and a company from Record details on Emails by keyboard, checks that a person archived with their company is sent to the company from there, checks where focus lands after archiving from the details, holds the refresh after a save to check the flipped control is usable and focused before the lists catch up, and that pressing it then saves both changes and reports both, and walks the phone picker with arrows, Home, End and Tab. They fail without the fix.
 
 ## Prior art
 

@@ -67,21 +67,22 @@ export function ContactVisibilityButton(props: {
           pending={hiddenMutation.isPending && requested() !== hidden()}
           onChange={(hidden, onSuccess, onError) => {
             setRequested(hidden);
-            hiddenMutation.mutate(
-              { contactId: current().id, hidden },
-              {
-                onSuccess: () => {
+            // Each press reports its own outcome, even when the opposite
+            // change starts before this one has finished refreshing.
+            hiddenMutation
+              .mutateAsync({ contactId: current().id, hidden })
+              .then(
+                () => {
                   onSuccess();
                   context.feedback.success(
                     hidden ? 'Person archived' : 'Person restored'
                   );
                 },
-                onError: () => {
+                () => {
                   onError();
                   context.feedback.failure('Could not update person');
-                },
-              }
-            );
+                }
+              );
           }}
         />
       )}

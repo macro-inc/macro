@@ -767,6 +767,37 @@ for (const kind of ['contact', 'company'] as const) {
   });
 }
 
+test('a person archived from Record details can be restored while the lists refresh', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await showSection(page, 'Emails');
+  const dialog = await archive(page);
+  await page.evaluate(() => window.archiveFixture.holdRefresh());
+  await dialog
+    .getByRole('button', { name: 'Archive', exact: true })
+    .press('Enter');
+  await expect(dialog).toHaveCount(0);
+  const restore = page.getByRole('button', {
+    name: 'Restore person',
+    exact: true,
+  });
+  await expect(restore).toBeFocused();
+  await restore.press('Enter');
+  const archived = page.getByRole('button', {
+    name: 'Archive person',
+    exact: true,
+  });
+  await expect(archived).toBeFocused();
+  await page.evaluate(() => window.archiveFixture.release());
+  await expect
+    .poll(() => page.evaluate(() => window.archiveFixture.said().sort()))
+    .toEqual(['Person archived', 'Person restored']);
+  const saved = await page.evaluate(() => window.archiveFixture.snapshot());
+  expect(saved.contacts[0].hidden).toBe(false);
+  await expect(archived).toBeFocused();
+});
+
 test('a person archived with their company sends Restore in Record details to the company', async ({
   page,
 }) => {
