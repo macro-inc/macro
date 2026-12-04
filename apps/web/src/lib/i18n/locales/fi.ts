@@ -1048,6 +1048,7 @@ export default {
   calendar: {
     dayEvents: 'Päivän tapahtumat',
     createOnDay: 'Luo tapahtuma valitulle päivälle',
+    monthCalendar: 'Kuukausikalenteri',
     agendaEvents: 'Agendan tapahtumat',
     agendaStarting: 'Agenda alkaen {{date}}',
     agendaSignIn: 'Kirjaudu sisään nähdäksesi tapahtumat.',

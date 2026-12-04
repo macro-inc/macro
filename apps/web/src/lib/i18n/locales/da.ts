@@ -1045,6 +1045,7 @@ export default {
   calendar: {
     dayEvents: 'Dagens begivenheder',
     createOnDay: 'Opret begivenhed på den valgte dag',
+    monthCalendar: 'Månedskalender',
     agendaEvents: 'Begivenheder i agendaen',
     agendaStarting: 'Agenda fra {{date}}',
     agendaSignIn: 'Log ind for at se begivenheder.',

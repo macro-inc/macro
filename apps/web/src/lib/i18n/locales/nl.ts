@@ -1048,6 +1048,7 @@ export default {
   calendar: {
     dayEvents: 'Afspraken van de dag',
     createOnDay: 'Afspraak maken op geselecteerde dag',
+    monthCalendar: 'Maandkalender',
     agendaEvents: 'Afspraken in de agenda',
     agendaStarting: 'Agenda vanaf {{date}}',
     agendaSignIn: 'Log in om afspraken te bekijken.',

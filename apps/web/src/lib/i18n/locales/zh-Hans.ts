@@ -981,6 +981,7 @@ export default {
   calendar: {
     dayEvents: '当天日程',
     createOnDay: '在所选日期创建日程',
+    monthCalendar: '月历',
     agendaEvents: '议程中的日程',
     agendaStarting: '从 {{date}} 开始的议程',
     agendaSignIn: '登录以查看日程。',

@@ -1023,6 +1023,7 @@ export default {
   calendar: {
     dayEvents: 'Acara pada hari tersebut',
     createOnDay: 'Buat acara pada hari yang dipilih',
+    monthCalendar: 'Kalender bulanan',
     agendaEvents: 'Acara agenda',
     agendaStarting: 'Agenda mulai {{date}}',
     agendaSignIn: 'Masuk untuk melihat acara.',

@@ -1012,6 +1012,7 @@ export default {
   calendar: {
     dayEvents: '이날의 일정',
     createOnDay: '선택한 날짜에 일정 만들기',
+    monthCalendar: '월간 캘린더',
     agendaEvents: '일정 목록',
     agendaStarting: '{{date}}부터의 일정 목록',
     agendaSignIn: '일정을 보려면 로그인하세요.',

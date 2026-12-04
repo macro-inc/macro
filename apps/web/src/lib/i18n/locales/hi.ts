@@ -1034,6 +1034,7 @@ export default {
   calendar: {
     dayEvents: 'दिन के इवेंट',
     createOnDay: 'चुने गए दिन पर इवेंट बनाएं',
+    monthCalendar: 'महीने का कैलेंडर',
     agendaEvents: 'एजेंडा के इवेंट',
     agendaStarting: '{{date}} से शुरू होने वाला एजेंडा',
     agendaSignIn: 'इवेंट देखने के लिए साइन इन करें।',

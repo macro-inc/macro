@@ -995,6 +995,7 @@ export default {
   calendar: {
     dayEvents: 'กิจกรรมของวัน',
     createOnDay: 'สร้างกิจกรรมในวันที่เลือก',
+    monthCalendar: 'ปฏิทินรายเดือน',
     agendaEvents: 'กิจกรรมในกำหนดการ',
     agendaStarting: 'กำหนดการตั้งแต่ {{date}}',
     agendaSignIn: 'ลงชื่อเข้าใช้เพื่อดูกิจกรรม',

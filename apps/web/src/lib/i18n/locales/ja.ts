@@ -1016,6 +1016,7 @@ export default {
   calendar: {
     dayEvents: 'この日の予定',
     createOnDay: '選択した日に予定を作成',
+    monthCalendar: '月間カレンダー',
     agendaEvents: 'アジェンダの予定',
     agendaStarting: '{{date}}からのアジェンダ',
     agendaSignIn: '予定を表示するにはサインインしてください。',

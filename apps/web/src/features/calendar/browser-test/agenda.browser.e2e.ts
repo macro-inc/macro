@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { openFixture } from './serve-from-node';
+import { openFixture, serveFromNode } from './serve-from-node';
 
 const WORDINGS = [
   {
@@ -10,6 +10,7 @@ const WORDINGS = [
     noEvents: 'No events',
     dayEvents: 'Day events',
     create: 'Create event on selected day',
+    monthCalendar: 'Month calendar',
   },
   {
     locale: 'de-DE',
@@ -19,6 +20,7 @@ const WORDINGS = [
     noEvents: 'Keine Termine',
     dayEvents: 'Termine des Tages',
     create: 'Termin am ausgewählten Tag erstellen',
+    monthCalendar: 'Monatskalender',
   },
   {
     locale: 'ja-JP',
@@ -28,6 +30,7 @@ const WORDINGS = [
     noEvents: '予定はありません',
     dayEvents: 'この日の予定',
     create: '選択した日に予定を作成',
+    monthCalendar: '月間カレンダー',
   },
 ];
 
@@ -40,13 +43,15 @@ async function shownText(page: Page, selector: string) {
 }
 
 for (const words of WORDINGS) {
-  test.describe(`Agenda and the phone Month day sheet in ${words.locale}`, () => {
+  test.describe(`Agenda and phone Month in ${words.locale}`, () => {
     test.use({ locale: words.locale });
 
-    // Class web-cal-interface-language: when this fails, Agenda or the phone
-    // Month day sheet mixes languages: a date or "All day" in the interface
-    // language beside English "(Untitled)", "Untitled task" or "No events".
+    // Class web-cal-interface-language: when this fails, Agenda, the phone
+    // Month grid or its day sheet mixes languages: a date or "All day" in the
+    // interface language beside English "(Untitled)", "Untitled task" or
+    // "No events".
     test('Agenda rows speak one language', async ({ page }) => {
+      await serveFromNode(page);
       await openFixture(page, '/agenda.html');
       const agenda = page.getByRole('region', { name: 'Agenda' });
       await expect(agenda.getByText(words.untitled)).toHaveCount(1);
@@ -60,7 +65,28 @@ for (const words of WORDINGS) {
         ).not.toMatch(ENGLISH);
     });
 
+    test('the phone Month grid speaks one language', async ({ page }) => {
+      await serveFromNode(page);
+      await openFixture(page, '/agenda.html?empty');
+      const month = page.getByRole('region', { name: 'Phone Month' });
+      await expect(month.locator('.phone-month-bars')).toHaveAttribute(
+        'aria-label',
+        words.monthCalendar
+      );
+      await expect(
+        month.getByText(words.untitled, { exact: true }).first()
+      ).toBeVisible();
+      await expect(
+        month.getByText(words.untitledTask, { exact: true })
+      ).toBeVisible();
+      if (words.locale !== 'en-US')
+        expect(
+          await shownText(page, 'section[aria-label="Phone Month"]')
+        ).not.toMatch(ENGLISH);
+    });
+
     test('the day sheet speaks one language', async ({ page }) => {
+      await serveFromNode(page);
       await openFixture(page, '/agenda.html');
       const sheet = page.getByRole('dialog');
       await expect(sheet).toHaveAttribute('aria-label', words.dayEvents);
@@ -76,6 +102,7 @@ for (const words of WORDINGS) {
     test('an empty day in the day sheet speaks one language', async ({
       page,
     }) => {
+      await serveFromNode(page);
       await openFixture(page, '/agenda.html?empty');
       const sheet = page.getByRole('dialog');
       await expect(sheet.getByText(words.noEvents)).toBeVisible();

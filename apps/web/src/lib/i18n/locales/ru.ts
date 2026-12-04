@@ -1111,8 +1111,9 @@ export default {
   calendar: {
     dayEvents: 'События дня',
     createOnDay: 'Создать событие в выбранный день',
-    agendaEvents: 'События повестки',
-    agendaStarting: 'Повестка с {{date}}',
+    monthCalendar: 'Календарь на месяц',
+    agendaEvents: 'События расписания',
+    agendaStarting: 'Расписание с {{date}}',
     agendaSignIn: 'Войдите, чтобы увидеть события.',
     agendaLoadError: 'Не удалось загрузить события.',
     agendaNoEvents: 'Нет событий',

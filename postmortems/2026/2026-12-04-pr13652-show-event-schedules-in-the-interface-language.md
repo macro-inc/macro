@@ -10,6 +10,7 @@ paths:
   - "apps/web/AGENTS.md"
   - "apps/web/src/features/calendar-view/components/PhoneMonthTask.tsx"
   - "apps/web/src/features/calendar-view/components/calendar-search-preview.tsx"
+  - "apps/web/src/features/calendar-view/components/month/MonthGrid.tsx"
   - "apps/web/src/features/calendar-view/views/calendar-sessions.tsx"
   - "apps/web/src/features/calendar/browser-test/agenda.browser.e2e.ts"
   - "apps/web/src/features/calendar/browser-test/agenda.html"
@@ -90,7 +91,9 @@ chooses its own joiner and range mark, and its dates are formatted with
 `formatLocale()`. English reads exactly as before. The messages and
 `calendar.allDay` are translated into all 20 languages, and so are the rest
 of Agenda's and the day sheet's own messages, so both surfaces are translated
-whole. Their untitled-task label is a new `calendar.agendaUntitledTask`:
+whole, as is the phone Month grid, whose only other messages are its
+untitled-item labels and its name. Their untitled-task label is a new
+`calendar.agendaUntitledTask`:
 `calendar.untitledTask` also renders on the Tasks sidebar, the grid's task
 chips, the composer's Task tab and session details, none of them translated
 yet.
@@ -125,9 +128,9 @@ where the event schedule line read in English.
 `event-schedule.test.ts` formats every shape of the line (timed, overnight,
 zero-length, one all-day day, several) in German and Japanese and fails on
 the code before this fix; it also pins English and the English variant.
-`agenda.browser.e2e.ts` renders Agenda's real header and rows and the phone
-Month day sheet in English, German and Japanese and checks each reads in one
-language; it fails without the new translations.
+`agenda.browser.e2e.ts` renders Agenda's real header and rows, the phone
+Month grid and its day sheet in English, German and Japanese and checks each
+reads in one language; it fails without the new translations.
 `composer.browser.e2e.ts` opens a new event's composer in German and
 Japanese and checks its All day toggle is in the same language as its other
 labels. Before translating a message, list every surface that renders it

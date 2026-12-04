@@ -1057,6 +1057,7 @@ export default {
   calendar: {
     dayEvents: 'Termine des Tages',
     createOnDay: 'Termin am ausgewählten Tag erstellen',
+    monthCalendar: 'Monatskalender',
     agendaEvents: 'Termine in der Agenda',
     agendaStarting: 'Agenda ab {{date}}',
     agendaSignIn: 'Melden Sie sich an, um Termine zu sehen.',

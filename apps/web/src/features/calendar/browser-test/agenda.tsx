@@ -7,6 +7,8 @@ import {
   MonthDaySheet,
   type PhoneMonthItem,
 } from '../../calendar-view/components/month/MonthDaySheet';
+import { MonthGrid } from '../../calendar-view/components/month/MonthGrid';
+import { layoutPhoneMonthWeek } from '../../calendar-view/core/phone-month-layout';
 import { AgendaDayHeader } from '../components/agenda/AgendaDayHeader';
 import { AgendaEventRow } from '../components/agenda/AgendaEventRow';
 import { AgendaSessionRow } from '../components/agenda/AgendaSessionRow';
@@ -85,9 +87,24 @@ const dayItems: PhoneMonthItem[] = empty
   ? []
   : [UNTITLED_MEETING, ...(dueItem ? [dueItem] : [])];
 
+// The week of Wednesday 2 January 2030, as phone Month lays it out.
+const WEEK = layoutPhoneMonthWeek(
+  Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(2029, 11, 30 + index);
+    return {
+      date,
+      events:
+        index === 3
+          ? [UNTITLED_HOLIDAY, UNTITLED_MEETING, ...(dueItem ? [dueItem] : [])]
+          : [],
+    };
+  }),
+  4
+);
+
 /**
- * Agenda's day header and rows, and the phone Month day sheet, over fixed
- * items, each untitled so they show the surface's own words.
+ * Agenda's day header and rows, the phone Month grid and its day sheet, over
+ * fixed items, each untitled so they show the surface's own words.
  */
 function Fixture() {
   return (
@@ -117,6 +134,18 @@ function Fixture() {
           canComplete
           onComplete={() => {}}
           onSelect={() => {}}
+        />
+      </section>
+      <section aria-label="Phone Month" class="relative h-96 w-[390px]">
+        <MonthGrid
+          weeks={[WEEK]}
+          month={new Date(2030, 0, 1)}
+          today={new Date(2030, 0, 2)}
+          selected={undefined}
+          capacity={4}
+          cardRef={() => {}}
+          isSupported={() => true}
+          onPick={() => {}}
         />
       </section>
       <MonthDaySheet

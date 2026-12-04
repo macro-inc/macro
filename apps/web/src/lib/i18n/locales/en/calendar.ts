@@ -147,8 +147,8 @@ export default {
   agendaLoadError: 'Events could not be loaded.',
   agendaNoEvents: 'No events',
   agendaUntitled: '(Untitled)',
-  // Agenda and the phone Month day sheet are translated; untitledTask's other
-  // surfaces (the Tasks sidebar, the composer, session details) aren't yet.
+  // Agenda and phone Month are translated; untitledTask's other surfaces (the
+  // Tasks sidebar, the composer, session details) aren't yet.
   agendaUntitledTask: 'Untitled task',
   agendaOutOfRange: 'This date is outside the available calendar range.',
   viewLabel: 'Calendar view',

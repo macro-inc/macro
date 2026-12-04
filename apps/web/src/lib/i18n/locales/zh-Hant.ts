@@ -989,6 +989,7 @@ export default {
   calendar: {
     dayEvents: '當天活動',
     createOnDay: '在所選日期建立活動',
+    monthCalendar: '月曆',
     agendaEvents: '議程中的活動',
     agendaStarting: '從 {{date}} 開始的議程',
     agendaSignIn: '登入以查看活動。',

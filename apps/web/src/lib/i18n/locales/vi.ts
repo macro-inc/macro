@@ -1017,6 +1017,7 @@ export default {
   calendar: {
     dayEvents: 'Sự kiện trong ngày',
     createOnDay: 'Tạo sự kiện vào ngày đã chọn',
+    monthCalendar: 'Lịch tháng',
     agendaEvents: 'Sự kiện trong lịch biểu',
     agendaStarting: 'Lịch biểu từ {{date}}',
     agendaSignIn: 'Đăng nhập để xem sự kiện.',
