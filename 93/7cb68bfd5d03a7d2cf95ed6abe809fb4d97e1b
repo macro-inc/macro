@@ -1,0 +1,24 @@
+apps/web/src/features/agent-permissions/core/settings-link.ts
+  s_b00f9a45b1b057::t_97fc26e36117eb 5-7,23-24,26-30,35-38,40-41,43
+apps/web/src/features/agent-permissions/core/settings-link.test.ts
+  s_b00f9a45b1b057::t_b0f9e4f1627586 1,3-6,9-10,12-18
+  s_b00f9a45b1b057::t_97fc26e36117eb 2,7-8,11,19-21
+apps/web/src/features/agent-permissions/views/open-agent-permissions.ts
+  s_b00f9a45b1b057::t_97fc26e36117eb 9-11,18-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "937cb68bfd5d03a7d2cf95ed6abe809fb4d97e1b",
+  "prompts": {},
+  "sessions": {
+    "s_b00f9a45b1b057": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c0d9937-5832-4fbe-940a-bb4ef36c37e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
