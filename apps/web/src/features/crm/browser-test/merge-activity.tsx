@@ -12,7 +12,7 @@ import { applyTheme } from '../../theme/utils/themeUtils';
 
 // A person's Activity as their details panel shows it, at the panel's width:
 // a merge of a namesake, whose line and dropped value name the address that
-// tells them apart.
+// tells them apart, and two changes to a property with a long name.
 applyTheme('Macro Light');
 document.documentElement.dataset.touchDevice = String(
   matchMedia('(pointer: coarse)').matches
@@ -42,6 +42,26 @@ const merge: ActivityEvent = {
   },
 };
 
+const pointsChange = (id: string, value: number, ago: number) =>
+  ({
+    id,
+    actorId: 'user-a',
+    entityId: 'contact-kept',
+    entityType: 'user',
+    occurredAt: new Date(Date.now() - ago).toISOString(),
+    action: {
+      kind: 'property-changed',
+      property: 'expected-points',
+      from: undefined,
+      to: { type: 'Number', value },
+    },
+  }) satisfies ActivityEvent;
+
+const NAMES: Record<string, string> = {
+  stage: 'Stage',
+  'expected-points': 'Expected Story Points',
+};
+
 const context: ActivityContext = {
   graphql: () => ({}) as Client,
   currentUserId: () => 'user-a',
@@ -55,8 +75,8 @@ const context: ActivityContext = {
     blockOrFileType: () => null,
     linkParams: () => undefined,
   }),
-  propertyDefinition: () => () =>
-    ({ displayName: 'Stage' }) as PropertyDefinitionDomain,
+  propertyDefinition: (property) => () =>
+    ({ displayName: NAMES[property() ?? ''] }) as PropertyDefinitionDomain,
 };
 
 render(
@@ -67,7 +87,13 @@ render(
         class="w-full max-w-80 rounded-lg border border-edge-muted p-2"
       >
         <ActivityContextProvider value={context}>
-          <ReadyActivityList events={[merge]} />
+          <ReadyActivityList
+            events={[
+              merge,
+              pointsChange('event-points-2', 3, 120_000),
+              pointsChange('event-points-1', 2, 180_000),
+            ]}
+          />
         </ActivityContextProvider>
       </section>
     </main>
