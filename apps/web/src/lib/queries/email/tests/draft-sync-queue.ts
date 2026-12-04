@@ -60,6 +60,8 @@ export function createQueue(activity: () => void) {
    * after its request timeout, and waits on everything else.
    */
   const state = { readStallMs: 0, refusedEnqueues: 0, stalled: false };
+  /** Query answers the network gave the cache to keep, in order. */
+  const writes: { operationName?: string | null; data: unknown }[] = [];
   let next = 0;
 
   const confirms = (entry: QueueEntry) =>
@@ -408,7 +410,12 @@ export function createQueue(activity: () => void) {
       entityFilter: answer(() => ({ kind: 'unsupported' as const })),
       calendarRange: answer(() => ({ kind: 'unsupported' as const })),
       calendarCommit: answer(() => ({ kind: 'unsupported' as const })),
-      writeQuery: answer(() => WRITTEN),
+      writeQuery: answer(
+        (args: { operationName?: string | null; data: unknown }) => {
+          writes.push({ operationName: args.operationName, data: args.data });
+          return WRITTEN;
+        }
+      ),
       hydrateQuery: answer((args: { data: unknown }) => ({
         kind: 'data' as const,
         data: args.data,
@@ -445,5 +452,5 @@ export function createQueue(activity: () => void) {
     return host as unknown as CacheHost;
   }
 
-  return { connect, entries, state };
+  return { connect, entries, state, writes };
 }

@@ -656,6 +656,14 @@ mutation queue until then. Both then name the target by the draft handle it was
 written under; the server resolves a reply target through the caller-scoped
 draft handle mapping, as it does the draft's own handle, and a sent message
 keeps its binding.
+A delivered send stays in the journal until its message is in the normalized
+cache: the fetch-only status reads write nothing there, and a cached thread
+page still lists the message as a draft under the same id. So before retiring
+a delivered send, `email-send-recovery.ts` reads its status once more through
+the cache client (`graphql/delivered-send.ts`) and waits up to 5 s for the
+answer to be persisted. A page opened meanwhile shows the send from the
+journal, and the next page's recovery repeats the read if the page that saw the
+delivery closed first.
 Cancellation requested before any submission claim stays local; after a claim it
 requires authoritative server cancellation. The exception is a definitive inbox-access
 rejection of the first exclusive submission: the journal records local cancellation
