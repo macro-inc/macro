@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { MemoryDisk } from '../../../../testing/disk.ts';
 import { passthrough } from '../../../agent/trace.ts';
-import type { Git } from '../../heartbeat/repository.ts';
 import { join, memoryDisk } from '../../../context/test/fakes.ts';
+import type { Git } from '../../heartbeat/repository.ts';
 import type { OwnProfileChange } from '../../profile/context.ts';
 import { behaviorSettingsPorts, voiceSettingPorts } from '../context.ts';
 import { changeSetting, mySettings } from '../index.ts';
@@ -53,7 +53,11 @@ const remoteGit =
     if (shown === undefined) return { code: 0, stdout: '', stderr: '' };
     const text = disk.files.get(`/remote/${shown}`);
     return text === undefined
-      ? { code: 128, stdout: '', stderr: `fatal: path '${shown}' does not exist` }
+      ? {
+          code: 128,
+          stdout: '',
+          stderr: `fatal: path '${shown}' does not exist`,
+        }
       : { code: 0, stdout: text, stderr: '' };
   };
 

@@ -101,7 +101,10 @@ export const voiceSettingPorts = ({
           why: `git show failed: ${errorClass(error)}`,
         })
       );
-      span.set('agent.settings.voice_source', remote.kind === 'read' ? 'remote' : 'checkout');
+      span.set(
+        'agent.settings.voice_source',
+        remote.kind === 'read' ? 'remote' : 'checkout'
+      );
       if (remote.kind === 'read') return { model: voiceModel(remote.text) };
       span.fail?.('remote_unread');
       return {
