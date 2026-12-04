@@ -311,7 +311,7 @@ const run = async (): Promise<void> => {
               sleep: (milliseconds) => Bun.sleep(milliseconds),
               now: () => Date.now(),
             });
-            span.setAttr('macro.down_checks', macroDownChecks);
+            span.setAttr('agent.start.macro_down_checks', macroDownChecks);
             await reportRuntimeReady();
           });
           // Warmed by now if presence opened; if not, from here.
