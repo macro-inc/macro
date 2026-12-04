@@ -377,8 +377,9 @@ const line = (top: number, size: number) =>
 /**
  * A slide with two pictures of its own, and a third its script draws in
  * front of them, so every picture in the frame sits one place later than in
- * the source. The script also adds to the caption's text, copies a note, and
- * puts a copy of another note in its place that counts.
+ * the source. The script also adds to the caption's text, copies a note,
+ * puts a copy of another note in its place that counts, and adds to a note
+ * once it takes the keyboard.
  */
 const PICTURE_SLIDE = `<section>
 <img src="${FIRST}" alt="First picture" style="${place(160)}">
@@ -387,6 +388,7 @@ const PICTURE_SLIDE = `<section>
 <p style="${line(820, 64)}">Plain note</p>
 <p style="${line(940, 40)}">Copied note</p>
 <p style="${line(1000, 40)}">Counted note</p>
+<p style="position: absolute; left: 1000px; top: 1000px; margin: 0; font-size: 40px">Watched note</p>
 <script>
 const slide = document.currentScript.parentElement;
 const drawn = document.createElement('img');
@@ -401,6 +403,13 @@ const counted = slide.querySelectorAll('p')[2];
 const counter = counted.cloneNode(true);
 counter.textContent = 'Counted 3';
 counted.replaceWith(counter);
+const watched = slide.querySelectorAll('p')[3];
+let seen = false;
+watched.addEventListener('focusin', () => {
+  if (seen) return;
+  seen = true;
+  setTimeout(() => watched.append(' (watched)'), 0);
+});
 const copy = slide.querySelectorAll('p')[1].cloneNode(true);
 copy.style.left = '1000px';
 slide.append(copy);
@@ -515,11 +524,14 @@ test.describe('Slide pictures', () => {
     const notes = stage(page).getByText('Copied note');
     await expect(notes).toHaveCount(2);
     for (const note of [notes.last(), notes.first()]) {
-      await clickOnSlide(page, note, 2);
       // Either could be the source's: the press picks the slide around them.
-      await expect(page.getByTestId('element-properties-title')).toHaveText(
-        'Slide'
-      );
+      await expect(async () => {
+        await clickOnSlide(page, note, 2);
+        await expect(page.getByTestId('element-properties-title')).toHaveText(
+          'Slide',
+          { timeout: 2_000 }
+        );
+      }).toPass({ timeout: 30_000 });
       await expect(note).not.toHaveAttribute('contenteditable');
       await clickOnSlide(
         page,
@@ -552,6 +564,28 @@ test.describe('Slide pictures', () => {
     const html = await pictureSlide(page);
     expect(html).toContain('>Counted note</p>');
     expect(html).not.toContain('>Counted 3');
+  });
+
+  test('writes nothing typed into a note a script changed meanwhile', async ({
+    page,
+  }) => {
+    const note = stage(page).getByText('Watched note');
+    await expect(async () => {
+      await clickOnSlide(page, note, 2);
+      await expect(note).toHaveAttribute('contenteditable', 'true', {
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 30_000 });
+    // Its words are still the source's when typing starts; then they aren't.
+    await expect(note).toHaveText('Watched note (watched)');
+    await page.keyboard.press('End');
+    await page.keyboard.type(' typed');
+    await page.keyboard.press('Escape');
+
+    await expect(stage(page).getByText('(watched) typed')).toHaveCount(0);
+    const html = await pictureSlide(page);
+    expect(html).toContain('>Watched note</p>');
+    expect(html).not.toContain(' typed');
   });
 
   test('keeps the later of two replacements, whichever finishes first', async ({

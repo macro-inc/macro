@@ -173,11 +173,17 @@ original can be told for the source's: each stands for the nearest element
 around it whose mark is its own. Text holding such an element cannot be
 retyped (that would write the script's work into the source), and the mark
 never reaches the source. A script can also put a copy of an element in its
-place with other words in it, which then has the only mark: retyped text is
-written only when what the element showed before the typing is what its
-source holds there, leaving out styles and the classes that reveal fragments
-(`showsSourceContent`). Text naming an uploaded image fails that test too,
-since the frame shows the image's address in place of its id. On a page an edit, retyped text included, still stops when the source no
+place with other words in it, which then has the only mark, or change the
+text while the person types. Retyped text is written only when what the
+element showed before the typing is what its source holds there, each style
+compared by the declarations it makes (`showsSourceContent`), and when
+nothing but the person's typing, pastes and formatting changed it meanwhile
+(the bridge's `scriptWatch`, which takes the changes of each trusted input
+event). Text naming an uploaded image fails that test too, since the frame
+shows the image's address in place of its id. A slide's fragments are revealed
+again on every load, so the classes that reveal them are neither compared nor
+written. Typed markup that the parser reads back otherwise (a block typed into
+a paragraph closes it) is written, and the frame loads it again. On a page an edit, retyped text included, still stops when the source no
 longer holds an element of the picked tag at that place. An image replacement
 that ends after an upload (`start`, `target` and `setAttributeAt`) goes only
 into the image held when it was asked for: the same tag, the same elements
@@ -202,7 +208,8 @@ pictures open `slides.html?hold`, where each upload waits until the test
 releases it: a picture the slide's script drew in front of its own picks the
 slide, a heading the script added to is picked but not retyped, a note it
 copied and its original both pick the slide, words typed into a counting
-copy a script put in a note's place are refused, the later of
+copy a script put in a note's place, or into a note the script changes as it
+takes the keyboard, are refused, the later of
 two replacements stays whichever ends first, and a
 replacement for a picture deleted while it uploads goes into no other picture.
 

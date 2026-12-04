@@ -104,6 +104,21 @@
   let selected = null;
   let editing = null;
   let editingBefore = '';
+  // Whether anything but the person's typing changed the text being typed
+  // into, such as a script's timer: its words must not reach the source.
+  let editingScripted = false;
+  const scriptWatch = new MutationObserver(() => {
+    editingScripted = true;
+  });
+  // The person's typing, pastes and formatting all end in a trusted input
+  // event: what they changed is taken here, before the watch hears of it.
+  window.addEventListener(
+    'input',
+    (event) => {
+      if (editing && event.isTrusted) scriptWatch.takeRecords();
+    },
+    true
+  );
 
   // Outlines live under <html>, outside the body the source describes.
   function outline(color, width) {
@@ -265,7 +280,14 @@
     if (!editable(target.element, target.imported)) return;
     editing = target;
     editingBefore = target.element.innerHTML;
+    editingScripted = false;
     target.element.setAttribute('contenteditable', 'true');
+    scriptWatch.observe(target.element, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
     target.element.focus();
     hoverBox.style.display = 'none';
     send({ editingText: true });
@@ -275,6 +297,8 @@
     const target = editing;
     if (!target) return;
     editing = null;
+    if (scriptWatch.takeRecords().length) editingScripted = true;
+    scriptWatch.disconnect();
     target.element.removeAttribute('contenteditable');
     window.getSelection()?.removeAllRanges();
     send({ editingText: false });
@@ -286,6 +310,7 @@
           html: target.element.innerHTML,
           // What it showed before, for the editor to check against its source.
           before: editingBefore,
+          scripted: editingScripted,
         },
       });
       // What it now holds is what its source will: its places are new.
@@ -442,9 +467,12 @@
         if (value === null) element.style.removeProperty(property);
         else element.style.setProperty(property, value);
       }
+      // The person's own style, not a script's, even on text being typed.
+      if (editing) scriptWatch.takeRecords();
       follow();
     } else if (command.format && editing) {
       document.execCommand(command.format, false, command.value);
+      scriptWatch.takeRecords();
     } else if (command.edit && selected) {
       startText(selected);
     }

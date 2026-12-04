@@ -261,8 +261,11 @@ export function styleProperty(style: string, property: string) {
   return declaration?.slice(declaration.indexOf(':') + 1).trim();
 }
 
+/** Classes the slide runtime gives a fragment as it reveals it. */
+const FRAGMENT_CLASSES = ['visible', 'current-fragment'];
+
 /** Markup a frame reported, without what the runtimes and the editor added. */
-function cleanContent(html: string) {
+function cleanContent(html: string, kind: ArtifactKind) {
   const template = document.createElement('template');
   template.innerHTML = html;
   for (const element of template.content.querySelectorAll('*')) {
@@ -276,39 +279,48 @@ function cleanContent(html: string) {
     'x-icon > svg, x-connector > svg'
   ))
     drawn.remove();
+  // A slide's fragments are revealed again each time it loads.
+  if (kind === 'slide') {
+    for (const fragment of template.content.querySelectorAll('.fragment'))
+      fragment.classList.remove(...FRAGMENT_CLASSES);
+  }
 
   return template.innerHTML;
 }
 
-/** Classes the slide runtime gives a fragment as it reveals it. */
-const FRAGMENT_CLASSES = new Set(['visible', 'current-fragment']);
-
 /**
- * Markup as far as retyping it carries it into the source: its elements,
- * their attributes and its words. Left out are what the runtimes and the
- * editor add, and styles, which the frame spells its own way.
+ * Markup as retyping carries it into the source: its elements, attributes
+ * and words, without what the runtimes and the editor add, and with each
+ * style as the declarations it makes, whichever way it is spelled.
  */
-function contentShape(html: string) {
+function contentShape(html: string, kind: ArtifactKind) {
   const template = document.createElement('template');
-  template.innerHTML = cleanContent(html);
-  for (const element of template.content.querySelectorAll('*')) {
-    element.removeAttribute('style');
-    if (!element.hasAttribute('class')) continue;
-    const classes = Array.from(element.classList).filter(
-      (name) => !FRAGMENT_CLASSES.has(name)
-    );
-    if (classes.length) element.setAttribute('class', classes.join(' '));
-    else element.removeAttribute('class');
+  template.innerHTML = cleanContent(html, kind);
+  for (const element of template.content.querySelectorAll('[style]')) {
+    if (!(element instanceof HTMLElement || element instanceof SVGElement))
+      continue;
+    const { style } = element;
+    const declarations = Array.from(
+      style,
+      (name) =>
+        `${name}: ${style.getPropertyValue(name)}${
+          style.getPropertyPriority(name) ? ' !important' : ''
+        }`
+    ).sort();
+    element.setAttribute('style', declarations.join('; '));
   }
   return template.innerHTML;
 }
 
 /**
- * Whether content a frame showed is what its source writes there, so that
- * retyping it writes none of a script's words into the source.
+ * Whether content a frame shows is what its source writes there: retyping
+ * what the source does not hold would write a script's words into it.
  */
-export const showsSourceContent = (shown: string, written: string) =>
-  contentShape(shown) === contentShape(written);
+export const showsSourceContent = (
+  shown: string,
+  written: string,
+  kind: ArtifactKind
+) => contentShape(shown, kind) === contentShape(written, kind);
 
 function retag(element: Element, tag: string) {
   const replacement = element.ownerDocument.createElement(tag);
@@ -349,7 +361,7 @@ function apply(
   if (edit.kind === 'content') {
     if (kind === 'component' && element.innerHTML.includes('{{'))
       return err({ kind: 'bound' });
-    element.innerHTML = cleanContent(edit.html);
+    element.innerHTML = cleanContent(edit.html, kind);
     return ok(undefined);
   }
 

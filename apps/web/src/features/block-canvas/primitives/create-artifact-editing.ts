@@ -150,13 +150,22 @@ export function createArtifactEditing(options: {
     return sourceElement(item.geometry.html, artifact, element.path);
   });
 
-  function write(item: ArtifactItem, html: string, adopt: boolean) {
+  /**
+   * `adopt` when the frame already shows the change; `kept` when what it
+   * shows is also what the source now reads as, so it need not load again.
+   */
+  function write(
+    item: ArtifactItem,
+    html: string,
+    adopt: boolean,
+    kept = adopt
+  ) {
     if (html === item.geometry.html) return true;
     if (html.length > ARTIFACT_HTML_MAX_LENGTH) {
       refuse({ kind: 'too-large' }, adopt);
       return false;
     }
-    if (adopt) produced = html;
+    if (kept) produced = html;
     options.change(item.id, { html });
     return true;
   }
@@ -176,7 +185,17 @@ export function createArtifactEditing(options: {
       refuse(result.error, adopt);
       return false;
     }
-    return write(item, result.value, adopt);
+    // Typed markup can read back otherwise than the frame shows it (a block
+    // typed into a paragraph closes the paragraph), so the frame loads again.
+    const kept =
+      adopt &&
+      (edit.kind !== 'content' ||
+        showsSourceContent(
+          edit.html,
+          sourceContent(result.value, artifact, path) ?? '',
+          artifact
+        ));
+    return write(item, result.value, adopt, kept);
   }
 
   /**
@@ -204,22 +223,31 @@ export function createArtifactEditing(options: {
   }
 
   /**
-   * Whether the words the person started retyping are the ones the source
-   * holds there. A page's scripts can write other words into an element, or
-   * put a copy of it with other words in its place; retyping those would
-   * write the script's words into the source. Content naming an uploaded
-   * image, which the frame shows by its address, is refused too: retyping it
-   * would write that address in place of the image's id. A component's frame
-   * is drawn from its holes, never its source as written, and is not checked.
+   * Whether retyped text holds nothing but the source's words and the
+   * person's typing. A page's scripts can write other words into an element,
+   * put a copy of it with other words in its place, or change it while the
+   * person types (the frame reports that as `scripted`); retyping would write
+   * the script's words into the source. Content naming an uploaded image,
+   * which the frame shows by its address, is refused too: retyping it would
+   * write that address in place of the image's id. A component's frame is
+   * drawn from its holes, never its source as written, and is not checked.
    */
-  function showsSource(element: Pick<PickedElement, 'path'>, before: unknown) {
+  function showsSource(
+    element: Pick<PickedElement, 'path'>,
+    content: Record<string, unknown>
+  ) {
     const item = options.item();
     const artifact = kind();
     if (!item || !artifact || artifact === 'component') return true;
     const written = sourceContent(item.geometry.html, artifact, element.path);
     // Nothing there: writing it reports that.
     if (written === undefined) return true;
-    if (typeof before === 'string' && showsSourceContent(before, written))
+    const { before, scripted } = content;
+    if (
+      scripted === false &&
+      typeof before === 'string' &&
+      showsSourceContent(before, written, artifact)
+    )
       return true;
     refuse({ kind: 'scripted' }, true);
     return false;
@@ -313,7 +341,7 @@ export function createArtifactEditing(options: {
         element &&
         typeof html === 'string' &&
         stillThere(element, true) &&
-        showsSource(element, message.content.before)
+        showsSource(element, message.content)
       )
         commit({ kind: 'content', html }, element.path, true);
     }
