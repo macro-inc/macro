@@ -1,9 +1,9 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { answerCalendar, outlookCalendar } from './calendar-routes';
 import { openFixture } from './serve-from-node';
 import { VIEWER_ID } from './stubs/user-context';
 
-/** The viewer's only inbox, its import finished. */
+/** One of the viewer's inboxes, its import finished. */
 const inbox = (overrides: Record<string, unknown> = {}) => ({
   id: 'link-1',
   macro_id: VIEWER_ID,
@@ -23,20 +23,31 @@ const inbox = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-/** Opens the agent's draft with these inboxes and no calendar listed. */
-async function openDraft(page: Page, links: unknown[]) {
-  const calendar = await answerCalendar(page, { events: [] });
+/** Opens the agent's draft over these inboxes and calendars. */
+async function openDraft(
+  page: Page,
+  setup: { links: unknown[]; calendars?: unknown[]; requested?: string }
+) {
+  const calendar = await answerCalendar(page, {
+    events: [],
+    calendars: setup.calendars,
+  });
   await page.route('**/email/links', (route) =>
-    route.fulfill({ json: { links } })
+    route.fulfill({ json: { links: setup.links } })
   );
-  await openFixture(page, '/draft.html');
+  await openFixture(
+    page,
+    setup.requested ? `/draft.html?calendar=${setup.requested}` : '/draft.html'
+  );
   const draft = page.getByRole('region', { name: 'Agent draft' });
   await expect(draft.getByLabel('Title')).toHaveValue('Customer demo');
   return { draft, calendar };
 }
 
-const notice = (draft: ReturnType<Page['getByRole']>) =>
-  draft.getByRole('status').filter({ hasNotText: 'Loading' });
+const notice = (draft: Locator) =>
+  draft
+    .getByRole('status')
+    .filter({ hasText: /^(Connect a calendar|The requested calendar)/ });
 
 /** Saves a screenshot when `DRAFT_SCREENSHOT_DIR` names a directory. */
 async function screenshot(page: Page, name: string) {
@@ -49,7 +60,7 @@ async function screenshot(page: Page, name: string) {
 // over an empty menu, or tells them to choose another calendar when there is
 // none, instead of saying what to do, as the calendar's own composer does.
 for (const device of ['desktop', 'phone'] as const) {
-  test.describe(`an agent's event draft with no calendar to choose (${device})`, () => {
+  test.describe(`an agent's event draft (${device})`, () => {
     if (device === 'phone')
       test.use({
         viewport: { width: 390, height: 844 },
@@ -57,68 +68,118 @@ for (const device of ['desktop', 'phone'] as const) {
         isMobile: true,
       });
 
+    /** The calendar row; the desktop folds it into the group its summary opens. */
+    async function calendarRow(draft: Locator) {
+      if (device === 'desktop') {
+        await draft.getByRole('button', { name: /Add reminder/ }).click();
+        await expect(
+          draft.getByRole('button', { name: 'Reminder', exact: true })
+        ).toBeVisible();
+      }
+      return draft.getByRole('button', { name: 'Calendar', exact: true });
+    }
+
+    /** The row's choice for `name`, a menu item on desktop and a button on a phone. */
+    const choice = (draft: Locator, name: string) =>
+      device === 'desktop'
+        ? draft.getByRole('menuitemradio', { name })
+        : draft.getByRole('button', { name, exact: true }).last();
+
     test('asks to connect a calendar without offering an empty choice', async ({
       page,
     }) => {
-      const { draft } = await openDraft(page, []);
+      const { draft } = await openDraft(page, { links: [] });
       await expect(notice(draft)).toHaveText(
         /^Connect a calendar to create this event\.\s*Connect calendar$/
       );
-      await expect(draft.getByText('Choose calendar')).toHaveCount(0);
       await expect(
-        draft.getByRole('button', { name: 'Calendar', exact: true })
-      ).toHaveCount(0);
+        draft.getByText('Calendar event preview unavailable.')
+      ).toBeVisible();
+      await expect(draft.getByText('Choose calendar')).toHaveCount(0);
+      await expect(await calendarRow(draft)).toHaveCount(0);
       await screenshot(page, `no-calendar-${device}`);
     });
 
     test('asks to reconnect an inbox without calendar access', async ({
       page,
     }) => {
-      const { draft } = await openDraft(page, [
-        inbox({ needs_calendar_permission: true }),
-      ]);
+      const { draft } = await openDraft(page, {
+        links: [inbox({ needs_calendar_permission: true })],
+      });
       await expect(notice(draft)).toHaveText(
         /^The requested calendar is unavailable\. Reconnect it\.\s*Reconnect calendar$/
       );
       await expect(draft.getByText('Choose calendar')).toHaveCount(0);
+      await expect(await calendarRow(draft)).toHaveCount(0);
       await screenshot(page, `needs-access-${device}`);
+    });
+
+    test('offers another calendar while the requested one needs access', async ({
+      page,
+    }) => {
+      const { draft } = await openDraft(page, {
+        links: [
+          inbox({ needs_reauth: true }),
+          inbox({
+            id: 'link-2',
+            email_address: 'other@example.com',
+            is_primary: false,
+          }),
+        ],
+        calendars: [
+          outlookCalendar(),
+          {
+            ...outlookCalendar(),
+            id: 'calendar-2',
+            emailLinkId: 'link-2',
+            emailAddress: 'other@example.com',
+          },
+        ],
+        requested: 'calendar-1',
+      });
+      await expect(notice(draft)).toHaveText(
+        /^The requested calendar is unavailable\. Reconnect it or choose another calendar\.\s*Reconnect calendar$/
+      );
+      const row = await calendarRow(draft);
+      await expect(row).toContainText('Choose calendar');
+      await row.click();
+      await expect(choice(draft, 'other@example.com')).toBeVisible();
+    });
+
+    test('offers the calendar once it arrives', async ({ page }) => {
+      const { draft, calendar } = await openDraft(page, { links: [inbox()] });
+      await expect(notice(draft)).toHaveText(
+        'The requested calendar is unavailable. Wait for it to sync.'
+      );
+      const row = await calendarRow(draft);
+      await expect(row).toHaveCount(0);
+
+      calendar.calendars.push(outlookCalendar());
+      await page.evaluate(() =>
+        window.calendarFixture.refreshCalendar({
+          event: 'synced',
+          link_id: 'link-1',
+        })
+      );
+      await expect(notice(draft)).toHaveCount(0);
+      await expect(row).toContainText('viewer@example.com');
+      if (device === 'phone') {
+        await row.click();
+        await expect(choice(draft, 'viewer@example.com')).toHaveAttribute(
+          'aria-pressed',
+          'true'
+        );
+        await screenshot(page, 'calendar-arrived-phone');
+        return;
+      }
+      await row.focus();
+      await page.keyboard.press('Enter');
+      const option = choice(draft, 'viewer@example.com');
+      await expect(option).toBeVisible();
+      await screenshot(page, 'calendar-arrived-desktop');
+      await page.keyboard.press('Escape');
+      await expect(option).toHaveCount(0);
+      await expect(row).toBeFocused();
     });
   });
 }
-
-test('offers the calendar once it arrives', async ({ page }) => {
-  const { draft, calendar } = await openDraft(page, [inbox()]);
-  await expect(notice(draft)).toHaveText(
-    'The requested calendar is unavailable. Wait for it to sync.'
-  );
-  const summary = draft.getByRole('button', { name: /Add reminder/ });
-  await summary.click();
-  await expect(
-    draft.getByRole('button', { name: 'Reminder', exact: true })
-  ).toBeVisible();
-  const calendarRow = draft.getByRole('button', {
-    name: 'Calendar',
-    exact: true,
-  });
-  await expect(calendarRow).toHaveCount(0);
-
-  calendar.calendars.push(outlookCalendar());
-  await page.evaluate(() =>
-    window.calendarFixture.refreshCalendar({
-      event: 'synced',
-      link_id: 'link-1',
-    })
-  );
-  await expect(notice(draft)).toHaveCount(0);
-  await expect(calendarRow).toHaveText('viewer@example.com');
-  await calendarRow.focus();
-  await page.keyboard.press('Enter');
-  const option = draft.getByRole('menuitemradio', {
-    name: 'viewer@example.com',
-  });
-  await expect(option).toBeVisible();
-  await screenshot(page, 'calendar-arrived');
-  await page.keyboard.press('Escape');
-  await expect(option).toHaveCount(0);
-  await expect(calendarRow).toBeFocused();
-});

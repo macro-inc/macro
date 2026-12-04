@@ -30,24 +30,26 @@ source: written
 ## Symptom
 
 On an agent's event draft, a viewer with no calendar they could write to still
-saw a Choose calendar row whose menu opened empty, and an inbox that needed
-access read "Reconnect it or choose another calendar." with nothing to choose.
+saw a Choose calendar row whose menu opened empty, the preview said "Choose
+calendar", and an inbox that needed access read "Reconnect it or choose another
+calendar." with nothing to choose.
 
 ## Root cause
 
 The shared composer fields hid the calendar row only during a first sync
 (`calendarFirstSync`). The draft passes the composer only writable calendars in
-good standing, so with none the row rendered `EventComposerCalendarPill` over an
-empty option list. The draft's notice always appended "or choose another
-calendar".
+good standing, so with none the desktop `ComposerCalendar` and the phone
+`MobileComposerCalendar` rendered over an empty option list. The draft's notice
+always appended "or choose another calendar", and its preview asked for a
+calendar whenever none was selected.
 
 ## Fix
 
 The composer model gains `showsCalendarChoice`, false during a first sync or when
 the host sets `calendarChoiceHidden`. The agent composer sets it while it has no
 calendar options, and the desktop and phone calendar rows read it. The draft's
-notice offers another calendar only while the row is shown. The calendar view's
-composer is unchanged.
+notice and preview ask for a calendar only while the row is shown. The calendar
+view's composer is unchanged.
 
 ## How it was found
 
@@ -55,10 +57,11 @@ A dev check of the no-calendar notice in #13480.
 
 ## Prevention
 
-`draft.browser.e2e.ts` mounts the real draft composer over routed calendar and
-inbox reads on desktop and phone: no calendar row and the right notice with no
-calendar or an inbox needing access, and the row and its menu once a calendar
-arrives. `DraftComposer.test.tsx` covers the notice in each state.
+`draft.browser.e2e.ts` mounts the real draft composer and preview over routed
+calendar and inbox reads on desktop and phone: no calendar row and the right
+notice with no calendar or an inbox needing access, the row and "or choose
+another calendar" when another calendar exists, and the row and its menu once a
+calendar arrives. `DraftComposer.test.tsx` covers the notice in each state.
 
 ## Prior art
 

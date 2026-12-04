@@ -1011,9 +1011,10 @@ An AI event draft defaults to the primary inbox's primary calendar. If that cale
 is disconnected or still syncing, the draft offers reconnection or an explicit
 calendar choice and disables submission until a usable calendar is selected. It
 does not silently send the invitation from another connected inbox. While the
-viewer has no calendar to write to, the draft has no calendar row and its notice
-drops `or choose another calendar` (`Reconnect it.`, `Wait for it to sync.`); the
-row comes back with the first writable calendar. The calendar suite's
+viewer has no calendar to write to, the draft has no calendar row, its preview
+asks for none, and its notice drops `or choose another calendar` (`Reconnect
+it.`, `Wait for it to sync.`); the row comes back with the first writable
+calendar. The calendar suite's
 `draft.browser.e2e.ts` checks this on desktop and phone.
 Failed calendar or account queries show `Could not load your calendars.` with
 `Try again`, rather than offering consent or presenting the failure as backfill.

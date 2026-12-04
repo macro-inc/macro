@@ -27,8 +27,8 @@ queryClient.setQueryData(authKeys.userInfo.queryKey, {
 
 /**
  * An agent's drafted event, noon to one on 2 January 2030, in the real draft
- * composer over the real calendar and inbox queries. `?calendar=<id>` is the
- * calendar the agent asked for.
+ * composer and its preview over the real calendar and inbox queries.
+ * `?calendar=<id>` is the calendar the agent asked for.
  */
 const DRAFT = {
   title: 'Customer demo',
@@ -51,7 +51,6 @@ function Fixture() {
         <CalendarDraftComposer
           initialData={DRAFT}
           previewKey="fixture"
-          showPreview={false}
           sink={{
             canAct: () => true,
             lockedNotice: () => undefined,

@@ -52,9 +52,9 @@ export function createAgentComposer<Args>(
   };
   const { controller, model } = createCalendarComposerSetup(
     options,
-    (form) => ({
+    (formController) => ({
       get calendarChoiceHidden() {
-        return form.calendarOptions().length === 0;
+        return formController.calendarOptions().length === 0;
       },
       get pending() {
         return operation() === 'create';

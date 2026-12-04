@@ -294,7 +294,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
         : undefined) ??
       (state.title.trim() ? undefined : t('calendar.previewMissingTitle')) ??
       controller.conferenceError() ??
-      (controller.selectedCalendarOption()
+      (controller.selectedCalendarOption() || !agent.model.showsCalendarChoice()
         ? undefined
         : t('calendar.chooseCalendar'))
     );

@@ -479,7 +479,7 @@ describe('AI calendar draft account selection', () => {
     (fixture) => {
       mocks.links = fixture.links;
       mocks.calendars = [];
-      showDraft('deleted-calendar');
+      showDraft('deleted-calendar', {}, undefined, true);
       expect(
         screen.getByText('Connect a calendar to create this event.')
       ).not.toBeNull();
@@ -488,6 +488,7 @@ describe('AI calendar draft account selection', () => {
         screen.getByRole('button', { name: 'Connect calendar' })
       ).not.toBeNull();
       expect(screen.queryByRole('combobox', { name: 'Calendar' })).toBeNull();
+      expect(screen.getByLabelText('Preview validation').textContent).toBe('');
     }
   );
 
