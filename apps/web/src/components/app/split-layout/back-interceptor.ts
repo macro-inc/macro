@@ -12,11 +12,14 @@ export const splitBackInterceptor = interceptor;
 /**
  * Lets the active view intercept the split header's back button (e.g. the
  * mobile composer confirming a draft before leaving). One interceptor at a
- * time; cleared when the registering owner is disposed.
+ * time; cleared when the registering owner is disposed, unless a later one has
+ * taken its place.
  */
 export function useSplitBackInterceptor(fn: SplitBackInterceptor) {
   setInterceptor(() => fn);
-  onCleanup(() => setInterceptor(null));
+  onCleanup(() => {
+    if (interceptor() === fn) setInterceptor(null);
+  });
 }
 
 /**

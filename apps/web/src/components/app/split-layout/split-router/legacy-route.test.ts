@@ -147,6 +147,20 @@ describe('legacy link mentions', () => {
     });
   });
 
+  it.each(['task', 'md'])(
+    'keeps the comment a %s comment link names',
+    (type) => {
+      const documentId = '01a15f1b-5b91-7aa3-885d-7d31fcc5a777';
+      expect(
+        resolveMention(appUrl(`/${type}/${documentId}?comment_id=comment-1`))
+      ).toEqual({
+        id: documentId,
+        block: type,
+        params: { comment_id: 'comment-1' },
+      });
+    }
+  );
+
   it('keeps the table and view of a database link opened in the app', () => {
     const databaseId = '01a1d6aa-3b54-72fc-8a19-2f097c4ba71e';
     expect(
