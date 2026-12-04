@@ -553,25 +553,30 @@ export function createUniversalInput(source: InputCapabilities) {
     await complete(input, 'save-email-draft', source.saveEmailDraft);
   };
   if (draft().text.trim()) {
+    const { intent, inferred } = draft();
+    const restoredExtraction =
+      !!intent && inferred?.extracted?.intent === intent;
+    // A draft brought back keeps what inference found for it.
+    if (inferred?.scores) {
+      setScores(inferred.scores);
+      setClassifiedRevision(revision());
+    }
+    if (restoredExtraction && inferred?.extracted) {
+      suggestedFields.set(intent, new Set(inferred.extracted.suggested));
+      setExtracted({ revision: revision(), intent });
+    }
+    seed();
     source.observe?.({
       event: 'changed',
       draftId: submissionId,
       revision: revision(),
       length: draft().text.length,
       reason: 'text',
-      intent: draft().intent,
+      intent,
+      // Only when nothing is inferred again, so its fields are ready at once.
+      ...((!!inferred?.scores || restoredExtraction) &&
+        !pending() && { restoredInference: true }),
     });
-    // A draft brought back keeps what inference found for it.
-    const { intent, inferred } = draft();
-    if (inferred?.scores) {
-      setScores(inferred.scores);
-      setClassifiedRevision(revision());
-    }
-    if (intent && inferred?.extracted?.intent === intent) {
-      suggestedFields.set(intent, new Set(inferred.extracted.suggested));
-      setExtracted({ revision: revision(), intent });
-    }
-    seed();
     if (classifiedRevision() !== revision()) classificationQueue.enqueue();
     if (extracted()?.revision !== revision()) extractionQueue.enqueue();
   }

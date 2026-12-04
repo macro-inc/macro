@@ -273,8 +273,12 @@ describe('universal draft lifecycle', () => {
     await tick();
     expect(first.fields().query).toBe('budget');
 
-    const again = { ...searchSource(), initialDraft: first.draft() };
+    const observe = vi.fn();
+    const again = { ...searchSource(), initialDraft: first.draft(), observe };
     const reopened = mount(again);
+    expect(observe).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'changed', restoredInference: true })
+    );
     expect(reopened.draft().intent).toBe('search');
     expect(reopened.fields().query).toBe('budget');
     expect(reopened.fields().searchFilters).toBe(first.fields().searchFilters);
@@ -292,11 +296,18 @@ describe('universal draft lifecycle', () => {
     expect(again.extract).toHaveBeenCalledOnce();
 
     const { scores: _, ...extractedOnly } = first.draft().inferred ?? {};
+    const observeUnclassified = vi.fn();
     const unclassified = {
       ...searchSource(),
       initialDraft: { ...first.draft(), inferred: extractedOnly },
+      observe: observeUnclassified,
     };
     const classifiedLater = mount(unclassified);
+    expect(
+      observeUnclassified.mock.calls
+        .map(([event]) => event)
+        .find((event) => event.event === 'changed')
+    ).not.toHaveProperty('restoredInference');
     await tick();
     expect(unclassified.classify).toHaveBeenCalledOnce();
     expect(unclassified.extract).not.toHaveBeenCalled();
@@ -320,8 +331,14 @@ describe('universal draft lifecycle', () => {
   it('infers a draft brought back before its inference finished', async () => {
     const first = mount();
     first.setText('Call John tomorrow at 3');
-    const again = source({ initialDraft: first.draft() });
+    const observe = vi.fn();
+    const again = source({ initialDraft: first.draft(), observe });
     mount(again);
+    const changed = observe.mock.calls
+      .map(([event]) => event)
+      .find((event) => event.event === 'changed');
+    expect(changed).toBeDefined();
+    expect(changed).not.toHaveProperty('restoredInference');
     await tick();
     expect(again.classify).toHaveBeenCalledOnce();
     expect(again.extract).toHaveBeenCalledWith(
