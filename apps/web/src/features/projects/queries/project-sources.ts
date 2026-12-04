@@ -1,6 +1,7 @@
 import { createTaskWithProperties } from '@block-md/util/taskComposerProperties';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
+import { withinBudget } from '@core/util/within-budget';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
@@ -37,6 +38,17 @@ const accessLost = (error: unknown) =>
       (error instanceof CombinedError &&
         error.graphQLErrors.some((error) => error.extensions.code === code))
   );
+
+const CACHE_DROP_BUDGET_MS = 1000;
+
+type CacheDropOutcome = 'dropped' | 'failed' | 'late' | 'opening' | 'no_cache';
+
+async function dropOutcome(
+  dropping: Promise<unknown>
+): Promise<CacheDropOutcome> {
+  const [settled] = await Promise.allSettled([dropping]);
+  return settled.status === 'fulfilled' ? 'dropped' : 'failed';
+}
 
 /** GraphQL Soup lists projects. */
 export type ProjectSoupTransport = {
@@ -207,15 +219,20 @@ export function createProjectSources(
         }),
         () => cache
       );
-      // An engine still opening holds the write until it opens, so the delete
-      // waits for the drop only on an open one.
-      const dropFromCache = async (id: string) => {
+      // An engine still opening holds the write until it opens, and a busy or
+      // stuck one has no deadline for it, so the delete waits for the drop
+      // only briefly and only on an open engine; the drop goes on behind it.
+      const dropFromCache = async (id: string): Promise<CacheDropOutcome> => {
         const host = soup.cacheHost?.();
-        if (!host) return;
-        const open = host.isReady?.() !== false;
+        if (!host || host.disabled) return 'no_cache';
+        const opening = host.isReady?.() === false;
         const dropping = host.deleteRecords([`GraphqlSoupInitiative:${id}`]);
         fireAndForget(dropping, 'projects');
-        if (open) await Promise.allSettled([dropping]);
+        if (opening) return 'opening';
+        return (
+          (await withinBudget(dropOutcome(dropping), CACHE_DROP_BUDGET_MS)) ??
+          'late'
+        );
       };
       // A project's page answers its own delete when the server does, as a
       // document's page does, so it toasts and leaves without waiting for the
@@ -228,11 +245,18 @@ export function createProjectSources(
           mutationFn: (id: string) =>
             Telemetry.span('project.delete', async (span) => {
               span.setAttr('project.id', id);
-              await throwOnErr(() => client.delete(id));
+              await throwOnErr(async () => {
+                const deleted = await client.delete(id);
+                if (deleted.isErr()) span.error('Project delete failed');
+                return deleted;
+              });
               await span.run(() =>
-                Telemetry.span('project.delete.cache_drop', () =>
-                  dropFromCache(id)
-                )
+                Telemetry.span('project.delete.cache_drop', async (drop) => {
+                  const outcome = await dropFromCache(id);
+                  drop.setAttr('project.cache_drop.outcome', outcome);
+                  if (outcome === 'failed')
+                    drop.error('Project cache drop failed');
+                })
               );
             }),
           onSuccess: (_result, id) => {

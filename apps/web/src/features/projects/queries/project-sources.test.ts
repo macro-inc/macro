@@ -208,6 +208,7 @@ it('drops deleted projects from cached Search pages after the refetch', async ()
 type PageCacheHost = {
   deleteRecords(keys: string[]): Promise<unknown>;
   isReady?(): boolean;
+  disabled?: boolean;
 };
 
 function pageDelete(host: PageCacheHost = { deleteRecords: async () => ({}) }) {
@@ -275,6 +276,49 @@ it("answers a project page's delete without waiting for a cache still opening", 
 
   await expect(remove('launch')).resolves.toBeUndefined();
   expect(deleteRecords).toHaveBeenCalledWith(['GraphqlSoupInitiative:launch']);
+  dispose();
+});
+
+it("answers a project page's delete when an open cache is slow to drop it", async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    let asked = () => {};
+    const dropAsked = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    const deleteRecords = vi.fn(() => {
+      asked();
+      return new Promise<unknown>(() => {});
+    });
+    const { remove, dispose } = pageDelete({
+      deleteRecords,
+      isReady: () => true,
+    });
+
+    let answered = false;
+    const removal = (async () => {
+      await remove('launch');
+      answered = true;
+    })();
+    await dropAsked;
+    await vi.advanceTimersByTimeAsync(999);
+    expect(answered).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await removal;
+    expect(answered).toBe(true);
+    dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("answers a project page's delete without asking a paused cache to drop it", async () => {
+  const deleteRecords = vi.fn(async () => ({}));
+  const { remove, dispose } = pageDelete({ deleteRecords, disabled: true });
+
+  await expect(remove('launch')).resolves.toBeUndefined();
+  expect(deleteRecords).not.toHaveBeenCalled();
   dispose();
 });
 

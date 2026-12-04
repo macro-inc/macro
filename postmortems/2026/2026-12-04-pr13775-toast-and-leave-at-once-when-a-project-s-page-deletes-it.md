@@ -14,6 +14,8 @@ paths:
   - "apps/web/src/features/projects/project-detail.tsx"
   - "apps/web/src/features/projects/queries/project-sources.test.ts"
   - "apps/web/src/features/projects/queries/project-sources.ts"
+  - "apps/web/src/lib/core/util/within-budget.ts"
+  - "apps/web/src/lib/queries/email/mailbox-state.ts"
   - "docs/agent-guide/tasks.md"
   - "postmortems/2026/2026-12-04-pr13775-toast-and-leave-at-once-when-a-project-s-page-deletes-it.md"
 severity: user-facing
@@ -48,13 +50,16 @@ The page's own delete (`commands.delete`) resolves when the server answers and
 starts the refresh without waiting for it, as a document's delete does, so the
 dialog toasts `Deleted` and the page leaves at once; cached Search drops the
 project then, and again once the refresh lands. Before it resolves, the delete
-drops the project's record from the GraphQL cache (`deleteRecords`, waited for
-only while the cache engine is open, under a `project.delete` span), as the
-server's own cache deletion does when it reaches the tab: that arrives after
-the page has left, and until then the Projects list it leaves to served its
-cached page with the project still in it, for as long as its own read took (5
-to 8 seconds throttled), where the slower leave had found the list unloaded.
-List rows' `deleteMany` still waits for its refresh. The page also wraps its
+drops the project's record from the GraphQL cache (`deleteRecords`), as the
+server's own cache deletion does when it reaches the tab. It waits for the drop
+only while the cache engine is open and for at most a second, since a write has
+no deadline in a busy or stuck engine, and skips a paused cache; the
+`project.delete` span records a refused delete and the drop's outcome. The
+server's deletion arrives after the page has left, and until then the Projects
+list it leaves to served its cached page with the project still in it, for as
+long as its own read took (5 to 8 seconds throttled), where the slower leave
+had found the list unloaded. List rows' `deleteMany` still waits for its
+refresh. The page also wraps its
 project source and its delete in `createShownProjectDeleteHold`: from the
 confirm it keeps the project it shows, with no loading or error, until
 `leaveDeletedProject` settles, so the re-read never empties the page while it
@@ -75,9 +80,10 @@ the list loading instead.
 `project-sources.test.ts` holds the refresh open and checks the page's delete
 answers before it lands, with the project dropped from Search, that the answer
 waits for the cache to drop the project's record, that a cache that cannot
-drop it, or is still opening, does not hold the answer, and that a refused delete rejects without a refresh or
-a cache drop; it fails while the delete waits for its refresh or answers
-before the cache drop. `delete-shown-project.test.ts`
+drop it, is still opening, is paused, or takes longer than a second does not
+hold the answer, and that a refused delete rejects without a refresh or a
+cache drop; it fails while the delete waits for its refresh, answers before
+the cache drop, or waits on the drop without a deadline. `delete-shown-project.test.ts`
 puts the page's source through a pending re-read and a not-found answer and
 checks the hold still reads the project, and that a refused delete, another
 project, or a project the page has left holds nothing. The page's wiring has no
