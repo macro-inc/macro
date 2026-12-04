@@ -1,0 +1,21 @@
+apps/web/src/lib/core/component/createFindBarController.ts
+  s_c8cd1a478013ea::t_274c29cb8cdbde 357-359,363,417-427
+apps/web/src/lib/core/component/FindBarLive.test.tsx
+  s_c8cd1a478013ea::t_773e8625ef6b50 66-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "62e9ec3ea3fce80d667ab61dca42ba7cc77cffb8",
+  "prompts": {},
+  "sessions": {
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
