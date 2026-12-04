@@ -441,8 +441,11 @@ function mapGraphqlNotificationMetadata(
     )
     .with(
       { __typename: 'GraphqlCrmEmailSharingChangedMetadata' },
-      (metadata) =>
-        ({
+      (metadata) => {
+        const trashedCompanies =
+          metadata.crmEmailSharingChangedTrashedCompanies;
+        const trashedContacts = metadata.crmEmailSharingChangedTrashedContacts;
+        return {
           tag: 'crm_email_sharing_changed',
           content: {
             teamId: metadata.crmEmailSharingChangedTeamId,
@@ -452,8 +455,12 @@ function mapGraphqlNotificationMetadata(
               .with('CONTACTS_MERGED', () => 'contacts_merged' as const)
               .with('STOPPED_BY_ADMIN', () => 'stopped_by_admin' as const)
               .exhaustive(() => 'companies_merged' as const),
+            // Only an admin's stop since counts existed carries them.
+            ...(trashedCompanies != null && { trashedCompanies }),
+            ...(trashedContacts != null && { trashedContacts }),
           },
-        }) satisfies NotifEventMember<'crm_email_sharing_changed'>
+        } satisfies NotifEventMember<'crm_email_sharing_changed'>;
+      }
     )
     .with(
       { __typename: 'GraphqlRoutineRunFinishedMetadata' },

@@ -20,6 +20,7 @@ import {
   traceEmailSend,
 } from './send-telemetry';
 import { setServerSendSession } from './server-sends';
+import { replayEmailUndos } from './undo-intents';
 
 let account: string | undefined;
 let generation = 0;
@@ -74,6 +75,7 @@ async function start(accountId: string, current: number) {
     throw error;
   }
   if (current !== generation || session.accountId !== accountId) return;
+  fireAndForget(replayEmailUndos(accountId), 'email.trash.undo_replay');
   recovery = createEmailSendRecovery(accountId);
   dispatcher = createEmailSendDispatcher({
     session,

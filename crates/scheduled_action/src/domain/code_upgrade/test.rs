@@ -52,6 +52,7 @@ impl RoutineCode for Code {
                         && returns_string(*index))
             })
             .map(|(index, step)| StepProblems {
+                sub_routine: None,
                 index,
                 title: step.title.clone(),
                 problems: vec![

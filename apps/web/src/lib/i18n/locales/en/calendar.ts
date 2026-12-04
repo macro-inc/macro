@@ -182,6 +182,11 @@ export default {
   eventKind: 'Event type',
   eventKindEvent: 'Event',
   eventKindOutOfOffice: 'Out of office',
+  eventKindTask: 'Task',
+  searchTasksToPlan: 'Search tasks',
+  tasksToPlan: 'Tasks to plan',
+  noTasksMatch: 'No open tasks match',
+  planTask: 'Plan',
   composerCalendar: 'Calendar',
   chooseCalendar: 'Choose calendar',
   composerRepeats: 'Repeats',
@@ -280,8 +285,26 @@ export default {
   // The flag on a task's chip on its due day.
   taskDue: 'Due',
   taskOverdue: 'Overdue',
+  // A Tasks list row's mark: the task has time planned on the calendar.
+  taskPlanned: 'Planned',
+  // Takes a planned block off the calendar.
+  removeSession: 'Remove',
+  // Logs a missed block's planned length in one press, as `Log 1h`.
+  logSession: 'Log {{length}}',
+  sessionSaveFailed: 'Couldn’t change your planned time',
   // The flag on a day's "+N more" link while it hides a task's due flag.
   moreIncludesTasksDue: 'Includes tasks due',
   // The same flag, red, while one of the hidden tasks is overdue.
   moreIncludesOverdueTasks: 'Includes overdue tasks',
+  teamOutOfOffice: 'Team out of office',
+  expandGroup: 'Expand {{name}}',
+  collapseGroup: 'Collapse {{name}}',
+  configureTeam: 'Configure',
+  configureTeamCalendars: 'Configure team calendars',
+  searchTeammates: 'Search teammates',
+  teamUpcoming: 'Upcoming events',
+  noSharedTimeOff: 'No shared time off in the next 90 days',
+  timeOffLoadFailed: "Couldn't load time off",
+  selectAll: 'Select all',
+  reset: 'Reset',
 };

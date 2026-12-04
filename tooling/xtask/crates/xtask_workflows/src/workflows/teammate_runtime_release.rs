@@ -36,6 +36,8 @@ mod test;
 const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("packages/teammate/**"),
     xtask_paths::repo_glob!("packages/muppet/**"),
+    xtask_paths::repo_glob!("packages/agent-portrait/package.json"),
+    xtask_paths::repo_glob!("packages/agent-portrait/src/**"),
     xtask_paths::repo_glob!("packages/observability/package.json"),
     xtask_paths::repo_glob!("packages/observability/src/**"),
     xtask_paths::repo_glob!("packages/sdk/package.json"),

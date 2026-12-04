@@ -676,6 +676,105 @@
         }
       }
     },
+    "/scheduled-actions/spawn": {
+      "post": {
+        "tags": ["scheduled actions"],
+        "summary": "Spawn one of the sub-routines the running routine defines. Only a\nroutine's run may, proven by its credential as a create is; the new\nroutine is that routine's sub-routine.",
+        "operationId": "spawn_sub_routine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpawnSubRoutine"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sub-routine its key already named, updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledActionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledActionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not from a routine's run, no such sub-routine, or inputs that don't fit it",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The owner's plan allows no more active routines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineLimitErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The routine already has the most active sub-routines it can",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/scheduled-actions/suggestions": {
       "get": {
         "tags": ["scheduled actions"],
@@ -3823,7 +3922,7 @@
         "properties": {
           "index": {
             "type": "integer",
-            "description": "Its place among the routine's steps, from zero.",
+            "description": "Its place among the steps of its routine or sub-routine, from zero.",
             "minimum": 0
           },
           "problems": {
@@ -3832,6 +3931,10 @@
               "type": "string"
             },
             "description": "What the type checker reports, first problems first."
+          },
+          "subRoutine": {
+            "type": "string",
+            "description": "The sub-routine whose step it is, by id; absent for the routine's\nown steps."
           },
           "title": {
             "type": "string",
@@ -4472,6 +4575,13 @@
             },
             "description": "What it does, in the shape a routine's task holds steps, each code\nstep named as saving names it."
           },
+          "subRoutines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineSubRoutine"
+            },
+            "description": "The routines each run spawns, defined on it as its task's\n`sub_routines` holds them, each code step named as saving names it."
+          },
           "trigger": {
             "oneOf": [
               {
@@ -4695,7 +4805,7 @@
                 "items": {
                   "$ref": "#/components/schemas/CreatedRoutine"
                 },
-                "description": "The sub-routines this run created that still follow the routine."
+                "description": "The sub-routines this run created, or last spawned from a definition\nunder their key, that still follow the routine."
               }
             }
           }
@@ -5482,6 +5592,34 @@
           }
         }
       },
+      "RoutineInput": {
+        "type": "object",
+        "description": "A value a spawned routine receives from the step that spawned it, read\nas `inputs.<name>`.",
+        "required": ["name", "type"],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What it is, for the owner and the Ask AI step."
+          },
+          "name": {
+            "$ref": "#/components/schemas/KnobName",
+            "description": "How code reads it: `inputs.<name>`, camelCase."
+          },
+          "type": {
+            "$ref": "#/components/schemas/RoutineInputKind",
+            "description": "What kind of value it is."
+          },
+          "value": {
+            "description": "On a definition, the value used when the spawning step gives none;\nwithout one the step must give it. On a spawned routine, the value it\nwas spawned with."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoutineInputKind": {
+        "type": "string",
+        "description": "The kinds of value an input holds.",
+        "enum": ["text", "number", "boolean", "text_list", "json"]
+      },
       "RoutineKnob": {
         "oneOf": [
           {
@@ -5736,6 +5874,13 @@
             "type": "boolean",
             "description": "Code steps write as the owner, with no agent badge: their posts,\ncomments and emails appear written by the owner. Set only when the\nowner explicitly asked for the routine to act or send as them; by\ndefault code steps' writes are attributed to Macro's agent acting for\nthe owner. Agent (\"Ask AI\") steps keep their own agent attribution\neither way: an agent session speaking as a person is a different\nchange. A single agent task has no code steps, so it never applies."
           },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineInput"
+            },
+            "description": "The values the step that spawned this routine gave it, read as\n`inputs.<name>`. Empty unless another routine's run spawned it from\none of its sub-routines."
+          },
           "mcp_servers": {
             "type": "array",
             "items": {
@@ -5760,6 +5905,13 @@
               "$ref": "#/components/schemas/RoutineStep"
             },
             "description": "Steps run in order. A failed step stops the run."
+          },
+          "sub_routines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineSubRoutine"
+            },
+            "description": "Routines its runs create, defined here so its owner reads and edits\nthem and their code is checked with this routine's. A code step\ncreates one with `subRoutines.<id>.spawn(...)`."
           }
         },
         "additionalProperties": false
@@ -5840,6 +5992,96 @@
           }
         ],
         "description": "One step of a routine."
+      },
+      "RoutineSubRoutine": {
+        "type": "object",
+        "description": "A routine this routine's runs create. Defined on the parent, so its\nowner can read and change its steps and knobs, and its code is\ntype-checked with the parent's; each one a run spawns is a sub-routine\nrunning a copy of these steps, with the inputs the spawning step gave.",
+        "required": ["id", "name", "trigger", "steps"],
+        "properties": {
+          "appearance": {
+            "$ref": "#/components/schemas/EntityAppearance",
+            "description": "Its icon and colour, given to each routine spawned from it."
+          },
+          "description": {
+            "type": "string",
+            "description": "What it is for, for the owner."
+          },
+          "id": {
+            "$ref": "#/components/schemas/SubRoutineId",
+            "description": "How code names it: `subRoutines.<id>.spawn(...)`, e.g.\n`check_replies`."
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineInput"
+            },
+            "description": "The values the spawning step passes, which its code reads as\n`inputs.<name>` and its Ask AI step is told. Unlike knobs, which its\nowner sets once, they change with every spawn."
+          },
+          "mcp_servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentMcpServer"
+            },
+            "description": "Apps its Ask AI step requires, as a routine's."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name each routine spawned from it gets, unless the spawn names\nit, e.g. \"Check for thread replies\"."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineStep"
+            },
+            "description": "Its steps, run in order, as a routine's."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/RoutineSubRoutineTrigger",
+            "description": "When a routine spawned from it runs."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoutineSubRoutineTrigger": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Once: at the time the spawning step gives (`at`), else\n`after_minutes` after it is spawned, else as soon as it is spawned.",
+            "required": ["type"],
+            "properties": {
+              "after_minutes": {
+                "type": ["integer", "null"],
+                "format": "int32",
+                "description": "Minutes after the spawn it runs when the step gives no time.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": ["once"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "On a cron schedule (6 fields, from seconds), from when it is spawned\nuntil it is switched off or deleted.",
+            "required": ["schedule", "timezone", "type"],
+            "properties": {
+              "schedule": {
+                "type": "string",
+                "description": "The schedule, e.g. `0 0 9 * * MON-FRI`."
+              },
+              "timezone": {
+                "type": "string",
+                "description": "The IANA time zone it is read in."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["cron"]
+              }
+            }
+          }
+        ],
+        "description": "When a routine spawned from a definition runs. The spawning step may\ngive any routine trigger instead."
       },
       "RoutineSuggestion": {
         "allOf": [
@@ -6443,6 +6685,50 @@
         },
         "additionalProperties": false
       },
+      "SpawnSubRoutine": {
+        "type": "object",
+        "description": "A routine's run spawning one of the sub-routines its routine defines\n(`routine_program::SubRoutineDefinition`): the answer to\n`POST /scheduled-actions/spawn`. Which run and routine come from the\ncredential, as for a create.",
+        "required": ["subRoutine"],
+        "properties": {
+          "at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When a `once` definition runs; without it, `after_minutes` after now,\nor now. Kept to whole seconds."
+          },
+          "enabled": {
+            "type": ["boolean", "null"],
+            "description": "Whether it starts on; on unless false. A parent that is off keeps it\noff."
+          },
+          "inputs": {
+            "type": "object",
+            "description": "A value for each of its inputs, by name; one with a default may be\nleft out."
+          },
+          "key": {
+            "type": ["string", "null"],
+            "description": "Names it among the parent's sub-routines: spawning with the same key\nagain updates that one instead of adding another."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "A name instead of the definition's."
+          },
+          "subRoutine": {
+            "type": "string",
+            "description": "The definition's id, as the routine's `sub_routines` names it."
+          },
+          "trigger": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ActionTrigger",
+                "description": "A trigger to run on instead of the definition's."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "StartDraftJobRequest": {
         "type": "object",
         "description": "A background draft to start: what the blocking route takes, and the id\nthe client made for this start.",
@@ -6478,7 +6764,7 @@
         "properties": {
           "index": {
             "type": "integer",
-            "description": "Its place among the steps, from zero.",
+            "description": "Its place among the steps of its routine or sub-routine, from zero.",
             "minimum": 0
           },
           "problems": {
@@ -6486,6 +6772,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "sub_routine": {
+            "type": "string",
+            "description": "The sub-routine whose step it is, by id; absent for the routine's\nown steps."
           }
         }
       },
@@ -6511,7 +6801,7 @@
           "created_by_run_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The run that created it: the id of that run's history record, which\nexists once the run ends."
+            "description": "The run that created it, or that last spawned it from a definition\nunder its key: the id of that run's history record, which exists once\nthe run ends."
           },
           "key": {
             "type": ["string", "null"],
@@ -6527,6 +6817,10 @@
             "description": "It is off because its parent was switched off, and resumes with it."
           }
         }
+      },
+      "SubRoutineId": {
+        "type": "string",
+        "description": "Names a sub-routine for code: a lowercase letter, then up to 31\nlowercase letters, digits or underscores."
       },
       "SuggestOutcome": {
         "type": "object",

@@ -21,6 +21,7 @@ import type { SearchOperatorLookup } from '../core/search-operator-filters';
 import {
   type SearchOperatorBinding,
   searchOperatorIndexes,
+  searchOperatorsApart,
   searchQueryParts,
 } from '../core/search-operators';
 import {
@@ -106,8 +107,9 @@ export function unmatchedSearchMessage(
 /**
  * Why a typed search found nothing, as Search reads it on every surface: an
  * operator that names nothing (`tag:`, `in:`, `inbox:`, a person), with the
- * closest known name as a fix, or a mail folder the search never holds
- * (`in:trash`), which Mail opens. Read only while `enabled` (typed search).
+ * closest known name as a fix, a mail folder the search never holds
+ * (`in:trash`), which Mail opens, or two operators that share no kind of
+ * item. Read only while `enabled` (typed search).
  */
 export function createSearchEmptyReading(options: {
   text: Accessor<string>;
@@ -205,7 +207,19 @@ export function createSearchEmptyReading(options: {
     if (!searchOperatorIndexes(read).includes('email')) return undefined;
     return parseEmailSearch(text).unsearched;
   };
-  return { unmatched, fix, unsearchedFolder };
+  // Operators that share no kind of item, so nothing can match them all.
+  const apart = () => {
+    if (!options.enabled()) return undefined;
+    return searchOperatorsApart(
+      searchQueryParts(options.text(), options.bindings()).read
+    );
+  };
+  return { unmatched, fix, unsearchedFolder, apart };
+}
+
+/** What Search says of two operators that share no kind of item. */
+export function apartSearchMessage([first, second]: [string, string]): string {
+  return t('searchResults.operatorsApart', { first, second });
 }
 
 /**

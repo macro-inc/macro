@@ -488,10 +488,20 @@ start's day is held at the end of that day. Times follow the calendar's
 list cells, board cards and project rows write times compactly, as calendar
 events do (`Nov 26, 2–4pm`), and across days show the days alone (`Nov 26 → Nov
 28`); a range with one timed date reads the other as a day (`Nov 20 → Nov 30,
-3pm`). A due date with a time is overdue from that moment. A date without a time
-is read and written exactly as before. Agents set a time with `date_has_time` on
-SetEntityProperty; the SDK with `tasks.create({ dueDate, startDate, withTimes:
-true })` or `setProperty` with `has_time: true`.
+3pm`). A due date with a time is overdue from that moment. Agents set a time
+with `date_has_time` on SetEntityProperty; the SDK with `tasks.create({ dueDate,
+startDate, withTimes: true })` or `setProperty` with `has_time: true`.
+
+A date without a time held at 00:00 UTC names that date for every viewer.
+SetEntityProperty asks agents for midnight in the user's zone, and the SDK
+sends `tasks.create({ dueDate: '2026-12-05' })` as `2026-12-05T00:00:00Z`.
+With `enable-whole-day-dates` (on in dev and on a local stack), the server
+applies the rule for the acting user and the task's owner: SetEntityProperty
+stores a whole day at 00:00 UTC of the date as written, a Notion import stores
+a bare date that way, applying a project template writes the project's and its
+starter tasks' dates that way, and **Task is due** fires at 9:00 on that date. Without
+the flag, whole days are read and written as before. Verify across zones with
+`Emulation.setTimezoneOverride`.
 
 Writers other than the picker (agents, the SDK, quick input, routines, the
 board's deadline move) go through one server rule: the start never lands after
@@ -564,7 +574,8 @@ switch away from one drops it without a toast; starting on another task stops
 and saves the first and toasts what it
 saved with Undo (discard the new timer, restart the first from its original
 start, then delete the entry it saved; if that delete fails, the restarted
-timer is discarded so the entry stays the one record). A timer past eight
+timer is discarded so the entry stays the one record). Edit and Undo close
+their toast before they act, so it never covers the entry dialog or sheet. On a phone the Time sheet closes when its Start timer or Stop and log is pressed, as the title menu does, so the toast that follows takes the first tap. A timer past eight
 hours is refused on stop, and on a start that would stop it: the dialog sets
 when you stopped, logs all of it (up to 24 hours) or discards it, and a start
 then goes on, its "Logged 9h on …" toast naming the task it stopped. Timer changes are refused offline, and one that gets no answer (the
@@ -596,6 +607,37 @@ and a view-only teammate (a task shared with the team at view level, its edit
 link turned off): log each accepted form, a one-tap length and a custom entry
 on another day; edit and delete one's own; the teammate sees entries and no
 input; a log made offline lands once after reconnecting.
+
+### Planned time
+
+With `enable-calendar-tasks`, `enable-task-start-date` and `enable-time-tracking`
+(all read by `useCalendarSessionsFlag`, as the calendar's blocks are; the server
+refuses planning writes without time tracking), a person plans when they will work on a task: sessions of their own, each a start and an end
+(`features/time-tracking`, over the shared planned-session queries and writes in
+`queries/planned-sessions.ts` and `primitives/create-planned-sessions.ts`). **B**
+on one task focused in a list, an open task, or a row of the calendar's Tasks
+section opens **Plan time** (`openPlanTime`, `views/plan-time-dialog.tsx`), a
+one-line command menu like email's Remind me: `tue 2pm 1h`, `fri 10am 90m` or
+`tue 2-4pm` is read by the natural_time reader (`core/plan-phrase.ts`); a time
+without a length plans one hour (marked "default length"), a guessed AM/PM
+offers both readings, and a day alone (`tue`), a length alone (`30m`), a passed
+span, more than 24 hours or more than a year ahead each say why instead. B does
+nothing in a text field. The desktop Time popover's field reads **Log or plan
+time…**: a length logs as before, anything else is read the same way and offers
+**Plan …** rows (Enter takes the first). The viewer's planned sessions on the
+task list above the logged entries, by day and earliest first, each with a ⋯
+menu (**Log it** once it has started, for whoever can edit the task, and
+**Remove**). The pill reads `1h 40m · Fri
+10am` with the next session that has not ended, `Fri 10am` beside a calendar mark
+with only plans, and stays exactly `Time` with neither. On touch the Time sheet
+adds a **Plan time…** row that opens a page in place (Back, the typed line and
+its readings, Day, Start and Length fields, which show what the line reads as
+until one is changed by hand, Cancel and Plan); planned rows have the same ⋯
+menu and swipe left to remove and right to log. A server that cannot answer the
+planned-session read leaves the pill and panel as they are without plans; a
+refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
+with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
+With the flag off nothing about plans shows and no planned-session query runs.
 
 ### Time on a project
 

@@ -142,7 +142,8 @@ const harness = (
     readonly playout?: Promise<void>;
     readonly monotonic?: () => number;
     readonly agentsOnly?: boolean;
-    readonly preferences?: string;
+    /** The agent's `config/behavior.json`. */
+    readonly behavior?: string;
     readonly messages?: () => readonly ChannelMessage[];
     readonly jobs?: ReadonlyMap<string, Digest>;
     /** Told each line the voice says. */
@@ -233,7 +234,11 @@ const harness = (
         hungUp.push(id);
       },
     },
-    preferences: async () => options.preferences,
+    behavior: {
+      read: async (path) =>
+        path === '/agent/config/behavior.json' ? options.behavior : undefined,
+      root: '/agent',
+    },
     calledByAgent: async () => {
       counts.calledByAgent++;
     },
@@ -555,8 +560,8 @@ test('hanging up tells another agent on the call that it is done', async () => {
   expect(h.counts.byes).toBe(1);
 });
 
-test('told not to greet, it joins a call it was rung for in silence; preferences it cannot read are logged and it greets', async () => {
-  const quiet = harness({ preferences: '{ "greetOnJoin": false }' });
+test('told not to greet in config/behavior.json, it joins a call it was rung for in silence; settings it cannot read are logged and it greets', async () => {
+  const quiet = harness({ behavior: '{ "greetOnJoin": false }' });
   const over = quiet.run({ callId: 'call-1' });
   await quiet.settle();
   await quiet.settle();
@@ -565,12 +570,12 @@ test('told not to greet, it joins a call it was rung for in silence; preferences
   quiet.signals.get('SIGINT')?.();
   await over;
 
-  const garbled = harness({ preferences: '{ "greetOnJoin": "no" }' });
+  const garbled = harness({ behavior: '{ "greetOnJoin": "no" }' });
   const again = garbled.run({ callId: 'call-2' });
   await garbled.settle();
   await garbled.settle();
   expect(garbled.said.map(({ line }) => line)).toEqual(["Hi, it's Agent."]);
-  expect(garbled.types()).toContain('call.preferences_invalid');
+  expect(garbled.types()).toContain('call.settings_invalid');
   garbled.signals.get('SIGINT')?.();
   await again;
 });
@@ -593,7 +598,7 @@ test("the brain gets the call's conversation as it starts, and each message post
       return posted;
     },
   });
-  const over = h.run({ callId: 'call-1' });
+  void h.run({ callId: 'call-1' });
   await h.settle();
   expect(await h.captured.brain?.recent?.()).toContain(
     'Wolf: Did you see my doc?'

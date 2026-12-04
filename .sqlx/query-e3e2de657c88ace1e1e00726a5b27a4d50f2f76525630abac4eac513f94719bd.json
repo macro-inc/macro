@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_run SET stale_sweep = NULL\n            WHERE user_id = $1 AND source = 'google_drive' AND stale_sweep\n              AND NOT EXISTS (\n                  SELECT 1 FROM import_entity AS entity\n                  JOIN import_entity_written AS written ON written.import_id = entity.id\n                  WHERE entity.user_id = $1 AND entity.source = 'google_drive'\n                    AND written.fingerprint IS NOT NULL\n              )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e3e2de657c88ace1e1e00726a5b27a4d50f2f76525630abac4eac513f94719bd"
+}

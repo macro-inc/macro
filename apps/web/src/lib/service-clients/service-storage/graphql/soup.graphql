@@ -770,6 +770,8 @@ fragment SoupNotificationNavigationMetadataFields on GraphqlNotifEvent {
 	... on GraphqlCrmEmailSharingChangedMetadata {
 		crmEmailSharingChangedTeamId: teamId
 		crmEmailSharingChangedReason: reason
+		crmEmailSharingChangedTrashedCompanies: trashedCompanies
+		crmEmailSharingChangedTrashedContacts: trashedContacts
 	}
 	... on GraphqlRoutineRunFinishedMetadata {
 		routineRunFinishedRoutineId: routineId
