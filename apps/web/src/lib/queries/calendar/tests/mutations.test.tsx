@@ -1014,6 +1014,37 @@ describe('useCreateCalendarEventMutation before the local cache answers', () => 
     expect(accepted).not.toHaveBeenCalled();
   });
 
+  it('refuses an edit of the new event before the provider answers without calling it gone', async () => {
+    const answer = deferredResult();
+    createCalendarEventMock.mockReturnValue(answer.promise);
+    const actions = renderHook(() => ({
+      create: useCreateCalendarEventMutation(),
+      update: useUpdateCalendarEventMutation(),
+    }));
+
+    const saved = actions.create.mutateAsync(standup());
+    await vi.waitFor(() => expect(standupIds(viewportA)).toHaveLength(1));
+    const [localId] = standupIds(viewportA);
+
+    let refusal: unknown;
+    try {
+      await actions.update.mutateAsync({
+        eventId: localId!,
+        patch: { title: 'Standup notes' },
+      });
+    } catch (caught) {
+      refusal = caught;
+    }
+    expect(refusal).toMatchObject({
+      message: expect.stringContaining('still being created'),
+    });
+    expect(isCalendarEventGone(refusal)).toBe(false);
+    expect(updateCalendarEventMock).not.toHaveBeenCalled();
+
+    answer.resolve(ok({ id: 'server-1' }));
+    await saved;
+  });
+
   it('sends a write on the new event to the provider’s id once it has one, and none before', async () => {
     const answer = deferredResult();
     createCalendarEventMock.mockReturnValue(answer.promise);
