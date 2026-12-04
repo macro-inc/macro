@@ -42,8 +42,8 @@ code, not in its prompt. The harness also signs the scope into the credential
   routines, passwords, the account and the like) and
   `TEAM_MEMBERSHIP_CHANGES` (removing a teammate, withdrawing or turning
   down an invitation or join link, joining by a link or an offer) and
-  `ARTIFACT_CODE_CHANGES` (making an artifact, publishing or restoring a
-  version, whose code later runs as everyone who opens it). `ArtifactScope` is the
+  `ARTIFACT_CODE_CHANGES` (making or remixing an artifact, publishing or
+  restoring a version, whose code later runs as everyone who opens it). `ArtifactScope` is the
   pair a page's credential may sign. The harness tests
   `the_artifact_scopes_start_from_the_background_scopes_over_the_sdk_catalog`
   and `an_artifact_page_deletes_nothing_for_good` (every delete-like SDK

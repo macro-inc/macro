@@ -764,18 +764,19 @@ channel. Visitors on a public link are refused, as for reading files.
   copy of its structure (tables, columns, options and views, no rows), owned
   by the caller (`DatabaseDuplicateService` with
   `DuplicateContents::Structure`, through `ArtifactDatabases::duplicate_structure`).
-  Anyone who can open an artifact reads its database through it, so the
-  structure shows the remixer nothing new. When the original's database was
-  removed, the remix gets a fresh one.
+  Anyone the original is shared with (a grant to them, a channel or a team)
+  reads its database through it, so the structure shows them nothing new.
+  The link is no such grant: someone here only by the link, or remixing an
+  original whose database was removed, gets a fresh one.
 - **Shared reads of its own database read the copy.** Each declared shared
   read whose saved query was saved against the original's database names a
   copy of that query, the same SQL saved against the remix's database by the
   caller (`ArtifactDatabases::duplicate_queries`, the databases domain's
   `DatabaseDuplicateService::duplicate_queries`). The caller owns that
   database, so they can approve the read, and it shares their rows, never the
-  original's. Anyone who can open the original views its database and its
-  saved queries, so the copies show the remixer nothing new. A read of any
-  other database keeps its query.
+  original's. Only a remixer who got a copy of the structure gets copies of
+  the queries, for the same reason. A read of any other database, and every
+  read of a remix by link alone, keeps its query.
 - **What stays behind:** approvals, data, consents, pins and sharing. The
   declared shared reads and refreshes come over and wait for the new owner's
   approval, which needs them to own the database or routine.
