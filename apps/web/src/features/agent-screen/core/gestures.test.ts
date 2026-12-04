@@ -14,7 +14,6 @@ import {
 const GEOMETRY: ViewGeometry = {
   container: { width: 960, height: 540 },
   frame: { width: 1920, height: 1080 },
-  rotation: 0,
 };
 
 const DRIVING: GestureContext = {

@@ -1,4 +1,5 @@
 import { ForwardToChannel } from '@core/component/ForwardToChannel';
+import type * as CallsModule from '@queries/call/call';
 import {
   render as baseRender,
   cleanup,
@@ -278,7 +279,8 @@ vi.mock('@service-cognition/client', () => ({
     getChatPermissions: mocks.getChatPermissions,
   },
 }));
-vi.mock('@queries/call/call', () => ({
+vi.mock('@queries/call/call', async (importOriginal) => ({
+  ...(await importOriginal<typeof CallsModule>()),
   fetchCallSharePermission: (...args: unknown[]) =>
     mocks.fetchCallSharePermission(...args),
   updateCallTeamShare: (...args: unknown[]) =>

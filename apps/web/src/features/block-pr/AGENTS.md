@@ -93,8 +93,7 @@ for reference; the routed page uses the redesigned composition.
 - Open stack rows through in-app PR navigation with equal horizontal/vertical padding and background-only selection; use source-visible record IDs from the stored Soup snapshot. Resolve provider-only rows from existing cached IDs only, never the unbounded by-source service lookup. Fence completion by account/page/intent/lifetime and report failure only for the current request; newly synced IDs arrive through Soup updates.
 - Reuse ScrollArea Root/Viewport/Scrollbar for page, Details, tree, picker, and checks scroll regions; preserve native refs and sticky ownership, keep phone ScrollBody as Viewport's as part, and pad checks content at the bottom. Filter the checks before grouping jobs and keep Details' pending-first list flat.
 - Validate saved external destinations with core getAllowedHttpUrl; keep running check clocks lifecycle-owned and stop completed-row timers.
-- Preserve GitHub Markdown normalization, image handling, thread grouping,
-  notification reads, sharing, and existing action confirmations.
+- Render GitHub PR descriptions and comment bodies through normalizeGithubMarkdown and StaticMarkdown; preserve image handling, thread grouping, notification reads, sharing and existing confirmations.
 
 ## Checks
 
@@ -103,6 +102,7 @@ for reference; the routed page uses the redesigned composition.
 - Extend main-existing tests only; do not add test files or test-only source dependencies.
 - When browser checks are delegated to the user, keep the requested preview
   running and report browser/touch and connected-trace verification as skipped.
+- Treat retained browser-test fixtures as coverage for legacy Markdown/sliding Changes, not the redesigned tabbed page.
 
 ## Related
 

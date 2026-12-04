@@ -97,7 +97,7 @@ export function CalendarSettingsSelect(props: {
         variant="row"
         size="sheet-row"
         fullWidth
-        class="grid grid-cols-[minmax(0,1fr)_auto_16px] gap-x-3 px-3 text-left font-normal"
+        class="grid grid-cols-[minmax(0,1fr)_16px] gap-x-3 whitespace-normal px-3 text-left font-normal"
         aria-label={props.label}
         aria-expanded={props.open && !props.disabled}
         aria-controls={id}
@@ -108,10 +108,15 @@ export function CalendarSettingsSelect(props: {
           props.onOpenChange(!props.open);
         }}
       >
-        <span class="min-w-0 truncate">{props.label}</span>
-        <span id={valueId} class="min-w-0 truncate text-ink-muted">
-          {props.options.find((option) => option.id === props.value)?.name ??
-            '…'}
+        <span class="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <span class="min-w-0 wrap-break-word">{props.label}</span>
+          <span
+            id={valueId}
+            class="ml-auto min-w-0 wrap-break-word text-ink-muted"
+          >
+            {props.options.find((option) => option.id === props.value)?.name ??
+              '…'}
+          </span>
         </span>
         <CaretIcon class="size-4 text-ink-subtle" />
       </Button>

@@ -37,6 +37,8 @@ import {
   routineTargetSchema,
   routineTargetsEqual,
 } from '../core/routine-target';
+import { hasMissingMention, routineTexts } from '../core/template';
+import { type TemplateDraft, withDraftIds } from '../core/template-draft';
 import { getCronTrigger } from './triggers';
 
 /** The apps a program requires, stored beside its steps. */
@@ -156,6 +158,45 @@ export function draftFromSchedule(
   };
 }
 
+/**
+ * A shared template opened by someone as the draft of their new routine:
+ * the routine as it would be created for them, with where it came from, so
+ * Create activates the template.
+ */
+export function draftFromTemplateDraft(
+  opened: TemplateDraft
+): ScheduleDraft | undefined {
+  const draft = draftFromSchedule({
+    ...opened.routine,
+    enabled: true,
+    run_visibility: opened.routine.run_visibility ?? DEFAULT_RUN_VISIBILITY,
+    owner: '',
+    configuration_revision: 0,
+    created_at: opened.template.updated_at,
+    updated_at: opened.template.updated_at,
+  });
+  if (!draft) return undefined;
+  // A single-agent routine's API-written instructions that run first join
+  // its instructions, which a new routine saves on their own.
+  const { basePrompt, ...rest } = draft;
+  const prompt = basePrompt?.trim()
+    ? `${basePrompt.trim()}\n\n${draft.prompt}`
+    : draft.prompt;
+  return {
+    ...rest,
+    prompt,
+    id: undefined,
+    enabled: true,
+    appearance: opened.template.appearance,
+    template: {
+      id: opened.template.id,
+      author: opened.template.author,
+      updatedAt: opened.template.updated_at,
+      references: withDraftIds(draft, opened.references),
+    },
+  };
+}
+
 function applyTarget(task: AgentTask, target: RoutineTarget): void {
   if (target.kind === 'model') {
     if (task.agent != null) task.agent = null;
@@ -236,7 +277,16 @@ function programTaskFor(
   };
 }
 
+/** Refused: a template's placeholder for an item to pick is never saved. */
+export class MissingMentionError extends Error {
+  constructor() {
+    super('Mention one of your own items, or delete each missing one.');
+  }
+}
+
 export function draftToCreateBody(draft: ScheduleDraft): ActionConfiguration {
+  if (routineTexts(draft).some(hasMissingMention))
+    throw new MissingMentionError();
   return {
     name: draft.name.trim() || deriveRoutineName(draft),
     trigger: triggerFromDraft(draft),

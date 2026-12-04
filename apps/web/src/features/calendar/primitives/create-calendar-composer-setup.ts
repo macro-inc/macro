@@ -1,5 +1,5 @@
 import { useCalendarFirstSync } from '@queries/calendar/first-sync';
-import { mergeProps } from 'solid-js';
+import { type Accessor, createSignal, mergeProps } from 'solid-js';
 import {
   type CalendarEventFormController,
   type CreateCalendarEventFormControllerOptions,
@@ -18,7 +18,15 @@ export function createCalendarComposerSetup(
     controller: CalendarEventFormController
   ) => Omit<CalendarComposerOptions, 'controller'>
 ) {
-  const controller = createCalendarEventFormController(source.form);
+  // The form reads its clock in the composer's zone, which the composer
+  // built on the form owns.
+  const [composerTimeZone, setComposerTimeZone] =
+    createSignal<Accessor<string>>();
+  const controller = createCalendarEventFormController(
+    mergeProps(source.form, {
+      clockTimeZone: () => composerTimeZone()?.(),
+    })
+  );
   const calendarFirstSync = useCalendarFirstSync(
     () => !source.form.isEdit && controller.calendarOptions().length === 0
   );
@@ -33,5 +41,6 @@ export function createCalendarComposerSetup(
       options(controller)
     )
   );
+  setComposerTimeZone(() => model.timeZone);
   return { controller, model };
 }
