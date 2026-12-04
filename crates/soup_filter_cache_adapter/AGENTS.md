@@ -23,6 +23,9 @@ See [client crates](../client/README.md).
 - Get parsed operations from `parsed_document`, never `Document::parse`, and
   run passes through `write_passes` with one `WriteResponse`: re-parsing or
   re-normalizing a Soup page per pass costs more than the write.
+- Take a property's owner from the response whenever an entity lists it in
+  `properties` (entities outside `PARENTS` have no index doc); never run the
+  index `owners` lookup for a property the response already places.
 - `backfill_requirements` is keyed by operation name; change a name or rule
   only with `soup_sync_stream`'s `LANE_QUERIES`, keeping names shipped apps use.
 - Mail reconciliation never infers thread deletion or new membership from
