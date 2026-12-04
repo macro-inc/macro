@@ -242,3 +242,37 @@ async fn a_users_own_property_named_deal_stage_stays_writable() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_teams_own_deal_stage_of_another_type_stays_writable() {
+    let definition = PropertyDefinition {
+        owner: PropertyOwner::Team {
+            team_id: Uuid::from_u128(0x7EA),
+        },
+        ..property_definition_for_event(
+            Uuid::from_u128(0xD7),
+            CRM_TEAM_STAGE_DEFINITION_NAME,
+            DataType::String,
+            false,
+        )
+    };
+    let mut repo = repo_reading(definition.clone());
+    repo.expect_upsert_entity_property()
+        .times(1)
+        .returning(|id, kind, definition, value| {
+            let snapshot = entity_property_mutation(id, kind, definition, value);
+            Box::pin(async move { Ok(snapshot) })
+        });
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+
+    service
+        .set_entity_property(
+            &edit_receipt("task-1", EntityType::Task),
+            definition.id,
+            Some(SetPropertyValue::String {
+                value: "Discovery".to_string(),
+            }),
+        )
+        .await
+        .unwrap();
+}

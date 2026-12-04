@@ -67,14 +67,33 @@ pub fn is_system_company_deal_field(property_id: Uuid) -> bool {
         || property_id == SystemPropertyKey::REVENUE_UUID
 }
 
+/// Whether a definition is the team "Deal Stage" customized teams' companies
+/// hold their Stage on: team-owned, single-select text, as the copy into
+/// pipelines reads it. A team's own "Deal Stage" of another type is not it.
+pub fn is_team_deal_stage(
+    owner: &PropertyOwner,
+    display_name: &str,
+    data_type: DataType,
+    is_multi_select: bool,
+) -> bool {
+    matches!(owner, PropertyOwner::Team { .. })
+        && display_name == CRM_TEAM_STAGE_DEFINITION_NAME
+        && data_type == DataType::SelectString
+        && !is_multi_select
+}
+
 /// Refuse a value write of a company's own deal Stage, Owner or Revenue, or
-/// of a team's "Deal Stage", which customized teams' companies hold their
-/// Stage on. Deals live on the company's pipeline entries; the values
-/// companies still hold stay unchanged until their copy into pipelines is
-/// verified, and are deleted only then.
+/// of a team's "Deal Stage" ([`is_team_deal_stage`]). Deals live on the
+/// company's pipeline entries; the values companies still hold stay
+/// unchanged until their copy into pipelines is verified, and are deleted
+/// only then.
 pub fn reject_company_deal_field(definition: &PropertyDefinition) -> Result<(), PropertiesErr> {
-    let team_stage = matches!(definition.owner, PropertyOwner::Team { .. })
-        && definition.display_name == CRM_TEAM_STAGE_DEFINITION_NAME;
+    let team_stage = is_team_deal_stage(
+        &definition.owner,
+        &definition.display_name,
+        definition.data_type,
+        definition.is_multi_select,
+    );
     if is_system_company_deal_field(definition.id) || team_stage {
         return Err(PropertiesErr::Validation(
             "A company's deal stage, owner and revenue live on its pipeline entries; edit them there"
