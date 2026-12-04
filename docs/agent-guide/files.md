@@ -27,10 +27,12 @@ PDF location links retain the selected page or annotation without unrelated
 query parameters from the surrounding view.
 
 `Cmd+F` (`Ctrl+F` off a Mac) in an open PDF opens its find bar. Closing it
-(Escape, its close button, `Cmd+F` again) gives the focus back to the page
-that had it when the bar opened, without scrolling, so the arrow keys and
-Page Down move the PDF again; when that page is gone, the viewer takes it.
-This is the channel find bar's rule (`createFindBarFocus`), checked by
+(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
+when the bar opened, or to what the person clicked while it was open before
+coming back to its field. A page takes it back without the PDF moving from
+where the search left it, so the arrow keys and Page Down move the PDF again;
+when that element is gone, the viewer takes it. This is the channel find
+bar's rule (`createFindBarFocus`), checked by
 `bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`.
 
 Supported file/folder/chat moves, trash,

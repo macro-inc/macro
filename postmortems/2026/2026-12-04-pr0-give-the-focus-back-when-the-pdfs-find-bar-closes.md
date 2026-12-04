@@ -53,10 +53,12 @@ The dev check of the channel find bar fix, run over PDF find as well.
 ## Prevention
 
 A backend-free browser test of the PDF's find bar
-(`block-pdf/browser-test/find-focus.browser.e2e.ts`) checks Escape, the close
-button and Cmd+F each give the page back without moving the PDF, that Page Down
-scrolls after, and that the viewer takes the focus when the page is gone. It
-fails on the previous code, where the focus lands on the body.
+(`block-pdf/browser-test/find-focus.browser.e2e.ts`) scrolls the page out of
+view as a found word does, then checks Escape, the close button and Cmd+F each
+give the page back without moving the PDF, that Page Down scrolls after, and
+that the viewer takes the focus when the page is gone. It fails on the previous
+code, where the focus lands on the body, and on a return that scrolls the page
+back into view.
 
 ## Prior art
 
