@@ -83,6 +83,7 @@ import type {
   UpdateExplicitMemoryRequest,
   UpdateToolCallRequest,
   UpdateToolResponseRequest,
+  UpstreamErrorResponse,
   UsageRequest,
   UsageSummary,
   WebErrorBody,
@@ -1304,12 +1305,24 @@ export type listConnectorsResponse500 = {
   status: 500;
 };
 
+export type listConnectorsResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type listConnectorsResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type listConnectorsResponseSuccess = listConnectorsResponse200 & {
   headers: Headers;
 };
 export type listConnectorsResponseError = (
   | listConnectorsResponse401
   | listConnectorsResponse500
+  | listConnectorsResponse502
+  | listConnectorsResponse503
 ) & {
   headers: Headers;
 };
@@ -1370,6 +1383,16 @@ export type addConnectorServerResponse500 = {
   status: 500;
 };
 
+export type addConnectorServerResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type addConnectorServerResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type addConnectorServerResponseSuccess =
   addConnectorServerResponse201 & {
     headers: Headers;
@@ -1379,6 +1402,8 @@ export type addConnectorServerResponseError = (
   | addConnectorServerResponse401
   | addConnectorServerResponse403
   | addConnectorServerResponse500
+  | addConnectorServerResponse502
+  | addConnectorServerResponse503
 ) & {
   headers: Headers;
 };
@@ -1430,6 +1455,16 @@ export type browseConnectorCatalogResponse500 = {
   status: 500;
 };
 
+export type browseConnectorCatalogResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type browseConnectorCatalogResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type browseConnectorCatalogResponseSuccess =
   browseConnectorCatalogResponse200 & {
     headers: Headers;
@@ -1437,6 +1472,8 @@ export type browseConnectorCatalogResponseSuccess =
 export type browseConnectorCatalogResponseError = (
   | browseConnectorCatalogResponse401
   | browseConnectorCatalogResponse500
+  | browseConnectorCatalogResponse502
+  | browseConnectorCatalogResponse503
 ) & {
   headers: Headers;
 };
@@ -1518,6 +1555,16 @@ export type removeConnectorResponse500 = {
   status: 500;
 };
 
+export type removeConnectorResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type removeConnectorResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type removeConnectorResponseSuccess = removeConnectorResponse204 & {
   headers: Headers;
 };
@@ -1527,6 +1574,8 @@ export type removeConnectorResponseError = (
   | removeConnectorResponse403
   | removeConnectorResponse404
   | removeConnectorResponse500
+  | removeConnectorResponse502
+  | removeConnectorResponse503
 ) & {
   headers: Headers;
 };
@@ -1592,6 +1641,16 @@ export type updateConnectorResponse500 = {
   status: 500;
 };
 
+export type updateConnectorResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type updateConnectorResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type updateConnectorResponseSuccess = updateConnectorResponse204 & {
   headers: Headers;
 };
@@ -1601,6 +1660,8 @@ export type updateConnectorResponseError = (
   | updateConnectorResponse403
   | updateConnectorResponse404
   | updateConnectorResponse500
+  | updateConnectorResponse502
+  | updateConnectorResponse503
 ) & {
   headers: Headers;
 };
@@ -1672,6 +1733,16 @@ export type completeConnectorConnectResponse500 = {
   status: 500;
 };
 
+export type completeConnectorConnectResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type completeConnectorConnectResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type completeConnectorConnectResponseSuccess =
   completeConnectorConnectResponse200 & {
     headers: Headers;
@@ -1682,6 +1753,8 @@ export type completeConnectorConnectResponseError = (
   | completeConnectorConnectResponse403
   | completeConnectorConnectResponse404
   | completeConnectorConnectResponse500
+  | completeConnectorConnectResponse502
+  | completeConnectorConnectResponse503
 ) & {
   headers: Headers;
 };
@@ -1753,6 +1826,16 @@ export type startConnectorConnectResponse500 = {
   status: 500;
 };
 
+export type startConnectorConnectResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type startConnectorConnectResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type startConnectorConnectResponseSuccess =
   startConnectorConnectResponse200 & {
     headers: Headers;
@@ -1763,6 +1846,8 @@ export type startConnectorConnectResponseError = (
   | startConnectorConnectResponse403
   | startConnectorConnectResponse404
   | startConnectorConnectResponse500
+  | startConnectorConnectResponse502
+  | startConnectorConnectResponse503
 ) & {
   headers: Headers;
 };
@@ -3823,6 +3908,16 @@ export type listManagedConnectorsResponse500 = {
   status: 500;
 };
 
+export type listManagedConnectorsResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type listManagedConnectorsResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type listManagedConnectorsResponseSuccess =
   listManagedConnectorsResponse200 & {
     headers: Headers;
@@ -3832,6 +3927,8 @@ export type listManagedConnectorsResponseError = (
   | listManagedConnectorsResponse403
   | listManagedConnectorsResponse404
   | listManagedConnectorsResponse500
+  | listManagedConnectorsResponse502
+  | listManagedConnectorsResponse503
 ) & {
   headers: Headers;
 };
@@ -3899,6 +3996,16 @@ export type addManagedConnectorServerResponse500 = {
   status: 500;
 };
 
+export type addManagedConnectorServerResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type addManagedConnectorServerResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type addManagedConnectorServerResponseSuccess =
   addManagedConnectorServerResponse201 & {
     headers: Headers;
@@ -3909,6 +4016,8 @@ export type addManagedConnectorServerResponseError = (
   | addManagedConnectorServerResponse403
   | addManagedConnectorServerResponse404
   | addManagedConnectorServerResponse500
+  | addManagedConnectorServerResponse502
+  | addManagedConnectorServerResponse503
 ) & {
   headers: Headers;
 };
@@ -3978,6 +4087,16 @@ export type removeManagedConnectorResponse500 = {
   status: 500;
 };
 
+export type removeManagedConnectorResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type removeManagedConnectorResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type removeManagedConnectorResponseSuccess =
   removeManagedConnectorResponse204 & {
     headers: Headers;
@@ -3988,6 +4107,8 @@ export type removeManagedConnectorResponseError = (
   | removeManagedConnectorResponse403
   | removeManagedConnectorResponse404
   | removeManagedConnectorResponse500
+  | removeManagedConnectorResponse502
+  | removeManagedConnectorResponse503
 ) & {
   headers: Headers;
 };
@@ -4060,6 +4181,16 @@ export type updateManagedConnectorResponse500 = {
   status: 500;
 };
 
+export type updateManagedConnectorResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type updateManagedConnectorResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type updateManagedConnectorResponseSuccess =
   updateManagedConnectorResponse204 & {
     headers: Headers;
@@ -4070,6 +4201,8 @@ export type updateManagedConnectorResponseError = (
   | updateManagedConnectorResponse403
   | updateManagedConnectorResponse404
   | updateManagedConnectorResponse500
+  | updateManagedConnectorResponse502
+  | updateManagedConnectorResponse503
 ) & {
   headers: Headers;
 };
@@ -4145,6 +4278,16 @@ export type completeManagedConnectorConnectResponse500 = {
   status: 500;
 };
 
+export type completeManagedConnectorConnectResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type completeManagedConnectorConnectResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type completeManagedConnectorConnectResponseSuccess =
   completeManagedConnectorConnectResponse200 & {
     headers: Headers;
@@ -4155,6 +4298,8 @@ export type completeManagedConnectorConnectResponseError = (
   | completeManagedConnectorConnectResponse403
   | completeManagedConnectorConnectResponse404
   | completeManagedConnectorConnectResponse500
+  | completeManagedConnectorConnectResponse502
+  | completeManagedConnectorConnectResponse503
 ) & {
   headers: Headers;
 };
@@ -4230,6 +4375,16 @@ export type startManagedConnectorConnectResponse500 = {
   status: 500;
 };
 
+export type startManagedConnectorConnectResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type startManagedConnectorConnectResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
 export type startManagedConnectorConnectResponseSuccess =
   startManagedConnectorConnectResponse200 & {
     headers: Headers;
@@ -4240,6 +4395,8 @@ export type startManagedConnectorConnectResponseError = (
   | startManagedConnectorConnectResponse403
   | startManagedConnectorConnectResponse404
   | startManagedConnectorConnectResponse500
+  | startManagedConnectorConnectResponse502
+  | startManagedConnectorConnectResponse503
 ) & {
   headers: Headers;
 };

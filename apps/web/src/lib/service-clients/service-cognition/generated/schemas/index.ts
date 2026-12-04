@@ -434,6 +434,8 @@ export * from './updateSharePermissionRequestV2LinkShareAccessLevel';
 export * from './updateSharePermissionRequestV2TeamShareAccessLevel';
 export * from './updateToolCallRequest';
 export * from './updateToolResponseRequest';
+export * from './upstreamErrorCode';
+export * from './upstreamErrorResponse';
 export * from './usage';
 export * from './usageAudioSeconds';
 export * from './usagePrice';
