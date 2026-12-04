@@ -379,8 +379,9 @@ set a Firefox user agent so Lexical composes the way Firefox and Safari do.
 prediction.
 Command K's event draft (`event-draft.browser.e2e.ts`) drafts an account in New
 York on a device far east of it (the fixture's `zone`) in New York, its repeats
-included; speaks German whole, down to its repeat menus, date picker, location
-field and the reason it can't be created; and creates the event on
+included; speaks German whole, down to its repeat menus, date picker, the
+lengths in its end time list, location field and the reason it can't be
+created; and creates the event on
 Ctrl/Cmd+Enter from its title, description, start time and location, while
 Shift+Enter in the description still adds a line.
 Command K's list (the top hit selected only when its name holds the typed
@@ -959,8 +960,9 @@ list and guest picker: the click closes the picker and leaves the draft's
 title, dates and times alone. In German and Japanese it draws a new event,
 which the composer names as the grid's block does, and walks the composer on
 desktop and phone (its folded groups, repeat menu, custom repeat, out of
-office and time wheel), failing on any calendar or common message still in
-English (`language.ts`). It walks
+office, the lengths in its end time list and time wheel), failing on any
+calendar or common message still in English (`language.ts`, where a
+`{{count}}` stands for a number only). It walks
 the composer by keyboard too: Tab, Shift+Tab and Escape leave the real
 description editor for the fields beside it (an Escape the mention search
 takes stays), a folded summary opened by Enter or a click focuses the first

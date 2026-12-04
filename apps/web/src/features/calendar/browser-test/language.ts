@@ -18,21 +18,49 @@ export function wordsIn(messages: Messages) {
   };
 }
 
+/**
+ * How an end-time list writes a length of `minutes` in these words:
+ * `1 Std. 15 Min.` in German.
+ */
+export function durationIn(
+  words: ReturnType<typeof wordsIn>['calendar'],
+  minutes: number
+) {
+  const count = (template: string, value: number) =>
+    template.replace('{{count}}', String(value));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const restText = count(words.durationMinutes.other, rest);
+  if (hours === 0) return restText;
+  const hoursText = count(words.durationHours.other, hours);
+  if (rest === 0) return hoursText;
+  return words.durationHoursMinutes
+    .replace('{{hours}}', hoursText)
+    .replace('{{minutes}}', restText);
+}
+
 const PLACEHOLDER = /\{\{\s*\w+\s*\}\}/;
 
 /**
  * The text a message with placeholders renders: its own words as written,
- * each placeholder any short value. Undefined for one without a word of three
- * letters of its own ("{{start}} – {{end}}", "{{day}}nd", "{{base}} in
- * {{months}}"), which translated text matches too ("Abwesend").
+ * `{{count}}` a number and any other placeholder any short value. Undefined
+ * for one without a word of three letters of its own ("{{start}} – {{end}}",
+ * "{{day}}nd", "{{base}} in {{months}}"), which translated text matches too
+ * ("Abwesend").
  */
 function renderedPattern(template: string) {
-  const parts = template.split(PLACEHOLDER);
-  if (!/\p{L}{3}/u.test(parts.join(' '))) return undefined;
-  const literal = parts.map((part) =>
-    part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  );
-  return new RegExp(`^${literal.join('.{1,80}?')}$`, 'u');
+  // Texts at even indexes, the placeholder names between them.
+  const parts = template.split(/\{\{\s*(\w+)\s*\}\}/);
+  const texts = parts.filter((_, index) => index % 2 === 0);
+  if (!/\p{L}{3}/u.test(texts.join(' '))) return undefined;
+  const pattern = parts
+    .map((part, index) => {
+      if (index % 2 === 0) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // A count is a number, so "{{count}}min" never matches "Termin".
+      return part === 'count' ? '\\d[\\d.,\\s]*?' : '.{1,80}?';
+    })
+    .join('');
+  return new RegExp(`^${pattern}$`, 'u');
 }
 
 /**

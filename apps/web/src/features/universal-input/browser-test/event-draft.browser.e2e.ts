@@ -1,6 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
 import de from '../../../lib/i18n/locales/de';
-import { expectNoEnglish, wordsIn } from '../../calendar/browser-test/language';
+import {
+  durationIn,
+  expectNoEnglish,
+  wordsIn,
+} from '../../calendar/browser-test/language';
 
 const german = wordsIn(de).calendar;
 
@@ -95,6 +99,20 @@ test.describe('the event draft in German', () => {
     const calendar = page.getByRole('dialog');
     await expect(calendar).toBeVisible();
     await expectNoEnglish(calendar, de);
+    await page.keyboard.press('Escape');
+
+    // Each end time says how long it makes the event: "1 Std.", not "1h".
+    await fields
+      .getByRole('combobox', { name: german.endTime, exact: true })
+      .click();
+    const ends = page.getByRole('listbox', { name: german.endTime });
+    await expect(
+      ends.getByText(durationIn(german, 60), { exact: true })
+    ).toHaveCount(1);
+    await expect(
+      ends.getByText(durationIn(german, 75), { exact: true })
+    ).toHaveCount(1);
+    await expectNoEnglish(ends, de);
     await page.keyboard.press('Escape');
 
     await fields
