@@ -113,7 +113,7 @@ person using it.
 | Sharing | The document permission model, with one level renamed. An artifact's levels are Can view, Can use, Can edit and Owner. "Can use" is stored as the existing Comment level. View looks, use changes, edit rebuilds. |
 | Default sharing | A new artifact is shared with the conversation it was made in. In a private chat with an agent that is only the person. In a channel it is the channel's participants, automatically, with "Can use". Link sharing starts off, whatever the team's default. |
 | Passing on | Once an artifact shares data, only its owner can share it with new people or channels. |
-| Viewer prompt | One line, once per artifact, before the page first reads or changes other Macro data as the person. It is asked of everyone signed in, "Can view" included, and names the connected apps the page uses. Nothing asks again when a new version is saved, unless the version uses an app the person has not allowed it. |
+| Viewer prompt | One line, once per artifact, before the page first reads or changes other Macro data as the person. It is asked of everyone signed in, "Can view" included, and names the connected apps the page uses. It asks again when someone other than the person or the publisher they agreed to saves a version, or when a version uses an app the person has not allowed it. |
 | Public links | In scope and essential. Off by default for a team, with an admin switch. A signed-out visitor, or anyone signed in outside the owner's organization, gets the visitor's view: shared reads only, and nothing runs as them. A member of the owner's organization who arrives by a public link gets their own view at "Can view", after the viewer prompt. |
 | Agent front-ends | In scope for any kind of work. Macro's own review cards cover only email, calendar events and imports. A page that starts an agent session comes last, as a deliberate exception to the rule that a page starts no work with the person's full access. |
 | Model calls | Billed to the owner. Open to change. |
@@ -468,8 +468,10 @@ one answer that is the same for everyone.
   Macro." That includes someone with "Can view", for whom acting means
   reading. The prompt names the connected apps the page uses. A page that
   shows only its own data and shared reads never asks. Declining leaves it
-  showing those. Nothing asks again when a new version is saved, unless it
-  uses an app the person has not allowed it.
+  showing those. A new version from the publisher they agreed to, or from
+  themselves, asks nothing unless it uses an app the person has not allowed
+  it; a version anyone else publishes asks again, since its code is not what
+  they agreed to.
 - **Someone without a connection** to an app the page uses sees Macro's
   connect dialog when the page first calls it: "This page uses Stripe as
   you. Connect your Stripe account to continue." Connecting goes through

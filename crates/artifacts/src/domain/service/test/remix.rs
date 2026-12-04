@@ -16,6 +16,16 @@ fn ben_views() -> EntityAccessReceipt<ViewAccessLevel> {
     )
 }
 
+/// The original is shared with Ben himself, not only by its link.
+fn shared_with_ben(service: &Service) {
+    service
+        .documents
+        .granted
+        .lock()
+        .unwrap()
+        .push(ben().as_ref().to_owned());
+}
+
 fn remix_request() -> RemixArtifact {
     RemixArtifact {
         name: None,
@@ -81,6 +91,7 @@ async fn a_remix_copies_the_current_version_for_whoever_remixes_it() {
 async fn a_remix_gets_an_empty_copy_of_the_database_the_original_keeps() {
     let service = service_with(true);
     created(&service).await;
+    shared_with_ben(&service);
     let mut second = page(&[("index.html", "<p>two</p>")]);
     second.declares.database = Some(DatabaseDeclaration::Own(true));
     service.publish(&edit(), 1, second, now()).await.unwrap();
@@ -120,6 +131,7 @@ async fn a_remix_gets_an_empty_copy_of_the_database_the_original_keeps() {
 async fn a_remix_shares_its_own_rows_where_the_original_shared_its_database() {
     let service = service_with(true);
     created(&service).await;
+    shared_with_ben(&service);
     let (quotas, deals) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
     let mut second = page(&[("index.html", "<p>two</p>")]);
     second.declares.database = Some(DatabaseDeclaration::Own(true));
@@ -170,10 +182,50 @@ async fn a_remix_shares_its_own_rows_where_the_original_shared_its_database() {
     assert_eq!(original.declares.shared["quotas"].saved_query, quotas);
 }
 
+/// Someone here only by the original's link can't read its database
+/// through the page, so their remix gets a new database rather than a copy
+/// of its structure, and its shared reads keep the original's queries,
+/// waiting for that database's owner.
+#[tokio::test]
+async fn a_remix_by_link_alone_copies_nothing_from_the_database() {
+    let service = service_with(true);
+    created(&service).await;
+    let quotas = uuid::Uuid::now_v7();
+    let mut second = page(&[("index.html", "<p>two</p>")]);
+    second.declares.database = Some(DatabaseDeclaration::Own(true));
+    second.declares.shared.insert(
+        "quotas".to_owned(),
+        SharedReadDeclaration {
+            saved_query: quotas,
+        },
+    );
+    service.publish(&edit(), 1, second, now()).await.unwrap();
+    let kept = service.records.database(DOCUMENT).await.unwrap().unwrap();
+    service.databases.queries.lock().unwrap().insert(quotas, kept);
+
+    let remix = service
+        .remix(
+            &ben_views(),
+            &CreationPrincipal::User(ben()),
+            remix_request(),
+            now(),
+        )
+        .await
+        .unwrap();
+
+    assert!(service.databases.duplicated.lock().unwrap().is_empty());
+    let copy = remix.database_id.unwrap();
+    assert_ne!(copy, kept);
+    assert!(service.databases.created.lock().unwrap().contains(&copy));
+    assert_eq!(remix.current.declares.shared["quotas"].saved_query, quotas);
+    assert_eq!(service.databases.queries.lock().unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn a_remix_that_fails_leaves_no_document_or_database() {
     let service = service_with(true);
     created(&service).await;
+    shared_with_ben(&service);
     let mut second = page(&[("index.html", "<p>two</p>")]);
     second.declares.database = Some(DatabaseDeclaration::Own(true));
     let original = service.publish(&edit(), 1, second, now()).await.unwrap();

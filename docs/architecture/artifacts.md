@@ -470,8 +470,11 @@ until it lands, a "Can use" viewer's own-database ops get its 404.
 `artifact_viewer_consents (document_id, user_id, granted_at, revoked_at)`
 holds one live row per person and artifact (a partial unique index).
 Withdrawing sets `revoked_at` and keeps the row, and a new grant adds one, as
-`agent_session_tool_standing_approval` keeps approvals. A new version asks
-nothing.
+`agent_session_tool_standing_approval` keeps approvals. A consent covers the
+versions of whoever published the one the person agreed to, and their own: a
+version anyone else publishes or restores is code they never saw, so the live
+consent stops counting (`live_consent` in `pg_runtime.rs`) and the page asks
+again; the next grant closes the old row and adds one.
 
 The credential response carries the viewer's live consent. When a page first
 asks for workspace data without one, the artifact's own block opens Macro's
@@ -613,7 +616,7 @@ artifact_shared_results              the stored answer, the only thing served
 
 | Route | Access | Does |
 | --- | --- | --- |
-| `GET /artifacts/{id}/shared` | view | Every read declared or served, its state, the owner and how many people see it. |
+| `GET /artifacts/{id}/shared` | view, own view | Every read declared or served, its state, the owner and how many people see it. |
 | `GET /artifacts/{id}/shared/{name}` | view | The stored answer. |
 | `POST /artifacts/{id}/public/shared/{name}` | a visitor token for this artifact, in the body | The stored answer, for a visitor on the public link. Limited per artifact and address. |
 | `GET /artifacts/{id}/shared/{name}/preview` | Owner, in person | The declared query's answer today and who gains it. |
@@ -658,16 +661,17 @@ runs routines through `outbound/artifact_refresh.rs`.
   approver, whose 409 answers `running` and whose 402, 422 and 503 answer
   `allowance_exhausted`, `apps_not_connected` and `unavailable`.
 - **Routine facts** come from `GET /scheduled-actions/{id}` (owner, name,
-  enabled, revision, apps, agent steps, `claimed`) and its `/history`; a claim
-  younger than 20 minutes is a run in progress, and the latest run is the
-  newest of the history's start times and that claim.
+  enabled, revision, apps, agent steps, `claimed`, `last_run`), never its
+  `/history`, which grows with every run; a claim younger than 20 minutes is
+  a run in progress, and the latest run is the later of `last_run`'s start
+  and that claim.
 - **Scopes.** `POST /artifacts/{id}/refresh/{name}` is in
   `agent_correlation::scope`'s `ARTIFACT_PAGE_ROUTES`: both artifact scopes
   allow it and every background scope refuses it.
 
 | Route | Access | Does |
 | --- | --- | --- |
-| `GET /artifacts/{id}/refresh` | view | Every declared or approved refresh: status, terms, routine name, last run. |
+| `GET /artifacts/{id}/refresh` | view, own view | Every declared or approved refresh: status, terms, routine name, last run. |
 | `POST /artifacts/{id}/refresh/{name}` | view, signed in, own view | Ask for a run: `{outcome, lastRunAt}`, or a `RefreshErrorResponse` code. |
 | `GET /artifacts/{id}/refresh/{name}` | view, signed in, own view | When the routine last ran and whether a run is in progress. |
 | `GET /artifacts/{id}/refresh/{name}/preview` | recorded owner, in person | The routine, its apps, agent steps, enabled, the gap. |
@@ -760,18 +764,19 @@ channel. Visitors on a public link are refused, as for reading files.
   copy of its structure (tables, columns, options and views, no rows), owned
   by the caller (`DatabaseDuplicateService` with
   `DuplicateContents::Structure`, through `ArtifactDatabases::duplicate_structure`).
-  Anyone who can open an artifact reads its database through it, so the
-  structure shows the remixer nothing new. When the original's database was
-  removed, the remix gets a fresh one.
+  Anyone the original is shared with (a grant to them, a channel or a team)
+  reads its database through it, so the structure shows them nothing new.
+  The link is no such grant: someone here only by the link, or remixing an
+  original whose database was removed, gets a fresh one.
 - **Shared reads of its own database read the copy.** Each declared shared
   read whose saved query was saved against the original's database names a
   copy of that query, the same SQL saved against the remix's database by the
   caller (`ArtifactDatabases::duplicate_queries`, the databases domain's
   `DatabaseDuplicateService::duplicate_queries`). The caller owns that
   database, so they can approve the read, and it shares their rows, never the
-  original's. Anyone who can open the original views its database and its
-  saved queries, so the copies show the remixer nothing new. A read of any
-  other database keeps its query.
+  original's. Only a remixer who got a copy of the structure gets copies of
+  the queries, for the same reason. A read of any other database, and every
+  read of a remix by link alone, keeps its query.
 - **What stays behind:** approvals, data, consents, pins and sharing. The
   declared shared reads and refreshes come over and wait for the new owner's
   approval, which needs them to own the database or routine.
