@@ -11,13 +11,9 @@ import {
 } from '@app/features/soup/search';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useUserId } from '@core/context/user';
-import {
-  leavesOutMemberAddress,
-  otherMemberAddresses,
-} from '@core/util/member-address-match';
 import { createLazyMemo } from '@solid-primitives/memo';
 import type { Accessor, Setter } from 'solid-js';
-import { leavesOutName } from '../core/search-operators';
+import { leavesOutRow } from '../core/search-operators';
 import { buildSoupSearchRequest } from '../queries/search-request';
 
 interface CreateSearchStateArgs {
@@ -111,17 +107,7 @@ export const createSearchState = ({
     const viewerId = userId();
     const pool =
       leftOut.length > 0
-        ? searched.filter(
-            ({ data }) =>
-              !leavesOutName(data.name, leftOut) &&
-              !(
-                data.type === 'channel' &&
-                leavesOutMemberAddress(
-                  otherMemberAddresses(data.participantIds, viewerId),
-                  leftOut
-                )
-              )
-          )
+        ? searched.filter(({ data }) => !leavesOutRow(data, leftOut, viewerId))
         : searched;
     const activeIds = soup.predicates
       .activeIds()

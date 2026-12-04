@@ -1,7 +1,3 @@
-import {
-  leavesOutMemberAddress,
-  otherMemberAddresses,
-} from '@core/util/member-address-match';
 import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
@@ -24,7 +20,7 @@ import {
   withSearchOperatorQuery,
 } from '../core/search-operator-filters';
 import {
-  leavesOutName,
+  leavesOutRow,
   type SearchOperatorBinding,
   searchQueryParts,
 } from '../core/search-operators';
@@ -141,14 +137,7 @@ export function createEmbeddedSearchSource(options: {
     const viewerId = options.viewerId?.();
     return (entity: EntityData) =>
       searchable(entity) &&
-      !leavesOutName(entity.name, leftOut) &&
-      !(
-        entity.type === 'channel' &&
-        leavesOutMemberAddress(
-          otherMemberAddresses(entity.participantIds, viewerId),
-          leftOut
-        )
-      ) &&
+      !leavesOutRow(entity, leftOut, viewerId) &&
       (inOperatorTypes.length === 0 ||
         inOperatorTypes.some((matchesType) => matchesType(entity)));
   };

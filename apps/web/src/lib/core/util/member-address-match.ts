@@ -14,7 +14,7 @@ export function otherMemberAddresses(
   if (!participantIds?.length || !viewerId) return [];
   const viewer = viewerId.toLowerCase();
   const members = participantIds.flatMap((id) =>
-    id === null ? [] : [id.toLowerCase()]
+    id == null ? [] : [id.toLowerCase()]
   );
   if (!members.includes(viewer)) return [];
   return members.flatMap((id) => {
@@ -76,19 +76,23 @@ export function onlyMemberAddressMatch(
 }
 
 /**
- * Whether a word a minus leaves out, holding `@`, is in one of the other
- * members' `addresses`, as the server's channel name search leaves such a
- * channel out.
+ * Whether a word a minus leaves out, holding `@`, is in the address of one of
+ * the channel's other members, as the server's channel name search leaves
+ * such a channel out.
  */
 export function leavesOutMemberAddress(
-  addresses: readonly string[],
+  participantIds: readonly (string | null)[] | undefined,
+  viewerId: string | undefined,
   leftOutWords: readonly string[]
 ): boolean {
-  return leftOutWords.some((word) => {
-    if (!word.includes('@')) return false;
-    const lowered = word.toLowerCase();
-    return addresses.some((address) => address.includes(lowered));
-  });
+  const addressWords = leftOutWords
+    .filter((word) => word.includes('@'))
+    .map((word) => word.toLowerCase());
+  if (addressWords.length === 0) return false;
+  const addresses = otherMemberAddresses(participantIds, viewerId);
+  return addressWords.some((word) =>
+    addresses.some((address) => address.includes(word))
+  );
 }
 
 /**

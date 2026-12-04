@@ -94,18 +94,23 @@ describe('onlyMemberAddressMatch', () => {
 });
 
 describe('leavesOutMemberAddress', () => {
-  const addresses = otherMemberAddresses(PARTICIPANTS, VIEWER);
-
   it('leaves out a channel by a whole, partial or mixed-case address', () => {
-    expect(leavesOutMemberAddress(addresses, ['ANA@example.com'])).toBe(true);
-    expect(leavesOutMemberAddress(addresses, ['@example.org'])).toBe(true);
+    for (const word of ['ANA@example.com', '@example.org']) {
+      expect(leavesOutMemberAddress(PARTICIPANTS, VIEWER, [word]), word).toBe(
+        true
+      );
+    }
   });
 
-  it('keeps it for a word without @, the viewer, or someone not in it', () => {
-    expect(leavesOutMemberAddress(addresses, ['example'])).toBe(false);
-    expect(leavesOutMemberAddress(addresses, ['viewer@'])).toBe(false);
-    expect(leavesOutMemberAddress(addresses, ['cy@'])).toBe(false);
-    expect(leavesOutMemberAddress([], ['ana@'])).toBe(false);
+  it('keeps it for a word without @, the viewer, someone not in it, or a channel the viewer is not in', () => {
+    for (const word of ['example', 'viewer@', 'cy@']) {
+      expect(leavesOutMemberAddress(PARTICIPANTS, VIEWER, [word]), word).toBe(
+        false
+      );
+    }
+    expect(
+      leavesOutMemberAddress(['macro|ana@example.com'], VIEWER, ['ana@'])
+    ).toBe(false);
   });
 });
 
