@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13650
 title: "fix(email): fold the card above a sent reply at once"
 date: 2026-12-04
 area: "email"
@@ -15,14 +15,14 @@ paths:
   - "apps/web/src/features/email-thread/primitives/email-thread-state.ts"
   - "apps/web/src/features/email-thread/views/message-container.tsx"
   - "docs/agent-guide/email.md"
-  - "postmortems/2026/2026-12-04-pr0-fold-the-card-above-a-sent-reply-at-once.md"
+  - "postmortems/2026/2026-12-04-pr13650-fold-the-card-above-a-sent-reply-at-once.md"
 severity: user-facing
 source: written
 ---
 
 # fix(email): fold the card above a sent reply at once
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-04.
+[#13650](https://github.com/macro-inc/macro/pull/13650), merged 2026-12-04.
 
 ## Symptom
 
