@@ -2,9 +2,10 @@
 //! checks, and `lookup(receiver, member)` for the analyzer.
 //!
 //! The JSON types (`TableJson` and below) mirror the format of section 5.1
-//! and are private to this module, so the generator's own Rust types can
-//! later replace them without touching the analyzer. The analyzer sees only
-//! [`KindTable`], whose kinds are already resolved into [`Kind`]s.
+//! and are private to this module, so `sdk_catalog`'s types (`KindTableData`,
+//! whose names `Call`, `Prop`, `Member`, `Lookup` and `KindTableError` match
+//! these) can later replace them without touching the analyzer. The analyzer
+//! sees only [`KindTable`], whose kinds are already resolved into [`Kind`]s.
 
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -186,7 +187,7 @@ pub enum Hint {
 
 /// A method, or a property holding a function (a lazy field).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CallEntry {
+pub struct Call {
     /// What calling it returns.
     pub returns: Kind,
     /// Whether calling it can make a request.
@@ -201,7 +202,7 @@ pub struct CallEntry {
 
 /// A property or getter read without a call.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PropEntry {
+pub struct Prop {
     /// What reading it gives.
     pub kind: Kind,
     /// Whether reading it can make a request (a getter returning a promise).
@@ -214,9 +215,9 @@ pub struct PropEntry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Member {
     /// A method or lazy field.
-    Call(CallEntry),
+    Call(Call),
     /// A property or getter.
-    Prop(PropEntry),
+    Prop(Prop),
     /// Exists at run time and must not be used.
     Hidden,
 }
@@ -225,9 +226,9 @@ pub enum Member {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lookup<'table> {
     /// A method or lazy field.
-    Call(&'table CallEntry),
+    Call(&'table Call),
     /// A property or getter.
-    Prop(&'table PropEntry),
+    Prop(&'table Prop),
     /// Exists and must not be used.
     Hidden,
     /// An instance has no such property (or only `Object.prototype`'s).
@@ -256,10 +257,10 @@ pub struct TableWarning {
 
 /// Why a table was refused (section 5.1's loader checks, and malformed JSON).
 #[derive(Debug, thiserror::Error)]
-pub enum TableError {
+pub enum KindTableError {
     /// The text is not a table in the format of section 5.1.
-    #[error("the kind table is not valid: {0}")]
-    Json(#[from] serde_json::Error),
+    #[error("the kind table is not valid JSON of its format: {0}")]
+    Format(#[from] serde_json::Error),
     /// A version this loader does not read.
     #[error("the kind table has version {0}; this loader reads version 1")]
     Version(u32),
@@ -279,7 +280,7 @@ pub enum TableError {
     },
     /// A usable member named `then`, a G7 name or an `Object.prototype` property (T1).
     #[error("`{receiver}.{member}` is usable, but that name must be hidden or absent")]
-    BannedMember {
+    ReservedName {
         /// The receiver.
         receiver: String,
         /// The member.
@@ -301,7 +302,7 @@ pub enum TableError {
     },
     /// A `shape` reference to a name not in `types`.
     #[error("{at} refers to the shape `{shape}`, which `types` does not define")]
-    MissingShape {
+    UnknownShape {
         /// The shape named.
         shape: String,
         /// Where.
@@ -335,7 +336,7 @@ pub struct KindTable {
 
 impl KindTable {
     /// Load a table from its JSON text, applying every check of section 5.1.
-    pub fn from_json(text: &str) -> Result<KindTable, TableError> {
+    pub fn from_json(text: &str) -> Result<KindTable, KindTableError> {
         let json: TableJson = serde_json::from_str(text)?;
         let TableJson {
             version,
@@ -349,7 +350,7 @@ impl KindTable {
         } = json;
 
         if version != TABLE_VERSION {
-            return Err(TableError::Version(version));
+            return Err(KindTableError::Version(version));
         }
 
         let mut resolver = Resolver {
@@ -363,7 +364,7 @@ impl KindTable {
         let mut loaded_context = BTreeMap::new();
         for (name, kind) in &context {
             if !CONTEXT_NAMES.contains(&name.as_str()) {
-                return Err(TableError::UnknownContext { name: name.clone() });
+                return Err(KindTableError::UnknownContext { name: name.clone() });
             }
 
             let kind = resolver.resolve(kind, &format!("context.{name}"))?;
@@ -390,7 +391,7 @@ impl KindTable {
                 .is_some_and(|member| *member == Member::Hidden);
 
             if !has_hidden_to_json {
-                return Err(TableError::ImageWithoutToJson {
+                return Err(KindTableError::ImageWithoutToJson {
                     receiver: name.clone(),
                 });
             }
@@ -489,7 +490,7 @@ impl Resolver<'_> {
         &mut self,
         name: &str,
         receiver: &ReceiverJson,
-    ) -> Result<ReceiverEntry, TableError> {
+    ) -> Result<ReceiverEntry, KindTableError> {
         let mut members = BTreeMap::new();
 
         for (member, json) in &receiver.members {
@@ -499,7 +500,7 @@ impl Resolver<'_> {
                 MemberJson::Hidden(HiddenJson::Hidden) => Member::Hidden,
                 MemberJson::Usable(usable) => {
                     if is_reserved_member_name(member) {
-                        return Err(TableError::BannedMember {
+                        return Err(KindTableError::ReservedName {
                             receiver: name.to_string(),
                             member: member.clone(),
                         });
@@ -525,26 +526,26 @@ impl Resolver<'_> {
         member: &str,
         usable: &UsableJson,
         at: &str,
-    ) -> Result<Member, TableError> {
+    ) -> Result<Member, KindTableError> {
         let (request, hint) = match usable {
             UsableJson::Prop(prop) => (prop.request, prop.hint),
             UsableJson::Call(call) => (call.request, call.hint),
         };
 
         if request && hint.is_none() {
-            return Err(TableError::MissingHint {
+            return Err(KindTableError::MissingHint {
                 receiver: receiver.to_string(),
                 member: member.to_string(),
             });
         }
 
         let loaded = match usable {
-            UsableJson::Prop(prop) => Member::Prop(PropEntry {
+            UsableJson::Prop(prop) => Member::Prop(Prop {
                 kind: self.resolve(&prop.kind, at)?,
                 request: prop.request,
                 hint: prop.hint,
             }),
-            UsableJson::Call(call) => Member::Call(CallEntry {
+            UsableJson::Call(call) => Member::Call(Call {
                 returns: self.resolve(&call.returns, at)?,
                 request: call.request,
                 hint: call.hint,
@@ -556,19 +557,19 @@ impl Resolver<'_> {
         Ok(loaded)
     }
 
-    fn shape(&mut self, name: &str, at: &str) -> Result<Kind, TableError> {
+    fn shape(&mut self, name: &str, at: &str) -> Result<Kind, KindTableError> {
         if let Some(kind) = self.resolved_shapes.get(name) {
             return Ok(kind.clone());
         }
 
         if self.resolving.iter().any(|open| open == name) {
-            return Err(TableError::RecursiveShape {
+            return Err(KindTableError::RecursiveShape {
                 shape: name.to_string(),
             });
         }
 
         let Some(json) = self.shapes.get(name) else {
-            return Err(TableError::MissingShape {
+            return Err(KindTableError::UnknownShape {
                 shape: name.to_string(),
                 at: at.to_string(),
             });
@@ -583,7 +584,7 @@ impl Resolver<'_> {
         Ok(kind)
     }
 
-    fn resolve(&mut self, json: &KindJson, at: &str) -> Result<Kind, TableError> {
+    fn resolve(&mut self, json: &KindJson, at: &str) -> Result<Kind, KindTableError> {
         let built = match json {
             KindJson::Named(NamedKindJson::Data) => return Ok(Kind::Data),
             KindJson::Named(NamedKindJson::Opaque) => return Ok(Kind::Opaque),
@@ -594,7 +595,7 @@ impl Resolver<'_> {
             BuiltKindJson::Object(names) => {
                 for receiver in names {
                     if !self.receivers.contains_key(receiver) {
-                        return Err(TableError::UnknownReceiver {
+                        return Err(KindTableError::UnknownReceiver {
                             receiver: receiver.clone(),
                             at: at.to_string(),
                         });
@@ -603,7 +604,7 @@ impl Resolver<'_> {
 
                 let receivers = names.iter().map(|name| Receiver::from(name.as_str()));
                 let Some(kind) = Kind::obj(receivers) else {
-                    return Err(TableError::EmptyReceivers { at: at.to_string() });
+                    return Err(KindTableError::EmptyReceivers { at: at.to_string() });
                 };
                 kind
             }
@@ -668,10 +669,12 @@ impl Resolver<'_> {
     }
 }
 
-/// Whether a member with this name must not be usable (T1): `then`, a G7
-/// name, or an `Object.prototype` property.
+/// Whether a member with this name must not be usable (T1, T5): `then`, a G7
+/// name, an `Object.prototype` property, or `toJSON` (as `sdk_catalog` checks).
 fn is_reserved_member_name(name: &str) -> bool {
-    name == "then" || BANNED_NAMES.contains(&name) || OBJECT_PROTOTYPE_NAMES.contains(&name)
+    matches!(name, "then" | "toJSON")
+        || BANNED_NAMES.contains(&name)
+        || OBJECT_PROTOTYPE_NAMES.contains(&name)
 }
 
 /// The loader's join of two variants of a value the SDK has just produced:

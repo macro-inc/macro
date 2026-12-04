@@ -32,7 +32,7 @@ pub use analyze::{Analysis, CallSite, Outcome, SiteKind, analyze_module};
 pub use ast::Module;
 pub use diagnostic::{Diagnostic, ErrorCode, LineIndex, Span};
 pub use kinds::{Kind, Receiver};
-pub use table::{Hint, KindTable, Lookup, TableError};
+pub use table::{Hint, KindTable, KindTableError, Lookup};
 
 pub use parser::{BINARY_LEVELS, MAX_DEPTH, PRODUCTIONS};
 

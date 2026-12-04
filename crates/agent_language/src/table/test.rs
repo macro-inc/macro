@@ -30,7 +30,7 @@ fn table_with(receivers: &str, types: &str, images: &str) -> String {
     )
 }
 
-fn load(receivers: &str, types: &str, images: &str) -> Result<KindTable, TableError> {
+fn load(receivers: &str, types: &str, images: &str) -> Result<KindTable, KindTableError> {
     KindTable::from_json(&table_with(receivers, types, images))
 }
 
@@ -75,7 +75,7 @@ fn a_receiver_named_in_a_kind_needs_an_entry() {
     .unwrap_err();
 
     assert!(
-        matches!(&error, TableError::UnknownReceiver { receiver, .. } if receiver == "Manager"),
+        matches!(&error, KindTableError::UnknownReceiver { receiver, .. } if receiver == "Manager"),
         "{error}"
     );
 }
@@ -95,7 +95,7 @@ fn reserved_names_cannot_be_usable() {
         );
         let error = load(&receiver, "", "").unwrap_err();
         assert!(
-            matches!(error, TableError::BannedMember { .. }),
+            matches!(error, KindTableError::ReservedName { .. }),
             "{name}: {error}"
         );
 
@@ -111,13 +111,13 @@ fn a_request_making_member_needs_a_hint() {
         r#", "Odd": { "members": { "go": { "call": { "returns": "data", "request": true } } } }"#;
     assert!(matches!(
         load(call, "", "").unwrap_err(),
-        TableError::MissingHint { .. }
+        KindTableError::MissingHint { .. }
     ));
 
     let getter = r#", "Odd": { "members": { "label": { "prop": { "kind": { "promise": "data" }, "request": true } } } }"#;
     assert!(matches!(
         load(getter, "", "").unwrap_err(),
-        TableError::MissingHint { .. }
+        KindTableError::MissingHint { .. }
     ));
 }
 
@@ -125,13 +125,13 @@ fn a_request_making_member_needs_a_hint() {
 fn images_need_a_hidden_to_json() {
     let error = load("", "", r#""tasks""#).unwrap_err();
     assert!(
-        matches!(error, TableError::ImageWithoutToJson { .. }),
+        matches!(error, KindTableError::ImageWithoutToJson { .. }),
         "{error}"
     );
 
     let error = load("", "", r#""Nothing""#).unwrap_err();
     assert!(
-        matches!(error, TableError::ImageWithoutToJson { .. }),
+        matches!(error, KindTableError::ImageWithoutToJson { .. }),
         "{error}"
     );
 }
@@ -141,13 +141,13 @@ fn shapes_must_exist_and_not_recurse() {
     let missing = r#", "Odd": { "members": { "find": { "call": { "returns": { "shape": "Hit" }, "request": false } } } }"#;
     assert!(matches!(
         load(missing, "", "").unwrap_err(),
-        TableError::MissingShape { .. }
+        KindTableError::UnknownShape { .. }
     ));
 
     let recursive = r#", "Loop": { "record": { "next": { "shape": "Loop" } } }"#;
     assert!(matches!(
         load("", recursive, "").unwrap_err(),
-        TableError::RecursiveShape { .. }
+        KindTableError::RecursiveShape { .. }
     ));
 
     let similar = r#", "SimilarTask": { "record": { "task": { "object": ["Task"] } } }"#;
@@ -211,31 +211,31 @@ fn malformed_tables_are_refused() {
         r#", "Odd": { "members": { "go": { "call": { "returns": "data", "requst": true } } } }"#;
     assert!(matches!(
         load(typo, "", "").unwrap_err(),
-        TableError::Json(_)
+        KindTableError::Format(_)
     ));
 
     let bad_kind = r#", "Odd": { "members": { "go": { "prop": { "kind": "number" } } } }"#;
     assert!(matches!(
         load(bad_kind, "", "").unwrap_err(),
-        TableError::Json(_)
+        KindTableError::Format(_)
     ));
 
     let empty = r#", "Odd": { "members": { "go": { "prop": { "kind": { "object": [] } } } } }"#;
     assert!(matches!(
         load(empty, "", "").unwrap_err(),
-        TableError::EmptyReceivers { .. }
+        KindTableError::EmptyReceivers { .. }
     ));
 
     let version = table_with("", "", "").replace(r#""version": 1"#, r#""version": 2"#);
     assert!(matches!(
         KindTable::from_json(&version).unwrap_err(),
-        TableError::Version(2)
+        KindTableError::Version(2)
     ));
 
     let context =
         table_with("", "", "").replace(r#""context": {"#, r#""context": { "token": "data","#);
     assert!(matches!(
         KindTable::from_json(&context).unwrap_err(),
-        TableError::UnknownContext { .. }
+        KindTableError::UnknownContext { .. }
     ));
 }
