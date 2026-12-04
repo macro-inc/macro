@@ -2519,8 +2519,9 @@ async fn run_server() -> anyhow::Result<()> {
     // Every process hears every vault hint published after it starts and
     // fans it out to that vault's GraphQL subscribers here. Live updates are
     // best effort: a consumer that cannot be built (topic metadata slow or the
-    // topic not provisioned yet) is retried here and never fails startup;
-    // subscribers re-read the vault whenever they resubscribe.
+    // topic not provisioned yet) is retried here and never fails startup.
+    // Each start and stop of the consumer closes the open subscriptions, so
+    // their readers resubscribe and re-read what they may have missed.
     let password_vault_realtime =
         Arc::new(password_realtime::domain::PasswordVaultRealtime::default());
     consumer_tracker.spawn({

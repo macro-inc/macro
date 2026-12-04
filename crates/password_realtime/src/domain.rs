@@ -3,7 +3,12 @@
 #[cfg(test)]
 mod test;
 
-use std::{future::Future, num::NonZeroUsize, time::Duration};
+use std::{
+    future::Future,
+    num::NonZeroUsize,
+    sync::{PoisonError, RwLock},
+    time::Duration,
+};
 
 use broadcast::{BroadcastManager, BroadcastSubscription, GlobalSpawner};
 use password_events::vault::PasswordVaultTopicEvent;
@@ -50,17 +55,25 @@ pub trait VaultHints: Send + Sync {
     fn subscribe(&self, vault: Uuid) -> BroadcastSubscription<VaultHint>;
 }
 
+type Broadcasts = BroadcastManager<GlobalSpawner, Uuid, VaultHint>;
+
+fn broadcasts() -> Broadcasts {
+    BroadcastManager::new(GlobalSpawner, BROADCAST_BUFFER_CAPACITY)
+}
+
 /// Distributes consumed hints to this process's subscribers. It holds no
 /// consumer, so it exists (and subscriptions open) even while the consumer
 /// cannot be built yet; `run` takes the consumer.
 pub struct PasswordVaultRealtime {
-    broadcasts: BroadcastManager<GlobalSpawner, Uuid, VaultHint>,
+    /// Replaced whenever hints may have been missed, which closes every
+    /// subscription on the old one so its reader resubscribes and re-reads.
+    broadcasts: RwLock<Broadcasts>,
 }
 
 impl Default for PasswordVaultRealtime {
     fn default() -> Self {
         Self {
-            broadcasts: BroadcastManager::new(GlobalSpawner, BROADCAST_BUFFER_CAPACITY),
+            broadcasts: RwLock::new(broadcasts()),
         }
     }
 }
@@ -69,7 +82,18 @@ impl PasswordVaultRealtime {
     /// Receive and distribute hints from `consumer` until receiving fails
     /// five times in a row; run it in a supervised task that restarts it. A
     /// hint for a vault nobody here watches is dropped.
+    ///
+    /// A consumer reads from the end of the topic, so hints published while
+    /// none ran are never heard. Every subscription open when `run` starts or
+    /// stops is closed, so its reader resubscribes and reads the vault again.
     pub async fn run(&self, consumer: &impl VaultHintConsumer) -> Result<(), Report> {
+        self.close_subscriptions();
+        let result = self.distribute(consumer).await;
+        self.close_subscriptions();
+        result
+    }
+
+    async fn distribute(&self, consumer: &impl VaultHintConsumer) -> Result<(), Report> {
         loop {
             let hint = Retry::start(receive_retry_strategy(), || consumer.recv())
                 .await
@@ -77,14 +101,35 @@ impl PasswordVaultRealtime {
                     "failed to receive a password vault hint after {MAX_RECEIVE_ATTEMPTS} attempts"
                 ))?;
             let vault = hint.event.vault_id();
-            let delivered = self.broadcasts.publish(&vault, hint).unwrap_or(0);
+            let delivered = self
+                .broadcasts
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .publish(&vault, hint)
+                .unwrap_or(0);
             tracing::trace!(vault_id = %vault, delivered, "distributed password vault hint");
         }
+    }
+
+    /// Close every open subscription: dropping the old fan-out ends each
+    /// one with `SenderClosed`.
+    fn close_subscriptions(&self) {
+        let closed = std::mem::replace(
+            &mut *self
+                .broadcasts
+                .write()
+                .unwrap_or_else(PoisonError::into_inner),
+            broadcasts(),
+        );
+        drop(closed);
     }
 }
 
 impl VaultHints for PasswordVaultRealtime {
     fn subscribe(&self, vault: Uuid) -> BroadcastSubscription<VaultHint> {
-        self.broadcasts.subscribe(vault, SUBSCRIBER_BUFFER_CAPACITY)
+        self.broadcasts
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .subscribe(vault, SUBSCRIBER_BUFFER_CAPACITY)
     }
 }

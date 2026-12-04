@@ -38,7 +38,9 @@ keyed by vault. No composition root; starts no tasks itself.
 - Hints grant nothing and carry no names; never widen them. A subscriber that
   falls behind is closed and must re-read the vault, as after any resubscribe.
 - `run` returns after five failed receives in a row; DSS restarts it with
-  backoff (5 s doubling to 5 min).
+  backoff (5 s doubling to 5 min). A consumer starts at the end of the topic,
+  so `run` closes every open subscription when it starts and when it stops:
+  readers resubscribe and re-read instead of waiting on hints nobody heard.
 - Rollout: `macro.password_vault` must exist before a DSS that consumes it
   deploys. A missing topic never fails startup; it only turns live updates off
   until the topic appears.
