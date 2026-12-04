@@ -6,7 +6,7 @@ deploy-dev:
     just ci::deploy-dev search-upload
 
 test:
-    cargo test --all-features
+    mj --name search-upload-service-test -- cargo test --all-features
 
 build compiler="":
-    cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
+    mj --name search-upload-service-build -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip

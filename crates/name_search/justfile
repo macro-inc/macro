@@ -10,10 +10,10 @@ export RUSTDOCFLAGS := "-Dwarnings"
 export CARGO_TERM_COLOR := "always"
 
 clippy:
-  cargo clippy
+  mj --name name-search-clippy -- cargo clippy
 
 clippy-fix:
-  cargo clippy --fix
+  mj --name name-search-clippy-fix -- cargo clippy --fix
 
 fmt-check:
   cargo fmt --check
@@ -22,7 +22,7 @@ fmt:
   cargo fmt
 
 check:
-  cargo check
+  mj --name name-search-check -- cargo check
 
 test:
-  cargo test
+  mj --name name-search-test -- cargo test

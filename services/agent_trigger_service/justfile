@@ -1,5 +1,5 @@
 check:
-  SQLX_OFFLINE=true cargo check
+  SQLX_OFFLINE=true mj --name agent-trigger-service-check -- cargo check
 
 # Run against host-exposed local Postgres and Kafka.
 run-local:

@@ -9,7 +9,7 @@ run:
     cargo run
 
 check:
-    SQLX_OFFLINE=true cargo check
+    SQLX_OFFLINE=true mj --name notification-service-check -- cargo check
 
 create_localstack:
     docker run -d --name localstack -p 4566:4566 -e SERVICES=sqs localstack/localstack

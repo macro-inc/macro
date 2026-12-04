@@ -14,4 +14,4 @@ run: ensure::ensure_dynamodb
     cargo run -F local
 
 check:
-    SQLX_OFFLINE=true cargo check
+    SQLX_OFFLINE=true mj --name document-storage-service-check -- cargo check

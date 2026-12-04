@@ -10,10 +10,10 @@ export RUSTDOCFLAGS := "-Dwarnings"
 export CARGO_TERM_COLOR := "always"
 
 clippy:
-  cargo clippy
+  mj --name teams-clippy -- cargo clippy
 
 clippy-fix:
-  cargo clippy --fix
+  mj --name teams-clippy-fix -- cargo clippy --fix
 
 fmt-check:
   cargo fmt --check
@@ -22,10 +22,10 @@ fmt:
   cargo fmt
 
 check:
-  cargo check
+  mj --name teams-check -- cargo check
 
 test:
-  cargo test
+  mj --name teams-test -- cargo test
 
 # Ensure teammate DMs against the local MacroDB.
 backfill_teammate_dms_local:
