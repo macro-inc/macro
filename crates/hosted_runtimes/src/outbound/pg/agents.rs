@@ -114,25 +114,10 @@ impl ComputerAgents for PgComputerAgents {
         &self,
         computer: ComputerId,
     ) -> Result<Option<MacroUserIdStr<'static>>, PgComputerError> {
-        let agent = sqlx::query_scalar!(
-            r#"
-            SELECT agent_user_id FROM hosted_runtime WHERE id = $1
-            UNION ALL
-            SELECT agent_user_id FROM computer_reservation WHERE id = $1
-            LIMIT 1
-            "#,
-            computer.as_uuid(),
-        )
-        .fetch_optional(&self.pool)
-        .await?
-        .flatten();
-        agent
-            .map(|agent| {
-                MacroUserIdStr::try_from(agent).map_err(|_| {
-                    PgComputerError::Corrupt("agent_user_id is not a Macro user id".to_owned())
-                })
-            })
-            .transpose()
+        use harnesses::domain::ports::ComputerTeamAgents;
+        // A converted reservation is deleted with the insert, so the two
+        // tables never both hold `computer`.
+        Ok(self.team_agents_of(&[computer]).await?.remove(&computer))
     }
 
     #[tracing::instrument(skip(self, agent), err)]

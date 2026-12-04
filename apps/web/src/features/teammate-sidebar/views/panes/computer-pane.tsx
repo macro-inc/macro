@@ -14,6 +14,7 @@ import {
   useComputersQuery,
   useComputerUsageQuery,
 } from '@queries/computers/computers';
+import { useIsTeamAdmin } from '@queries/team/teams';
 import { useTeamAgentBrowserNetworkQuery } from '@queries/team-agents/oversight';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Button } from '@ui';
@@ -34,11 +35,12 @@ import { PaneHeading, PaneMessage } from './pane-states';
  */
 export function ComputerPane(props: { agent: TeamAgent }) {
   const sidebar = useTeammateSidebarOrThrow();
+  const isTeamAdmin = useIsTeamAdmin();
   const computers = useComputersQuery(() => !!props.agent.computerId);
   const usage = useComputerUsageQuery(() => !!props.agent.computerId);
   const browserNetwork = useTeamAgentBrowserNetworkQuery(
     () => props.agent.userId,
-    () => !!props.agent.computerId
+    () => !!props.agent.computerId && isTeamAdmin(props.agent.teamId)
   );
   const network = () =>
     browserNetwork.isSuccess

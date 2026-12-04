@@ -19,7 +19,7 @@ use std::sync::Arc;
 use team_agents::domain::models::TeamAgentManager;
 use team_agents::domain::ports::TeamAgentManagers;
 
-use super::connected_apps::{MAX_TOOL_PAGES, egress_error, listed_tools};
+use super::connected_apps::{MAX_TOOL_PAGES, called_tool_result, egress_error, listed_tools};
 
 #[cfg(test)]
 mod test;
@@ -157,13 +157,6 @@ where
             .exchange_own(user, &destination, request)
             .await
             .map_err(egress_error)?;
-        Ok(ConnectedToolResult {
-            is_error: result["isError"].as_bool().unwrap_or(false),
-            content: result["content"].as_array().cloned().unwrap_or_default(),
-            structured_content: result
-                .get("structuredContent")
-                .filter(|content| !content.is_null())
-                .cloned(),
-        })
+        called_tool_result(result)
     }
 }

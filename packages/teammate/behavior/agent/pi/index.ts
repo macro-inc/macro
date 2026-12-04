@@ -39,7 +39,7 @@ import {
   desktopStatusAttribute,
   type ScreenDriver,
 } from '../computer.ts';
-import type { Guard } from '../guard.ts';
+import { type Guard, scriptTool } from '../guard.ts';
 import { type Roles, wakeRole } from '../roles.ts';
 import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
@@ -62,15 +62,10 @@ import {
 } from '../wake.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
 import { dangling } from './resume.ts';
-import { guardCall, hostToolDefinitions } from './tools.ts';
+import { guardCall, hostToolDefinitions, unmaskedHostTools } from './tools.ts';
 
 /** Tools whose output isn't masked here: a file's content, and a script's result, masked where it runs. */
-const unmaskedTools: readonly string[] = [
-  'read',
-  'write',
-  'edit',
-  'RunCapabilityScript',
-];
+const unmaskedTools: readonly string[] = [...unmaskedHostTools, scriptTool];
 
 /** The custom entries a run writes into its session: where it starts, and how it ended. */
 export const wakeEntry = 'macro.wake';
@@ -395,7 +390,9 @@ export const agentPi = ({
         ...(await environment()),
         // A `bin/agent` the wake's shell runs joins the wake's trace.
         ...(parent === undefined ? {} : { [traceparentVariable]: parent }),
-      }).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]]))
+      }).flatMap(([name, value]) =>
+        value === undefined ? [] : [[name, value]]
+      )
     );
     const gate = toolGate({
       guards,
