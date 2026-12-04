@@ -229,6 +229,30 @@ async fn a_move_whose_macrod_never_connects_rolls_back_to_its_old_host() {
 }
 
 #[tokio::test]
+async fn a_verifying_move_missing_its_facts_keeps_the_source_and_never_guesses() {
+    for (was_running, flipped_at) in [(None, Some(now())), (Some(true), None)] {
+        let operator = two_host_operator().await;
+        let id = running_computer(&operator).await;
+        operator.start_move(id, MICROVM, "internal").await.unwrap();
+        for _ in 0..5 {
+            operator.advance_moves().await.unwrap();
+        }
+        assert_eq!(stage(&operator, id), MoveStage::Verifying);
+        {
+            let mut moves = operator.repo.moves.lock().unwrap();
+            moves[0].was_running = was_running;
+            moves[0].flipped_at = flipped_at;
+        }
+
+        operator.advance_moves().await.unwrap();
+
+        assert_eq!(stage(&operator, id), MoveStage::Verifying);
+        assert_eq!(operator.fleet.home.logged(&format!("drop_staged {id}")), 0);
+        assert!(operator.repo.moves.lock().unwrap()[0].error.is_some());
+    }
+}
+
+#[tokio::test]
 async fn a_stopped_computer_commits_as_soon_as_it_is_adopted() {
     let operator = two_host_operator().await;
     let id = paid_computer(&operator).await;
