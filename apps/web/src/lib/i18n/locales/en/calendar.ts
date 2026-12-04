@@ -178,6 +178,10 @@ export default {
   fewerOptions: 'Fewer options',
   applyChangesTo: 'Apply changes to',
   composerTitle: 'Title',
+  // The composer isn't translated yet, while newEvent is (the grid's new-event
+  // block): this stays English until the composer's other messages are
+  // translated with it.
+  composerNewEvent: 'New event',
   newEvent: 'New event',
   eventKind: 'Event type',
   eventKindEvent: 'Event',

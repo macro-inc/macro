@@ -880,7 +880,9 @@ menu like Booking links:
 The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
 the composer) checks the same for its date picker, start time list, time zone
 list and guest picker: the click closes the picker and leaves the draft's
-title, dates and times alone.
+title, dates and times alone. It also draws a new event in German and
+Japanese: the grid's block names it in the interface language, while the
+composer, not translated yet, names it in English like its fields.
 
 An agent's event draft (the real `CalendarDraftComposer` over the calendar and
 inbox queries, with its preview) has a backend-free desktop/phone regression:
