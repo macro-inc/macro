@@ -155,6 +155,7 @@ export function CompanyViewsMenu(
     setSaveFormOpen(false);
     setSaveName('');
     setOpen(false);
+    // The menu that lists the new view closes with the save.
     toast.success('View saved');
   };
 

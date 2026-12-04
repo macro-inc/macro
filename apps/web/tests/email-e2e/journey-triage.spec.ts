@@ -125,13 +125,16 @@ for (const provider of PROVIDERS) {
       await focusRow(page, ids.Question);
       await page.keyboard.press('u');
       did('AL-066');
-      await expect(notice(page, 'Marked as unread')).toBeVisible();
+      const unreadMark = row(page, ids.Question).getByRole('img', {
+        name: 'Unread',
+      });
+      await expect(unreadMark).toBeVisible();
       saw('STL-043');
       await expect.poll(async () => (await held('Question'))?.read).toBe(false);
       confirmed('F-069');
       await page.keyboard.press('Shift+U');
       did('AL-067');
-      await expect(notice(page, 'Marked as read')).toBeVisible();
+      await expect(unreadMark).toHaveCount(0);
       saw('STL-044');
       await expect.poll(async () => (await held('Question'))?.read).toBe(true);
       confirmed('F-068');
@@ -139,8 +142,10 @@ for (const provider of PROVIDERS) {
       // Starred: Favorites lists it.
       await page.keyboard.press('s');
       did('AL-061', 'F-073');
-      await expect(notice(page, 'Added to favorites')).toBeVisible();
-      saw('STL-048', 'F-073');
+      await expect(
+        row(page, ids.Question).getByRole('button', { name: 'Unstar email' })
+      ).toBeVisible();
+      saw('STL-036', 'F-073');
       await tabs.getByRole('button', { name: 'Favorites' }).click();
       did('AL-002', 'F-030');
       await expect.poll(() => rowIds(page)).toEqual([ids.Question]);
