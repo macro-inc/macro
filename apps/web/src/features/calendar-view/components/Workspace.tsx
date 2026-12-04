@@ -7,6 +7,7 @@ import {
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
+import { createComposerPreviewNavigation } from '@app/features/calendar/core/composer-preview';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { t } from '@app/lib/i18n';
@@ -227,7 +228,7 @@ function CalendarPageContent(props: { agenda: boolean }) {
 function WorkspaceContent(props: {
   headerLeading?: JSX.Element;
   agenda: boolean;
-  claimPreviewNavigation: (key: string) => boolean;
+  claimPreviewNavigation: ReturnType<typeof createComposerPreviewNavigation>;
 }) {
   const panel = useSplitPanelOrThrow();
   const composerHost = useCalendarComposerHost();
@@ -238,15 +239,15 @@ function WorkspaceContent(props: {
     on(
       () =>
         [
-          composerHost?.sessions.state.session?.key,
+          composerHost?.previewOwner(),
           composerHost?.preview()?.start,
           composerHost?.preview()?.end,
           rangeReady(),
         ] as const,
-      ([key, start, end, ready]) => {
-        if (key === undefined || !start || !ready) return;
+      ([owner, start, end, ready]) => {
+        if (!owner || !start || !ready) return;
         const range = navigation.displayRange();
-        if (!range || !props.claimPreviewNavigation(`${key}/${start}/${end}`))
+        if (!range || !props.claimPreviewNavigation(owner, `${start}/${end}`))
           return;
         const date = new Date(start.length === 10 ? `${start}T00:00` : start);
         if (date < range.start || date >= range.end) navigation.gotoDate(date);
@@ -347,12 +348,7 @@ export function Workspace(props: { headerLeading?: JSX.Element }) {
     calendarView.setPeriodView('agenda');
   };
   // Grid and Agenda remount their content, but a draft move is claimed only once.
-  let followedPreview: string | undefined;
-  const claimPreviewNavigation = (key: string) => {
-    if (followedPreview === key) return false;
-    followedPreview = key;
-    return true;
-  };
+  const claimPreviewNavigation = createComposerPreviewNavigation();
 
   return (
     <CalendarViewportProvider value={viewport}>

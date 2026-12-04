@@ -101,6 +101,7 @@ export function CalendarComposerHost(props: ParentProps) {
     <CalendarComposerHostContext.Provider
       value={{
         sessions,
+        previewOwner: () => preview()?.owner,
         preview: () => preview()?.read(),
         previewEvent: () => preview()?.event,
         bindPreview: (owner, read, event) => {

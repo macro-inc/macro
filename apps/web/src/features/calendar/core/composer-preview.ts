@@ -16,6 +16,16 @@ export interface CalendarComposerPreview {
   color: string;
 }
 
+/** One draft range can request navigation once across grid/Agenda host remounts. */
+export function createComposerPreviewNavigation() {
+  let followed: { owner: symbol; range: string } | undefined;
+  return (owner: symbol, range: string) => {
+    if (followed?.owner === owner && followed.range === range) return false;
+    followed = { owner, range };
+    return true;
+  };
+}
+
 /** An unsaved projection replaces only the edited occurrence, never its cached source. */
 export function projectComposerPreview(
   events: CalendarEvent[],
