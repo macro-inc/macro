@@ -130,6 +130,12 @@ scope, `dry_run` for a routine's dry run).
   results. A new upstream session's handshake is its own
   `connected_app.mcp_connect` child, and a `tools/call`'s pacing is its
   `mcp.call_budget` child (`wait_ms`, `attempts`, `rate_limited`).
+- A pooled upstream MCP session runs under its own root span,
+  `connected_app.mcp_session`, linked from the `connected_app.mcp_connect`
+  that opened it, so the call's spans close when it returns.
+- Tests that assert on spans use `crate::test_spans` (one global recorder for
+  the test binary); a thread-local subscriber races parallel tests for
+  callsite interest and can see spans disabled.
 - The sandbox proxy's routes never mark a refusal as an error. A closed
   session, a missing token, an unknown server or a disallowed method
   (`EgressError::is_refusal`) is logged at `info` and leaves its spans unset,

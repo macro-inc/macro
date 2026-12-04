@@ -61,3 +61,6 @@ pub mod inbound;
 pub mod outbound;
 
 pub use domain::{approval, error, model, ports, service};
+
+#[cfg(test)]
+mod test_spans;
