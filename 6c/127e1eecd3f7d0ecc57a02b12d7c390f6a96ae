@@ -1,0 +1,44 @@
+crates/teams/src/domain/team_service/test/team_agent.rs
+  s_7d52a1253dabfc::t_a33e472c3572ab 1-2,652-883
+  s_7d52a1253dabfc::t_6ae06a8195f24d 614
+crates/teams/src/domain/team_repo.rs
+  s_7d52a1253dabfc::t_d9a890b59ed231 223,578
+  s_7d52a1253dabfc::t_bd37ffc00d605a 579
+  s_7d52a1253dabfc::t_820edf9c0801a0 11,32-39,187-188,385-386,392
+crates/teams/src/outbound/team_repo/test.rs
+  s_7d52a1253dabfc::t_00c151fd2ad734 1180-1181,1989-1990
+  s_7d52a1253dabfc::t_58814706ee91db 1175-1179,1182-1192,1194-1205,1985-1988,1991-2001,2023
+  s_7d52a1253dabfc::t_0f61540f4327a2 1147,1165-1174,1193,1206-1229,1942,1946-1947,1975-1984,2002-2022,2024-2033,2065,2069-2070
+crates/teams/src/domain/model.rs
+  s_7d52a1253dabfc::t_6509a448bcd5c0 832-844
+crates/teams/src/domain/team_service.rs
+  s_7d52a1253dabfc::t_d5dc2d554bde72 105,114-125,369,377-384,1843-1844,1847,2012
+.sqlx/query-9584039819bb2de2102d68f52c1c6faa3b0fe4dde467b4541692b6a426f7c0cc.json
+  s_7d52a1253dabfc::t_b3184a269b9820 3,5-11,19-21,23
+crates/teams/src/outbound/team_repo.rs
+  s_7d52a1253dabfc::t_eaacfb3f400caf 4-9
+  s_7d52a1253dabfc::t_a3a54280a20360 269-289,1069-1070,1073-1075,1086,1116,1984,1987-1989,1992-1997,1999,2005,2009,2011,2029-2036
+crates/teams/AGENTS.md
+  s_7d52a1253dabfc::t_3242277283652c 100-101,163-168
+crates/teams/src/domain/team_service/test.rs
+  s_7d52a1253dabfc::t_eaacfb3f400caf 59-64
+  s_7d52a1253dabfc::t_6ae06a8195f24d 145-148,249-250,329-337,1036,1039-1046,2084
+.sqlx/query-940af38d0e018c76cf74410b55baa3e223deeca274d4c82ca442668b4d05b403.json
+  s_7d52a1253dabfc::t_0c73e37cc84fcf 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6c127e1eecd3f7d0ecc57a02b12d7c390f6a96ae",
+  "prompts": {},
+  "sessions": {
+    "s_7d52a1253dabfc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87f999e7-a704-4508-934a-5490c1837f82",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
