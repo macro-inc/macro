@@ -4,6 +4,12 @@ export type DraftLifecycleChange = {
   draftId: string;
   inboxId?: string;
   changedAt: number;
+  /** The draft was deleted. */
+  deleted?: boolean;
+  /** A delete that waits behind an earlier write: the server doesn't have it yet. */
+  queued?: boolean;
+  /** The draft went out as a sent message. */
+  sent?: boolean;
   restoration?: {
     originalDraftId: string;
     threadId: string;
@@ -21,7 +27,13 @@ const lifecycleBus = createCrossTabBus<DraftLifecycleChange>({
     if (
       typeof candidate.draftId !== 'string' ||
       typeof candidate.changedAt !== 'number' ||
-      (candidate.inboxId !== undefined && typeof candidate.inboxId !== 'string')
+      (candidate.inboxId !== undefined &&
+        typeof candidate.inboxId !== 'string') ||
+      (candidate.deleted !== undefined &&
+        typeof candidate.deleted !== 'boolean') ||
+      (candidate.queued !== undefined &&
+        typeof candidate.queued !== 'boolean') ||
+      (candidate.sent !== undefined && typeof candidate.sent !== 'boolean')
     ) {
       return null;
     }
@@ -41,7 +53,7 @@ const lifecycleBus = createCrossTabBus<DraftLifecycleChange>({
     return candidate as DraftLifecycleChange;
   },
   getMessageKey: (message) =>
-    `${message.draftId}:${message.inboxId ?? ''}:${message.changedAt}:${message.restoration ? 'restored' : 'changed'}`,
+    `${message.draftId}:${message.inboxId ?? ''}:${message.changedAt}:${message.restoration ? 'restored' : message.sent ? 'sent' : message.deleted ? 'deleted' : 'changed'}`,
 });
 
 export function publishDraftLifecycleChange(
@@ -49,6 +61,25 @@ export function publishDraftLifecycleChange(
   inboxId?: string
 ): void {
   lifecycleBus.publish({ draftId, inboxId, changedAt: Date.now() });
+}
+
+export function publishDraftDeleted(
+  draftId: string,
+  inboxId?: string,
+  options: { queued?: boolean } = {}
+): void {
+  lifecycleBus.publish({
+    draftId,
+    inboxId,
+    deleted: true,
+    changedAt: Date.now(),
+    ...(options.queued && { queued: true }),
+  });
+}
+
+/** Published once the provider delivered the draft. */
+export function publishDraftSent(draftId: string, inboxId?: string): void {
+  lifecycleBus.publish({ draftId, inboxId, sent: true, changedAt: Date.now() });
 }
 
 /** Only identity is broadcast; mounted editors reread the restored durable draft. */

@@ -8,15 +8,22 @@
 }:
 let
   system = "x86_64-linux";
-  # herdr and its skill come from one tagged source; the tag must be the
-  # version that source builds.
+  # The flake inputs every guest takes. herdr and its skill come from one
+  # tagged source, whose tag must be the version that source builds.
   herdrTag = (lib.importJSON ../../flake.lock).nodes.herdr.original.ref;
   herdrVersion = (lib.importTOML "${inputs.herdr}/Cargo.toml").package.version;
-  herdr =
+  # Home Manager moves with nixpkgs: a teammate's configuration is built on
+  # the image's nixpkgs with this Home Manager.
+  homeManagerRelease = (lib.importJSON "${inputs.home-manager}/release.json").release;
+  sources =
     assert lib.assertMsg (herdrTag == "v${herdrVersion}")
       "the herdr input is pinned to ${herdrTag}, but its source builds herdr ${herdrVersion}; pin the input to the v${herdrVersion} tag";
+    assert lib.assertMsg (homeManagerRelease == lib.trivial.release)
+      "the home-manager input is release ${homeManagerRelease}, but nixpkgs is ${lib.trivial.release}; pin home-manager to a commit from the nixpkgs lock's day";
     {
       macro.box.herdrSource = inputs.herdr;
+      # Teammates' own tools (`_home.nix`).
+      macro.box.home.homeManager = inputs.home-manager;
     };
   guest =
     module:
@@ -26,7 +33,7 @@ let
         inherit system;
         modules = [
           module
-          herdr
+          sources
           {
             macro.box.macrod = self'.packages.macro-box-macrod;
             macro.box.harnessd.package = self'.packages.macro-box-harnessd;
@@ -109,7 +116,9 @@ in
       packages = lib.optionalAttrs (system == "x86_64-linux") {
         macro-box-claude-code = box.claudeCode;
         macro-box-claude-agent-acp = box.claudeAgentAcp;
-        macro-agent-runtime = box.agent.runtime;
+        # This tree's runtime, which main releases; images carry a pinned
+        # release instead (_image-runtime.nix).
+        macro-agent-runtime = import ./_agent-runtime.nix { inherit (container) pkgs; };
         macro-box-computer-use-linux = box.agent.computerUse.package;
         macro-box-docker = dockerImage "macro-box" container;
         macro-box-firecracker = firecrackerImage "macro-box-firecracker" firecracker;
@@ -148,32 +157,46 @@ in
           guest = {
             imports = [
               ./_guest.nix
-              herdr
+              sources
             ];
             # Never written, so enrollment fails with its reason.
             macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
           };
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
+          runtime = self'.packages.macro-agent-runtime;
         };
         macro-box-desktop = import ./_desktop-test.nix {
           inherit pkgs;
           guest = {
             imports = [
               ./_guest.nix
-              herdr
+              sources
             ];
             macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
           };
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
         };
+        macro-box-home = import ./_home-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              sources
+            ];
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+          homeManager = inputs.home-manager;
+        };
         macro-box-firecracker-restore = import ./_firecracker-test.nix {
           inherit pkgs;
           guest = {
             imports = [
               ./_guest.nix
-              herdr
+              sources
             ];
           };
           macrod = self'.packages.macro-box-macrod;
@@ -193,9 +216,26 @@ in
             pkgs.gnugrep
           ];
         } "bash ${./files}/test-start-agent.sh && touch $out";
+        # The image's pinned runtime (not this tree's, which the VM test
+        # boots) reads agent.json as the harness seeds it from this tree's
+        # starter, as the model migration leaves it, and with a key a newer
+        # harness adds.
+        macro-box-image-runtime-settings =
+          pkgs.runCommand "macro-box-image-runtime-settings" { }
+            ''
+              export HOME=$TMPDIR
+              ${lib.getExe (import ./_agent-bun.nix { inherit pkgs; })} \
+                ${./files/test-image-runtime-settings.ts} \
+                ${agentContainer.config.macro.box.agent.runtime}/node_modules/@macro-inc/teammate \
+                ${../../packages/starter-agent}
+              touch $out
+            '';
         macro-box-agent-xgate = pkgs.runCommand "macro-box-agent-xgate" {
           nativeBuildInputs = [ pkgs.python3 ];
         } "python3 -I ${./files}/test-macro-agent-xgate.py ${./files}/macro-agent-xgate.py && touch $out";
+        macro-box-agent-cdpgate = pkgs.runCommand "macro-box-agent-cdpgate" {
+          nativeBuildInputs = [ pkgs.python3 ];
+        } "python3 -I ${./files}/test-macro-agent-cdpgate.py ${./files}/macro-agent-cdpgate.py && touch $out";
       };
     };
 }

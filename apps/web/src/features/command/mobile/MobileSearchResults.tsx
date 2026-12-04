@@ -87,7 +87,7 @@ import {
   MobileSearchStarters,
   MobileSearchSuggestionRows,
 } from './MobileSearchStarters';
-import type { MobileSearchSession } from './mobileSearchState';
+import { type MobileSearchSession, SearchState } from './mobileSearchState';
 import { useTypedSearch } from './use-typed-search';
 
 /** The name a channel result shows, which names the channel it opens until
@@ -679,7 +679,12 @@ export function MobileSearchResults() {
               <Show
                 when={!typedSearch() || !suggestions.showing()}
                 fallback={
-                  <MobileSearchSuggestionRows suggestions={suggestions} />
+                  <MobileSearchSuggestionRows
+                    suggestions={suggestions}
+                    front={() =>
+                      SearchState.isOpen() && SearchState.session() === session
+                    }
+                  />
                 }
               >
                 <Switch>

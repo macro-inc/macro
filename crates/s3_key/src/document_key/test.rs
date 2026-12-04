@@ -429,3 +429,20 @@ fn only_an_original_docx_tail_parses_as_one() {
         assert!(DocumentKey::from_s3_key(&key).is_err(), "{key}");
     }
 }
+
+#[test]
+fn an_upgraded_staging_key_sits_beside_its_upload() {
+    let owner = owner(USER_PRINCIPAL);
+    let trace_id = "4bf92f3577b34da6a3ce929d0e0e4736";
+
+    assert_eq!(
+        build_docx_staging_bucket_upgraded_key(&owner, DOCUMENT_ID, 789, Some(trace_id)),
+        format!(
+            "macro|hutch@macro.com/01a0914f-1fde-7873-80ba-6eef315d3b50/789.upgraded.{trace_id}.docx"
+        )
+    );
+    assert_eq!(
+        build_docx_staging_bucket_upgraded_key(&owner, DOCUMENT_ID, 789, None),
+        "macro|hutch@macro.com/01a0914f-1fde-7873-80ba-6eef315d3b50/789.upgraded.docx"
+    );
+}

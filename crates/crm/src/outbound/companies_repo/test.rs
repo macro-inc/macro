@@ -17,6 +17,7 @@ mod contact_update;
 mod create_company;
 mod create_contact;
 mod create_team_contact;
+mod default_stages;
 mod domain_directory;
 mod email_policy;
 mod email_privacy;

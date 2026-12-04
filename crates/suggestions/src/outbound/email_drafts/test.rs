@@ -92,6 +92,18 @@ async fn only_an_unsent_draft_in_the_persons_own_inbox_counts(pool: PgPool) {
     assert_eq!(thread_of(OWNER, delegated_draft).await, None);
     assert_eq!(thread_of(OWNER, Uuid::now_v7()).await, None);
     assert_eq!(thread_of(TEAMMATE, draft).await, None);
+
+    let unsent = |who: &'static str, ids: Vec<Uuid>| {
+        let drafts = &drafts;
+        async move { drafts.unsent_email_drafts(&user(who), &ids).await.unwrap() }
+    };
+    let deleted = Uuid::now_v7();
+    assert_eq!(
+        unsent(OWNER, vec![draft, sent, delegated_draft, deleted]).await,
+        HashSet::from([draft])
+    );
+    assert!(unsent(TEAMMATE, vec![draft]).await.is_empty());
+    assert!(unsent(OWNER, vec![]).await.is_empty());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

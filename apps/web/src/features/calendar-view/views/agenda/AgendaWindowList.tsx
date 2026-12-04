@@ -63,6 +63,7 @@ export function AgendaWindowList(props: { date: Date }) {
             boundary={boundary()}
             anchor={view.selectedEventAnchor}
             event={view.selectedEvent}
+            selection={view.selectedEventKey}
             timeFormat={() => view.displaySettings.timeFormat}
             onClose={view.closeEventDetails}
           />

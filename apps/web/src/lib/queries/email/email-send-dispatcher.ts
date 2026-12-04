@@ -1,4 +1,10 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import {
+  createMutationQueueOwner,
+  type OwnerLocks,
+  type OwnerNames,
+  type PageLifecycle,
+} from '@graphql-cache/exchange/mutation-queue-owner';
 import type { EmailSendAttemptFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { CombinedError } from '@urql/core';
 import type {
@@ -9,6 +15,7 @@ import {
   type EmailSendIntent,
   emailSendDelivering,
   emailSendInProgress,
+  emailSendLeased,
   usableEmailSendIntents,
 } from './send-intent';
 
@@ -17,23 +24,63 @@ type Journal = Pick<
   'sends' | 'claimSend' | 'settleSend' | 'subscribe'
 >;
 
+/**
+ * Whether this attempt runs on a claim taken from a page that is gone, and
+ * whether its own claim was made under a live owner, which another page can
+ * take over as soon as this page goes.
+ */
+export type EmailSendDispatchContext = {
+  leaseTakeover: boolean;
+  liveOwner: boolean;
+};
+
+const OWNER_NAMES: OwnerNames = {
+  live: 'email-send-live:',
+  plain: 'email-send:',
+  lock: 'email-send-owner:',
+};
+// The browser grants a page's owner lock asynchronously, and a claim made
+// before the grant waits out its lease if the page goes. A new or restored page
+// waits this long for the grant before it claims.
+const OWNER_GRANT_WAIT_MS = 1_000;
+const OWNER_GRANT_POLL_MS = 50;
+
+function browserLocks(): OwnerLocks | undefined {
+  try {
+    const locks =
+      typeof navigator === 'undefined' ? undefined : navigator.locks;
+    return typeof locks?.request === 'function' ? locks : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** One authenticated account owns this runner. Database leases coordinate tabs. */
 export function createEmailSendDispatcher(options: {
   session: DraftStorageSession;
   journal: Journal;
   submit(
     intent: EmailSendIntent,
-    signal: AbortSignal
+    signal: AbortSignal,
+    context: EmailSendDispatchContext
   ): Promise<EmailSendAttemptFieldsFragment>;
   cancel(
     intent: EmailSendIntent,
-    signal: AbortSignal
+    signal: AbortSignal,
+    context: EmailSendDispatchContext
   ): Promise<EmailSendAttemptFieldsFragment>;
   status(
     intent: EmailSendIntent,
-    signal: AbortSignal
+    signal: AbortSignal,
+    context: EmailSendDispatchContext
   ): Promise<EmailSendAttemptFieldsFragment | null>;
   report(intent: EmailSendIntent, error?: unknown): void;
+  /** The provider delivered the send; told once, by the tab holding its lease. */
+  sent?(intent: EmailSendIntent, attempt: EmailSendAttemptFieldsFragment): void;
+  /** The browser's Web Locks unless given; without them leases only expire. */
+  locks?: OwnerLocks;
+  /** Where `pagehide` and `pageshow` arrive; the window unless given. */
+  page?: PageLifecycle;
 }) {
   const worker = crypto.randomUUID();
   const controllers = new Set<AbortController>();
@@ -42,6 +89,59 @@ export function createEmailSendDispatcher(options: {
   let running: Promise<void> | undefined;
   let rerun = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let awaitingGrant = false;
+  let grantWaitFrom = Date.now();
+  let pageHidden = false;
+  const locks = options.locks ?? browserLocks();
+  const page =
+    options.page ??
+    (typeof addEventListener === 'function' ? globalThis : undefined);
+  // Claims carry this page's live owner while it holds that owner's Web Lock.
+  // The browser releases the lock when the page goes (reload, close, quit) and
+  // the owner lets it go on `pagehide`, so another page can retry the claims
+  // at once instead of waiting out their leases. See mutation-queue-owner.ts.
+  const owner = createMutationQueueOwner(worker, locks, page, OWNER_NAMES);
+  // A hidden page let its owner go and is leaving or frozen, so it claims
+  // nothing until it is shown again. A restored page asks for a new lock.
+  const lifecycle = new AbortController();
+  page?.addEventListener(
+    'pagehide',
+    () => {
+      pageHidden = true;
+    },
+    { signal: lifecycle.signal }
+  );
+  page?.addEventListener(
+    'pageshow',
+    (event) => {
+      pageHidden = false;
+      if ('persisted' in event && event.persisted === true) {
+        grantWaitFrom = Date.now();
+        schedule();
+      }
+    },
+    { signal: lifecycle.signal }
+  );
+  const live = (claimOwner: string) => claimOwner.startsWith(OWNER_NAMES.live);
+  /** Owners whose pages have been hidden or gone; their claims are free. */
+  const departed = new Set<string>();
+  const watched = new Set<string>();
+  async function watchOwner(holder: string) {
+    if (watched.has(holder)) return;
+    const departure = owner.departed(holder);
+    if (!departure) return;
+    watched.add(holder);
+    try {
+      await departure;
+    } catch {
+      // Whether that page is gone is unknown, so its lease stands; a later
+      // run asks again.
+      watched.delete(holder);
+      return;
+    }
+    departed.add(holder);
+    schedule();
+  }
   // A reply to a message this device is still delivering waits for it; the
   // server would refuse the reply. A cancelled or failed target releases it.
   const awaitsReplyTarget = (
@@ -58,41 +158,73 @@ export function createEmailSendDispatcher(options: {
     );
   };
   async function dispatch(row: EmailSendIntent) {
+    const now = Date.now();
+    const claimOwner = owner.claimOwner();
+    const context = {
+      leaseTakeover: emailSendLeased(row, now),
+      liveOwner: live(claimOwner),
+    };
     const claimed = await options.journal.claimSend(
       options.session,
       row.uuid,
-      worker,
-      Date.now()
+      claimOwner,
+      now,
+      departed
     );
     if (!claimed?.dispatch || disposed) return;
     const controller = new AbortController();
     controllers.add(controller);
     const timeout = setTimeout(() => controller.abort(), 15_000);
     const leaseGeneration = claimed.dispatch.generation;
-    try {
-      let attempt: EmailSendAttemptFieldsFragment | null;
-      if (claimed.cancellationRequested) {
-        attempt = await options.cancel(claimed, controller.signal);
-      } else if (row.submissionStarted || row.phase === 'committed') {
-        attempt = await options.status(claimed, controller.signal);
-        if (!attempt && row.phase !== 'committed')
-          attempt = await options.submit(claimed, controller.signal);
-        if (!attempt)
-          throw new Error('Server acceptance could not be confirmed');
-      } else {
-        attempt = await options.submit(claimed, controller.signal);
-      }
-      if (disposed) return;
+    // A page that was hidden let its owner go, and another page may have taken
+    // this claim over since. Hand it back unsent; the next run claims it under
+    // the page's new owner.
+    const handBack = async () => {
       await options.journal.settleSend(
         options.session,
         row.uuid,
-        worker,
+        claimOwner,
+        leaseGeneration,
+        { nextAttemptAt: Date.now() }
+      );
+    };
+    try {
+      let attempt: EmailSendAttemptFieldsFragment | null;
+      if (!owner.holds(claimOwner)) {
+        await handBack();
+        return;
+      }
+      if (claimed.cancellationRequested) {
+        attempt = await options.cancel(claimed, controller.signal, context);
+      } else if (row.submissionStarted || row.phase === 'committed') {
+        attempt = await options.status(claimed, controller.signal, context);
+        if (!attempt && row.phase !== 'committed') {
+          if (disposed) return;
+          if (!owner.holds(claimOwner)) {
+            await handBack();
+            return;
+          }
+          attempt = await options.submit(claimed, controller.signal, context);
+        }
+        if (!attempt)
+          throw new Error('Server acceptance could not be confirmed');
+      } else {
+        attempt = await options.submit(claimed, controller.signal, context);
+      }
+      if (disposed) return;
+      const settled = await options.journal.settleSend(
+        options.session,
+        row.uuid,
+        claimOwner,
         leaseGeneration,
         {
           attempt,
           nextAttemptAt: Date.now() + 5_000,
         }
       );
+      // A tab that lost the lease leaves the delivery to the one holding it.
+      if (settled && attempt?.status === 'SENT')
+        options.sent?.(claimed, attempt);
       options.report(claimed);
     } catch (error) {
       if (disposed) return;
@@ -136,7 +268,7 @@ export function createEmailSendDispatcher(options: {
       await options.journal.settleSend(
         options.session,
         row.uuid,
-        worker,
+        claimOwner,
         leaseGeneration,
         {
           failed: rejected && !claimed.cancellationRequested,
@@ -186,10 +318,21 @@ export function createEmailSendDispatcher(options: {
       ).filter(emailSendInProgress);
       if (disposed) return;
       const now = Date.now();
+      for (const row of rows) {
+        const holder = row.dispatch?.owner;
+        if (holder !== undefined && emailSendLeased(row, now))
+          fireAndForget(watchOwner(holder), 'email-outbox');
+      }
+      awaitingGrant =
+        !!locks &&
+        !live(owner.claimOwner()) &&
+        now >= grantWaitFrom &&
+        now - grantWaitFrom < OWNER_GRANT_WAIT_MS;
+      if (awaitingGrant || pageHidden) return;
       const due = rows.filter(
         (row) =>
           !inFlight.has(row.uuid) &&
-          (row.dispatch?.leaseUntil ?? 0) <= now &&
+          !emailSendLeased(row, now, departed) &&
           (row.dispatch?.nextAttemptAt ?? 0) <= now &&
           !awaitsReplyTarget(row, rows)
       );
@@ -206,7 +349,10 @@ export function createEmailSendDispatcher(options: {
     } finally {
       running = undefined;
       if (!disposed) {
-        timer = setTimeout(schedule, rerun ? 0 : 1_000);
+        timer = setTimeout(
+          schedule,
+          rerun ? 0 : awaitingGrant ? OWNER_GRANT_POLL_MS : 1_000
+        );
         rerun = false;
       }
     }
@@ -247,6 +393,8 @@ export function createEmailSendDispatcher(options: {
       window.removeEventListener('online', schedule);
       document.removeEventListener('visibilitychange', visibility);
       for (const controller of controllers) controller.abort();
+      lifecycle.abort();
+      owner.dispose();
     },
   };
 }

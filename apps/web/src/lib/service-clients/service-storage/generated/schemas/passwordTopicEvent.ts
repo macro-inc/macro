@@ -5,6 +5,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PasswordTopicEventOneOf } from './passwordTopicEventOneOf';
+import type { PasswordTopicEventOneOfFive } from './passwordTopicEventOneOfFive';
+import type { PasswordTopicEventOneOfSeven } from './passwordTopicEventOneOfSeven';
 import type { PasswordTopicEventOneOfThree } from './passwordTopicEventOneOfThree';
 
 /**
@@ -12,4 +14,6 @@ import type { PasswordTopicEventOneOfThree } from './passwordTopicEventOneOfThre
  */
 export type PasswordTopicEvent =
   | PasswordTopicEventOneOf
-  | PasswordTopicEventOneOfThree;
+  | PasswordTopicEventOneOfThree
+  | PasswordTopicEventOneOfFive
+  | PasswordTopicEventOneOfSeven;

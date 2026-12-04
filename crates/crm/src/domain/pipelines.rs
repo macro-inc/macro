@@ -18,7 +18,7 @@ use requirements::StageRequirement;
 use super::{
     auth::CrmTeamReceipt,
     import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest},
-    stages::StageDefinitionStore,
+    stages::{DefaultStageStore, DefaultStages},
 };
 use bot_id::BotId;
 use chrono::{DateTime, Utc};
@@ -1108,7 +1108,7 @@ where
     R: PipelineRepo,
     D: DatabaseStorageService,
     A: EntityAccessService + AccessiblePipelines,
-    S: StageDefinitionStore,
+    S: DefaultStageStore,
 {
     /// Check a row or schema batch against `receipt`'s pipeline, take the
     /// pipeline's write lock, and fill the batch's defaults and stage rules:
@@ -1227,7 +1227,7 @@ where
     R: PipelineRepo,
     D: DatabaseStorageTransactions<Transaction = R::Guard>,
     A: EntityAccessService + AccessiblePipelines,
-    S: StageDefinitionStore,
+    S: DefaultStageStore,
 {
     async fn create(
         &self,
@@ -1248,21 +1248,7 @@ where
         // The team's stages describe its sales process, which a generic
         // pipeline makes no assumption about.
         let labels = if input.record_type.is_some() {
-            let stages = self.stages.get_team_stage_set(&team).await?;
-            stages
-                .map(|set| {
-                    set.stages
-                        .into_iter()
-                        .map(|stage| stage.label)
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_else(|| {
-                    use system_properties::StageOption::*;
-                    [Lead, Qualified, Demo, Trial, Negotiation, Customer, Churned]
-                        .into_iter()
-                        .map(|stage| stage.display_value().to_owned())
-                        .collect()
-                })
+            DefaultStages::from_stored(self.stages.default_stages(&team).await?).labels()
         } else {
             Vec::new()
         };

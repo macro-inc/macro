@@ -31,7 +31,7 @@ pub struct CreateCompanyResponse {
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "CreateCompany",
-    description = "Add a company to the user's team CRM by name and optional web domain, as New Company in the CRM does. Companies a team emails are usually added automatically, so check ListCompanies first. Set its stage, owner, and other properties afterwards with SetEntityProperty (entity type company)."
+    description = "Add a company to the user's team CRM by name and optional web domain, as New Company in the CRM does. Companies a team emails are usually added automatically, so check ListCompanies first. Set its custom properties afterwards with SetEntityProperty (entity type company), and track a deal with it by adding it to a pipeline with AddToPipeline."
 )]
 pub struct CreateCompany {
     /// Display name.
