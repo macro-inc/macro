@@ -23,7 +23,6 @@ import {
   isPerson,
   maxEventsPerDay,
   maxPerDay,
-  reflectAfter,
   stance,
   type Who,
 } from './rules.ts';
@@ -159,6 +158,13 @@ const instantOf = (text: string): Temporal.Instant | undefined => {
 
 const notHere = 'not a message from a person here';
 
+/** What an outcome about a detail, not an event, is called. */
+export const detailOutcome = 'detail';
+
+/** A sender's display name to record, or '' to keep the one on record: a Macro id or an address is no name. */
+export const nameOf = (from: string): string =>
+  from.startsWith('macro|') || from.includes('@') ? '' : from;
+
 /**
  * Applies what the model proposed. Everything is checked against the messages
  * it was given: an unknown message id, a bot, or the agent itself is refused, and
@@ -213,7 +219,7 @@ export const applyProposal = async (
       continue;
     }
     const refused: string[] = [];
-    await store.update(message.sender_id, message.from, (person) => {
+    await store.update(message.sender_id, nameOf(message.from), (person) => {
       const why = acceptEvent(person, act, message);
       if (why !== undefined) {
         refused.push(why);
@@ -243,7 +249,12 @@ export const applyProposal = async (
       ? byId.get(proposed.data.message_id)
       : undefined;
     if (!proposed.success || message === undefined) {
-      outcomes.push({ who: '?', what: 'detail', kept: false, why: notHere });
+      outcomes.push({
+        who: '?',
+        what: detailOutcome,
+        kept: false,
+        why: notHere,
+      });
       continue;
     }
     const fact = clean(proposed.data.fact, maxNote);
@@ -251,13 +262,13 @@ export const applyProposal = async (
     if (!verdict.keep) {
       outcomes.push({
         who: message.sender_id,
-        what: 'detail',
+        what: detailOutcome,
         kept: false,
         why: verdict.why,
       });
       continue;
     }
-    await store.update(message.sender_id, message.from, (person) =>
+    await store.update(message.sender_id, nameOf(message.from), (person) =>
       person.details.some((detail) => detail.fact === fact)
         ? person
         : {
@@ -273,30 +284,9 @@ export const applyProposal = async (
             ],
           }
     );
-    outcomes.push({ who: message.sender_id, what: 'detail', kept: true });
+    outcomes.push({ who: message.sender_id, what: detailOutcome, kept: true });
   }
   return outcomes;
-};
-
-/** Has enough happened since the agent last thought about them? Importance adds up, as in Park et al. */
-export const shouldReflect = (
-  person: Person,
-  now: Temporal.Instant
-): boolean => {
-  const since = instantOf(person.reflection?.at ?? '');
-  const fresh = person.events.filter(
-    ({ forgotten, at }) =>
-      forgotten !== true &&
-      (since === undefined ||
-        Temporal.Instant.compare(Temporal.Instant.from(at), since) > 0)
-  );
-  return (
-    fresh.reduce((sum, { importance }) => sum + importance, 0) >=
-      reflectAfter ||
-    (person.reflection !== undefined &&
-      fresh.length > 0 &&
-      person.reflection.stance !== stance(feel(person.events, now)))
-  );
 };
 
 export const reflectPrompt = (person: Person, name: string): string => {
