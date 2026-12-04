@@ -1,10 +1,9 @@
 # apps/web/tests/channels-e2e
 
-## What it is
-
-The end-to-end suite for channels (team chat): the built web app in Chromium
-against a whole local stack, with four seeded people for each parallel worker,
-in separate browser profiles. [README.md](README.md) has how to run and extend it.
+End-to-end suite for channels: the built web app in Chromium against a whole
+local stack, four seeded people per parallel worker, each in its own browser
+profile. [README.md](README.md) covers running and extending it. Unit and
+component tests of channel code live beside it in `src/features/channel`.
 
 ## Start here
 
@@ -12,53 +11,34 @@ in separate browser profiles. [README.md](README.md) has how to run and extend i
 - `harness/channel.ts`: the page object for an open channel.
 - `ledger/inventory.tsv`: what channels do and which tests cover it.
 
-## Scope
+## Gotchas
 
-- Owns: what a person sees and does in channels, across two or more people.
-- Not here: unit and component tests of channel code → beside that code in
-  `apps/web/src/features/channel`.
+- Assert only what is on screen. A test that reads a request, a cache, or app
+  state stops holding when message storage or sync changes.
+- Never write a person's email address or id in a test; take people from the
+  `people` fixture, since each worker has its own.
+- The message list is virtualised: rows outside the window aren't in the DOM,
+  and a row is drawn a moment before its text.
+- Rows left by earlier runs (DMs last for the stack's life) can make a test
+  pass that fails for a new account; check it with a fresh cast.
+- A known defect is `knownDefect()` plus a row in `ledger/known-defects.tsv`,
+  never a weakened assertion. One that shows only sometimes, or on one machine
+  and not another, wraps its check in `failsSometimes` and is listed in
+  `ledger/intermittent-defects.tsv`.
+- For a change that must reach another open page live, use `arrivesLive`,
+  which also requires it after a reload.
+- Make bulk history in `harness/history.ts` before the run; posting hundreds
+  of messages during tests stalls their authors' pages.
+- The mark on a link's target message lasts one second; observe it first.
+- ArrowUp from the composer can lose the keyboard on a busy page; reach the
+  message list with Escape.
+- A write in a page's first second may not send on builds that queue writes
+  on the device; wait for the other person's page to show it before reloading.
 
 ## Checks
 
-- `cd apps/web && just test-channels-e2e <instance>` against a running stack
-  seeded with `seed/scenarios/channels-e2e.json`.
-- `bun tests/channels-e2e/ledger/check.ts` after adding, renaming or removing
+- `just test-channels-e2e <instance>` from `apps/web`, against a stack seeded
+  with `seed/scenarios/channels-e2e.json`.
+- `bun tests/channels-e2e/ledger/check.ts` after adding, renaming, or removing
   a test.
-- CI: `Channels end-to-end` (`channels_e2e.yml`) on pushes to `main` and
-  nightly, not in `PR CI`; on a branch,
-  `gh workflow run channels_e2e.yml --ref <branch>`.
-
-## Gotchas
-
-- Assert only what is on screen. A test that reads a request, a cache or app
-  state stops holding when message storage or sync changes, which is what the
-  suite exists to check.
-- The message list is virtualised: rows outside the window are not in the
-  DOM, and a row is drawn a moment before its text.
-- Never write a person's email address or id in a test: each worker has
-  people of its own, so take them from the `people` fixture.
-- A row left by an earlier run (a direct message lasts for the life of the
-  stack) can make an assertion pass that fails for a new account; check that
-  a test passes for a cast that has never run it.
-- Posting hundreds of messages while tests run stalls every open page of
-  their authors; make bulk history in `harness/history.ts`, before the run.
-- The mark on a link's target message lasts one second: observe it before
-  waiting on anything slow.
-- A test for a known defect is `knownDefect()` (from the fixtures) plus a
-  row in `ledger/known-defects.tsv`, never a weakened assertion. A defect that shows
-  only sometimes cannot be marked that way: wrap its check in `failsSometimes`
-  and list the test in `ledger/intermittent-defects.tsv`. For a check that an
-  open page shows someone else's change live, use `arrivesLive`, which also
-  requires the change after a reload.
-- ArrowUp from the composer can lose the keyboard to the composer again on a
-  busy page (KEY-05): a test about something else reaches the message list
-  with Escape.
-- A defect that shows on one machine in every run and on another in none
-  (a list read again before a write is in it: CHN-02, ACC-06, DM-01, MEM-03)
-  is intermittent, not known: CI and a developer's stack disagree about it.
-- Global setup empties each cast's favorite channels: the sidebar draws only
-  the rows near its window, so leftovers push a new row out of the page.
-- A message sent, or a reaction changed, in the first second after a page
-  loads may not be sent on a build that queues writes on the device: a test
-  that is not about that waits for the other person's page to show it before
-  reloading.
+- CI runs `channels_e2e.yml` on `main` and nightly, not in PR CI.
