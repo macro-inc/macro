@@ -51,64 +51,70 @@ it.each([SYSTEM_PROPERTY_IDS.DEPENDS_ON, SYSTEM_PROPERTY_IDS.BLOCKING])(
   }
 );
 
-it('loads 1001 task facts in three requests and releases facts when the search closes', async () => {
-  const requests: string[][] = [];
-  const submitted = Promise.withResolvers<void>();
-  const exchange: Exchange = () => (operations) =>
-    pipe(
-      operations,
-      filter((operation) => operation.kind === 'query'),
-      map((operation) => {
-        const raw: unknown = operation.variables?.taskIds;
-        const ids = Array.isArray(raw)
-          ? raw.filter((id: unknown): id is string => typeof id === 'string')
-          : [];
-        requests.push(ids);
-        if (requests.length === 3) submitted.resolve();
-        return {
-          operation,
-          stale: false,
-          hasNext: false,
-          data: {
-            user: {
-              id: 'viewer',
-              taskDependencyStates: ids.map((id) => ({
-                __typename: 'GraphqlTaskDependencyState',
-                id,
-                isBlocked: false,
-                openBlockerIds: [],
-                visibleBlockerIds: [],
-                properties: [],
-              })),
+it.each([
+  { total: 1001, batches: [500, 500, 1] },
+  { total: 2002, batches: [500, 500, 500, 500, 2] },
+])(
+  'loads $total facts in bounded requests and releases them when closed',
+  async ({ total, batches }) => {
+    const requests: string[][] = [];
+    const submitted = Promise.withResolvers<void>();
+    const exchange: Exchange = () => (operations) =>
+      pipe(
+        operations,
+        filter((operation) => operation.kind === 'query'),
+        map((operation) => {
+          const raw: unknown = operation.variables?.taskIds;
+          const ids = Array.isArray(raw)
+            ? raw.filter((id: unknown): id is string => typeof id === 'string')
+            : [];
+          requests.push(ids);
+          if (requests.length === batches.length) submitted.resolve();
+          return {
+            operation,
+            stale: false,
+            hasNext: false,
+            data: {
+              user: {
+                id: 'viewer',
+                taskDependencyStates: ids.map((id) => ({
+                  __typename: 'GraphqlTaskDependencyState',
+                  id,
+                  isBlocked: false,
+                  openBlockerIds: [],
+                  visibleBlockerIds: [],
+                  properties: [],
+                })),
+              },
             },
-          },
-        };
-      })
+          };
+        })
+      );
+    fixture.client = createClient({
+      url: 'https://example.test/graphql',
+      exchanges: [exchange],
+    });
+    const ids = Array.from(
+      { length: total },
+      (_, index) =>
+        `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`
     );
-  fixture.client = createClient({
-    url: 'https://example.test/graphql',
-    exchanges: [exchange],
-  });
-  const ids = Array.from(
-    { length: 1001 },
-    (_, index) =>
-      `00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`
-  );
-  const [selected, setSelected] = createSignal([
-    ...ids,
-    ids[0],
-    'optimistic-task',
-  ]);
-  const source = createRoot((dispose) => {
-    onTestFinished(dispose);
-    return createTaskDependencyStatesSource(selected);
-  });
-  await submitted.promise;
-  expect(requests.map((request) => request.length)).toEqual([500, 500, 1]);
-  expect(source.states().size).toBe(1001);
-  setSelected([]);
-  expect(source.states().size).toBe(0);
-});
+    const [selected, setSelected] = createSignal([
+      ...ids,
+      ids[0],
+      'optimistic-task',
+    ]);
+    const source = createRoot((dispose) => {
+      onTestFinished(dispose);
+      return createTaskDependencyStatesSource(selected);
+    });
+    await submitted.promise;
+    expect(requests.map((request) => request.length)).toEqual(batches);
+    expect(source.states().size).toBe(total);
+    setSelected([]);
+    expect(source.states().size).toBe(0);
+  }
+);
 
 it('keeps sealed arrival-order batches when later pages append smaller IDs', async () => {
   const requests: string[][] = [];
