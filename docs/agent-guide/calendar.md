@@ -300,7 +300,10 @@ response and a failed write followed by another click.
 Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
-Every slot renders its real dated grid throughout gestures and loading. FullCalendar
+When the calendar opens only the visible slot builds its grid; the others follow
+one per idle moment, nearest first, and a slot that comes into view by paging or
+a swipe is built in that same frame, so no page ever shows empty. Every built
+slot renders its real dated grid throughout gestures and loading. FullCalendar
 instances survive recycled date assignments and are replaced only when the view type
 changes. Phone Month uses MonthGrid without a hidden FullCalendar. Scroll position
 stays shared. No projected page or separate shared live grid sits behind the real grid.

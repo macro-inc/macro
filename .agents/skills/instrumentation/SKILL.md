@@ -83,6 +83,10 @@ hold releases.
   restart it when the subtree shows a different entity in place; pending
   phases move to the new run. Unmounting before it settles ends it, and its
   open phases, as `flow.outcome=cancelled`.
+- **Work nobody waits for: `<OutsideFlow>`** around content built ahead of
+  need, such as the calendar's off-screen pages built in idle time: its phases
+  and requests leave the enclosing flow, so the view is ready when what the
+  reader sees is.
 - **Async phases: `useFlow()`** during component setup, then
   `flow.task('block.data', async (span) => ...)` for imperative loading. It
   holds the flow until the promise settles and runs the synchronous start in
