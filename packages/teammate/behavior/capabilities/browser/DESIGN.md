@@ -91,7 +91,10 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   snapshot (masked before it is cut or written to `snapshots/`), text, titles, URLs, a dialog, the
   events and what `withPage` returns. Only the words are masked, never the page, so a ref still
   acts on the real element. The `browser.step` and `browser.with_page` spans count them
-  (`browser.secrets_masked`). Screenshots aren't masked: an image of a token is a known gap.
+  (`browser.secrets_masked`). A screenshot blacks out secret fields (`shot.ts`) but not secret
+  words: an image of a token is a known gap. A whole-screen capture masks the secret fields of
+  every frame of every open tab, since the display may show any of them, and refuses when one
+  can't be masked; other programs' windows on the display are not masked.
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
   clipboard. Typing a password with `fill` is what the docs tell it never to do. While the secret
