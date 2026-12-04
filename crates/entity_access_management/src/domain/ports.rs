@@ -4,7 +4,7 @@
 
 use model_entity::EntityType;
 
-use crate::domain::models::EntityAccessManagementError;
+use crate::domain::models::{AccessInheritanceState, EntityAccessManagementError};
 
 /// Repository for persisting entity_access in the database.
 pub trait EntityAccessManagementRepository: Clone + Send + Sync + 'static {
@@ -61,4 +61,43 @@ pub trait EntityAccessManagementService: Clone + Send + Sync + 'static {
         old_project_id: Option<&uuid::Uuid>,
         new_project_id: Option<&uuid::Uuid>,
     ) -> impl Future<Output = Result<(), EntityAccessManagementError>> + Send;
+}
+
+/// Outbound repository port for reading and toggling per-entity access inheritance overrides.
+pub trait AccessInheritanceRepository: Clone + Send + Sync + 'static {
+    /// Error returned by repository operations.
+    type Err: Into<anyhow::Error> + Send + std::fmt::Debug;
+
+    /// Read the current inheritance state and parent container summary for an entity.
+    fn get_access_inheritance(
+        &self,
+        entity_id: &uuid::Uuid,
+        entity_type: EntityType,
+    ) -> impl Future<Output = Result<AccessInheritanceState, Self::Err>> + Send;
+
+    /// Enable or disable parent-container access inheritance for an entity.
+    fn set_access_inheritance(
+        &self,
+        entity_id: &uuid::Uuid,
+        entity_type: EntityType,
+        inherit_parent_access: bool,
+    ) -> impl Future<Output = Result<AccessInheritanceState, Self::Err>> + Send;
+}
+
+/// Domain service for reading and toggling per-entity access inheritance overrides.
+pub trait AccessInheritanceService: Clone + Send + Sync + 'static {
+    /// Read the current inheritance state and parent container summary for an entity.
+    fn get_access_inheritance(
+        &self,
+        entity_id: &uuid::Uuid,
+        entity_type: EntityType,
+    ) -> impl Future<Output = Result<AccessInheritanceState, EntityAccessManagementError>> + Send;
+
+    /// Enable or disable parent-container access inheritance for an entity.
+    fn set_access_inheritance(
+        &self,
+        entity_id: &uuid::Uuid,
+        entity_type: EntityType,
+        inherit_parent_access: bool,
+    ) -> impl Future<Output = Result<AccessInheritanceState, EntityAccessManagementError>> + Send;
 }

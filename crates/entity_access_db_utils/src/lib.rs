@@ -7,6 +7,7 @@ mod test;
 
 pub mod channel_share;
 pub mod direct_share;
+pub mod inheritance;
 pub mod project_grants;
 pub mod scoped_grants;
 pub mod source_grants;
@@ -315,8 +316,11 @@ pub struct SimpleEntity {
     pub entity_type: String,
 }
 
-/// Gets all nested entities for a given project
-/// Includes the project itself
+/// Gets all nested entities for a given project that inherit from it.
+///
+/// Includes the project itself (and its linked initiative, if this container
+/// backs a Project). Stops descending into strict child folders or items that
+/// have an entry in `entity_access_inheritance_override`.
 #[tracing::instrument(skip(transaction), err)]
 pub async fn get_nested_project_entities(
     transaction: &mut Transaction<'_, Postgres>,
@@ -325,39 +329,102 @@ pub async fn get_nested_project_entities(
     let results = sqlx::query!(
             r#"
             WITH RECURSIVE child_projects AS (
-                SELECT id FROM "Project" WHERE id = $1
+                SELECT id, initiative_id
+                FROM "Project"
+                WHERE id = $1
 
                 UNION ALL
 
-                SELECT p.id FROM "Project" p
+                SELECT p.id, p.initiative_id
+                FROM "Project" p
                 INNER JOIN child_projects cp ON p."parentId" = cp.id
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM entity_access_inheritance_override ov
+                    WHERE ov.entity_type = 'project'
+                      AND ov.entity_id = CASE
+                          WHEN p.id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                          THEN p.id::uuid
+                      END
+                )
             )
             SELECT id as "entity_id!", 'project' as "entity_type!" FROM child_projects
 
             UNION ALL
 
+            SELECT cp.initiative_id::text as "entity_id!", 'initiative' as "entity_type!"
+            FROM child_projects cp
+            WHERE cp.initiative_id IS NOT NULL
+              AND (
+                  cp.id = $1
+                  OR NOT EXISTS (
+                      SELECT 1
+                      FROM entity_access_inheritance_override ov
+                      WHERE ov.entity_type = 'initiative'
+                        AND ov.entity_id = cp.initiative_id
+                  )
+              )
+
+            UNION ALL
+
             SELECT d.id as "entity_id!", 'document' as "entity_type!" FROM "Document" d
             WHERE d."projectId" IN (SELECT id FROM child_projects)
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM entity_access_inheritance_override ov
+                  WHERE ov.entity_type = 'document'
+                    AND ov.entity_id = CASE
+                        WHEN d.id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                        THEN d.id::uuid
+                    END
+              )
 
             UNION ALL
 
             SELECT c.id as "entity_id!", 'chat' as "entity_type!" FROM "Chat" c
             WHERE c."projectId" IN (SELECT id FROM child_projects)
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM entity_access_inheritance_override ov
+                  WHERE ov.entity_type = 'chat'
+                    AND ov.entity_id = CASE
+                        WHEN c.id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                        THEN c.id::uuid
+                    END
+              )
 
             UNION ALL
 
             SELECT et.id::text as "entity_id!", 'email_thread' as "entity_type!" FROM email_threads et
             WHERE et.project_id IN (SELECT id FROM child_projects)
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM entity_access_inheritance_override ov
+                  WHERE ov.entity_type = 'email_thread'
+                    AND ov.entity_id = et.id
+              )
 
             UNION ALL
 
             SELECT de.database_id::text as "entity_id!", 'database' as "entity_type!" FROM database_entities de
             WHERE de.project_id IN (SELECT id FROM child_projects)
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM entity_access_inheritance_override ov
+                  WHERE ov.entity_type = 'database'
+                    AND ov.entity_id = de.database_id
+              )
 
             UNION ALL
 
             SELECT f.id::text as "entity_id!", 'form' as "entity_type!" FROM forms f
             WHERE f.project_id IN (SELECT id FROM child_projects)
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM entity_access_inheritance_override ov
+                  WHERE ov.entity_type = 'form'
+                    AND ov.entity_id = f.id
+              )
             "#,
             &project_id.to_string()
         )
@@ -371,7 +438,8 @@ pub async fn get_nested_project_entities(
     Ok(results)
 }
 
-/// Walks up the project tree and grabs all projects including the project provided id
+/// Walks up the project tree for inheritance propagation, starting with `project_id`
+/// and stopping before any parent of a container with an active inheritance override.
 #[tracing::instrument(skip(transaction), err)]
 pub async fn walk_up_project_tree(
     transaction: &mut Transaction<'_, Postgres>,
@@ -380,15 +448,69 @@ pub async fn walk_up_project_tree(
     let results = sqlx::query!(
         r#"
             WITH RECURSIVE parent_projects AS (
-                -- Base case: the project itself
-                SELECT id, name, "parentId"
+                SELECT
+                    p.id,
+                    p."parentId",
+                    EXISTS (
+                        SELECT 1
+                        FROM entity_access_inheritance_override ov
+                        WHERE ov.entity_type = 'project'
+                          AND ov.entity_id = CASE
+                              WHEN p.id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                              THEN p.id::uuid
+                          END
+                    ) AS stops_here
+                FROM "Project" p
+                WHERE p.id = $1
+
+                UNION ALL
+
+                SELECT
+                    p.id,
+                    p."parentId",
+                    EXISTS (
+                        SELECT 1
+                        FROM entity_access_inheritance_override ov
+                        WHERE ov.entity_type = 'project'
+                          AND ov.entity_id = CASE
+                              WHEN p.id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                              THEN p.id::uuid
+                          END
+                    ) AS stops_here
+                FROM "Project" p
+                INNER JOIN parent_projects pp ON p.id = pp."parentId"
+                WHERE NOT pp.stops_here
+            )
+            SELECT id as "id!"
+            FROM parent_projects
+            "#,
+        &project_id.to_string()
+    )
+    .map(|p| macro_uuid::string_to_uuid(&p.id).unwrap())
+    .fetch_all(transaction.as_mut())
+    .await?;
+
+    Ok(results)
+}
+
+/// Walks up every ancestor container from `project_id` to root regardless of
+/// inheritance overrides. Used when deleting inherited grants on move, removal,
+/// or restriction so no stale ancestor grant can ever survive.
+#[tracing::instrument(skip(transaction), err)]
+pub async fn walk_up_all_project_ancestors(
+    transaction: &mut Transaction<'_, Postgres>,
+    project_id: &macro_uuid::Uuid,
+) -> Result<Vec<macro_uuid::Uuid>, sqlx::Error> {
+    let results = sqlx::query!(
+        r#"
+            WITH RECURSIVE parent_projects AS (
+                SELECT id, "parentId"
                 FROM "Project"
                 WHERE id = $1
 
                 UNION ALL
 
-                -- Recursive case: walk up to the parent
-                SELECT p.id, p.name, p."parentId"
+                SELECT p.id, p."parentId"
                 FROM "Project" p
                 INNER JOIN parent_projects pp ON p.id = pp."parentId"
             )
@@ -397,7 +519,7 @@ pub async fn walk_up_project_tree(
             "#,
         &project_id.to_string()
     )
-    .map(|p| macro_uuid::string_to_uuid(&p.id).unwrap()) // SAFETY: the project_id is always a uuid, we just haven't migrated the type to be that in the db schema
+    .map(|p| macro_uuid::string_to_uuid(&p.id).unwrap())
     .fetch_all(transaction.as_mut())
     .await?;
 
@@ -467,8 +589,18 @@ pub async fn update_entity_access_channel_share_permissions(
                 )));
             }
             EntityType::Project => {
-                // Get all items in project
+                let paired_initiative =
+                    inheritance::initiative_id_for_project(transaction.as_mut(), entity_id).await?;
                 let project_items = get_nested_project_entities(transaction, entity_id).await?;
+                let mut target_ids: Vec<macro_uuid::Uuid> = project_items
+                    .iter()
+                    .filter_map(|p| macro_uuid::string_to_uuid(&p.entity_id).ok())
+                    .collect();
+                if let Some(init_id) = paired_initiative
+                    && !target_ids.contains(&init_id)
+                {
+                    target_ids.push(init_id);
+                }
 
                 sqlx::query!(
                     r#"
@@ -477,10 +609,7 @@ pub async fn update_entity_access_channel_share_permissions(
                     AND (entity_id = ANY($2) OR granted_from_project_id = ANY($3))
                     "#,
                     &remove_channel_ids,
-                    &project_items
-                        .iter()
-                        .map(|p| macro_uuid::string_to_uuid(&p.entity_id).unwrap())
-                        .collect::<Vec<macro_uuid::Uuid>>(),
+                    &target_ids,
                     &project_items
                         .iter()
                         .filter_map(|p| {
@@ -495,6 +624,42 @@ pub async fn update_entity_access_channel_share_permissions(
                 .execute(transaction.as_mut())
                 .await?;
             }
+            EntityType::Initiative => {
+                sqlx::query!(
+                    r#"
+                    DELETE FROM entity_access
+                    WHERE entity_id = $1 AND entity_type = 'initiative'
+                    AND source_id = ANY($2) AND source_type = 'channel'
+                    AND granted_from_project_id IS NULL
+                    "#,
+                    entity_id,
+                    &remove_channel_ids,
+                )
+                .execute(transaction.as_mut())
+                .await?;
+
+                if let Some(backing_id) =
+                    inheritance::backing_project_id_for_initiative(transaction.as_mut(), entity_id)
+                        .await?
+                {
+                    let backing_str = backing_id.to_string();
+                    sqlx::query!(
+                        r#"
+                        DELETE FROM entity_access
+                        WHERE (source_id = ANY($1) AND source_type = 'channel')
+                          AND (
+                              (entity_id = $2 AND entity_type = 'project' AND granted_from_project_id IS NULL)
+                              OR granted_from_project_id = $3
+                          )
+                        "#,
+                        &remove_channel_ids,
+                        backing_id,
+                        backing_str,
+                    )
+                    .execute(transaction.as_mut())
+                    .await?;
+                }
+            }
             EntityType::Database
             | EntityType::CrmPipeline
             | EntityType::Form
@@ -503,7 +668,6 @@ pub async fn update_entity_access_channel_share_permissions(
             | EntityType::Document
             | EntityType::EmailThread
             | EntityType::Call
-            | EntityType::Initiative
             | EntityType::ExternalChat => {
                 sqlx::query!(
                     r#"
@@ -548,74 +712,58 @@ pub async fn update_entity_access_channel_share_permissions(
                 )));
             }
             EntityType::Project => {
-                // (a) Direct grant on the project itself (granted_from_project_id IS NULL)
-                let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
-                    "INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) ",
-                );
-                qb.push_values(&upsert_channel_ids, |mut b, (channel_id, access_level)| {
-                    b.push_bind(entity_id)
-                        .push_bind("project")
-                        .push_bind(channel_id)
-                        .push_bind(EntityAccessSourceType::Channel)
-                        .push_bind(*access_level);
-                });
-                qb.push(
-                    " ON CONFLICT (entity_id, entity_type, source_id, source_type) \
-                      WHERE granted_from_project_id IS NULL \
-                      DO UPDATE SET access_level = EXCLUDED.access_level, updated_at = NOW()",
-                );
-                qb.build().execute(transaction.as_mut()).await?;
-
-                // (b) Inherited grants on every nested entity (granted_from_project_id = project_id)
-                let project_items = get_nested_project_entities(transaction, entity_id).await?;
-                let granted_from = entity_id.to_string();
-
-                // Cross-join nested entities × upsert channel perms, excluding the
-                // project itself (already covered by step (a) under a different
-                // partial unique index).
-                let rows: Vec<_> = project_items
-                    .iter()
-                    .filter(|e| !(e.entity_type == "project" && e.entity_id == granted_from))
-                    .filter_map(|e| {
-                        macro_uuid::string_to_uuid(&e.entity_id)
-                            .ok()
-                            .map(|id| (id, e.entity_type.clone()))
-                    })
-                    .flat_map(|(nested_id, nested_type)| {
-                        upsert_channel_ids
-                            .iter()
-                            .map(move |(channel_id, access_level)| {
-                                (
-                                    nested_id,
-                                    nested_type.clone(),
-                                    channel_id.clone(),
-                                    *access_level,
-                                )
-                            })
-                    })
-                    .collect();
-
-                if !rows.is_empty() {
-                    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
-                        "INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level, granted_from_project_id) ",
-                    );
-                    qb.push_values(
-                        &rows,
-                        |mut b, (nested_id, nested_type, channel_id, access_level)| {
-                            b.push_bind(nested_id)
-                                .push_bind(nested_type)
-                                .push_bind(channel_id)
-                                .push_bind(EntityAccessSourceType::Channel)
-                                .push_bind(*access_level)
-                                .push_bind(&granted_from);
-                        },
-                    );
-                    qb.push(
-                        " ON CONFLICT (entity_id, entity_type, source_id, source_type, granted_from_project_id) \
-                          WHERE granted_from_project_id IS NOT NULL \
-                          DO UPDATE SET access_level = EXCLUDED.access_level, updated_at = NOW()",
-                    );
-                    qb.build().execute(transaction.as_mut()).await?;
+                let paired_initiative =
+                    inheritance::initiative_id_for_project(transaction.as_mut(), entity_id).await?;
+                upsert_direct_channel_grants(
+                    transaction,
+                    entity_id,
+                    "project",
+                    &upsert_channel_ids,
+                )
+                .await?;
+                if let Some(init_id) = paired_initiative {
+                    upsert_direct_channel_grants(
+                        transaction,
+                        &init_id,
+                        "initiative",
+                        &upsert_channel_ids,
+                    )
+                    .await?;
+                }
+                propagate_channel_grants_to_project_descendants(
+                    transaction,
+                    entity_id,
+                    paired_initiative.as_ref(),
+                    &upsert_channel_ids,
+                )
+                .await?;
+            }
+            EntityType::Initiative => {
+                upsert_direct_channel_grants(
+                    transaction,
+                    entity_id,
+                    "initiative",
+                    &upsert_channel_ids,
+                )
+                .await?;
+                if let Some(backing_id) =
+                    inheritance::backing_project_id_for_initiative(transaction.as_mut(), entity_id)
+                        .await?
+                {
+                    upsert_direct_channel_grants(
+                        transaction,
+                        &backing_id,
+                        "project",
+                        &upsert_channel_ids,
+                    )
+                    .await?;
+                    propagate_channel_grants_to_project_descendants(
+                        transaction,
+                        &backing_id,
+                        Some(entity_id),
+                        &upsert_channel_ids,
+                    )
+                    .await?;
                 }
             }
             EntityType::Database
@@ -626,28 +774,104 @@ pub async fn update_entity_access_channel_share_permissions(
             | EntityType::Document
             | EntityType::EmailThread
             | EntityType::Call
-            | EntityType::Initiative
             | EntityType::ExternalChat => {
                 let entity_type_str = entity_type.as_ref();
-
-                let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
-                    "INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) ",
-                );
-                qb.push_values(&upsert_channel_ids, |mut b, (channel_id, access_level)| {
-                    b.push_bind(entity_id)
-                        .push_bind(entity_type_str)
-                        .push_bind(channel_id)
-                        .push_bind(EntityAccessSourceType::Channel)
-                        .push_bind(*access_level);
-                });
-                qb.push(
-                    " ON CONFLICT (entity_id, entity_type, source_id, source_type) \
-                      WHERE granted_from_project_id IS NULL \
-                      DO UPDATE SET access_level = EXCLUDED.access_level, updated_at = NOW()",
-                );
-                qb.build().execute(transaction.as_mut()).await?;
+                upsert_direct_channel_grants(
+                    transaction,
+                    entity_id,
+                    entity_type_str,
+                    &upsert_channel_ids,
+                )
+                .await?;
             }
         }
+    }
+
+    Ok(())
+}
+
+async fn upsert_direct_channel_grants(
+    transaction: &mut Transaction<'_, Postgres>,
+    entity_id: &macro_uuid::Uuid,
+    entity_type: &str,
+    upsert_channel_ids: &[(String, AccessLevel)],
+) -> Result<(), sqlx::Error> {
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
+        "INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) ",
+    );
+    qb.push_values(upsert_channel_ids, |mut b, (channel_id, access_level)| {
+        b.push_bind(entity_id)
+            .push_bind(entity_type)
+            .push_bind(channel_id)
+            .push_bind(EntityAccessSourceType::Channel)
+            .push_bind(*access_level);
+    });
+    qb.push(
+        " ON CONFLICT (entity_id, entity_type, source_id, source_type) \
+          WHERE granted_from_project_id IS NULL \
+          DO UPDATE SET access_level = EXCLUDED.access_level, updated_at = NOW()",
+    );
+    qb.build().execute(transaction.as_mut()).await?;
+    Ok(())
+}
+
+async fn propagate_channel_grants_to_project_descendants(
+    transaction: &mut Transaction<'_, Postgres>,
+    project_id: &macro_uuid::Uuid,
+    paired_initiative_id: Option<&macro_uuid::Uuid>,
+    upsert_channel_ids: &[(String, AccessLevel)],
+) -> Result<(), sqlx::Error> {
+    let project_items = get_nested_project_entities(transaction, project_id).await?;
+    let granted_from = project_id.to_string();
+    let paired_initiative_str = paired_initiative_id.map(ToString::to_string);
+
+    let rows: Vec<_> = project_items
+        .iter()
+        .filter(|e| !(e.entity_type == "project" && e.entity_id == granted_from))
+        .filter(|e| {
+            !(e.entity_type == "initiative"
+                && paired_initiative_str.as_deref() == Some(e.entity_id.as_str()))
+        })
+        .filter_map(|e| {
+            macro_uuid::string_to_uuid(&e.entity_id)
+                .ok()
+                .map(|id| (id, e.entity_type.clone()))
+        })
+        .flat_map(|(nested_id, nested_type)| {
+            upsert_channel_ids
+                .iter()
+                .map(move |(channel_id, access_level)| {
+                    (
+                        nested_id,
+                        nested_type.clone(),
+                        channel_id.clone(),
+                        *access_level,
+                    )
+                })
+        })
+        .collect();
+
+    if !rows.is_empty() {
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
+            "INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level, granted_from_project_id) ",
+        );
+        qb.push_values(
+            &rows,
+            |mut b, (nested_id, nested_type, channel_id, access_level)| {
+                b.push_bind(nested_id)
+                    .push_bind(nested_type)
+                    .push_bind(channel_id)
+                    .push_bind(EntityAccessSourceType::Channel)
+                    .push_bind(*access_level)
+                    .push_bind(&granted_from);
+            },
+        );
+        qb.push(
+            " ON CONFLICT (entity_id, entity_type, source_id, source_type, granted_from_project_id) \
+              WHERE granted_from_project_id IS NOT NULL \
+              DO UPDATE SET access_level = EXCLUDED.access_level, updated_at = NOW()",
+        );
+        qb.build().execute(transaction.as_mut()).await?;
     }
 
     Ok(())

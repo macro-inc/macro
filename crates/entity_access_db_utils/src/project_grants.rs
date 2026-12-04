@@ -9,8 +9,9 @@ use models_entity_access_management::EntityAccessSourceType;
 use models_permissions::share_permission::access_level::AccessLevel;
 use sqlx::{PgConnection, Postgres, QueryBuilder, Transaction};
 
+use crate::inheritance::is_inheritance_disabled;
 use crate::scoped_grants::{EntityGrant, Grant, refuse_added_access_across, refuse_grant};
-use crate::{get_nested_project_entities, walk_up_project_tree};
+use crate::{get_nested_project_entities, walk_up_all_project_ancestors, walk_up_project_tree};
 
 /// A grant made directly on a folder, which the folder's contents inherit.
 #[derive(Clone, Debug)]
@@ -119,6 +120,9 @@ pub async fn refuse_filing(
     project_id: &macro_uuid::Uuid,
 ) -> Result<(), sqlx::Error> {
     if agent_correlation::context::may_share() {
+        return Ok(());
+    }
+    if is_inheritance_disabled(transaction.as_mut(), entity_id, entity_type).await? {
         return Ok(());
     }
     let project_ids = walk_up_project_tree(transaction, project_id).await?;
@@ -276,6 +280,9 @@ pub async fn inherit_project_grants(
     entity_type: EntityType,
     project_id: &macro_uuid::Uuid,
 ) -> Result<(), sqlx::Error> {
+    if is_inheritance_disabled(transaction.as_mut(), entity_id, entity_type).await? {
+        return Ok(());
+    }
     let project_ids = walk_up_project_tree(transaction, project_id).await?;
     let sources = project_grant_sources(transaction, &project_ids).await?;
     if sources.is_empty() {
@@ -307,7 +314,7 @@ pub async fn drop_project_grants(
     entity_type: EntityType,
     old_project_id: &macro_uuid::Uuid,
 ) -> Result<(), sqlx::Error> {
-    let project_ids = walk_up_project_tree(transaction, old_project_id)
+    let project_ids = walk_up_all_project_ancestors(transaction, old_project_id)
         .await?
         .into_iter()
         .map(|id| id.to_string())

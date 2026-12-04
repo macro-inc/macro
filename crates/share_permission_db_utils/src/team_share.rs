@@ -486,6 +486,90 @@ async fn write_state(
         )
         .await
         .context(TeamShareError::Infrastructure)?;
+    } else if entity.entity_type == EntityType::Initiative {
+        sync_initiative_backing_folder_team_share(
+            transaction,
+            &uuid,
+            state.facts.current,
+            target,
+            revision,
+        )
+        .await?;
     }
+    Ok(())
+}
+
+async fn sync_initiative_backing_folder_team_share(
+    transaction: &mut Transaction<'_, Postgres>,
+    initiative_id: &Uuid,
+    previous: Option<TeamShareGrant>,
+    target: Option<TeamShareGrant>,
+    revision: i64,
+) -> TeamShareResult<()> {
+    let row = sqlx::query!(
+        r#"
+        SELECT p.id, pp."sharePermissionId" AS "permission_id?"
+        FROM "Project" p
+        LEFT JOIN "ProjectPermission" pp ON pp."projectId" = p.id
+        WHERE p.initiative_id = $1
+          AND p."deletedAt" IS NULL
+        "#,
+        initiative_id,
+    )
+    .fetch_optional(transaction.as_mut())
+    .await
+    .context(TeamShareError::Infrastructure)?;
+
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let backing_uuid = Uuid::parse_str(&row.id).context(TeamShareError::Infrastructure)?;
+
+    if let Some(permission_id) = row.permission_id {
+        sqlx::query!(
+            r#"UPDATE "SharePermission" SET team_share_access_level = $2,
+                team_share_team_id = $3, team_share_revision = $4, "updatedAt" = NOW()
+            WHERE id = $1"#,
+            permission_id,
+            target.map(|g| AccessLevel::from(g.level)) as Option<AccessLevel>,
+            target.map(|g| g.team_id),
+            revision,
+        )
+        .execute(transaction.as_mut())
+        .await
+        .context(TeamShareError::Infrastructure)?;
+    }
+
+    if let Some(prev) = previous
+        && target.map(|g| g.team_id) != Some(prev.team_id)
+    {
+        delete_direct(
+            transaction.as_mut(),
+            &backing_uuid,
+            EntityType::Project,
+            prev.team_id,
+        )
+        .await
+        .context(TeamShareError::Infrastructure)?;
+    }
+    if let Some(grant) = target {
+        upsert_direct(
+            transaction.as_mut(),
+            &backing_uuid,
+            EntityType::Project,
+            grant.team_id,
+            grant.level.into(),
+        )
+        .await
+        .context(TeamShareError::Infrastructure)?;
+    }
+    replace_project_contributions(
+        transaction,
+        &backing_uuid,
+        previous.map(|grant| grant.team_id),
+        target.map(|grant| (grant.team_id, grant.level.into())),
+    )
+    .await
+    .context(TeamShareError::Infrastructure)?;
     Ok(())
 }
