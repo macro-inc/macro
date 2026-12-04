@@ -2,6 +2,14 @@ import type { JSX } from 'solid-js';
 import type { Draft } from '../core/input';
 import type { InputLayout } from './capabilities';
 
+/** What a change in the draft's editor did, besides its new text. */
+export type DraftEdit = {
+  /** The edit replaced a selection that held all of the text. */
+  replacedAll: boolean;
+  /** An input method is still composing, so the text can be its placeholder. */
+  composing: boolean;
+};
+
 /** The host owns its text, input placement and navigation lifecycle. */
 export interface InputSession {
   text: string;

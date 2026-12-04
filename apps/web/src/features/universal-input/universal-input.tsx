@@ -16,10 +16,11 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 import { openEntityInSplitFromUnifiedList } from '../next-soup/utils';
 import { createInputActions } from './actions';
-import { DraftEditor, followDraftEdits } from './components/draft-editor';
+import { DraftEditor } from './components/draft-editor';
 import type { InputSession } from './context/input-session';
 import { emptyDraft, fieldsSchema } from './core/input';
 import { createInferenceSource } from './inference';
+import { followDraftEdits } from './primitives/follow-draft-edits';
 import {
   createUniversalInput,
   type UniversalInputController,

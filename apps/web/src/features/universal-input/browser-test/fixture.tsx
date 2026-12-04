@@ -60,7 +60,7 @@ import { matchesTokenSubsequences } from '@core/util/string';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, Show } from 'solid-js';
-import { DraftEditor, followDraftEdits } from '../components/draft-editor';
+import { DraftEditor } from '../components/draft-editor';
 import type { InputDisplay } from '../context/capabilities';
 import type { InputSession } from '../context/input-session';
 import {
@@ -70,6 +70,7 @@ import {
   type Submission,
 } from '../core/input';
 import { type Recipient, resolveRecipients } from '../core/recipients';
+import { followDraftEdits } from '../primitives/follow-draft-edits';
 import { createUniversalInput } from '../primitives/universal-input';
 import { UniversalComposer } from '../views/universal-composer';
 import {
