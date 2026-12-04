@@ -20,7 +20,7 @@ export function ComposerLocation(
       <TextField.Surface
         class={
           props.plain
-            ? 'min-h-8 rounded-lg border-0 bg-transparent px-3 py-0 shadow-none hover:bg-hover focus-within:bg-active'
+            ? 'min-h-8 border-0 bg-transparent px-3 py-0 shadow-none'
             : undefined
         }
       >

@@ -43,7 +43,7 @@ export function MobileComposerOptionalField(
       >
         <SheetRow
           class="items-start py-1"
-          icon={<span class="pt-[13px]">{props.icon}</span>}
+          icon={<span class="flex h-11 items-center">{props.icon}</span>}
         >
           <div class="relative w-full" onFocusIn={props.onFocus}>
             {props.children}

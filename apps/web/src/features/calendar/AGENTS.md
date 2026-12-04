@@ -58,9 +58,10 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Project composer time edits separately from authoritative occurrences, preserve the editor through period/view changes, and remeasure its real chip before moving its anchor.
 - Keep standalone composer hotkey scopes attached to their host so app shortcuts still run from text fields.
 - Use the shared ToggleSwitch for All day and the same control surfaces for desktop and agent date/time fields.
-- Keep the desktop composer header natural-height with no header/body gap or body top inset; open the guest picker on the first Add guests press and preserve search focus.
+- Keep the desktop composer header natural-height; use 12px field-section padding and edge-to-edge dividers only between field rows, with no title/footer divider; open the guest picker on the first Add guests press and preserve search focus.
 - Keep guest permissions in one checkmarked menu, using inline phone choices and the existing permission dependency controller.
 - Persist only explicit reusable conference choices per user; generated new-event defaults can opt in, while existing events and supplied draft choices stay authoritative.
+- Keep call rows two-line and provider-branded, with in-place type choices, saved-link Copy/Join actions, and pre-save host stubs; preserve phone grouped cards and align their two-line row icons with the first line.
 - Cap desktop/agent descriptions with the shared Scroll area, leaving short content at natural height and phone description composition unchanged.
 - Request recurring edit scope from the Save dropdown, including native form submission; preserve the supported `this_event`/`all` save path and single-occurrence restrictions.
 - Keep eligible invitation forwarding as a labelled footer-leading action, separate from Save/Cancel and event-detail header icons.

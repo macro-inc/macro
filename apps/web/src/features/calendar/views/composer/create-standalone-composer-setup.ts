@@ -26,6 +26,7 @@ import { createCalendarComposerSetup } from '../../primitives/create-calendar-co
 import { createComposerLateTimeZone } from '../../primitives/create-composer-late-time-zone';
 import { createComposerSuggestions } from '../../primitives/create-composer-suggestions';
 import { defaultComposerValues } from '../../primitives/default-composer-values';
+import { calendarMacroCallUrl } from '../../utils/macro-call-link';
 import {
   useCalendarConferencePreference,
   useCalendarPreferences,
@@ -88,6 +89,15 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
     () => ({
       get pending() {
         return editor.pending();
+      },
+      get existingConference() {
+        const event = props.event;
+        if (!event) return undefined;
+        return {
+          url: calendarMacroCallUrl(event) ?? event.conferenceUrl ?? '',
+          provider: event.conferenceProvider,
+          accountEmail: event.calendar.emailAddress,
+        };
       },
       get isEdit() {
         return isEdit();

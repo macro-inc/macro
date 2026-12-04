@@ -6,7 +6,6 @@ import EyeIcon from '@icon/system/regular/eye.svg';
 import LocationIcon from '@icon/system/regular/map-pin.svg';
 import DescriptionIcon from '@icon/system/regular/text-align-left.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
-import VideoIcon from '@icon/system/regular/video-camera.svg';
 import BriefcaseIcon from '@macro-inc/entity-icons/svg/briefcase.svg';
 import { type ComponentProps, type JSX, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -63,7 +62,7 @@ function Summary(props: {
   return (
     <button
       type="button"
-      class="flex w-full flex-col items-start gap-0 rounded-lg py-1 pr-2.5 pl-3 text-left hover:bg-hover focus-visible:bg-active focus-visible:outline-2 focus-visible:outline-accent"
+      class="flex w-full flex-col items-start gap-0 py-1 pr-2.5 pl-3 text-left keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
       onClick={() => props.onOpen(props.group)}
     >
       <span
@@ -165,8 +164,8 @@ export function DesktopComposerFields(props: {
       />
     );
   return (
-    <div class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-6 pb-3">
-      <div class="flex flex-col gap-1">
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto pt-5">
+      <div class="flex flex-col gap-1 px-6 pb-3">
         <Switch>
           <Match when={model.isEdit()}>
             <div class="flex items-start gap-3 pt-0.5">
@@ -189,15 +188,20 @@ export function DesktopComposerFields(props: {
           </Match>
         </Switch>
       </div>
-      <div class="flex flex-col gap-2.5">
+      <div class="calendar-composer-sections flex flex-col">
         <Show when={!model.isEdit()}>
-          <ComposerFieldRow size="md" icon={<ClockIcon class="size-4.5" />}>
+          <ComposerFieldRow
+            section
+            size="md"
+            icon={<ClockIcon class="size-4.5" />}
+          >
             {date()}
           </ComposerFieldRow>
         </Show>
         <Switch>
           <Match when={!model.isOutOfOffice()}>
             <ComposerFieldRow
+              section
               size="md"
               icon={<DescriptionIcon class="size-4.5" />}
             >
@@ -206,7 +210,11 @@ export function DesktopComposerFields(props: {
                 resolveAppLink={props.resolveAppLink}
               />
             </ComposerFieldRow>
-            <ComposerFieldRow size="md" icon={<UsersIcon class="size-4.5" />}>
+            <ComposerFieldRow
+              section
+              size="md"
+              icon={<UsersIcon class="size-4.5" />}
+            >
               <Show
                 when={openGroups.guests}
                 fallback={
@@ -241,19 +249,21 @@ export function DesktopComposerFields(props: {
                 </div>
               </Show>
             </ComposerFieldRow>
-            <ComposerFieldRow size="md" icon={<VideoIcon class="size-4.5" />}>
-              <ComposerConference
-                provider={model.capabilities()?.conferenceProvider}
-                value={model.state().conference}
-                canKeepExisting={
-                  controller.initialConferenceChoice() === 'existing'
-                }
-                keepOrRemoveOnly={model.conferenceLocked()}
-                onChange={(value) => controller.setField('conference', value)}
-                disabled={model.fieldIsDisabled('conference')}
-              />
-            </ComposerFieldRow>
+            <ComposerConference
+              provider={model.capabilities()?.conferenceProvider}
+              value={model.state().conference}
+              original={controller.initialConferenceChoice()}
+              existing={model.existingConference()}
+              wide
+              canKeepExisting={
+                controller.initialConferenceChoice() === 'existing'
+              }
+              keepOrRemoveOnly={model.conferenceLocked()}
+              onChange={(value) => controller.setField('conference', value)}
+              disabled={model.fieldIsDisabled('conference')}
+            />
             <ComposerFieldRow
+              section
               size="md"
               icon={<LocationIcon class="size-4.5" />}
             >
@@ -262,6 +272,7 @@ export function DesktopComposerFields(props: {
           </Match>
           <Match when={model.isOutOfOffice()}>
             <ComposerFieldRow
+              section
               size="md"
               icon={<CalendarIcon class="size-4.5" />}
             >
@@ -269,6 +280,7 @@ export function DesktopComposerFields(props: {
             </ComposerFieldRow>
             <Show when={model.showsDeclineMessage()}>
               <ComposerFieldRow
+                section
                 size="md"
                 icon={<DescriptionIcon class="size-4.5" />}
               >
@@ -281,6 +293,7 @@ export function DesktopComposerFields(props: {
           when={openGroups.calendar}
           fallback={
             <ComposerFieldRow
+              section
               size="md"
               icon={<CalendarIcon class="size-4.5" />}
             >
@@ -311,24 +324,34 @@ export function DesktopComposerFields(props: {
           }
         >
           <div
-            class="contents"
+            class="calendar-composer-sections flex flex-col"
             ref={(element) => (groupRegions.calendar = element)}
           >
             <Show when={model.showsCalendarChoice()}>
               <ComposerFieldRow
+                section
                 size="md"
                 icon={<CalendarIcon class="size-4.5" />}
               >
                 <ComposerCalendar size="md" />
               </ComposerFieldRow>
             </Show>
-            <ComposerFieldRow size="md" icon={<BellIcon class="size-4.5" />}>
+            <ComposerFieldRow
+              section
+              size="md"
+              icon={<BellIcon class="size-4.5" />}
+            >
               <ComposerReminderSelect />
             </ComposerFieldRow>
-            <ComposerFieldRow size="md" icon={<EyeIcon class="size-4.5" />}>
+            <ComposerFieldRow
+              section
+              size="md"
+              icon={<EyeIcon class="size-4.5" />}
+            >
               <ComposerVisibility size="md" />
             </ComposerFieldRow>
             <ComposerFieldRow
+              section
               size="md"
               icon={<BriefcaseIcon class="size-4.5" />}
             >
@@ -336,6 +359,8 @@ export function DesktopComposerFields(props: {
             </ComposerFieldRow>
           </div>
         </Show>
+      </div>
+      <div class="px-6">
         <ComposerNotices />
         {props.children}
         <Show when={props.saveError}>

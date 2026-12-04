@@ -25,3 +25,7 @@
 .calendar-view .fc .calendar-composer-preview {
   border-style: dashed;
 }
+
+.calendar-composer-sections > * + * {
+  border-top: 1px solid var(--color-divider);
+}

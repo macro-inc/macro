@@ -20,6 +20,12 @@ export interface CreatedCalendarEvent {
 export interface CalendarComposerOptions {
   controller: CalendarEventFormController;
   pending: boolean;
+  /** Original saved link, never a draft link generated before save. */
+  existingConference?: {
+    url: string;
+    provider?: 'google_meet' | 'microsoft_teams' | 'other' | null;
+    accountEmail?: string;
+  };
   disabled?: boolean;
   isEdit?: boolean;
   /** A new event waiting for its first writable calendar to finish importing. */

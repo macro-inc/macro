@@ -154,10 +154,14 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
           </Show>
           <MobileComposerGuests />
         </Show>
+        <Show when={!model.isOutOfOffice()}>
+          <SheetGroup>
+            <MobileComposerConference />
+          </SheetGroup>
+        </Show>
         <SheetGroup>
           <Switch>
             <Match when={!model.isOutOfOffice()}>
-              <MobileComposerConference />
               <Show when={fields.initiallyVisible('location')}>
                 {optionalField('location')}
               </Show>

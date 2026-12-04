@@ -65,7 +65,7 @@ export function ComposerDescriptionEditor(
     <TextField.Surface
       class={
         props.plain
-          ? 'min-h-0 rounded-lg border-0 bg-transparent px-3 py-1 shadow-none hover:bg-hover focus-within:bg-active'
+          ? 'min-h-0 border-0 bg-transparent px-3 py-1 shadow-none'
           : undefined
       }
       style={{

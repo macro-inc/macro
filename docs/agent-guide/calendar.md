@@ -194,7 +194,10 @@ The legacy split route opens the active composer; old forms remain unwired refer
 The floating composer flips and shifts within the visible calendar pane with
 16px collision padding. Narrow splits cap its width and height to that pane;
 content scrolls inside the editor rather than clipping beyond either edge.
-The desktop header sizes to its controls without a header/body gap or body top inset.
+The desktop header sizes to its controls. The body has a 20px top inset; the title
+block ends with 12px of spacing. Field sections have 12px vertical padding and
+edge-to-edge dividers only between fields, not below the title or above the footer.
+Hover fills each section's entire width. The footer retains 16px vertical padding.
 
 Drag an empty header toward the sidebar target to pin, or away to float. Editing
 pinned details keeps the composer pinned. Controls do not start drags. Escape,
@@ -228,7 +231,7 @@ or Apply to all events. Enter on Save or in a single-line form field opens the
 menu; arrow keys and Enter select and save.
 Following-event updates are not supported by the current API. Cancelling the menu does not save or change scope.
 Eligible invitation forwarding appears as a labelled icon button on the left.
-Desktop field groups use a 10px gap (`gap-2.5`). Capped desktop/agent descriptions
+Desktop field sections meet at their dividers without an extra group gap. Capped desktop/agent descriptions
 use the shared Scroll area with a visible scrollbar while overflowing and keep
 short descriptions at natural height. Guest summaries and selectors show neutral avatar stacks before
 selected names. The agent draft and preview share equal columns once their container
@@ -249,12 +252,21 @@ that end preserves the last duration. Type clock values, use arrows to step, and
 Enter/Tab to commit. Invalid blur or Escape restores the prior value. Field menus
 consume Escape before the composer closes.
 
+The call row shows the provider's logo and name above its link. Before saving a
+new call, the second line is a placeholder host stub, not a working link. Pressing
+the row replaces its summary with inline type choices; the selected type has an
+accent tint and ring. Choosing No meeting link closes the choices and shows Add
+meeting link above the available types. Existing links offer separate Copy and
+Join actions. Copy preserves the saved URL; Google Meet Join selects the connected
+calendar account. A kept other-provider link shows its known provider or hostname
+and offers only keeping that link or removing it.
+
 The last explicitly selected reusable call type becomes that person's new-event
 default in this browser's persisted calendar preferences. Existing event choices
 and explicitly supplied draft choices win. An unavailable generated default falls back
 to Macro call when the selected calendar's capabilities arrive, without changing the
 saved preference or other draft edits. Explicit choices keep existing capability validation.
-Selecting “current conferencing” on an imported event does not replace the saved default.
+Keeping an imported event's link does not replace the saved default.
 
 ## Phone composer
 
@@ -275,6 +287,10 @@ Back or permission loss discards the selection. Availability marks only reported
 team conflicts; unsupported guests and failed reads remain unknown.
 Guest permissions use one inline, multi-select menu; selecting a permission keeps
 the menu open, and opening another field closes it.
+The call field keeps its grouped card with no hairline dividers. Its provider logo
+replaces the camera, and opening it replaces the summary with rounded inline choices
+inside that same card. Opening another field closes the call choices. Leading
+icons in two-line rows align with the first line; trailing actions stay centered.
 
 Time pills open hour/minute wheels, with AM/PM when applicable. Settlement applies
 values; arrows step rows. Hours carry across noon/midnight; off-step minutes survive
@@ -1179,9 +1195,9 @@ Failed calendar or account queries show `Could not load your calendars.` with
 `Try again`, rather than offering consent or presenting the failure as backfill.
 
 `New event` opens the calendar composer with an All day switch in its date group.
-The meeting-link selector lists `Macro call`, `Google Meet`, then `No meeting link`
-for new events, defaulting to `Macro call` when quick calls are enabled. Keeping
-that selection creates the Macro call together with the event in one save, so the
+The call row offers Macro call and the account's supported provider, plus No
+meeting link; new events use the remembered supported choice or Macro call.
+Keeping Macro call creates the call together with the event in one save, so the
 invitation attendees receive already carries the link; if the call cannot be
 created, nothing is saved and `Failed to create event` shows. Selecting
 `Google Meet` or `No meeting link` skips the Macro call. Out-of-office entries do
