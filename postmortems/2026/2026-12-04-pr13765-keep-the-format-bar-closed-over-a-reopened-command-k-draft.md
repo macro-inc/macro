@@ -37,7 +37,7 @@ A dev walk of #13685's Command K change: the restored composer showed the format
 
 ## Prevention
 
-`command-drafts.browser.e2e.ts` checks the bar stays closed after a restore and opens for Shift+arrow, select-all and a double-click, each from a fresh restore, and stays closed after Ctrl/Cmd+B on the restored text. A first version that ended the hold on any key press failed the Ctrl/Cmd+B case.
+`command-drafts.browser.e2e.ts` checks the bar stays closed after a restore and opens for Shift+arrow, select-all and a double-click, each from a fresh restore, and stays closed after Ctrl/Cmd+B on the restored text, including a draft of plain and bold text that bolding merges into one text node. A first version that ended the hold on any key press failed the Ctrl/Cmd+B case, and one that compared Lexical's node keys failed the merge.
 
 ## Prior art
 
