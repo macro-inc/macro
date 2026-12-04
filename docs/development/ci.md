@@ -102,7 +102,8 @@ write no JUnit report, and a job that failed before its tests ran has none:
 the message then names only the job and step. A failure stops nothing behind
 it: nextest runs every workspace test, the Deno and OpenSearch runs follow a
 failed workspace run, and the browser suites after the sign-up suite run
-when an earlier one fails, so one alert names every failure.
+when an earlier one fails. The run shows every failure; the message names
+each failed job's first failed step and the first eight failed tests.
 
 1. Open the run and the failed job's log.
 2. Run the failing test locally: `bun run test <file>` in `apps/web`,
