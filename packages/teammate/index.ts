@@ -68,7 +68,6 @@ import { mcpTools } from './behavior/context/mcp-tools.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
 import { piSessions, relayedRuntime } from './behavior/context/pi.ts';
 import { sessionFiles } from './behavior/context/sessions.ts';
-import { ownerTimeZone, ownerTimeZoneIn } from './behavior/context/settings.ts';
 import { timedOut } from './behavior/context/shell.ts';
 import { sideCalls, sideRuns } from './behavior/context/side.ts';
 import {
@@ -148,6 +147,10 @@ const built = await orExit(
 
 export const base = built.base;
 export const wiring = built.wiring;
+
+// The owner's day (`config.timeZone`) is Macro's answer as the agent starts;
+// scripts read the one the agent's process last learned.
+if (runsTheAgent) await wiring.ownerTimeZone.learn();
 
 // A key a newer template added, or a typo: ignored, and said once per start.
 if (runsTheAgent && base.config.unknownSettings.length > 0)
@@ -554,13 +557,11 @@ const side = sideCalls({
 
 /** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
 const piDirectory = base.join(base.state.run(piOwner), piAgentDirectory);
-// Every session's `<current_time>`: the owner's zone is read as each prompt
-// starts; while agent.json can't be read, the zone the process started with.
-const ownerZone = () =>
-  base.disk
-    .read(base.config.settings)
-    .then(ownerTimeZoneIn, () => ownerTimeZone(base.config.timeZone));
-const time = { now: () => base.clock.now(), ownerZone };
+// Every session's `<current_time>`: the owner's zone as Macro answers it.
+const time = {
+  now: () => base.clock.now(),
+  ownerZone: wiring.ownerTimeZone.current,
+};
 // Wakes and calls get the packaged skills; side runs only their area's own tools.
 const openSession = piSessions({
   runtime: models,

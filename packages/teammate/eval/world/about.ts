@@ -15,11 +15,6 @@ import {
   type AboutMe,
   picture,
 } from '../../behavior/capabilities/about/picture.ts';
-import { settingsFile } from '../../behavior/context/config.ts';
-import {
-  ownerTimeZoneIn,
-  withOwnerTimeZone,
-} from '../../behavior/context/settings.ts';
 import {
   type MyUsage,
   periodStarts,
@@ -64,20 +59,6 @@ export const aboutMe = (context: WorldContext): Promise<AboutMe> =>
     }
   );
 
-/** The real recording, in the run's own checkout's agent.json. */
-export const setOwnerTimeZone = async (
-  context: WorldContext,
-  { timeZone }: { readonly timeZone: string }
-): Promise<{ readonly timeZone: string }> => {
-  const file = Bun.file(context.join(context.world.root, settingsFile));
-  const text = withOwnerTimeZone(
-    (await file.exists()) ? await file.text() : undefined,
-    timeZone
-  );
-  await Bun.write(file, text);
-  return { timeZone: ownerTimeZoneIn(text) ?? timeZone };
-};
-
 export const myUsage = (context: WorldContext): Promise<MyUsage> =>
   usage(
     {
@@ -107,7 +88,7 @@ export const myUsage = (context: WorldContext): Promise<MyUsage> =>
 export const aboutModule = module({
   name: 'about',
   summary:
-    "What you are and can do right now, what you cost and have done, and your owner's time zone.",
+    'What you are and can do right now, and what you cost and have done.',
   file: import.meta.path,
-  functions: mirror<typeof real>()({ aboutMe, myUsage, setOwnerTimeZone }),
+  functions: mirror<typeof real>()({ aboutMe, myUsage }),
 });

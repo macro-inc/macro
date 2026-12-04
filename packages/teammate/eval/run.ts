@@ -350,6 +350,7 @@ export const runOnce = async (
       meter,
       runDirectory,
       models: options.models,
+      ownerTimeZone: fixture.seed.ownerTimeZone,
     });
     const state = { code: built.code };
     const started = Date.now();

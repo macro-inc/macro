@@ -19,10 +19,8 @@ import { packagedSkills } from '../behavior/agent/skills.ts';
 import type { Trace } from '../behavior/agent/trace.ts';
 import type { Profile } from '../behavior/agent/wake.ts';
 import { conversationsSource } from '../behavior/capabilities/chat/entry.ts';
-import { settingsFile } from '../behavior/context/config.ts';
 import { piSessions } from '../behavior/context/pi.ts';
 import { sessionFiles } from '../behavior/context/sessions.ts';
-import { ownerTimeZoneIn } from '../behavior/context/settings.ts';
 import { startToolHost } from '../behavior/context/tool-host/index.ts';
 
 /** An arm's name in the role maps file, or `pi` for the defaults. */
@@ -68,6 +66,8 @@ export type BrainInputs = {
   readonly runDirectory: string;
   /** Pi's model runtime, through Macro's gateways (`models.ts`). */
   readonly models: () => Promise<ModelRuntime>;
+  /** The owner's time zone as the world's Macro answers it; none when absent. */
+  readonly ownerTimeZone: string | undefined;
 };
 
 export type Arm = {
@@ -100,16 +100,10 @@ const pi =
           runtime: inputs.models,
           agentDirectory: join(inputs.runDirectory, 'pi', 'agent'),
           skills: [packagedSkills],
-          // The run's own checkout holds its agent.json, if the fixture gives one.
           time: {
             askOwner: true,
             now: () => Temporal.Now.instant(),
-            ownerZone: async () => {
-              const file = Bun.file(join(cwd, settingsFile));
-              return ownerTimeZoneIn(
-                (await file.exists()) ? await file.text() : undefined
-              );
-            },
+            ownerZone: async () => inputs.ownerTimeZone,
           },
         }),
         sessions: sessionFiles({

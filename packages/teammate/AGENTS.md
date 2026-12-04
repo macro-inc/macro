@@ -19,7 +19,7 @@ version it was made for. The repository's `cli.ts` imports this package's.
 - `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
 - `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
   `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
-- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 37 fixtures
+- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 36 fixtures
   woken through each arm's real brain, charter, requests and guards, in a world
   of stand-in Macro capabilities. Each stand-in is checked against the real
   function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
@@ -82,6 +82,18 @@ in `packages/sdk`:
   counts only). The "What you are" section shows today's spend from the
   ledger and the last 30 days from the meter as last read: a read older than
   10 minutes is refreshed behind the wake, so no wake waits on it.
+
+- The owner's time zone is Macro's, never `agent.json`'s
+  (`context/owner-time-zone.ts`, `macro.me.ownerTimeZone()`, `GET
+  /team_agents/me/owner_time_zone`: the owner's calendar settings default,
+  else their primary calendar's). The agent's process learns it at start
+  for the owner's day (`config.timeZone`, UTC while Macro knows none),
+  keeping it in `state/run/owner-time-zone/zone` for scripts; every
+  prompt's `<current_time>` reads it again (at most every 5 minutes,
+  `agent/pi/time.ts`). The agent can't set it: while Macro knows none, the
+  prompt has it ask its owner once and point them to Settings › Calendar ›
+  Time zone. Migration 05 drops the old `timeZone` key; `Settings` still
+  accepts it, ignored, like `model` and `thinking`.
 
 - `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
   the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),

@@ -1112,7 +1112,7 @@ test("every prompt's system prompt says the time, and a session under way is sen
   };
   faux.setResponses([answer, answer]);
   await agent.wake(wake());
-  // The owner said where they are between the job's two runs.
+  // The owner set their zone in Macro between the job's two runs.
   now = Temporal.Instant.from('2026-12-03T18:30:00Z');
   zone = 'America/New_York';
   await agent.wake(wake());
@@ -1120,7 +1120,7 @@ test("every prompt's system prompt says the time, and a session under way is sen
     preamble: systemPrompt,
     // Pi tags each section with its name, so the model reads <current_time>.
     current_time: expect.stringContaining(
-      "<current_time>\nIt is Thursday, December 3, 2026 at 5:04 PM UTC. You don't know your owner's time zone yet."
+      "<current_time>\nIt is Thursday, December 3, 2026 at 5:04 PM UTC. Macro doesn't know your owner's time zone"
     ),
   });
   expect(seen).toEqual([
@@ -1139,7 +1139,7 @@ test("every prompt's system prompt says the time, and a session under way is sen
 test("a zone that can't be read leaves the time in the prompt", async () => {
   const { agent, faux } = await rig({
     ownerZone: async () => {
-      throw new Error('agent.json unreadable');
+      throw new Error('Macro unreachable');
     },
   });
   let time: unknown;

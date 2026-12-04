@@ -38,7 +38,7 @@ An agent's repository (rendered from `packages/starter-agent`):
 
 ```
 cli.ts, bin/agent              this package's cli.ts
-agent.json                     who it is in Macro, who owns it, the name it commits under, the owner's time zone
+agent.json                     who it is in Macro, who owns it, the name it commits under
 AGENT.md                       the owner's standing instructions, part of the charter
 config/                        screen, persona, behavior settings, skill settings, and model role overrides
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these

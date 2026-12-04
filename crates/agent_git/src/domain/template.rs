@@ -83,8 +83,6 @@ pub(crate) const SETTINGS_PATH: &str = "agent.json";
 /// What the invite said about the agent, as data: the teammate package's
 /// identity area words it, until the agent writes its own identity.
 pub(crate) const PERSONA_PATH: &str = "config/persona.json";
-/// The zone wall-clock times mean until the agent learns its owner's.
-const DEFAULT_TIME_ZONE: &str = "UTC";
 
 impl WorkspaceTemplate {
     /// The template's files for one agent: its settings in `agent.json` and,
@@ -111,7 +109,6 @@ impl WorkspaceTemplate {
         settings.insert("me".into(), agent.as_ref().into());
         settings.insert("name".into(), seed.name.clone().into());
         settings.insert("email".into(), agent.email_str().into());
-        settings.insert("timeZone".into(), DEFAULT_TIME_ZONE.into());
 
         let mut files: Vec<RenderedFile> = self
             .files

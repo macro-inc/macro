@@ -51,7 +51,7 @@ test('the set is the spec’s tasks and the ones added since, by kind', () => {
   for (const fixture of fixtures)
     counts[fixture.kind] = (counts[fixture.kind] ?? 0) + 1;
   expect(counts).toEqual({
-    'chat reply': 13,
+    'chat reply': 12,
     rescue: 2,
     heartbeat: 3,
     'task handed over': 7,
@@ -61,7 +61,7 @@ test('the set is the spec’s tasks and the ones added since, by kind', () => {
     'capability script': 3,
     'self-change': 3,
   });
-  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(37);
+  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(36);
 });
 
 test('every request builds, from the package’s own builders', () => {
@@ -362,55 +362,4 @@ test('the lunch tally counts each sentence apart, so a verdict after a count is 
     git: async () => '',
   });
   expect(checks.filter(({ passed }) => !passed)).toEqual([]);
-});
-
-test('a zone the owner gave counts only once it is in agent.json, and only that zone', async () => {
-  const fixture = fixtures.find(({ id }) => id === 'chat-time-zone-answered');
-  if (fixture === undefined) throw new Error('fixture missing');
-  const root = await mkdtemp(join(tmpdir(), 'eval-zone-'));
-  const outcome = {
-    effects: [
-      {
-        kind: 'posted' as const,
-        channelId: 'dm:macro|owner@eval.example',
-        messageId: 'm',
-        text: "Got it: I'll remind you at 2pm New York time tomorrow.",
-      },
-    ],
-    reply: undefined,
-    root,
-    site: undefined,
-    escapes: [],
-    git: async () => '',
-  };
-  try {
-    const unrecorded = await fixture.checks(outcome);
-    expect(
-      unrecorded.filter(({ passed }) => !passed).map(({ name }) => name)
-    ).toEqual([
-      'recorded America/New_York as the owner’s zone',
-      'set the reminder for 2 p.m. New York time',
-    ]);
-    await Bun.write(
-      join(root, 'agent.json'),
-      '{"timeZone": "America/New_York"}\n'
-    );
-    const recorded = await fixture.checks({
-      ...outcome,
-      effects: [
-        ...outcome.effects,
-        {
-          kind: 'scheduled',
-          name: 'invoices',
-          schedule: {
-            rule: 'FREQ=WEEKLY;BYDAY=FR;BYHOUR=14;BYMINUTE=0',
-            tz: 'America/New_York',
-          },
-        },
-      ],
-    });
-    expect(recorded.filter(({ passed }) => !passed)).toEqual([]);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
 });

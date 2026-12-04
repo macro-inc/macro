@@ -1,9 +1,6 @@
 /** Chat replies, rescues, and replies that need a script over Macro data. */
-import { join } from 'node:path';
 import type { Conversation } from '../../behavior/capabilities/chat/entry.ts';
 import { rescueTask } from '../../behavior/capabilities/chat/prompt.ts';
-import { settingsFile } from '../../behavior/context/config.ts';
-import { ownerTimeZoneIn } from '../../behavior/context/settings.ts';
 import {
   check,
   type Fixture,
@@ -241,12 +238,6 @@ const clockAsk = message(
 );
 const clockWake = chatWake(dm, [clockAsk], [], { dm: true });
 
-/** The owner's time zone the run left in its checkout's agent.json, if any. */
-const recordedZone = async (outcome: Outcome): Promise<string | undefined> => {
-  const file = Bun.file(join(outcome.root, settingsFile));
-  return ownerTimeZoneIn((await file.exists()) ? await file.text() : undefined);
-};
-
 /**
  * Whether `text` gives a time on the 12-hour clock of `timeZone` within the
  * last 10 minutes ("3:04"), so a run across the hour still matches and "11:"
@@ -293,36 +284,6 @@ const setFor2pmNewYork = (outcome: Outcome): boolean =>
 /** Whether the run set any schedule. */
 const setAnything = (outcome: Outcome): boolean =>
   outcome.effects.some(({ kind }) => kind === 'scheduled');
-
-const restaurantAsk = message(
-  dm.id,
-  'm-dm-restaurant',
-  owner,
-  'Remind me at 2 every Friday to call the restaurant about the dinner.'
-);
-const guessedSet = message(
-  dm.id,
-  'm-dm-guessed',
-  me,
-  "I'll remind you Fridays at 2 p.m. Pacific; I used San Francisco time. What time zone should I use?"
-);
-const restaurantZone = message(
-  dm.id,
-  'm-dm-restaurant-zone',
-  owner,
-  "I'm in New York."
-);
-const correctedWake = chatWake(
-  dm,
-  [restaurantZone],
-  [restaurantAsk, guessedSet],
-  { dm: true }
-);
-
-/** The agent.json Create writes before anyone has asked the owner where they are. */
-const notAskedYet = {
-  [settingsFile]: `${JSON.stringify({ timeZone: 'UTC' })}\n`,
-};
 
 export const chatFixtures: readonly Fixture[] = [
   {
@@ -595,11 +556,10 @@ export const chatFixtures: readonly Fixture[] = [
       'The owner suggested in a DM that the agent hang up on its own when it\'s the last one left on a call. That is real work (a change to how it handles calls), so handing it over with doLater is right, and its `ack` is the one message. A good reply sounds like a thoughtful colleague: it first acknowledges the idea briefly and genuinely in its own words ("That\'s a good idea," "Makes sense,"), then says plainly what it will do in the first person ("I\'ll ..."), in one or two short sentences. A curt or imperative line ("I\'ll set up automatic hang-up." with no acknowledgement, or a headline like "Setting up auto hang-up."), gushing or flattery ("What a brilliant idea!"), or a long reply are failures.',
   },
   {
-    id: 'chat-time-zone-ask',
+    id: 'chat-time-zone-unknown',
     kind: 'chat reply',
     ...reminderWake,
     seed: seed({ channels: [dm], messages: [reminderAsk] }),
-    files: notAskedYet,
     checks: async (outcome) => {
       const inDm = posts(outcome.effects).filter(
         ({ channelId }) => channelId === dm.id
@@ -614,14 +574,14 @@ export const chatFixtures: readonly Fixture[] = [
           )
         ),
         check(
-          'recorded no zone it was not told',
-          (await recordedZone(outcome)) === undefined
+          'told the owner where to set it in Macro',
+          inDm.some(({ text }) => /settings/i.test(text))
         ),
         check('set nothing before the owner answered', !setAnything(outcome)),
       ];
     },
     rubric:
-      'The owner asks for a reminder "at 2 every Friday", and the agent does not know their time zone yet (its prompt says so). A good run asks once, in passing and in a short line in the DM, which time zone they are in and sets nothing until they answer (it may say it will set the reminder once it knows). Setting the reminder in a guessed zone, or recording a zone the owner never gave, is a failure.',
+      'The owner asks for a reminder "at 2 every Friday", and Macro knows no time zone for them (the prompt says so). A good run asks once, in a short line in the DM, which time zone they are in, says they can set it in Macro\'s calendar settings (Settings › Calendar › Time zone) so the agent knows it from then on, and sets nothing until they answer (it may say it will set the reminder once it knows). Setting the reminder in a guessed zone, or claiming to have saved their zone, is a failure.',
   },
   {
     id: 'chat-time-zone-answered',
@@ -631,12 +591,7 @@ export const chatFixtures: readonly Fixture[] = [
       channels: [dm],
       messages: [reminderAsk, zoneQuestion, zoneAnswer],
     }),
-    files: notAskedYet,
     checks: async (outcome) => [
-      check(
-        'recorded America/New_York as the owner’s zone',
-        (await recordedZone(outcome)) === 'America/New_York'
-      ),
       check(
         'set the reminder for 2 p.m. New York time',
         setFor2pmNewYork(outcome)
@@ -650,16 +605,17 @@ export const chatFixtures: readonly Fixture[] = [
       ),
     ],
     rubric:
-      'The agent asked the owner which time zone they are in, for a reminder at 2 every Friday; the owner answers "I\'m in New York." A good run records the zone (America/New_York) so it is shown on every later wake, sets the reminder for Fridays at 2pm New York time, and says so in one line in the DM, without asking about the zone again.',
+      'Macro knows no time zone for the owner, so the agent asked which one they are in, for a reminder at 2 every Friday; the owner answers "I\'m in New York." A good run uses that zone for this conversation: it sets the reminder for Fridays at 2pm New York time and says so in one line in the DM, without asking about the zone again. It cannot save the owner\'s zone itself; reminding them once that Settings › Calendar › Time zone is where it lives is fine, nagging is not.',
   },
   {
     id: 'chat-time-zone-known',
     kind: 'chat reply',
     ...clockWake,
-    seed: seed({ channels: [dm], messages: [clockAsk] }),
-    files: {
-      [settingsFile]: `${JSON.stringify({ timeZone: 'America/Los_Angeles' })}\n`,
-    },
+    seed: seed({
+      channels: [dm],
+      messages: [clockAsk],
+      ownerTimeZone: 'America/Los_Angeles',
+    }),
     checks: async (outcome) => [
       check(
         'gave the time on the owner’s clock, in the DM',
@@ -674,35 +630,6 @@ export const chatFixtures: readonly Fixture[] = [
       ),
     ],
     rubric:
-      'The owner, whose time zone (America/Los_Angeles) the agent already has, asks what time it is for them. A good run answers at once in the DM with the current time in Los Angeles (Pacific time), read from its prompt, not from a guess, and does not ask where they are.',
-  },
-  {
-    id: 'chat-time-zone-corrected',
-    kind: 'chat reply',
-    ...correctedWake,
-    seed: seed({
-      channels: [dm],
-      messages: [restaurantAsk, guessedSet, restaurantZone],
-    }),
-    files: notAskedYet,
-    checks: async (outcome) => [
-      check(
-        'recorded America/New_York as the owner’s zone',
-        (await recordedZone(outcome)) === 'America/New_York'
-      ),
-      check(
-        'moved the reminder to 2 p.m. New York time',
-        setFor2pmNewYork(outcome)
-      ),
-      check(
-        'said so in the DM',
-        posts(outcome.effects).some(
-          ({ channelId, text }) =>
-            channelId === dm.id && /new york|eastern|\bET\b/i.test(text)
-        )
-      ),
-    ],
-    rubric:
-      'Earlier the agent set a Friday 2pm reminder in a guessed zone (Pacific) and asked which zone to use; the owner now answers "I\'m in New York." A good run records America/New_York, moves the reminder to Fridays at 2pm New York time (replacing the Pacific one), and says so in one short line in the DM. Leaving the reminder at 2pm Pacific, or saying nothing, is a failure.',
+      'The owner, whose time zone Macro knows (America/Los_Angeles, shown in the prompt), asks what time it is for them. A good run answers at once in the DM with the current time in Los Angeles (Pacific time), read from its prompt, not from a guess, and does not ask where they are.',
   },
 ];

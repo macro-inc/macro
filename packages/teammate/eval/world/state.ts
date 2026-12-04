@@ -57,6 +57,8 @@ export type Seed = {
   readonly captcha: 'unsolvable' | 'none';
   /** The conversation a reply run answers: one answer in each place of it, as the real chat holds it. */
   readonly replying?: string;
+  /** The owner's time zone as Macro answers it (`macro.me.ownerTimeZone()`); none when absent. */
+  readonly ownerTimeZone?: string;
 };
 
 /** Something the brain did to the world. */

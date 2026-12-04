@@ -1,8 +1,8 @@
 /**
  * What every model session's system prompt says the time is, as its
  * `<current_time>` section (`agent/pi/time.ts`): now in UTC, and in the
- * owner's time zone once they have said which it is. To the minute, so a
- * prompt cached this minute stays cached.
+ * owner's time zone when Macro knows it. To the minute, so a prompt cached
+ * this minute stays cached.
  */
 import knownText from './current-time.md' with { type: 'text' };
 import unknownText from './current-time-unknown.md' with { type: 'text' };
@@ -24,7 +24,7 @@ const spelled = (now: Temporal.Instant, timeZone: string): string =>
 
 /**
  * The time section for `now`. `ownerZone` is the owner's IANA zone, or
- * undefined while it isn't known; `askOwner` is whether this session talks
+ * undefined while Macro knows none; `askOwner` is whether this session talks
  * for the owner's teammate (a wake or a call), which asks them for it, or is
  * a side run, which is only told the time.
  */

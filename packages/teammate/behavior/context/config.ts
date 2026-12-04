@@ -2,7 +2,7 @@ import { type Caps, capsOf } from '../agent/budget.ts';
 import type { Roles } from '../agent/roles.ts';
 import { defaultPoolSize } from '../capabilities/jobs/digest.ts';
 import { type McpCaps, mcpCapsOf } from '../capabilities/mcp/config.ts';
-import { ownerTimeZone, type Settings } from './settings.ts';
+import type { Settings } from './settings.ts';
 
 /**
  * The agent's settings that aren't secret. Everything that names a place, a person
@@ -42,7 +42,12 @@ export type Config = {
   readonly owner: string;
   /** The agent's git identity, which lives only in the environment of its processes. */
   readonly identity: { readonly name: string; readonly email: string };
-  /** The zone a wall-clock time means: the owner's day, not the machine's. The owner's zone in `agent.json` as the process started, UTC while it isn't known. */
+  /**
+   * The zone a wall-clock time means: the owner's day, not the machine's.
+   * Macro's answer for the owner's zone as the agent's process started
+   * (`context/owner-time-zone.ts`), UTC while Macro knows none; a change
+   * takes a restart.
+   */
   readonly timeZone: string;
   /**
    * Retention: days a per-run log is kept, lines kept in a JSONL log or a
@@ -75,6 +80,7 @@ export const config = ({
   roles,
   unknownSettings = [],
   owner = () => settings.owner,
+  timeZone = () => 'UTC',
 }: {
   readonly root: string;
   /** The teammate package's behavior directory, where its code is. */
@@ -87,6 +93,8 @@ export const config = ({
   readonly unknownSettings?: readonly string[];
   /** Who gives orders now; the owner `agent.json` names when not given. */
   readonly owner?: () => string;
+  /** The zone of the owner's day; UTC when not given. */
+  readonly timeZone?: () => string;
 }): Config => ({
   root,
   charter: join(root, charterFile),
@@ -107,6 +115,8 @@ export const config = ({
     return owner();
   },
   identity: { name: settings.name, email: settings.email },
-  timeZone: ownerTimeZone(settings.timeZone) ?? 'UTC',
+  get timeZone() {
+    return timeZone();
+  },
   keep: { logDays: 30, logLines: 5000, historyLines: 1000, detailDays: 14 },
 });

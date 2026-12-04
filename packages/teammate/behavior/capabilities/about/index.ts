@@ -9,12 +9,11 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Base } from '../../context/index.ts';
-import { ownerTimeZoneIn, withOwnerTimeZone } from '../../context/settings.ts';
 import { aboutFacts } from './context.ts';
 import { type AboutMe, type AboutPorts, picture } from './picture.ts';
 import { type MyUsage, periodStarts, type UsagePorts, usage } from './usage.ts';
 
-export type AboutNeeds = Pick<Base, 'config' | 'trace' | 'disk' | 'clock'> & {
+export type AboutNeeds = Pick<Base, 'config' | 'trace' | 'clock'> & {
   readonly about: AboutPorts;
   readonly usage: UsagePorts;
 };
@@ -39,26 +38,6 @@ export const aboutMe = (
       about.unavailable.map(({ part }) => part).join(',')
     );
     return about;
-  });
-
-/**
- * Records your owner's time zone once they have told you where they are:
- * an IANA name, such as `America/New_York` or `Europe/Paris` (`Etc/UTC` for
- * UTC), in `agent.json`; commit it as you commit your own changes. From
- * your next prompt on you are shown the time there. Your daily limits, and
- * schedules that name no `tz` of their own, follow it from your next start,
- * so give a schedule for them its `tz`. Throws for a name that isn't a time
- * zone. Returns the zone recorded.
- */
-export const setOwnerTimeZone = (
-  context: AboutNeeds,
-  { timeZone }: { readonly timeZone: string }
-): Promise<{ readonly timeZone: string }> =>
-  context.trace('agent.owner_time_zone', async () => {
-    const file = context.config.settings;
-    const text = withOwnerTimeZone(await context.disk.read(file), timeZone);
-    await context.disk.write(file, text);
-    return { timeZone: ownerTimeZoneIn(text) ?? timeZone };
   });
 
 /**
@@ -99,9 +78,9 @@ export const myUsage = (context: {
 export const aboutModule = module({
   name: 'about',
   summary:
-    "What you are and can do right now (your computer, email, Macro, tasks, connected apps, passwords, models and budget), what you cost and have done lately, and your owner's time zone.",
+    'What you are and can do right now (your computer, email, Macro, tasks, connected apps, passwords, models and budget), and what you cost and have done lately.',
   file: import.meta.path,
-  functions: { aboutMe, myUsage, setOwnerTimeZone },
+  functions: { aboutMe, myUsage },
 });
 
 export const aboutCapabilities = behavior<AboutNeeds>().capability(aboutModule);

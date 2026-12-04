@@ -9,7 +9,7 @@
 import type { ExtensionFactory } from '@earendil-works/pi-coding-agent';
 import { currentTime } from '../../prompt/current-time.ts';
 
-/** Where the time comes from: the clock, and the owner's zone as `agent.json` has it now. */
+/** Where the time comes from: the clock, and the owner's zone as Macro answers it (`context/owner-time-zone.ts`). */
 export type Now = {
   readonly now: () => Temporal.Instant;
   readonly ownerZone: () => Promise<string | undefined>;

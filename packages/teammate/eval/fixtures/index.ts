@@ -2,7 +2,8 @@
  * The evaluation set: the spec's 24 tasks from real wake kinds (spec,
  * "Evaluation"), 4 on conversation discipline from live DMs, 3 on Macro
  * itself (its mention chips, the SDK rather than the browser, no sign-up),
- * and 4 on the owner's time zone (asked once, recorded, corrected, used).
+ * and 3 on the owner's time zone (known from Macro; unknown, so asked once
+ * and used as answered).
  */
 import type { Fixture } from '../fixture.ts';
 import { browserFixtures } from './browser.ts';

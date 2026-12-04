@@ -938,13 +938,13 @@ async fn an_admins_rename_and_job_change_keep_what_else_the_files_hold() {
         Err(AgentGitError::TeamMismatch)
     ));
 
-    // What the agent itself wrote stays: its time zone, and the style it
+    // What the agent itself wrote stays: its job pool, and the style it
     // gave itself.
     let file = |path: &str| (AGENT.to_owned(), path.to_owned());
     store.files.lock().unwrap().insert(
         file("agent.json"),
         (
-            br#"{"name":"Ada","timeZone":"Europe/London"}"#.to_vec(),
+            br#"{"name":"Ada","jobPool":2}"#.to_vec(),
             "agent".to_owned(),
         ),
     );
@@ -971,7 +971,7 @@ async fn an_admins_rename_and_job_change_keep_what_else_the_files_hold() {
     let (settings, settings_message) = &files[&file("agent.json")];
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(settings).unwrap(),
-        serde_json::json!({"name": "Ada Lovelace", "timeZone": "Europe/London"})
+        serde_json::json!({"name": "Ada Lovelace", "jobPool": 2})
     );
     assert_eq!(settings_message, "Rename the agent");
     let (persona, persona_message) = &files[&file("config/persona.json")];
@@ -1079,7 +1079,8 @@ fn the_settings_name_the_agent_and_its_owner() {
     assert_eq!(settings["me"], "macro|sam@agents.example.com");
     assert_eq!(settings["name"], "Sam");
     assert_eq!(settings["email"], "sam@agents.example.com");
-    assert_eq!(settings["timeZone"], "UTC");
+    // The owner's time zone is Macro's, never the repository's.
+    assert!(settings.get("timeZone").is_none());
     assert!(settings.get("model").is_none());
     assert!(settings.get("thinking").is_none());
     assert!(!files.iter().any(|file| file.path == "agent.example.json"));
