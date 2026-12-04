@@ -377,7 +377,8 @@ const line = (top: number, size: number) =>
 /**
  * A slide with two pictures of its own, and a third its script draws in
  * front of them, so every picture in the frame sits one place later than in
- * the source. The script also adds to the caption's text and copies a note.
+ * the source. The script also adds to the caption's text, copies a note, and
+ * puts a copy of another note in its place that counts.
  */
 const PICTURE_SLIDE = `<section>
 <img src="${FIRST}" alt="First picture" style="${place(160)}">
@@ -385,6 +386,7 @@ const PICTURE_SLIDE = `<section>
 <h2 style="${line(680, 72)}">Caption</h2>
 <p style="${line(820, 64)}">Plain note</p>
 <p style="${line(940, 40)}">Copied note</p>
+<p style="${line(1000, 40)}">Counted note</p>
 <script>
 const slide = document.currentScript.parentElement;
 const drawn = document.createElement('img');
@@ -395,6 +397,10 @@ slide.prepend(drawn);
 const added = document.createElement('span');
 added.textContent = ' (drawn)';
 slide.querySelector('h2').append(added);
+const counted = slide.querySelectorAll('p')[2];
+const counter = counted.cloneNode(true);
+counter.textContent = 'Counted 3';
+counted.replaceWith(counter);
 const copy = slide.querySelectorAll('p')[1].cloneNode(true);
 copy.style.left = '1000px';
 slide.append(copy);
@@ -523,6 +529,29 @@ test.describe('Slide pictures', () => {
         'Image'
       );
     }
+  });
+
+  test('writes none of the words a script put in a copy of a note', async ({
+    page,
+  }) => {
+    const counter = stage(page).getByText('Counted 3', { exact: true });
+    // The copy alone has the note's place, so its words can be typed into.
+    await expect(async () => {
+      await clickOnSlide(page, counter, 2);
+      await expect(counter).toHaveAttribute('contenteditable', 'true', {
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 30_000 });
+    await page.keyboard.press('End');
+    await page.keyboard.type(' more');
+    await page.keyboard.press('Escape');
+
+    // Refused: the frame loads again and shows what its script writes.
+    await expect(stage(page).getByText('Counted 3 more')).toHaveCount(0);
+    await expect(counter).toBeVisible();
+    const html = await pictureSlide(page);
+    expect(html).toContain('>Counted note</p>');
+    expect(html).not.toContain('>Counted 3');
   });
 
   test('keeps the later of two replacements, whichever finishes first', async ({

@@ -98,6 +98,11 @@ export type SourceEditError =
   | { kind: 'not-found' }
   /** Its text is written by the component's logic, so it can't be retyped. */
   | { kind: 'bound' }
+  /**
+   * The words it showed are not its source's: a script wrote them, or put a
+   * copy with other words in its place.
+   */
+  | { kind: 'scripted' }
   | { kind: 'invalid' }
   /** The source would pass the length an artifact may be written at. */
   | { kind: 'too-large' };
@@ -109,6 +114,7 @@ export const sourceEditMessage = (error: SourceEditError) =>
       { kind: 'bound' },
       () => "These words come from the component's data."
     )
+    .with({ kind: 'scripted' }, () => 'These words are written by a script.')
     .with(
       { kind: 'too-large' },
       () => 'That would make this artifact too large.'
@@ -274,6 +280,36 @@ function cleanContent(html: string) {
   return template.innerHTML;
 }
 
+/** Classes the slide runtime gives a fragment as it reveals it. */
+const FRAGMENT_CLASSES = new Set(['visible', 'current-fragment']);
+
+/**
+ * Markup as far as retyping it carries it into the source: its elements,
+ * their attributes and its words. Left out are what the runtimes and the
+ * editor add, and styles, which the frame spells its own way.
+ */
+function contentShape(html: string) {
+  const template = document.createElement('template');
+  template.innerHTML = cleanContent(html);
+  for (const element of template.content.querySelectorAll('*')) {
+    element.removeAttribute('style');
+    if (!element.hasAttribute('class')) continue;
+    const classes = Array.from(element.classList).filter(
+      (name) => !FRAGMENT_CLASSES.has(name)
+    );
+    if (classes.length) element.setAttribute('class', classes.join(' '));
+    else element.removeAttribute('class');
+  }
+  return template.innerHTML;
+}
+
+/**
+ * Whether content a frame showed is what its source writes there, so that
+ * retyping it writes none of a script's words into the source.
+ */
+export const showsSourceContent = (shown: string, written: string) =>
+  contentShape(shown) === contentShape(written);
+
 function retag(element: Element, tag: string) {
   const replacement = element.ownerDocument.createElement(tag);
   for (const attribute of Array.from(element.attributes))
@@ -414,6 +450,16 @@ export function sourceElement(
     ),
     bound: kind === 'component' && element.innerHTML.includes('{{'),
   };
+}
+
+/** An element's content as its source writes it. */
+export function sourceContent(
+  html: string,
+  kind: ArtifactKind,
+  path: ElementPath
+): string | undefined {
+  const parsed = parseSource(html, kind);
+  return parsed ? elementAt(parsed.root, path)?.innerHTML : undefined;
 }
 
 /**

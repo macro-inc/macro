@@ -52,7 +52,7 @@ describe('artifact element editing', () => {
     createRoot((dispose) => {
       const { editing, html } = editPage('<h1>Title</h1><p>Body</p>');
       editing.onEdit({
-        content: { path: [0], tag: 'h1', html: 'New title' },
+        content: { path: [0], tag: 'h1', html: 'New title', before: 'Title' },
       });
       expect(html()).toContain('<h1>New title</h1><p>Body</p>');
       dispose();
@@ -64,10 +64,49 @@ describe('artifact element editing', () => {
       const { editing, html, refused } = editPage('<h1>Title</h1><p>Body</p>');
       const before = html();
       editing.onEdit({
-        content: { path: [1], tag: 'h1', html: 'New title' },
+        content: { path: [1], tag: 'h1', html: 'New title', before: 'Title' },
       });
       expect(html()).toBe(before);
       expect(refused).toEqual([{ kind: 'not-found' }]);
+      dispose();
+    }));
+
+  it('refuses retyped text whose words a script wrote', () =>
+    createRoot((dispose) => {
+      // A script put a copy of the note in its place, counting in it.
+      const { editing, html, refused } = editPage(
+        '<h1>Title</h1><p>Counted note</p>'
+      );
+      const before = html();
+      editing.onEdit({
+        content: {
+          path: [1],
+          tag: 'p',
+          html: 'Counted 3!',
+          before: 'Counted 3',
+        },
+      });
+      expect(html()).toBe(before);
+      expect(refused).toEqual([{ kind: 'scripted' }]);
+      dispose();
+    }));
+
+  it('retypes text whose styles and revealed fragments the frame spells its own way', () =>
+    createRoot((dispose) => {
+      const { editing, html, refused } = editPage(
+        '<ul><li class="fragment" style="color:red">One</li></ul>'
+      );
+      editing.onEdit({
+        content: {
+          path: [0],
+          tag: 'ul',
+          html: '<li class="fragment visible current-fragment" style="color: red;" data-macro-at="0.0">One more</li>',
+          before:
+            '<li class="fragment visible current-fragment" style="color: red;" data-macro-at="0.0">One</li>',
+        },
+      });
+      expect(refused).toEqual([]);
+      expect(html()).toContain('One more</li></ul>');
       dispose();
     }));
 

@@ -14,6 +14,8 @@ import {
   type PickedElement,
   readPickedElement,
   type SourceEditError,
+  showsSourceContent,
+  sourceContent,
   sourceElement,
 } from '../core/artifact-source-edit';
 
@@ -201,6 +203,28 @@ export function createArtifactEditing(options: {
     return false;
   }
 
+  /**
+   * Whether the words the person started retyping are the ones the source
+   * holds there. A page's scripts can write other words into an element, or
+   * put a copy of it with other words in its place; retyping those would
+   * write the script's words into the source. Content naming an uploaded
+   * image, which the frame shows by its address, is refused too: retyping it
+   * would write that address in place of the image's id. A component's frame
+   * is drawn from its holes, never its source as written, and is not checked.
+   */
+  function showsSource(element: Pick<PickedElement, 'path'>, before: unknown) {
+    const item = options.item();
+    const artifact = kind();
+    if (!item || !artifact || artifact === 'component') return true;
+    const written = sourceContent(item.geometry.html, artifact, element.path);
+    // Nothing there: writing it reports that.
+    if (written === undefined) return true;
+    if (typeof before === 'string' && showsSourceContent(before, written))
+      return true;
+    refuse({ kind: 'scripted' }, true);
+    return false;
+  }
+
   function pick(element: PickedElement | undefined) {
     setPicked(element);
     send({
@@ -285,7 +309,12 @@ export function createArtifactEditing(options: {
         styles: {},
       });
       const html = message.content.html;
-      if (element && typeof html === 'string' && stillThere(element, true))
+      if (
+        element &&
+        typeof html === 'string' &&
+        stillThere(element, true) &&
+        showsSource(element, message.content.before)
+      )
         commit({ kind: 'content', html }, element.path, true);
     }
 

@@ -284,6 +284,8 @@
           path: target.path,
           tag: target.element.localName,
           html: target.element.innerHTML,
+          // What it showed before, for the editor to check against its source.
+          before: editingBefore,
         },
       });
       // What it now holds is what its source will: its places are new.

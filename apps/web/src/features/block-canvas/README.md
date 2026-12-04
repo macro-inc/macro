@@ -172,7 +172,12 @@ element a script copied shares its original's, so neither the copy nor the
 original can be told for the source's: each stands for the nearest element
 around it whose mark is its own. Text holding such an element cannot be
 retyped (that would write the script's work into the source), and the mark
-never reaches the source. On a page an edit, retyped text included, still stops when the source no
+never reaches the source. A script can also put a copy of an element in its
+place with other words in it, which then has the only mark: retyped text is
+written only when what the element showed before the typing is what its
+source holds there, leaving out styles and the classes that reveal fragments
+(`showsSourceContent`). Text naming an uploaded image fails that test too,
+since the frame shows the image's address in place of its id. On a page an edit, retyped text included, still stops when the source no
 longer holds an element of the picked tag at that place. An image replacement
 that ends after an upload (`start`, `target` and `setAttributeAt`) goes only
 into the image held when it was asked for: the same tag, the same elements
@@ -196,7 +201,8 @@ logic and imports on the canvas, and Delete inside the Edit dialog. Its slide
 pictures open `slides.html?hold`, where each upload waits until the test
 releases it: a picture the slide's script drew in front of its own picks the
 slide, a heading the script added to is picked but not retyped, a note it
-copied and its original both pick the slide, the later of
+copied and its original both pick the slide, words typed into a counting
+copy a script put in a note's place are refused, the later of
 two replacements stays whichever ends first, and a
 replacement for a picture deleted while it uploads goes into no other picture.
 
