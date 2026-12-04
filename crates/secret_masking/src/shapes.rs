@@ -3,8 +3,9 @@
 //! The scan walks the places a hint could start (any hint, matched without
 //! regard to case, so none is missed). At each: a data URL that doesn't
 //! start inside a token is skipped whole; a place inside a word or a token
-//! (or right after a backslash that isn't a JSON escape) is passed by;
-//! otherwise the shapes are tried there, anchored, in the table's order, and
+//! (or right after a backslash that isn't a JSON escape) is passed by,
+//! except by shapes that may start in a word; otherwise the shapes are
+//! tried there, anchored, in the table's order, and
 //! the first that matches is masked, or, when its `holds` check fails, the
 //! scan goes on after its hint. Right after a mask counts as a start, so
 //! masking the masked text again finds nothing new. The TypeScript copy in
@@ -92,9 +93,20 @@ fn window(rest: &str, units: usize) -> &str {
 fn find(shape: &CompiledShape, rest: &str, window: &str) -> Option<Found> {
     let found = match &shape.secret {
         CompiledSecret::Pattern { hint, secret } => {
-            let hint = hint.find(window)?.len();
-            let secret = secret.find(&window[hint..])?.len();
-            Found { hint, secret }
+            let hint_length = hint.find(window)?.len();
+            let mut secret_length = secret.find(&window[hint_length..])?.len();
+            // A secret that would run past the window goes on to its end
+            // once it is known to be one, so a long one is masked whole.
+            let reached_end =
+                hint_length + secret_length == window.len() && window.len() < rest.len();
+            let windowed = &window[hint_length..hint_length + secret_length];
+            if reached_end && holds(shape, windowed) {
+                secret_length = secret.find(&rest[hint_length..])?.len();
+            }
+            Found {
+                hint: hint_length,
+                secret: secret_length,
+            }
         }
         CompiledSecret::Block {
             hint,
@@ -161,15 +173,13 @@ pub(crate) fn mask(text: &str) -> Masked<'_> {
         let after_mask = replacements
             .last()
             .is_some_and(|(range, _)| range.end == at);
-        let matched = (after_mask || starts_at(bytes, at, word))
-            .then(|| {
-                let window = window(rest, table.longest_match);
-                table
-                    .shapes
-                    .iter()
-                    .find_map(|shape| find(shape, rest, window).map(|found| (shape, found)))
-            })
-            .flatten();
+        let starts = after_mask || starts_at(bytes, at, word);
+        let window = window(rest, table.longest_match);
+        let matched = table
+            .shapes
+            .iter()
+            .filter(|shape| starts || shape.starts_in_word)
+            .find_map(|shape| find(shape, rest, window).map(|found| (shape, found)));
 
         let Some((shape, found)) = matched else {
             cursor = at + rest.chars().next().map_or(1, char::len_utf8);

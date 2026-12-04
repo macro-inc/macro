@@ -11,21 +11,20 @@
     },
     {
       "kind": "credentialHeader",
-      "hint": "(?:(?:proxy-)?authorization|set-cookie|cookie|x-api-key|x-macro-user-api-key)[\"']?\\s*[:=]\\s*[\"']?(?:(?:bearer|basic|token)\\s+)?",
+      "hint": "(?:(?:proxy-)?authorization|set-cookie|cookie|x-api-key|x-macro-user-api-key)[\"']?[ \\t\\n\\r\\f\\v]*[:=][ \\t\\n\\r\\f\\v]*[\"']?(?:(?:bearer|basic|token)[ \\t\\n\\r\\f\\v]+)?",
       "secret": { "type": "pattern", "pattern": "[^\\n\"'\\\\…]+" },
       "caseInsensitive": true,
-      "holds": "notProse",
       "followedBy": "notMask"
     },
     {
       "kind": "bearer",
-      "hint": "[Bb]earer\\s+",
+      "hint": "[Bb]earer[ \\t\\n\\r\\f\\v]+",
       "secret": { "type": "pattern", "pattern": "[A-Za-z0-9._~+/-]{16,}={0,2}" },
       "holds": "notProse"
     },
     {
       "kind": "basicAuth",
-      "hint": "[Bb]asic\\s+",
+      "hint": "[Bb]asic[ \\t\\n\\r\\f\\v]+",
       "secret": { "type": "pattern", "pattern": "[A-Za-z0-9+/]{12,}={0,2}" },
       "holds": "notProse"
     },
@@ -124,21 +123,22 @@
       "hint": "[a-z][a-z0-9+.-]{0,31}://",
       "secret": {
         "type": "pattern",
-        "pattern": "[^\\s:/?#@\"'…]{1,64}:[^\\s/?#@\"'…]{1,256}"
+        "pattern": "[^ \\t\\n\\r\\f\\v:/?#@\"'…]{1,64}:[^ \\t\\n\\r\\f\\v/?#@\"'…]{1,256}"
       },
       "followedBy": "at"
     },
     {
       "kind": "secretField",
-      "hint": "[A-Za-z0-9_]{0,32}(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)[\"']?\\s*[:=]\\s*[\"']?",
-      "secret": { "type": "pattern", "pattern": "[^\\s\"'&,;…]{8,}" },
+      "hint": "(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)[\"']?[ \\t\\n\\r\\f\\v]*[:=][ \\t\\n\\r\\f\\v]*[\"']?",
+      "secret": { "type": "pattern", "pattern": "[^ \\t\\n\\r\\f\\v\"'&,;…]{8,}" },
       "caseInsensitive": true,
+      "startsInWord": true,
       "holds": "notProse"
     }
   ],
   "longestMatch": 1024,
   "dataUrl": "data:[A-Za-z0-9.+/-]+(?:;[A-Za-z0-9=.+-]+)*;base64,[A-Za-z0-9+/=]*",
-  "publicIds": "^(?:pk_(?:live|test)|acct|ch|cus|evt|in|pi|pm|po|price|prod|re|seti|sub|txn)_",
+  "publicIds": "^(?:pk_(?:live|test)|acct|ch|cus|evt|in|pi|pm|po|price|prod|seti|sub|txn)_",
   "random": {
     "shortest": 24,
     "mixedEntropy": 3.5,
@@ -146,7 +146,7 @@
     "hexEntropy": 3,
     "labelReach": 80,
     "secretLabel": "secret|token|password|passwd|credential|signature|key",
-    "urlToQuery": "[a-z][a-z0-9+.-]{0,31}://[^\\s?#\"'<>()\\[\\]{}|\\\\^`]*"
+    "urlToQuery": "[a-z][a-z0-9+.-]{0,31}://[^ \\t\\n\\r\\f\\v?#\"'<>()\\[\\]{}|\\\\^`]*"
   },
   "known": { "shortest": 8 }
 }

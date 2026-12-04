@@ -30,10 +30,12 @@ token may start, so masking is idempotent and costs one pass per kind.
 
 ## Recipes
 
-- Add a shape: a `SecretKind` variant, its row in `shapes.json` (portable
-  regex: no look-around, which JavaScript and Rust both run; use `holds` and
-  `followedBy` instead), cases in `fixtures.json`, then copy `shapes.json` to
-  `packages/teammate/behavior/redaction/shapes.json`.
+- Add a shape: a `SecretKind` variant, its row in `shapes.json`, cases in
+  `fixtures.json`, then copy `shapes.json` to
+  `packages/teammate/behavior/redaction/shapes.json`. Write regexes both
+  Rust and JavaScript (`u` flag) read alike: no look-around (use `holds`,
+  `followedBy`, `startsInWord`), and `[ \t\n\r\f\v]`, never `\s`, whose
+  Unicode sets differ.
 
 ## Checks
 
@@ -45,6 +47,9 @@ token may start, so masking is idempotent and costs one pass per kind.
 - Fixture secrets are split into parts (`"text": ["xox", "b-…"]`) so no
   secret scanner sees a whole one in the repository.
 - Mask lengths count UTF-16 units, as the TypeScript copy does.
+- A pattern shape is matched in a `longestMatch` window, so a scan stays
+  linear however often a `holds` check fails; a secret that fills the window
+  and holds is then matched to its end.
 
 ## Related
 

@@ -122,14 +122,16 @@ fn mask_run(
     at: usize,
     labelled_all: bool,
 ) -> Option<(String, usize)> {
-    if table.public_ids.is_match(run) {
-        return None;
-    }
-
-    let secret = |piece: &str| match kind_of(table, piece) {
-        Some(Kind::Random) => true,
-        Some(Kind::Hex) => labelled_all || labelled(table, text, at),
-        None => false,
+    // Stripe's public ids are random but no secret; each piece is judged.
+    let secret = |piece: &str| {
+        if table.public_ids.is_match(piece) {
+            return false;
+        }
+        match kind_of(table, piece) {
+            Some(Kind::Random) => true,
+            Some(Kind::Hex) => labelled_all || labelled(table, text, at),
+            None => false,
+        }
     };
 
     if !run.contains('/') {
@@ -152,6 +154,7 @@ fn mask_run(
     }
 
     let base64 = !run.starts_with('/')
+        && !table.public_ids.is_match(run)
         && (run.contains('+') || run.ends_with('='))
         && kind_of(table, &run.replace('/', "")) == Some(Kind::Random);
     base64.then(|| (masked_as("", run), 1))

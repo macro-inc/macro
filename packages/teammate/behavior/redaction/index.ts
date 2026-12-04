@@ -36,6 +36,11 @@ export type MaskOptions = {
   readonly label?: string;
   /** Secrets known by value, masked first. */
   readonly known?: readonly KnownSecret[];
+  /**
+   * The shortest known value masked; the table's `known.shortest` unless
+   * the values are exactly what the teammate handed over (a TOTP code).
+   */
+  readonly shortestKnown?: number;
 };
 
 const table = z
@@ -54,6 +59,7 @@ const table = z
             }),
           ]),
           caseInsensitive: z.boolean().optional(),
+          startsInWord: z.boolean().optional(),
           holds: z.enum(['notProse', 'mixed']).optional(),
           followedBy: z.enum(['wordEnd', 'at', 'notMask']).optional(),
         })
@@ -103,7 +109,10 @@ const mixed = (text: string): boolean =>
  * secret, anchored right after the hint; or, for a block, the block's end.
  */
 const shapes = table.shapes.map((shape) => {
-  const flags = shape.caseInsensitive === true ? 'iy' : 'y';
+  // `u` everywhere, so quantifiers count characters and case folds as in Rust.
+  const flags = shape.caseInsensitive === true ? 'iyu' : 'yu';
+  if (new RegExp(`^(?:${shape.hint})$`, flags.replace('y', '')).test(''))
+    throw new Error(`${shape.kind}'s hint matches nothing`);
   return {
     ...shape,
     hint: new RegExp(shape.hint, flags),
@@ -113,7 +122,7 @@ const shapes = table.shapes.map((shape) => {
             type: 'pattern' as const,
             pattern: new RegExp(shape.secret.pattern, flags),
           }
-        : { ...shape.secret, until: new RegExp(shape.secret.until) },
+        : { ...shape.secret, until: new RegExp(shape.secret.until, 'u') },
   };
 });
 
@@ -122,19 +131,22 @@ const candidates = new RegExp(
   [table.dataUrl, ...table.shapes.map(({ hint }) => hint)]
     .map((hint) => `(?:${hint})`)
     .join('|'),
-  'gi'
+  'giu'
 );
 
-const dataUrl = new RegExp(table.dataUrl, 'y');
+const dataUrl = new RegExp(table.dataUrl, 'yu');
 
 /** A data URL or a URL up to its query: kept whole, so a page's links still work. */
-const keptRuns = new RegExp(`${table.dataUrl}|${table.random.urlToQuery}`, 'g');
+const keptRuns = new RegExp(
+  `${table.dataUrl}|${table.random.urlToQuery}`,
+  'gu'
+);
 
 /** Ids that are random but public: Stripe's publishable keys and object ids. */
-const publicIds = new RegExp(table.publicIds);
+const publicIds = new RegExp(table.publicIds, 'u');
 
 /** Words that make the hex string after them a secret rather than an id. */
-const secretLabel = new RegExp(table.random.secretLabel, 'i');
+const secretLabel = new RegExp(table.random.secretLabel, 'iu');
 
 const isWord = (character: string | undefined): boolean =>
   character !== undefined && /[A-Za-z0-9_]/.test(character);
@@ -178,7 +190,16 @@ const found = (
   const secret = match(shape.secret)
     .with({ type: 'pattern' }, ({ pattern }) => {
       pattern.lastIndex = hint;
-      return pattern.exec(window)?.[0].length;
+      const windowed = pattern.exec(window)?.[0];
+      if (windowed === undefined) return undefined;
+      // A secret that would run past the window goes on to its end once it
+      // is known to be one, so a long one is masked whole.
+      const reachedEnd =
+        hint + windowed.length === window.length &&
+        at + window.length < text.length;
+      if (!reachedEnd || !holds(shape, windowed)) return windowed.length;
+      pattern.lastIndex = at + hint;
+      return pattern.exec(text)?.[0].length;
     })
     .with({ type: 'block' }, ({ until, stopBefore }) => {
       const body = at + hint;
@@ -210,10 +231,22 @@ const holds = (shape: (typeof shapes)[number], secret: string): boolean =>
     .with('mixed', () => mixed(secret))
     .exhaustive();
 
-/** The first shape, in the table's order, that matches at `at`. */
-const firstShape = (text: string, at: number) => {
+/** The text from `at` on, `longestMatch` long, never ending in half a character. */
+const windowAt = (text: string, at: number): string => {
   const window = text.slice(at, at + table.longestMatch);
+  const last = window.charCodeAt(window.length - 1);
+  const halfCharacter = last >= 0xd800 && last <= 0xdbff;
+  return halfCharacter ? window.slice(0, -1) : window;
+};
+
+/**
+ * The first shape, in the table's order, that matches at `at`; only those
+ * that may start in a word unless `starts`.
+ */
+const firstShape = (text: string, at: number, starts: boolean) => {
+  const window = windowAt(text, at);
   for (const shape of shapes) {
+    if (!starts && shape.startsInWord !== true) continue;
     const result = found(shape, text, at, window);
     if (result !== undefined) return { shape, found: result };
   }
@@ -273,10 +306,11 @@ const maskShapes = (text: string): Masked<string> => {
 
     // Right after a mask is a start too, as it is when this text is masked again.
     const afterMask = replacements.at(-1)?.to === at;
-    const matched =
+    const matched = firstShape(
+      text,
+      at,
       afterMask || startsAt(text, at, isWord)
-        ? firstShape(text, at)
-        : undefined;
+    );
     if (matched === undefined) {
       candidates.lastIndex = at + 1;
       continue;
@@ -377,8 +411,9 @@ const maskRun = (
   at: number,
   labelledAll: boolean
 ): Masked<string> | undefined => {
-  if (publicIds.test(run)) return undefined;
+  // Stripe's public ids are random but no secret; each piece is judged.
   const secret = (piece: string): boolean => {
+    if (publicIds.test(piece)) return false;
     const kind = kindOf(piece);
     return (
       kind === 'random' ||
@@ -401,6 +436,7 @@ const maskRun = (
 
   const base64 =
     !run.startsWith('/') &&
+    !publicIds.test(run) &&
     (run.includes('+') || run.endsWith('=')) &&
     kindOf(run.replaceAll('/', '')) === 'random';
   return base64 ? { value: masked('', run), count: 1 } : undefined;
@@ -474,9 +510,12 @@ const maskRandom = (text: string, label: string): Masked<string> => {
 };
 
 /** `known` without values too short to tell from text, longest first, so a secret containing another is masked whole. */
-const prepared = (known: readonly KnownSecret[]): readonly KnownSecret[] =>
+const prepared = (
+  known: readonly KnownSecret[],
+  shortest: number
+): readonly KnownSecret[] =>
   known
-    .filter(({ value }) => value.length >= table.known.shortest)
+    .filter(({ value }) => value.length >= Math.max(1, shortest))
     .toSorted((a, b) => b.value.length - a.value.length);
 
 /**
@@ -485,11 +524,12 @@ const prepared = (known: readonly KnownSecret[]): readonly KnownSecret[] =>
  */
 export const maskKnownSecrets = (
   text: string,
-  known: readonly KnownSecret[]
+  known: readonly KnownSecret[],
+  shortest: number = table.known.shortest
 ): Masked<string> => {
   let value = text;
   let count = 0;
-  for (const secret of prepared(known)) {
+  for (const secret of prepared(known, shortest)) {
     const pieces = value.split(secret.value);
     if (pieces.length === 1) continue;
     count += pieces.length - 1;
@@ -507,9 +547,13 @@ export const maskKnownSecrets = (
  */
 export const maskSecrets = (
   text: string,
-  { label = '', known = [] }: MaskOptions = {}
+  {
+    label = '',
+    known = [],
+    shortestKnown = table.known.shortest,
+  }: MaskOptions = {}
 ): Masked<string> => {
-  const byValue = maskKnownSecrets(text, known);
+  const byValue = maskKnownSecrets(text, known, shortestKnown);
   const shaped = maskShapes(byValue.value);
   const random = maskRandom(shaped.value, label);
   return {

@@ -117,6 +117,10 @@ pub(crate) struct Shape {
     pub(crate) secret: SecretPattern,
     #[serde(default)]
     pub(crate) case_insensitive: bool,
+    /// May start inside a word: its hint is a word that ends a name
+    /// (`DB_PASSWORD=`), not the start of a token.
+    #[serde(default)]
+    pub(crate) starts_in_word: bool,
     pub(crate) holds: Option<Holds>,
     pub(crate) followed_by: Option<FollowedBy>,
 }
@@ -167,6 +171,7 @@ pub(crate) enum CompiledSecret {
 
 pub(crate) struct CompiledShape {
     pub(crate) secret: CompiledSecret,
+    pub(crate) starts_in_word: bool,
     pub(crate) holds: Option<Holds>,
     pub(crate) followed_by: Option<FollowedBy>,
 }
@@ -208,6 +213,8 @@ pub(crate) enum TableError {
     Pattern(#[from] regex::Error),
     #[error("{0} has no shape, or more than one")]
     Kind(SecretKind),
+    #[error("{0}'s hint matches nothing, so its scan would not move on")]
+    EmptyHint(SecretKind),
 }
 
 /// The table compiled, or why it can't be.
@@ -220,6 +227,12 @@ pub(crate) fn compile(table: Table) -> Result<Compiled, TableError> {
             .count();
         if shapes != 1 {
             return Err(TableError::Kind(kind));
+        }
+    }
+
+    for shape in &table.shapes {
+        if regex(&format!("^(?:{})$", shape.hint), shape.case_insensitive)?.is_match("") {
+            return Err(TableError::EmptyHint(shape.kind));
         }
     }
 
@@ -240,6 +253,7 @@ pub(crate) fn compile(table: Table) -> Result<Compiled, TableError> {
             };
             Ok(CompiledShape {
                 secret,
+                starts_in_word: shape.starts_in_word,
                 holds: shape.holds,
                 followed_by: shape.followed_by,
             })
@@ -268,8 +282,9 @@ pub(crate) fn compile(table: Table) -> Result<Compiled, TableError> {
     })
 }
 
-/// The compiled table. `shapes.json` is part of the crate, and its tests
-/// compile it, so this can't fail in a build whose tests passed.
+/// The compiled table. `shapes.json` is compiled into the crate and its
+/// tests compile it, so this can't fail in a build whose tests passed: the
+/// one place the crate may panic (CS-57), on constant data.
 pub(crate) static TABLE: LazyLock<Compiled> = LazyLock::new(|| {
     let table = parse(SHAPES_JSON).expect("shapes.json is checked by the crate's tests");
     compile(table).expect("shapes.json's patterns are checked by the crate's tests")

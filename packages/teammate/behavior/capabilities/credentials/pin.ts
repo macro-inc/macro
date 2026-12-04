@@ -71,9 +71,9 @@ export const withCredential = (
   return headers;
 };
 
-/** `text` with every copy of the credential's `value` in it masked, before anything else masks it. */
+/** `text` with every copy of the credential's `value` in it masked, however short, before anything else masks it. */
 export const scrubbed = (text: string, value: string): string =>
-  maskKnownSecrets(text, [{ name: 'credential', value }]).value;
+  maskKnownSecrets(text, [{ name: 'credential', value }], 1).value;
 
 /** Whether a content type is JSON (`application/json`, `application/problem+json`). */
 const isJson = (contentType: string): boolean =>

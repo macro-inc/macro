@@ -529,6 +529,94 @@
     "count": 1
   },
   {
+    "name": "emoji in a URL's userinfo",
+    "text": [
+      "https://😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀:Passw0rd1",
+      "@db"
+    ],
+    "expected": [
+      "https://…[redacted 90 chars]",
+      "@db"
+    ],
+    "count": 1
+  },
+  {
+    "name": "emoji make no password long",
+    "text": [
+      "pass",
+      "word=😀😀😀😀1"
+    ]
+  },
+  {
+    "name": "a kelvin sign folds to k",
+    "text": [
+      "api_Key=",
+      "Abcd1234efgh"
+    ],
+    "expected": [
+      "api_Key=…[redacted 12 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a byte order mark is no space",
+    "text": [
+      "Bearer﻿AbCd1234EfGh5678"
+    ]
+  },
+  {
+    "name": "a header longer than the window is masked whole",
+    "text": [
+      "Cookie: a=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; sid=0123456789abcdef0123456789abcdef"
+    ],
+    "expected": [
+      "Cookie: …[redacted 1140 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a long name before a password",
+    "text": [
+      "SOME_SERVICE_PRODUCTION_DATABASE_PASS",
+      "WORD=Hunter2isGood"
+    ],
+    "expected": [
+      "SOME_SERVICE_PRODUCTION_DATABASE_PASSWORD=…[redacted 13 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a re_ token is no public id",
+    "text": [
+      "re",
+      "_AbCdEfGh12345678IjKlMnOp"
+    ],
+    "expected": [
+      "…[redacted 27 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a public id's path keeps no secret",
+    "text": [
+      "acct_1234/R7tKq2LmZ8vXw3NpBj6YcHs1"
+    ],
+    "expected": [
+      "acct_1234/…[redacted 24 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a lower case cookie",
+    "text": [
+      "Cookie: sid=lowercaseonlysessionvalue"
+    ],
+    "expected": [
+      "Cookie: …[redacted 29 chars]"
+    ],
+    "count": 1
+  },
+  {
     "name": "random token after a label",
     "text": [
       "Verification Token Q2xhdWRlUmVkYWN0aW9u7Tst"

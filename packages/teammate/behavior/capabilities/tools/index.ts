@@ -169,8 +169,9 @@ export const useCredential = async (
   ];
   return {
     code: ran.code,
-    stdout: maskSecrets(ran.stdout, { known }).value,
-    stderr: maskSecrets(ran.stderr, { known }).value,
+    // Exactly what was handed over, however short (a TOTP code).
+    stdout: maskSecrets(ran.stdout, { known, shortestKnown: 1 }).value,
+    stderr: maskSecrets(ran.stderr, { known, shortestKnown: 1 }).value,
   };
 };
 
