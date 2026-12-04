@@ -481,6 +481,20 @@ describe('searchQueryParts', () => {
     expect(searchQueryParts('budget OR tag:🔥', bindings).serviceText).toBe(
       'budget'
     );
+    expect(searchQueryParts('OR -draft tag:🔥', bindings).serviceText).toBe(
+      '-draft'
+    );
+    expect(searchQueryParts('OR -draft', bindings).serviceText).toBe(
+      'OR -draft'
+    );
+    const inbox = [{ token: 'inbox:work@example.com', inboxIds: ['inbox-1'] }];
+    expect(
+      searchQueryParts('OR -draft - inbox:work@example.com', inbox).serviceText
+    ).toBe('-draft -');
+    expect(
+      searchQueryParts('from:me OR from:ana budget tag:🔥', bindings)
+        .serviceText
+    ).toBe('from:me OR from:ana budget');
 
     // Edited, a token is read as typed.
     expect(searchQueryParts('in:#"Ana Lim" budget', bindings).serviceText).toBe(

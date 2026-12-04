@@ -1355,9 +1355,19 @@ export function searchQueryParts(
       ? tokens.filter((token) => !boundTokens.has(token))
       : [];
   const dropsOr = !read.terms.some(isOr);
+  // Bound tokens are sent by id, so the service can read an `OR` the reader
+  // drops beside them as the only word to find (`OR -draft`).
+  const sentKeepsOr =
+    dropsOr &&
+    readSearchOperators(readTokens(sent).map(({ term }) => term)).terms.some(
+      isOr
+    );
   return {
     typesConflict,
-    serviceText: sent.map(({ token }) => token).join(' '),
+    serviceText: sent
+      .filter((token) => !(sentKeepsOr && isOr(token.term)))
+      .map(({ token }) => token)
+      .join(' '),
     nameServiceText: sent
       .filter((token) => !(dropsOr && isOr(token.term)))
       .map(({ token }) => token)

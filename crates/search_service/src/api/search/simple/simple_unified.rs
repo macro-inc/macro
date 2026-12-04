@@ -470,11 +470,15 @@ fn with_ors_between(typed: &[String], terms: &[String]) -> Vec<String> {
     words
 }
 
-/// `name_term` without its `OR` words, unless they are all it holds: a
-/// channel's name is matched word by word, and `OR` is no word to find.
+/// `name_term` without its `OR` words, unless no other word with a letter or
+/// digit is left: a channel's name is matched word by word, and `OR` is no
+/// word to find.
 fn channel_name_search_term(name_term: &str) -> String {
     let words: Vec<&str> = name_term.split_whitespace().collect();
-    if words.iter().all(|word| is_or(word)) {
+    if !words
+        .iter()
+        .any(|word| !is_or(word) && word.chars().any(char::is_alphanumeric))
+    {
         return name_term.to_string();
     }
     words

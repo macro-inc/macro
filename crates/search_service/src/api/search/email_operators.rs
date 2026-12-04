@@ -184,9 +184,18 @@ fn calendar_span(value: &str) -> Option<CalendarSpan> {
 }
 
 /// Whether Mail's reader takes `term`, with a minus or without, as an
-/// operator rather than a word.
+/// operator rather than a word: `-in:signal` and `-in:noise` stay words, as
+/// [`Conditions::apply`] can't leave them out.
 pub(in crate::api::search) fn reads_as_email_operator(term: &str) -> bool {
-    operator(left_out(term).unwrap_or(term)).is_some()
+    let (exclude, body) = match left_out(term) {
+        Some(body) => (true, body),
+        None => (false, term),
+    };
+    match operator(body) {
+        Some(Operator::In(MailView::Signal | MailView::Noise)) => !exclude,
+        Some(_) => true,
+        None => false,
+    }
 }
 
 /// The operator `term` names, if it is one with a valid value.

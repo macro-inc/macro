@@ -2016,6 +2016,11 @@ fn an_or_alone_is_still_searched() {
     assert_eq!(alone.terms, ["or"]);
     assert_eq!(alone.name_search_term("or"), "or");
     assert_eq!(channel_name_search_term("or"), "or");
+    assert_eq!(
+        channel_name_search_term("OR -"),
+        "OR -",
+        "a term without a letter or digit is no word to find in its place"
+    );
 
     let mut filters = every_kind_and_sessions();
     let beside_minus = read(&mut filters, "OR -draft").unwrap();
