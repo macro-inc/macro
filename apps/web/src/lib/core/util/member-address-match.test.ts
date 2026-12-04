@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  leavesOutMemberAddress,
   memberAddressMatch,
+  onlyMemberAddressMatch,
   otherMemberAddresses,
   typesAnAddress,
 } from './member-address-match';
@@ -24,6 +26,12 @@ describe('otherMemberAddresses', () => {
     expect(otherMemberAddresses(undefined, VIEWER)).toEqual([]);
     expect(otherMemberAddresses(PARTICIPANTS, undefined)).toEqual([]);
     expect(otherMemberAddresses(['macro|ana@example.com'], VIEWER)).toEqual([]);
+  });
+
+  it('skips a participant a thin record left without an id', () => {
+    expect(
+      otherMemberAddresses([VIEWER, null, 'macro|ana@example.com'], VIEWER)
+    ).toEqual(['ana@example.com']);
   });
 });
 
@@ -66,6 +74,38 @@ describe('memberAddressMatch', () => {
     expect(memberAddressMatch('Launch', addresses, 'example')).toBe(undefined);
     expect(memberAddressMatch('ops@ team', addresses, 'ops@')).toBe(undefined);
     expect(memberAddressMatch('Launch', [], 'ana@')).toBe(undefined);
+  });
+});
+
+describe('onlyMemberAddressMatch', () => {
+  const addresses = otherMemberAddresses(PARTICIPANTS, VIEWER);
+
+  it('gives the address only when the name holds none of the words', () => {
+    expect(onlyMemberAddressMatch('Launch', addresses, 'ana@')).toBe(
+      'ana@example.com'
+    );
+    expect(onlyMemberAddressMatch('Launch', addresses, 'launch ana@')).toBe(
+      undefined
+    );
+    expect(onlyMemberAddressMatch('Launch', addresses, 'bo@')).toBe(
+      'bo@example.org'
+    );
+  });
+});
+
+describe('leavesOutMemberAddress', () => {
+  const addresses = otherMemberAddresses(PARTICIPANTS, VIEWER);
+
+  it('leaves out a channel by a whole, partial or mixed-case address', () => {
+    expect(leavesOutMemberAddress(addresses, ['ANA@example.com'])).toBe(true);
+    expect(leavesOutMemberAddress(addresses, ['@example.org'])).toBe(true);
+  });
+
+  it('keeps it for a word without @, the viewer, or someone not in it', () => {
+    expect(leavesOutMemberAddress(addresses, ['example'])).toBe(false);
+    expect(leavesOutMemberAddress(addresses, ['viewer@'])).toBe(false);
+    expect(leavesOutMemberAddress(addresses, ['cy@'])).toBe(false);
+    expect(leavesOutMemberAddress([], ['ana@'])).toBe(false);
   });
 });
 

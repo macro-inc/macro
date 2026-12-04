@@ -7,12 +7,15 @@ const QUOTES = /^["“”„]+|["“”„]+$/g;
  * users only, lowercased, and none for a channel the viewer isn't in.
  */
 export function otherMemberAddresses(
-  participantIds: readonly string[] | undefined,
+  // A thin record's participants can lack an id.
+  participantIds: readonly (string | null)[] | undefined,
   viewerId: string | undefined
 ): string[] {
   if (!participantIds?.length || !viewerId) return [];
   const viewer = viewerId.toLowerCase();
-  const members = participantIds.map((id) => id.toLowerCase());
+  const members = participantIds.flatMap((id) =>
+    id === null ? [] : [id.toLowerCase()]
+  );
   if (!members.includes(viewer)) return [];
   return members.flatMap((id) => {
     if (id === viewer || !id.startsWith(MACRO_USER_PREFIX)) return [];
@@ -20,12 +23,22 @@ export function otherMemberAddresses(
   });
 }
 
+function queryWords(query: string): string[] {
+  return query
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .map((word) => word.replace(QUOTES, ''))
+    .filter(Boolean);
+}
+
 /**
  * The member address through which `query` finds a channel named `name`, as
  * the server's channel name search matches one: every word of the query is
  * in the name or, holding `@`, in one of the other members' `addresses`, and
  * at least one is found only in an address. `undefined` when the query finds
- * the channel by its name alone, or not at all.
+ * the channel by its name alone, or not at all. A quoted address matches in
+ * part here, as local rows match names loosely; the server's results hold
+ * only the whole address.
  */
 export function memberAddressMatch(
   name: string,
@@ -33,11 +46,7 @@ export function memberAddressMatch(
   query: string
 ): string | undefined {
   if (addresses.length === 0 || !query.includes('@')) return undefined;
-  const words = query
-    .toLowerCase()
-    .split(/[\s,]+/)
-    .map((word) => word.replace(QUOTES, ''))
-    .filter(Boolean);
+  const words = queryWords(query);
   const lowerName = name.toLowerCase();
   let matched: string | undefined;
   for (const word of words) {
@@ -51,9 +60,42 @@ export function memberAddressMatch(
 }
 
 /**
- * Whether what is typed after an `@` can only be part of an address, such as
- * `example.com` or `ana@example`: a dot or a second `@`, which no one's name
- * holds.
+ * The member address through which `query` finds a channel named `name` when
+ * its name holds none of the typed words, so the row would otherwise look
+ * unrelated to the search.
+ */
+export function onlyMemberAddressMatch(
+  name: string,
+  addresses: readonly string[],
+  query: string
+): string | undefined {
+  const lowerName = name.toLowerCase();
+  if (queryWords(query).some((word) => lowerName.includes(word)))
+    return undefined;
+  return memberAddressMatch(name, addresses, query);
+}
+
+/**
+ * Whether a word a minus leaves out, holding `@`, is in one of the other
+ * members' `addresses`, as the server's channel name search leaves such a
+ * channel out.
+ */
+export function leavesOutMemberAddress(
+  addresses: readonly string[],
+  leftOutWords: readonly string[]
+): boolean {
+  return leftOutWords.some((word) => {
+    if (!word.includes('@')) return false;
+    const lowered = word.toLowerCase();
+    return addresses.some((address) => address.includes(lowered));
+  });
+}
+
+/**
+ * Whether what is typed after an `@` reads as part of an address, such as
+ * `example.com` or `ana@example`: a dot or a second `@`. A person shown by an
+ * address or a dotted name (`john.doe@example.com`, `J.R.`) is mentioned by
+ * picking them before typing the dot.
  */
 export function typesAnAddress(term: string): boolean {
   return term.includes('.') || term.includes('@');

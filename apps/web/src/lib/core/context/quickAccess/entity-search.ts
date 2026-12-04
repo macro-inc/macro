@@ -38,10 +38,12 @@ export function filterQuickAccessItems(
   viewerId?: string
 ): QuickAccessItem[] {
   if (!query.trim()) return items;
+  const namesAnAddress = query.includes('@');
   return items.filter(
     (item) =>
       matchesTokenSubsequences(item.searchText, query) ||
-      (isChannelItem(item) &&
+      (namesAnAddress &&
+        isChannelItem(item) &&
         memberAddressMatch(
           item.searchText,
           quickAccessMemberAddresses(item, viewerId),

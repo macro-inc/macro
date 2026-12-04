@@ -2,7 +2,7 @@ import { isNamedForPeople } from '@channel/group-chat-name';
 import { createFreshSearch } from '@core/util/freshSort';
 import { fuzzyMatch } from '@core/util/fuzzy';
 import {
-  memberAddressMatch,
+  onlyMemberAddressMatch,
   otherMemberAddresses,
 } from '@core/util/member-address-match';
 import { mergeAdjacentMacroEmTags } from '@core/util/searchHighlight';
@@ -108,7 +108,7 @@ export function shownMemberAddress(
   if (entity.channelType === 'direct_message') return undefined;
   if (entity.channelType === 'private' && isNamedForPeople(entity.name))
     return undefined;
-  return memberAddressMatch(
+  return onlyMemberAddressMatch(
     entity.name,
     otherMemberAddresses(participantIds, viewerId),
     query

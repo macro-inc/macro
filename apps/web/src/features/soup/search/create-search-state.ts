@@ -248,8 +248,9 @@ export function createSearchState(options: CreateSearchStateOptions) {
     };
   });
 
-  // A result keeps its object while the address shown beside it stays, so
-  // its row isn't redrawn on every keystroke.
+  // A service result keeps its object while the address shown beside it
+  // stays, so its row isn't redrawn on every keystroke. Local rows are new
+  // objects on every keystroke anyway.
   const shownAddresses = new WeakMap<
     EntityData,
     { address: string; entity: EntityData }

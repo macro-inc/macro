@@ -310,23 +310,30 @@ it("lists channels a member's address finds, naming it beside a name that doesn'
     dispose,
   }));
 
-  setText('ana@exa');
-  vi.advanceTimersByTime(50);
-  const shown = new Map(
-    state
-      .data()
-      .map((entity) => [
-        entity.id,
-        isSearchEntity(entity) ? entity.search.memberAddress : 'none',
-      ])
-  );
+  const shownFor = (query: string) => {
+    setText(query);
+    vi.advanceTimersByTime(50);
+    return new Map(
+      state
+        .data()
+        .map((entity) => [
+          entity.id,
+          isSearchEntity(entity) ? entity.search.memberAddress : 'none',
+        ])
+    );
+  };
+  const byAddress = shownFor('ana@exa');
+  // The name already shows why Launch matched.
+  const byNameAndAddress = shownFor('launch ana@');
   dispose();
 
-  expect(shown).toEqual(
+  expect(byAddress).toEqual(
     new Map([
       ['launch', 'ana@example.com'],
       ['dm', undefined],
       ['group', undefined],
     ])
   );
+  expect(byNameAndAddress.get('launch')).toBe(undefined);
+  expect(byNameAndAddress.has('launch')).toBe(true);
 });
