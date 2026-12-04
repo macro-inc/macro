@@ -407,7 +407,7 @@ function StagesSection() {
                     fireAndForget(defaultStages.retry(), 'crm-default-stages')
                   }
                 >
-                  {t('crm.tryAgain')}
+                  Try again
                 </Button>
               </Show>
             </SettingsRow>

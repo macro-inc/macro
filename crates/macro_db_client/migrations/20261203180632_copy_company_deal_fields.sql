@@ -15,7 +15,10 @@
 -- present, and is never reconsidered: rerunning this file (the release that
 -- deletes the company values runs it first) copies only companies that got
 -- values after this run, into the team's earlier copy pipeline when it is
--- still live, shared with the team and with its fields. That append takes the pipeline's locks in the
+-- still live, shared with the team and with its fields. Its stage rules are
+-- not checked: like an entry already in a stage when a rule was added, a
+-- copied entry meets a rule when it next enters that stage or has a required
+-- field edited. That append takes the pipeline's locks in the
 -- writers' order and journals its rows; a team whose pipeline is busy for 5s
 -- is skipped and left for the next run, so it stays out of the ledger.
 -- No table locks: a company that old code gives a value while this runs is
@@ -111,7 +114,8 @@ DO $$ BEGIN
             WHEN value ->> 'type' IS DISTINCT FROM 'SelectOption'
               OR jsonb_typeof(value -> 'value') IS DISTINCT FROM 'array' THEN true
             ELSE jsonb_array_length(value -> 'value') > 1
-              OR (jsonb_array_length(value -> 'value') = 1 AND jsonb_typeof(value -> 'value' -> 0) <> 'string') END) THEN
+              OR (jsonb_array_length(value -> 'value') = 1 AND (jsonb_typeof(value -> 'value' -> 0) <> 'string'
+                  OR NOT (value -> 'value' ->> 0) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')) END) THEN
         RAISE EXCEPTION 'Company deal copy found an invalid single-select stage';
     END IF;
     IF EXISTS (SELECT 1 FROM deal_values WHERE owner IS NOT NULL AND owner <> 'null'::jsonb AND CASE
@@ -120,7 +124,8 @@ DO $$ BEGIN
         ELSE jsonb_array_length(owner -> 'value') > 1 OR EXISTS (
             SELECT 1 FROM jsonb_array_elements(owner -> 'value') ref
             WHERE ref ->> 'entity_type' IS DISTINCT FROM 'USER'
-               OR coalesce(ref ->> 'entity_id', '') = '') END) THEN
+               OR jsonb_typeof(ref -> 'entity_id') IS DISTINCT FROM 'string'
+               OR ref ->> 'entity_id' = '') END) THEN
         RAISE EXCEPTION 'Company deal copy found an invalid owner';
     END IF;
     IF EXISTS (SELECT 1 FROM deal_values WHERE revenue IS NOT NULL AND revenue <> 'null'::jsonb
@@ -158,10 +163,11 @@ SELECT v.company_id, v.team_id, v.source_values,
 FROM deal_values v;
 DELETE FROM deal_wanted WHERE stage_label IS NULL AND owner_id IS NULL AND revenue_value IS NULL;
 -- A company being deleted or merged right now is locked by that writer: it is
--- skipped and left for the next run.
+-- skipped and left for the next run. One hidden since it was read is left out.
 CREATE TEMP TABLE deal_companies (id UUID PRIMARY KEY) ON COMMIT DROP;
 INSERT INTO deal_companies
 SELECT c.id FROM crm_companies c WHERE c.id IN (SELECT w.company_id FROM deal_wanted w)
+    AND NOT c.hidden
 ORDER BY c.id FOR KEY SHARE OF c SKIP LOCKED;
 DELETE FROM deal_wanted w WHERE NOT EXISTS (SELECT 1 FROM deal_companies c WHERE c.id = w.company_id);
 ALTER TABLE deal_wanted ADD PRIMARY KEY (company_id);

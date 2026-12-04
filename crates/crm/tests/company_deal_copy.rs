@@ -156,6 +156,21 @@ async fn value(pool: &PgPool, company: Uuid, definition: Uuid, value: PropertyVa
     tx.commit().await.unwrap();
 }
 
+/// Stores JSON that no current writer produces.
+async fn corrupt(pool: &PgPool, company: Uuid, definition: Uuid, values: Value) {
+    let updated = sqlx::query(
+        "UPDATE entity_properties SET values = $3 \
+         WHERE entity_type = 'COMPANY' AND entity_id = $1 AND property_definition_id = $2",
+    )
+    .bind(company.to_string())
+    .bind(definition)
+    .bind(values)
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_eq!(updated.rows_affected(), 1);
+}
+
 async fn stage(pool: &PgPool, company: Uuid, option: StageOption) {
     value(
         pool,
@@ -918,6 +933,25 @@ async fn malformed_values_roll_back_the_copy_and_can_retry(pool: PgPool) {
         0
     );
     stage(&pool, companies[1], StageOption::Demo).await;
+    corrupt(
+        &pool,
+        companies[0],
+        SystemPropertyKey::Stage.uuid(),
+        json!({"type": "SelectOption", "value": ["not-an-option-id"]}),
+    )
+    .await;
+    assert!(migrate(&pool).await.is_err());
+    stage(&pool, companies[0], StageOption::Lead).await;
+    owner(&pool, companies[0], MEMBER).await;
+    corrupt(
+        &pool,
+        companies[0],
+        SystemPropertyKey::CompanyOwner.uuid(),
+        json!({"type": "EntityReference", "value": [{"entity_type": "USER", "entity_id": 42}]}),
+    )
+    .await;
+    assert!(migrate(&pool).await.is_err());
+    owner(&pool, companies[0], MEMBER).await;
 
     migrate(&pool).await.unwrap();
 
