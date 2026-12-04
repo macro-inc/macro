@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13623
 title: "fix(email): build the e2e search shard and list the agent mailbox routes"
 date: 2026-12-04
 area: "email"
@@ -17,7 +17,7 @@ source: written
 
 # fix(email): build the e2e search shard and list the agent mailbox routes
 
-[#0](https://github.com/macro-inc/macro/pull/0), opened 2026-12-04.
+[#13623](https://github.com/macro-inc/macro/pull/13623), opened 2026-12-04.
 
 ## Symptom
 
