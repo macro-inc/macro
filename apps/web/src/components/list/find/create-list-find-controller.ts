@@ -63,6 +63,8 @@ export type ListFindReader = {
     term: string,
     signal: AbortSignal
   ) => Promise<ListFindHydration | undefined>;
+  /** Drops what the reader kept between terms, as the bar closes. */
+  reset?: () => void;
 };
 
 export type CreateListFindControllerOptions<TRow> = {
@@ -404,6 +406,7 @@ export function createListFindController<TRow>(
     });
     readMachine.dispatch({ t: 'close' });
     jumpMachine.dispatch({ t: 'cancel' });
+    options.reader?.reset?.();
     focus.giveBack();
   };
 

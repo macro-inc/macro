@@ -10,7 +10,7 @@ import type {
   SoupState,
 } from '@app/features/next-soup/create-soup-state';
 import { entityFindText } from '@entity/extractors/entity-title';
-import type { SoupFindQuery } from '@queries/soup/find';
+import type { SoupFindQuery, SoupFindSession } from '@queries/soup/find';
 import { readLiveSoupFindMatches } from '@queries/soup/find-live';
 import type { Accessor } from 'solid-js';
 import type { VirtualizerHandle } from 'virtua/solid';
@@ -26,6 +26,7 @@ export const soupRowFindKey = (row: SoupRow): string | undefined =>
 export function soupFindReader(
   findQuery: Accessor<SoupFindQuery | undefined>
 ): ListFindReader {
+  const session: SoupFindSession = { rows: new Map() };
   return {
     listKey: () => {
       const query = findQuery();
@@ -38,10 +39,12 @@ export function soupFindReader(
         input: query.input,
         term,
         signal,
+        session,
         matches: (entity) =>
           query.shows(entity) && textMatchesTerm(entityFindText(entity), term),
       });
     },
+    reset: () => session.rows.clear(),
   };
 }
 

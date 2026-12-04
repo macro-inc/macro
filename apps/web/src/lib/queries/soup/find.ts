@@ -251,6 +251,16 @@ export type ReadSoupFindOptions = {
   matches: (entity: EntityData) => boolean;
   signal: AbortSignal;
   ports: SoupFindPorts;
+  /** Rows the cache listed, kept while the find stays open. */
+  session?: SoupFindSession;
+};
+
+/**
+ * What one open find keeps between terms: the cache's rows of the list's
+ * query, so typing matches them in memory instead of reading them again.
+ */
+export type SoupFindSession = {
+  rows: Map<string, Promise<EntityData[] | undefined>>;
 };
 
 /**
@@ -288,7 +298,41 @@ async function readFromCache(
   options: ReadSoupFindOptions,
   ports: SoupFindPorts
 ): Promise<ListFindHydration | undefined> {
-  const { input } = options;
+  const listKey = JSON.stringify(options.input);
+  const session = options.session;
+  let rows = session?.rows.get(listKey);
+  if (!rows) {
+    rows = readCachedRows(options.input, ports);
+    // One list's rows at a time: a list that changed its query starts over.
+    session?.rows.clear();
+    session?.rows.set(listKey, rows);
+  }
+  let listed: EntityData[] | undefined;
+  try {
+    listed = await rows;
+  } catch (error) {
+    // A failed read is not kept: the next term asks the cache again.
+    session?.rows.delete(listKey);
+    throw error;
+  }
+  if (!listed || options.signal.aborted) return undefined;
+
+  const hits = listed.flatMap((entity) =>
+    options.matches(entity) ? [{ key: entity.id }] : []
+  );
+  return { hits, source: 'local', loadedOnlyKinds: [], truncated: false };
+}
+
+/**
+ * Every row of the list in order, when the cache evaluates its whole query:
+ * a grouped list, Mail's views, a sort the cache can't order by, or a list
+ * longer than the cap go to the server. Read once per find session and list
+ * query, then matched in memory as the term changes.
+ */
+async function readCachedRows(
+  input: SoupItemsInput,
+  ports: SoupFindPorts
+): Promise<EntityData[] | undefined> {
   const host = ports.cacheHost();
   if (!host || isGrouped(input) || input.emailView) return undefined;
   const sortMethod = input.sortMethod;
@@ -304,23 +348,18 @@ async function readFromCache(
     return undefined;
   }
 
-  const hits: ListFindHit[] = [];
+  const rows: EntityData[] = [];
   for (let offset = 0; offset < page.keys.length; offset += 500) {
-    if (options.signal.aborted) return undefined;
-    const chunk = await readRecordsByKeys(
-      host,
-      itemSelection,
-      page.keys.slice(offset, offset + 500)
-    );
+    const keys = page.keys.slice(offset, offset + 500);
+    const chunk = await readRecordsByKeys(host, itemSelection, keys);
     const byKey = new Map(chunk.records.map((row) => [row.recordKey, row]));
-    for (const key of page.keys.slice(offset, offset + 500)) {
+    for (const key of keys) {
       const record = byKey.get(key)?.record;
       const entity = record && entityOf(ports, record, input);
-      if (entity && options.matches(entity)) hits.push({ key: entity.id });
+      if (entity) rows.push(entity);
     }
   }
-
-  return { hits, source: 'local', loadedOnlyKinds: [], truncated: false };
+  return rows;
 }
 
 /**

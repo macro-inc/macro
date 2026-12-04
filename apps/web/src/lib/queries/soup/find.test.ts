@@ -279,4 +279,71 @@ describe('readSoupFindMatches', () => {
       { key: 't3', group: 'done' },
     ]);
   });
+
+  it('reads the cache once per open find and list, and matches later terms in memory', async () => {
+    // At N and 2N rows: one evaluation and one read per 500 keys, then none.
+    for (const size of [400, 800]) {
+      const reads = { filters: 0, recordKeys: 0, batches: 0 };
+      const keys = Array.from(
+        { length: size },
+        (_, i) => `GraphqlSoupDocument:n${i}`
+      );
+      const ports: SoupFindPorts = {
+        cacheHost: () => ({
+          entityFilter: async (): Promise<EntityFilterCacheResult> => {
+            reads.filters += 1;
+            return {
+              kind: 'complete',
+              revision: REVISION,
+              keys,
+              optimistic: false,
+            };
+          },
+          readRecordsByKeys: async (args) => {
+            reads.batches += 1;
+            reads.recordKeys += args.keys.length;
+            return {
+              revision: REVISION,
+              records: args.keys.map((recordKey) => ({
+                recordKey,
+                record: groupedDocument(recordKey.split(':')[1] ?? ''),
+              })),
+            };
+          },
+        }),
+        fetchFlat: async () => {
+          throw new Error('the cache answered; the server is not read');
+        },
+        fetchGrouped: async () => {
+          throw new Error('not grouped');
+        },
+        entityOf: (record) => ({
+          type: 'document',
+          id: record.id,
+          name: `Note ${record.id}`,
+          ownerId: OWNER,
+        }),
+      };
+      const session = { rows: new Map() };
+      const find = (term: string) =>
+        readSoupFindMatches({
+          input: LIST_INPUT,
+          term,
+          matches: titleContains(term),
+          signal: new AbortController().signal,
+          ports,
+          session,
+        });
+
+      const first = await find('n1');
+      const second = await find('n12');
+
+      expect(first?.hits.length).toBeGreaterThan(second?.hits.length ?? 0);
+      expect(reads).toEqual({
+        filters: 1,
+        recordKeys: size,
+        batches: Math.ceil(size / 500),
+      });
+    }
+  });
 });
