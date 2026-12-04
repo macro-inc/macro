@@ -8,6 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/time-tracking/views/shared/timer-actions.ts"
   - "apps/web/src/features/time-tracking/views/shared/timer-actions.test.ts"
+  - "docs/agent-guide/tasks.md"
 severity: user-facing
 source: written
 ---
