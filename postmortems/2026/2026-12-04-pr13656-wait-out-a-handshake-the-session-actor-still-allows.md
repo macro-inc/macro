@@ -36,11 +36,12 @@ session was stopped seconds before it opened.
 ## Fix
 
 The actor publishes its handshake deadline while a handshake is under way,
-including while another session on its connection runs `initialize`. The
-caller still gives up after 30 s when none is, and otherwise waits until 5 s
-past the actor's deadline, following a later one from a reload. A handshake
-that ends stays published until the actor has persisted the session and
-delivered what waited on it. The command span records which wait ran out.
+including while another session on its connection runs `initialize` and until
+the session takes up its result. The caller still gives up after 30 s when
+none is, and otherwise waits until 5 s past the actor's deadline, following a
+later one from a reload. A handshake that ends stays published until the actor
+has persisted the session and delivered what waited on it. The command span
+records which wait ran out.
 
 ## How it was found
 
@@ -48,7 +49,8 @@ Reports of agents on customers' computers that never answered, traced in
 production: the handshake span of a session still in `session/new` ended in an
 error at 30 s, when the command's wait ran out. Review of the first version
 found the deadline cleared as soon as the agent answered, before the session was
-persisted and the prompt delivered.
+persisted and the prompt delivered. A second review found the same gap between
+a shared `initialize` finishing and the waiting session taking it up.
 
 ## Prevention
 
