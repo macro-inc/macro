@@ -18,6 +18,8 @@ Compose inline phone fields from existing sheet parts, row buttons, wheel picker
 and feature-owned menu components; do not add generic presentation wrappers.
 Keep selection, permissions, and active-field state in the consuming view.
 
+Keep calendar composer preview bindings and generated-default provenance intact through the split component registry; these transient callbacks must not be persisted.
+
 ## Checks
 
 From `apps/web`:

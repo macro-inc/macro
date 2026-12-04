@@ -55,8 +55,12 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Compose phone menus as inline choices or pages inside the same sheet, never stacked drawers.
 - Stage People and custom recurrence changes until Done; discard staged changes on Back or permission loss.
 - Keep unsaved Day-grid resizing bound to the mounted draft, not persisted-event mutations.
+- Project composer time edits separately from authoritative occurrences, preserve the editor through period/view changes, and remeasure its real chip before moving its anchor.
 - Keep standalone composer hotkey scopes attached to their host so app shortcuts still run from text fields.
 - Use the shared ToggleSwitch for All day and the same control surfaces for desktop and agent date/time fields.
+- Keep the desktop composer header natural-height with no header/body gap or body top inset; open the guest picker on the first Add guests press and preserve search focus.
+- Keep guest permissions in one checkmarked menu, using inline phone choices and the existing permission dependency controller.
+- Persist only explicit reusable conference choices per user; generated new-event defaults can opt in, while existing events and supplied draft choices stay authoritative.
 - Cap desktop/agent descriptions with the shared Scroll area, leaving short content at natural height and phone description composition unchanged.
 - Request recurring edit scope from the Save dropdown, including native form submission; preserve the supported `this_event`/`all` save path and single-occurrence restrictions.
 - Keep eligible invitation forwarding as a labelled footer-leading action, separate from Save/Cancel and event-detail header icons.
