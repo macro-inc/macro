@@ -182,10 +182,7 @@ describe('newItemDraft', () => {
       kind: 'card',
       url: '',
       values: {
-        fields: [
-          { label: 'expires', value: '' },
-          { label: 'securityCode', value: '' },
-        ],
+        fields: [{ label: 'securityCode', value: '' }],
       },
     });
   });
