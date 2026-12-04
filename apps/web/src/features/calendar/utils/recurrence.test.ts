@@ -61,6 +61,7 @@ describe('parseRecurrenceLines', () => {
         byMonth: [],
         count: 6,
         until: '20261231T235959Z',
+        picksDaysOtherwise: false,
       },
       additionalDates: ['20260801T090000Z', '20260808T090000Z'],
       excludedDates: ['20260815T090000Z'],
@@ -80,6 +81,7 @@ describe('parseRecurrenceLines', () => {
       byMonth: [12],
       count: undefined,
       until: undefined,
+      picksDaysOtherwise: false,
     });
   });
 });
@@ -222,6 +224,24 @@ describe('formatRecurrenceDescription', () => {
         start: saturday,
       })
     ).toBe('Weekly on Monday');
+  });
+
+  it('names no start date for a rule that picks its days another way', () => {
+    // Saturday, October 24 2026 (local).
+    const saturday = new Date(2026, 9, 24, 14, 0, 0);
+    expect(
+      formatRecurrenceDescription(['RRULE:FREQ=YEARLY'], { start: saturday })
+    ).toBe('Yearly on October 24');
+    expect(
+      formatRecurrenceDescription(['RRULE:FREQ=YEARLY;BYYEARDAY=1,100'], {
+        start: saturday,
+      })
+    ).toBe('Yearly');
+    expect(
+      formatRecurrenceDescription(['RRULE:FREQ=WEEKLY;BYWEEKNO=20'], {
+        start: saturday,
+      })
+    ).toBe('Weekly');
   });
 
   it('returns undefined when the lines do not declare recurrence', () => {

@@ -62,6 +62,8 @@ interface ParsedRecurrenceRule {
   count?: number;
   /** Raw RFC 5545 recurrence end value. */
   until?: string;
+  /** Picks its days by a part the wording leaves out (BYYEARDAY, BYWEEKNO, BYSETPOS). */
+  picksDaysOtherwise: boolean;
 }
 
 /** Parsed recurrence metadata from an event's raw recurrence properties. */
@@ -141,6 +143,9 @@ function parseRule(value: string): ParsedRecurrenceRule {
     ),
     count: parsePositiveInteger(fields.get('COUNT')),
     until: fields.get('UNTIL') || undefined,
+    picksDaysOtherwise: ['BYYEARDAY', 'BYWEEKNO', 'BYSETPOS'].some((part) =>
+      fields.has(part)
+    ),
   };
 }
 
@@ -549,7 +554,12 @@ function withImpliedDays(
   rule: ParsedRecurrenceRule,
   start: Date | undefined
 ): ParsedRecurrenceRule {
-  if (!start || Number.isNaN(start.getTime()) || rule.byDay.length > 0) {
+  if (
+    !start ||
+    Number.isNaN(start.getTime()) ||
+    rule.byDay.length > 0 ||
+    rule.picksDaysOtherwise
+  ) {
     return rule;
   }
   if (rule.frequency === 'WEEKLY') {
