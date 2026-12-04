@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            id,\n            \"parentId\" AS \"previous_parent_id!\",\n            initiative_id AS \"initiative_id!\"\n        FROM \"Project\"\n        WHERE \"parentId\" = ANY($1)\n          AND \"deletedAt\" IS NULL\n          AND initiative_id IS NOT NULL\n        FOR UPDATE\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "previous_parent_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "initiative_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "a6a68f6afa6b0b979147c27db23bb37ec81fa6dfa7cade5070df0ca94e34d7b3"
+}

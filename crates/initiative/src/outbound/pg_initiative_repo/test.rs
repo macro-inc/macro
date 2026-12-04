@@ -4,6 +4,7 @@ mod access;
 mod history;
 #[cfg(feature = "resources")]
 mod initial_properties;
+mod project_folder;
 #[cfg(feature = "resources")]
 mod task_access;
 #[cfg(feature = "toolset")]
@@ -69,6 +70,7 @@ fn update_args(id: InitiativeId) -> UpdateInitiativeRepoArgs {
         member_ids_removed: Vec::new(),
         share_permission: None,
         team_share: None,
+        parent_folder_id: None,
     }
 }
 
@@ -100,6 +102,7 @@ fn create_args(owner: &str, name: &str, members: &[&str]) -> CreateInitiativeRep
         owner_id: user(owner),
         name: name.to_string(),
         member_ids: members.iter().copied().map(user).collect(),
+        parent_folder_id: None,
     }
 }
 

@@ -157,21 +157,36 @@ impl InitiativeRepo for PgInitiativeRepo {
     }
 
     #[tracing::instrument(err, skip(self))]
+    async fn ensure_folder(&self, id: InitiativeId) -> Result<uuid::Uuid, Self::Err> {
+        create::ensure_folder(&self.pool, id).await
+    }
+
+    #[tracing::instrument(err, skip(self))]
     async fn delete(&self, id: InitiativeId) -> Result<(), Self::Err> {
         create::delete(&self.pool, id).await
     }
 }
 
-/// The entity every grant write targets.
+/// The entities every grant write targets (the initiative and, when present, its
+/// backing `"Project"` container).
 #[derive(Debug, Clone, Copy)]
 struct GrantTargets {
     initiative: uuid::Uuid,
+    backing_folder: Option<uuid::Uuid>,
 }
 
 impl GrantTargets {
     fn new(initiative: InitiativeId) -> Self {
         Self {
             initiative: initiative.as_uuid(),
+            backing_folder: None,
+        }
+    }
+
+    fn with_folder(initiative: InitiativeId, backing_folder: Option<uuid::Uuid>) -> Self {
+        Self {
+            initiative: initiative.as_uuid(),
+            backing_folder,
         }
     }
 
@@ -179,12 +194,21 @@ impl GrantTargets {
         self.initiative
     }
 
+    fn backing_folder_id(&self) -> Option<uuid::Uuid> {
+        self.backing_folder
+    }
+
     fn initiative_entity(&self) -> Entity<'static> {
         EntityType::Initiative.with_entity_string(self.initiative.to_string())
     }
 
-    fn each(&self) -> [(uuid::Uuid, EntityType); 1] {
-        [(self.initiative, EntityType::Initiative)]
+    fn each(&self) -> Vec<(uuid::Uuid, EntityType)> {
+        let mut out = Vec::with_capacity(2);
+        out.push((self.initiative, EntityType::Initiative));
+        if let Some(folder_id) = self.backing_folder {
+            out.push((folder_id, EntityType::Project));
+        }
+        out
     }
 }
 
@@ -196,6 +220,8 @@ struct InitiativeRecord {
     created_at: chrono::DateTime<chrono::Utc>,
     updated_at: chrono::DateTime<chrono::Utc>,
     share_permission_id: String,
+    folder_id: Option<String>,
+    parent_folder_id: Option<String>,
     member_ids: Vec<String>,
     link_share: Option<String>,
     link_share_access_level: Option<AccessLevel>,
@@ -210,12 +236,16 @@ impl InitiativeRecord {
             id: InitiativeId::from_uuid(self.id),
             name: self.name,
             owner_id: parse_owner(&self.owner_user_id)?,
+            folder_id: parse_optional_uuid(self.folder_id),
+            parent_folder_id: parse_optional_uuid(self.parent_folder_id),
         })
     }
 
     fn into_detail(self) -> Result<InitiativeDetail, InitiativeError> {
         let share_permission = share_permission_from_record(&self)?;
         let owner_id = parse_owner(&self.owner_user_id)?;
+        let folder_id = parse_optional_uuid(self.folder_id);
+        let parent_folder_id = parse_optional_uuid(self.parent_folder_id);
         Ok(InitiativeDetail {
             appearance: self.appearance.map(|value| value.0),
             id: InitiativeId::from_uuid(self.id),
@@ -227,8 +257,14 @@ impl InitiativeRecord {
             user_access_level: DETAIL_ACCESS_WITHOUT_ACTOR,
             created_at: self.created_at,
             updated_at: self.updated_at,
+            folder_id,
+            parent_folder_id,
         })
     }
+}
+
+fn parse_optional_uuid(raw: Option<String>) -> Option<uuid::Uuid> {
+    raw.and_then(|value| uuid::Uuid::parse_str(&value).ok())
 }
 
 fn parse_owner(raw: &str) -> Result<MacroUserIdStr<'static>, InitiativeError> {
@@ -345,6 +381,8 @@ async fn load_record(
             i.created_at,
             i.updated_at,
             i.share_permission_id,
+            p.id AS "folder_id?",
+            p."parentId" AS "parent_folder_id?",
             COALESCE(
                 array_agg(DISTINCT m.user_id) FILTER (WHERE m.user_id IS NOT NULL),
                 '{}'::text[]
@@ -365,6 +403,7 @@ async fn load_record(
             ) AS "channel_share_permissions!"
         FROM initiative i
         JOIN "SharePermission" sp ON sp.id = i.share_permission_id
+        LEFT JOIN "Project" p ON p.initiative_id = i.id AND p."deletedAt" IS NULL
         LEFT JOIN initiative_member m ON m.initiative_id = i.id
         WHERE i.id = $1
         GROUP BY
@@ -374,6 +413,8 @@ async fn load_record(
             i.created_at,
             i.updated_at,
             i.share_permission_id,
+            p.id,
+            p."parentId",
             sp."linkShare",
             sp."linkShareAccessLevel",
             sp.team_share_access_level
@@ -391,6 +432,8 @@ async fn load_record(
         created_at: row.created_at,
         updated_at: row.updated_at,
         share_permission_id: row.share_permission_id,
+        folder_id: row.folder_id,
+        parent_folder_id: row.parent_folder_id,
         member_ids: row.member_ids,
         link_share: row.link_share,
         link_share_access_level: row.link_share_access_level,

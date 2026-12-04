@@ -12,6 +12,8 @@ pub struct ProjectHistoryInfo {
     pub deleted_at: Option<DateTime<Utc>>,
     pub user_id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative_id: Option<uuid::Uuid>,
 }
 
 /// Gets project history information including when a user last viewed each project
@@ -36,7 +38,8 @@ pub async fn get_project_history_info(
             p."parentId" as "parent_project_id?",
             uh."updatedAt" as "viewed_at?",
             p."userId" as "user_id",
-            p."name"
+            p."name",
+            p.initiative_id
         FROM
             "Project" p
         LEFT JOIN
@@ -70,6 +73,7 @@ pub async fn get_project_history_info(
                 deleted_at: row
                     .deleted_at
                     .map(|dt| DateTime::<Utc>::from_naive_utc_and_offset(dt, Utc)),
+                initiative_id: row.initiative_id,
             };
             (row.item_id, info)
         })

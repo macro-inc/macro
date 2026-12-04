@@ -58,6 +58,7 @@ impl<S: InitiativeService, A: EntityAccessService, R: EntityActivityReads>
                     share_with_team: self.share_with_team,
                     // Properties are set with SetEntityProperty after the create.
                     property_values: Vec::new(),
+                    parent_folder_id: None,
                 },
                 activity::Attribution::delegated(
                     activity::Actor::new_from_bot(context.actor),
@@ -121,6 +122,7 @@ impl<S: InitiativeService, A: EntityAccessService, R: EntityActivityReads>
                     name: self.name.clone(),
                     member_ids: self.member_ids.clone(),
                     share_permission: None,
+                    parent_folder_id: None,
                 },
             )
             .await

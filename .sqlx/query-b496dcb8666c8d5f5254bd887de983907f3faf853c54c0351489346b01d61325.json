@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH RECURSIVE parent_projects AS (\n                SELECT\n                    p.id,\n                    p.\"parentId\",\n                    EXISTS (\n                        SELECT 1\n                        FROM entity_access_inheritance_override ov\n                        WHERE ov.entity_type = 'project'\n                          AND ov.entity_id = CASE\n                              WHEN p.id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'\n                              THEN p.id::uuid\n                          END\n                    ) AS stops_here\n                FROM \"Project\" p\n                WHERE p.id = $1\n\n                UNION ALL\n\n                SELECT\n                    p.id,\n                    p.\"parentId\",\n                    EXISTS (\n                        SELECT 1\n                        FROM entity_access_inheritance_override ov\n                        WHERE ov.entity_type = 'project'\n                          AND ov.entity_id = CASE\n                              WHEN p.id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'\n                              THEN p.id::uuid\n                          END\n                    ) AS stops_here\n                FROM \"Project\" p\n                INNER JOIN parent_projects pp ON p.id = pp.\"parentId\"\n                WHERE NOT pp.stops_here\n            )\n            SELECT id as \"id!\"\n            FROM parent_projects\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b496dcb8666c8d5f5254bd887de983907f3faf853c54c0351489346b01d61325"
+}

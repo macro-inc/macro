@@ -194,6 +194,122 @@ pub(super) async fn apply_share_patch(
     Ok(())
 }
 
+/// Mirror link-share and channel-share metadata updates onto the initiative's
+/// backing `"Project"` `"SharePermission"` row. `entity_access` propagation has
+/// already been handled by `apply_share_patch` on `EntityType::Initiative`.
+pub(super) async fn mirror_share_patch_to_backing_folder(
+    tx: &mut Transaction<'_, Postgres>,
+    backing_share_permission_id: &str,
+    update: &UpdateSharePermissionRequestV2,
+) -> Result<(), InitiativeError> {
+    let update_link_share = update.link_share.is_some();
+    let link_share = update.link_share.flatten();
+    let (update_link_share_access_level, link_share_access_level) = match update.link_share {
+        Some(Some(_)) => (
+            true,
+            Some(link_share_access_level_or_default(
+                update.link_share_access_level.flatten(),
+            )),
+        ),
+        Some(None) => (true, None),
+        None => (
+            update.link_share_access_level.is_some(),
+            update.link_share_access_level.flatten(),
+        ),
+    };
+    let link_share = link_share.map(|value| value.to_string());
+
+    sqlx::query!(
+        r#"
+        UPDATE "SharePermission"
+        SET
+            "linkShare" = CASE WHEN $2 THEN $3 ELSE "linkShare" END,
+            "linkShareAccessLevel" = CASE
+                WHEN $2 AND $3 IS NULL THEN NULL
+                WHEN $2 THEN COALESCE($5::"AccessLevel", 'view')
+                WHEN $4 AND "linkShare" IS NOT NULL THEN COALESCE($5::"AccessLevel", 'view')
+                WHEN $4 THEN NULL
+                ELSE "linkShareAccessLevel"
+            END,
+            "updatedAt" = NOW()
+        WHERE id = $1
+        "#,
+        backing_share_permission_id,
+        update_link_share,
+        link_share,
+        update_link_share_access_level,
+        link_share_access_level as _,
+    )
+    .execute(tx.as_mut())
+    .await
+    .map_err(AdapterError::Sqlx)
+    .map_err(map_sqlx)?;
+
+    let Some(channel_updates) = update.channel_share_permissions.as_ref() else {
+        return Ok(());
+    };
+
+    for channel in channel_updates {
+        match channel.operation {
+            UpdateOperation::Add => {
+                let insert = share_permission_db_utils::insert_channel_share_permission(
+                    tx.as_mut(),
+                    backing_share_permission_id,
+                    &channel.channel_id,
+                    channel.access_level.unwrap_or(AccessLevel::View),
+                )
+                .await
+                .map_err(AdapterError::Sqlx)
+                .map_err(map_sqlx)?;
+                if insert == InsertChannelSharePermissionResult::AlreadyExists {
+                    update_channel_share_access(
+                        tx,
+                        backing_share_permission_id,
+                        &channel.channel_id,
+                        channel.access_level.unwrap_or(AccessLevel::View),
+                    )
+                    .await?;
+                }
+            }
+            UpdateOperation::Remove => {
+                sqlx::query!(
+                    r#"
+                    DELETE FROM "ChannelSharePermission"
+                    WHERE share_permission_id = $1 AND channel_id = $2
+                    "#,
+                    backing_share_permission_id,
+                    channel.channel_id,
+                )
+                .execute(tx.as_mut())
+                .await
+                .map_err(AdapterError::Sqlx)
+                .map_err(map_sqlx)?;
+            }
+            UpdateOperation::Replace => {
+                let updated = update_channel_share_access(
+                    tx,
+                    backing_share_permission_id,
+                    &channel.channel_id,
+                    channel.access_level.unwrap_or(AccessLevel::View),
+                )
+                .await?;
+                if !updated {
+                    share_permission_db_utils::insert_channel_share_permission(
+                        tx.as_mut(),
+                        backing_share_permission_id,
+                        &channel.channel_id,
+                        channel.access_level.unwrap_or(AccessLevel::View),
+                    )
+                    .await
+                    .map_err(AdapterError::Sqlx)
+                    .map_err(map_sqlx)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 async fn update_channel_share_access(
     tx: &mut Transaction<'_, Postgres>,
     share_permission_id: &str,

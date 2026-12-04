@@ -567,6 +567,11 @@ where
         if project.deleted_at.is_some() {
             return Err(ProjectError::CannotModifyDeleted);
         }
+        if project.initiative_id.is_some() && args.share_permission.is_some() {
+            return Err(ProjectError::BadRequest(
+                "update sharing on the project directly".to_string(),
+            ));
+        }
         if let Some(name) = args.name.as_deref() {
             validate_project_name(name)?;
         }
@@ -707,6 +712,11 @@ where
         project: BasicProject,
         _actor_user_id: String,
     ) -> Result<SoftDeleteResult, ProjectError> {
+        if project.initiative_id.is_some() {
+            return Err(ProjectError::BadRequest(
+                "delete the project instead of trashing its backing folder".to_string(),
+            ));
+        }
         let deleted = self
             .repo
             .soft_delete_project(&receipt.entity().entity_id)
@@ -717,6 +727,35 @@ where
             deleted.document_ids.len(),
             deleted.chat_ids.len(),
         );
+
+        for detached in &deleted.detached_initiative_folders {
+            match (
+                Uuid::parse_str(&detached.folder_id),
+                Uuid::parse_str(&detached.previous_parent_id),
+            ) {
+                (Ok(folder_uuid), Ok(old_parent_uuid)) => {
+                    let _ = self
+                        .entity_access_management_service
+                        .move_project(&folder_uuid, Some(&old_parent_uuid), None)
+                        .await
+                        .inspect_err(|error| {
+                            tracing::error!(
+                                error = ?error,
+                                folder_id = %detached.folder_id,
+                                previous_parent_id = %detached.previous_parent_id,
+                                "unable to drop inherited access for detached project backing folder"
+                            );
+                        });
+                }
+                _ => {
+                    tracing::error!(
+                        folder_id = %detached.folder_id,
+                        previous_parent_id = %detached.previous_parent_id,
+                        "detached project backing folder has non-UUID id"
+                    );
+                }
+            }
+        }
 
         if let Some(parent_id) = project.parent_id.as_deref() {
             self.bump_project_modified(parent_id).await;

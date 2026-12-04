@@ -40,7 +40,10 @@ use entity_mutation::{
 };
 use entity_registry::PurgeOwnedEntity;
 use futures::{StreamExt, stream};
-use initiative::domain::{models::InitiativeError, ports::InitiativeService};
+use initiative::domain::{
+    models::{InitiativeError, InitiativeId, UpdateInitiativeRequest},
+    ports::InitiativeService,
+};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::{Entity, EntityAppearance, EntityType};
 use models_permissions::share_permission::{
@@ -334,6 +337,7 @@ where
         + 'static,
     A: EntityAccessService,
     L: EntityLifecycleService,
+    I: InitiativeService,
 {
     /// Resolve the access receipt a capability impl requires.
     async fn receipt<T: RequiredPermission>(
@@ -517,6 +521,10 @@ where
                 self.rename_with(&*self.forms, actor, &requested, display_name)
                     .await
             }
+            EntityType::Initiative => {
+                self.rename_initiative(actor, &requested, display_name)
+                    .await
+            }
             EntityType::User
             | EntityType::Team
             | EntityType::ChannelMessage
@@ -533,7 +541,6 @@ where
             | EntityType::ScheduledAction
             | EntityType::Harness
             | EntityType::DatabaseRow
-            | EntityType::Initiative
             | EntityType::ExternalChat => {
                 return unsupported(requested, "rename");
             }
@@ -576,6 +583,7 @@ where
                 self.move_with(&*self.forms, actor, &requested, project_id)
                     .await
             }
+            EntityType::Initiative => self.move_initiative(actor, &requested, project_id).await,
             EntityType::User
             | EntityType::Team
             | EntityType::Channel
@@ -592,7 +600,6 @@ where
             | EntityType::AgentSession
             | EntityType::ScheduledAction
             | EntityType::Harness
-            | EntityType::Initiative
             | EntityType::ExternalChat
             | EntityType::DatabaseRow => {
                 return unsupported(requested, "move");
@@ -657,6 +664,100 @@ where
             }
         };
         result.and_then(success)
+    }
+
+    /// Rename an initiative and report both the initiative and its backing folder as updated.
+    async fn rename_initiative(
+        &self,
+        actor: &EntityMutationActor,
+        requested: &Entity<'static>,
+        display_name: String,
+    ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
+        let receipt = self.receipt::<EditAccessLevel>(actor, requested).await?;
+        let updated = self
+            .initiatives
+            .update(
+                receipt,
+                UpdateInitiativeRequest {
+                    name: Some(display_name),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(initiative_failure)?;
+        let mut effects = vec![EntityMutationEffect::updated(requested.clone())];
+        if let Some(folder_id) = updated.folder_id {
+            effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(folder_id.to_string()),
+            ));
+        }
+        if let Some(parent_id) = updated.parent_folder_id {
+            effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(parent_id.to_string()),
+            ));
+        }
+        Ok(effects)
+    }
+
+    /// Move an initiative into a Drive folder (or to Drive root when `project_id` is `None`).
+    async fn move_initiative(
+        &self,
+        actor: &EntityMutationActor,
+        requested: &Entity<'static>,
+        project_id: Option<String>,
+    ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
+        let receipt = self.receipt::<OwnerAccessLevel>(actor, requested).await?;
+        let target_folder_id = match project_id {
+            Some(ref id) => {
+                let _target_receipt = self.target_project(actor, id).await?;
+                let parsed = uuid::Uuid::parse_str(id)
+                    .map_err(|error| EntityMutationErrorCode::invalid(rootcause::report!(error)))?;
+                Some(parsed)
+            }
+            None => None,
+        };
+        let initiative_id = requested
+            .entity_id
+            .parse::<InitiativeId>()
+            .map_err(|error| EntityMutationErrorCode::invalid(rootcause::report!(error)))?;
+        let previous = self
+            .initiatives
+            .internal_get_basic(initiative_id)
+            .await
+            .map_err(initiative_failure)?;
+        let edit_receipt = receipt
+            .try_into_requirement::<EditAccessLevel>()
+            .map_err(access_failure)?;
+        let updated = self
+            .initiatives
+            .update(
+                edit_receipt,
+                UpdateInitiativeRequest {
+                    parent_folder_id: Some(target_folder_id),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(initiative_failure)?;
+        let mut effects = vec![EntityMutationEffect::updated(requested.clone())];
+        if let Some(folder_id) = updated.folder_id {
+            effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(folder_id.to_string()),
+            ));
+        }
+        if let Some(old_parent) = previous.parent_folder_id {
+            effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(old_parent.to_string()),
+            ));
+        }
+        if let Some(new_parent) = updated.parent_folder_id
+            && Some(new_parent) != previous.parent_folder_id
+        {
+            effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(new_parent.to_string()),
+            ));
+        }
+        Ok(effects)
     }
 
     /// Email threads still update share policy through the lifecycle port.
@@ -1030,6 +1131,16 @@ where
                     .set_appearance(receipt, appearance)
                     .await
                     .map_err(initiative_failure)?;
+                let mut effects = vec![EntityMutationEffect::updated(entity.clone())];
+                if let Ok(initiative_id) = entity.entity_id.parse::<InitiativeId>()
+                    && let Ok(basic) = self.initiatives.internal_get_basic(initiative_id).await
+                    && let Some(folder_id) = basic.folder_id
+                {
+                    effects.push(EntityMutationEffect::updated(
+                        EntityType::Project.with_entity_string(folder_id.to_string()),
+                    ));
+                }
+                return success(effects);
             }
             EntityType::User
             | EntityType::Team

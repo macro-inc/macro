@@ -32,7 +32,8 @@ async fn get_sub_projects(pool: &PgPool, project_id: &str) -> Result<Vec<Project
             p."parentId" AS "parent_id?",
             p."createdAt"::timestamptz AS "created_at",
             p."updatedAt"::timestamptz AS "updated_at",
-            p."deletedAt"::timestamptz AS "deleted_at"
+            p."deletedAt"::timestamptz AS "deleted_at",
+            p.initiative_id
         FROM "Project" p
         WHERE p."parentId" = $1 AND p."deletedAt" IS NULL
         ORDER BY p."createdAt" ASC, p.id ASC
@@ -48,6 +49,7 @@ async fn get_sub_projects(pool: &PgPool, project_id: &str) -> Result<Vec<Project
             row.created_at,
             row.updated_at,
             row.deleted_at,
+            row.initiative_id,
         )
     })
     .fetch_all(pool)

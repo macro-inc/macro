@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::domain::models::{PurgedProjectTree, SoftDeleteResult};
+use crate::domain::models::{DetachedInitiativeFolder, PurgedProjectTree, SoftDeleteResult};
 
 pub(super) async fn purge_deleted_project_tree(
     transaction: &mut Transaction<'_, Postgres>,
@@ -158,12 +158,13 @@ pub(super) async fn soft_delete_project(
     let project_ids = sqlx::query_scalar!(
         r#"
         WITH RECURSIVE project_hierarchy AS (
-            SELECT id FROM "Project" WHERE id = $1 AND "deletedAt" IS NULL
+            SELECT id FROM "Project"
+            WHERE id = $1 AND "deletedAt" IS NULL AND initiative_id IS NULL
             UNION ALL
             SELECT child.id
             FROM "Project" child
             JOIN project_hierarchy parent ON child."parentId" = parent.id
-            WHERE child."deletedAt" IS NULL
+            WHERE child."deletedAt" IS NULL AND child.initiative_id IS NULL
         )
         SELECT id AS "id!" FROM project_hierarchy
         "#,
@@ -171,6 +172,50 @@ pub(super) async fn soft_delete_project(
     )
     .fetch_all(transaction.as_mut())
     .await?;
+
+    // Detach any project (initiative) backing folders nested inside the trashed
+    // subtree up to the Drive root rather than soft-deleting the project with
+    // the folder. Mirrors FiledItemsUnfiler for databases and forms.
+    let detached_initiative_folders = sqlx::query!(
+        r#"
+        SELECT
+            id,
+            "parentId" AS "previous_parent_id!",
+            initiative_id AS "initiative_id!"
+        FROM "Project"
+        WHERE "parentId" = ANY($1)
+          AND "deletedAt" IS NULL
+          AND initiative_id IS NOT NULL
+        FOR UPDATE
+        "#,
+        &project_ids,
+    )
+    .fetch_all(transaction.as_mut())
+    .await?
+    .into_iter()
+    .map(|row| DetachedInitiativeFolder {
+        folder_id: row.id,
+        previous_parent_id: row.previous_parent_id,
+        initiative_id: row.initiative_id,
+    })
+    .collect::<Vec<_>>();
+
+    if !detached_initiative_folders.is_empty() {
+        let detached_ids: Vec<String> = detached_initiative_folders
+            .iter()
+            .map(|d| d.folder_id.clone())
+            .collect();
+        sqlx::query!(
+            r#"
+            UPDATE "Project"
+            SET "parentId" = NULL, "updatedAt" = NOW()
+            WHERE id = ANY($1)
+            "#,
+            &detached_ids,
+        )
+        .execute(transaction.as_mut())
+        .await?;
+    }
 
     let document_ids = sqlx::query_scalar!(
         r#"SELECT id FROM "Document" WHERE "projectId" = ANY($1)"#,
@@ -232,6 +277,7 @@ pub(super) async fn soft_delete_project(
         project_ids,
         document_ids,
         chat_ids,
+        detached_initiative_folders,
     })
 }
 

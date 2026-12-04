@@ -361,6 +361,7 @@ fn project_owned_by(deleted: bool, owner_id: &'static str) -> BasicProject {
                 .parse()
                 .expect("deleted timestamp should be valid")
         }),
+        initiative_id: None,
     }
 }
 

@@ -176,6 +176,14 @@ where
             normalize_description(request.description)?
         };
         let owner_id = user_id.clone().into_owned();
+        if let Some(parent_folder_id) = request.parent_folder_id {
+            self.resources
+                .edit_folder(
+                    EntityAccessAuth::Authenticated(owner_id.clone()),
+                    parent_folder_id,
+                )
+                .await?;
+        }
         let member_ids = parse_member_ids(request.member_ids.unwrap_or_default(), &owner_id)?;
         let team_default = self
             .repo
@@ -212,6 +220,7 @@ where
                     owner_id,
                     name,
                     member_ids,
+                    parent_folder_id: request.parent_folder_id,
                 },
                 share_permission,
                 team_share,
@@ -474,6 +483,15 @@ where
     }
 
     #[tracing::instrument(err, skip_all)]
+    async fn ensure_folder(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<uuid::Uuid, InitiativeError> {
+        let id = initiative_id_from_receipt(&receipt)?;
+        self.repo.ensure_folder(id).await.map_err(Into::into)
+    }
+
+    #[tracing::instrument(err, skip_all)]
     async fn read_description(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
@@ -540,10 +558,18 @@ where
         receipt: EntityAccessReceipt<EditAccessLevel>,
         request: UpdateInitiativeRequest,
     ) -> Result<InitiativeDetail, InitiativeError> {
-        if (request.share_permission.is_some() || request.member_ids.is_some())
+        if (request.share_permission.is_some()
+            || request.member_ids.is_some()
+            || request.parent_folder_id.is_some())
             && !receipt_is_owner(&receipt)
         {
             return Err(InitiativeError::Unauthorized);
+        }
+
+        if let Some(Some(target_folder_id)) = request.parent_folder_id {
+            self.resources
+                .edit_folder(receipt.auth().clone(), target_folder_id)
+                .await?;
         }
 
         let name = request.name.as_deref().map(normalize_name).transpose()?;
@@ -575,14 +601,16 @@ where
             None
         };
 
-        // Removing members or changing sharing can leave people out; they are
-        // named on the event, since current access no longer reaches them.
-        let audience_before =
-            if !member_ids_removed.is_empty() || request.share_permission.is_some() {
-                self.audience(id).await
-            } else {
-                None
-            };
+        // Removing members, moving out of a folder, or changing sharing can leave
+        // people out; they are named on the event, since current access no longer reaches them.
+        let audience_before = if !member_ids_removed.is_empty()
+            || request.share_permission.is_some()
+            || request.parent_folder_id.is_some()
+        {
+            self.audience(id).await
+        } else {
+            None
+        };
 
         let mut detail = self
             .repo
@@ -593,6 +621,7 @@ where
                 member_ids_removed,
                 share_permission: request.share_permission,
                 team_share,
+                parent_folder_id: request.parent_folder_id,
             })
             .await
             .map_err(Into::into)?;
