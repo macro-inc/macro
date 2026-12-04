@@ -126,10 +126,6 @@ impl DraftReplyStore for Arc<Mutex<Store>> {
     ) -> Result<Vec<DraftReplyOrigin>, Report> {
         Ok(Vec::new())
     }
-
-    async fn mark_opened(&self, _: &MacroUserIdStr<'_>, _: Uuid) -> Result<bool, Report> {
-        Ok(true)
-    }
 }
 
 #[derive(Default)]

@@ -79,7 +79,6 @@ use utoipa::OpenApi;
         crate::api::read_receipts::thread,
         crate::api::draft_reply::draft,
         crate::api::draft_reply::origins,
-        crate::api::draft_reply::opened,
         crate::api::draft_reply::get_settings,
         crate::api::draft_reply::put_settings,
         health::health_handler,

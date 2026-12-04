@@ -79,7 +79,6 @@ pub(crate) struct DraftReplyErrorBody {
 const ROLLOUT_DISABLED: &str = "rollout_disabled";
 const THREAD_NOT_FOUND: &str = "thread_not_found";
 const NOTHING_TO_REPLY: &str = "nothing_to_reply";
-const DRAFT_NOT_FOUND: &str = "draft_not_found";
 const MODEL_REFUSED: &str = "model_refused";
 const TIMEOUT: &str = "timeout";
 const BILLING_UNAVAILABLE: &str = "ai_billing_unavailable";
@@ -95,7 +94,6 @@ impl IntoResponse for DraftReplyApiError {
         let (status, code) = match error {
             DraftReplyError::Disabled => (StatusCode::FORBIDDEN, ROLLOUT_DISABLED.to_owned()),
             DraftReplyError::ThreadNotFound => (StatusCode::NOT_FOUND, THREAD_NOT_FOUND.to_owned()),
-            DraftReplyError::DraftNotFound => (StatusCode::NOT_FOUND, DRAFT_NOT_FOUND.to_owned()),
             DraftReplyError::NothingToReply => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 NOTHING_TO_REPLY.to_owned(),
@@ -176,24 +174,6 @@ pub(crate) async fn origins(
         .await
         .map_err(DraftReplyApiError)?;
     Ok(Json(DraftReplyOrigins { origins }))
-}
-
-/// Record that the caller opened a draft Macro wrote for them.
-#[utoipa::path(post, path = "/email/draft-reply/drafts/{draft_id}/opened", tag = "email",
-    operation_id = "draft_reply_opened",
-    params(("draft_id" = Uuid, Path, description = "A reply draft Macro wrote for the caller")),
-    responses((status = 204), (status = 403, body = DraftReplyErrorBody), (status = 404, body = DraftReplyErrorBody)))]
-pub(crate) async fn opened(
-    State(ctx): State<ApiContext>,
-    authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
-    Path(draft_id): Path<Uuid>,
-) -> Result<StatusCode, DraftReplyApiError> {
-    let user = authorization.authorization.user.macro_user_id.clone();
-    ctx.draft_replies
-        .mark_opened(&user, draft_id)
-        .await
-        .map_err(DraftReplyApiError)?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The caller's Draft reply settings.

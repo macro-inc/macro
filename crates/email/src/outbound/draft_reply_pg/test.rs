@@ -233,22 +233,8 @@ async fn a_macro_reply_draft_is_written_once_and_never_over_a_users_draft(pool: 
         [DraftReplyOrigin {
             draft_id: settled.message_db_id,
             trigger: DraftReplyTrigger::Ahead,
-            opened: false,
         }]
     );
-    assert!(
-        store
-            .mark_opened(&user(OWNER), settled.message_db_id)
-            .await
-            .unwrap()
-    );
-    assert!(
-        !store
-            .mark_opened(&user("macro|someone@example.com"), settled.message_db_id)
-            .await
-            .unwrap()
-    );
-    assert!(store.origins(&user(OWNER), id(THREAD)).await.unwrap()[0].opened);
 }
 
 #[sqlx::test(

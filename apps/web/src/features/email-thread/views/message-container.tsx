@@ -233,9 +233,7 @@ export function MessageContainer(props: MessageContainerProps) {
                 />
               </div>
               <Show when={draft().db_id} keyed>
-                {(draftId) =>
-                  rendering.renderDraftOrigin?.(draftId, { preview: true })
-                }
+                {(draftId) => rendering.renderDraftOrigin?.(draftId)}
               </Show>
             </div>
           )}

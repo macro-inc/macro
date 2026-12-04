@@ -143,10 +143,6 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
             axum::routing::get(draft_reply::origins),
         )
         .route(
-            "/email/draft-reply/drafts/{draft_id}/opened",
-            axum::routing::post(draft_reply::opened),
-        )
-        .route(
             "/email/draft-reply/settings",
             axum::routing::get(draft_reply::get_settings).put(draft_reply::put_settings),
         )

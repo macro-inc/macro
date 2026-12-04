@@ -24,7 +24,6 @@ CREATE TABLE email_draft_reply_origins (
     user_id TEXT NOT NULL,
     trigger TEXT NOT NULL CHECK (trigger IN ('click', 'ahead')),
     model TEXT NOT NULL,
-    opened_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

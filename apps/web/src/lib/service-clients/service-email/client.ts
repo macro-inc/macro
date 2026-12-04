@@ -630,13 +630,6 @@ export const emailClient = {
     ).map((result) => result);
   },
 
-  async markDraftReplyOpened(draftId: string) {
-    return emailFetch(
-      `/email/draft-reply/drafts/${encodeURIComponent(draftId)}/opened`,
-      { method: 'POST' }
-    );
-  },
-
   async getDraftReplySettings() {
     return (
       await emailFetch<DraftReplySettings>('/email/draft-reply/settings')

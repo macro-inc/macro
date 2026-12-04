@@ -1137,10 +1137,6 @@ export type DraftReplyOrigin = {
      */
     draft_id: string;
     /**
-     * Whether the person has opened it in a reply composer.
-     */
-    opened: boolean;
-    /**
      * Who asked for it.
      */
     trigger: DraftReplyTrigger;
@@ -3029,31 +3025,6 @@ export type UnblockSenderResponses = {
 };
 
 export type UnblockSenderResponse = UnblockSenderResponses[keyof UnblockSenderResponses];
-
-export type DraftReplyOpenedData = {
-    body?: never;
-    path: {
-        /**
-         * A reply draft Macro wrote for the caller
-         */
-        draft_id: string;
-    };
-    query?: never;
-    url: '/email/draft-reply/drafts/{draft_id}/opened';
-};
-
-export type DraftReplyOpenedErrors = {
-    403: DraftReplyErrorBody;
-    404: DraftReplyErrorBody;
-};
-
-export type DraftReplyOpenedError = DraftReplyOpenedErrors[keyof DraftReplyOpenedErrors];
-
-export type DraftReplyOpenedResponses = {
-    204: void;
-};
-
-export type DraftReplyOpenedResponse = DraftReplyOpenedResponses[keyof DraftReplyOpenedResponses];
 
 export type GetDraftReplySettingsData = {
     body?: never;

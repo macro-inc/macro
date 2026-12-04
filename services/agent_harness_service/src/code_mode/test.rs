@@ -288,7 +288,6 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "cognition.stopChatStream",
         "email.createDraft",
         "email.draftReply",
-        "email.draftReplyOpened",
         "email.deleteDraft",
         "email.deleteScheduledDraft",
         // Cancelling the caller's queued mail stops a send.

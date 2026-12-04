@@ -1452,61 +1452,6 @@ export const unblockSender = async (
 };
 
 /**
- * @summary Record that the caller opened a draft Macro wrote for them.
- */
-export type draftReplyOpenedResponse204 = {
-  data: void;
-  status: 204;
-};
-
-export type draftReplyOpenedResponse403 = {
-  data: DraftReplyErrorBody;
-  status: 403;
-};
-
-export type draftReplyOpenedResponse404 = {
-  data: DraftReplyErrorBody;
-  status: 404;
-};
-
-export type draftReplyOpenedResponseSuccess = draftReplyOpenedResponse204 & {
-  headers: Headers;
-};
-export type draftReplyOpenedResponseError = (
-  | draftReplyOpenedResponse403
-  | draftReplyOpenedResponse404
-) & {
-  headers: Headers;
-};
-
-export type draftReplyOpenedResponse =
-  | draftReplyOpenedResponseSuccess
-  | draftReplyOpenedResponseError;
-
-export const getDraftReplyOpenedUrl = (draftId: string) => {
-  return `/email/draft-reply/drafts/${draftId}/opened`;
-};
-
-export const draftReplyOpened = async (
-  draftId: string,
-  options?: RequestInit
-): Promise<draftReplyOpenedResponse> => {
-  const res = await fetch(getDraftReplyOpenedUrl(draftId), {
-    ...options,
-    method: 'POST',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: draftReplyOpenedResponse['data'] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as draftReplyOpenedResponse;
-};
-
-/**
  * @summary The caller's Draft reply settings.
  */
 export type getDraftReplySettingsResponse200 = {

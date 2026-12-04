@@ -1,6 +1,5 @@
 import { isAiUsageLimitError } from '@app/lib/service-clients/ai-usage-limit';
 import { useUserId } from '@core/context/user';
-import { isTransientRequestError } from '@core/util/request-error';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
@@ -191,23 +190,4 @@ export function useDraftReplyWriting(threadId: Accessor<string | undefined>) {
     const thread = threadId();
     return !!thread && pending().includes(thread);
   };
-}
-
-/**
- * Record that the person opened a draft Macro wrote ahead of time. A dropped
- * request is tried again; a refusal is not.
- */
-export function useMarkDraftReplyOpenedMutation() {
-  return useMutation(() => ({
-    mutationFn: async (args: { threadId: string; draftId: string }) =>
-      throwOnErr(
-        async () => await emailClient.markDraftReplyOpened(args.draftId)
-      ),
-    retry: (failures: number, error: Error) =>
-      failures < 3 && isTransientRequestError(error),
-    onSettled: (_data, _error, args) =>
-      queryClient.invalidateQueries({
-        queryKey: emailKeys.draftReplyOrigins(args.threadId).queryKey,
-      }),
-  }));
 }

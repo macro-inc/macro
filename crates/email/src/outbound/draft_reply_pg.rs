@@ -226,7 +226,7 @@ impl DraftReplyStore for DraftReplyPg {
     ) -> Result<Vec<DraftReplyOrigin>, Report> {
         let rows = sqlx::query!(
             r#"
-            SELECT o.draft_id, o.trigger, o.opened_at IS NOT NULL AS "opened!"
+            SELECT o.draft_id, o.trigger
             FROM email_messages m
             JOIN email_draft_reply_origins o ON o.draft_id = m.id
             WHERE m.thread_id = $1
@@ -244,22 +244,8 @@ impl DraftReplyStore for DraftReplyPg {
                 Ok(DraftReplyOrigin {
                     draft_id: row.draft_id,
                     trigger: DraftReplyTrigger::from_str(&row.trigger)?,
-                    opened: row.opened,
                 })
             })
             .collect()
-    }
-
-    async fn mark_opened(&self, user: &MacroUserIdStr<'_>, draft_id: Uuid) -> Result<bool, Report> {
-        let marked = sqlx::query!(
-            "UPDATE email_draft_reply_origins
-             SET opened_at = COALESCE(opened_at, NOW())
-             WHERE draft_id = $1 AND user_id = $2",
-            draft_id,
-            user.as_ref(),
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(marked.rows_affected() > 0)
     }
 }

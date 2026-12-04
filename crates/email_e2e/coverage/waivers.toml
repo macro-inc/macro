@@ -379,10 +379,6 @@ entry = "http GET /email/threads/{thread_id}/draft-reply/origins"
 reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
 
 [[deferred]]
-entry = "http POST /email/draft-reply/drafts/{draft_id}/opened"
-reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
-
-[[deferred]]
 entry = "http GET /email/draft-reply/settings"
 reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
 

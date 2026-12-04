@@ -284,7 +284,6 @@ export const emailExcluded = [
   // Draft reply is a Mail button and its settings: an agent writes its own
   // reply drafts with the draft methods it already has.
   'draftReply',
-  'draftReplyOpened',
   'draftReplyOrigins',
   'getBackfillGmail',
   'getBackfillGmailActive',

@@ -104,10 +104,9 @@ export function EmailThread(props: EmailThreadProps) {
         message.operation && !operationSettled(message.operation) ? (
           <EmailMessageOperation message={message} />
         ) : undefined,
-      renderDraftOrigin: (draftId: string, options?: { preview?: boolean }) =>
+      renderDraftOrigin: (draftId: string) =>
         draftReply.renderOrigin(
           draftId,
-          !!options?.preview,
           () => ({ id: props.threadId(), name: props.title }),
           <SuggestionDraftOrigin
             draftId={draftId}

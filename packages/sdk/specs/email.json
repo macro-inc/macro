@@ -1241,50 +1241,6 @@
         }
       }
     },
-    "/email/draft-reply/drafts/{draft_id}/opened": {
-      "post": {
-        "tags": ["email"],
-        "summary": "Record that the caller opened a draft Macro wrote for them.",
-        "operationId": "draft_reply_opened",
-        "parameters": [
-          {
-            "name": "draft_id",
-            "in": "path",
-            "description": "A reply draft Macro wrote for the caller",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftReplyErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftReplyErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/email/draft-reply/settings": {
       "get": {
         "tags": ["email"],
@@ -6798,16 +6754,12 @@
       "DraftReplyOrigin": {
         "type": "object",
         "description": "A reply draft Macro wrote, as the thread shows it.",
-        "required": ["draft_id", "trigger", "opened"],
+        "required": ["draft_id", "trigger"],
         "properties": {
           "draft_id": {
             "type": "string",
             "format": "uuid",
             "description": "The draft."
-          },
-          "opened": {
-            "type": "boolean",
-            "description": "Whether the person has opened it in a reply composer."
           },
           "trigger": {
             "$ref": "#/components/schemas/DraftReplyTrigger",

@@ -1268,7 +1268,6 @@ also = [
   "http POST /email/threads/{thread_id}/draft-reply",
   "http POST /internal/threads/{thread_id}/draft-reply",
   "http GET /email/threads/{thread_id}/draft-reply/origins",
-  "http POST /email/draft-reply/drafts/{draft_id}/opened",
   "http GET /email/draft-reply/settings",
   "http PUT /email/draft-reply/settings",
 ]

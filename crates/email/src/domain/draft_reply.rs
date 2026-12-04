@@ -111,8 +111,6 @@ pub struct DraftReplyOrigin {
     pub draft_id: Uuid,
     /// Who asked for it.
     pub trigger: DraftReplyTrigger,
-    /// Whether the person has opened it in a reply composer.
-    pub opened: bool,
 }
 
 /// An address on a message.
@@ -371,13 +369,6 @@ pub trait DraftReplyStore: Send + Sync + 'static {
         user: &MacroUserIdStr<'_>,
         thread_id: Uuid,
     ) -> impl Future<Output = Result<Vec<DraftReplyOrigin>, Report>> + Send;
-    /// Record that the person opened one of Macro's drafts; false when it
-    /// isn't one of theirs.
-    fn mark_opened(
-        &self,
-        user: &MacroUserIdStr<'_>,
-        draft_id: Uuid,
-    ) -> impl Future<Output = Result<bool, Report>> + Send;
 }
 
 /// A write about to start: the message it answers, in which inbox, for whom.
@@ -450,9 +441,6 @@ pub enum DraftReplyError {
     /// The thread has no message to reply to.
     #[error("the thread has no message to reply to")]
     NothingToReply,
-    /// No draft of the person's own with this id.
-    #[error("draft not found")]
-    DraftNotFound,
     /// AI billing refused a billed draft.
     #[error("{message}")]
     UsageLimit {
@@ -691,21 +679,6 @@ where
             .origins(user, thread_id)
             .await
             .map_err(DraftReplyError::Internal)
-    }
-
-    /// Record that the person opened one of Macro's drafts.
-    pub async fn mark_opened(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        draft_id: Uuid,
-    ) -> Result<(), DraftReplyError> {
-        self.require_rollout(user).await?;
-        let marked = self
-            .store
-            .mark_opened(user, draft_id)
-            .await
-            .map_err(DraftReplyError::Internal)?;
-        marked.then_some(()).ok_or(DraftReplyError::DraftNotFound)
     }
 
     async fn require_rollout(&self, user: &MacroUserIdStr<'static>) -> Result<(), DraftReplyError> {
