@@ -4,7 +4,7 @@
 # LibreOffice is the pinned 24.2.7.2 from scripts/with_libreoffice.sh.
 pptx_work := env_var_or_default("PPTX_WORK", env_var_or_default("TMPDIR", "/tmp") / "pptx-fidelity")
 pptx_jobs := env_var_or_default("PPTX_JOBS", "4")
-pptx_corpus := "target/release/pptx_corpus"
+pptx_corpus := env_var_or_default("CARGO_TARGET_DIR", "target") / "release/pptx_corpus"
 pptx_scripts := "crates/pptx_engine/scripts"
 
 # Build the pptx_corpus CLI (release).

@@ -40,7 +40,8 @@ Output goes to `PPTX_WORK` (default `$TMPDIR/pptx-fidelity`), outside the reposi
 `report/report.html` (renders, references, diffs), `roundtrip/`, and `scoreboard.md`, which
 `pptx-loop` appends one row to per run (date, commit, slides scored, mean and median SSIM, slides
 below 0.7 and 0.8, score and round-trip results). `PPTX_JOBS` sets LibreOffice workers (4).
-`pptx-loop` fails when the score or the round-trip fails.
+`pptx-loop` fails when the score or the round-trip fails, and stops before scoring (no
+scoreboard row) when a reference render fails.
 
 ## manifest.json
 
@@ -149,7 +150,7 @@ python3 crates/pptx_engine/scripts/update_manifest.py --add wild/<name>.pptx \
 
 ## Reference renders
 
-`just pptx-refs` runs:
+`just pptx-refs` does this, writing to `PPTX_WORK`; by hand:
 
 ```sh
 cargo run --release -p pptx_engine --features cli --bin pptx_corpus -- \

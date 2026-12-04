@@ -6,10 +6,9 @@
 # soffice.bin then fails to load (`GLIBC_ABI_GNU2_TLS not found`) on every deck.
 set -euo pipefail
 NIXPKGS="github:NixOS/nixpkgs/d98abf5cf5914e5e4e9d57205e3af55ca90ffc1d"
-mapfile -t OUTS < <(nix build --no-link --print-out-paths "$NIXPKGS#libreoffice" "$NIXPKGS#poppler_utils")
-for out in "${OUTS[@]}"; do
-  PATH="$out/bin:$PATH"
-done
-export PATH
+OUTS=$(nix build --no-link --print-out-paths "$NIXPKGS#libreoffice" "$NIXPKGS#poppler_utils")
+LIBREOFFICE=$(grep -- '-libreoffice-' <<<"$OUTS")
+POPPLER=$(grep -- '-poppler-utils-' <<<"$OUTS")
+export PATH="$LIBREOFFICE/bin:$POPPLER/bin:$PATH"
 unset LD_LIBRARY_PATH
 exec "$@"
