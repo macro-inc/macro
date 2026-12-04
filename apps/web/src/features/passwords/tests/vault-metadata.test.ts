@@ -608,3 +608,221 @@ it('reads the list once the updates stream listens, and again for an item it doe
   server.push([itemFields({ ...created.value, name: 'Renamed elsewhere' })]);
   expect(server.reads('PasswordVaultMetadata')).toHaveLength(afterNew);
 });
+
+/** Ends the open stream at once, and returns how long the follower waited to reopen it. */
+async function endAndTimeReopen(server: FakeGraphqlServer): Promise<number> {
+  const opened = server.streams.length;
+  const endedAt = Date.now();
+  server.stream().end();
+  await vi.advanceTimersToNextTimerAsync();
+  expect(server.streams).toHaveLength(opened + 1);
+  return server.stream().openedAt - endedAt;
+}
+
+it('backs off a stream that keeps ending after it listens, and starts over after one that listened a minute', async () => {
+  vi.useFakeTimers();
+  const server = createFakeGraphqlServer(createFakePasswordSource());
+  mountMetadata(plainClient(server));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(server.streams).toHaveLength(1);
+
+  // Each stream sends its empty listening frame and ends right after.
+  const waits: number[] = [];
+  for (let round = 0; round < 6; round++)
+    waits.push(await endAndTimeReopen(server));
+  expect(waits).toEqual([0, 1_000, 3_000, 10_000, 30_000, 30_000]);
+
+  // Short of a minute is still failing.
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(await endAndTimeReopen(server)).toBe(30_000);
+
+  // A stream that listened a minute was healthy: the backoff starts over.
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(await endAndTimeReopen(server)).toBe(0);
+  expect(await endAndTimeReopen(server)).toBe(1_000);
+});
+
+it('backs off a stream that fails the same way', async () => {
+  vi.useFakeTimers();
+  const server = createFakeGraphqlServer(createFakePasswordSource());
+  mountMetadata(plainClient(server));
+  await vi.advanceTimersByTimeAsync(0);
+  const waits: number[] = [];
+  for (let round = 0; round < 3; round++) {
+    const opened = server.streams.length;
+    const failedAt = Date.now();
+    server.stream().fail();
+    await vi.advanceTimersToNextTimerAsync();
+    expect(server.streams).toHaveLength(opened + 1);
+    waits.push(server.stream().openedAt - failedAt);
+  }
+  expect(waits).toEqual([0, 1_000, 3_000]);
+});
+
+it('unsubscribes when its owner is disposed, and never reopens', async () => {
+  vi.useFakeTimers();
+  const server = createFakeGraphqlServer(createFakePasswordSource());
+  mountMetadata(plainClient(server));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(server.stream().tornDown).toBe(false);
+
+  dispose?.();
+  dispose = undefined;
+  expect(server.streams.map(({ tornDown }) => tornDown)).toEqual([true]);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(server.streams).toHaveLength(1);
+});
+
+it('drops a reopen still waiting when its owner is disposed', async () => {
+  vi.useFakeTimers();
+  const server = createFakeGraphqlServer(createFakePasswordSource());
+  mountMetadata(plainClient(server));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await endAndTimeReopen(server)).toBe(0);
+  // The next reopen waits a second.
+  server.stream().end();
+  await vi.advanceTimersByTimeAsync(500);
+
+  dispose?.();
+  dispose = undefined;
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(server.streams).toHaveLength(2);
+  expect(server.streams.every(({ tornDown }) => tornDown)).toBe(true);
+});
+
+/** Mounts the vault's metadata over the cache, once its first list read landed. */
+async function mountCached(
+  seed: ReturnType<typeof seedItem>[],
+  folders: PasswordFolder[] = []
+) {
+  const source = createFakePasswordSource(seed);
+  const server = createFakeGraphqlServer(source, folders);
+  const { client, host } = cachedClient(server);
+  const metadata = mountMetadata(client);
+  await vi.waitFor(() => {
+    const items = metadata.items();
+    expect(items.t === 'ready' ? items.value.length : -1).toBe(seed.length);
+  });
+  // The read after the stream's listening frame, too.
+  await vi.waitFor(() =>
+    expect(server.reads('PasswordVaultMetadata').length).toBeGreaterThanOrEqual(
+      2
+    )
+  );
+  const shown = () => {
+    const items = metadata.items();
+    const listed = metadata.folders();
+    return {
+      items:
+        items.t === 'ready'
+          ? items.value.map(({ id, folderId }) => ({ id, folderId }))
+          : items.t,
+      folders:
+        listed.t === 'ready' ? listed.value.map(({ id }) => id) : listed.t,
+    };
+  };
+  return { source, server, host, metadata, shown };
+}
+
+it('drops a deleted item from the list without reading it again', async () => {
+  const { server, host, metadata, shown } = await mountCached([
+    seedItem(ITEM_A, 'Alpha', null),
+    seedItem(ITEM_B, 'Beta', null),
+  ]);
+  const reads = server.reads('PasswordVaultMetadata').length;
+
+  expect((await metadata.remove(ITEM_A)).isOk()).toBe(true);
+  await vi.waitFor(() =>
+    expect(shown().items).toEqual([{ id: ITEM_B, folderId: null }])
+  );
+  expect(host.records()[`PasswordItem:${ITEM_A}`]).toBeUndefined();
+  expect(server.reads('PasswordVaultMetadata')).toHaveLength(reads);
+});
+
+it('drops an item deleted offline at once, and keeps the delete queued', async () => {
+  const { server, host, metadata, shown } = await mountCached([
+    seedItem(ITEM_A, 'Alpha', null),
+    seedItem(ITEM_B, 'Beta', null),
+  ]);
+  server.state.offline = true;
+
+  expect((await metadata.remove(ITEM_A)).isOk()).toBe(true);
+  expect(shown().items).toEqual([{ id: ITEM_B, folderId: null }]);
+  expect(host.queue()).toMatchObject([
+    {
+      operationName: 'DeletePasswordItem',
+      variables: { vaultId: VAULT_ID, itemId: ITEM_A },
+    },
+  ]);
+});
+
+it('reads the list again for an item deleted elsewhere', async () => {
+  const { source, server, shown } = await mountCached([
+    seedItem(ITEM_A, 'Alpha', null),
+    seedItem(ITEM_B, 'Beta', null),
+  ]);
+  const reads = server.reads('PasswordVaultMetadata').length;
+
+  await source.metadata.remove(ITEM_A);
+  server.push([deletion('PasswordItem', ITEM_A)]);
+  await vi.waitFor(() =>
+    expect(shown().items).toEqual([{ id: ITEM_B, folderId: null }])
+  );
+  expect(server.reads('PasswordVaultMetadata').length).toBeGreaterThan(reads);
+});
+
+it('deletes a folder with its subfolders and unfiles their items', async () => {
+  const { metadata, shown } = await mountCached(
+    [seedItem(ITEM_A, 'Alpha', CHILD), seedItem(ITEM_B, 'Beta', null)],
+    [
+      { id: PARENT, name: 'Servers', parentId: null },
+      { id: CHILD, name: 'Databases', parentId: PARENT },
+    ]
+  );
+  expect(shown().folders).toEqual([PARENT, CHILD]);
+
+  expect((await metadata.deleteFolder(PARENT)).isOk()).toBe(true);
+  await vi.waitFor(() =>
+    expect(shown()).toEqual({
+      items: [
+        { id: ITEM_A, folderId: null },
+        { id: ITEM_B, folderId: null },
+      ],
+      folders: [],
+    })
+  );
+});
+
+it('unfiles the items of a folder deleted offline before the server does', async () => {
+  const { server, host, metadata, shown } = await mountCached(
+    [seedItem(ITEM_A, 'Alpha', CHILD), seedItem(ITEM_B, 'Beta', PARENT)],
+    [
+      { id: PARENT, name: 'Servers', parentId: null },
+      { id: CHILD, name: 'Databases', parentId: PARENT },
+    ]
+  );
+  server.state.offline = true;
+
+  expect((await metadata.deleteFolder(PARENT)).isOk()).toBe(true);
+  expect(shown()).toEqual({
+    items: [
+      { id: ITEM_A, folderId: null },
+      { id: ITEM_B, folderId: null },
+    ],
+    folders: [],
+  });
+  expect(host.queue()).toMatchObject([
+    { operationName: 'DeletePasswordFolder', variables: { folderId: PARENT } },
+  ]);
+});
+
+it('keeps an item filed in a folder the list still holds', async () => {
+  const { shown } = await mountCached(
+    [seedItem(ITEM_A, 'Alpha', CHILD)],
+    [
+      { id: PARENT, name: 'Servers', parentId: null },
+      { id: CHILD, name: 'Databases', parentId: PARENT },
+    ]
+  );
+  expect(shown().items).toEqual([{ id: ITEM_A, folderId: CHILD }]);
+});
