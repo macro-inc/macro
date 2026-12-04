@@ -234,7 +234,9 @@ other rendering failures show preview unavailable.
 
 New drafts default to the next half hour for thirty minutes. Supplied ranges stay
 intact. Desktop start changes preserve duration until an end is chosen; crossing
-that end preserves the last duration. Type clock values, use arrows to step, and
+that end preserves the last duration. Durations are measured in the composer's
+zone, so a daylight-saving change only the device has never stretches or shrinks
+a moved event. Type clock values, use arrows to step, and
 Enter/Tab to commit. Invalid blur or Escape restores the prior value. Field menus
 consume Escape before the composer closes.
 
