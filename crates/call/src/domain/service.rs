@@ -493,28 +493,14 @@ impl<
         message_type: &str,
         message: &serde_json::Value,
     ) {
-        let participants = match self.repo.get_participants(call_id).await {
-            Ok(p) => p,
-            Err(e) => {
-                tracing::error!(error=?e, "failed to fetch call participants for event");
-                return;
-            }
-        };
-
-        let users: Vec<MacroUserIdStr<'static>> = participants
-            .into_iter()
-            .filter_map(|p| {
-                MacroUserIdStr::parse_from_str(&p.user_id)
-                    .map(CowLike::into_owned)
-                    .ok()
-            })
-            .collect();
-
-        let _ = self
-            .connection_service
-            .send_channel_message(&users, message_type, message.clone())
-            .await
-            .inspect_err(|e| tracing::error!(error=?e, message_type, "failed to send call participant event"));
+        send_participant_event(
+            &self.repo,
+            self.connection_service.as_ref(),
+            call_id,
+            message_type,
+            message,
+        )
+        .await;
     }
 
     /// Notify a user's own connections that they answered a call (best-effort).
@@ -3168,4 +3154,39 @@ impl<R: CallRepository> CallRecordReader for CallRecordQueryServiceImpl<R> {
     ) -> Result<CallRecord, CallError> {
         authorized_call_record(&self.repo, &receipt).await
     }
+}
+
+/// Send an event to the active participants of a call (best-effort): see
+/// `CallServiceImpl::send_call_participant_event`. Work that outlives the
+/// request (a recording change) sends through this with its own handles.
+async fn send_participant_event<R: CallRepository, Cn: ConnectionService>(
+    repo: &R,
+    connection: &Cn,
+    call_id: &Uuid,
+    message_type: &str,
+    message: &serde_json::Value,
+) {
+    let participants = match repo.get_participants(call_id).await {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::error!(error=?e, "failed to fetch call participants for event");
+            return;
+        }
+    };
+
+    let users: Vec<MacroUserIdStr<'static>> = participants
+        .into_iter()
+        .filter_map(|p| {
+            MacroUserIdStr::parse_from_str(&p.user_id)
+                .map(CowLike::into_owned)
+                .ok()
+        })
+        .collect();
+
+    let _ = connection
+        .send_channel_message(&users, message_type, message.clone())
+        .await
+        .inspect_err(
+            |e| tracing::error!(error=?e, message_type, "failed to send call participant event"),
+        );
 }

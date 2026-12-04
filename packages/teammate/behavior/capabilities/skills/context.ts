@@ -35,7 +35,7 @@ import {
 import type { Skills } from './index.ts';
 import type { Kit, MemoryPolicy } from './kit.ts';
 import { type Listed, run } from './library.ts';
-import { type RoutePorts, route } from './routing.ts';
+import { type RoutePorts, route, routeAttributes } from './routing.ts';
 import { type Applied, refusal, retimed, SelfChange, tallied } from './self.ts';
 import { realKit } from './steps.ts';
 import { claudeSubgoal } from './subgoal.ts';
@@ -277,15 +277,18 @@ export const skillsContext = (
     // One span per routing, with how it went; a wake never waits on it long.
     suggest: (wake) =>
       base.trace('skill.route', async (span) => {
+        const listed = await skills.list();
         const routed = await route(
-          await skills.list(),
+          listed,
           { decide: areas.decide, sleep: base.clock.sleep },
           wake
         );
-        span.set('skill.route.outcome', routed.kind);
-        if (routed.kind !== 'chosen') return [];
-        span.set('skill.route.chosen', routed.skills.length);
-        return routed.skills;
+        const asked = listed.filter((each) => each.off === undefined).length;
+        for (const [key, value] of Object.entries(
+          routeAttributes(routed, asked)
+        ))
+          span.set(key, value);
+        return routed.kind === 'chosen' ? routed.skills : [];
       }),
     // One span per run, each step a child; one work-log line with what it touched.
     run: (request) =>

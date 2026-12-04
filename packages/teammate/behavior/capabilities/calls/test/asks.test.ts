@@ -8,6 +8,7 @@ import {
   cleanNeed,
   parseSwitch,
   readAsks,
+  switchOutcome,
   switchRole,
   topicOf,
   type Weigh,
@@ -412,4 +413,16 @@ test('fake model says go: the asker hears one line, the room hears who and why, 
   expect(back.weigh).toEqual([]);
   expect(back.leaving).toBeNull();
   expect(back.closeAsks.map(({ why }) => why)).toContain('moved too recently');
+});
+
+test("a switch judgment's span says switch, stay or unreadable, never its reason", () => {
+  expect(
+    switchOutcome(parseSwitch('{"switch": true, "reason": "they need me"}'))
+  ).toEqual({ label: 'switch' });
+  expect(
+    switchOutcome(parseSwitch('{"switch": false, "reason": "no"}'))
+  ).toEqual({ label: 'stay' });
+  expect(switchOutcome(parseSwitch('garbled'))).toEqual({
+    label: 'unreadable',
+  });
 });

@@ -820,6 +820,9 @@ async fn run_server() -> anyhow::Result<()> {
             ai_billing::outbound::PgUsageReader::new(db.clone()),
         ),
     ));
+    let shown_emails = Arc::new(crate::domain::shown_emails::ShownEmails::new(
+        agent_mailbox::outbound::pg::PgAgentMailboxRepository::new(db.clone()),
+    ));
     let domain_notice_service =
         Arc::new(teams::domain::domain_notice::DomainNoticeServiceImpl::new(
             // The notice goes to the admin's email correspondents, read from
@@ -1070,6 +1073,7 @@ async fn run_server() -> anyhow::Result<()> {
             computer_service,
             team_agents_service,
             team_agent_oversight,
+            shown_emails,
             domain_notice_service,
             channel_service: Arc::new(channel_service),
             channel_messages,
