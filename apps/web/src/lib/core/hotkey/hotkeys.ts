@@ -65,8 +65,9 @@ const ownerBoundCommands = new WeakSet<HotkeyCommand>();
  * 'opt+shift+j'. We use Mac modifier abbreviations ('ctrl', 'opt', 'shift',
  * 'cmd'). Modifiers must be listed in this order: 'ctrl', 'opt', 'shift',
  * 'cmd'). 'cmd' translates to 'ctrl' for non-Mac users. Give Mac-only
- * 'ctrl+cmd' bindings a separate non-Mac shortcut. Can be a single hotkey or
- * an array of hotkeys.
+ * 'ctrl+cmd' bindings a separate non-Mac shortcut. 'super+<key>' is the
+ * Windows or Super key off the Mac, where the Meta key is 'cmd'. Can be a
+ * single hotkey or an array of hotkeys.
  * @param args.condition - Optional condition to check if the hotkey command
  * should run. Checked on keydown/keyup. If this is reactive, any hotkey UI
  * that displays based on this condition will be reactively updated.
@@ -657,7 +658,8 @@ export function useHotKeyRoot() {
     }
 
     // Handle modifier keys. We iterate thru a list of possible modifier keys.
-    // When not on mac, we disclude the 'meta' key, because we are treating the 'ctrl' on non-mac as equivalent to the 'meta' key on mac.
+    // Off the Mac, 'ctrl' plays the Mac's 'cmd', and the Meta key (Windows,
+    // Super) is its own 'super' modifier.
     (IS_MAC ? MODIFIER_LIST_MAC : MODIFIER_LIST_NON_MAC).forEach(
       (mod: keyof typeof EVENT_MODIFIER_NAME_MAP) => {
         const modHotkeyName =
@@ -818,7 +820,7 @@ export function useHotKeyRoot() {
       if (
         scopeNode.type === 'command' &&
         ![...currentPressedKeys].some((key) =>
-          ['cmd', 'ctrl', 'opt', 'shift'].includes(key)
+          ['cmd', 'ctrl', 'opt', 'shift', 'super'].includes(key)
         )
       ) {
         // if we're in a command scope, any non-modifier input should jettison us back to closest DOM scope

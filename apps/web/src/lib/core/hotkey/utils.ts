@@ -591,7 +591,7 @@ export function prettyPrintHotkeyString(validHotkey: ValidHotkey) {
 export function getKeyString(pressedKeys: Set<string>): ValidHotkey {
   return Array.from(pressedKeys)
     .sort((a, b) => {
-      const modifiers = ['ctrl', 'opt', 'shift', 'cmd'];
+      const modifiers = ['ctrl', 'opt', 'shift', 'cmd', 'super'];
       const aIndex = modifiers.indexOf(a);
       const bIndex = modifiers.indexOf(b);
 

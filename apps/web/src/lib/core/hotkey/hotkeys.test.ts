@@ -262,3 +262,48 @@ describe("shift+tab reported as key 'Unidentified'", () => {
     expect(keyDownHandler).toHaveBeenCalledTimes(1);
   });
 });
+
+// Off the Mac, 'cmd' is Ctrl and the Meta key (Windows, Super) is 'super'.
+describe('the Meta key off the Mac', () => {
+  test("runs a 'super' hotkey and not the plain key's", () => {
+    const superLeft = vi.fn(() => true);
+    const plainLeft = vi.fn(() => true);
+    const ctrlLeft = vi.fn(() => true);
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      useHotKeyRoot();
+      registerHotkey({
+        scopeId: 'global',
+        hotkey: 'super+arrowleft',
+        description: 'Back',
+        keyDownHandler: superLeft,
+        registrationType: 'add',
+      });
+      registerHotkey({
+        scopeId: 'global',
+        hotkey: 'arrowleft',
+        description: 'Left',
+        keyDownHandler: plainLeft,
+        registrationType: 'add',
+      });
+      registerHotkey({
+        scopeId: 'global',
+        hotkey: 'cmd+arrowleft',
+        description: 'Word left',
+        keyDownHandler: ctrlLeft,
+        registrationType: 'add',
+      });
+    });
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Meta', metaKey: true })
+    );
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', metaKey: true })
+    );
+
+    expect(superLeft).toHaveBeenCalledTimes(1);
+    expect(plainLeft).not.toHaveBeenCalled();
+    expect(ctrlLeft).not.toHaveBeenCalled();
+  });
+});

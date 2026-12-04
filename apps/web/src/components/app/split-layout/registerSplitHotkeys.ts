@@ -1,7 +1,11 @@
 import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
+import { IS_MAC } from '@core/constant/isMac';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
+import type { ValidHotkey } from '@core/hotkey/types';
+import { isEditableInput } from '@core/util/isEditableInput';
+import { isDesktopPlatform } from '@core/util/platform';
 import type { SplitContent } from './layoutManager';
 import { focusAdjacentSplit } from './layoutUtils';
 import { canSpotlight } from './utils/canSpotlight';
@@ -17,6 +21,31 @@ function focusOwnsArrowKeys(event: KeyboardEvent | undefined) {
   return !!document.activeElement?.closest(
     '[data-owns-arrow-keys], [role="slider"]'
   );
+}
+
+/**
+ * Back or Forward's keys: in the desktop app, Meta+Arrow ('cmd' on the Mac,
+ * the Windows or Super key elsewhere) first, so tooltips show it, then the
+ * Option key. The web app leaves Meta+Arrow to the browser.
+ */
+function historyHotkeys(
+  arrow: 'arrowleft' | 'arrowright',
+  optionKey: ValidHotkey
+): ValidHotkey[] {
+  if (!isDesktopPlatform()) return [optionKey];
+
+  const metaArrow: ValidHotkey = IS_MAC ? `cmd+${arrow}` : `super+${arrow}`;
+  return [metaArrow, optionKey];
+}
+
+/**
+ * Meta+Arrow in a text field or editor moves the caret to the start or end
+ * of the line, and a control that owns arrow keys keeps them too.
+ */
+function focusKeepsMetaArrow(event: KeyboardEvent | undefined) {
+  if (!event?.key.startsWith('Arrow')) return false;
+
+  return isEditableInput(document.activeElement) || focusOwnsArrowKeys(event);
 }
 
 export function registerSplitHotkeys(args: {
@@ -82,14 +111,15 @@ export function registerSplitHotkeys(args: {
     runWithInputFocused: true,
   });
 
-  // History back/forward - legacy bindings.
+  // History back/forward.
   registerHotkey({
     scopeId: splitHotkeyScope,
     hotkeyToken: TOKENS.split.go.back,
-    hotkey: 'opt+[',
+    hotkey: historyHotkeys('arrowleft', 'opt+['),
     condition: () => canGoBack(),
     description: () => t('commands.goBack'),
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
+      if (focusKeepsMetaArrow(event)) return false;
       goBack();
       return true;
     },
@@ -99,10 +129,11 @@ export function registerSplitHotkeys(args: {
   registerHotkey({
     scopeId: splitHotkeyScope,
     hotkeyToken: TOKENS.split.go.forward,
-    hotkey: 'opt+]',
+    hotkey: historyHotkeys('arrowright', 'opt+]'),
     condition: () => canGoForward(),
     description: () => t('commands.goForward'),
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
+      if (focusKeepsMetaArrow(event)) return false;
       goForward();
       return true;
     },
