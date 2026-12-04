@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 13938
 title: "fix(infra): inject Datadog credentials through ECS secrets"
 date: 2026-12-04
 area: "infra"
@@ -39,6 +39,8 @@ source: written
 ---
 
 # fix(infra): inject Datadog credentials through ECS secrets
+
+[#13938](https://github.com/macro-inc/macro/pull/13938), opened 2026-12-04.
 
 ## Symptom
 
