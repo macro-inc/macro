@@ -23,6 +23,7 @@
 mod assemble;
 mod decompose;
 pub mod order;
+pub mod text_body;
 
 use crate::edit::EditResult;
 use crate::error::{Error, Result};
