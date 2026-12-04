@@ -93,7 +93,6 @@ function Fixture() {
     setScheduledItems((items) => items.filter((item) => item.id !== 'fixture'));
     setSchedule({ type: 'editing', intent: { type: 'immediate' } });
     setView('compose');
-    toast.success('Schedule cancelled.');
   };
 
   const cancelSchedule = async () => {

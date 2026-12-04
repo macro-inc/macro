@@ -23,7 +23,8 @@ pub const DOC_STORAGE_BUCKET: &str = "doc-storage";
 pub const EMAIL_ATTACHMENTS_BUCKET: &str = "macro-email-attachments";
 /// The bucket of teammate runtime releases the harness's rollout reads and
 /// presigns bundles from; its LocalStack origin is the stack's
-/// `TeammateRuntimeBucketUrl`.
+/// `TeammateRuntimeBucketUrl`. A `--computers docker` run publishes the
+/// worktree's runtime to it (`teammate_runtime.rs`).
 pub const TEAMMATE_RUNTIME_BUCKET: &str = "local-teammate-runtime";
 
 /// The queue doc-storage ObjectCreated events publish to — referenced by the
@@ -353,6 +354,10 @@ pub const BUCKETS: &[Bucket] = &[
         // The patch behind each agent session's Changes pane.
         name: "agent-session-changes",
         env_key: "AGENT_SESSION_CHANGES_BUCKET",
+    },
+    Bucket {
+        name: TEAMMATE_RUNTIME_BUCKET,
+        env_key: "TEAMMATE_RUNTIME_BUCKET",
     },
     Bucket {
         // The patch behind each pull request's Changes pane, shared with the
