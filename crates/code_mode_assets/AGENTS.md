@@ -2,9 +2,11 @@
 
 Agent code mode's generated assets: the public SDK and Handlebars bundled for
 Deno, the SDK documentation and operation catalogs, every service the SDK can
-reach with its host per environment, and the TypeScript declarations routine
-code is type-checked against. Built from `packages/sdk` when this crate
-compiles; never committed. The generator is `packages/code-mode-sdk`.
+reach with its host per environment, the TypeScript declarations routine code
+is type-checked against, and the SDK kind table (`kinds.json`, from
+`packages/sdk-mcp/scripts/kind-table.ts`, read by `crates/sdk_catalog`). Built
+from `packages/sdk` when this crate compiles; never committed. The generator
+is `packages/code-mode-sdk`.
 
 `build.rs` takes the assets from exactly one place:
 
