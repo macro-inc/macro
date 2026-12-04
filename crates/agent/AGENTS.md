@@ -21,6 +21,12 @@ and usage metering.
   announcements and argument deltas; the accumulator persists only final calls.
   When an invalid-call retry throws a reply away, its announced calls never
   finish and the stream sends `ToolCallDropped` for each.
+- `src/text_tool_call.rs`: a reply that only writes a tool call as text
+  (Gemini's `call:default_api:...` line) is asked again with feedback, at most
+  `MAX_TEXT_TOOL_CALL_RETRIES` times a run
+  (`StreamBridge::handle_model_turn_finished`). The stream holds back any line
+  that could start such a call until it can tell, so a retried call never
+  reaches the reader; past the budget the reply stands.
 - `src/system_prompt.rs`: `SystemPrompt`, built from named `PromptSection`s
   in a shared and a per-session part; every model call records each
   section's bytes and hash (and those of text the turn sends elsewhere, such as
