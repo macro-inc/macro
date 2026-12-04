@@ -1,19 +1,16 @@
-//! A setup that never provisions, for tests that never set a vault up.
+//! A provisioner that is never reachable, for tests that never set a vault up.
 use crate::domain::{
     models::TeamId,
     ports::{Provisioned, SetupError, VaultSetup},
 };
 use async_trait::async_trait;
 
-/// No provisioner: a missing namespace stays `NotProvisioned` and no setup
-/// state is recorded. Deployed DSS always composes
+/// Every provision is `Unavailable`, so a team's first write leaves its
+/// setup `setting_up`. Deployed DSS always composes
 /// [`super::OpenBaoVaultSetup`].
 pub struct NoVaultSetup;
 #[async_trait]
 impl VaultSetup for NoVaultSetup {
-    fn configured(&self) -> bool {
-        false
-    }
     async fn provision(
         &self,
         _team: TeamId,

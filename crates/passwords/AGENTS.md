@@ -152,8 +152,8 @@ Do not add plaintext values to any metadata record, errors or tracing fields.
   provider call, hands it to `domain/service/vault_setup.rs` behind the
   `VaultSetup` port; DSS is the provisioner's only caller.
   - DSS always composes `OpenBaoVaultSetup`; its configuration is required at
-    startup. `NoVaultSetup` is a test double: a missing namespace stays 409
-    `vault_not_provisioned` and nothing is recorded.
+    startup, so there is no unconfigured mode. `NoVaultSetup` is a test double
+    whose provisioner is never reachable.
   - `OpenBaoVaultSetup` logs in per call at root `auth/macro-provisioner/login`
     (role `provisioner`) with a JWT from the shared `LoginSigner`, `sub` and
     `aud` `macro-openbao-provisioner`, 60 s, no `team_id`. It is

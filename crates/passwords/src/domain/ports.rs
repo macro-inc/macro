@@ -265,8 +265,6 @@ pub trait SecretProvider: Send + Sync {
 /// admission, the closed-team fence check and under the team lease.
 #[async_trait]
 pub trait VaultSetup: Send + Sync {
-    /// Without a provisioner a missing namespace stays `NotProvisioned`.
-    fn configured(&self) -> bool;
     /// Create whatever of the team's vault is missing and verify the rest; never
     /// overwrite an existing piece. Gives up within `deadline`.
     async fn provision(
