@@ -15,6 +15,7 @@ import type {
   DeckOutline,
   EditResult,
   EntryChange,
+  FontResolution,
   LinkRegion,
   PresetPath,
   ShapeGeometryInfo,
@@ -59,6 +60,9 @@ interface OpenDocument {
 
 const documents = new Map<string, OpenDocument>();
 
+/** Font files registered for every document, re-registered after a trap. */
+const registeredFonts: Uint8Array[] = [];
+
 let queue: Promise<void> = Promise.resolve();
 
 function entryFor(docKey: string): OpenDocument {
@@ -91,6 +95,8 @@ function record(
 async function recover() {
   discardPptxEngineWasm();
   const wasm = await loadPptxEngineWasm();
+  // Fonts first: replayed edits re-fit text with the fonts they had.
+  for (const font of registeredFonts) wasm.registerFont(font);
   for (const [key, open] of [...documents]) {
     try {
       const doc =
@@ -427,6 +433,40 @@ async function serve(
     .with({ kind: 'copySlides' }, ({ docKey, slides }) => {
       const payload = documentFor(docKey).copySlides(JSON.stringify(slides));
       return [{ id, ok: true, kind: 'clipboard', payload }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'registerFont' }, ({ bytes }) => {
+      const font = new Uint8Array(bytes);
+      const faces = wasm.registerFont(font);
+      if (faces > 0) registeredFonts.push(font);
+      return [{ id, ok: true, kind: 'fontRegistered', faces }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'fontFamilies' }, ({ docKey }) => {
+      const families = JSON.parse(
+        documentFor(docKey).fontFamilies()
+      ) as string[];
+      return [{ id, ok: true, kind: 'families', families }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'fontResolution' }, ({ docKey, families }) => {
+      const fonts = JSON.parse(
+        documentFor(docKey).fontResolution(JSON.stringify(families))
+      ) as FontResolution[];
+      return [{ id, ok: true, kind: 'fontResolution', fonts }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'fontSubstitutes' }, ({ family }) => {
+      const families = JSON.parse(wasm.fontSubstitutes(family)) as string[];
+      return [{ id, ok: true, kind: 'families', families }, []] as [
         PptxResponse,
         Transferable[],
       ];
