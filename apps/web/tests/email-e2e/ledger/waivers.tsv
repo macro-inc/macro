@@ -76,3 +76,4 @@ AC-065	-	backlog	the banner's Reload shows only with STC-085, which no test reac
 AX-328	-	native-only	the page hands macro:///inbox-link-callback to the installed desktop app, which no browser stack has; the repeat it drops is covered by inbox-link-deep-link.test.tsx
 STX-978	-	backlog	the desktop consent's browser page (inbox-link-return.html) is in the suite's build and a test could load it with a link_id; none does yet. desktop-return-page.test.ts checks its text and link
 STX-979	-	backlog	as STX-978, with an email_link_error; desktop-return-page.test.ts checks each outcome's text and the link it passes on
+AL-914	-	needs	only the narrow search field stays open, empty, once focus leaves it; the suite's development-mode bundle forces the wide field on, which closes when left empty

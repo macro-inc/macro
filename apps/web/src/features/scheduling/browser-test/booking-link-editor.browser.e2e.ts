@@ -103,6 +103,60 @@ test.describe('desktop', () => {
   }
 });
 
+test.describe('Escape on a slider', () => {
+  test.use({ viewport: { width: 1280, height: 820 } });
+
+  test('hides the duration value, then asks to discard', async ({ page }) => {
+    await openEditor(page, 'existing');
+    await page.getByLabel('Duration minutes').fill('999');
+    await page.getByRole('button', { name: 'Next' }).click();
+    const slider = page.getByRole('slider');
+    await expect(slider).toBeFocused();
+    const value = page.getByRole('tooltip', { includeHidden: true });
+    await expect(value).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(value).toBeHidden();
+    await expect(slider).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByRole('dialog', { name: 'Discard changes?' })
+    ).toBeVisible();
+  });
+
+  test('hides a booking range value, then closes the editor', async ({
+    page,
+  }) => {
+    await openEditor(page, 'existing');
+    for (const step of [
+      'Location & availability',
+      'Questions',
+      'Booking rules',
+    ]) {
+      await page.getByRole('button', { name: 'Next' }).click();
+      await expect(page.getByRole('heading', { name: step })).toBeVisible();
+    }
+    const slider = page.getByRole('slider', { name: 'Earliest booking time' });
+    await slider.focus();
+    const value = page.getByRole('tooltip', { includeHidden: true });
+    await expect(value).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(value).toBeHidden();
+    await expect(slider).toBeFocused();
+
+    // Hidden until the slider lets go of it, not for good.
+    await slider.blur();
+    await slider.focus();
+    await expect(value).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(value).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+  });
+});
+
 test.describe('phone', () => {
   test.use({
     viewport: { width: 390, height: 844 },

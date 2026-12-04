@@ -13,8 +13,7 @@ events to the `macro.properties` Kafka topic.
   anything that writes a property or option.
 - `src/domain/service.rs`, `src/domain/service_impl.rs`,
   `src/domain/ports.rs`: the service and the ports it composes.
-- `src/domain/model.rs`: `EntityPropertiesKey`, `PropertyTargetKey` and the
-  CRM team-stage definition.
+- `src/domain/model.rs`: `EntityPropertiesKey` and `PropertyTargetKey`.
 - `src/outbound/properties_pg_repo.rs` and the `src/outbound/*_queries.rs`
   files: Postgres adapters, one per concern.
 
@@ -57,9 +56,10 @@ events to the `macro.properties` Kafka topic.
   the merging domain's transaction, locking rows in key order; database cells
   move through the databases write path.
 - CRM companies/contacts use `entity_access` CRM rules
-  (`src/inbound/axum_router/test/crm_contact_access.rs`). Stage, Owner, Revenue,
-  and team single-select `"Deal Stage"` (`is_team_deal_stage`) are refused on
-  companies by `reject_company_deal_field` (internal callers too) until cleanup.
+  (`src/inbound/axum_router/test/crm_contact_access.rs`). Stage, Owner, Revenue
+  (`COMPANY_DEAL_FIELD_UUIDS`), and team single-select `"Deal Stage"`
+  (`is_company_deal_definition`) are refused on writes (`reject_company_deal_field`,
+  internal callers too) and omitted from reads/listings until cleanup.
 - A user or team definition can't take a built-in name:
   `PropertiesErr::ReservedName` (409) mirrors the
   `check_property_name_not_system` trigger, which would surface as a 500.

@@ -1,5 +1,6 @@
 /** Snapshot of the Customers view state. Fields are all optional so old
- * links/views keep working as the shape evolves. */
+ * links/views keep working as the shape evolves; fields older views still
+ * carry (`groupBy`, `stageFilter`, `ownerFilter`) are ignored. */
 export type CrmViewConfig = {
   kind: 'crm';
   /** Server query filters (soup `Query`). */
@@ -7,14 +8,8 @@ export type CrmViewConfig = {
   /** Client predicate ids ({ and, or }). */
   clientFilters?: { and?: string[]; or?: string[] };
   searchText?: string;
-  /** Group-by id (e.g. `property:<definition-id>`); null = no grouping. */
-  groupBy?: string | null;
   /** Sort ids (soup sort state). */
   sort?: string[];
-  /** Stage option ids selected in the Stage filter (may include NO_STAGE). */
-  stageFilter?: string[];
-  /** Owner ids selected in the Owner filter. */
-  ownerFilter?: string[];
   activeTab?: string;
   /** Personal views only: applied by default when opening the Customers view. */
   isDefault?: boolean;
@@ -45,17 +40,7 @@ export function isCrmViewConfig(value: unknown): value is CrmViewConfig {
     return false;
   if (value.activeTab !== undefined && typeof value.activeTab !== 'string')
     return false;
-  if (
-    value.groupBy !== undefined &&
-    value.groupBy !== null &&
-    typeof value.groupBy !== 'string'
-  )
-    return false;
   if (value.isDefault !== undefined && typeof value.isDefault !== 'boolean')
     return false;
-  return (
-    optionalStrings(value.sort) &&
-    optionalStrings(value.stageFilter) &&
-    optionalStrings(value.ownerFilter)
-  );
+  return optionalStrings(value.sort);
 }

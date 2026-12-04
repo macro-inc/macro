@@ -41,6 +41,19 @@ function controlSize(props: RecordVisibilityActionProps) {
   return props.grouped ? 'icon-sm' : 'icon-md';
 }
 
+/** The open section's control in `scope`: its tab, or on touch the picker. */
+function focusOpenSection(scope: ParentNode) {
+  const control = scope.querySelector<HTMLElement>(
+    '[data-crm-record-sections] :is(:checked, [aria-haspopup])'
+  );
+  control?.focus({ preventScroll: true });
+  return !!control && document.activeElement === control;
+}
+
+/** Whether nothing holds focus, as after a focused control disappears. */
+const focusLost = () =>
+  !document.activeElement || document.activeElement === document.body;
+
 function VisibilityControl(props: RecordVisibilityActionProps) {
   const [confirming, setConfirming] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
@@ -50,18 +63,34 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
     'Ask a team admin or owner to archive or restore this record.';
   let alive = true;
   let button: HTMLButtonElement | undefined;
+  // Read when the change starts: a pending button is disabled and drops focus.
+  let returnFocus = false;
+  let sheet: HTMLElement | null | undefined;
+  let pane: HTMLElement | null | undefined;
   onCleanup(() => {
     alive = false;
-    if (!submitting() || (!confirming() && document.activeElement !== button))
-      return;
+    if (!submitting() || !returnFocus) return;
     const id = props.recordId;
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLButtonElement>(
-          `[data-crm-visibility-record="${CSS.escape(id)}"]`
-        )
-        ?.focus()
-    );
+    requestAnimationFrame(() => {
+      // Someone who moved on while the change saved keeps their focus.
+      if (!focusLost()) return;
+      // A details sheet that stays open would pull focus back into itself.
+      if (sheet?.isConnected) {
+        sheet.focus({ preventScroll: true });
+        return;
+      }
+      // The same record can be open in another split.
+      const scope = pane ?? document;
+      const opposite = scope.querySelector<HTMLButtonElement>(
+        `[data-crm-visibility-record="${CSS.escape(id)}"]`
+      );
+      opposite?.focus();
+      if (opposite && document.activeElement === opposite) return;
+      // The opposite control isn't on screen with the details closed or
+      // another section open; the record keeps focus instead.
+      if (focusOpenSection(scope)) return;
+      pane?.focus({ preventScroll: true });
+    });
   });
   const label = () => (props.hidden ? 'Restore' : 'Archive');
   const pending = () => props.pending || submitting();
@@ -78,6 +107,9 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
     if (!props.canManage || pending() || props.parentPending) return;
     if (props.hidden && props.parentArchived) return;
     setFailed(false);
+    returnFocus = confirming() || document.activeElement === button;
+    sheet = button?.closest<HTMLElement>('[role="dialog"]');
+    pane = button?.closest<HTMLElement>('[data-split-id]');
     setSubmitting(true);
     props.onChange(
       !props.hidden,
@@ -90,6 +122,11 @@ function VisibilityControl(props: RecordVisibilityActionProps) {
         if (!alive) return;
         setSubmitting(false);
         setFailed(true);
+        if (!returnFocus || confirming()) return;
+        // The mutation leaves pending, which re-enables the button, after this.
+        requestAnimationFrame(() => {
+          if (alive && focusLost()) button?.focus();
+        });
       }
     );
   };
