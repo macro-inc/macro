@@ -32,6 +32,9 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/wire.rs`: route bodies and error codes.
 - `src/domain/arrivals.rs`: mail arriving: the screen, the outbox and the relay
   (publish `mail.received`, then wake the computer).
+- `src/domain/expectations.rs`: mail an agent expects (`POST
+  /expectations`, `src/domain/service/expectations.rs`): while open,
+  automated mail from that domain wakes the agent.
 - `MailChanges` (`src/domain/ports.rs`, adapter `outbound/broker.rs`): after
   every index change a team admin sees (a send, a queued send claimed, sent,
   put off, failed or cancelled, a received message of any disposition, a
@@ -50,6 +53,7 @@ port. Design: `docs/design/agent-mailboxes.md`.
 
 - Owns: `agent_mailboxes`, `agent_mailbox_sends`, `agent_mailbox_provisioning`
   (failed attempts to make a mailbox, and their retry), `agent_mailbox_messages` (the mailbox index, the wake outbox and queued sends),
+  `agent_mailbox_expectations` (mail an agent expects, by domain),
   the provider adapter.
 - Not here: when an agent is removed → `crates/team_agents` (calls release
   through authentication_service's `outbound/agent_mailboxes.rs`); the fake
@@ -87,6 +91,15 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - The webhook body is a hint: read only the ids from it and read the message
   back. Never let anything from mail into the `mail.received` event or a wake
   text; the screen in `arrivals::screen` runs before any model.
+- The screen holds back automated mail (a no-reply sender, `Auto-Submitted`,
+  list or bulk headers), and a site's verification code is usually just
+  that. So an agent registers an expectation (`{ fromDomain, until }`, at most
+  `MAX_EXPECTATION` ahead and `MAX_OPEN_EXPECTATIONS` open) before it waits,
+  and `MailArrivals::record` turns `Automated` into `Wake` for a sender on
+  that domain or a subdomain while it is open. Only `Automated`: `HighRisk`
+  stays. The teammate's sign-up and log-in skills register it in code
+  before the form is sent (`expectMailFrom`); mail recorded before that
+  stays automated.
 - An agent only ever reaches its own mailbox: its routes and tools use the
   caller's own row and never take a mailbox id. The one other way in is its
   team admins' read-only view through team_agents: the internal `GET` routes
