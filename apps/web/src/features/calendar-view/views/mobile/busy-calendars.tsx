@@ -5,8 +5,8 @@ import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
-import {
-  type useAvailabilityCalendarsQuery,
+import type {
+  useAvailabilityCalendarsQuery,
   useSetAvailabilityCalendarMutation,
 } from '@queries/calendar/availability';
 import { Key } from '@solid-primitives/keyed';
@@ -20,19 +20,24 @@ import {
 type AvailabilityCalendarsQuery = ReturnType<
   typeof useAvailabilityCalendarsQuery
 >;
+type SetAvailabilityCalendarMutation = ReturnType<
+  typeof useSetAvailabilityCalendarMutation
+>;
 
 /**
  * The phone Settings page's Busy calendars drill-in. Each connected account's
  * calendars sit under its address, as in the navigation drawer, so same-named
  * calendars on two accounts can be told apart. It reads the page's own
- * availability query, so opening it sends no request of its own.
+ * availability query, so opening it sends no request of its own, and saves
+ * through the page's mutation, which outlives Back, so a save that fails after
+ * the list closes still says so.
  */
 export function MobileBusyCalendars(props: {
   sources: readonly CalendarSource[];
   busy: AvailabilityCalendarsQuery;
+  setBusy: SetAvailabilityCalendarMutation;
 }) {
   const user = useUserId();
-  const setBusy = useSetAvailabilityCalendarMutation();
   const busyCalendars = () =>
     props.busy.isSuccess ? props.busy.data.calendars : [];
   const groups = () =>
@@ -42,7 +47,7 @@ export function MobileBusyCalendars(props: {
   const change = (calendarId: string, checked: boolean) => {
     const userId = user();
     if (!userId) return;
-    setBusy.mutate(
+    props.setBusy.mutate(
       { userId, calendarIds: [calendarId], contributesToAvailability: checked },
       {
         onError: () => toast.failure(t('calendar.busyCalendarsSaveError')),
@@ -91,7 +96,9 @@ export function MobileBusyCalendars(props: {
                       <Checkbox
                         checked={value() === true}
                         indeterminate={value() === undefined}
-                        disabled={value() === undefined || setBusy.isPending}
+                        disabled={
+                          value() === undefined || props.setBusy.isPending
+                        }
                         class="min-h-10 w-full gap-3"
                         onChange={(checked) => change(source().id, checked)}
                       >

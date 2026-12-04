@@ -13,7 +13,10 @@ import { useUserId } from '@core/context/user';
 import { useAndroidBackNavigation } from '@core/mobile/androidBack';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import Plus from '@icon/system/regular/plus.svg';
-import { useAvailabilityCalendarsQuery } from '@queries/calendar/availability';
+import {
+  useAvailabilityCalendarsQuery,
+  useSetAvailabilityCalendarMutation,
+} from '@queries/calendar/availability';
 import { Button, Layer } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { MobileBusyCalendars } from './busy-calendars';
@@ -34,6 +37,7 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
   const sharing = useCalendarTeamSettings();
   const user = useUserId();
   const busy = useAvailabilityCalendarsQuery(user);
+  const setBusy = useSetAvailabilityCalendarMutation();
   const [busyPage, setBusyPage] = createSignal(false);
   const [activeField, setActiveField] = createSignal<string>();
   useAndroidBackNavigation(() => {
@@ -64,7 +68,11 @@ export function MobileCalendarSettingsPage(props: { onBack: () => void }) {
             <Show
               when={!busyPage()}
               fallback={
-                <MobileBusyCalendars sources={view.sources()} busy={busy} />
+                <MobileBusyCalendars
+                  sources={view.sources()}
+                  busy={busy}
+                  setBusy={setBusy}
+                />
               }
             >
               <div class="flex flex-col gap-5 py-2">
