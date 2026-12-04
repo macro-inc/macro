@@ -1,7 +1,9 @@
 import { ItemPreview } from '@core/component/ItemPreview';
 import { announcePresentationChanged } from '@core/pptx-engine/changes';
+import { fireAndForget } from '@core/util/fireAndForget';
 import PresentationIcon from '@icon/system/regular/presentation.svg';
 import { usePresentationRenderQuery } from '@queries/presentation-renders/presentation-renders';
+import { Button } from '@ui';
 import {
   createMemo,
   createSignal,
@@ -43,7 +45,27 @@ function SlideImage(props: { documentId: string; image: SlideImageRef }) {
     return url;
   });
   return (
-    <Show when={src()}>
+    <Show
+      when={src()}
+      fallback={
+        <Show when={png.isError}>
+          <div class="flex items-center gap-2 text-ink-muted text-xs">
+            <span>Couldn't load {shownSlides([props.image])}.</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="px-1"
+              onClick={() =>
+                fireAndForget(png.refetch(), 'presentation-render')
+              }
+            >
+              Retry
+            </Button>
+          </div>
+        </Show>
+      }
+    >
       {(url) => (
         <img
           src={url()}

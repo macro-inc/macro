@@ -18614,12 +18614,7 @@
             "content": {
               "image/png": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "int32",
-                    "minimum": 0
-                  }
+                  "$ref": "#/components/schemas/PresentationRenderPng"
                 }
               }
             }
@@ -65970,6 +65965,11 @@
             "description": "Operations validated and committed together, in order: 1 to 100."
           }
         }
+      },
+      "PresentationRenderPng": {
+        "type": "string",
+        "format": "binary",
+        "description": "The bytes of a stored PNG render."
       },
       "PresentationRenderRequest": {
         "type": "object",
