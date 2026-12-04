@@ -2,8 +2,19 @@
 mod authority;
 mod limits;
 mod preview;
-use super::*;
-use crate::no_op_resolver::NoOpCompanyMetadataResolver;
+use crm_core::{
+    email_policy::*,
+    email_privacy::{EmailPrivacyChange, EmailPrivacyRepository},
+};
+use crm_outbound::{
+    companies_repo::{CompaniesRepositoryImpl, ContactWriteGate},
+    company_test_fixtures::{consent_to_mailbox, seed_email_policy as setup},
+};
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+const OWNER: &str = "macro|owner@example.com";
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -12,6 +23,7 @@ use axum::{
 };
 use crm_core::{email_policy_api::*, service::CrmServiceImpl};
 use crm_inbound::axum_router::{CrmRouterState, email_policy};
+use crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use serde_json::{Value, json};
@@ -408,9 +420,8 @@ async fn first_activation_before_teardown_locks_its_person_keeps_them(
     .await?;
     let app = app(&pool, Arc::new(AtomicBool::new(true)));
     let token = request(&app, "owner", "/policy", None).await.1["token"].clone();
-    let gate = Arc::new(super::super::ContactWriteGate::default());
-    let mut deleting = repo.clone();
-    deleting.before_teardown_locks_people = Some(gate.clone());
+    let gate = Arc::new(ContactWriteGate::default());
+    let deleting = repo.with_before_teardown_locks_people(gate.clone());
     let teardown =
         tokio::spawn(async move { deleting.depopulate_link_in_team(&team, &link).await });
     gate.entered.notified().await;

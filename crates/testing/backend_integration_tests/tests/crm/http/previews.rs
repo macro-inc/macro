@@ -42,9 +42,11 @@ use {
     macro_authorization_inbound::USER_API_KEY_HEADER,
 };
 
-use crate::{companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver};
 use crm_core::{service::CrmServiceImpl, stages::NoOpCrmStageService};
 use crm_inbound::axum_router::{CrmRouterState, crm_router};
+use crm_outbound::{
+    companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
+};
 
 pub(super) const OWNER: &str = "macro|owner@previews.test";
 const ADMIN: &str = "macro|admin@previews.test";

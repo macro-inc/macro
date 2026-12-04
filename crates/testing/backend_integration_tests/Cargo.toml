@@ -12,17 +12,24 @@ ai_tools = ["crm_inbound/ai_tools"]
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
+agent-client-protocol = { workspace = true }
+cursor_api_key = { workspace = true }
+cursor_cloud_agents_core = { workspace = true, features = ["postgres"], default-features = true }
+cursor_cloud_agents_inbound = { workspace = true, features = ["postgres"] }
+filter_ast = { workspace = true }
+item_filters = { workspace = true }
 access_requests_core = { workspace = true }
 access_requests_outbound = { workspace = true }
 agent_attribution = { workspace = true }
 agent_code_mode_core = { workspace = true }
 agent_fold_core = { workspace = true, features = ["test-utils"] }
-agent_harness_core = { workspace = true }
-agent_harness_outbound = { workspace = true }
+agent_harness_core = { workspace = true, features = ["test-utils"] }
+agent_harness_outbound = { workspace = true, features = ["test-utils"] }
 agent_runtime_protocol_core = { workspace = true, default-features = true, features = ["transport"] }
 agent_session_core = { workspace = true, default-features = true, features = ["admission", "schema", "test-utils"] }
 agent_session_outbound = { workspace = true, default-features = true, features = ["schema", "test-utils"] }
 ai_billing_core = { workspace = true }
+ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
@@ -38,7 +45,7 @@ code_execution_outbound = { workspace = true }
 cognition_core = { workspace = true }
 crm_core = { workspace = true }
 crm_inbound = { workspace = true, features = ["call_link"] }
-crm_outbound = { workspace = true, features = ["ai_tools", "call_link", "lookup"] }
+crm_outbound = { workspace = true, features = ["call_link", "lookup", "search", "test-utils"] }
 databases_core = { workspace = true }
 databases_outbound = { workspace = true, features = ["gateway", "postgres"] }
 databases_types = { workspace = true }
@@ -52,7 +59,7 @@ external_chat_core = { workspace = true, features = ["schema"] }
 external_chat_inbound = { workspace = true }
 external_chat_outbound = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
-harnesses_core = { workspace = true }
+harnesses_core = { workspace = true, features = ["test-utils"] }
 jev_classifier_core = { workspace = true }
 jev_classifier_outbound = { workspace = true }
 macro_authorization_core = { workspace = true }
@@ -132,3 +139,11 @@ path = "tests/access_requests/workflow.rs"
 [[test]]
 name = "whatsapp_http"
 path = "tests/whatsapp_linked/http.rs"
+
+[[test]]
+name = "cursor_manager"
+path = "tests/agent_harness/cursor_manager.rs"
+
+[[test]]
+name = "crm_http"
+path = "tests/crm/http/main.rs"

@@ -4,6 +4,9 @@ name = "agent_harness_outbound"
 publish = false
 version = "0.1.0"
 
+[features]
+test-utils = []
+
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 rustls = { workspace = true }
@@ -65,7 +68,7 @@ documents_core = {workspace = true,  default-features = false}
 agent_runtime_protocol_outbound = { workspace = true, default-features = true }
 messages_core = { workspace = true, features = ["test-utils"] }
 agent_harness_core = { workspace = true, features = ["test-utils"], default-features = false }
-cursor_cloud_agents_inbound = { workspace = true, features = ["postgres"] }
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
 entity_registry_db_utils = { workspace = true }
 axum = { workspace = true, features = ["ws"] }
 bot_id = { workspace = true, features = ["test-utils"] }

@@ -295,6 +295,8 @@ agent or routine attribution, or the execution header).
 
 - Cross-adapter conversation journal tests run with
   `cargo test -p backend_integration_tests --test conversation_journal`.
+- `cargo test -p backend_integration_tests --test cursor_manager` exercises the
+  Cursor manager with the real ACP server.
 - `cargo test -p agent_harness_outbound --test runtime_registry` checks that
   a redial closes the displaced WebSocket.
 - `cargo nextest run -p agent_harness_core -p agent_harness_inbound

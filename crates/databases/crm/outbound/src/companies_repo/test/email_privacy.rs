@@ -2,10 +2,11 @@ mod interaction_parity;
 mod linked_personal;
 mod thread_exclusions;
 
-mod http;
-
 use super::helpers::*;
 use crate::companies_repo::CompaniesRepositoryImpl;
+use crate::company_test_fixtures::{
+    deliver_contact as deliver, email_thread_allowed as allowed, seed_email_privacy as setup,
+};
 use chrono::Utc;
 use crm_core::companies_repo::CompaniesRepository;
 use crm_core::email_policy_api::{EmailPolicyActor, EmailPolicyAuthoringRepository};
@@ -204,50 +205,6 @@ async fn mailbox_lifecycle_migration_times_out_without_blocking_writers(
     let mut retry = pool.begin().await?;
     sqlx::raw_sql(migration).execute(&mut *retry).await?;
     retry.commit().await?;
-    Ok(())
-}
-
-async fn setup(pool: &PgPool) -> anyhow::Result<(CompaniesRepositoryImpl, Uuid, Uuid)> {
-    let team = Uuid::now_v7();
-    seed_team(pool, team, OWNER).await?;
-    sqlx::query!(
-        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'owner')",
-        team,
-        OWNER
-    )
-    .execute(pool)
-    .await?;
-    let link = insert_email_link(pool, OWNER, "owner@example.com").await?;
-    Ok((CompaniesRepositoryImpl::new(pool.clone()), team, link))
-}
-
-async fn allowed(pool: &PgPool, team: Uuid, thread: Uuid) -> anyhow::Result<bool> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT crm_email_thread_allowed($1, $2) AS "allowed!""#,
-        team,
-        thread
-    )
-    .fetch_one(pool)
-    .await?)
-}
-
-async fn deliver(
-    repo: &CompaniesRepositoryImpl,
-    team: Uuid,
-    link: Uuid,
-    email: &str,
-) -> anyhow::Result<()> {
-    repo.populate_contact(
-        &team,
-        &link,
-        email.split('@').nth(1).unwrap(),
-        email,
-        None,
-        Utc::now(),
-        Utc::now(),
-        true,
-    )
-    .await?;
     Ok(())
 }
 

@@ -188,7 +188,7 @@ tools/HTTP/GraphQL surfaces over them.
 - Storage tests: `cargo test -p crm_outbound --no-default-features`.
   Include `merge` when checking the transactional merge adapter.
 - For member-access changes, run
-  `cargo test -p crm_outbound --all-features member_access`.
+  `cargo test -p backend_integration_tests --test crm_http member_access`.
 - Run SQLx tests with `SQLX_OFFLINE` unset against an isolated, migrated MacroDB.
   Follow the [database guide](../../../docs/development/database.md) after production query
   changes. Test-only queries compile against the database and do not belong in the SQLx cache.
@@ -544,7 +544,7 @@ tools/HTTP/GraphQL surfaces over them.
   contact under a hidden company; the name and first domain the read returns,
   domains ordered by `created_at`, then id), and leave out any record the
   reads refuse (401, for a missing record too). Change both together;
-  `companies_repo/test/previews.rs` compares them for every role and caller,
+  The `crm_http` integration suite compares them for every role and caller,
   including revocation and regrant on the same session and contact-page route.
 
 - `POST /crm/pipelines/{id}/previews` (`PipelineService::record_previews`)

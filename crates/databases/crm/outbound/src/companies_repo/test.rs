@@ -8,9 +8,7 @@ pub(crate) mod helpers;
 
 mod activity_property_edges;
 mod blocked_domains;
-mod company_aliases;
 mod company_domains;
-mod contact_aliases;
 mod contact_emails;
 mod contact_filing;
 mod contact_update;
@@ -35,14 +33,11 @@ mod list_company_contacts_page;
 mod list_contacts_for_company;
 mod list_contacts_for_soup;
 mod mailbox_removal;
-#[cfg(all(feature = "search", feature = "ai_tools"))]
-mod member_access;
 mod personal_emails;
 mod populate_contact;
 mod population_lifecycle;
 mod population_locks;
 mod population_scans;
-mod previews;
 #[cfg(feature = "merge")]
 mod record_merge;
 mod resolve_association;
@@ -57,9 +52,4 @@ mod set_email_sync;
 mod team_crm_enabled;
 mod team_settings;
 
-/// Coordinates teardown after the source mutation without timing assumptions.
-#[derive(Default)]
-pub(super) struct ContactWriteGate {
-    pub(super) entered: tokio::sync::Notify,
-    pub(super) resume: tokio::sync::Notify,
-}
+pub(super) use super::ContactWriteGate;

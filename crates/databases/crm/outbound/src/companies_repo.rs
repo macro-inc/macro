@@ -72,6 +72,16 @@ struct DepopulateTarget {
     company_id: Option<Uuid>,
 }
 
+/// Coordinates CRM writes at a known point in tests.
+#[cfg(any(test, feature = "test-utils"))]
+#[derive(Default)]
+pub struct ContactWriteGate {
+    /// The write reached its pause point.
+    pub entered: tokio::sync::Notify,
+    /// Let the write proceed.
+    pub resume: tokio::sync::Notify,
+}
+
 /// PostgreSQL-backed [`CompaniesRepository`].
 #[derive(Clone)]
 pub struct CompaniesRepositoryImpl {
@@ -81,13 +91,13 @@ pub struct CompaniesRepositoryImpl {
     /// [`Self::with_activity_edges_replica`] names a replica.
     activity_edges_pool: PgPool,
     #[cfg(test)]
-    after_depopulate_source: Option<std::sync::Arc<test::ContactWriteGate>>,
+    after_depopulate_source: Option<std::sync::Arc<ContactWriteGate>>,
+    #[cfg(any(test, feature = "test-utils"))]
+    before_teardown_locks_people: Option<std::sync::Arc<ContactWriteGate>>,
     #[cfg(test)]
-    before_teardown_locks_people: Option<std::sync::Arc<test::ContactWriteGate>>,
+    after_personal_company: Option<std::sync::Arc<ContactWriteGate>>,
     #[cfg(test)]
-    after_personal_company: Option<std::sync::Arc<test::ContactWriteGate>>,
-    #[cfg(test)]
-    after_eligible_scan: Option<std::sync::Arc<test::ContactWriteGate>>,
+    after_eligible_scan: Option<std::sync::Arc<ContactWriteGate>>,
 }
 
 impl CompaniesRepositoryImpl {
@@ -98,13 +108,23 @@ impl CompaniesRepositoryImpl {
             pool,
             #[cfg(test)]
             after_depopulate_source: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-utils"))]
             before_teardown_locks_people: None,
             #[cfg(test)]
             after_personal_company: None,
             #[cfg(test)]
             after_eligible_scan: None,
         }
+    }
+
+    /// Pause teardown before it locks its contacts, for a concurrent test action.
+    #[cfg(feature = "test-utils")]
+    pub fn with_before_teardown_locks_people(
+        mut self,
+        gate: std::sync::Arc<ContactWriteGate>,
+    ) -> Self {
+        self.before_teardown_locks_people = Some(gate);
+        self
     }
 
     /// Read the activity edges (`activity_property_edges`, the Sales views'
@@ -1952,7 +1972,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let contacts_referenced = Self::has_contact_rule_references(&mut tx, *team_id).await?;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-utils"))]
         if let Some(gate) = &self.before_teardown_locks_people {
             gate.entered.notify_one();
             gate.resume.notified().await;

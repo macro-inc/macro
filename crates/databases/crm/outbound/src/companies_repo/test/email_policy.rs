@@ -1,5 +1,4 @@
 mod all_mail;
-mod api;
 mod envelopes;
 mod history;
 mod source_changes;
@@ -8,6 +7,7 @@ mod targets;
 
 use super::helpers::*;
 use crate::companies_repo::CompaniesRepositoryImpl;
+use crate::company_test_fixtures::seed_email_policy as setup;
 use crm_core::email_policy_api::EmailPolicyActor;
 use crm_core::{
     email_policy::*,
@@ -19,20 +19,6 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 const OWNER: &str = "macro|owner@example.com";
-
-async fn setup(pool: &PgPool) -> anyhow::Result<(Uuid, Uuid, CompaniesRepositoryImpl)> {
-    let team = Uuid::now_v7();
-    seed_team(pool, team, OWNER).await?;
-    let link = insert_email_link(pool, OWNER, "owner@example.com").await?;
-    sqlx::query!(
-        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')",
-        team,
-        OWNER
-    )
-    .execute(pool)
-    .await?;
-    Ok((team, link, CompaniesRepositoryImpl::new(pool.clone())))
-}
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn legacy_initialization_preserves_grant_version_and_private_access(

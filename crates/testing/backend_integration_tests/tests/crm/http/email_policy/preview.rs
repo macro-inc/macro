@@ -2,6 +2,9 @@ use super::*;
 use chrono::Utc;
 use crm_core::email_policy_api::EmailPolicyActor;
 use crm_core::{email_policy_preview::*, email_privacy::EmailBlockScope};
+use crm_outbound::company_test_fixtures::{
+    insert_company, insert_contact_with_source, insert_interaction,
+};
 
 async fn start(app: &Router, rules: Value, previous: Option<Uuid>) -> (StatusCode, Value) {
     let token = request(app, "owner", "/policy", None).await.1["token"].clone();
@@ -288,7 +291,7 @@ async fn all_mail_preview_matches_current_eligibility_and_live_target_edits_inva
             .len()
     );
     assert_eq!(complete["counts"]["proposed"], 1);
-    repo.update_contact_details(
+    repo.update_contact(
         &team,
         &contact,
         &ContactFieldUpdate::AddEmail("second@sample.example.com".into()),

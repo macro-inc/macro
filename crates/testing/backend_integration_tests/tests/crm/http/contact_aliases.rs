@@ -11,10 +11,9 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use super::{
-    helpers::insert_contact_alias,
-    previews::{MEMBER, OUTSIDER, OWNER, app, send},
-};
+use crm_outbound::company_test_fixtures::insert_contact_alias;
+
+use super::previews::{MEMBER, OUTSIDER, OWNER, app, send};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/previews.sql"))]
 async fn an_old_id_previews_and_reads_the_contact_it_was_merged_into(pool: PgPool) {

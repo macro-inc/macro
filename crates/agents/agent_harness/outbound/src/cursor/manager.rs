@@ -209,7 +209,7 @@ enum JournalStorage {
         pool: sqlx::PgPool,
         replica: ReplicaId,
     },
-    #[cfg(test)]
+    #[cfg(feature = "test-utils")]
     Memory,
 }
 
@@ -310,8 +310,9 @@ where
     Store: ArtifactStore + Clone + 'static,
     Acp: AcpServer<tokio::io::DuplexStream> + Clone,
 {
-    #[cfg(test)]
-    fn with_memory_journal(
+    /// Construct the in-process Cursor manager with a journal for integration tests.
+    #[cfg(feature = "test-utils")]
+    pub fn with_memory_journal(
         acp: Acp,
         keys: Keys,
         base_url: String,
@@ -446,7 +447,7 @@ where
                     }));
                     journal
                 }
-                #[cfg(test)]
+                #[cfg(feature = "test-utils")]
                 JournalStorage::Memory => {
                     owner_binding = None;
                     Arc::new(cursor_cloud_agents_core::memory_journal::MemoryJournal::default())

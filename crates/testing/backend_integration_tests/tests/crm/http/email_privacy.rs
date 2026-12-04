@@ -1,7 +1,24 @@
 //! Real HTTP extraction, domain policy and migrated persistence in an owned fixture.
 mod mailbox_domains;
-use super::*;
-use crate::no_op_resolver::NoOpCompanyMetadataResolver;
+use chrono::Utc;
+use crm_core::{
+    companies_repo::CompaniesRepository,
+    email_policy_api::EmailPolicyAuthoringRepository,
+    email_privacy::EmailPrivacyRepository,
+    email_rules::{EmailPolicyActorKind, EmailPolicyAuditAction},
+};
+use crm_outbound::{
+    companies_repo::CompaniesRepositoryImpl,
+    company_test_fixtures::{
+        count_contacts, email_thread_allowed as allowed, fetch_company_for_domain, insert_company,
+        insert_contact, insert_email_link, insert_interaction, seed_email_privacy as setup,
+    },
+};
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+const OWNER: &str = "macro|owner@example.com";
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -10,6 +27,7 @@ use axum::{
 };
 use crm_core::service::CrmServiceImpl;
 use crm_inbound::axum_router::{CrmRouterState, email_privacy, get_company, team_settings};
+use crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use serde_json::{Value, json};

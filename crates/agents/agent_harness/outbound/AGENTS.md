@@ -12,3 +12,5 @@ Part of `agent_harness` (see [the family's AGENTS.md](../AGENTS.md)): the outbou
 ## Checks
 
 - `cargo check -p agent_harness_outbound --all-features --tests`
+- `test-utils` supplies the in-memory journal constructor for the
+  `cursor_manager` suite in `backend_integration_tests`.

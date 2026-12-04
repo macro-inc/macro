@@ -42,5 +42,9 @@ mod import_requests;
 /// Bounded live rule discovery for readers and owner authoring.
 pub mod email_rule_discovery;
 
+/// Shared fixtures for CRM repository and HTTP integration tests.
+#[cfg(any(test, feature = "test-utils"))]
+pub mod company_test_fixtures;
+
 #[cfg(test)]
 mod test_receipts;

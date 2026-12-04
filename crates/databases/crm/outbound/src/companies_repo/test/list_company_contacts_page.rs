@@ -1,7 +1,5 @@
-mod http;
-
-use super::helpers::*;
 use crate::companies_repo::*;
+use crate::company_test_fixtures::{insert_company, insert_named, seed_company, seed_team};
 use crm_core::companies_repo::*;
 use crm_core::model::{CrmCompanyContactsQuery, CrmError};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -42,78 +40,6 @@ async fn all_pages(
         }
     }
     anyhow::bail!("the pages did not end after {MAX_PAGES} requests")
-}
-
-async fn insert_named(
-    pool: &PgPool,
-    company_id: Uuid,
-    email: Option<&str>,
-    name: Option<&str>,
-) -> anyhow::Result<Uuid> {
-    let id = Uuid::now_v7();
-    sqlx::query!(
-        r#"INSERT INTO crm_contacts (id, company_id, email, name, first_interaction, last_interaction)
-           VALUES ($1, $2, $3, $4, now(), now())"#,
-        id,
-        company_id,
-        email,
-        name,
-    )
-    .execute(pool)
-    .await?;
-    Ok(id)
-}
-
-async fn hide_contact(pool: &PgPool, id: Uuid) -> anyhow::Result<()> {
-    sqlx::query!(r#"UPDATE crm_contacts SET hidden = TRUE WHERE id = $1"#, id,)
-        .execute(pool)
-        .await?;
-    Ok(())
-}
-
-/// A company whose contacts cover every ordering case: names and emails
-/// that tie once lowercased, a name-only contact, two contacts with
-/// neither (they sort last), and hidden contacts among them.
-async fn seed_company(pool: &PgPool) -> anyhow::Result<(Uuid, Uuid, Vec<Uuid>)> {
-    let team_id = Uuid::now_v7();
-    seed_team(pool, team_id, "macro|owner@owner.test").await?;
-    let company_id = insert_company(pool, team_id, true, &["acme.test"]).await?;
-    let mut hidden = Vec::new();
-    insert_named(pool, company_id, Some("zoe@acme.test"), Some("Zoe Adams")).await?;
-    insert_named(pool, company_id, Some("anna@acme.test"), Some("anna smith")).await?;
-    insert_named(
-        pool,
-        company_id,
-        Some("anna2@acme.test"),
-        Some("Anna Smith"),
-    )
-    .await?;
-    insert_named(
-        pool,
-        company_id,
-        Some("anna3@acme.test"),
-        Some("ANNA SMITH"),
-    )
-    .await?;
-    insert_named(pool, company_id, Some("mike@acme.test"), None).await?;
-    insert_named(pool, company_id, None, Some("Nobody Mailed")).await?;
-    insert_named(pool, company_id, None, None).await?;
-    insert_named(pool, company_id, None, None).await?;
-    hidden.push(insert_named(pool, company_id, Some("bob@acme.test"), Some("Bob")).await?);
-    hidden.push(
-        insert_named(
-            pool,
-            company_id,
-            Some("anna4@acme.test"),
-            Some("anna smith"),
-        )
-        .await?,
-    );
-    hidden.push(insert_named(pool, company_id, None, None).await?);
-    for id in &hidden {
-        hide_contact(pool, *id).await?;
-    }
-    Ok((team_id, company_id, hidden))
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
