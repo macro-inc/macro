@@ -1,4 +1,7 @@
-import { teamAgentRunState } from '@app/features/settings/core/team-agent-setup';
+import {
+  notRunningLabel,
+  teamAgentRunState,
+} from '@app/features/settings/core/team-agent-setup';
 import {
   RemoveTeamAgentDialog,
   RemoveTeamAgentMenuItem,
@@ -78,20 +81,16 @@ function statusOf(
         : t('teammateSidebar.statusOnline'),
       tone: 'live',
     }))
-    .with('setting_up', () => ({
-      text: t('teamAgents.statusProvisioning'),
+    .with('setting_up', (state) => ({
+      text: notRunningLabel(state),
       tone: 'busy',
     }))
-    .with('setup_failed', () => ({
-      text: t('teamAgents.statusSetupFailed'),
+    .with('setup_failed', (state) => ({
+      text: notRunningLabel(state),
       tone: 'attention',
     }))
-    .with('offline', () => ({
-      text: t('teamAgents.statusOffline'),
-      tone: 'idle',
-    }))
-    .with('not_running', () => ({
-      text: t('teamAgents.statusNotRunning'),
+    .with('offline', 'not_running', (state) => ({
+      text: notRunningLabel(state),
       tone: 'idle',
     }))
     .exhaustive();
