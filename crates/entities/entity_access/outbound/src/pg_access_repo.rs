@@ -237,7 +237,7 @@ impl AccessRepository for PgAccessRepository {
             limit,
         )
         .await
-        .map_err(AccessError::from)
+        .map_err(access_error)
     }
 
     #[tracing::instrument(err, skip(self, user_id), fields(source_id_count = tracing::field::Empty))]
