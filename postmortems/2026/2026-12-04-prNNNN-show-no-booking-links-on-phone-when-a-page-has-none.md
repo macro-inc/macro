@@ -4,6 +4,7 @@ title: "fix(calendar): show No booking links on phone when a page has none"
 date: 2026-12-04
 area: "calendar"
 crates:
+  - "docs"
   - "web"
 paths:
   - "apps/docs/product/calendar.mdx"
@@ -21,9 +22,9 @@ source: written
 
 ## Symptom
 
-On a phone, the calendar sidebar's Booking links section showed no row at all
-for a saved booking page with no active links, where the desktop sidebar
-shows No booking links with Create.
+On a phone, the calendar sidebar's Booking links section showed no booking
+link row for a saved booking page with no active links, where the desktop
+sidebar shows No booking links with Create.
 
 ## Root cause
 

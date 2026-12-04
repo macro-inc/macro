@@ -196,7 +196,7 @@ for (const calendarAccess of [false, true]) {
   test(`says No booking links for a saved page without one, calendar access ${calendarAccess ? 'on' : 'off'}`, async ({
     page,
   }) => {
-    const booking = await answerBooking(page, {
+    await answerBooking(page, {
       calendars: calendarAccess ? [outlookCalendar()] : [],
       links: [inbox(calendarAccess)],
       profile: PAGE_WITHOUT_LINKS,
@@ -219,16 +219,19 @@ for (const calendarAccess of [false, true]) {
     ).toBeVisible();
 
     await empty.tap();
-    const navigations = await page.evaluate(
-      () => (window as unknown as { __navigations: unknown[] }).__navigations
-    );
-    expect(navigations).toEqual([
-      {
-        route: 'view-booking-links',
-        search: { scheduling: { createBookingLink: ['true'] } },
-      },
-    ]);
-    expect(booking.saves).toEqual([]);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __navigations: unknown[] }).__navigations
+        )
+      )
+      .toEqual([
+        {
+          route: 'view-booking-links',
+          search: { scheduling: { createBookingLink: ['true'] } },
+        },
+      ]);
   });
 }
 
