@@ -292,47 +292,104 @@ impl ActivityPropertyVisibility for MutableDefinitions {
 async fn queued_property_changes_recheck_definition_access() {
     let owner = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
     let teammate = MacroUserIdStr::parse_from_str("macro|teammate@example.com").unwrap();
-    let definitions = MutableDefinitions {
-        owner: owner.clone(),
-        readable: std::sync::atomic::AtomicBool::new(true),
-    };
-    let access = entity_access::domain::ports::NoOpEntityAccessService;
-    let mut row = record(&owner);
-    row.action = RecordedAction::Known(Action::PropertyChanged(activity::PropertyChange {
-        property: Uuid::from_u128(101).to_string(),
-        from: Some(serde_json::json!("old private value")),
-        to: Some(serde_json::json!("new private value")),
-    }));
-    assert!(
-        record_visible(&access, &definitions, &owner, &row)
+    for viewer in [owner.clone(), teammate] {
+        let definitions = Arc::new(MutableDefinitions {
+            owner: owner.clone(),
+            readable: std::sync::atomic::AtomicBool::new(true),
+        });
+        let (sender, subscription) = subscription(ActivitySubscriptionExit::Closed);
+        let service = TestSubscriptionService {
+            subscriptions: Mutex::new(VecDeque::from([subscription])),
+        };
+        let schema = Schema::build(
+            Query,
+            EmptyMutation,
+            ActivitySubscriptionRoot::<
+                _,
+                entity_access::domain::ports::NoOpEntityAccessService,
+                Arc<entity_access::domain::ports::NoOpEntityAccessService>,
+            >::new(service),
+        )
+        .data(Arc::new(
+            entity_access::domain::ports::NoOpEntityAccessService,
+        ))
+        .data(definitions.clone() as Arc<dyn ActivityPropertyVisibility>)
+        .finish();
+        let mut responses = Box::pin(schema.execute_stream(
+            async_graphql::Request::new(
+                "subscription { activityUpdates { __typename ... on GraphqlActivityEvent { action { ... on GraphqlActivityPropertyChanged { property from to } } } ... on GraphqlActivityInvalidation { refresh } } }",
+            )
+            .data(viewer.clone()),
+        ));
+        let mut row = record(&owner);
+        row.action = RecordedAction::Known(Action::PropertyChanged(activity::PropertyChange {
+            property: Uuid::from_u128(101).to_string(),
+            from: Some(serde_json::json!("old private value")),
+            to: Some(serde_json::json!("new private value")),
+        }));
+
+        sender
+            .send(ActivitySubscriptionUpdate::Updated(Arc::new(row.clone())))
             .await
-            .unwrap()
-    );
-    assert!(
-        !record_visible(&access, &definitions, &teammate, &row)
+            .unwrap();
+        if viewer == owner {
+            let response = futures::StreamExt::next(&mut responses).await.unwrap();
+            assert!(response.errors.is_empty(), "{:?}", response.errors);
+            let data = response.data.into_json().unwrap();
+            assert_eq!(
+                data["activityUpdates"]["action"]["from"],
+                "old private value"
+            );
+            assert_eq!(data["activityUpdates"]["action"]["to"], "new private value");
+        } else {
+            let (sent, response) = tokio::join!(
+                sender.send(ActivitySubscriptionUpdate::Invalidated { entity_ids: None }),
+                futures::StreamExt::next(&mut responses),
+            );
+            sent.unwrap();
+            let response = response.unwrap();
+            assert!(response.errors.is_empty(), "{:?}", response.errors);
+            let data = response.data.into_json().unwrap();
+            assert_eq!(
+                data["activityUpdates"]["__typename"],
+                "GraphqlActivityInvalidation"
+            );
+        }
+
+        // Queue before revocation, then poll delivery using current access.
+        sender
+            .send(ActivitySubscriptionUpdate::Updated(Arc::new(row.clone())))
             .await
-            .unwrap()
-    );
-    definitions
-        .readable
-        .store(false, std::sync::atomic::Ordering::Relaxed);
-    assert!(
-        !record_visible(&access, &definitions, &owner, &row)
+            .unwrap();
+        definitions
+            .readable
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        let (sent, response) = tokio::join!(
+            sender.send(ActivitySubscriptionUpdate::Invalidated { entity_ids: None }),
+            futures::StreamExt::next(&mut responses),
+        );
+        sent.unwrap();
+        let response = response.unwrap();
+        assert!(response.errors.is_empty(), "{:?}", response.errors);
+        let data = response.data.into_json().unwrap();
+        assert_eq!(
+            data["activityUpdates"]["__typename"],
+            "GraphqlActivityInvalidation"
+        );
+        assert_eq!(data["activityUpdates"]["refresh"], true);
+
+        let RecordedAction::Known(Action::PropertyChanged(change)) = &mut row.action else {
+            unreachable!()
+        };
+        change.property = Uuid::from_u128(102).to_string();
+        change.to = Some(serde_json::json!("shared value"));
+        sender
+            .send(ActivitySubscriptionUpdate::Updated(Arc::new(row)))
             .await
-            .unwrap()
-    );
-    let RecordedAction::Known(Action::PropertyChanged(change)) = &mut row.action else {
-        unreachable!()
-    };
-    change.property = Uuid::from_u128(102).to_string();
-    assert!(
-        record_visible(&access, &definitions, &owner, &row)
-            .await
-            .unwrap()
-    );
-    assert!(
-        record_visible(&access, &definitions, &teammate, &row)
-            .await
-            .unwrap()
-    );
+            .unwrap();
+        let response = futures::StreamExt::next(&mut responses).await.unwrap();
+        assert!(response.errors.is_empty(), "{:?}", response.errors);
+        let data = response.data.into_json().unwrap();
+        assert_eq!(data["activityUpdates"]["action"]["to"], "shared value");
+    }
 }
