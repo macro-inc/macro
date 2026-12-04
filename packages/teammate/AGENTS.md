@@ -104,7 +104,9 @@ in `packages/sdk`:
   whole number in bounds) in `behavior/capabilities/settings/registry.ts`
   (`config/behavior.json`), read where it acts with `readBehavior`, so the
   agent can list it (`mySettings`, its "What you are" section) and change it
-  (`setMySetting`) instead of only noting the instruction.
+  (`setMySetting`, which commits `config/behavior.json` alone, so a change
+  never leaves the brain dirty for a migration) instead of only noting the
+  instruction.
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.
