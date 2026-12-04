@@ -873,6 +873,9 @@ an upcoming event's start; `sidebar-language.browser.e2e.ts`), and the
 time-zone and notifications prompts and the turn-off confirmation, which
 Settings shows in English (`prompts.html`, which waits for the interface
 language as the app's first render does; `prompts-language.browser.e2e.ts`).
+A prompt opened before the messages arrive (`prompts.html?late`) or left open
+while the language changes reads its title and buttons again, so a toast's
+title, `dismissLabel` and action labels are getters that call `t`.
 Each first checks the language has every message it reads: a missing one
 reads in English, which the check would then expect.
 It mounts the real Search, its queries stubbed (`header/stubs`), signed out
@@ -972,6 +975,13 @@ language (English, German, Japanese, Polish), with its tooltip and the list's
 close button, opened by mouse and keyboard, and a month drawn before the
 language's messages arrive switches once they load:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts more-link.browser.e2e.ts`.
+The flag on a week's `+N more` names the due or overdue tasks it hides in it
+too (`grid.browser.e2e.ts`). The Copy availability dialog speaks it whole on
+desktop and phone (`copy-availability.browser.e2e.ts`, the real dialog over
+the calendar routes): its ranges, each range button's name, its times and
+their wheels, and what it says once it has copied; the text it copies keeps
+its own format. Settings → Calendar keeps its availability wheels in English
+(`AvailabilityPhoneTime`'s `english`).
 Dragging out a new event names it in the interface language
 (`new-event-preview.browser.e2e.ts`), and the sidebar's team time-off list
 speaks it too (`team-ooo.browser.e2e.ts`): its dates, its empty and failed
