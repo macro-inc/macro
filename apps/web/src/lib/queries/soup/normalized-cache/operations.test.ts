@@ -421,9 +421,7 @@ describe('hideSearchEntities', () => {
     expect(testQueryClient.getQueryState(searchSeedKey)?.isInvalidated).toBe(
       true
     );
-    expect(testQueryClient.getQueryState(loadingKey)?.isInvalidated).toBe(
-      true
-    );
+    expect(testQueryClient.getQueryState(loadingKey)?.isInvalidated).toBe(true);
   });
 
   it('leaves a search that lands after the restore as it is', async () => {
