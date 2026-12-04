@@ -74,6 +74,9 @@ pub struct SessionMachine<Token> {
     /// `mcp_servers`, so the session opened without them; see
     /// [`Self::reopen_without_mcp_servers`]. Cleared by the next opening.
     mcp_servers_refused: bool,
+    /// The request opening this session carried MCP servers. Kept apart from
+    /// `mcp_servers`, which can be replaced while that request is out.
+    opening_carries_mcp_servers: bool,
     /// What the connection's `initialize` said about restoring sessions;
     /// `None` until this machine opens. A refresh needs `session/resume`.
     restore: Option<SessionRestoreSupport>,
@@ -108,6 +111,7 @@ impl<Token> SessionMachine<Token> {
             mcp_servers,
             mcp_refresh_required: false,
             mcp_servers_refused: false,
+            opening_carries_mcp_servers: false,
             restore: None,
             permission_policy,
             initial_model: None,
@@ -137,6 +141,7 @@ impl<Token> SessionMachine<Token> {
             mcp_servers,
             mcp_refresh_required: false,
             mcp_servers_refused: false,
+            opening_carries_mcp_servers: false,
             restore: None,
             permission_policy,
             initial_model: None,
@@ -614,6 +619,7 @@ impl<Token> SessionMachine<Token> {
         // Every opening asks again whether the agent takes the servers: a
         // runtime that restarted may.
         self.mcp_servers_refused = false;
+        self.opening_carries_mcp_servers = !self.mcp_servers.is_empty();
         let opening = match self.resume_session_id.clone() {
             Some(session_id) if restore.resume && !self.reload_required => {
                 self.build_resume_session_request(session_id)
@@ -753,28 +759,30 @@ impl<Token> SessionMachine<Token> {
     /// Some agents refuse every per-session MCP server: OpenClaw's ACP bridge
     /// answers any non-empty `mcpServers` with an error and configures MCP on
     /// its own gateway instead. Only an agent that did not offer HTTP MCP
-    /// servers in `initialize`, and whose error names MCP, is asked again:
-    /// one that offered them refused for another reason, and opening a
-    /// session that failed for any other reason without Macro's tools would
-    /// hide that failure. Not offering them is no refusal by itself, since
-    /// agents that connect to the servers can advertise nothing (macrod's
-    /// `herdr-acp`), so they are always sent first. A session without Macro's
-    /// servers still answers its prompts; a refused one never runs. Asked
-    /// once: a refusal of the request without servers is the agent's last
-    /// word.
+    /// servers in `initialize`, and whose error says it does not support MCP
+    /// ([`refuses_mcp_support`]), is asked again: one that offered them
+    /// refused for another reason, and opening a session that failed for any
+    /// other reason (a server it could not reach, a missing directory) without
+    /// Macro's tools would hide that failure. Not offering them is no refusal
+    /// by itself, since agents that connect to the servers can advertise
+    /// nothing (macrod's `herdr-acp`), so they are always sent first. A
+    /// session without Macro's servers still answers its prompts; a refused
+    /// one never runs. Asked once: a refusal of the request without servers
+    /// is the agent's last word. What the refused request carried decides,
+    /// not the current list, which can be replaced while it is out.
     fn reopen_without_mcp_servers(
         &mut self,
         frame: &RawJsonRpcMessage,
         effects: &mut Vec<Effect<Token>>,
     ) -> bool {
         let offered_http_mcp = self.restore.is_none_or(|restore| restore.http_mcp);
-        if offered_http_mcp || self.mcp_servers_refused || self.mcp_servers.is_empty() {
+        if offered_http_mcp || self.mcp_servers_refused || !self.opening_carries_mcp_servers {
             return false;
         }
         let RawJsonRpcMessage::Response(Response::Error { error, .. }) = frame else {
             return false;
         };
-        if !error.message.to_ascii_lowercase().contains("mcp") {
+        if !refuses_mcp_support(&error.message) {
             return false;
         }
         let code = error.code;
@@ -790,6 +798,7 @@ impl<Token> SessionMachine<Token> {
         };
         // Set first: the builders read it to leave the servers out.
         self.mcp_servers_refused = true;
+        self.opening_carries_mcp_servers = false;
         let reopening = match kind {
             SessionOpening::New => self.build_new_session_request(),
             SessionOpening::Resume(session_id) => self.build_resume_session_request(session_id),
@@ -1375,4 +1384,13 @@ pub(crate) fn initialize_request(
         .to_untyped_message()?
         .into_parts();
     RawJsonRpcMessage::request(method, params, request_id)
+}
+
+/// Whether an agent's error refuses MCP servers as unsupported, as OpenClaw's
+/// ACP bridge does ("does not support per-session MCP servers"). An error
+/// that only mentions MCP (a server it could not reach, a path with `mcp` in
+/// it) is not one.
+fn refuses_mcp_support(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    message.contains("mcp") && message.contains("support")
 }

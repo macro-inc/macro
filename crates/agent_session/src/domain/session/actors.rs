@@ -848,13 +848,14 @@ where
     /// path: the listing dials the same servers the agent was just handed and
     /// must never hold up a prompt. Whatever it finds is published for the
     /// projector to pick up on the next turn it records. An agent that
-    /// refused the servers was handed none, so nothing is listed for it.
+    /// refused the servers was handed none, so nothing is listed for it yet:
+    /// a later opening that hands them over lists them then.
     fn list_tools_once(&mut self) {
-        if self.tools_listed {
+        if self.tools_listed || self.machine.mcp_servers_refused() {
             return;
         }
         self.tools_listed = true;
-        if self.mcp_servers.is_empty() || self.machine.mcp_servers_refused() {
+        if self.mcp_servers.is_empty() {
             return;
         }
         let catalog = Arc::clone(&self.tool_catalog);

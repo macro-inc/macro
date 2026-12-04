@@ -101,6 +101,137 @@ async fn actor_session_opening_log_shape_omits_server_headers() {
     );
 }
 
+/// Reports the servers of every listing it is asked for.
+struct RecordingToolCatalog(mpsc::UnboundedSender<Vec<String>>);
+
+impl crate::domain::ports::SessionToolCatalog for RecordingToolCatalog {
+    fn tool_definitions(
+        &self,
+        servers: Vec<agent_client_protocol::schema::v1::McpServer>,
+    ) -> std::pin::Pin<
+        Box<dyn Future<Output = Vec<crate::domain::ports::SessionToolDefinition>> + Send + '_>,
+    > {
+        let names = servers
+            .iter()
+            .map(|server| match server {
+                agent_client_protocol::schema::v1::McpServer::Http(http) => http.name.clone(),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        let _ = self.0.send(names);
+        Box::pin(async { Vec::new() })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn tools_are_listed_once_a_later_opening_hands_over_servers_an_agent_refused() {
+    use agent_client_protocol::RawJsonRpcMessage;
+    use agent_client_protocol::schema::v1::{
+        AgentCapabilities, InitializeResponse, LoadSessionResponse, McpServer, McpServerHttp,
+        NewSessionResponse,
+    };
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = AgentSessionId::new();
+    repo.insert_session(test_agent_session(session));
+    let claim = claim_for_test(&repo, session).await;
+    let (outbound, mut received) = mpsc::channel(8);
+    let (_inbound_sender, inbound) = mpsc::channel(8);
+    let (_commands_sender, commands) = mpsc::channel(8);
+    let (handshake, _) = watch::channel(HandshakeStatus::Pending);
+    let (listings, mut listed) = mpsc::unbounded_channel();
+    let mut actor = SessionActor::new(
+        session,
+        None,
+        "/workspace".to_owned(),
+        vec![McpServer::Http(McpServerHttp::new(
+            "macro",
+            "https://egress.example.test/mcp-macro",
+        ))],
+        PermissionPolicy::AutoAccept,
+        RecordingTransport { outbound, inbound },
+        LiveSessionLogWriter::fenced(repo.clone(), NoOpRealtime, claim),
+        commands,
+        handshake,
+        Arc::new(NoOpTurnObserver),
+        Arc::new(RecordingToolCatalog(listings)),
+    );
+    let next_request = |message: ToRuntimeMessage| {
+        let ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(request))) = message else {
+            panic!("expected a request, got {message:?}")
+        };
+        request
+    };
+    let initialized = Ok(serde_json::to_value(
+        InitializeResponse::new(PROTOCOL_VERSION)
+            .agent_capabilities(AgentCapabilities::new().load_session(true)),
+    )
+    .unwrap());
+
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Event {
+            event: SystemEvent::AcpReady,
+        }))
+        .await;
+    let initialize = next_request(received.recv().await.unwrap());
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(initialize.id, initialized.clone()),
+        ))))
+        .await;
+    let new = next_request(received.recv().await.unwrap());
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                new.id,
+                Err(agent_client_protocol::Error::new(
+                    -32603,
+                    "ACP bridge mode does not support per-session MCP servers.",
+                )),
+            ),
+        ))))
+        .await;
+    let new_without_servers = next_request(received.recv().await.unwrap());
+    assert_eq!(&*new_without_servers.method, "session/new");
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                new_without_servers.id,
+                Ok(serde_json::to_value(NewSessionResponse::new("acp-1")).unwrap()),
+            ),
+        ))))
+        .await;
+
+    // A reload hands the servers over again, and the agent takes them.
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Event {
+            event: SystemEvent::ReloadRequired,
+        }))
+        .await;
+    let initialize = next_request(received.recv().await.unwrap());
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(initialize.id, initialized),
+        ))))
+        .await;
+    let load = next_request(received.recv().await.unwrap());
+    assert_eq!(&*load.method, "session/load");
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                load.id,
+                Ok(serde_json::to_value(LoadSessionResponse::new()).unwrap()),
+            ),
+        ))))
+        .await;
+
+    let first = tokio::time::timeout(std::time::Duration::from_secs(5), listed.recv())
+        .await
+        .expect("the tools are listed once the agent takes the servers");
+    assert_eq!(first, Some(vec!["macro".to_owned()]));
+    assert!(listed.try_recv().is_err(), "listed only once");
+}
+
 mod first_output;
 mod presentation;
 
