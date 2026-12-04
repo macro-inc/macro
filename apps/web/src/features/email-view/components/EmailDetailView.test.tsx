@@ -298,6 +298,15 @@ it("keeps a thread Mail's list opened in its list after the pane's cursor replac
   expect(state.goBack).not.toHaveBeenCalled();
 });
 
+it('opens the Mail list when the Search before a thread is open in another split', () => {
+  state.previous = { type: 'component', id: 'search' };
+  state.canGoBack = false;
+  renderThread(false);
+  state.detail!.onTrashed();
+  expect(state.closeThread).toHaveBeenCalledOnce();
+  expect(state.close).not.toHaveBeenCalled();
+});
+
 it('leaves a thread opened from Search back to Search on a phone', () => {
   state.touch = true;
   state.previous = { type: 'component', id: 'search' };

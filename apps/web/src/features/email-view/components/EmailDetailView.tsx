@@ -119,10 +119,12 @@ export function EmailDetailView(props: {
     const index = splits.findIndex((split) => split.id === panel.handle.id);
     return index > 0 ? splits[index - 1].content : null;
   };
-  // A native pane with nothing earlier closes, as native Back does.
+  // A native pane with nothing earlier closes, as native Back does. Elsewhere
+  // an entry Back can't reach (shown in another split) leaves for the list.
   const stepBack = () => {
     if (panel.handle.canGoBack()) panel.handle.goBack();
-    else panel.handle.close();
+    else if (isNativeMobilePlatform()) panel.handle.close();
+    else closeThread();
   };
   const back = () => {
     if (threadBackStepsThroughHistory(previousContent())) {
