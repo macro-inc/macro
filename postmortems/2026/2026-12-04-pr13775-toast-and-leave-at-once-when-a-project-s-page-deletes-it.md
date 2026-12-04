@@ -1,6 +1,6 @@
 ---
 pr: 13775
-title: "fix(projects): keep a project's page in place while its delete is out"
+title: "fix(projects): toast and leave at once when a project's page deletes it"
 date: 2026-12-04
 area: "projects"
 crates:
@@ -8,16 +8,19 @@ crates:
   - "web"
 paths:
   - "apps/web/src/features/projects/AGENTS.md"
+  - "apps/web/src/features/projects/context/projects-context.tsx"
   - "apps/web/src/features/projects/primitives/delete-shown-project.test.ts"
   - "apps/web/src/features/projects/primitives/delete-shown-project.ts"
   - "apps/web/src/features/projects/project-detail.tsx"
+  - "apps/web/src/features/projects/queries/project-sources.test.ts"
+  - "apps/web/src/features/projects/queries/project-sources.ts"
   - "docs/agent-guide/tasks.md"
-  - "postmortems/2026/2026-12-04-pr13775-keep-a-project-s-page-in-place-while-its-delete-is-out.md"
+  - "postmortems/2026/2026-12-04-pr13775-toast-and-leave-at-once-when-a-project-s-page-deletes-it.md"
 severity: user-facing
 source: written
 ---
 
-# fix(projects): keep a project's page in place while its delete is out
+# fix(projects): toast and leave at once when a project's page deletes it
 
 [#13775](https://github.com/macro-inc/macro/pull/13775), merged YYYY-MM-DD.
 
@@ -25,54 +28,55 @@ source: written
 
 Deleting a project from its own title menu emptied the page before the
 "Deleted" toast and the page leaving: the dialog closed, the title became
-"Project" over a loading skeleton, and sometimes "Project unavailable"
-showed. It lasted about a second on dev and several on a slow connection.
+"Project" over a loading skeleton ("Loading project"), and in most deletes
+"Project unavailable" showed for one to seven seconds. "Deleted" came 3 to 9
+seconds after the confirm on dev, against about half a second for a document.
 
 ## Root cause
 
-The project delete command resolves only after the refresh that drops the
-project (`refreshProjectQueries`, awaited in the mutation's `onSuccess`). That
-refresh puts the page's project read back to pending, then answers not found,
-while the delete is still out. The page's project source reads nothing for
-either, so its `Switch` showed the content skeleton and then
-`ProjectUnavailable`, and the header lost the title menu and its dialog, until
-the delete returned and the page left through `leaveDeletedProject`. A document's page has no such gap: its delete dialog
-stays busy over the document until the delete returns, then it toasts and
-leaves in one step.
+The project delete command resolved only after the refresh behind it
+(`refreshProjectQueries`, awaited in the delete mutation's `onSuccess`), though
+the server answers the delete in well under a second. That refresh, and the
+delete's Soup update, put the page's project read back to pending, then
+answered not found, while the command was still out. The page's project source
+reads nothing for either, so its `Switch` showed the content skeleton and then
+`ProjectUnavailable`, and the toast and the leave waited for the refresh.
 
 ## Fix
 
-The page wraps its project source and its delete command in
-`createShownProjectDeleteHold`. When the page's own delete starts, it keeps the
-project and properties it shows, and reports no loading or error, so the header
-and the dialog's pending Delete stay in place. After a finished delete it keeps
-holding until `leaveDeletedProject` settles, then lets go, so a page that is
-reused for that project later (a preview) reads it as gone; a refused delete
-lets go at once, so the dialog shows its error over what the source reads. The
-hold applies only while the page still shows that project.
+The page's own delete (`commands.delete`) resolves when the server answers and
+starts the refresh without waiting for it, as a document's delete does, so the
+dialog toasts `Deleted` and the page leaves at once. List rows' `deleteMany`
+still waits for its refresh. The page also wraps its project source and its
+delete in `createShownProjectDeleteHold`: from the confirm it keeps the project
+it shows, with no loading or error, until `leaveDeletedProject` settles, so the
+re-read never empties the page while it leaves. A refused delete lets go at
+once, so the dialog shows its error over what the source reads.
 
 ## How it was found
 
 "Project unavailable" was seen once in three runs while verifying #13759 on
-dev. Deleting throwaway projects on dev, throttled and not, showed the
-skeleton every time.
+dev; a later check of #13759 on dev saw it in five of six deletes, and
+deleting throwaway projects, throttled and not, showed the skeleton every time.
 
 ## Prevention
 
-`delete-shown-project.test.ts` puts the page's source through a delete's
-pending re-read and not-found answer and checks the hold still reads the
-project, with no loading or error, and that a refused delete, another project,
-or a deleted project the page has left holds nothing; it fails without the
-hold. The page's wiring of the hold (`project-detail.tsx`) has no unit test,
-since that needs the whole project view; it was checked on the PR preview.
+`project-sources.test.ts` holds the refresh open and checks the page's delete
+answers before it lands, and that a refused delete rejects without one; it
+fails while the delete waits for its refresh. `delete-shown-project.test.ts`
+puts the page's source through a pending re-read and a not-found answer and
+checks the hold still reads the project, and that a refused delete, another
+project, or a project the page has left holds nothing. The page's wiring has no
+unit test, since that needs the whole project view; it was checked on the PR
+preview.
 
 ## Prior art
 
 - #13759: the title menu's delete takes the id before sending, since the
-  refresh that drops the project disposes it; this keeps the page from showing
-  that refresh before the delete returns.
+  delete's update can dispose it; this removes the gap that update left before
+  the page leaves.
 - #13573: a calendar delete keeps the event off the week while the delete is
   out; the same rule of showing the outcome the user asked for while the
   request is in flight.
-- #8803: a deleted email draft leaves before the server settles; the document
-  precedent here holds instead, so the project page follows that.
+- #8803: a deleted email draft leaves before the server settles; the project
+  page leaves once the server answers, as a document's page toasts.
