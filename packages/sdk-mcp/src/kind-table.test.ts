@@ -38,15 +38,20 @@ function prop(key: string): PropMember['prop'] {
 }
 
 /** Every receiver name a kind refers to, and every shape name. */
-function references(kind: Kind, into: { receivers: string[]; shapes: string[] }) {
+function references(
+  kind: Kind,
+  into: { receivers: string[]; shapes: string[] }
+) {
   if (typeof kind === 'string') return into;
   if ('object' in kind) into.receivers.push(...kind.object);
   else if ('shape' in kind) into.shapes.push(kind.shape);
   else if ('list' in kind) references(kind.list, into);
   else if ('promise' in kind) references(kind.promise, into);
   else if ('stream' in kind) references(kind.stream, into);
-  else if ('tuple' in kind) for (const item of kind.tuple) references(item, into);
-  else if ('oneOf' in kind) for (const item of kind.oneOf) references(item, into);
+  else if ('tuple' in kind)
+    for (const item of kind.tuple) references(item, into);
+  else if ('oneOf' in kind)
+    for (const item of kind.oneOf) references(item, into);
   else for (const item of Object.values(kind.record)) references(item, into);
   return into;
 }
@@ -119,10 +124,19 @@ describe('the SDK kind table', () => {
       lazy: true,
       declaredIn: 'Document',
     });
-    for (const [key, receiver] of Object.entries(table.receivers))
-      for (const [name, value] of Object.entries(receiver.members))
-        if (value !== 'hidden' && 'call' in value && value.call.lazy)
-          expect(value.call.hint, `${key}.${name}`).toBeDefined();
+    const unhinted = Object.entries(table.receivers).flatMap(
+      ([key, receiver]) =>
+        Object.entries(receiver.members)
+          .filter(
+            ([, value]) =>
+              value !== 'hidden' &&
+              'call' in value &&
+              value.call.lazy &&
+              !value.call.hint
+          )
+          .map(([name]) => `${key}.${name}`)
+    );
+    expect(unhinted).toEqual([]);
     // An object literal's arrow is a plain call, not a lazy field.
     expect(call('CodeExecution.reviews.create')).toMatchObject({
       request: true,
@@ -171,19 +185,21 @@ describe('the SDK kind table', () => {
     });
     // A free member never hands back a promise or a stream, and every
     // request-making member has a hint.
+    const wrong: string[] = [];
     for (const [key, receiver] of Object.entries(table.receivers))
       for (const [name, value] of Object.entries(receiver.members)) {
         if (value === 'hidden') continue;
-        const where = `${key}.${name}`;
         const kind = 'call' in value ? value.call.returns : value.prop.kind;
-        const request = 'call' in value ? value.call.request : value.prop.request;
+        const request = Boolean(
+          'call' in value ? value.call.request : value.prop.request
+        );
         const hint = 'call' in value ? value.call.hint : value.prop.hint;
-        expect(
-          typeof kind === 'object' && ('promise' in kind || 'stream' in kind),
-          where
-        ).toBe(Boolean(request));
-        if (request) expect(hint, where).toBeDefined();
+        const awaits =
+          typeof kind === 'object' && ('promise' in kind || 'stream' in kind);
+        if (awaits !== request || (request && !hint))
+          wrong.push(`${key}.${name}`);
       }
+    expect(wrong).toEqual([]);
   });
 
   test('names a sub-object per owner', () => {
@@ -268,7 +284,10 @@ describe('the SDK kind table', () => {
       for (const [name, value] of Object.entries(receiver.members)) {
         if (value === 'hidden') continue;
         expect(banned.has(name), `${key}.${name} is usable`).toBe(false);
-        references('call' in value ? value.call.returns : value.prop.kind, named);
+        references(
+          'call' in value ? value.call.returns : value.prop.kind,
+          named
+        );
       }
     for (const receiver of named.receivers)
       expect(table.receivers[receiver], receiver).toBeDefined();
@@ -281,7 +300,9 @@ describe('the SDK kind table', () => {
       session: { object: ['AgentSession'] },
       execution: { object: ['CodeExecution'] },
     });
-    expect(table.errorFields).toEqual(expect.arrayContaining(['status', 'data']));
+    expect(table.errorFields).toEqual(
+      expect.arrayContaining(['status', 'data'])
+    );
   });
 
   test('covers every MCP operation with the same hint and entity', () => {
@@ -297,13 +318,16 @@ describe('the SDK kind table', () => {
 
   test('lists every entity a request-making member belongs to, with a label', () => {
     const listed = new Set(table.entities.map((entity) => entity.entity));
-    for (const receiver of Object.values(table.receivers))
-      for (const value of Object.values(receiver.members))
-        if (
-          value !== 'hidden' &&
-          ('call' in value ? value.call.request : value.prop.request)
+    const used = Object.values(table.receivers)
+      .filter((receiver) =>
+        Object.values(receiver.members).some(
+          (value) =>
+            value !== 'hidden' &&
+            ('call' in value ? value.call.request : value.prop.request)
         )
-          expect(listed.has(receiver.entity), receiver.entity).toBe(true);
+      )
+      .map((receiver) => receiver.entity);
+    expect(used.filter((entity) => !listed.has(entity))).toEqual([]);
     for (const entity of table.entities) {
       expect(entity.label).not.toBe('');
       expect(entity.description).not.toBe('');
@@ -327,7 +351,9 @@ describe('kind table helpers', () => {
 
   test('kind text is stable', () => {
     expect(
-      kindText({ promise: { list: { record: { task: { object: ['Task'] } } } } })
+      kindText({
+        promise: { list: { record: { task: { object: ['Task'] } } } },
+      })
     ).toBe('promise(list(record{task:object(Task)}))');
   });
 });

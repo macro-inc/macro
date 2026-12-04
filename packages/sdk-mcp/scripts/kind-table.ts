@@ -366,7 +366,9 @@ export function buildKindTable(sdk: string): {
     if (classes.length > 1 && !isAbstract(declaration))
       widened.set(classes.map(classKey).sort().join('|'), declaration);
     if (!classes.length) {
-      errors.add(`${className(declaration)}: an abstract class with no subclass`);
+      errors.add(
+        `${className(declaration)}: an abstract class with no subclass`
+      );
       return 'opaque';
     }
     return { object: classes.map(classKey).sort() };
@@ -381,10 +383,7 @@ export function buildKindTable(sdk: string): {
     const symbol = type.getSymbol();
     if (!symbol || !(symbol.flags & ts.SymbolFlags.Interface)) return undefined;
     const reference = type as ts.TypeReference;
-    if (
-      isReference(type) &&
-      checker.getTypeArguments(reference).length
-    )
+    if (isReference(type) && checker.getTypeArguments(reference).length)
       return undefined;
     return symbol.name;
   }
@@ -451,7 +450,9 @@ export function buildKindTable(sdk: string): {
     const symbolName = type.getSymbol()?.name ?? '';
     if (symbolName === 'Promise') {
       const [value] = checker.getTypeArguments(type as ts.TypeReference);
-      return { promise: (value && kindOf(value, self, where, depth)) ?? 'data' };
+      return {
+        promise: (value && kindOf(value, self, where, depth)) ?? 'data',
+      };
     }
 
     if (isAsyncIterable(type)) {
@@ -471,9 +472,7 @@ export function buildKindTable(sdk: string): {
       const items = checker
         .getTypeArguments(type as ts.TypeReference)
         .map((item) => kindOf(item, self, where, depth) ?? 'data');
-      return items.every((item) => item === 'data')
-        ? 'data'
-        : { tuple: items };
+      return items.every((item) => item === 'data') ? 'data' : { tuple: items };
     }
     if (checker.isArrayType(type)) {
       const [item] = checker.getTypeArguments(type as ts.TypeReference);
@@ -585,7 +584,9 @@ export function buildKindTable(sdk: string): {
       // handle's sub-objects by the handle's.
       entity: namespace && declaration ? entityOf(declaration) : parent.entity,
       declaration,
-      ...(members.size ? { backReference: { members, owner: parent.key } } : {}),
+      ...(members.size
+        ? { backReference: { members, owner: parent.key } }
+        : {}),
     });
     return { object: [key] };
   }
@@ -599,16 +600,16 @@ export function buildKindTable(sdk: string): {
     owned: ts.ClassDeclaration
   ): Set<string> {
     const names = new Set<string>();
-    const constructor = owned.members.find(ts.isConstructorDeclaration);
+    const init = owned.members.find(ts.isConstructorDeclaration);
     const body = bodyOf(step);
-    if (!constructor || !body) return names;
+    if (!init || !body) return names;
     const visit = (node: ts.Node): void => {
       if (
         ts.isNewExpression(node) &&
         classOf(checker.getTypeAtLocation(node)) === owned
       )
         node.arguments?.forEach((argument, index) => {
-          const parameter = constructor.parameters[index];
+          const parameter = init.parameters[index];
           if (
             argument.kind === ts.SyntaxKind.ThisKeyword &&
             parameter &&
@@ -725,7 +726,10 @@ export function buildKindTable(sdk: string): {
           else unsure = true;
       } else if (ts.isArrayLiteralExpression(node)) {
         for (const element of node.elements)
-          leaf(ts.isSpreadElement(element) ? element.expression : element, seen);
+          leaf(
+            ts.isSpreadElement(element) ? element.expression : element,
+            seen
+          );
       } else if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
         // Built or delegated: the walk over the body covers it.
       } else if (ts.isIdentifier(node)) {
@@ -752,16 +756,13 @@ export function buildKindTable(sdk: string): {
         } else if (ts.isCallExpression(node)) {
           const callee = node.expression;
           const target =
-            ts.isPropertyAccessExpression(callee) &&
-            callee.name.text === 'byId'
-              ? checker.getSymbolAtLocation(callee.expression)
-                  ?.valueDeclaration
+            ts.isPropertyAccessExpression(callee) && callee.name.text === 'byId'
+              ? checker.getSymbolAtLocation(callee.expression)?.valueDeclaration
               : undefined;
           if (target && ts.isClassDeclaration(target) && family.has(target))
             built.add(target);
           else {
-            const declaration =
-              checker.getResolvedSignature(node)?.declaration;
+            const declaration = checker.getResolvedSignature(node)?.declaration;
             const declaredSignature =
               declaration && !ts.isJSDocSignature(declaration)
                 ? checker.getSignatureFromDeclaration(declaration)
