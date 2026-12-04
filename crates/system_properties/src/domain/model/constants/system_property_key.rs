@@ -84,7 +84,7 @@ define_system_properties! {
     DueDate,           DUE_DATE_UUID,           0x04, "Due Date";
     ParentTask,        PARENT_TASK_UUID,        0x05, "Parent Task";
     Subtasks,          SUBTASKS_UUID,           0x06, "Subtasks";
-    DependsOn,         DEPENDS_ON_UUID,         0x07, "Depends On";
+    DependsOn,         DEPENDS_ON_UUID,         0x07, "Blocked by";
     Effort,            EFFORT_UUID,             0x08, "Effort";
     StoryPoints,       STORY_POINTS_UUID,       0x09, "Story Points";
     RelevantDocuments, RELEVANT_DOCUMENTS_UUID, 0x0a, "Relevant Docs";

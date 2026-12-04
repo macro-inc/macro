@@ -19,10 +19,6 @@ VALUES
     ('00000001-0000-0000-0000-000000000017', NULL, NULL, 'Blocking', 'ENTITY', true, 'TASK', true)
 ON CONFLICT (id) DO NOTHING;
 
--- One SQL capacity definition shared by both legacy directions.
-CREATE FUNCTION task_dependency_reference_limit() RETURNS INTEGER
-LANGUAGE SQL IMMUTABLE PARALLEL SAFE AS $$ SELECT 1000 $$;
-
 CREATE TABLE task_dependency_edges (
     dependent_task_id UUID NOT NULL,
     blocker_task_id UUID NOT NULL,
@@ -36,10 +32,13 @@ CREATE INDEX task_dependency_edges_blocker ON task_dependency_edges (blocker_tas
 CREATE INDEX task_dependency_edges_dependent_property ON task_dependency_edges (dependent_property_id);
 CREATE INDEX task_dependency_edges_blocking_property ON task_dependency_edges (blocking_property_id);
 
--- All graph participants use this namespace and sort the actual signed keys.
+-- Reserve 1024 transaction-lock identities for this graph. Historical dense
+-- rows remain lossless without exhausting PostgreSQL's shared advisory locks.
+-- Install this mapping before any graph writers deploy; every writer calls it.
 CREATE FUNCTION task_dependency_lock_key(task_id UUID) RETURNS BIGINT
 LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE AS $$
-    SELECT hashtextextended('task_dependency:' || task_id::text, 0)
+    SELECT 6071225354259791872 +
+        (hashtextextended('task_dependency:' || task_id::text, 0) & 1023::bigint)
 $$;
 
 -- Row-first triggers never wait for graph-first writers. Partial acquisitions
@@ -64,6 +63,8 @@ END;
 $$;
 
 -- Rebuild each affected endpoint once per statement, including FK cascades.
+-- Fence assignment candidates by entity before filtering the definition. Stale
+-- statistics otherwise scan every newly populated Blocking row for each task.
 CREATE FUNCTION sync_task_dependency_properties() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
     IF current_setting('macro.task_dependency_backfill', true) = 'on'
@@ -81,9 +82,10 @@ BEGIN
             FROM task_dependency_edges e WHERE e.dependent_task_id = changed.dependent_task_id),
         updated_at = now()
     FROM (SELECT DISTINCT dependent_task_id FROM changed_task_dependency_edges) changed
-    CROSS JOIN LATERAL (SELECT id FROM entity_properties target
-        WHERE target.entity_id = changed.dependent_task_id::text AND target.entity_type = 'TASK'
-          AND target.property_definition_id = '00000001-0000-0000-0000-000000000007' LIMIT 1) target
+    CROSS JOIN LATERAL (SELECT id FROM (
+        SELECT id, property_definition_id FROM entity_properties
+        WHERE entity_id = changed.dependent_task_id::text AND entity_type = 'TASK' OFFSET 0
+    ) target_properties WHERE property_definition_id = '00000001-0000-0000-0000-000000000007' LIMIT 1) target
     WHERE p.id = target.id;
     UPDATE entity_properties p SET
         values = (SELECT CASE WHEN count(*) = 0 THEN NULL ELSE
@@ -93,9 +95,10 @@ BEGIN
             FROM task_dependency_edges e WHERE e.blocker_task_id = changed.blocker_task_id),
         updated_at = now()
     FROM (SELECT DISTINCT blocker_task_id FROM changed_task_dependency_edges) changed
-    CROSS JOIN LATERAL (SELECT id FROM entity_properties target
-        WHERE target.entity_id = changed.blocker_task_id::text AND target.entity_type = 'TASK'
-          AND target.property_definition_id = '00000001-0000-0000-0000-000000000017' LIMIT 1) target
+    CROSS JOIN LATERAL (SELECT id FROM (
+        SELECT id, property_definition_id FROM entity_properties
+        WHERE entity_id = changed.blocker_task_id::text AND entity_type = 'TASK' OFFSET 0
+    ) target_properties WHERE property_definition_id = '00000001-0000-0000-0000-000000000017' LIMIT 1) target
     WHERE p.id = target.id;
     RETURN NULL;
 END;
@@ -114,6 +117,7 @@ DECLARE
     cursor_id uuid := '00000000-0000-0000-0000-000000000000';
     next_id uuid;
     projection_ids uuid[];
+    retries integer := 0;
 BEGIN
 -- A retry after committed batches can reuse the same migration connection.
 CREATE TEMP TABLE IF NOT EXISTS task_dependency_batch (id uuid PRIMARY KEY, entity_id text, values jsonb);
@@ -126,6 +130,7 @@ CREATE TEMP TABLE IF NOT EXISTS task_dependency_projection (task_id uuid PRIMARY
 
 
     LOOP
+      BEGIN
         PERFORM set_config('lock_timeout', '5s', true);
         PERFORM set_config('macro.task_dependency_backfill', 'on', true);
         TRUNCATE task_dependency_batch, task_dependency_references;
@@ -136,7 +141,7 @@ CREATE TEMP TABLE IF NOT EXISTS task_dependency_projection (task_id uuid PRIMARY
             WHERE entity_type = 'TASK'
               AND property_definition_id = '00000001-0000-0000-0000-000000000007'
               AND id > cursor_id
-            ORDER BY id LIMIT 500
+            ORDER BY id LIMIT 50
         ), budget AS (
             SELECT *, row_number() OVER (ORDER BY id) AS position,
                 sum(CASE WHEN jsonb_typeof(values->'value') = 'array'
@@ -145,7 +150,7 @@ CREATE TEMP TABLE IF NOT EXISTS task_dependency_projection (task_id uuid PRIMARY
             FROM candidates
         )
         INSERT INTO task_dependency_batch (id, entity_id, values)
-        SELECT id, entity_id, values FROM budget WHERE position = 1 OR reference_count <= 5000;
+        SELECT id, entity_id, values FROM budget WHERE position = 1 OR reference_count <= 250;
         SELECT id INTO next_id FROM task_dependency_batch ORDER BY id DESC LIMIT 1;
         EXIT WHEN next_id IS NULL;
 
@@ -206,32 +211,53 @@ CREATE TEMP TABLE IF NOT EXISTS task_dependency_projection (task_id uuid PRIMARY
             (dependent_task_id, blocker_task_id, dependent_property_id, blocking_property_id)
         SELECT r.dependent_task_id, r.blocker_task_id, r.dependent_property_id, p.id
         FROM task_dependency_references r
-        JOIN LATERAL (SELECT id FROM entity_properties p WHERE p.entity_id = r.blocker_task_id::text
-            AND p.entity_type = 'TASK'
-            AND p.property_definition_id = '00000001-0000-0000-0000-000000000017' LIMIT 1) p ON TRUE
+        JOIN LATERAL (SELECT id FROM (
+            SELECT id, property_definition_id FROM entity_properties
+            WHERE entity_id = r.blocker_task_id::text AND entity_type = 'TASK' OFFSET 0
+        ) target_properties WHERE property_definition_id = '00000001-0000-0000-0000-000000000017' LIMIT 1) p ON TRUE
         ON CONFLICT (dependent_task_id, blocker_task_id) DO NOTHING;
 
         INSERT INTO task_dependency_projection
         SELECT DISTINCT blocker_task_id FROM task_dependency_references ON CONFLICT DO NOTHING;
+        -- Canonicalize invalid and dangling JSON references from the edges, so a
+        -- later client echo cannot turn a skipped historical ID into an addition.
+        UPDATE entity_properties p SET values = canonical.values
+        FROM task_dependency_batch b
+        CROSS JOIN LATERAL (SELECT CASE WHEN count(*) = 0 THEN NULL ELSE
+            jsonb_build_object('type', 'EntityReference', 'value',
+                jsonb_agg(jsonb_build_object('entity_type', 'TASK', 'entity_id', e.blocker_task_id::text)
+                    ORDER BY e.blocker_task_id)) END AS values
+            FROM task_dependency_edges e WHERE e.dependent_task_id =
+                CASE WHEN b.entity_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN b.entity_id::uuid END) canonical
+        WHERE p.id = b.id AND p.values IS DISTINCT FROM canonical.values;
 
         cursor_id := next_id;
+      EXCEPTION WHEN serialization_failure OR lock_not_available OR deadlock_detected THEN
+        retries := retries + 1;
+        IF retries >= 20 THEN RAISE; END IF;
+        PERFORM pg_sleep(LEAST(retries * 0.025, 0.5));
+        CONTINUE;
+      END;
         COMMIT;
+        retries := 0;
     END LOOP;
     -- Serialize each shared hub once after source discovery, not after every
     -- source batch. Lock first, then aggregate current edges in a fresh snapshot.
     LOOP
+      BEGIN
         PERFORM set_config('lock_timeout', '5s', true);
         PERFORM set_config('macro.task_dependency_backfill', 'on', true);
         SELECT array_agg(task_id ORDER BY task_id) INTO projection_ids
-        FROM (SELECT task_id FROM task_dependency_projection ORDER BY task_id LIMIT 500) page;
+        FROM (SELECT task_id FROM task_dependency_projection ORDER BY task_id LIMIT 50) page;
         EXIT WHEN projection_ids IS NULL;
         PERFORM lock_task_dependency_endpoints(projection_ids);
         BEGIN
             PERFORM p.id FROM unnest(projection_ids) requested(task_id)
-            CROSS JOIN LATERAL (SELECT id FROM entity_properties target
-                WHERE target.entity_id = requested.task_id::text AND target.entity_type = 'TASK'
-                  AND target.property_definition_id = '00000001-0000-0000-0000-000000000017'
-                LIMIT 1) target
+            CROSS JOIN LATERAL (SELECT id FROM (
+                SELECT id, property_definition_id FROM entity_properties
+                WHERE entity_id = requested.task_id::text AND entity_type = 'TASK' OFFSET 0
+            ) target_properties WHERE property_definition_id = '00000001-0000-0000-0000-000000000017' LIMIT 1) target
             JOIN entity_properties p ON p.id = target.id
             ORDER BY p.id FOR UPDATE OF p NOWAIT;
         EXCEPTION WHEN lock_not_available THEN
@@ -239,10 +265,10 @@ CREATE TEMP TABLE IF NOT EXISTS task_dependency_projection (task_id uuid PRIMARY
         END;
         WITH canonical AS MATERIALIZED (
             SELECT target.id, graph.values FROM unnest(projection_ids) requested(task_id)
-            CROSS JOIN LATERAL (SELECT id FROM entity_properties target
-                WHERE target.entity_id = requested.task_id::text AND target.entity_type = 'TASK'
-                  AND target.property_definition_id = '00000001-0000-0000-0000-000000000017'
-                LIMIT 1) target
+            CROSS JOIN LATERAL (SELECT id FROM (
+                SELECT id, property_definition_id FROM entity_properties
+                WHERE entity_id = requested.task_id::text AND entity_type = 'TASK' OFFSET 0
+            ) target_properties WHERE property_definition_id = '00000001-0000-0000-0000-000000000017' LIMIT 1) target
             CROSS JOIN LATERAL (SELECT CASE WHEN count(*) = 0 THEN NULL ELSE
                 jsonb_build_object('type', 'EntityReference', 'value',
                     jsonb_agg(jsonb_build_object('entity_type', 'TASK', 'entity_id', e.dependent_task_id::text)
@@ -252,7 +278,14 @@ CREATE TEMP TABLE IF NOT EXISTS task_dependency_projection (task_id uuid PRIMARY
         UPDATE entity_properties p SET values = canonical.values, updated_at = now()
         FROM canonical WHERE p.id = canonical.id AND p.values IS DISTINCT FROM canonical.values;
         DELETE FROM task_dependency_projection WHERE task_id = ANY(projection_ids);
+      EXCEPTION WHEN serialization_failure OR lock_not_available OR deadlock_detected THEN
+        retries := retries + 1;
+        IF retries >= 20 THEN RAISE; END IF;
+        PERFORM pg_sleep(LEAST(retries * 0.025, 0.5));
+        CONTINUE;
+      END;
         COMMIT;
+        retries := 0;
     END LOOP;
     DROP TABLE task_dependency_projection, task_dependency_references, task_dependency_batch;
     PERFORM set_config('macro.task_dependency_backfill', 'off', true);
@@ -282,32 +315,30 @@ BEGIN
     IF NEW.entity_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
         RETURN NULL;
     END IF;
-    IF jsonb_array_length(COALESCE(NEW.values->'value', '[]'::jsonb)) > task_dependency_reference_limit() THEN
-        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'At most 1000 task relationships can be edited at once';
-    END IF;
     source_id := NEW.entity_id::uuid;
-    IF EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(NEW.values->'value', '[]'::jsonb)) ref
-        WHERE ref->>'entity_type' IS DISTINCT FROM 'TASK'
-           OR COALESCE(ref->>'entity_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') THEN
-        RAISE EXCEPTION 'Task dependencies must reference tasks';
-    END IF;
-    SELECT COALESCE(array_agg(DISTINCT (ref->>'entity_id')::uuid ORDER BY (ref->>'entity_id')::uuid), '{}'::uuid[]) INTO desired
-    FROM jsonb_array_elements(COALESCE(NEW.values->'value', '[]'::jsonb)) ref;
+    -- Old writers can submit malformed, deleted, non-task, or oversized lists.
+    -- Clean invalid references, but preserve every valid historical endpoint.
+    SELECT COALESCE(array_agg(DISTINCT target.task_id ORDER BY target.task_id), '{}'::uuid[])
+    INTO desired
+    FROM jsonb_array_elements(CASE WHEN jsonb_typeof(NEW.values->'value') = 'array'
+        THEN NEW.values->'value' ELSE '[]'::jsonb END) ref
+    CROSS JOIN LATERAL (SELECT CASE WHEN ref->>'entity_id' ~*
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        THEN (ref->>'entity_id')::uuid END AS task_id) target
+    WHERE ref->>'entity_type' = 'TASK' AND target.task_id <> source_id
+      AND EXISTS (SELECT 1 FROM entity_properties existing
+          WHERE existing.entity_id = target.task_id::text AND existing.entity_type = 'TASK');
     -- Include all old endpoints without a cap so historical oversized lists clear.
     PERFORM lock_task_dependency_endpoints(ARRAY[source_id] || desired || ARRAY(
         SELECT blocker_task_id FROM task_dependency_edges WHERE dependent_task_id = source_id
           AND NEW.property_definition_id = '00000001-0000-0000-0000-000000000007'
         UNION SELECT dependent_task_id FROM task_dependency_edges WHERE blocker_task_id = source_id
           AND NEW.property_definition_id = '00000001-0000-0000-0000-000000000017'), TRUE);
-    IF EXISTS (SELECT 1 FROM unnest(desired) target(task_id)
-        LEFT JOIN LATERAL (SELECT true AS found FROM entity_properties status
-            WHERE status.entity_id = target.task_id::text AND status.entity_type = 'TASK'
-            LIMIT 1) status ON TRUE WHERE status.found IS NULL) THEN
-        RAISE EXCEPTION 'Task dependency endpoint not found';
-    END IF;
-    IF source_id = ANY(desired) THEN
-        RAISE EXCEPTION 'A task cannot depend on itself';
-    END IF;
+    -- Cleanup can commit between discovery and locking; never recreate a task.
+    SELECT COALESCE(array_agg(id ORDER BY id), '{}'::uuid[]) INTO desired
+    FROM unnest(desired) endpoint(id)
+    WHERE EXISTS (SELECT 1 FROM entity_properties existing
+        WHERE existing.entity_id = endpoint.id::text AND existing.entity_type = 'TASK');
 
     SELECT CASE WHEN cardinality(desired) = 0 THEN NULL ELSE
         jsonb_build_object('type', 'EntityReference', 'value',
@@ -351,25 +382,8 @@ BEGIN
         RAISE EXCEPTION 'Task dependencies cannot contain a direct cycle';
     END IF;
 
-    -- Existing oversized inverses remain removable; only genuinely new edges
-    -- consume capacity. Endpoint locks serialize the check with insertion.
-    IF NEW.property_definition_id = '00000001-0000-0000-0000-000000000007' THEN
-        IF EXISTS (SELECT 1 FROM unnest(desired) endpoint(id)
-            WHERE NOT EXISTS (SELECT 1 FROM task_dependency_edges
-                WHERE dependent_task_id = source_id AND blocker_task_id = endpoint.id)
-            AND (SELECT count(*) FROM (SELECT 1 FROM task_dependency_edges
-                WHERE blocker_task_id = endpoint.id LIMIT task_dependency_reference_limit()) edges) >= task_dependency_reference_limit()) THEN
-            RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'At most 1000 task relationships are allowed per property';
-        END IF;
-    ELSE
-        IF EXISTS (SELECT 1 FROM unnest(desired) endpoint(id)
-            WHERE NOT EXISTS (SELECT 1 FROM task_dependency_edges
-                WHERE blocker_task_id = source_id AND dependent_task_id = endpoint.id)
-            AND (SELECT count(*) FROM (SELECT 1 FROM task_dependency_edges
-                WHERE dependent_task_id = endpoint.id LIMIT task_dependency_reference_limit()) edges) >= task_dependency_reference_limit()) THEN
-            RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'At most 1000 task relationships are allowed per property';
-        END IF;
-    END IF;
+    -- Modern APIs cap authored edits. The rollout bridge must still accept
+    -- valid oversized snapshots written by already deployed clients.
 
     -- Older tasks do not all have the new inverse assignment yet.
     INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id)
@@ -380,10 +394,12 @@ BEGIN
         CASE WHEN NEW.property_definition_id = '00000001-0000-0000-0000-000000000007' THEN NEW.id ELSE inverse.id END,
         CASE WHEN NEW.property_definition_id = '00000001-0000-0000-0000-000000000007' THEN inverse.id ELSE NEW.id END
     FROM unnest(dependent_ids, blocker_ids) input(dependent, blocker)
-    JOIN LATERAL (SELECT id FROM entity_properties inverse WHERE inverse.entity_id = CASE
-        WHEN NEW.property_definition_id = '00000001-0000-0000-0000-000000000007' THEN input.blocker::text ELSE input.dependent::text END
-        AND inverse.entity_type = 'TASK' AND inverse.property_definition_id = inverse_definition
-        LIMIT 1) inverse ON TRUE
+    JOIN LATERAL (SELECT id FROM (
+        SELECT id, property_definition_id FROM entity_properties
+        WHERE entity_id = CASE
+            WHEN NEW.property_definition_id = '00000001-0000-0000-0000-000000000007' THEN input.blocker::text ELSE input.dependent::text END
+            AND entity_type = 'TASK' OFFSET 0
+    ) target_properties WHERE property_definition_id = inverse_definition LIMIT 1) inverse ON TRUE
     ON CONFLICT (dependent_task_id, blocker_task_id) DO NOTHING;
     -- Conflict-only edge inserts fire an empty transition table. Normalize the
     -- authored source explicitly even when graph membership did not change.

@@ -1,5 +1,12 @@
 SET LOCAL lock_timeout = '2s';
 
+-- One server definition shared by dependency readers and completion admission.
+CREATE FUNCTION task_status_is_closed(status_value JSONB) RETURNS BOOLEAN
+LANGUAGE SQL IMMUTABLE PARALLEL SAFE AS $$
+    SELECT COALESCE(status_value->'value' ?| ARRAY[
+        '00000001-0000-0000-0002-000000000004',
+        '00000001-0000-0000-0002-000000000005'], FALSE)
+$$;
 -- Drive every lookup from the requested tasks and the dependency primary key.
 -- Deleted blockers no longer block. Missing Status values count as unfinished.
 CREATE FUNCTION task_open_blockers(task_ids UUID[])
@@ -13,8 +20,7 @@ LANGUAGE SQL STABLE AS $$
     LEFT JOIN entity_properties status ON status.entity_id = blocker.id
         AND status.entity_type = 'TASK'
         AND status.property_definition_id = '00000001-0000-0000-0000-000000000002'
-    WHERE NOT COALESCE(status.values->'value' @>
-        '["00000001-0000-0000-0002-000000000004"]'::jsonb, FALSE)
+    WHERE NOT task_status_is_closed(status.values)
 $$;
 
 -- The storage guard covers legacy status writers as well as the properties
@@ -22,17 +28,17 @@ $$;
 CREATE FUNCTION guard_blocked_task_completion() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
     policy_enabled BOOLEAN;
+    blocker_ids UUID[];
 BEGIN
-    IF NOT COALESCE(NEW.values->'value' @>
-        '["00000001-0000-0000-0002-000000000004"]'::jsonb, FALSE) THEN
-        RETURN NEW;
-    END IF;
-    -- Historical non-UUID document IDs cannot participate in this dependency graph.
+    -- Every status change, including reopen, joins endpoint serialization.
     IF NEW.entity_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
         RETURN NEW;
     END IF;
-    IF TG_OP = 'UPDATE' AND COALESCE(OLD.values->'value' @>
-        '["00000001-0000-0000-0002-000000000004"]'::jsonb, FALSE) THEN
+    IF NOT COALESCE(NEW.values->'value' @>
+        '["00000001-0000-0000-0002-000000000004"]'::jsonb, FALSE)
+        OR (TG_OP = 'UPDATE' AND COALESCE(OLD.values->'value' @>
+            '["00000001-0000-0000-0002-000000000004"]'::jsonb, FALSE)) THEN
+        PERFORM lock_task_dependency_endpoints(ARRAY[NEW.entity_id::uuid], TRUE);
         RETURN NEW;
     END IF;
 
@@ -42,6 +48,7 @@ BEGIN
             WHERE id = NEW.entity_id::uuid AND owner_type = 'team'),
         (SELECT team_id FROM team_task WHERE document_id = NEW.entity_id));
     IF NOT COALESCE(policy_enabled, FALSE) THEN
+        PERFORM lock_task_dependency_endpoints(ARRAY[NEW.entity_id::uuid], TRUE);
         RETURN NEW;
     END IF;
 
@@ -58,7 +65,15 @@ BEGIN
             RETURN NEW;
         END IF;
     END IF;
-    PERFORM lock_task_dependency_endpoints(ARRAY[NEW.entity_id::uuid], TRUE);
+    SELECT COALESCE(array_agg(blocker_task_id), '{}'::uuid[]) INTO blocker_ids
+    FROM task_dependency_edges WHERE dependent_task_id = NEW.entity_id::uuid;
+    PERFORM lock_task_dependency_endpoints(ARRAY[NEW.entity_id::uuid] || blocker_ids, TRUE);
+    -- Discovery preceded locking. Refuse a newly added endpoint we did not lock.
+    IF EXISTS (SELECT 1 FROM task_dependency_edges
+        WHERE dependent_task_id = NEW.entity_id::uuid
+          AND NOT (blocker_task_id = ANY(blocker_ids))) THEN
+        RAISE EXCEPTION USING ERRCODE = '40001', MESSAGE = 'Task dependencies changed; retry';
+    END IF;
     IF EXISTS (SELECT 1 FROM task_open_blockers(ARRAY[NEW.entity_id::uuid])) THEN
         RAISE EXCEPTION USING ERRCODE = '23514',
             CONSTRAINT = 'task_completion_blocked', MESSAGE = 'Task is blocked';
