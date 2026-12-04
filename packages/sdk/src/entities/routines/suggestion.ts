@@ -72,6 +72,7 @@ export class RoutineSuggestion {
    * retired catalog routine may be suggested again later.
    *
    * @mcp-exclude only a routines generation session may call it
+   * @write
    */
   async retire(reason: string): Promise<SuggestOutcome> {
     return unwrap(
