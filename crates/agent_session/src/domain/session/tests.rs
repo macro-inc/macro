@@ -2082,7 +2082,7 @@ fn replacing_mcp_servers_changes_which_header_value_is_scrubbed() {
     let serialized = serde_json::to_string(&stored).unwrap();
     assert!(serialized.contains(first));
     assert!(!serialized.contains(second));
-    assert!(serialized.contains("[REDACTED]"));
+    assert!(serialized.contains("…[redacted]"));
 }
 
 #[tokio::test]
@@ -2161,7 +2161,7 @@ async fn actor_stores_scrubbed_inbound_frame() {
     assert_eq!(stored.len(), 1);
     let serialized = serde_json::to_string(&stored[0].entry.content).unwrap();
     assert!(!serialized.contains(credential));
-    assert!(serialized.contains("result: [REDACTED]"));
+    assert!(serialized.contains("result: …[redacted]"));
 }
 
 #[test]

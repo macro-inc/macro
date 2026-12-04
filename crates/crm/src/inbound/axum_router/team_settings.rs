@@ -25,7 +25,7 @@ use super::CrmRouterState;
 /// exclusions are managed separately through `/crm/email-privacy`.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CrmTeamSettingsResponse {
-    /// Who can change the deal stage set in CRM settings.
+    /// Who can change the default stages for new pipelines.
     pub edit_stages_role: CrmPermissionRole,
     /// Who can move deals out of a closed stage.
     pub move_closed_deals_role: CrmPermissionRole,
@@ -103,6 +103,7 @@ impl From<UpdateCrmTeamSettingsRequest> for CrmTeamSettingsPatch {
             delete_records_role: req.delete_records_role,
             closed_stage_ids: req.closed_stage_ids,
             legacy_stage_ids: None,
+            default_stages: None,
             team_views: req.team_views,
             default_team_view_id: req.default_team_view_id,
             exclude_personal_emails: req.exclude_personal_emails,

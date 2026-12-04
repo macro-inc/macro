@@ -30,6 +30,7 @@ behavior/
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
   redaction/                   secrets masked out of what the agent sees and records
+  capabilities/patches/        the agent's patches to its libraries: writing one (patchLibrary, recordPatch), what each boot made of them
   capabilities/<area>/         what the agent can do, its prompts (`*.md`), and all of the area's logic
 ```
 
@@ -39,7 +40,7 @@ An agent's repository (rendered from `packages/starter-agent`):
 cli.ts, bin/agent              this package's cli.ts
 agent.json                     who it is in Macro, who owns it, the name it commits under
 AGENT.md                       the owner's standing instructions, part of the charter
-config/                        screen, persona, skill settings, and model role overrides
+config/                        screen, persona, behavior settings, skill settings, and model role overrides
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
 MIGRATIONS.md, .migrations/    brain migrations it answered: .migrations/<NN>/{MIGRATION.md,main.ts}, the record, written by applyMigration or declineMigration
 state/
@@ -57,6 +58,9 @@ The adapter selects `deep` for a job session after two failed runs. The job
 lane integration supplies that session in production. The wake span records
 the role, model, and thinking level. `decide` is fixed to the platform's Jev
 decision endpoint. Voice calls use their own Pi session on the `call` role.
+`listen` is not a Pi model: a listening session sends its sound windows to
+it directly (`capabilities/listening/DESIGN.md`), so it must be a Google
+model the brain gateway lets hear audio.
 
 Side calls made for a wake send its ID to the model gateway so the spending
 cap can recognize work that already started. This includes capability scripts
@@ -116,8 +120,12 @@ or an error nothing caught, ended it) → `browser.request` → `browser.step`
 (the agent's process again: `browser.step`, `browser.host`,
 `computer.outcome`, `browser.tab_index`/`tab_count`,
 `browser.tabs_opened`/`tabs_closed`/`dialogs`/`downloads`,
-`browser.target_id` on a `page` step), and `browser.with_page` (the
-script's, `browser.target_id`). CAPTCHA spans (`captcha.*`) carry
+`browser.target_id` on a `page` step; `browser.screenshot_area`
+(`page`, `region`, `element`, `screen`), `_bytes`, `_width`, `_height` and
+`_masked` on a screenshot), and `browser.with_page` (the script's,
+`browser.target_id`). A message sent with screenshots is a
+`chat.screenshots.send` span (`chat.screenshots.to`: `post`, `reply` or
+`dm`; `.count`, `.bytes`). CAPTCHA spans (`captcha.*`) carry
 `captcha.run_id` and `captcha.outcome`. A command's process flushes its
 spans before it exits, however it ends; a script past its time limit is
 asked to stop (SIGTERM to its process group, through bwrap) and killed

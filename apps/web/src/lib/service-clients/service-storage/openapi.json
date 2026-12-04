@@ -4008,7 +4008,7 @@
           {
             "name": "part",
             "in": "query",
-            "description": "The part of a recording its owner stopped and resumed\n(`recordingParts[].index`); the first part when left out, which is a\ncall's only recording when it was never stopped.",
+            "description": "The part of a recording its owner stopped and resumed, or of a\nscheduled meeting rejoined before its end (`recordingParts[].index`);\nthe first part when left out, which is a call's only recording when\nit was never stopped or resumed.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -12700,9 +12700,56 @@
       }
     },
     "/crm/stages": {
+      "get": {
+        "tags": ["crm::inbound::axum_router::stages"],
+        "summary": "The stages the team's new pipelines start with, Macro's when it has none\nof its own.",
+        "operationId": "get_crm_team_stages",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmStagesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": ["crm::inbound::axum_router::stages"],
-        "summary": "Replace the team's deal stages; requires `edit_stages_role` (403 otherwise).",
+        "summary": "Replace the stages the team's new pipelines start with; existing pipelines\nand companies keep theirs. Requires `edit_stages_role` (403 otherwise).",
         "operationId": "put_crm_team_stages",
         "requestBody": {
           "content": {
@@ -12769,7 +12816,7 @@
       },
       "delete": {
         "tags": ["crm::inbound::axum_router::stages"],
-        "summary": "Reset the team's deal stages to the defaults; gated like `PUT /crm/stages`.",
+        "summary": "Start the team's new pipelines with Macro's default stages again; existing\npipelines and companies keep theirs. Gated like `PUT /crm/stages`.",
         "operationId": "reset_crm_team_stages",
         "responses": {
           "204": {
@@ -39026,7 +39073,7 @@
             "items": {
               "$ref": "#/components/schemas/CallRecordingPart"
             },
-            "description": "The recorded stretches of a call whose owner stopped and resumed its\nrecording, in order, each with its own file; what was said between\nthem was not recorded. Empty for a call never stopped: its one\nrecording is `recording_url`, which is also part 0's file."
+            "description": "The recorded stretches of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting that emptied and was rejoined\nbefore its end (one or more per session), in order, each with its own\nfile; what was said between them was not recorded. Empty for a call\nnever stopped or resumed: its one recording is `recording_url`, which\nis also part 0's file."
           },
           "recordingPreviewUrl": {
             "type": ["string", "null"],
@@ -39310,7 +39357,7 @@
       },
       "CallRecordingPart": {
         "type": "object",
-        "description": "One recorded stretch of a call whose owner stopped and resumed its\nrecording: from the call's start or a resume, until a stop or the call's\nend. Each part has its own file.",
+        "description": "One recorded stretch of a call whose owner stopped and resumed its\nrecording, or of a scheduled meeting rejoined before its end: from the\ncall's start, a resume or a later session's start, until a stop or the\nsession's end. Each part has its own file.",
         "required": ["index", "startedAt"],
         "properties": {
           "index": {
@@ -44637,13 +44684,13 @@
       },
       "CrmStageResponse": {
         "type": "object",
-        "description": "One stage of the team's custom pipeline.",
+        "description": "One of the team's default stages.",
         "required": ["id", "label"],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "Property option id companies carry as their stage value."
+            "description": "Stable id, kept through renames and moves."
           },
           "label": {
             "type": "string",
@@ -44653,13 +44700,12 @@
       },
       "CrmStagesResponse": {
         "type": "object",
-        "description": "The team's custom stage set.",
-        "required": ["definition_id", "stages"],
+        "description": "The stages the team's new pipelines start with.",
+        "required": ["customized", "stages"],
         "properties": {
-          "definition_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "Team-scoped stage definition id."
+          "customized": {
+            "type": "boolean",
+            "description": "Whether the team chose its own; otherwise these are Macro's."
           },
           "stages": {
             "type": "array",
@@ -44700,7 +44746,7 @@
           },
           "edit_stages_role": {
             "$ref": "#/components/schemas/CrmPermissionRole",
-            "description": "Who can change the deal stage set in CRM settings."
+            "description": "Who can change the default stages for new pipelines."
           },
           "exclude_personal_emails": {
             "type": "boolean",
@@ -58816,6 +58862,10 @@
             "format": "uuid",
             "description": "Record id."
           },
+          "label": {
+            "type": ["string", "null"],
+            "description": "What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough."
+          },
           "name": {
             "type": "string",
             "description": "Display name, as listings show it."
@@ -66263,7 +66313,7 @@
       },
       "ReplaceCrmStagesRequest": {
         "type": "object",
-        "description": "Request body for `PUT /crm/stages`: the whole stage set in order.",
+        "description": "Request body for `PUT /crm/stages`: the whole list in order.",
         "required": ["stages"],
         "properties": {
           "stages": {
@@ -66274,6 +66324,29 @@
             "description": "Stages first to last."
           }
         }
+      },
+      "ReplacedSession": {
+        "type": "object",
+        "description": "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again.",
+        "required": ["id", "startsAt", "endsAt"],
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was planned to end."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The session's id."
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was planned to start."
+          }
+        },
+        "additionalProperties": false
       },
       "RequestAccess": {
         "type": "object",
@@ -67070,6 +67143,11 @@
             "type": "string",
             "format": "uuid",
             "description": "The timer's id, kept by the entry it becomes."
+          },
+          "plannedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The caller's planned session it was started from, while that session\nexists; stopping the timer replaces the session with the entry."
           },
           "startedAt": {
             "type": "string",
@@ -72558,6 +72636,22 @@
             "format": "uuid",
             "description": "A UUIDv7 chosen by the client, so a retry starts once; generated when omitted."
           },
+          "plannedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
+          },
+          "restoreSession": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReplacedSession",
+                "description": "The session the switch being undone replaced (its start's\n`stoppedReplacedSession`), planned again and worked from; only Undo\nsends it, never with `plannedSessionId`."
+              }
+            ]
+          },
           "startedAt": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -72587,6 +72681,17 @@
               {
                 "$ref": "#/components/schemas/LoggedTime",
                 "description": "The previous timer's saved entry, when starting stopped one that ran half a minute or more."
+              }
+            ]
+          },
+          "stoppedReplacedSession": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReplacedSession",
+                "description": "The planned session that saved entry replaced, as it stood, when the\nprevious timer was started from one."
               }
             ]
           },
@@ -72733,6 +72838,11 @@
                 "description": "The saved entry and its task's Time logged."
               }
             ]
+          },
+          "replacedSessionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The planned session the entry replaced, when the timer was started\nfrom one. A stop sent again after the first saved the entry leaves it\nout."
           }
         }
       },
@@ -73031,7 +73141,7 @@
               },
               {
                 "$ref": "#/components/schemas/CodeReviewStack",
-                "description": "Complete provider-authorized stack; absent when standalone or unavailable."
+                "description": "Stored canonical stack with source-authorized Macro IDs; absent when standalone or unknown."
               }
             ]
           },
@@ -74060,6 +74170,13 @@
           "ownerId": {
             "type": "string",
             "description": "Macro user id of the teammate who is out."
+          },
+          "recurrenceLines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the\nseries this occurrence belongs to, empty for a one-off absence."
           },
           "time": {
             "$ref": "#/components/schemas/EventTime",

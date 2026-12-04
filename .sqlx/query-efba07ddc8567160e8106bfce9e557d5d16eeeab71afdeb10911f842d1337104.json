@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE release_channel\n            SET paused_at = $3, pause_reason = $2, paused_notified_at = NULL, updated_at = $3\n            WHERE channel = $1 AND paused_at IS NULL AND updated_at = $4\n              AND runtime_version IS NOT DISTINCT FROM $5\n              AND candidate_runtime_version IS NOT DISTINCT FROM $6\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "efba07ddc8567160e8106bfce9e557d5d16eeeab71afdeb10911f842d1337104"
+}

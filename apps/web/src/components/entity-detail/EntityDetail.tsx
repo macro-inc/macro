@@ -1,4 +1,8 @@
 import {
+  FileDetailUnavailableHeader,
+  useFileDetailUnavailableHeader,
+} from '@app/features/drive-view/components/FileDetail';
+import {
   CanvasDetail,
   type CanvasDetailContext,
 } from '@app/features/drive-view/views/CanvasDetail';
@@ -51,7 +55,7 @@ import {
   untrack,
 } from 'solid-js';
 import type { EntityDetailTarget } from './entity-detail-target';
-import { FileSplitHeader } from './FileSplitHeader';
+import { FileSplitHeader, UnloadedFileSplitHeader } from './FileSplitHeader';
 
 // PDF.js and its viewer are only needed once a PDF is opened.
 const PdfDetail = lazyNamed(
@@ -232,6 +236,25 @@ export function EntityDetail(props: EntityDetailProps) {
   // A host showing hosted split headers gets each file's standalone header;
   // Markdown documents render theirs inside MarkdownDetail.
   const hostedHeader = useSplitHeaderScope();
+  // A file that can't be shown has no load to bring that header: it names
+  // itself beside its panel, after whatever the enclosing host shows there.
+  const hostUnavailableHeader = useFileDetailUnavailableHeader();
+  const unavailableHeader = () => (
+    <>
+      {hostUnavailableHeader?.()}
+      <Show when={hostedHeader && fileBlockType()}>
+        {(blockType) => (
+          <UnloadedFileSplitHeader
+            blockType={blockType()}
+            documentId={props.target.id}
+            fileType={documentTarget()?.fileType}
+            fallbackName={documentTarget()?.fallbackName}
+            onClose={props.onClose}
+          />
+        )}
+      </Show>
+    </>
+  );
   const renderChildren = (context: DocumentDetailContext) => (
     <>
       <ResolvedEntityDetailChildren
@@ -256,86 +279,90 @@ export function EntityDetail(props: EntityDetailProps) {
   );
 
   return (
-    <Switch>
-      <Match
-        when={
-          entityDetailOpensMarkdown(props.target) ? documentTarget() : undefined
-        }
-      >
-        {(target) => (
-          <MarkdownDetail
-            documentId={target().id}
-            kind={markdownKind(blockType()!)}
-            fallbackName={target().fallbackName}
-          >
+    <FileDetailUnavailableHeader value={unavailableHeader}>
+      <Switch>
+        <Match
+          when={
+            entityDetailOpensMarkdown(props.target)
+              ? documentTarget()
+              : undefined
+          }
+        >
+          {(target) => (
+            <MarkdownDetail
+              documentId={target().id}
+              kind={markdownKind(blockType()!)}
+              fallbackName={target().fallbackName}
+            >
+              {(context) => <>{renderChildren(context)}</>}
+            </MarkdownDetail>
+          )}
+        </Match>
+        <Match when={blockType() === 'code' || blockType() === 'csv'}>
+          <CodeDetail documentId={props.target.id}>
             {(context) => <>{renderChildren(context)}</>}
-          </MarkdownDetail>
-        )}
-      </Match>
-      <Match when={blockType() === 'code' || blockType() === 'csv'}>
-        <CodeDetail documentId={props.target.id}>
-          {(context) => <>{renderChildren(context)}</>}
-        </CodeDetail>
-      </Match>
-      <Match when={blockType() === 'canvas'}>
-        <CanvasDetail documentId={props.target.id}>
-          {(context) => <>{renderChildren(context)}</>}
-        </CanvasDetail>
-      </Match>
-      <Match when={blockType() === 'image'}>
-        <ImageDetail documentId={props.target.id}>
-          {(context) => <>{renderChildren(context)}</>}
-        </ImageDetail>
-      </Match>
-      <Match when={blockType() === 'video'}>
-        <VideoDetail documentId={props.target.id}>
-          {(context) => <>{renderChildren(context)}</>}
-        </VideoDetail>
-      </Match>
-      <Match when={blockType() === 'pdf'}>
-        <Suspense>
-          <PdfDetail documentId={props.target.id}>
+          </CodeDetail>
+        </Match>
+        <Match when={blockType() === 'canvas'}>
+          <CanvasDetail documentId={props.target.id}>
             {(context) => <>{renderChildren(context)}</>}
-          </PdfDetail>
-        </Suspense>
-      </Match>
-      <Match when={blockType() === 'unknown'}>
-        <UnknownDetail documentId={props.target.id}>
-          {(context) => <>{renderChildren(context)}</>}
-        </UnknownDetail>
-      </Match>
-      <Match when={channelTarget()}>
-        {(channel) => (
-          <ChannelDetail
-            channelId={channel().channelId}
-            target={channel().target}
-            navigationRequest={props.navigationRequest}
-            fallbackName={channel().fallbackName}
-            autofocus={props.channel?.autofocus}
-            composerFocusRequest={props.channel?.composerFocusRequest}
-            onEscapeToList={props.channel?.onEscapeToList}
-          >
-            {(context) => (
-              <ResolvedEntityDetailChildren
-                render={props.children}
-                context={{ type: 'channel', ...context }}
-                fallback={
-                  <ChannelDetailTopBar
-                    channelId={context.channelId}
-                    fallbackName={channel().fallbackName}
-                  />
-                }
-              />
-            )}
-          </ChannelDetail>
-        )}
-      </Match>
-      <Match when={true}>
-        <PreviewPanelEntityDetail
-          target={props.target}
-          previewHeaderLeading={props.previewHeaderLeading}
-        />
-      </Match>
-    </Switch>
+          </CanvasDetail>
+        </Match>
+        <Match when={blockType() === 'image'}>
+          <ImageDetail documentId={props.target.id}>
+            {(context) => <>{renderChildren(context)}</>}
+          </ImageDetail>
+        </Match>
+        <Match when={blockType() === 'video'}>
+          <VideoDetail documentId={props.target.id}>
+            {(context) => <>{renderChildren(context)}</>}
+          </VideoDetail>
+        </Match>
+        <Match when={blockType() === 'pdf'}>
+          <Suspense>
+            <PdfDetail documentId={props.target.id}>
+              {(context) => <>{renderChildren(context)}</>}
+            </PdfDetail>
+          </Suspense>
+        </Match>
+        <Match when={blockType() === 'unknown'}>
+          <UnknownDetail documentId={props.target.id}>
+            {(context) => <>{renderChildren(context)}</>}
+          </UnknownDetail>
+        </Match>
+        <Match when={channelTarget()}>
+          {(channel) => (
+            <ChannelDetail
+              channelId={channel().channelId}
+              target={channel().target}
+              navigationRequest={props.navigationRequest}
+              fallbackName={channel().fallbackName}
+              autofocus={props.channel?.autofocus}
+              composerFocusRequest={props.channel?.composerFocusRequest}
+              onEscapeToList={props.channel?.onEscapeToList}
+            >
+              {(context) => (
+                <ResolvedEntityDetailChildren
+                  render={props.children}
+                  context={{ type: 'channel', ...context }}
+                  fallback={
+                    <ChannelDetailTopBar
+                      channelId={context.channelId}
+                      fallbackName={channel().fallbackName}
+                    />
+                  }
+                />
+              )}
+            </ChannelDetail>
+          )}
+        </Match>
+        <Match when={true}>
+          <PreviewPanelEntityDetail
+            target={props.target}
+            previewHeaderLeading={props.previewHeaderLeading}
+          />
+        </Match>
+      </Switch>
+    </FileDetailUnavailableHeader>
   );
 }

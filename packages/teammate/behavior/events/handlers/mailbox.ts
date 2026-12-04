@@ -16,6 +16,7 @@ import {
   screenedNotice,
   unansweredNotice,
 } from '../../capabilities/mailbox/prompt.ts';
+import type { BehaviorSettingsPorts } from '../../capabilities/settings/context.ts';
 import type { Log } from '../../context/log.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import type { mailboxSources } from '../sources/mailbox.ts';
@@ -38,6 +39,8 @@ export type Mailing = {
   /** What the turn's wake sent, by its own receipts. */
   readonly receipts: Pick<Receipts, 'of' | 'clear'>;
   readonly wakes: Pick<Wakes, 'of'>;
+  /** Whether a turn that answered nobody tells the owner (`reportUnansweredMail`). */
+  readonly behaviorSettings: Pick<BehaviorSettingsPorts, 'read'>;
 };
 
 /**
@@ -98,8 +101,12 @@ export const mailTurn = (arrival: Arrival, context: Mailing): Promise<void> => {
         );
       recordOutcome(span, turnSpan, woke);
       span.set('mailbox.turn.result', woke.kind);
-      const silent =
+      const unanswered =
         woke.kind === 'done' && !(await answered(arrival, context));
+      const silent =
+        unanswered &&
+        (await context.behaviorSettings.read()).settings.reportUnansweredMail;
+      span.set('mailbox.turn.unanswered', unanswered);
       span.set('mailbox.turn.told_owner', silent);
       if (silent)
         await context.tellOwner(unansweredNotice(arrival, woke.reply));
@@ -129,7 +136,10 @@ export const mailArrived = async (
 export const mailboxHandlers = (sources: ReturnType<typeof mailboxSources>) =>
   behavior<
     MailboxArea &
-      Pick<Mailing, 'log' | 'clock' | 'trace' | 'receipts' | 'wakes'> & {
+      Pick<
+        Mailing,
+        'log' | 'clock' | 'trace' | 'receipts' | 'wakes' | 'behaviorSettings'
+      > & {
         readonly chat: Pick<Chat, 'dm' | 'dmChannel'>;
         readonly config: { readonly owner: string };
       }

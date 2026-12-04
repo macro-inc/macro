@@ -18,6 +18,10 @@ export type BrowserConfig = {
   readonly downloads: string;
   /** Where a snapshot too long to return whole is written: never committed. */
   readonly snapshots: string;
+  /** Where a screen capture's frame is written before it becomes a screenshot: never committed. */
+  readonly frames: string;
+  /** The ffmpeg that reads the X display: `ffmpeg` and `ffmpeg-headless` are built without x11grab. */
+  readonly screenGrabber: string;
   /** The harness's take-over file: present while the owner drives the screen. */
   readonly screenDriver: string;
   /** The CAPTCHA solver's lease on the browser. */
@@ -31,6 +35,8 @@ export type BrowserConfig = {
 const screenshotsDirectory = 'screenshots';
 const downloadsDirectory = 'downloads';
 const snapshotsDirectory = 'snapshots';
+const framesDirectory = 'frames';
+const screenGrabber = 'ffmpeg-x11grab';
 /** Where the harness writes the owner's take-over, under the agent's home (agent-screen core). */
 const screenDriverPath = ['state', 'screen-driver'] as const;
 const solverLeaseFile = 'solver-lease.json';
@@ -57,6 +63,8 @@ export const browserConfig = ({
   screenshots: join(state.private(owner), screenshotsDirectory),
   downloads: join(state.run(owner), downloadsDirectory),
   snapshots: join(state.run(owner), snapshotsDirectory),
+  frames: join(state.run(owner), framesDirectory),
+  screenGrabber,
   screenDriver: join(config.home, ...screenDriverPath),
   solverLease: join(state.run(owner), solverLeaseFile),
   busy: browserBusy,

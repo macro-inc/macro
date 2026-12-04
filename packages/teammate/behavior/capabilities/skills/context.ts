@@ -42,19 +42,6 @@ import { claudeSubgoal } from './subgoal.ts';
 import { parseSkillsConfig, switched } from './switches.ts';
 import { runAttributes, tally, traced, workLogLine } from './telemetry.ts';
 
-/** Characters a generated password is drawn from. */
-const passwordAlphabet =
-  'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+';
-const passwordLength = 24;
-
-/** A strong password, from the platform's cryptographic random source. */
-const newPassword = (): string => {
-  const bytes = crypto.getRandomValues(new Uint8Array(passwordLength));
-  return [...bytes]
-    .map((byte) => passwordAlphabet[byte % passwordAlphabet.length] ?? '')
-    .join('');
-};
-
 export const skillsContext = (
   base: Base,
   areas: {
@@ -248,7 +235,7 @@ export const skillsContext = (
             url,
             kind: 'login',
             username,
-            password: newPassword(),
+            password: { generated: true },
           })
         ).item,
     },
@@ -288,6 +275,8 @@ export const skillsContext = (
           routeAttributes(routed, asked)
         ))
           span.set(key, value);
+        // The package version too: a routed skill that never ran is then told apart from one this version lacks.
+        span.set('skill.route.version', packageJson.version);
         return routed.kind === 'chosen' ? routed.skills : [];
       }),
     // One span per run, each step a child; one work-log line with what it touched.

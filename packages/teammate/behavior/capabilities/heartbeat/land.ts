@@ -241,6 +241,7 @@ export const worktreeCheck =
     checkouts,
     run,
     check,
+    prepare,
     failed,
     tested,
     now,
@@ -253,6 +254,11 @@ export const worktreeCheck =
       options: { readonly cwd: string }
     ) => Promise<Ran>;
     readonly check: readonly string[];
+    /**
+     * Lays the checkout's own patches over the packages the check runs on,
+     * as a boot would: why one of them doesn't apply, or undefined.
+     */
+    readonly prepare: (checkout: string) => Promise<string | undefined>;
     /** Told the check's output when it fails. */
     readonly failed: (sha: string, output: string) => Promise<void>;
     /** Told how the tests came out, for Activity: every check, and a branch refused for a missing test. */
@@ -307,6 +313,11 @@ export const worktreeCheck =
           reason: untested.join(' '),
           at: now(),
         });
+        return 'red';
+      }
+      const unpatched = await prepare(checkout);
+      if (unpatched !== undefined) {
+        await failed(sha, unpatched);
         return 'red';
       }
       const checked = await run(check, { cwd: checkout });

@@ -1,25 +1,10 @@
-import { t } from '@app/lib/i18n';
-import type { BlockTool } from '@components/app/block-tool';
 import { MobileBlockHeader } from '@components/app/mobile-header/mobile-block-header';
-import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
 import type { BlockAlias, BlockName } from '@core/block';
-import { getPermissions } from '@core/component/SharePermissions';
-import { getShareDrawerRecipientInput } from '@core/component/TopBar/ShareButton';
-import { useShareModal } from '@core/component/TopBar/shareModal';
-import IconShared from '@icon/share.svg';
-import { queryReadyGate } from '@queries/gate';
-import { useItemRawName } from '@queries/preview';
-import {
-  useDocumentAccessLevelQuery,
-  useDocumentMetadataQuery,
-} from '@queries/storage/document-metadata';
 import type { ParentProps } from 'solid-js';
-
-const OPS: FileOperation[] = [
-  { op: 'rename' },
-  { op: 'moveToProject' },
-  { op: 'delete' },
-];
+import {
+  PREVIEW_UNAVAILABLE_OPS,
+  usePreviewUnavailableHeader,
+} from '../shared/preview-unavailable-parts';
 
 /**
  * A file that can't be shown on touch, yet or at all: the phone header with
@@ -31,46 +16,18 @@ export function MobilePreviewUnavailable(
     entityKind: BlockName | BlockAlias;
   }>
 ) {
-  const metadata = useDocumentMetadataQuery(() => props.documentId);
-  const accessLevel = useDocumentAccessLevelQuery(() => props.documentId);
-  const liveName = useItemRawName(() => ({
-    id: props.documentId,
-    type: 'document',
-  }));
-  const document = () => (queryReadyGate(metadata) ? metadata.data : undefined);
-  const name = () => liveName() ?? document()?.documentName ?? '';
-  const permissions = () =>
-    getPermissions(queryReadyGate(accessLevel) ? accessLevel.data : undefined);
-  const openShare = useShareModal(() => {
-    const loaded = document();
-    if (!loaded) return undefined;
-    return {
-      id: props.documentId,
-      blockAlias: props.entityKind,
-      itemType: 'document',
-      name: name(),
-      userPermissions: permissions(),
-      owner: loaded.owner,
-    };
-  });
-  const share: BlockTool = {
-    group: 'sharing',
-    label: () => t('entityActions.share'),
-    icon: IconShared,
-    action: openShare,
-    focusTarget: getShareDrawerRecipientInput,
-  };
+  const header = usePreviewUnavailableHeader(props);
 
   return (
     <>
       <MobileBlockHeader
         id={props.documentId}
-        name={name()}
+        name={header.name()}
         entityKind={props.entityKind}
-        permissions={permissions()}
-        iconType={document()?.fileType ?? 'unknown'}
-        menuTools={[share]}
-        ops={OPS}
+        permissions={header.permissions()}
+        iconType={header.document()?.fileType ?? 'unknown'}
+        menuTools={[header.share]}
+        ops={PREVIEW_UNAVAILABLE_OPS}
       />
       {props.children}
     </>

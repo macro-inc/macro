@@ -1,6 +1,7 @@
 import { isMobile } from '@core/mobile/isMobile';
 import IconAsana from '@icon/import/asana.svg';
 import { ClickUpIcon } from '@icon/import/clickup-icon';
+import IconGoogleDrive from '@icon/import/google-drive.svg';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
 import IconNotion from '@icon/import/notion.svg';
@@ -99,6 +100,9 @@ function PhaseStatus(props: {
   const outcome = () => {
     if (isCrmSource(props.source)) {
       return `Imported ${plural(imported(), 'object')}`;
+    }
+    if (props.source === 'google_drive') {
+      return `Imported ${plural(imported(), 'item')}`;
     }
     const confirmed = props.progress?.confirmed;
     const failures =
@@ -417,6 +421,7 @@ function PlanContents(
             .with('hubspot', () => <IconHubSpot class="size-4" />)
             .with('attio', () => <IconAddressBook class="size-4" />)
             .with('clickup', () => <ClickUpIcon class="size-4" />)
+            .with('google_drive', () => <IconGoogleDrive class="size-4" />)
             .exhaustive()}
         </span>
         <Show
@@ -591,10 +596,10 @@ function PlanContents(
       <Show when={!details() && failures().length > 0}>
         <section aria-label="Failures" class="flex flex-col gap-1">
           <h4 class="text-xs font-medium text-ink-muted">
-            {isCrmSource(props.source)
+            {isCrmSource(props.source) || props.source === 'google_drive'
               ? `${plural(
                   props.progress?.failureCount ?? failures().length,
-                  'object'
+                  isCrmSource(props.source) ? 'object' : 'item'
                 )} couldn't be imported`
               : failedItemSentence(
                   props.progress?.failureCount ?? failures().length

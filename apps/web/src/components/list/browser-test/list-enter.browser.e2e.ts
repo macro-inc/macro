@@ -301,6 +301,47 @@ test('a list that does not pass its element still takes Enter over a pane contro
   await expect(pressed).toBeEmpty();
 });
 
+test.describe('Projects', () => {
+  const grid = (page: Page) => page.getByRole('grid', { name: 'Projects' });
+
+  test('Enter from the list opens the highlighted project', async ({
+    page,
+  }) => {
+    const { opened } = await open(page, 'projects');
+
+    await grid(page).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(opened).toHaveText('Budget 2026');
+  });
+
+  test('Enter on Sort presses it, and neither Enter nor Shift+Enter there opens the highlighted project', async ({
+    page,
+  }) => {
+    const { opened, pressed } = await open(page, 'projects');
+
+    await grid(page).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.getByRole('button', { name: 'Sort', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(pressed).toHaveText('Sort');
+
+    await page.keyboard.press('Shift+Enter');
+    await expect(opened).toBeEmpty();
+  });
+
+  test('Enter on Load more projects loads more instead of opening the highlighted project', async ({
+    page,
+  }) => {
+    const { opened } = await open(page, 'projects&more');
+
+    await grid(page).getByText('Budget 2026').hover();
+    await page.getByRole('button', { name: 'Load more projects' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(opened).toBeEmpty();
+  });
+});
+
 test.describe('beside the Soup list keys', () => {
   test('Enter from the list opens the highlighted item', async ({ page }) => {
     const { opened, tutorial } = await open(page, 'soup');
@@ -416,6 +457,17 @@ const TOOLBAR_LISTS = [
     checkbox: (page: Page) =>
       page.getByRole('grid', { name: 'Companies' }).getByRole('checkbox'),
     elsewhere: 'Filter',
+  },
+  {
+    list: 'projects',
+    name: 'Projects',
+    target: (page: Page) => page.getByRole('grid', { name: 'Projects' }),
+    checkbox: (page: Page) =>
+      page
+        .getByRole('grid', { name: 'Projects' })
+        .getByRole('checkbox')
+        .first(),
+    elsewhere: 'Sort',
   },
 ];
 

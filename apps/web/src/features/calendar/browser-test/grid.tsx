@@ -10,7 +10,10 @@ import { QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { CalendarEmbed } from '../components/CalendarEmbed';
-import { CalendarGrid } from '../components/CalendarGrid';
+import {
+  CalendarGrid,
+  type CalendarGridTaskDues,
+} from '../components/CalendarGrid';
 import { useCalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
 import type { CalendarGridPeriodView } from '../types';
 
@@ -27,13 +30,37 @@ const VIEW: CalendarGridPeriodView =
   VIEWS[params.get('view') ?? 'week'] ?? 'timeGridWeek';
 const WEEK_STARTS_ON = params.get('weekStartsOn') === '1' ? 1 : 0;
 const PAGE = params.get('surface') === 'page';
+const dueTask = (id: string, title: string, day: number) => ({
+  id,
+  title,
+  due: new Date(2030, 0, day),
+  timed: false,
+  completed: false,
+});
+const TASK_DUES: CalendarGridTaskDues | undefined =
+  params.get('tasks') === '1'
+    ? {
+        tasks: [
+          dueTask('task-invoice', 'Send the invoice', 4),
+          dueTask('task-venue', 'Book the venue', 4),
+          dueTask('task-deposit', 'Pay the deposit', 5),
+          dueTask('task-badges', 'Print the badges', 5),
+        ],
+        isOverdue: (taskId) => taskId === 'task-deposit',
+        canComplete: () => true,
+        complete: () => {},
+        open: () => {},
+      }
+    : undefined;
 
 /**
  * The calendar's grid over the calendar's own occurrence data: the range the
  * grid shows is the range read, as on the calendar page. `?view=` (`month`,
  * `week`, `day`, `threeDay`; the week by default) picks the view of 2 January
  * 2030, and `?weekStartsOn=1` starts weeks on Monday. `?surface=page` draws the
- * grid as the calendar page does, outside an embed.
+ * grid as the calendar page does, outside an embed, and there `?tasks=1` adds
+ * four tasks due: two on Friday 4 January, two on Saturday, one of those
+ * overdue.
  */
 function Fixture() {
   const [range, setRange] = createSignal<CalendarOccurrenceQueryRange>();
@@ -74,6 +101,7 @@ function Fixture() {
           }}
           selection={{ color: '#609fe2' }}
           onDatesSet={onDatesSet}
+          taskDues={TASK_DUES}
         />
       </Show>
     </main>
