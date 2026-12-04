@@ -272,8 +272,19 @@ export class WALSyncer<T> {
    */
   private outbox: Array<{ update: T; stored: Promise<number | undefined> }> =
     [];
-  /** Undelivered entries an earlier session left in the store, oldest first. */
+  /**
+   * Undelivered entries other writers left in the store (an earlier session,
+   * or another tab on the same document), oldest first.
+   */
   private backlog: WALEntry<T>[] = [];
+  /** Store ids of this session's own entries. */
+  private readonly ownIds = new Set<number>();
+  /**
+   * Whether the store may hold another writer's undelivered entries the
+   * backlog lacks: another tab wrote some ({@link noteOtherWriters}), or a
+   * push failed while one may have closed. The next flush reads it once.
+   */
+  private rereadStore = false;
   /** Marking acked entries delivered in the store, off the send path. */
   private marking: Promise<void> = Promise.resolve();
   public pendingFlush: Promise<void> = Promise.resolve();
@@ -378,6 +389,7 @@ export class WALSyncer<T> {
   private async storeEntry(item: T): Promise<number> {
     await this.ready();
     const id = await this.store.append(item);
+    this.ownIds.add(id);
     if (this.label)
       logSyncService({
         documentId: this.label,
@@ -469,6 +481,10 @@ export class WALSyncer<T> {
 
     try {
       await this.ready();
+      if (this.rereadStore) {
+        this.rereadStore = false;
+        await this.adoptOtherWriters();
+      }
       // Older entries first, then this session's, in the order appended.
       const backlog = [...this.backlog];
       const outbox = [...this.outbox];
@@ -490,6 +506,7 @@ export class WALSyncer<T> {
           ...outbox.map((e) => e.update),
         ]);
       } catch (e) {
+        this.rereadStore = true;
         this.recordDeliveryFailure('push_error', count, e);
         throw e;
       }
@@ -508,6 +525,7 @@ export class WALSyncer<T> {
             message: `WAL flush: delivered ${count} entries`,
           });
       } else {
+        this.rereadStore = true;
         this.recordDeliveryFailure('not_acked', count);
         succeeded = false;
       }
@@ -520,6 +538,25 @@ export class WALSyncer<T> {
       this.pendingFlush = this.doFlush();
       return this.pendingFlush;
     }
+  }
+
+  /**
+   * Another tab on this document wrote to the store. If it closes before
+   * delivering, this session sends what it left, as the next flush reads the
+   * store again.
+   */
+  public noteOtherWriters(): void {
+    this.rereadStore = true;
+  }
+
+  /** Adds other writers' undelivered entries to the backlog, oldest first. */
+  private async adoptOtherWriters(): Promise<void> {
+    const known = new Set(this.backlog.map((e) => e.id));
+    const found = (await this.store.getAll()).filter(
+      (e) => !e.delivered && !this.ownIds.has(e.id) && !known.has(e.id)
+    );
+    if (found.length === 0) return;
+    this.backlog = [...this.backlog, ...found].sort((a, b) => a.id - b.id);
   }
 
   /**

@@ -252,6 +252,43 @@ describe('WALSyncer', () => {
     expect(await undeliveredCount(walStore)).toBe(0);
   });
 
+  it('sends what another tab on the document left unsent once it has written', async () => {
+    const live = new MockLiveSyncSource();
+    const walStore = new MockWALStore<RawUpdate>();
+    const { wal } = makeTestWAL(live, walStore);
+    await wal.append(new Uint8Array([1]));
+    await wal.flushPending();
+
+    // Another tab writes to the shared store, then closes before sending.
+    await walStore.append(new Uint8Array([9]));
+    wal.noteOtherWriters();
+    await wal.append(new Uint8Array([2]));
+    await wal.flushPending();
+
+    expect(live.pushUpdate.mock.calls.at(-1)).toEqual([
+      [new Uint8Array([9]), new Uint8Array([2])],
+    ]);
+    expect(await undeliveredCount(walStore)).toBe(0);
+  });
+
+  it('reads the store again after a failed push, without resending its own entries twice', async () => {
+    const live = new MockLiveSyncSource();
+    live.setPushResult(false);
+    const walStore = new MockWALStore<RawUpdate>();
+    const { wal } = makeTestWAL(live, walStore);
+    await wal.append(new Uint8Array([1]));
+    await wal.pendingFlush;
+    await walStore.append(new Uint8Array([9])); // a tab that closed meanwhile
+
+    live.setPushResult(true);
+    await wal.flushPending();
+
+    expect(live.pushUpdate.mock.calls.at(-1)).toEqual([
+      [new Uint8Array([9]), new Uint8Array([1])],
+    ]);
+    expect(await undeliveredCount(walStore)).toBe(0);
+  });
+
   it('retries flush on reconnect', async () => {
     const live = new MockLiveSyncSource();
     live.setPushResult(false);
