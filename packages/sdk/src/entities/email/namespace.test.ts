@@ -224,8 +224,14 @@ describe('draft bodies', () => {
   });
 
   test('keeps plain text, lists included, and Markdown beside an HTML body', () => {
-    const plain = 'Hi,\n\n1. Open the app\n- then click Send\n\n*Sam*';
-    expect(draftBody({ subject, bodyText: plain }).body_text).toBe(plain);
+    for (const plain of [
+      'Hi,\n\n1. Open the app\n- then click Send\n\n*Sam*',
+      'Signature: ________  Date: ________',
+      'The bug is in __init__.py, line 4.',
+      '# of seats: 12',
+    ]) {
+      expect(draftBody({ subject, bodyText: plain }).body_text).toBe(plain);
+    }
     expect(
       draftBody({ subject, bodyText: markdownBody, bodyHtml: '<p>Hi</p>' })
         .body_text,

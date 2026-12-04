@@ -46,7 +46,9 @@ export interface InboxOptions extends IterationOptions {
  */
 export class EmailNamespace {
   /**
-   * Create a draft without sending it; the inbox defaults to the caller's primary.
+   * Create an unsent draft; Markdown in `bodyText` is refused, since it is sent verbatim.
+   *
+   * The inbox defaults to the caller's primary; pass HTML in `bodyHtml` for a formatted body.
    *
    * @write
    * @openworld

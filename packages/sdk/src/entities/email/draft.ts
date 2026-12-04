@@ -420,14 +420,14 @@ export interface DraftAttachmentFile {
   pending: boolean;
 }
 
-// Markup no one types into a plain-text email by hand: bold, a Markdown link,
-// a heading line and a code fence. Lists and single asterisks are left out,
-// since plain text uses them too and reads fine without rendering.
+// Markup no one types into a plain-text email by hand: `**bold**`, a Markdown
+// link, a heading line and a code fence. Lists, single asterisks and
+// underscores (form blanks, `__init__`) are left out, since plain text uses
+// them too, and so is a line opening with "# of", the "number of" shorthand.
 const MARKDOWN_MARKUP = [
   /\*\*[^*\n]+\*\*/,
-  /__[^_\n]+__/,
   /\[[^\]\n]+\]\([^)\s]+\)/,
-  /^#{1,6}[ \t]+\S/m,
+  /^#{1,6}[ \t]+(?!of\b)\S/m,
   /^```/m,
 ];
 
@@ -438,8 +438,8 @@ const MARKDOWN_MARKUP = [
  */
 function rejectMarkdownBodyText(options: DraftOptions): void {
   const { bodyText, bodyHtml, bodyMacro } = options;
-  if (bodyText === undefined || bodyHtml !== undefined) return;
-  if (bodyMacro !== undefined) return;
+  // Code-mode programs are untyped, so an empty or null HTML body counts as none.
+  if (!bodyText || bodyHtml || bodyMacro) return;
   if (!MARKDOWN_MARKUP.some((markup) => markup.test(bodyText))) return;
   throw new Error(
     'Draft bodyText is sent verbatim as plain text, and this body is Markdown, ' +
