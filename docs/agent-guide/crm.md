@@ -469,8 +469,9 @@ Escape dismisses it. Restore is a separate focus target. Verify 320px and 390px 
 widths, aligned 24px visible controls and metadata, and separate 44px touch targets.
 Tap above and below the painted Archived, Restore and company controls to verify
 their expanded targets, then check focus after confirmation or cancellation:
-the Record details control keeps focus as it turns from Archive into Restore and
-back. Restore beside the name moves focus to Archive in the open details; when the
+the Record details control takes focus back as it turns from Archive into Restore
+and back, once the lists have refreshed (until then focus waits on the open
+section's tab, or the sheet on phones). Restore beside the name moves focus to Archive in the open details; when the
 details are closed, focus goes to the open section's tab, or the section picker on
 phones. On phones the section picker is a radio group with one Tab stop: the arrow
 keys, Home and End move between sections, and Enter or Space opens one.

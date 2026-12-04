@@ -656,6 +656,13 @@ function openSection(page: Page, name: string, isMobile: boolean) {
         .getByRole('radio', { name, exact: true });
 }
 
+/** Where focus waits on Emails while a change refreshes the lists. */
+function refreshFocus(page: Page, isMobile: boolean) {
+  return isMobile
+    ? page.getByRole('dialog', { name: 'Item details' })
+    : openSection(page, 'Emails', false);
+}
+
 test('restoring a person by keyboard with the details closed keeps focus on the record', async ({
   page,
   isMobile,
@@ -714,6 +721,7 @@ for (const kind of ['contact', 'company'] as const) {
       exact: true,
     });
     await expect(restore).toBeDisabled();
+    await expect(refreshFocus(page, isMobile)).toBeFocused();
     await page.evaluate(() => window.archiveFixture.release());
     await expect(restore).toBeFocused();
     if (isMobile)
@@ -724,6 +732,7 @@ for (const kind of ['contact', 'company'] as const) {
 
   test(`an archived ${kind} restores from Record details on Emails`, async ({
     page,
+    isMobile,
   }) => {
     const noun = kind === 'company' ? 'company' : 'person';
     await page.goto(
@@ -756,6 +765,7 @@ for (const kind of ['contact', 'company'] as const) {
       exact: true,
     });
     await expect(archived).toBeDisabled();
+    await expect(refreshFocus(page, isMobile)).toBeFocused();
     await page.evaluate(() => window.archiveFixture.release());
     await expect(archived).toBeFocused();
     const saved = await page.evaluate(() => window.archiveFixture.snapshot());
@@ -911,6 +921,7 @@ test('moving on while an archive refreshes the lists keeps focus where it went',
     exact: true,
   });
   await expect(restore).toBeDisabled();
+  await expect(refreshFocus(page, isMobile)).toBeFocused();
   const share = page.getByRole('button', { name: 'Share', exact: true });
   await share.focus();
   await page.evaluate(() => window.archiveFixture.release());
