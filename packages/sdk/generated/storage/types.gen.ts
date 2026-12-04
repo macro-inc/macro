@@ -25579,6 +25579,10 @@ export type SoupInitiativeSoupPropertiesField = {
      */
     createdAt: string;
     /**
+     * Backing Drive folder id (`"Project".id`), when provisioned.
+     */
+    folderId?: string | null;
+    /**
      * Initiative identifier.
      */
     id: string;
@@ -25590,6 +25594,10 @@ export type SoupInitiativeSoupPropertiesField = {
      * Initiative owner.
      */
     ownerId: string;
+    /**
+     * Immediate parent Drive folder id (`"Project".parentId`), when nested.
+     */
+    parentFolderId?: string | null;
     /**
      * Last modification timestamp.
      */
@@ -25840,6 +25848,7 @@ export type SoupProjectSoupPropertiesField = {
      */
     properties: Array<SoupProperty>;
 } & {
+    appearance?: null | EntityAppearance;
     /**
      * The time the project was created
      */
@@ -25852,6 +25861,10 @@ export type SoupProjectSoupPropertiesField = {
      * The id of the project
      */
     id: string;
+    /**
+     * Linked initiative (user-facing Project) id when this folder backs a Project.
+     */
+    initiativeId?: string | null;
     /**
      * The name of the project
      */
