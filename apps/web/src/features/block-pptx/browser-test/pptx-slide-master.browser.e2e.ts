@@ -111,7 +111,7 @@ test("formatting a layout's title in Slide Master view changes its slides", asyn
   await expect(thumbs).toHaveCount(12);
   await expect(thumbs.first()).toHaveAttribute('data-kind', 'master');
   await expect(thumbs.first()).toHaveAttribute(
-    'title',
+    'aria-label',
     'Office Theme Slide Master: used by slide(s) 1-8'
   );
   // It opens on the slide's layout, which says who uses it.
@@ -125,7 +125,7 @@ test("formatting a layout's title in Slide Master view changes its slides", asyn
     String(titleOnly.id)
   );
   await expect(current(page)).toHaveAttribute(
-    'title',
+    'aria-label',
     'Title Only Layout: used by slide(s) 3-8'
   );
   await expect(page.getByTestId('pptx-placeholder-outlines')).toBeVisible();
@@ -248,7 +248,7 @@ test('Slide Master view inserts, renames, duplicates, and deletes layouts and pl
   await page.getByTestId('pptx-rename-layout-ok').click();
   await expect.poll(() => layoutNames(page)).toContain('Quarterly Picture');
   await expect(current(page)).toHaveAttribute(
-    'title',
+    'aria-label',
     'Quarterly Picture Layout: used by no slides'
   );
 
