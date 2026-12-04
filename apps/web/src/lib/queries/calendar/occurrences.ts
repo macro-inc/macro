@@ -20,6 +20,7 @@ import {
 } from '@tanstack/solid-query';
 import { type Result, ResultAsync } from 'neverthrow';
 import { type Accessor, createEffect, on, onCleanup, untrack } from 'solid-js';
+import { queryAccountSession } from '../auth/account-scope';
 import { cacheReadSummary, withinReadDeadline } from '../cache-read';
 import {
   markCalendarCacheUnsupported,
@@ -387,7 +388,9 @@ function calendarOccurrencesQueryOptions(
         return keepUnchangedOccurrences(
           client,
           queryKey,
-          readOnHost(client, host, queryKey, range, signal)
+          withHeldPatches(() =>
+            readOnHost(client, host, queryKey, range, signal)
+          )
         );
       },
       enabled,
@@ -423,7 +426,7 @@ function calendarOccurrencesQueryOptions(
       return keepUnchangedOccurrences(
         client,
         queryKey,
-        fetchDirectViewport(range, signal)
+        withHeldPatches(() => fetchDirectViewport(range, signal))
       );
     },
     enabled,
@@ -557,6 +560,87 @@ export function snapshotOccurrenceViewports(client: QueryClient) {
       else answerSources.set(query, source);
     }
   };
+}
+
+type OccurrencePatch = (
+  items: CalendarOccurrenceItem[]
+) => CalendarOccurrenceItem[];
+
+/**
+ * A write's optimistic patch, held over viewport answers. `releasedAt` is the
+ * read tick at which the write settled: a read that began after it reads a
+ * cache or server that holds the write.
+ */
+type HeldPatch = {
+  patch: OccurrencePatch;
+  /** A write whose answer a sign-in never hears holds nothing past it. */
+  session: number;
+  releasedAt?: number;
+};
+
+const heldPatches = new Set<HeldPatch>();
+/** The read ticks at which the viewport reads still out began. */
+const readsOut = new Set<{ startedAt: number }>();
+let readTick = 0;
+
+function pruneReleasedPatches() {
+  let oldest = Number.POSITIVE_INFINITY;
+  for (const read of readsOut) oldest = Math.min(oldest, read.startedAt);
+  for (const held of heldPatches) {
+    if (
+      held.session !== queryAccountSession() ||
+      (held.releasedAt !== undefined && held.releasedAt <= oldest)
+    )
+      heldPatches.delete(held);
+  }
+}
+
+/**
+ * Keeps a write's optimistic patch on every viewport answer until the write
+ * settles, and on answers to reads that were out by then. A write reaches the
+ * cache only after its own lookups, which queue behind viewport reads, so a
+ * read a cache change starts meanwhile answers without it and would put back
+ * what the patch removed. `drop` takes the patch off every later answer, for
+ * a write that failed.
+ */
+export function holdOccurrencePatch(
+  patch: OccurrencePatch,
+  session = queryAccountSession()
+) {
+  const held: HeldPatch = { patch, session };
+  heldPatches.add(held);
+  return {
+    release: () => {
+      if (!heldPatches.has(held) || held.releasedAt !== undefined) return;
+      readTick += 1;
+      held.releasedAt = readTick;
+      pruneReleasedPatches();
+    },
+    drop: () => {
+      heldPatches.delete(held);
+    },
+  };
+}
+
+/** A viewport read's answer with the held patches it could not see applied. */
+async function withHeldPatches(
+  read: () => Promise<CalendarOccurrencesData>
+): Promise<CalendarOccurrencesData> {
+  const out = { startedAt: readTick };
+  readsOut.add(out);
+  try {
+    const data = await read();
+    let items = data.items;
+    for (const held of heldPatches) {
+      if (held.session !== queryAccountSession()) continue;
+      if (held.releasedAt === undefined || held.releasedAt > out.startedAt)
+        items = held.patch(items);
+    }
+    return items === data.items ? data : { ...data, items };
+  } finally {
+    readsOut.delete(out);
+    pruneReleasedPatches();
+  }
 }
 
 /**
@@ -766,4 +850,14 @@ export async function syncCalendarOccurrences() {
       })
     );
   });
+}
+
+/** Whether a mounted view reads occurrences, so calendar events are on screen. */
+export function calendarOccurrencesObserved(): boolean {
+  return (
+    queryClient
+      .getQueryCache()
+      .findAll({ queryKey: calendarKeys.occurrences._def, type: 'active' })
+      .length > 0
+  );
 }

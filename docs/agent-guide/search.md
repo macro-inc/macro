@@ -131,9 +131,11 @@ no row highlighted, Enter and
 Tab write the first row while an operator is still being typed (`assignee:pi`,
 `type:`); a plain word, or an operator typed whole beside a longer one
 (`tag:launch` beside `launch-plan`, quoted or not), is searched as typed, and
-Tab moves on. ArrowUp with no row highlighted is the field's own key. Past the
-last row ArrowDown goes on to the results; an arrow or Tab the rows don't take
-closes them, and they come back when focus returns to the field. In the Search
+Tab moves on. ArrowUp with no row highlighted goes round to the last row, as
+Command K's list does, so a plain arrow never moves the cursor while rows are
+open (in find in a channel too); ArrowUp on the first row goes back to none.
+Past the last row ArrowDown goes on to the results; an ArrowDown or Tab the
+rows don't take closes them, and they come back when focus returns to the field. In the Search
 view that ArrowDown lands on the first result, as Mail's field does (the list's
 go-to-first, `TOKENS.entity.jump.home`), and stays in the field when there is
 none (with suggestions open, they stay open). When Best Matches change as
@@ -303,7 +305,11 @@ up, and with `focusShownPane` `openThroughRouter` gives it the keyboard on an
 a pane leave the keyboard where it was). The split the open starts from (the list's, or the
 active one for Command-K) doesn't count, so Home's preview still opens beside,
 and stacked panes on touch keep opening a new pane. Email rows keep their
-own rule, and channel messages and threads keep their own message target. Of
+own rule, and channel messages and threads keep their own message target.
+The author's `UserIcon` on channel-message and call rows and on a hit's
+`SearchContentHitRow` passage takes `suppressClick`, as the email inbox chip
+and the calendar organizer do, so a press or Shift-click on it opens what its
+row opens, never a DM too; its hover card still offers `DM`. Of
 the kinds Drive files (chats, folders, databases, forms, and documents other
 than tasks; `FILED_TYPES`), a result at
 no folder shows `My Files` or `Shared with me` only when another listed result
@@ -448,7 +454,12 @@ view's and Chat sidebar's local matches (`createSearchState`'s `viewerId`), and
 `in:#ana@`, which offers her channels and writes `in:#<name>`. In the Search
 view a named channel whose name holds none of the typed words shows the address
 beside it (`search.memberAddress`, from `onlyMemberAddressMatch`, drawn by
-`EntityTitle`); a DM or a group named after its people doesn't. Local rows
+`EntityTitle`); a DM or a group named after its people doesn't.
+`createSearchState` sets it on both lists it returns, `localFuzzyResults` and
+`serviceSearchResults`, because the Search view builds its rows from those and
+not from the merged `data`. A wide channel row with a latest message draws it
+in its own slot after the 10rem name column (`ChannelWideContent`). Phone
+Search lists Cmd+K's items, which leave it out as Cmd+K does. Local rows
 match a quoted address in part, as they match names loosely, and leave out a
 channel by a minus address (`leavesOutRow`) on the Search view and in Cmd+K's
 search draft. The search field (`SearchbarInput`) passes `keepsAsText`

@@ -11,8 +11,8 @@ use uuid::Uuid;
 use crate::domain::error::PropertiesErr;
 use crate::domain::service::{PropertiesService, TeamReceipt};
 
-/// Display names of team definitions managed from their feature's settings
-/// (the CRM pipeline stages), shared by every inbound adapter.
+/// Display names of team definitions another feature owns (the CRM's
+/// "Deal Stage"), shared by every inbound adapter.
 #[derive(Clone, Debug, Default)]
 pub struct ManagedTeamDefinitions(Arc<[String]>);
 

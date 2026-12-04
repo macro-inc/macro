@@ -39,6 +39,7 @@ import {
 import { RoutineExecutionPicker } from './routine-execution-picker';
 import { RoutinePromptEditor } from './routine-prompt-editor';
 import { createRoutineStepAuthor } from './routine-step-author';
+import { useChangeSubRoutineIcon } from './routine-sub-routine-icon';
 import {
   openShareRoutineDialog,
   RoutineTemplatePage,
@@ -77,6 +78,7 @@ export function RoutineDetail(props: {
   const hasPaidAccess = useHasPaidAccess();
   const sharing = useFeatureFlag(enableRoutineSharing);
   const appearanceFlag = useFeatureFlag(enableEntityAppearance);
+  const changeSubRoutineIcon = useChangeSubRoutineIcon();
   const usageFlag = useFeatureFlag(routineUsage);
   // Created under the flag, so nothing about usage is read while it is off.
   const usage = createMemo(() =>
@@ -242,6 +244,11 @@ export function RoutineDetail(props: {
           ConnectApp: RoutineConnectApp,
           createConnectedApps: createRoutineConnectedApps,
           createStepAuthor: createRoutineStepAuthor,
+          get changeSubRoutineIcon() {
+            return appearanceFlag().enabled && ownedByViewer()
+              ? changeSubRoutineIcon
+              : undefined;
+          },
           createChatMetadata: createChatHistoryMetadata,
           createAgentMetadata: createAgentHistoryMetadata,
         }}
