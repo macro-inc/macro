@@ -1243,7 +1243,11 @@ Layout and test hooks:
   handles resize (several shapes scale together) and rotate. A middle-button
   drag, or a left drag while Space is held with the stage focused, pans the
   zoomed stage (`pptx-stage-host`, grab cursor) without changing the
-  selection. Right-click opens
+  selection. On touch a finger on a shape selects and moves it, handles grow
+  (`pptx-handle-target-<handle>`, up to 44px), two fingers pinch to zoom and
+  pan, one finger dragged outside the shapes pans a zoomed slide or swipes to
+  the next or previous slide, a double tap outside the shapes fits the slide,
+  and a held finger there opens the slide's menu. Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
