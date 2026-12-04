@@ -847,7 +847,20 @@ in every narrower pane, an open Search that hides the controls it covers, and
 Escape from Search leaving the keyboard on the Search icon through the measure
 that follows, with Tab and Shift+Tab going on from it (from the field where
 Search is one), and every letter typed into an open Search staying.
-It mounts the real Search, its queries stubbed (`header/stubs`). The measure
+The same server reads the calendar in German and Japanese: the header (Today,
+every view's arrows, the view switch, New, Search and its filter menu;
+`language.browser.e2e.ts`), the phone header and its month sheet under touch
+emulation (`phone-language.browser.e2e.ts`), the desktop sidebar
+(`sidebar.html`: its title, sections, Watch tutorial, the Settings menu and
+an upcoming event's start; `sidebar-language.browser.e2e.ts`), and the
+time-zone and notifications prompts and the turn-off confirmation, which
+Settings shows in English (`prompts.html`, which waits for the interface
+language as the app's first render does; `prompts-language.browser.e2e.ts`).
+Each first checks the language has every message it reads: a missing one
+reads in English, which the check would then expect.
+It mounts the real Search, its queries stubbed (`header/stubs`), signed out
+(`user-context.ts`), every PostHog flag off (`posthog.tsx`), and a time-zone
+setting in New York (`calendar-time-zone.ts`). The measure
 starts again from nothing collapsed, so Search passes through its inline face:
 keep both faces mounted (a remounted icon drops the focus), and select the
 field's text only when Search opens from closed. The details fixture
@@ -954,11 +967,14 @@ Parts they share with the composer or the email invitation card take an
 calendar menu speaks it too (`phone-menu.browser.e2e.ts`, the real
 `MobileCalendarSidebar`; the fixture leaves out its Tasks list and Copy
 availability): its title, views, section headings and controls, a calendar's
-options page and color picker, and the Configure sheet's buttons and empty
-search. The Tasks list's rows and its empty and failed states are checked in
-`tasks-list.browser.e2e.ts`. Where the menu shares a message with a surface not
-translated yet (the header's view names, the desktop Booking links, the
-composer), it reads its own `calendar.menu*` key; Settings → Calendar keeps
+options page and color picker, and the Configure sheet's buttons, a long
+German title wrapping between Cancel and Done (`PickerSheet`'s header), and
+its empty search. The Tasks list's rows and its empty and failed states are checked in
+`tasks-list.browser.e2e.ts`. The menu reads its own `calendar.menu*` keys,
+from before the header and the desktop Booking links were translated; a message
+it shares with the composer still needs one. Show sidebar and the sheet it
+opens are in the view shell suite's `touch-sidebar-language.browser.e2e.ts`.
+Settings → Calendar keeps
 the color picker in English (`CalendarColorPicker`'s `english`), which
 `colors.browser.e2e.ts` checks in German. The banners above the grid and in
 Agenda speak it too (`setup.browser.e2e.ts`, the real `SetupBanner`,
