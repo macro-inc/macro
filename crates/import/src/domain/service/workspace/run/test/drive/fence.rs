@@ -1666,6 +1666,30 @@ async fn planning_run(
     .unwrap();
 }
 
+/// The backend waiting for a lock `holder` holds, once there is one.
+/// PostgreSQL announces no lock wait, so this reads `pg_blocking_pids`
+/// until one appears, within a bound.
+async fn blocked_behind(pool: &PgPool, holder: i32) -> i32 {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let waiting = sqlx::query_scalar!(
+                r#"SELECT pid AS "pid!" FROM pg_stat_activity
+                   WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))"#,
+                holder
+            )
+            .fetch_optional(pool)
+            .await
+            .unwrap();
+            if let Some(waiting) = waiting {
+                return waiting;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("a statement waits behind the lock holder")
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_renewal_carrying_a_stale_copy_holds_the_run_before_staging_can_reach_its_row(
     pool: PgPool,
@@ -1698,10 +1722,19 @@ async fn a_renewal_carrying_a_stale_copy_holds_the_run_before_staging_can_reach_
     .await
     .unwrap();
 
-    // The current plan's renewal is held once it has the ledger row.
-    let holding = Arc::new(Pause::default());
+    // Another transaction holds the ledger row before the renewal starts,
+    // so the renewal stops at its ledger lock and shows what it holds there.
+    let mut ledger = pool.begin().await.unwrap();
+    sqlx::query!("SELECT id FROM import_entity WHERE id = $1 FOR UPDATE", row)
+        .fetch_one(&mut *ledger)
+        .await
+        .unwrap();
+    let ledger_holder = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *ledger)
+        .await
+        .unwrap();
     let renewal = tokio::spawn({
-        let (repo, owner, holding) = (repo.clone(), owner.clone(), holding.clone());
+        let (repo, owner) = (repo.clone(), owner.clone());
         async move {
             repo.renew_deleted_copy(
                 &owner,
@@ -1709,19 +1742,15 @@ async fn a_renewal_carrying_a_stale_copy_holds_the_run_before_staging_can_reach_
                 &copy.to_string(),
                 None,
                 Some(attempt),
-                || async move {
-                    holding.reached.notify_one();
-                    holding.release.notified().await;
-                    Ok(true)
-                },
+                || async { Ok(true) },
             )
             .await
         }
     });
-    holding.reached.notified().await;
+    let renewing = blocked_behind(&pool, ledger_holder).await;
 
-    // It holds the run already: it never waits for the run while holding
-    // the row, the reverse of staging's order.
+    // Waiting for the row, it holds the run already: it never waits for the
+    // run while holding the row, the reverse of staging's order.
     let mut probe = pool.begin().await.unwrap();
     let run = sqlx::query!(
         "SELECT 1 AS one FROM import_run WHERE user_id = $1 AND source = 'google_drive' FOR UPDATE NOWAIT",
@@ -1734,12 +1763,12 @@ async fn a_renewal_carrying_a_stale_copy_holds_the_run_before_staging_can_reach_
             &run,
             Err(sqlx::Error::Database(error)) if error.code().as_deref() == Some("55P03")
         ),
-        "the renewal holds the run while it holds the row: {run:?}"
+        "the renewal holds the run while it waits for the row: {run:?}"
     );
     drop(probe);
 
-    // The same plan stages the item meanwhile: it waits for the run, so
-    // neither statement waits on the other's lock.
+    // The same plan stages the item meanwhile: it waits for the run the
+    // renewal holds, never for the row first.
     let staging = tokio::spawn({
         let (repo, owner) = (repo.clone(), owner.clone());
         async move {
@@ -1758,7 +1787,8 @@ async fn a_renewal_carrying_a_stale_copy_holds_the_run_before_staging_can_reach_
             .await
         }
     });
-    holding.release.notify_one();
+    blocked_behind(&pool, renewing).await;
+    ledger.rollback().await.unwrap();
     let bound = Duration::from_secs(30);
     let renewed = tokio::time::timeout(bound, renewal)
         .await
