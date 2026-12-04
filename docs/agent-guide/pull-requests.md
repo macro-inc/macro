@@ -176,7 +176,9 @@ Review comments with no current line but a retained originalLine show a small
 checks' gold. Every timeline review thread has a full-header disclosure with
 native keyboard activation and aria-expanded. Its header is one row: the name
 stacked over its muted timestamp, then the section-style caret immediately to
-the stack's right, then the Outdated badge when applicable. File links and reply
+the stack's right, then the Outdated badge when applicable. Top-align the avatar
+and header items; the caret centers within the name's first line, and the badge
+aligns to that line rather than the full two-line stack. File links and reply
 counts never appear in that row. When closed, only the header and an optional
 final line remain: **1 reply** or **n replies**, localized through the app's
 count-message plural rules; zero replies and expanded threads show no count.

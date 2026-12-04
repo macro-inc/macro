@@ -393,7 +393,7 @@ export function PrTimelineComment(props: {
         onOpenChange={setThreadOpen}
         class="py-3 [--sidebar-row-height:100%]"
       >
-        <CollapsibleSection.Header class="relative h-auto min-h-11 gap-3 pr-0">
+        <CollapsibleSection.Header class="relative h-auto min-h-11 items-start gap-3 pr-0">
           <Tooltip.Root measureTarget={() => authorLabel}>
             <Tooltip.Trigger
               as={CollapsibleSection.Trigger}
@@ -419,18 +419,18 @@ export function PrTimelineComment(props: {
           </Show>
           <div
             id={headerId}
-            class="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 py-1 text-xs text-ink-muted"
+            class="pointer-events-none relative flex min-w-0 flex-1 items-start gap-2 text-xs text-ink-muted"
           >
             <div class="flex min-w-0 flex-col gap-1">
               <span
                 ref={authorLabel}
-                class="truncate text-sm font-medium text-ink"
+                class="truncate text-sm leading-5 font-medium text-ink"
               >
                 {props.comment.authorLogin}
               </span>
               <PrOpenedDate value={props.comment.createdAt} />
             </div>
-            <CollapsibleSection.Indicator class="opacity-100" />
+            <CollapsibleSection.Indicator class="h-5 opacity-100" />
             <Show when={prCommentIsOutdated(anchor())}>
               <PrOutdatedBadge />
             </Show>
