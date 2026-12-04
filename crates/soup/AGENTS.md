@@ -180,7 +180,7 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
   is expensive — don't widen `unexpanded` to return hydrated data; add a new
   `expanded` path instead.
 - Task completion in expanded and by-ID Soup reads uses the stored status
-  category, not the builtin Completed ID. The unexpanded cursor materializes
+  category, not the builtin Completed ID. Touched, notified, and attention candidates share the bounded closed-ID snapshot under a transaction-local timeout, with no correlated per-row category lookup. The unexpanded cursor materializes
   its page before decoding status categories; keep that per-option lookup
   after the page limit. `IncludeCbmAtmNc` excludes both completed and canceled
   tasks while leaving unknown status unresolved.

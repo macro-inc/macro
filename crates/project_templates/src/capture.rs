@@ -7,7 +7,7 @@ use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
 use entity_templates::{configuration::PropertyDefault, dates::capture_dates};
 use models_properties::{api::SetPropertyValue, service::property_value::PropertyValue};
 use std::collections::HashMap;
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties::SystemPropertyKey;
 use task_templates::domain::TaskTemplateConfiguration;
 use uuid::Uuid;
 
@@ -26,6 +26,8 @@ pub struct CapturedProperty {
     pub owner: models_properties::PropertyOwner,
     /// Current value, if any.
     pub value: Option<PropertyValue>,
+    /// Category of the valid single selected status option, when known.
+    pub status_category: Option<models_properties::shared::status::StatusCategory>,
 }
 
 /// Project data read by the owning services.
@@ -108,7 +110,9 @@ impl<S: Source> Service<S> {
             let properties = task_properties.get(id).ok_or(Error::Invalid)?;
             let completed = properties.iter().any(|property| {
                 property.id == SystemPropertyKey::STATUS_UUID
-                    && matches!(&property.value, Some(PropertyValue::SelectOption(options)) if options.contains(&StatusOption::COMPLETED_UUID))
+                    && property
+                        .status_category
+                        .is_some_and(|category| category.is_completed())
             });
             if !completed {
                 open_tasks.push((id, properties));

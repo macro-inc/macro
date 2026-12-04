@@ -420,13 +420,32 @@ fn captured_properties(
 ) -> Vec<project_templates::capture::CapturedProperty> {
     values
         .into_iter()
-        .map(|property| project_templates::capture::CapturedProperty {
-            id: property.definition.id,
-            multi: property.definition.is_multi_select,
-            metadata: property.definition.is_metadata,
-            data_type: property.definition.data_type,
-            owner: property.definition.owner,
-            value: property.value,
+        .map(|property| {
+            let status_category = match property.value.as_ref() {
+                Some(models_properties::service::property_value::PropertyValue::SelectOption(
+                    ids,
+                )) if ids.len() == 1 => property
+                    .options
+                    .as_deref()
+                    .unwrap_or_default()
+                    .iter()
+                    .find(|option| {
+                        option.id == ids[0]
+                            && option.property_definition_id == property.definition.id
+                    })
+                    .and_then(|option| option.status_metadata.as_ref())
+                    .map(|metadata| metadata.category),
+                _ => None,
+            };
+            project_templates::capture::CapturedProperty {
+                id: property.definition.id,
+                multi: property.definition.is_multi_select,
+                metadata: property.definition.is_metadata,
+                data_type: property.definition.data_type,
+                owner: property.definition.owner,
+                value: property.value,
+                status_category,
+            }
         })
         .collect()
 }

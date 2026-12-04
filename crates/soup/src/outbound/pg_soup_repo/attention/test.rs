@@ -127,6 +127,126 @@ fn work_feed_order() -> Vec<(EntityType, String)> {
     fixtures(path = "../../../../fixtures", scripts("work_feed")),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
+async fn candidate_pages_share_the_closed_status_snapshot_without_per_row_lookups(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::domain::models::{NotifiedSoupRequest, TouchedSoupRequest};
+    use crate::outbound::pg_soup_repo::{notified::notified_soup_page, touched::touched_soup_page};
+    use system_properties::{StatusOption, SystemPropertyKey};
+
+    let custom = Uuid::from_u128(901);
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category)
+         VALUES ($1, $2, 'Resolved', 'completed')",
+        custom,
+        SystemPropertyKey::STATUS_UUID,
+    )
+    .execute(&pool)
+    .await?;
+    for (id, status) in [(DOC_B, custom), (DOC_C, StatusOption::NOT_STARTED_UUID)] {
+        for (definition, value) in [
+            (
+                SystemPropertyKey::STATUS_UUID,
+                serde_json::json!({"type": "SelectOption", "value": [status]}),
+            ),
+            (
+                SystemPropertyKey::ASSIGNEES_UUID,
+                serde_json::json!({"type": "EntityReference", "value": [{"entity_id": USER_1, "entity_type": "USER"}]}),
+            ),
+        ] {
+            sqlx::query!(
+                "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+                 VALUES ($1, $2, 'TASK', $3, $4)",
+                Uuid::now_v7(), id, definition, value,
+            ).execute(&pool).await?;
+        }
+    }
+    // A candidate query must never call the old correlated category decoder.
+    sqlx::query!(
+        "CREATE OR REPLACE FUNCTION status_category_from_value(property_value JSONB, expected_definition_id UUID)
+         RETURNS TEXT LANGUAGE plpgsql STABLE STRICT PARALLEL SAFE AS $$
+         BEGIN RAISE EXCEPTION 'unexpected per-row status lookup'; END; $$"
+    ).execute(&pool).await?;
+    let filter = EntityFilterAst {
+        document_filter: Some(Arc::new(Expr::val(DocumentLiteral::IncludeCbmAtmNc(true)))),
+        ..Default::default()
+    };
+    let link_ids = [Uuid::parse_str(LINK_1)?];
+    let sources = sources();
+    for (category, expected) in [
+        ("completed", vec![DOC_C]),
+        ("canceled", vec![DOC_C]),
+        ("started", vec![DOC_B, DOC_C]),
+    ] {
+        sqlx::query!(
+            "UPDATE property_options SET status_category = $2 WHERE id = $1",
+            custom,
+            category
+        )
+        .execute(&pool)
+        .await?;
+        let mut request = req(WORK, &link_ids, &sources);
+        request.types = &[EntityType::Document];
+        request.filter = Some(&filter);
+        let attention = attention_soup_page(&pool, request).await?;
+        let notified = notified_soup_page(
+            &pool,
+            NotifiedSoupRequest {
+                user_id: MacroUserIdStr::parse_from_str(USER_1)?,
+                limit: 50,
+                after: None,
+                filter: Some(&filter),
+                link_ids: &link_ids,
+                foreign_entity_sources: &sources,
+                hydratable: EVERYTHING,
+            },
+        )
+        .await?;
+        let touched = touched_soup_page(
+            &pool,
+            TouchedSoupRequest {
+                user_id: MacroUserIdStr::parse_from_str(USER_1)?,
+                limit: 50,
+                after: None,
+                filter: Some(&filter),
+                link_ids: &link_ids,
+            },
+        )
+        .await?;
+        let mut actual: Vec<_> = attention
+            .iter()
+            .map(|row| row.entity.entity_id.as_ref())
+            .collect();
+        actual.sort();
+        assert_eq!(actual, expected);
+        let notified_ids: Vec<_> = notified
+            .iter()
+            .filter(|row| row.entity.entity_type == EntityType::Document)
+            .map(|row| row.entity.entity_id.as_ref())
+            .collect();
+        assert_eq!(
+            notified_ids,
+            if category == "started" {
+                vec![DOC_B]
+            } else {
+                vec![]
+            }
+        );
+        let mut touched_ids: Vec<_> = touched
+            .iter()
+            .filter(|row| row.entity.entity_type == EntityType::Document)
+            .map(|row| row.entity.entity_id.as_ref())
+            .collect();
+        touched_ids.sort();
+        assert_eq!(touched_ids, expected);
+    }
+    Ok(())
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("work_feed")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
 async fn work_mode_merges_attention_and_own_work(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let link_ids = [Uuid::parse_str(LINK_1)?];
     let sources = sources();
@@ -316,7 +436,7 @@ fn only_a_probe_changes_the_query() {
             ),
             own_work_ae = own_work("ae"),
             email_inbox_gate = email_inbox_gate(),
-            document_gate = document_gate(ID_SQL, None),
+            document_gate = document_gate(ID_SQL, None, None),
             chat_gate = chat_gate(ID_SQL, None),
             project_gate = project_gate(ID_SQL, None),
             initiative_gate = initiative_gate(ID_SQL, None),

@@ -45,9 +45,10 @@ use crate::domain::models::{
     AttentionCandidate, AttentionCandidateRequest, AttentionKeying, NotifiedSoupRequest,
 };
 use crate::outbound::pg_soup_repo::candidate_gates::{
-    channel_gate, channel_thread_gate, chat_gate, document_gate, email_gate, initiative_gate,
-    project_gate, uuid_guarded,
+    begin_closed_status_snapshot, channel_gate, channel_thread_gate, chat_gate, document_gate,
+    email_gate, initiative_gate, project_gate, uuid_guarded,
 };
+use crate::outbound::pg_soup_repo::expanded::dynamic::needs_closed_task_status_ids;
 use crate::outbound::pg_soup_repo::harness::harness_gate;
 use crate::outbound::pg_soup_repo::notified::{
     ID_SQL, agent_session_gate, calendar_event_gate, foreign_entity_gate, included_types,
@@ -280,7 +281,13 @@ fn build_query(req: &AttentionCandidateRequest<'_>) -> String {
         own_work_latest = own_work_latest(req),
         own_work_ae = own_work("ae"),
         email_inbox_gate = email_inbox_gate(),
-        document_gate = document_gate(ID_SQL, filter),
+        document_gate = document_gate(
+            ID_SQL,
+            filter,
+            filter
+                .filter(|filter| needs_closed_task_status_ids(filter))
+                .map(|_| 12)
+        ),
         chat_gate = chat_gate(ID_SQL, filter),
         project_gate = project_gate(ID_SQL, filter),
         initiative_gate = initiative_gate(ID_SQL, filter),
@@ -311,6 +318,9 @@ pub(super) async fn attention_soup_page(
     if types.is_empty() {
         return Ok(Vec::new());
     }
+
+    let (mut category_transaction, closed_status_ids) =
+        begin_closed_status_snapshot(db, req.filter).await?;
 
     let sql = build_query(&req);
 
@@ -347,7 +357,13 @@ pub(super) async fn attention_soup_page(
         .bind(&source_auth_entities)
         .bind(req.own_work)
         .bind(only_types)
-        .bind(only_ids)
+        .bind(only_ids);
+    let query = if category_transaction.is_some() {
+        query.bind(&closed_status_ids)
+    } else {
+        query
+    };
+    let query = query
         // Unnamed statement, same reasoning as the other candidate queries:
         // the SQL text varies per filter shape.
         .persistent(false)
@@ -364,13 +380,21 @@ pub(super) async fn attention_soup_page(
         });
 
     if req.only.is_none() {
+        if let Some(mut transaction) = category_transaction.take() {
+            let rows = query.fetch_all(&mut *transaction).await?;
+            transaction.commit().await?;
+            return Ok(rows);
+        }
         return query.fetch_all(db).await;
     }
     // A read of known items runs on every live change, on the primary for
     // the feeds' recomputes. Its keys bound it (`pending_only*.sql`,
     // `own_work_latest_only.sql`), so it costs what they hold however much
     // the viewer does; a plan gone wrong must still not run on.
-    let mut transaction = db.begin().await?;
+    let mut transaction = match category_transaction {
+        Some(transaction) => transaction,
+        None => db.begin().await?,
+    };
     sqlx::query!("SET LOCAL statement_timeout = '5s'")
         .execute(&mut *transaction)
         .await?;
