@@ -8,7 +8,7 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
 
 | Rule | What it enforces |
 | --- | --- |
-| [`service_dir_names.py`](checks/python/service_dir_names.py) | Every directory directly under `services/` ends in `_service`. |
+| [`service_dir_names.py`](checks/python/service_dir_names.py) | Every tracked directory directly under `services/` ends in `_service`; untracked leftovers are ignored. |
 | [`crate_layout.py`](checks/python/crate_layout.py) | Workspace members under `crates/` follow the group and family layout, with one client group at `crates/clients`. Tracked Cargo directories, their ancestors and direct children of `crates/`, `services/` and `tooling/` use underscores. |
 | [`crate_hex_split.py`](checks/python/crate_hex_split.py) | Crate families have a split with inward dependencies, direct layer feature use and operational CLIs, or record a reason in `EXCLUSIONS`. |
 
