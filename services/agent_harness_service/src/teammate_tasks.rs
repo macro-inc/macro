@@ -5,8 +5,9 @@
 //! `team_agents`' [`TasksChangedPushes`], which tells the viewers of each
 //! concerned agent's 1:1 DMs (`team_agent_tasks_changed`).
 //!
-//! Offsets are committed once a change is handled; a lookup that fails is
-//! logged and skipped, as the pane reads its list again on its next load.
+//! A change is marked handled once it is handled, and the client commits the
+//! marks every second; a lookup that fails is logged and skipped, as the pane
+//! reads its list again on its next load.
 
 use document_sub_type::DocumentSubType;
 use documents::domain::events::{DocumentMacroEvent, DocumentTopicEvent};
@@ -17,8 +18,6 @@ use macro_event_broker::{
 use models_properties::EntityType;
 use models_properties::service::property_value::PropertyValue;
 use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::BorrowedMessage;
 use system_properties::SystemPropertyKey;
 use team_agents::domain::tasks_changed::{
     TaskChange, TaskTeammates, TasksAudience, TasksChangedPushes,
@@ -190,21 +189,11 @@ pub(crate) async fn run<Teammates: TaskTeammates, Audience: TasksAudience>(
                             tracing::error!(error = ?error, "dropping an undecodable task event");
                         }
                     }
-                    commit(&consumer, kafka_message);
+                    consumer.inner().mark_handled(kafka_message);
                 }
                 .instrument(span)
                 .await;
             }
         }
     }
-}
-
-fn commit(consumer: &TasksConsumer, message: &BorrowedMessage<'_>) {
-    consumer
-        .inner()
-        .commit_message(message, CommitMode::Async)
-        .inspect_err(|error| {
-            tracing::warn!(error = ?error, "failed to commit teammate tasks offset");
-        })
-        .ok();
 }
