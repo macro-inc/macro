@@ -414,7 +414,10 @@ function ResumeRecording(props: {
  * The call owner's Stop and delete recording, shown only while there is a
  * recording to delete. It asks first: the delete can't be undone.
  */
-function DiscardRecording(props: { canDiscard: boolean; onSelect: () => void }) {
+function DiscardRecording(props: {
+  canDiscard: boolean;
+  onSelect: () => void;
+}) {
   return (
     <Show when={props.canDiscard}>
       <Dropdown.Item class="text-failure-ink" onSelect={props.onSelect}>

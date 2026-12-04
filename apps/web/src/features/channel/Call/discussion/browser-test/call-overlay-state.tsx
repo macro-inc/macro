@@ -213,7 +213,9 @@ async function captureMedia(
 // does.
 const recordingConsent = createRecordingConsent();
 const recorded = params.get('recording') !== 'off';
-const joinsStopped = ['true', 'discarded'].includes(params.get('stopped') ?? '');
+const joinsStopped = ['true', 'discarded'].includes(
+  params.get('stopped') ?? ''
+);
 const joinsDiscarded = params.get('stopped') === 'discarded';
 recordingConsent.connecting({
   callId,

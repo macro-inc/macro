@@ -108,8 +108,7 @@ export function CallOverlay(props: {
     recording: callCtx.recording,
     onFailed: () => toast.failure(t('calls.deleteRecordingFailed')),
   });
-  const recordingDiscarded = () =>
-    callCtx.recording.status() === 'discarded';
+  const recordingDiscarded = () => callCtx.recording.status() === 'discarded';
   const [callRoot, setCallRoot] = createSignal<HTMLDivElement>();
   const fullscreen =
     useCallFullscreenOptional()?.fullscreen ?? createCallFullscreen(callRoot);
