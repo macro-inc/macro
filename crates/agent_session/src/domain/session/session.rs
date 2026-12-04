@@ -70,6 +70,10 @@ pub struct SessionMachine<Token> {
     /// out, so the agent still has the old list. Settled by re-resuming the
     /// live session between turns; see [`Self::begin_mcp_refresh`].
     mcp_refresh_required: bool,
+    /// The agent refused an opening request that carried `mcp_servers`, so
+    /// this connection opens the session without them; see
+    /// [`Self::reopen_without_mcp_servers`].
+    mcp_servers_refused: bool,
     /// What the connection's `initialize` said about restoring sessions;
     /// `None` until this machine opens. A refresh needs `session/resume`.
     restore: Option<SessionRestoreSupport>,
@@ -103,6 +107,7 @@ impl<Token> SessionMachine<Token> {
             workspace,
             mcp_servers,
             mcp_refresh_required: false,
+            mcp_servers_refused: false,
             restore: None,
             permission_policy,
             initial_model: None,
@@ -131,6 +136,7 @@ impl<Token> SessionMachine<Token> {
             workspace,
             mcp_servers,
             mcp_refresh_required: false,
+            mcp_servers_refused: false,
             restore: None,
             permission_policy,
             initial_model: None,
@@ -280,7 +286,9 @@ impl<Token> SessionMachine<Token> {
     /// for its end, and a held elicitation for its answer. Actions
     /// arriving meanwhile queue behind the resume, so the next prompt runs
     /// with the new servers. An agent that cannot resume, or refuses, is not
-    /// asked again until the list changes. Returns whether a resume went out.
+    /// asked again until the list changes. An agent that refused the servers
+    /// the session opened with is not asked at all. Returns whether a resume
+    /// went out.
     fn begin_mcp_refresh(&mut self, effects: &mut Vec<Effect<Token>>) -> bool {
         if !self.mcp_refresh_required || self.in_flight_turn.is_some() {
             return false;
@@ -294,6 +302,13 @@ impl<Token> SessionMachine<Token> {
         };
         let session_id = session_id.clone();
         self.mcp_refresh_required = false;
+        if self.mcp_servers_refused {
+            tracing::info!(
+                id = %self.id,
+                "the agent refused this session's MCP servers; it is not offered new ones"
+            );
+            return false;
+        }
         if !self.restore.is_some_and(|restore| restore.resume) {
             tracing::warn!(
                 id = %self.id,
@@ -638,7 +653,9 @@ impl<Token> SessionMachine<Token> {
             return;
         }
         let RawJsonRpcMessage::Response(Response::Result { result, .. }) = frame else {
-            self.die(StopReason::SessionRefused, effects);
+            if !self.reopen_without_mcp_servers(frame, effects) {
+                self.die(StopReason::SessionRefused, effects);
+            }
             return;
         };
         let kind = match &self.phase {
@@ -720,6 +737,76 @@ impl<Token> SessionMachine<Token> {
         self.finish_opening(session_id, effects);
     }
 
+    /// Ask once more for the session the agent just refused, without MCP
+    /// servers, when the refused request carried them. Returns whether it
+    /// handled the refusal.
+    ///
+    /// Some agents refuse every per-session MCP server: OpenClaw's ACP bridge
+    /// answers any non-empty `mcpServers` with an error and configures MCP on
+    /// its own gateway instead. Its `mcpCapabilities` cannot tell, because
+    /// agents that do connect to the servers advertise none either (macrod's
+    /// own `herdr-acp`). A session without Macro's servers still answers its
+    /// prompts; a refused one never runs. Asked once: a refusal of the request
+    /// without servers is the agent's last word.
+    fn reopen_without_mcp_servers(
+        &mut self,
+        frame: &RawJsonRpcMessage,
+        effects: &mut Vec<Effect<Token>>,
+    ) -> bool {
+        if self.mcp_servers_refused || self.mcp_servers.is_empty() {
+            return false;
+        }
+        let SessionPhase::Opening { kind, .. } = &self.phase else {
+            return false;
+        };
+        let kind = kind.clone();
+        // Set first: the builders read it to leave the servers out.
+        self.mcp_servers_refused = true;
+        let reopening = match kind {
+            SessionOpening::New => self.build_new_session_request(),
+            SessionOpening::Resume(session_id) => self.build_resume_session_request(session_id),
+            SessionOpening::Load(session_id) => self.build_load_session_request(session_id),
+            // A refused refresh keeps the live session; `on_session_opened`
+            // answers it before any opening refusal gets here.
+            SessionOpening::Refresh(_) => return false,
+        };
+        let code = match frame {
+            RawJsonRpcMessage::Response(Response::Error { error, .. }) => Some(error.code),
+            _ => None,
+        };
+        tracing::Span::current().record("agent.acp.mcp_servers_refused", true);
+        tracing::warn!(
+            id = %self.id,
+            error.code = ?code,
+            servers = self.mcp_servers.len(),
+            "the agent refused the session's MCP servers; opening it without them"
+        );
+        match reopening {
+            Ok((open, request_id, kind)) => {
+                effects.push(Effect::Send {
+                    from: None,
+                    message: ToRuntimeMessage::Acp(AcpMessage(open)),
+                });
+                self.phase = SessionPhase::Opening { request_id, kind };
+            }
+            Err(error) => self.die(
+                StopReason::HandshakeNotBuildable(error.to_string()),
+                effects,
+            ),
+        }
+        true
+    }
+
+    /// The MCP servers a request opening this session carries: none once the
+    /// agent has refused them.
+    fn opening_mcp_servers(&self) -> Vec<McpServer> {
+        if self.mcp_servers_refused {
+            Vec::new()
+        } else {
+            self.mcp_servers.clone()
+        }
+    }
+
     fn on_model_selected(&mut self, frame: &RawJsonRpcMessage, effects: &mut Vec<Effect<Token>>) {
         let SessionPhase::ConfiguringModel {
             session_id, model, ..
@@ -796,7 +883,7 @@ impl<Token> SessionMachine<Token> {
 
     fn resume_request(&self, session_id: SessionId) -> ResumeSessionRequest {
         ResumeSessionRequest::new(session_id, self.workspace.clone())
-            .mcp_servers(self.mcp_servers.clone())
+            .mcp_servers(self.opening_mcp_servers())
             .meta(self.session_meta())
     }
 
@@ -809,7 +896,7 @@ impl<Token> SessionMachine<Token> {
     > {
         self.build_session_request(
             LoadSessionRequest::new(session_id.clone(), self.workspace.clone())
-                .mcp_servers(self.mcp_servers.clone())
+                .mcp_servers(self.opening_mcp_servers())
                 .meta(self.session_meta()),
             SessionOpening::Load(session_id),
         )
@@ -846,7 +933,7 @@ impl<Token> SessionMachine<Token> {
     > {
         self.build_session_request(
             NewSessionRequest::new(self.workspace.clone())
-                .mcp_servers(self.mcp_servers.clone())
+                .mcp_servers(self.opening_mcp_servers())
                 .meta(self.session_meta()),
             SessionOpening::New,
         )

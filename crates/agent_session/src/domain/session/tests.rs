@@ -2333,6 +2333,185 @@ fn mcp_servers_replaced_before_the_handshake_ride_on_session_new() {
     assert!(!sent_methods(&opened).contains(&"session/resume".to_owned()));
 }
 
+/// A machine handed one MCP server, as every harness session is.
+fn machine_with_a_server() -> SessionMachine<u32> {
+    SessionMachine::new(
+        AgentSessionId::TEST_A,
+        "/workspace".to_owned(),
+        vec![connected_app("macro")],
+        PermissionPolicy::AutoAccept,
+    )
+}
+
+/// The `mcpServers` of every request sent, by method. `session/resume` leaves
+/// an empty list out, which reads here as the empty list.
+fn sent_mcp_servers(effects: &[Effect<u32>]) -> Vec<(String, serde_json::Value)> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Send {
+                message: ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(request))),
+                ..
+            } => Some((
+                request.method.to_string(),
+                match request.params.clone()?.into_value()["mcpServers"].clone() {
+                    serde_json::Value::Null => serde_json::json!([]),
+                    servers => servers,
+                },
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+fn refused(n: u64) -> Input<u32> {
+    frame(RawJsonRpcMessage::response(
+        request_id(n),
+        Err(agent_client_protocol::Error::internal_error()),
+    ))
+}
+
+#[test]
+fn an_agent_that_refuses_mcp_servers_gets_its_session_without_them() {
+    let mut machine = machine_with_a_server();
+    machine.handle(command("hello", 1));
+    machine.handle(acp_ready());
+    let opening = machine.handle(initialized());
+    assert_eq!(
+        sent_mcp_servers(&opening),
+        [(
+            "session/new".to_owned(),
+            serde_json::json!([{
+                "type": "http",
+                "name": "macro",
+                "url": "https://egress.example.com/mcp/macro",
+                "headers": [],
+            }])
+        )]
+    );
+
+    let reopening = machine.handle(refused(1));
+
+    assert!(matches!(
+        reopening[..],
+        [Effect::Log { .. }, Effect::Send { .. }]
+    ));
+    assert_eq!(
+        sent_mcp_servers(&reopening),
+        [("session/new".to_owned(), serde_json::json!([]))]
+    );
+    assert_eq!(sent_request_ids(&reopening), [request_id(2)]);
+    assert_eq!(machine.status(), RuntimeStatus::Handshaking);
+
+    let opened = machine.handle(frame(RawJsonRpcMessage::response(
+        request_id(2),
+        Ok(serde_json::to_value(NewSessionResponse::new("acp-42")).unwrap()),
+    )));
+
+    assert_eq!(sent_methods(&opened), ["session/prompt"]);
+    assert!(opened.iter().any(|effect| matches!(
+        effect,
+        Effect::Complete {
+            token: 1,
+            result: Ok(())
+        }
+    )));
+    assert_eq!(machine.status().session_id().unwrap().to_string(), "acp-42");
+}
+
+#[test]
+fn a_session_refused_without_mcp_servers_too_stops() {
+    let mut machine = machine_with_a_server();
+    machine.handle(command("doomed", 1));
+    begin_opening(&mut machine);
+    machine.handle(refused(1));
+
+    let effects = machine.handle(refused(2));
+
+    assert!(matches!(
+        effects[..],
+        [
+            Effect::Log { .. },
+            Effect::Complete {
+                token: 1,
+                result: Err(AgentSessionError::Disconnected(_))
+            },
+            Effect::Stop {
+                reason: StopReason::SessionRefused
+            },
+        ]
+    ));
+    assert_eq!(machine.status(), RuntimeStatus::Dead);
+}
+
+#[test]
+fn a_refused_resume_is_asked_again_without_mcp_servers() {
+    let mut machine = SessionMachine::resume(
+        AgentSessionId::TEST_A,
+        "acp-42".into(),
+        "/workspace".to_owned(),
+        vec![connected_app("macro")],
+        PermissionPolicy::AutoAccept,
+    );
+    machine.handle(acp_ready());
+    machine.handle(initialized_with(
+        InitializeResponse::new(PROTOCOL_VERSION).agent_capabilities(
+            AgentCapabilities::new().session_capabilities(
+                SessionCapabilities::new().resume(SessionResumeCapabilities::new()),
+            ),
+        ),
+    ));
+
+    let reopening = machine.handle(refused(1));
+
+    assert_eq!(
+        sent_mcp_servers(&reopening),
+        [("session/resume".to_owned(), serde_json::json!([]))]
+    );
+    machine.handle(frame(RawJsonRpcMessage::response(
+        request_id(2),
+        Ok(serde_json::to_value(ResumeSessionResponse::new()).unwrap()),
+    )));
+    assert_eq!(machine.status().session_id().unwrap().to_string(), "acp-42");
+}
+
+#[test]
+fn an_agent_that_refused_mcp_servers_is_not_offered_new_ones() {
+    let mut machine = machine_with_a_server();
+    machine.handle(acp_ready());
+    machine.handle(initialized_with(
+        InitializeResponse::new(PROTOCOL_VERSION).agent_capabilities(
+            AgentCapabilities::new().session_capabilities(
+                SessionCapabilities::new().resume(SessionResumeCapabilities::new()),
+            ),
+        ),
+    ));
+    machine.handle(refused(1));
+    machine.handle(frame(RawJsonRpcMessage::response(
+        request_id(2),
+        Ok(serde_json::to_value(NewSessionResponse::new("acp-42")).unwrap()),
+    )));
+
+    let replaced = machine.handle(Input::ReplaceMcpServers(vec![connected_app("linear")]));
+
+    assert!(replaced.is_empty());
+    assert_eq!(
+        sent_methods(&machine.handle(command("next", 1))),
+        ["session/prompt"]
+    );
+}
+
+#[test]
+fn a_refusal_with_no_mcp_servers_to_drop_stops_at_once() {
+    let mut machine = machine();
+    begin_opening(&mut machine);
+
+    let effects = machine.handle(session_refused());
+
+    assert!(sent_request_ids(&effects).is_empty());
+    assert_eq!(machine.status(), RuntimeStatus::Dead);
+}
+
 #[test]
 fn only_the_runtimes_closed_notification_for_the_live_session_reports_a_deliberate_close() {
     let closed = |session_id: &str| {

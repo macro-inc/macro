@@ -176,6 +176,7 @@ where
         let handshake_span = tracing::info_span!(
             "agent.acp.handshake",
             agent.session.id = %id,
+            agent.acp.mcp_servers_refused = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
             otel.status_description = tracing::field::Empty,
         );
