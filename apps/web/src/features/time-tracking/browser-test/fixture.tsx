@@ -3,7 +3,7 @@ import '../../../index.css';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { ImperativeDialogHost } from '@ui';
 import type { Client } from '@urql/core';
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { type JSX, Match, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
@@ -23,6 +23,8 @@ const surface = params.get('surface') ?? 'sheet';
 /** Whether planned sessions show and time can be planned, as the calendar tasks flag decides. */
 const planning = params.get('planning') === '1';
 const minutes = Number(params.get('minutes') ?? 70);
+// `?refuse` answers every plan from B's line with a refusal, after a moment.
+const refuse = params.has('refuse');
 const theme = light ? macroLightTheme : macroDarkTheme;
 for (const [token, value] of Object.entries(theme.colorTokens)) {
   document.documentElement.style.setProperty(`--color-${token}`, value);
@@ -54,14 +56,22 @@ const TIMER: RunningTimerState = {
     run({ start: committed, stop: committed, discard: committed }),
 };
 
-function recordPlan(span: { start: Date; end: Date }) {
+async function recordPlan(span: { start: Date; end: Date }) {
+  if (refuse) {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return err({
+      kind: 'refused' as const,
+      code: 'FORBIDDEN',
+      message: 'Not allowed',
+    });
+  }
   const write: PlanningWrite = {
     kind: 'plan',
     startsAt: span.start.toISOString(),
     endsAt: span.end.toISOString(),
   };
   window.__planningWrites = [...(window.__planningWrites ?? []), write];
-  return Promise.resolve(ok({ kind: 'queued' as const }));
+  return ok({ kind: 'queued' as const });
 }
 
 function Surface(): JSX.Element {

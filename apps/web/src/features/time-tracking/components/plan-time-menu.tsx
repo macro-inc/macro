@@ -52,7 +52,9 @@ export function PlanTimeMenu(props: PlanTimeMenuProps): JSX.Element {
             }
             placeholder={t('timeTracking.planPlaceholder')}
             value={props.query}
-            disabled={props.pending}
+            // Read-only, not disabled, so a refused plan leaves the keyboard
+            // here to change the time.
+            readOnly={props.pending}
             onInput={(event) => {
               props.onQueryChange(event.currentTarget.value);
               list.setSelectedIndex(0);

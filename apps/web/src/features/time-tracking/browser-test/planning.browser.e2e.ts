@@ -184,6 +184,22 @@ test.describe("B's typed line", () => {
     await input.press('Enter');
     await expect.poll(() => writes(page)).toEqual([TUESDAY_2PM]);
   });
+
+  test('keeps the keyboard in the line when a plan is refused', async ({
+    page,
+  }) => {
+    await open(page, 'surface=dialog&refuse');
+    const input = page.getByRole('combobox', { name: 'When to work on it' });
+    await expect(input).toBeFocused({ timeout: 30_000 });
+    await input.fill('tue 2pm 1h');
+    await input.press('Enter');
+    await expect(page.getByRole('alert')).toHaveText(
+      'You need edit access to plan time on this task'
+    );
+    await expect(input).toBeFocused();
+    await page.keyboard.type(' 30m');
+    await expect(input).toHaveValue('tue 2pm 1h 30m');
+  });
 });
 
 /** A finger on the row holding `text`, moved by `distance` and let go. */
