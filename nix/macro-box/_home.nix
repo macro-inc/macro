@@ -2,7 +2,7 @@
 # configuration in its brain (`home/flake.nix`, `home/home.nix`, seeded by
 # packages/starter-agent and brain migration 07) and runs
 # `home-manager switch --flake ~/workspace/home` itself. Its flake's inputs
-# are the system registry's `nixpkgs`, `home-manager` and `macro-base`
+# are the flake registry's `nixpkgs`, `home-manager` and `macro-base`
 # (Macro's defaults, `_macro-base/`), all this image's, so it builds
 # against the image's nixpkgs and downloads nothing but packages. Its
 # generations and profile live in its home on the data disk; see AGENTS.md.
@@ -26,6 +26,27 @@ let
       }
     } $out/settings.json
   '';
+  registry = json.generate "macro-flake-registry.json" {
+    version = 2;
+    flakes =
+      lib.mapAttrsToList
+        (id: path: {
+          from = {
+            type = "indirect";
+            inherit id;
+          };
+          to = {
+            type = "path";
+            inherit path;
+          };
+        })
+        {
+          # The same nixpkgs as the image's (`home-manager` follows it).
+          nixpkgs = cfg.homeManager.inputs.nixpkgs.outPath;
+          home-manager = cfg.homeManager.outPath;
+          macro-base = "${cfg.base}";
+        };
+  };
 in
 {
   options.macro.box.home = {
@@ -37,7 +58,7 @@ in
       type = lib.types.package;
       readOnly = true;
       default = base;
-      description = "Macro's defaults, registered as the flake `macro-base`.";
+      description = "Macro's defaults, the flake `macro-base` in the registry.";
     };
     directory = lib.mkOption {
       type = lib.types.str;
@@ -56,25 +77,13 @@ in
       '')
     ];
 
-    nix.registry = {
-      # The image's own nixpkgs (nixosSystem registers it by default too;
-      # a test VM doesn't).
-      nixpkgs.to = {
-        type = "path";
-        path = "${pkgs.path}";
-      };
-      home-manager.flake = cfg.homeManager;
-      macro-base.to = {
-        type = "path";
-        path = "${cfg.base}";
-      };
-    };
-
     nix.settings = {
-      # Flake names resolve through the computer's own registry (above),
-      # never a download of the global one on every evaluation; any flake
-      # is still reachable by URL (`github:owner/repo`).
-      flake-registry = "";
+      # The flake registry: the image's nixpkgs, Home Manager and
+      # macro-base, which a brain's `home/flake.nix` names. Nix resolves a
+      # flake's inputs through this one (the global registry), never the
+      # system registry, and never downloads it; any other flake is still
+      # reachable by URL (`github:owner/repo`).
+      flake-registry = registry;
       # So the teammate never fills its disk: a build that would leave less
       # than 1 GiB free on the store's disk first collects garbage, up to
       # 4 GiB.

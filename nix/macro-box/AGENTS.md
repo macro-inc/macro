@@ -86,7 +86,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `_computer-use-linux.nix` builds computer-use-linux (MIT) from source at a
   pinned release.
 - `_home.nix` gives a teammate its own tools with Home Manager, native: the
-  `home-manager` CLI, and the system flake registry's `nixpkgs` (the image's),
+  `home-manager` CLI, and a flake registry (`flake-registry`, the one Nix
+  resolves a flake's inputs through; never downloaded) of `nixpkgs` (the image's),
   `home-manager` (the `home-manager` input, pinned to a commit of the nixpkgs
   lock's day; evaluation fails when its release differs from nixpkgs') and
   `macro-base` (`_macro-base/`: Macro's defaults, whose home it is, all
