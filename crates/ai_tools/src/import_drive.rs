@@ -43,7 +43,7 @@ impl DriveDocumentWriter {
     /// Writes through `creator`, creating documents with `documents`, a
     /// creator whose markdown snapshot write is awaited
     /// ([`documents::inbound::toolset::DocumentToolContext::awaited_creator`]);
-    /// `sync` clears a snapshot an interrupted attempt left.
+    /// `sync` checks whether an interrupted attempt stored a snapshot.
     pub fn new(
         creator: Arc<ToolEntityCreator>,
         documents: documents::inbound::toolset::DefaultDocumentToolCreator<

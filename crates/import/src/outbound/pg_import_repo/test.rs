@@ -2118,3 +2118,37 @@ async fn stale_repair_touches_only_sources_this_build_manages(pool: PgPool) {
     .unwrap();
     assert_eq!(future_run, "running");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_reviewed_lookup_traces_the_ledger_row_never_the_drive_file_id(pool: PgPool) {
+    const FILE: &str = "1DriveFileTraceProbeZq9";
+    let owner = ledger_actor(&pool, "drive-trace-lookup").await;
+    let row = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO import_entity (id, user_id, source, kind, foreign_id, status, initiator, metadata)
+           VALUES ($1, $2, 'google_drive', 'drive_document', $3, 'staged', 'chat', '{}'::jsonb)"#,
+        row,
+        owner.as_ref(),
+        FILE
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgImportRepo::new(pool);
+
+    let (fields, _guard) = crate::span_capture::SpanFields::capture();
+    let found = repo
+        .get_own_by_foreign_id(&owner, ImportSource::GoogleDrive, FILE)
+        .await
+        .unwrap();
+    assert_eq!(found.map(|found| found.id), Some(row));
+    let recorded = fields.recorded();
+    assert!(
+        recorded.contains(&("import_id".to_string(), row.to_string())),
+        "{recorded:?}"
+    );
+    assert!(
+        recorded.iter().all(|(_, value)| !value.contains(FILE)),
+        "{recorded:?}"
+    );
+}

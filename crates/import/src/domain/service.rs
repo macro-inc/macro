@@ -1121,7 +1121,7 @@ where
     S: McpConnectionsService,
     C: EntityCreator,
 {
-    #[tracing::instrument(skip(self, user, metadata), err)]
+    #[tracing::instrument(skip(self, user, foreign_id, metadata), err)]
     async fn stage_inner(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1224,7 +1224,7 @@ where
             .await
     }
 
-    #[tracing::instrument(skip(self, user, metadata), err)]
+    #[tracing::instrument(skip(self, user, foreign_id, metadata), err)]
     async fn record_imported(
         &self,
         user: &MacroUserIdStr<'static>,

@@ -1644,3 +1644,277 @@ async fn a_renewal_by_a_plan_whose_run_was_adopted_is_refused(pool: PgPool) {
         0
     );
 }
+
+/// A run held by `attempt` of `instance`, planning `plan`.
+async fn planning_run(
+    pool: &PgPool,
+    owner: &MacroUserIdStr<'static>,
+    instance: Uuid,
+    attempt: Uuid,
+    plan: Uuid,
+) {
+    sqlx::query!(
+        r#"INSERT INTO import_run (user_id, source, status, lease_owner, lease_expires_at, attempt_id, plan_summary)
+           VALUES ($1, 'google_drive', 'running', $2, NOW() + interval '30 seconds', $3, jsonb_build_object('plan', $4::uuid))"#,
+        owner.as_ref(),
+        instance,
+        attempt,
+        plan
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_renewal_carrying_a_stale_copy_holds_the_run_before_staging_can_reach_its_row(
+    pool: PgPool,
+) {
+    let owner = teammate(&pool, "drive-fence-lock-order", Uuid::now_v7()).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::GoogleDrive);
+    let (instance, attempt, plan) = (Uuid::now_v7(), RunAttempt(Uuid::now_v7()), Uuid::now_v7());
+    planning_run(&pool, &owner, instance, attempt.0, plan).await;
+    // An imported Doc whose copy is gone, with an earlier generation's copy
+    // still unresolved: the renewal carries that marker over and flags the
+    // run for the stale-copy sweep, so it writes the run as well as the row.
+    let (row, copy, earlier) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    sqlx::query!(
+        r#"INSERT INTO import_entity (id, user_id, source, kind, foreign_id, status, initiator, metadata, entity_id, entity_type)
+           VALUES ($1, $2, 'google_drive', 'drive_document', '1DocRaced00000001', 'imported', 'chat', '{"plan": {"title": "Raced"}}'::jsonb, $3, 'md')"#,
+        row,
+        owner.as_ref(),
+        copy.to_string()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO import_entity_written (import_id, kind, object, macro_id, fingerprint)
+           VALUES ($1, 'document', 'generation:1', $2, '{"name": "Raced"}'::jsonb)"#,
+        row,
+        earlier
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The current plan's renewal is held once it has the ledger row.
+    let holding = Arc::new(Pause::default());
+    let renewal = tokio::spawn({
+        let (repo, owner, holding) = (repo.clone(), owner.clone(), holding.clone());
+        async move {
+            repo.renew_deleted_copy(
+                &owner,
+                row,
+                &copy.to_string(),
+                None,
+                Some(attempt),
+                || async move {
+                    holding.reached.notify_one();
+                    holding.release.notified().await;
+                    Ok(true)
+                },
+            )
+            .await
+        }
+    });
+    holding.reached.notified().await;
+
+    // It holds the run already: it never waits for the run while holding
+    // the row, the reverse of staging's order.
+    let mut probe = pool.begin().await.unwrap();
+    let run = sqlx::query!(
+        "SELECT 1 AS one FROM import_run WHERE user_id = $1 AND source = 'google_drive' FOR UPDATE NOWAIT",
+        owner.as_ref()
+    )
+    .fetch_optional(&mut *probe)
+    .await;
+    assert!(
+        matches!(
+            &run,
+            Err(sqlx::Error::Database(error)) if error.code().as_deref() == Some("55P03")
+        ),
+        "the renewal holds the run while it holds the row: {run:?}"
+    );
+    drop(probe);
+
+    // The same plan stages the item meanwhile: it waits for the run, so
+    // neither statement waits on the other's lock.
+    let staging = tokio::spawn({
+        let (repo, owner) = (repo.clone(), owner.clone());
+        async move {
+            repo.replace_drive_plan(
+                &owner,
+                ImportSource::GoogleDrive,
+                plan,
+                attempt,
+                &[crate::domain::ports::PlanRow {
+                    kind: ImportKind::DriveDocument,
+                    foreign_id: "1DocRaced00000001".to_owned(),
+                    parent_foreign_id: None,
+                    metadata: serde_json::json!({ "plan": { "title": "Raced" } }),
+                }],
+            )
+            .await
+        }
+    });
+    holding.release.notify_one();
+    let bound = Duration::from_secs(30);
+    let renewed = tokio::time::timeout(bound, renewal)
+        .await
+        .expect("the renewal finishes")
+        .unwrap();
+    assert!(renewed.unwrap(), "the renewal commits");
+    let staged = tokio::time::timeout(bound, staging)
+        .await
+        .expect("staging finishes")
+        .unwrap()
+        .unwrap();
+    assert_eq!(staged.map(|rows| rows.len()), Some(1));
+    let renewed_row = sqlx::query!(
+        r#"SELECT entity.status, entity.id AS "id!",
+                  (SELECT COUNT(*) FROM import_entity_written AS written
+                   WHERE written.import_id = entity.id AND written.kind = 'stale_copy' AND written.macro_id = $2) AS "carried!",
+                  (SELECT stale_sweep FROM import_run WHERE user_id = $1 AND source = 'google_drive') AS "sweep!"
+           FROM import_entity AS entity
+           WHERE entity.user_id = $1 AND entity.source = 'google_drive' AND entity.foreign_id = '1DocRaced00000001'"#,
+        owner.as_ref(),
+        earlier
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(renewed_row.status, "staged");
+    assert_ne!(renewed_row.id, row, "a fresh generation");
+    assert_eq!(renewed_row.carried, 1);
+    assert!(renewed_row.sweep);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_plan_its_own_process_adopted_again_cannot_begin(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-begin", Uuid::now_v7()).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::GoogleDrive);
+    let (instance, plan) = (Uuid::now_v7(), Uuid::now_v7());
+    let stale = RunLease {
+        owner: instance,
+        epoch: 0,
+        review: None,
+        attempt: Uuid::now_v7(),
+    };
+    planning_run(&pool, &owner, instance, stale.attempt, plan).await;
+    // The same process adopts its run again: same lease owner, new attempt.
+    expire_lease(&pool, &owner).await;
+    let adopted = repo
+        .adopt_stalled_runs(
+            Some(&owner),
+            instance,
+            Duration::from_secs(30),
+            Duration::from_secs(90),
+            10,
+        )
+        .await
+        .unwrap();
+    assert_eq!(adopted.len(), 1);
+    let before = run_state(&pool, &owner).await;
+
+    // The earlier attempt's plan starts nothing: the run keeps its marker.
+    assert!(
+        !repo
+            .begin_plan_summary(&owner, ImportSource::GoogleDrive, stale, Uuid::now_v7())
+            .await
+            .unwrap()
+    );
+    assert_eq!(run_state(&pool, &owner).await, before);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_plan_whose_run_was_adopted_writes_no_totals_under_its_own_marker(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-totals", Uuid::now_v7()).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::GoogleDrive);
+    let (instance, stale, plan) = (Uuid::now_v7(), RunAttempt(Uuid::now_v7()), Uuid::now_v7());
+    planning_run(&pool, &owner, instance, stale.0, plan).await;
+    // Another process adopts the run before planning again, so the run
+    // still carries the old plan's marker.
+    expire_lease(&pool, &owner).await;
+    let adopted = repo
+        .adopt_stalled_runs(
+            Some(&owner),
+            Uuid::now_v7(),
+            Duration::from_secs(30),
+            Duration::from_secs(90),
+            10,
+        )
+        .await
+        .unwrap();
+    assert_eq!(adopted.len(), 1);
+    let before = run_state(&pool, &owner).await;
+    assert_eq!(before["summary"]["plan"], plan.to_string());
+
+    assert!(
+        !repo
+            .set_inventory_summary(
+                &owner,
+                ImportSource::GoogleDrive,
+                plan,
+                stale,
+                serde_json::json!({ "outsideMyDrive": 3, "alreadyImported": 1 }),
+            )
+            .await
+            .unwrap()
+    );
+    assert_eq!(run_state(&pool, &owner).await, before);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_copy_whose_content_failed_after_it_was_inspected_is_never_published(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-failed", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    let upload = Pause::on(&writer, "Launch plan");
+    let jobs = TaskTracker::new();
+    let service = drive_service(&pool, Arc::new(reader()), writer.clone(), jobs.clone());
+    begin_write(&pool, &service, &owner).await;
+    upload.reached.notified().await;
+    let (row, _, _) = plan_row(&pool, &owner).await;
+    let copy = generation(&pool, row, "").await;
+    let attempt = current_attempt(&pool, &owner).await;
+    // The copy's content fails for good after the write chose to publish it.
+    sqlx::query!(
+        r#"UPDATE "Document" SET "contentState" = 'failed', "contentFailure" = 'damaged' WHERE id = $1"#,
+        copy.to_string()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::GoogleDrive);
+    let published = repo
+        .publish_drive_copy(
+            &owner,
+            attempt,
+            &DriveCopy {
+                row,
+                document: copy,
+                entity_type: "md",
+                publish: true,
+                location: documents::domain::content::DocumentContentLocation::SyncService,
+            },
+        )
+        .await;
+    assert!(
+        matches!(published, Ok(false)),
+        "refused, not an error: {published:?}"
+    );
+    let document = sqlx::query!(
+        r#"SELECT "contentState" AS state, "contentFailure" AS failure FROM "Document" WHERE id = $1"#,
+        copy.to_string()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (document.state.as_str(), document.failure.as_deref()),
+        ("failed", Some("damaged"))
+    );
+    let (_, status, entity) = plan_row(&pool, &owner).await;
+    assert_eq!((status.as_str(), entity), ("importing", None));
+}

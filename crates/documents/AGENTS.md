@@ -152,7 +152,7 @@ word docs, Illustrator/Photoshop files).
   (feature `import_copies`, part of `outbound`): `publish_pending`,
   `hold_ready`, `trash_copy`, `exists` and `existing` take the caller's
   open transaction, so they are the last lock it takes, and change only the
-  owner's untrashed document (`publish_pending` only a not-ready one). They are the only `"Document"`
+  owner's untrashed document (`publish_pending` only a Pending or Unknown one, clearing `"contentFailure"`; a failed one stays failed). They are the only `"Document"`
   statements another crate runs. `trash_copy` never deletes: it moves a
   file to its owner's trash with the writes of `soft_delete_document`
   (keep the two, and `pg_released_attachments::trash`, in step), only

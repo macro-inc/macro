@@ -823,9 +823,9 @@ imported is settled later; a failure to mark it is
 `ImportError::CopyNotRecorded`, whose row says the copy is in Macro. The
 next run settles, without reading Drive, a Doc whose content is stored (in
 place, while its folder still reaches only the owner) and a file the upload
-finalizer made Ready (as it is). A Doc whose folder was shared since, or a
-file still Pending (its upload unconfirmed), is copied again as the next
-generation; only once that copy is published is the earlier one resolved as
+finalizer made Ready (as it is). A Doc whose folder was shared since, a
+file still Pending (its upload unconfirmed), or a copy whose content failed
+for good (`failed`) is copied again as the next generation; only once that copy is published is the earlier one resolved as
 a stale copy (a file trashed while it still matches its recorded
 fingerprint, a Doc kept). Losing
 the connection mid-write (401, missing scope, the connection removed or
@@ -856,8 +856,11 @@ shared since gets a new generation, filed owner-only, and the stored copy
 stays unpublished; a share between that check and the publish is the same
 accepted window as inheriting grants); a trashed copy is refused; nothing at all there is
 written under that id; anything else (a pending copy, a pending file, a
-snapshot whose document was removed) is written again as the next
-generation.
+copy whose content failed for good, a snapshot whose document was removed)
+is written again as the next generation. Publishing
+(`import_copies::publish_pending`) takes only a Pending (or legacy
+Unknown) copy and clears its failure reason, so a copy that failed after
+it was inspected is refused, keeps its reason, and is looked at again.
 
 Copies are fenced on the write's attempt. The writer creates documents and
 files Pending (`DocumentCreator::create_markdown_text_pending` /

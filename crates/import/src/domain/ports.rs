@@ -75,7 +75,8 @@ pub enum ImportError {
     /// the next run settles it. A Doc (its content stored) is published in
     /// place while its folder still reaches only the owner, and a file the
     /// upload finalizer made Ready is settled as it is, neither copied
-    /// again. A Doc in a folder shared since, or a file still Pending, is
+    /// again. A Doc in a folder shared since, a file still Pending, or a
+    /// copy whose content failed for good (`failed`, never published) is
     /// copied again as the next generation; once that copy is published the
     /// earlier one is resolved as a stale copy (a file trashed only while it
     /// still matches its recorded fingerprint, a Doc always kept).

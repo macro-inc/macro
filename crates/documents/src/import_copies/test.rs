@@ -59,6 +59,15 @@ async fn a_pending_copy_is_published_once_and_only_for_its_owner(pool: PgPool) {
     let (owner, other) = (user(&pool, OWNER_ID).await, user(&pool, OTHER_ID).await);
     let copy = pending(&pool, &owner, false).await;
     let trashed = pending(&pool, &owner, true).await;
+    // Its content failed for good after the import looked at it.
+    let failed = pending(&pool, &owner, false).await;
+    sqlx::query!(
+        r#"UPDATE "Document" SET "contentState" = 'failed', "contentFailure" = 'damaged' WHERE id = $1"#,
+        failed.to_string()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let mut transaction = begin(&pool).await;
     assert!(
@@ -75,6 +84,16 @@ async fn a_pending_copy_is_published_once_and_only_for_its_owner(pool: PgPool) {
         !publish_pending(
             &mut transaction,
             trashed,
+            &owner,
+            DocumentContentLocation::SyncService
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        !publish_pending(
+            &mut transaction,
+            failed,
             &owner,
             DocumentContentLocation::SyncService
         )
@@ -114,6 +133,17 @@ async fn a_pending_copy_is_published_once_and_only_for_its_owner(pool: PgPool) {
     assert_eq!(
         state(&pool, trashed).await.unwrap().0.as_deref(),
         Some("pending")
+    );
+    let kept = sqlx::query!(
+        r#"SELECT "contentState" AS state, "contentFailure" AS failure, uploaded FROM "Document" WHERE id = $1"#,
+        failed.to_string()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (kept.state.as_str(), kept.failure.as_deref(), kept.uploaded),
+        ("failed", Some("damaged"), false)
     );
 }
 

@@ -28,9 +28,11 @@ pub enum ImportCopyError {
 }
 
 /// Publish `owner`'s Pending document `id` with its content at `location`:
-/// mark it ready, only while it is theirs, not trashed and not ready yet.
-/// Its `updatedAt` is left as created (an import's source date). Returns
-/// whether it was published.
+/// mark it ready, only while it is theirs, not trashed and still Pending (or
+/// Unknown, a state an older row may carry). A copy whose content failed for
+/// good is never published: it keeps its failure and the caller writes a new
+/// copy. Its `updatedAt` is left as created (an import's source date).
+/// Returns whether it was published.
 #[tracing::instrument(skip(transaction, owner), fields(document_id = %id), err)]
 pub async fn publish_pending(
     transaction: &mut Transaction<'_, Postgres>,
@@ -42,9 +44,10 @@ pub async fn publish_pending(
     let published = sqlx::query!(
         r#"
         UPDATE "Document"
-        SET "uploaded" = TRUE, "contentState" = $3, "contentLocation" = $4
+        SET "uploaded" = TRUE, "contentState" = $3, "contentLocation" = $4,
+            "contentFailure" = NULL
         WHERE id = $1 AND owner = $2 AND "deletedAt" IS NULL
-          AND "contentState" IS DISTINCT FROM 'ready'
+          AND "contentState" IN ('pending', 'unknown')
         "#,
         id.to_string(),
         owner,
