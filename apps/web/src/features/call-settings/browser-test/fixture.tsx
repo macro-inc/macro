@@ -90,10 +90,11 @@ function Join() {
             </Button>
             <RecordingConsentNotice
               open={consent.noticeOpen(callId())}
-              onConsent={() => {
+              disconnecting={false}
+              onJoin={() => {
                 if (consent.consent(callId()).microphone) setMicrophone(true);
               }}
-              onDecline={() => consent.decline()}
+              onDisconnect={() => setActiveCallId(null)}
             />
           </>
         )}

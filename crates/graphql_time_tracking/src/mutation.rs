@@ -10,13 +10,20 @@ use std::marker::PhantomData;
 use async_graphql::{Context, ID, Object};
 use graphql_common::{parse_id, require_authenticated_user};
 use graphql_soup::SoupEntityEdges;
-use time_tracking::domain::models::TimeTrackingError;
+use time_tracking::domain::{models::TimeTrackingError, planned::MISSING_SESSION};
 
 use crate::{
     DeleteTimeEntryInput, DeleteTimeEntryPayload, DiscardTimerPayload, GraphqlTimeEntry,
     GraphqlTimeTracking, LogTimeInput, LogTimePayload, StartTimerInput, StartTimerPayload,
     StopTimerInput, StopTimerPayload, TimeTrackingGraphqlContext, UpdateTimeEntryInput,
-    UpdateTimeEntryPayload, context::TimeTrackingFailure, graphql_error,
+    UpdateTimeEntryPayload,
+    context::TimeTrackingFailure,
+    graphql_error,
+    planned::{
+        DeletePlannedSessionInput, DeletePlannedSessionPayload, GraphqlPlannedSession,
+        LogPlannedSessionInput, LogPlannedSessionPayload, PlanTimeInput, PlanTimePayload,
+        UpdatePlannedSessionInput, UpdatePlannedSessionPayload,
+    },
 };
 
 /// The noun the domain reports for an entry that is gone or hidden.
@@ -31,7 +38,8 @@ impl<E: SoupEntityEdges> Default for TimeTrackingMutationRoot<E> {
     }
 }
 
-/// Log, change and delete time on tasks, and run the viewer's one timer.
+/// Log, change and delete time on tasks, run the viewer's one timer, and plan,
+/// move, remove and log the viewer's planned sessions.
 #[Object]
 impl<E: SoupEntityEdges> TimeTrackingMutationRoot<E> {
     /// Log typed time on a task the viewer can edit. Replaying an `id` returns
@@ -178,6 +186,101 @@ impl<E: SoupEntityEdges> TimeTrackingMutationRoot<E> {
         let state = api.timer(user.clone()).await.map_err(graphql_error)?;
         Ok(DiscardTimerPayload {
             time_tracking: GraphqlTimeTracking::new(user, state),
+        })
+    }
+
+    /// Plan work on a task the viewer can edit, from `startsAt` to `endsAt`.
+    /// It is the viewer's alone and never counts as logged time. Replaying an
+    /// `id` returns the session the first request stored.
+    #[tracing::instrument(skip_all, err(Debug))]
+    async fn plan_time(
+        &self,
+        ctx: &Context<'_>,
+        input: PlanTimeInput,
+    ) -> async_graphql::Result<PlanTimePayload<E>> {
+        let user = require_authenticated_user(ctx)?;
+        let (task_id, session) = input.into_domain()?;
+        let planned = ctx
+            .data::<TimeTrackingGraphqlContext>()?
+            .0
+            .plan(user, task_id, session)
+            .await
+            .map_err(graphql_error)?;
+        Ok(PlanTimePayload {
+            session: GraphqlPlannedSession::new(planned),
+        })
+    }
+
+    /// Move or resize one of the viewer's planned sessions.
+    #[tracing::instrument(skip_all, err(Debug))]
+    async fn update_planned_session(
+        &self,
+        ctx: &Context<'_>,
+        input: UpdatePlannedSessionInput,
+    ) -> async_graphql::Result<UpdatePlannedSessionPayload<E>> {
+        let user = require_authenticated_user(ctx)?;
+        let (session_id, starts_at, ends_at) = input.into_domain()?;
+        let moved = ctx
+            .data::<TimeTrackingGraphqlContext>()?
+            .0
+            .move_session(user, session_id, starts_at, ends_at)
+            .await
+            .map_err(graphql_error)?;
+        Ok(UpdatePlannedSessionPayload {
+            session: GraphqlPlannedSession::new(moved),
+        })
+    }
+
+    /// Remove one of the viewer's planned sessions. A session that is already
+    /// gone counts as removed, so a retried delete settles instead of failing.
+    #[tracing::instrument(skip_all, err(Debug))]
+    async fn delete_planned_session(
+        &self,
+        ctx: &Context<'_>,
+        input: DeletePlannedSessionInput,
+    ) -> async_graphql::Result<DeletePlannedSessionPayload<E>> {
+        let user = require_authenticated_user(ctx)?;
+        let (session_id, task_id) = input.into_domain()?;
+        match ctx
+            .data::<TimeTrackingGraphqlContext>()?
+            .0
+            .remove_session(user, session_id)
+            .await
+        {
+            Ok(())
+            | Err(TimeTrackingFailure::Domain(TimeTrackingError::NotFound(MISSING_SESSION))) => {
+                Ok(DeletePlannedSessionPayload {
+                    deleted_session_id: ID(session_id.to_string()),
+                    task_id,
+                    _edges: PhantomData,
+                })
+            }
+            Err(failure) => Err(graphql_error(failure)),
+        }
+    }
+
+    /// Log one of the viewer's started planned sessions as an entry of the
+    /// same span on a task they can edit: the session goes and the entry,
+    /// which keeps its id, takes its place. Logging it again returns the entry.
+    #[tracing::instrument(skip_all, err(Debug))]
+    async fn log_planned_session(
+        &self,
+        ctx: &Context<'_>,
+        input: LogPlannedSessionInput,
+    ) -> async_graphql::Result<LogPlannedSessionPayload<E>> {
+        let user = require_authenticated_user(ctx)?;
+        let (session_id, log) = input.into_domain()?;
+        let logged = ctx
+            .data::<TimeTrackingGraphqlContext>()?
+            .0
+            .log_session(user.clone(), session_id, log)
+            .await
+            .map_err(graphql_error)?;
+        Ok(LogPlannedSessionPayload {
+            task_id: logged.entry.task_id.clone(),
+            replaced_session_id: ID(session_id.to_string()),
+            entry: GraphqlTimeEntry::new(logged.entry, &user),
+            _edges: PhantomData,
         })
     }
 }

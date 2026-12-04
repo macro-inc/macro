@@ -163,7 +163,7 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Block sender | `regular/prohibit.svg` |
 | Ask Macro / Chat with Agent | `regular/sparkle.svg` |
 | Stop a call's recording | `regular/stop.svg` |
-| Resume a call's recording | `regular/record.svg` |
+| Resume a call's recording | `regular/play.svg` |
 
 Mark unread's `envelope-dot` opens the envelope's top-right corner around a
 filled dot, so the action shows the unread state it sets. The dot is part of

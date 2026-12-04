@@ -861,7 +861,12 @@ Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read
 afterward. If the retry misses too, the cache revalidates mounted queries. Each
-offline replayed trash write settles independently by thread.
+offline replayed trash write settles independently by thread. A selection of
+more than 32 threads goes as one mutation per 32, each queued as soon as the one
+before is in the queue: Trash 70 threads, close the tab right away and reopen,
+and every one must end in Trash. Without the cache (paused or unavailable), each
+batch still waits for the answer to the one before, so a tab closed meanwhile
+leaves the rest unmoved.
 A rejected thread keeps its state and other acknowledged threads stay in Trash.
 Returned and recovered rows update Inbox and other locally maintained Mail lists.
 Spam and Trash still get membership and their list-specific preview from the
@@ -1493,8 +1498,12 @@ available on the deleted draft, its chip disappears and the composer asks for
 the file again. If the original composer still has the bytes, the replacement
 uploads them again.
 
-A completed discard must not resurrect on reload. A clean,
-fully synchronized local copy must not hide newer server edits or sent state.
+A completed discard must not resurrect on reload. Nor may one cut short:
+discard while a slow save is still on its way, close the tab at once and
+reopen; the next tab finishes the delete. The same goes for Discard draft on a
+row whose draft was written on this device, closed while the thread loads, and
+for a discard in a tab whose cache does not answer, closed 15 s later.
+A clean, fully synchronized local copy must not hide newer server edits or sent state.
 While online, create a disposable reply, wait for its server identity, discard
 it, then leave and reopen the thread and reload. Its local body and attachment
 bytes must be gone and the server draft must stay deleted. Repeat with a second
