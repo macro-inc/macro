@@ -1495,18 +1495,21 @@ stays cut off.
   thread it can predict back, show them once the restore's prediction is in
   the cache's queue (the last batch's `onEnqueued`): a list evaluation made
   before it still has the Trash's own prediction and would drop the row
-  again. A thread whose Trash the cache has not queued yet at Undo is still
-  in the cache's lists, so it shows at once (`showEmailUndo`), and a Mail
-  list keeps an earlier evaluation that has it (`heldOver` in
-  `create-soup-live-query.ts`) while a later one, made before the restore's
-  prediction is in, leaves it out (`unqueuedRestoreKeys`). Never build a
-  row in Mail code for a thread the cache's lists leave out: membership and
-  order come from the cache's evaluation. An Undo sends each restore batch
-  under the uuid of the Trash batch it undoes when that Trash went through
-  the queue (`replaceTrash`), so the queue replaces a Trash it has not sent
-  and the Trash never reaches the server; one already sent keeps the restore
-  queued behind it. Since a Trash and its restore can then share a uuid,
-  holds, the restore's refusal and answer observers and the re-read handoff
+  again. A thread a Mail list showed from the cache's evaluation, whose
+  Trash the cache has not queued yet at Undo, is still in the cache's lists,
+  so it shows at once (`showEmailUndo`); one only a server page listed stays
+  hidden, since the Trash's prediction takes it out of the cache's lists
+  once queued. A Mail list keeps an earlier evaluation that has it
+  (`heldOver` in `create-soup-live-query.ts`) while a later one, made before
+  the restore's prediction is in, leaves it out (`unqueuedRestoreKeys`).
+  Never build a row in Mail code for a thread the cache's lists leave out:
+  membership and order come from the cache's evaluation. An Undo sends each
+  restore batch under the uuid of the Trash batch it undoes when that Trash
+  went through the queue (`replaceTrash`), so the queue replaces a Trash it
+  has not sent and the Trash never reaches the server; one already sent
+  keeps the restore queued behind it. Since a Trash and its restore can
+  then share a uuid, holds, the restore's refusal and answer observers and
+  the re-read handoff
   match their own write by uuid and queue transaction (`emailFolderWrite`;
   the queue's `onEnqueued` and `onEmailTrashAcknowledged` carry the
   transaction). Undo keeps its intent on the device until its restore is

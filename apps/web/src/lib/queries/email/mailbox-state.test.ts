@@ -656,9 +656,14 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
     expect(held('two')).toBe(true);
   });
 
-  it('shows at Undo a thread whose Trash the cache has not queued, and holds it for the restore', async () => {
+  it('shows at Undo a thread a list showed from the cache whose Trash the cache has not queued, and holds it for the restore', async () => {
     mocks.enqueues.length = 0;
     mocks.answers.true = 'queued-later';
+    mocks.shown.set('GraphqlSoupEmailThread:early', {
+      ...BEFORE_TRASH,
+      cacheProjection: null,
+      id: 'early',
+    });
     const restorePoint = emailTrashRestorePoint();
     const trashed = setEmailMailboxFolderStates(['early'], 'TRASHED', true, {
       restorePoint,
@@ -674,6 +679,25 @@ describe('Undo of a thread the cache could not read before its Trash', () => {
     await trashed;
     stopShowing();
     expect(restoredEmailKeys().has('GraphqlSoupEmailThread:early')).toBe(false);
+  });
+
+  it('keeps hiding at Undo a thread no list showed from the cache, though its Trash is not queued yet', async () => {
+    mocks.enqueues.length = 0;
+    mocks.answers.true = 'queued-later';
+    const restorePoint = emailTrashRestorePoint();
+    const trashed = setEmailMailboxFolderStates(['early'], 'TRASHED', true, {
+      restorePoint,
+    });
+    await vi.waitFor(() => expect(mocks.enqueues).toHaveLength(1));
+
+    const stopShowing = showEmailUndo(restorePoint, ['early']);
+    // A server page may list it, but the Trash's prediction would take it
+    // away again once queued: the restore shows it.
+    expect(held('early')).toBe(true);
+    mocks.enqueues[0]();
+    await trashed;
+    stopShowing();
+    emailTrashHoldsOf(['early'])(['early']);
   });
 
   it('keeps hiding at Undo a thread whose Trash the cache queued', async () => {

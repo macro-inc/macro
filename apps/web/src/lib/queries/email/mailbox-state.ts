@@ -85,20 +85,28 @@ const mailListDocuments = new Set([
  * predicts the threads back as they were. */
 export type EmailTrashRestorePoint = {
   threads: Map<string, EmailTrashRestoreFieldsFragment>;
+  /** The threads a Mail list showed from the cache's evaluation when the
+   * Trash began: until the Trash is queued, the cache's lists still have
+   * them. */
+  listed: Set<string>;
   authorizationEpoch?: string;
   /** The Trash's batches, each with the write that sent it. */
   trashes: { write: EmailFolderWrite; threadIds: readonly string[] }[];
 };
 
 export function emailTrashRestorePoint(): EmailTrashRestorePoint {
-  return { threads: new Map(), trashes: [] };
+  return { threads: new Map(), listed: new Set(), trashes: [] };
 }
 
-/** At Undo, before its restore can be queued: a thread whose Trash the
- * cache has not queued yet is still in the cache's lists, so it shows again
- * now, and a restore hold keeps it shown through the Trash's prediction
- * until the restore's own is in. Returns the hold's release, for once the
- * restore holds the threads itself. */
+/** At Undo, before its restore can be queued: a thread a list showed from
+ * the cache, whose Trash the cache has not queued yet, is still in the
+ * cache's lists, so it shows again now, and a restore hold keeps it shown
+ * through the Trash's prediction until the restore's own is in. Any other
+ * thread stays hidden, as one of a queued Trash does: a list can show it
+ * only from a server page, which the cache's evaluation overrules once the
+ * Trash's prediction is queued, so it would show and drop out again.
+ * Returns the hold's release, for once the restore holds the threads
+ * itself. */
 export function showEmailUndo(
   restorePoint: EmailTrashRestorePoint,
   threadIds: readonly string[]
@@ -106,7 +114,8 @@ export function showEmailUndo(
   const { release } = holdEmailRestore(emailFolderWrite(), threadIds);
   const unqueued = restorePoint.trashes
     .filter(({ write }) => write.transactionId() === undefined)
-    .flatMap((trash) => trash.threadIds);
+    .flatMap((trash) => trash.threadIds)
+    .filter((id) => restorePoint.listed.has(id));
   emailTrashHoldsOf(unqueued)(unqueued);
   return release;
 }
@@ -568,7 +577,10 @@ function keepTrashRestorePoint(
     return Promise.resolve();
   return Telemetry.span('email.trash.restore_point', async (span) => {
     span.setAttr('email.thread_count', threadIds.length);
-    for (const [id, thread] of shown) restorePoint.threads.set(id, thread);
+    for (const [id, thread] of shown) {
+      restorePoint.threads.set(id, thread);
+      restorePoint.listed.add(id);
+    }
     span.setAttr('email.restore_point.from_list', shown.size);
     const unshown = threadIds.map(String).filter((id) => !shown.has(id));
     let fromCache = 0;
