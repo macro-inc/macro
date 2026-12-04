@@ -1,0 +1,22 @@
+packages/sdk/src/entities/imports/namespace.ts
+  s_bc87ec3176bf01::t_23b89e867609b3 63,110-111,150-152
+  s_bc87ec3176bf01::t_11a5b110ec6164 153-154
+packages/sdk/src/entities/imports/namespace.test.ts
+  s_bc87ec3176bf01::t_23b89e867609b3 188-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a548332a3c2cc36c45289f240419a20297792c1d",
+  "prompts": {},
+  "sessions": {
+    "s_bc87ec3176bf01": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c925c616-3c0c-4ad6-85f9-7ef3b482006d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

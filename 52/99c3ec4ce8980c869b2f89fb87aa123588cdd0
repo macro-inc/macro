@@ -1,0 +1,14 @@
+docs/agent-guide/channels.md
+  h_659b58cf3b37bf 193,210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5299c3ec4ce8980c869b2f89fb87aa123588cdd0",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

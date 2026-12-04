@@ -1,0 +1,23 @@
+apps/web/src/features/settings/connections/github-item.test.tsx
+  s_f632cbe2f3d25c::t_b351a67a795bde 137-150
+apps/web/src/features/settings/connections/integration-items.tsx
+  s_f632cbe2f3d25c::t_3b9cc34f269a79 245-264
+docs/agent-guide/settings.md
+  s_f632cbe2f3d25c::t_585c803bdfd1f1 954-955
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3ecd6d3beb994f9a43694317b7e8f96aea120976",
+  "prompts": {},
+  "sessions": {
+    "s_f632cbe2f3d25c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "31b2a0aa-055a-4eef-be7b-9c8c5c53a0bb",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

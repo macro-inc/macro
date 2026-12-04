@@ -1,0 +1,75 @@
+docs/design/agent-teammates.md
+  s_2a1e7bb130dfd2::t_1faccb1f30a4ea 125-132
+packages/teammate/ARCHITECTURE.md
+  s_2a1e7bb130dfd2::t_4a42eed3e23f0c 39
+packages/teammate/PROMPTS.md
+  s_2a1e7bb130dfd2::t_f003b5b2e6e962 44
+packages/teammate/behavior/agent/pi/test/cold-wake.ts
+  s_2a1e7bb130dfd2::t_abff29cdfa26e4 49
+packages/teammate/behavior/agent/pi/test/pi.test.ts
+  s_d44b31d594179a::t_7003389c888749 147,1080-1100
+packages/teammate/behavior/agent/pi/test/sol-wake.test.ts
+  s_2a1e7bb130dfd2::t_d882aa1c04786b 146
+packages/teammate/behavior/agent/pi/time.ts
+  s_2a1e7bb130dfd2::t_075cd15fe927b6 16-17,24,27-29,32-33
+packages/teammate/behavior/capabilities/about/index.ts
+  s_2a1e7bb130dfd2::t_09176cd70fbfe7 43-46,53,57
+packages/teammate/behavior/capabilities/calls/test/pi-brain.test.ts
+  s_2a1e7bb130dfd2::t_e062e31ff88bb8 65
+packages/teammate/behavior/capabilities/captcha/test/fallback.test.ts
+  s_2a1e7bb130dfd2::t_73fe1909806b7b 177
+packages/teammate/behavior/context/settings.ts
+  s_2a1e7bb130dfd2::t_23ab0a01db1756 1,105-110,112-113,115,120-123,126-131,137,153-156,160,162-163,165,170
+packages/teammate/behavior/context/test/settings.test.ts
+  s_d44b31d594179a::t_29fa1f4c5abbbf 3-4,95-97,112-118,123-138
+packages/teammate/behavior/prompt/current-time-unknown.md
+  s_2a1e7bb130dfd2::t_15415c52c4963e 1
+packages/teammate/behavior/prompt/current-time-utc.md
+  s_2a1e7bb130dfd2::t_3e0d516192fe4b 1
+packages/teammate/behavior/prompt/current-time.md
+  s_2a1e7bb130dfd2::t_4786e61abe3f5f 1
+packages/teammate/behavior/prompt/current-time.ts
+  s_2a1e7bb130dfd2::t_7a3afe565ff12b 9,25-30,33-34,37-43
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_5d416f3bce2fe7::t_ad5e6f94ffdb78 72,74-76
+packages/teammate/behavior/prompt/test/prompts.test.ts
+  s_d44b31d594179a::t_193b017dbc2a42 119-125
+packages/teammate/eval/arms.ts
+  s_2a1e7bb130dfd2::t_1962d65cb51d74 105
+packages/teammate/eval/fixtures/chat.ts
+  s_d44b31d594179a::t_7effd89e0e60aa 205,234-246,248-250,252-258,502,510-513,523,533,548,563
+packages/teammate/index.ts
+  s_d44b31d594179a::t_66fcded904ac1b 71,557-563,569,582
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "68bd73301d230b9e12b87dd236f87951118d78a9",
+  "prompts": {},
+  "sessions": {
+    "s_2a1e7bb130dfd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d017431-8770-4407-8d25-b333c16361e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5d416f3bce2fe7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2797ffc1-eb53-4e50-b65f-ab161644fbcd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d44b31d594179a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f3486f9b-056c-4b4a-b4a6-ca28648a8ae7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

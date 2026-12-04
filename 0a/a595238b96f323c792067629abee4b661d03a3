@@ -1,0 +1,172 @@
+apps/web/src/features/block-channel/component/NewChannelBlockAdapter.test.tsx
+  s_8f34767c8bc9e5::t_e5170505b87eb0 4,16,61-67,124,128,264-277
+  s_8f34767c8bc9e5::t_cb644bfffbfeb1 278-285
+apps/docs/product/channels.mdx
+  s_ca69b60850105c::t_1d3ace98c14007 57-64
+apps/docs/product/search.mdx
+  s_ca69b60850105c::t_8b3a2c74cc1dc2 49
+apps/web/AGENTS.md
+  s_ca69b60850105c::t_423afaab57812d 1193-1195
+apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+  s_ca69b60850105c::t_9377b2940c969e 112
+apps/web/src/features/block-channel/component/NewChannelBlockAdapter.tsx
+  s_ca69b60850105c::t_9a47d93c17fd45 144,154,159-160,516-520,525,557,647-651,657,673,748-753,757
+apps/web/src/features/block-pdf/component/SimpleSearch.tsx
+  s_ca69b60850105c::t_2a8c1954c593db 1-4,24,104
+apps/web/src/features/channel/Call/ChannelCallTab.tsx
+  s_ca69b60850105c::t_91746bfffa2aad 61,67,96-98,110-111,127-130,142,148-150,178
+apps/web/src/features/channel/Call/open-channel-call-tab.ts
+  s_ca69b60850105c::t_98159b5d8f780e 12-15,31,39
+apps/web/src/features/channel/Call/tests/channel-call-auto-join.test.tsx
+  s_ca69b60850105c::t_5cd99ffc245f6f 1-2,4,6,12-13,20,23-33,35-49,91-127
+apps/web/src/features/channel/Call/tests/open-channel-call-tab.test.ts
+  s_ca69b60850105c::t_25f84d4cd65460 82-96
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_ca69b60850105c::t_bcd55e0f526d0e 139,758,990-997
+apps/web/src/features/channel/Channel/ChannelDetail.tsx
+  s_ca69b60850105c::t_cf05cebf29e28b 571,577,613-615,621,725-730,735
+apps/web/src/features/channel/Channel/channel-find-field.tsx
+  s_ca69b60850105c::t_de9b80dde6c4cb 1-38
+apps/web/src/features/channel/Channel/channel-find-query.test.ts
+  s_ca69b60850105c::t_cc5e8c9a006f8c 1-83
+apps/web/src/features/channel/Channel/channel-find-query.ts
+  s_ca69b60850105c::t_67e2360abd3339 1-58
+apps/web/src/features/channel/Channel/create-channel-find-bar.ts
+  s_ca69b60850105c::t_a3f602f05ba2fb 24,33-34,57-59,62-64,68,73,76,81,85,115
+apps/web/src/features/channel/Channel/link.ts
+  s_ca69b60850105c::t_90e5589d79b520 14,65,67-71
+apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx
+  s_8f34767c8bc9e5::t_aa5839a61e7012 24,32,105-110,164-168,191,199,327-346
+apps/web/src/features/channel/Channel/use-channel-tab-items.tsx
+  s_ca69b60850105c::t_2f1d9baed18526 17-18,21-25,55
+apps/web/src/features/channels-view/AGENTS.md
+  s_ca69b60850105c::t_3232421a3674d6 25
+apps/web/src/features/channels-view/live-calls-sidebar.tsx
+  s_ca69b60850105c::t_c9269f76a89a6c 5,36,38-39
+apps/web/src/features/meetings/components/live-calls-sidebar.test.tsx
+  s_ca69b60850105c::t_8d89406a15558a 1-2,4,9-74,124-174
+apps/web/src/features/next-soup/core/search-operator-completions.test.ts
+  s_ca69b60850105c::t_5bd55d4fb10ccf 54-72
+apps/web/src/features/next-soup/core/search-operator-completions.ts
+  s_ca69b60850105c::t_c67afbcf4501f7 14,152-153,267-275
+apps/web/src/features/next-soup/core/search-operators.test.ts
+  s_ca69b60850105c::t_c371ded608a072 9,358-403
+apps/web/src/features/next-soup/core/search-operators.ts
+  s_ca69b60850105c::t_bacbf83ecd2b31 81-90,440-441,446-447,455,457-458,661-665,669,704-707,710-711,715-716,801-802,804
+apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-highlight.ts
+  s_ca69b60850105c::t_38ede9acf507d8 3,66-67,70-80,85,88-91,95-98
+apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-values.ts
+  s_ca69b60850105c::t_8b64d4d6b9881f 22,28,38-66
+apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-keys.test.tsx
+  s_ca69b60850105c::t_5c6bba0dee9dae 1-127
+apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx
+  s_ca69b60850105c::t_0889686e671b26 8-11,30,34,52-62,64-73,90-91,95,206-208,233-239,243,287-290,305-308,314-335,339,345-350,360-366,403,448-453,467-470,474-476,493-497,502,524-529
+apps/web/src/features/settings/Admin.tsx
+  s_ca69b60850105c::t_ad145a76de141d 14,43,75-76
+apps/web/src/features/settings/browser-test/integrations-list/fixture.tsx
+  s_ca69b60850105c::t_3effdf82df712f 1-140
+apps/web/src/features/settings/browser-test/integrations-list/index.html
+  s_ca69b60850105c::t_0e7de195afbc68 1
+apps/web/src/features/settings/browser-test/integrations-list/integrations-list.browser.e2e.ts
+  s_ca69b60850105c::t_d6527cb0966c4b 1-110
+apps/web/src/features/settings/browser-test/integrations-list/playwright.config.ts
+  s_ca69b60850105c::t_a73b532f7e05f9 1-45
+apps/web/src/features/settings/browser-test/integrations-list/vite.config.ts
+  s_ca69b60850105c::t_469559b1abc4a9 1-32
+apps/web/src/features/settings/components/cache-sync-debug.tsx
+  s_ca69b60850105c::t_641ff2fb132d61 1-380
+apps/web/src/features/settings/connections/integrations-list.tsx
+  s_ca69b60850105c::t_460d772f0442b3 100-101,116-117,126-149,156,203-206,209,244
+apps/web/src/features/settings/connections/integrations-view.tsx
+  s_ca69b60850105c::t_27d001133a5403 44,325-330,332-345,347
+apps/web/src/lib/core/component/FindBar.test.tsx
+  s_ca69b60850105c::t_5fe7a9b97e3b21 1-58
+apps/web/src/lib/core/component/FindBar.tsx
+  s_ca69b60850105c::t_1ed27712b2774b 9,61-63,66,72-96,134-152,154-177,194,200,203,206
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/MagicChipPullRequest.test.tsx
+  s_ca69b60850105c::t_1f031882950f36 2-3,8-14,37-39,83,101,184,207-216
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/MagicChipPullRequest.tsx
+  s_ca69b60850105c::t_820591ded622f8 8,11,13,105-109,111-146
+apps/web/src/lib/core/component/createFindBarController.ts
+  s_ca69b60850105c::t_2df06caece4a75 21-26,43,63,116
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_ca69b60850105c::t_1464a21bdb2c52 67
+apps/web/src/lib/queries/soup/backfill.ts
+  s_ca69b60850105c::t_560ebf154be3a0 65,67-71,1072-1079,1120,1178-1197,1200-1214
+apps/web/src/lib/queries/soup/search.ts
+  s_ca69b60850105c::t_f6f335be6112d4 204,206-208
+apps/web/src/lib/queries/soup/sync/policy.ts
+  s_ca69b60850105c::t_ad87b2b2b782fb 55-60
+apps/web/src/lib/queries/soup/sync/stream.ts
+  s_ca69b60850105c::t_940718f3f97fa0 24-25,57-63,212-214,224-230,368-374,385-392,416-458,499,519,547-564,568-570,592,595-597,634,659-665,667,670
+apps/web/src/lib/queries/soup/sync/sync-debug.test.ts
+  s_ca69b60850105c::t_fa3da21bc5c92a 1-444
+apps/web/src/lib/queries/soup/sync/sync-debug.ts
+  s_ca69b60850105c::t_628828c8456a7c 1-495
+crates/opensearch_client/src/search/channels.rs
+  s_ca69b60850105c::t_5aa7b023110fb0 57-61,70,93-99,114-120,211-214
+crates/opensearch_client/src/search/channels/test.rs
+  s_ca69b60850105c::t_5a606da1b33076 177-220
+crates/opensearch_client/tests/content_search/channel_senders.rs
+  s_ca69b60850105c::t_3533e41b2151d0 1-210
+crates/opensearch_client/tests/content_search/main.rs
+  s_ca69b60850105c::t_9d8c2f70ca1576 20
+crates/search_service/AGENTS.md
+  s_ca69b60850105c::t_90c4d8d067f073 266-271
+crates/search_service/src/api/search/channel.rs
+  s_ca69b60850105c::t_2fba4067ed6b52 370-406,456-463
+crates/search_service/src/api/search/channel/test.rs
+  s_ca69b60850105c::t_cdcc482f00d9ca 987-1031
+docs/agent-guide/calls.md
+  s_ca69b60850105c::t_2aadea29d56267 40-45,47
+docs/agent-guide/channels.md
+  s_ca69b60850105c::t_a5bf02adf354c9 992-1015,1360-1367,1370-1372
+docs/agent-guide/settings.md
+  s_ca69b60850105c::t_c08743d1a421a3 451,869-873
+docs/architecture/streamed-cache-sync.md
+  s_ca69b60850105c::t_0c626b77042ca4 672-681
+docs/runbooks/streamed-cache-sync.md
+  s_ca69b60850105c::t_e4c8b3399d157b 109-111
+packages/starter-agent/behavior/agent/claude.ts
+  s_ca69b60850105c::t_349ce85cf11d79 17-23,107,139-140,181-185,240-242,256-283,293,328
+packages/starter-agent/behavior/agent/computer.ts
+  s_ca69b60850105c::t_258fbca300d160 1-156
+packages/starter-agent/behavior/agent/test/computer.test.ts
+  s_ca69b60850105c::t_2b2f8c12142479 1-385
+packages/starter-agent/behavior/capabilities/browser/DESIGN.md
+  s_ca69b60850105c::t_31eaac213ae01f 11,24-28
+packages/starter-agent/behavior/capabilities/browser/browse.ts
+  s_ca69b60850105c::t_e6012a44af0aa9 4-6,10-14,55-75,77-108,110-113
+packages/starter-agent/behavior/capabilities/browser/index.ts
+  s_ca69b60850105c::t_8d957299d75762 15-22
+packages/starter-agent/behavior/capabilities/browser/test/browse.test.ts
+  s_ca69b60850105c::t_d4033a5eefbe9a 5,60-70,80,96-99,109,120-122,125,129-188
+packages/starter-agent/behavior/capabilities/browser/test/chromium.test.ts
+  s_ca69b60850105c::t_11b35302e94bc2 9,26-32,56-59,62,80
+packages/starter-agent/index.ts
+  s_ca69b60850105c::t_726341acffa1a8 29,225-227,242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0aa595238b96f323c792067629abee4b661d03a3",
+  "prompts": {},
+  "sessions": {
+    "s_8f34767c8bc9e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55458056-d4d3-4104-afdd-cb9e6bd291ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ca69b60850105c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29c57e57-d3a4-45d1-9925-258b9f3e1eed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+docs/design/generative-ui.md
+  s_dccf71ad45a404::t_978c8957e27151 1-231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4f6ae6bd05edca57e3e5da736b31b08338476e08",
+  "prompts": {},
+  "sessions": {
+    "s_dccf71ad45a404": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89babfc0-9519-4820-a07c-de3a5d5ade9f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

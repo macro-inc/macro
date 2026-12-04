@@ -1,0 +1,19 @@
+apps/web/src/features/agents-view/views/AgentsView.tsx
+  s_a7141bc49262f1::t_0596dda4aa9310 190-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bda0c050f1ffb44d0d74eba50f582bba9782bd40",
+  "prompts": {},
+  "sessions": {
+    "s_a7141bc49262f1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "685dbc93-3955-4caf-b572-0a0dc9128764",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

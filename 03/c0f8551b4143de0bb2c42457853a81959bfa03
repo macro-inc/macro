@@ -1,0 +1,44 @@
+crates/agent_code_mode/src/domain/reviews.rs
+  s_00b6868c552688::t_e4c185998a7223 450
+  s_00b6868c552688::t_db017f15fa1e9f 132-140,260-261,445-449,456
+services/agent_harness_service/src/lib.rs
+  s_00b6868c552688::t_ab2c2385531b72 1959-1960,1966
+crates/agent_harness/src/domain/service/deliver.rs
+  s_00b6868c552688::t_452a1099fdc7d7 508-517
+services/agent_harness_service/src/code_mode/review_origins/test.rs
+  s_00b6868c552688::t_452a1099fdc7d7 4-5,20-24,110-113
+  s_00b6868c552688::t_3f730750107087 1-3,6-19,25-70,72-109,114-127
+  s_00b6868c552688::t_e4c185998a7223 71
+crates/agent_code_mode/src/domain/reviews/test.rs
+  s_00b6868c552688::t_db017f15fa1e9f 123,176,298
+  s_00b6868c552688::t_ab2c2385531b72 385-400
+services/agent_harness_service/src/code_mode/review_origins.rs
+  s_00b6868c552688::t_ab2c2385531b72 1-3,6,14-15,17-19,27,30-34,37
+services/agent_harness_service/src/code_mode/reviews.rs
+  s_00b6868c552688::t_db017f15fa1e9f 141,161-164
+  s_00b6868c552688::t_5668671a4ff30d 165
+crates/agent_code_mode/AGENTS.md
+  s_00b6868c552688::t_8af76d21d06f7a 55-58
+crates/agent_harness/AGENTS.md
+  s_00b6868c552688::t_bda703c3fa5b0e 65,68,70-83
+crates/agent_harness/src/domain/owner_wakes.rs
+  s_00b6868c552688::t_4672fb1a67734f 1,3-12,17,39-41
+services/agent_harness_service/AGENTS.md
+  s_00b6868c552688::t_554c4789476f7e 796
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "03c0f8551b4143de0bb2c42457853a81959bfa03",
+  "prompts": {},
+  "sessions": {
+    "s_00b6868c552688": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a07c1411-bac7-4443-b547-c623a74c6609",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

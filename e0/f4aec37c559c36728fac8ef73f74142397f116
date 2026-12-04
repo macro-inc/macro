@@ -1,0 +1,85 @@
+apps/web/src/features/agents-view/model-selector.tsx
+  s_f4a6cab8ee6726::t_fb30d265a2da7c 21
+  s_f4a6cab8ee6726::t_adaca1e9d42d86 90-95
+  s_f4a6cab8ee6726::t_38672b8fa7ca21 2
+apps/web/src/features/agents-view/core/plan-locked-models.ts
+  s_f4a6cab8ee6726::t_2c5a80742e5698 1,3-23
+  s_d5eaaa38daad27::t_f7ba04ec8d1e90 2
+apps/web/src/features/agents-view/views/shared/model-selection-list.tsx
+  s_f4a6cab8ee6726::t_11f8e88643ec37 133-139
+apps/web/src/features/agents-view/components/unified-model-selector/model-rows.tsx
+  s_f4a6cab8ee6726::t_dc82a27815c654 5,11-15,37,40-46,57-64
+  s_d5eaaa38daad27::t_1e1fd2d3ceac45 1
+apps/web/src/features/agents-view/AGENTS.md
+  s_f4a6cab8ee6726::t_b45d363e7d519c 58
+  s_fc80ded84632f6::t_34345253ef581a 104
+apps/web/src/features/agents-view/views/agent-model-picker.tsx
+  s_f4a6cab8ee6726::t_b8342546402140 31-40
+  s_f4a6cab8ee6726::t_bd96ad6548de11 1,4,23
+apps/web/src/features/block-agent/component/AgentComposer.test.tsx
+  s_f4a6cab8ee6726::t_c260474d60a818 146-149
+apps/web/src/features/agents-view/browser-test/new-conversation.tsx
+  s_f4a6cab8ee6726::t_9948eb42cbdb56 131-147
+  s_f4a6cab8ee6726::t_c6b0b8816c6570 8,18,25,73-75,88-89,100-104
+apps/web/src/features/home/home-agent-composer.test.tsx
+  s_f4a6cab8ee6726::t_c260474d60a818 35
+apps/web/src/features/agents-view/components/unified-model-selector/root.tsx
+  s_f4a6cab8ee6726::t_b8942c13eccf22 40-41
+apps/web/src/lib/i18n/locales/en/agent-controls.ts
+  s_f4a6cab8ee6726::t_dc82a27815c654 11
+apps/web/src/features/agents-view/views/NewChatPage.test.tsx
+  s_f4a6cab8ee6726::t_8151bfd745f25a 95,1631-1636,1638,1640-1649,1654-1663,1665,1667-1672
+  s_f4a6cab8ee6726::t_bebe76ffe17b7b 1639,1664,1666
+  s_f4a6cab8ee6726::t_8d3ce830b58927 1637,1650-1653
+  s_f4a6cab8ee6726::t_c8adf889d4478c 9
+docs/agent-guide/ai-chat.md
+  s_f4a6cab8ee6726::t_b45d363e7d519c 1679
+  s_f4a6cab8ee6726::t_26bfd9d4039231 2660-2665,2679-2680
+apps/web/src/features/agents-view/views/NewChatPage.tsx
+  s_f4a6cab8ee6726::t_bd96ad6548de11 59,239
+  s_f4a6cab8ee6726::t_b8342546402140 637-646
+  s_d5eaaa38daad27::t_0fa98a771d3b16 11
+apps/web/src/features/routines/views/routine-execution-picker.test.tsx
+  s_f4a6cab8ee6726::t_c260474d60a818 33
+apps/web/src/features/agents-view/browser-test/locked-models.browser.e2e.ts
+  s_f4a6cab8ee6726::t_9948eb42cbdb56 36
+  s_f4a6cab8ee6726::t_82f0eb3fe50b6c 41-42
+  s_f4a6cab8ee6726::t_7a57b41a4de1c2 47,49,54-56
+  s_f4a6cab8ee6726::t_e02003c5051105 1-35,37-40,43-46,48,50-53,57-59
+apps/web/src/features/agents-view/core/plan-locked-models.test.ts
+  s_f4a6cab8ee6726::t_3aa638f8311bee 1-32
+apps/web/src/features/block-agent/component/AgentComposer.tsx
+  s_d5eaaa38daad27::t_7058dcd6d10cd9 2,21,195-202,431
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e0f4aec37c559c36728fac8ef73f74142397f116",
+  "prompts": {},
+  "sessions": {
+    "s_d5eaaa38daad27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d54108fd-bbbd-46d8-b9c9-e30e1ea6e20b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f4a6cab8ee6726": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df84bf4e-4950-4aca-ba7b-b932895ce9f8",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_fc80ded84632f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8ba4af1-1c6d-48e9-91df-c693fd112f05",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

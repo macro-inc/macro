@@ -1,0 +1,91 @@
+crates/agent_api_keys/src/domain/funding.rs
+  s_95009923e76bdb::t_48136638864f15 110,157,185,190-194,200
+  s_95009923e76bdb::t_dd2dfe2cdb9a63 1-109,111-156,158-184,186-189,195-199,201-211
+crates/agent_inmem/src/outbound/manager.rs
+  s_95009923e76bdb::t_a903c28bbf42fc 11
+  s_95009923e76bdb::t_96f60cbeb8cf62 77,104,114-117,119-120,198
+crates/agent_inmem/src/domain/admission.rs
+  s_95009923e76bdb::t_99bd5a0e9cd974 1,3,5,12-13,17-18,20,22-27
+crates/agent_inmem/src/outbound/manager/test.rs
+  s_95009923e76bdb::t_e1a813365059c0 330-331,333,477-479,482,1077-1079,1082
+  s_95009923e76bdb::t_95e196bcb5b726 332,480-481,1080-1081
+crates/agent_api_keys/src/domain/funding/test.rs
+  s_95009923e76bdb::t_93f8986fb94c85 1-53,56,58-171
+  s_95009923e76bdb::t_8691d538b55983 54-55,57
+crates/agent_inmem/src/domain/agent/compaction.rs
+  s_95009923e76bdb::t_bf10fe2804684a 7-9,65,67-69,203,207-208,235,379,438,442-443,447,449,462-463,483-484,514-515,524-525,606-625,632-633,649,659
+  s_95009923e76bdb::t_c1891d80ab908f 293-297,312-322,364,368-372
+rules/ast-grep-tests/rust-agent-session-runtimes-hold-no-admission-test.yml
+  s_95009923e76bdb::t_ec1edc46cb0e8d 1-9
+crates/agent_harness/src/domain/service.rs
+  s_95009923e76bdb::t_6f967f2bb63c78 140-141,372,669-672,674-675
+crates/agent_inmem/src/domain/admission/test.rs
+  s_95009923e76bdb::t_b818c1299c0f8d 1-2,5-6,9-18,27-34,40-49,55,60-70,78,80-84
+crates/agent_harness/src/domain/service/admission.rs
+  s_95009923e76bdb::t_6f967f2bb63c78 191,195-202,319,322
+services/agent_harness_service/src/lib.rs
+  s_95009923e76bdb::t_7e7b9171cbef5e 1081,1090-1092
+  s_95009923e76bdb::t_3529d7096386ee 1100,1783
+  s_95009923e76bdb::t_63106e29d70ff3 1078-1080
+crates/agent_inmem/src/domain/engine.rs
+  s_95009923e76bdb::t_c5a824ae39abbe 86-90
+  s_95009923e76bdb::t_0b0ed0acc1f507 9
+rules/ast-grep/rust-agent-session-funding-admits.yml
+  s_95009923e76bdb::t_ec1edc46cb0e8d 1-28
+crates/agent_inmem/src/domain/agent.rs
+  s_95009923e76bdb::t_96f60cbeb8cf62 20
+  s_95009923e76bdb::t_83d3017073a7f8 50,146-149,319,322-323,325-326,333-353,355-358,992-995,998,1000,1011-1016,1018-1019,1047,1093
+  s_95009923e76bdb::t_25e58b6c081a1e 1017
+rules/ast-grep/rust-agent-session-runtimes-hold-no-admission.yml
+  s_95009923e76bdb::t_ec1edc46cb0e8d 1-24
+crates/agent_inmem/src/rig_engine.rs
+  s_95009923e76bdb::t_c5a824ae39abbe 611,638,646-647,831
+crates/agent_inmem/src/testing.rs
+  s_95009923e76bdb::t_99bd5a0e9cd974 36,244
+  s_95009923e76bdb::t_11e9cd8ca5e190 27-35,37-38
+crates/agent_api_keys/Cargo.toml
+  s_95009923e76bdb::t_48136638864f15 18
+crates/agent_api_keys/src/domain.rs
+  s_95009923e76bdb::t_48136638864f15 1,6
+crates/agent_harness/src/domain/service/test/quota.rs
+  s_95009923e76bdb::t_b38173ed91a5aa 79-86,89-95,102-104,412-413,527,575-576,734-735,887,935,960,972-973,976-979,981
+crates/agent_inmem/src/domain/agent/test.rs
+  s_95009923e76bdb::t_4a1cf65de46857 187,1307-1345,1986-1987,1989,2048-2049,2051,2143-2144,2146,2253-2254,2256,3290-3291,3293
+  s_95009923e76bdb::t_49f0bdf5ba5bef 1988,2050,2145,2255,3292
+rules/ast-grep-tests/rust-agent-session-funding-admits-test.yml
+  s_95009923e76bdb::t_ec1edc46cb0e8d 1-19
+Cargo.lock
+  s_95009923e76bdb::t_730d35270817a5 304
+crates/agent_api_keys/AGENTS.md
+  s_36fd91c34e1916::t_195fbeaff75710 14-19,31,38-39,52-58
+crates/agent_inmem/AGENTS.md
+  s_36fd91c34e1916::t_0ae3321eca8b79 37-43,60
+crates/agent_inmem/src/outbound/local_attachments/test.rs
+  s_95009923e76bdb::t_9739ddc62af2f5 164
+crates/agent_inmem/src/outbound/rig_engine/test/code_tools.rs
+  s_95009923e76bdb::t_5e8654776bf00b 76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3778f42a7f7fcfb8bdb8116d5a47d80739140e20",
+  "prompts": {},
+  "sessions": {
+    "s_36fd91c34e1916": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "edb7fdbd-079c-4406-9030-14c7e5d1fc32",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_95009923e76bdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6829df14-ccca-4331-ac4a-7487be79f327",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

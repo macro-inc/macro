@@ -1,0 +1,28 @@
+crates/agent_inmem/src/outbound/rig_engine/test.rs
+  s_975b3cf6328b3d::t_52068ee595bde3 491-511
+crates/agent_inmem/src/rig_engine.rs
+  s_975b3cf6328b3d::t_cfe53bc10e14b3 1177-1178
+  s_975b3cf6328b3d::t_9ea490e52f502e 1215-1218
+  s_975b3cf6328b3d::t_1a929ee660b9ba 1233-1248
+  s_975b3cf6328b3d::t_9333f5d89e3424 680-681,1139-1140
+  s_975b3cf6328b3d::t_5587ff39de2b31 687
+crates/agent_inmem/AGENTS.md
+  s_975b3cf6328b3d::t_ba4e5a6e3f0544 127-129
+  s_975b3cf6328b3d::t_431892dcc5a58b 130-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "833ff69dcdafac02f1ac7b9c2373c8d3b958e2cb",
+  "prompts": {},
+  "sessions": {
+    "s_975b3cf6328b3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6dfd4d19-38de-4064-8b5f-7e02e73ba573",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+apps/web/src/features/crm/macrocn/workspace.story.tsx
+  s_4173ff91ac3cbc::t_29e80e629b285c 46-48
+  s_4173ff91ac3cbc::t_04183c4869a8b2 1,4-8,14-45,49-65,67-81,83-117,125-167
+  s_4173ff91ac3cbc::t_23e6cc175725ff 2-3,9-13,66,82,118-124
+apps/web/src/features/crm/macrocn/crm-fixture.tsx
+  s_4173ff91ac3cbc::t_9784c5232296ff 9-15,17-21,23-218,221-245,249-367,373-376,378-424,429-431,433-445,448,450-457,475-503,506-543,545-593,595-618,623,628
+  s_4173ff91ac3cbc::t_29e80e629b285c 432,504-505,594
+  s_4173ff91ac3cbc::t_fdf02c2f80434f 368-372,377
+  s_4173ff91ac3cbc::t_23e6cc175725ff 1-8,16,22,246-248,425-428,446-447
+  s_4173ff91ac3cbc::t_a7887df06cc2f9 219-220,449,458-474,544,619-622,624-627
+apps/web/src/macrocn/frames/side-panel.tsx
+  s_4173ff91ac3cbc::t_ec8802e7b1006b 8-23
+  s_4173ff91ac3cbc::t_e452ee2318a6a6 1-7,24-32
+apps/web/src/features/crm/macrocn/record.story.tsx
+  s_4173ff91ac3cbc::t_6801a8a8292949 2,4-269,273-338,348-352,362-461
+  s_4173ff91ac3cbc::t_29e80e629b285c 1,339-342,344-347,353-356,358-361
+  s_4173ff91ac3cbc::t_23e6cc175725ff 3,270-272,343,357
+apps/web/src/macrocn/families/crm-record.tsx
+  s_1b46e890e3f98d::t_0da227d86e0c06 1-18
+apps/web/src/macrocn/families/crm-workspace.tsx
+  s_1b46e890e3f98d::t_1dfbb32772a5d1 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "40eb359df3927e37ba819457663cb85dc3b425c2",
+  "prompts": {},
+  "sessions": {
+    "s_1b46e890e3f98d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "00f31958-f4a9-4868-b4d5-ced77c275c2a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

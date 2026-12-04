@@ -1,0 +1,23 @@
+crates/event_access/ACCESS_MODEL.md
+  s_b80a4091643509::t_72f278781e4b30 77-83
+crates/event_stream/AGENTS.md
+  s_b80a4091643509::t_75cb33d9b2e386 19-23,32-35,107-130
+crates/webhook/README.md
+  s_b80a4091643509::t_92e3755457e84e 263-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b823afb0a8e4991bb7c44215e566fa365571e623",
+  "prompts": {},
+  "sessions": {
+    "s_b80a4091643509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b40b795-c597-4ea6-9bf1-e91e02091695",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

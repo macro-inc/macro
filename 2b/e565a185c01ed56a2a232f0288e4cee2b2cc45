@@ -1,0 +1,315 @@
+.sqlx/query-0cbbac3bf2512dfdebf3056cae341bedef88cd3562af1fb40c63ffb9aeb3dbd7.json
+  s_2a1e7bb130dfd2::t_020d44e7d7f742 3,28-32,37,42,47,52,57,62,67,89,100
+.sqlx/query-904e569ff30951dfc8cfc47c78cbf8300a03b0e3d9afb10ab964db1dcdfae97b.json
+  s_2a1e7bb130dfd2::t_7c775c87bd612c 1-25
+.sqlx/query-9723a901a72c244b52119627cbb47c0ebac06f1f98489f88487c6cc94e6be856.json
+  s_2a1e7bb130dfd2::t_495e147f91012b 3,28-32,37,42,47,52,57,62,70,79,89
+.sqlx/query-a4032936029fa73df6ff45bafbc390ab1b937fbc7a45a625bba16536456141e2.json
+  s_2a1e7bb130dfd2::t_6077f50fc7fe42 3,20-24,30-31,37-38,41
+.sqlx/query-c159a99c6ee5a870197d7d37e0752e683bfb2176282fd89a10a78881a521a975.json
+  s_2a1e7bb130dfd2::t_2c02d90a944d28 3,28-32,37,42,47,52,57,62,67,72,77,82,99,113
+.sqlx/query-c5abd6a4d0b29556a6d275486de2843bf441e79abd3b7844e2ba6b8689723410.json
+  s_2a1e7bb130dfd2::t_740e6a2f5267c0 3,28-32,37,42,47,52,57,62,79,89
+.sqlx/query-f18f73395abeaacddd0cf086c65ed0f7bc70569f5428099c28dab27bc468c050.json
+  s_2a1e7bb130dfd2::t_a1724ece2ea01a 3,28-32,37,42,47,52,57,62,70-71,80,90
+.sqlx/query-f7ad1450f7d1e5b1bb8865d3c54ec4399a9ed03fd67dd55424c3225bb751a599.json
+  s_2a1e7bb130dfd2::t_cd930b1312cb83 3,28-32,37,42,58,64
+.sqlx/query-fac26a99872449abf94032999fd0552f1beadf834b8ddb809d3ffec8102ec1c6.json
+  s_2a1e7bb130dfd2::t_2fa35aa68ead8f 3,28-32,37,42,47,52,57,62,78,88
+Cargo.lock
+  s_2a1e7bb130dfd2::t_a56110b4954190 6076
+apps/docs/product/crm.mdx
+  s_2a1e7bb130dfd2::t_ada90a51e28459 33-34
+apps/web/src/features/agent-screen/browser-test/dm-header.tsx
+  s_2a1e7bb130dfd2::t_5ed9946dab3a05 3,8,10,14,20-22,40-49,52,61-82
+apps/web/src/features/agent-screen/browser-test/viewer.browser.e2e.ts
+  s_2a1e7bb130dfd2::t_0db43b1fa76667 665,673-677,679,689-711,714-718,723-726,728,731,738-743,746,768,771-781
+apps/web/src/features/block-channel/component/NewChannelBlockAdapter.tsx
+  s_2a1e7bb130dfd2::t_00699548af5d4d 350,374-381
+apps/web/src/features/channel/Call/CallContext.tsx
+  s_2a1e7bb130dfd2::t_3c9ef6187e5153 65,1193-1201,1203,1205
+apps/web/src/features/channel/Call/CallSessionController.ts
+  s_2a1e7bb130dfd2::t_6be15812a28546 44-48,66-84,105,135,161-163,168,178-207,210,244-284
+apps/web/src/features/channel/Call/native-call-key.ts
+  s_2a1e7bb130dfd2::t_8e4592dff77a65 1-24
+apps/web/src/features/channel/Call/native-call-lifecycle.ts
+  s_2a1e7bb130dfd2::t_11323f77b753ab 3,13-20
+apps/web/src/features/channel/Call/native-call-platform.ts
+  s_2a1e7bb130dfd2::t_8c1486078520b1 23-27
+apps/web/src/features/channel/Call/primitives/use-active-call-companion.ts
+  s_2a1e7bb130dfd2::t_a3dafb577190f9 8-9,19-28,66-67,70,73,77-80
+apps/web/src/features/channel/Call/tests/active-call-companion-orphan.test.ts
+  s_2a1e7bb130dfd2::t_c02b169e082d8d 1-82
+apps/web/src/features/channel/Call/tests/call-session-controller.test.ts
+  s_2a1e7bb130dfd2::t_12e8f947977989 2-11,15-23,26-28,55,57,62-78,85,125-223
+apps/web/src/features/channel/Call/tests/native-call-lifecycle.test.ts
+  s_2a1e7bb130dfd2::t_74b7b4b979d438 132-146
+apps/web/src/features/channel/Call/tests/native-call-platform.test.ts
+  s_2a1e7bb130dfd2::t_4e880d8e3c76ad 2-5,67-75
+apps/web/src/features/channel/Call/tests/native-meeting-drawer.test.ts
+  s_2a1e7bb130dfd2::t_fa6808c0adb361 1-127
+apps/web/src/features/channel/Call/use-callkit.ts
+  s_2a1e7bb130dfd2::t_2a3b473a8f315a 16,26-29,230-240,243-244,288-316,576-580
+apps/web/src/features/channel/Channel/ChannelDetail.tsx
+  s_2a1e7bb130dfd2::t_7967e228c3899a 29,327-332,348,386-394,476-481
+apps/web/src/features/crm/README.md
+  s_2a1e7bb130dfd2::t_364d8f9b3660cb 190-191,210-224
+apps/web/src/features/crm/browser-test/add-to-pipeline.tsx
+  s_2a1e7bb130dfd2::t_3527a9c0f34fd9 219
+apps/web/src/features/crm/browser-test/archive/contact-edit.browser.e2e.ts
+  s_2a1e7bb130dfd2::t_2d9bcde65174e4 21-36,969-1096
+apps/web/src/features/crm/browser-test/archive/preview-adapters.ts
+  s_2a1e7bb130dfd2::t_0199065d2c3198 30,155-163,201-208,334-349,364-365,460
+apps/web/src/features/crm/browser-test/stage-requirements.tsx
+  s_2a1e7bb130dfd2::t_b1dc8a82560204 94
+apps/web/src/features/crm/components/contact-linkedin-property.tsx
+  s_2a1e7bb130dfd2::t_eee38164d5706a 1-258
+apps/web/src/features/crm/context/crm-context.tsx
+  s_2a1e7bb130dfd2::t_02bc6aca2e532d 352-356
+apps/web/src/features/crm/core/contact.ts
+  s_2a1e7bb130dfd2::t_d3c9b5554e6774 1-2,11-15,87-94
+apps/web/src/features/crm/core/merge.ts
+  s_2a1e7bb130dfd2::t_ed29908154b491 55-63,83-84,128
+apps/web/src/features/crm/crm-adapter.ts
+  s_2a1e7bb130dfd2::t_63911b945bda51 100,482
+apps/web/src/features/crm/crm-entry-access.test.ts
+  s_2a1e7bb130dfd2::t_08c2c2d82e7444 7,14,57,77-80,107-109,112,115-140
+apps/web/src/features/crm/crm-user-action.tsx
+  s_2a1e7bb130dfd2::t_d15fee4783e6e0 4,6,11-16,18,45-67
+apps/web/src/features/crm/queries/contacts.test.tsx
+  s_2a1e7bb130dfd2::t_57d7b902468f67 3,10,166-281
+apps/web/src/features/crm/queries/contacts.ts
+  s_2a1e7bb130dfd2::t_c17f9eda089a63 12-18,20,198-314
+apps/web/src/features/crm/views/contact-header.tsx
+  s_2a1e7bb130dfd2::t_5e529205f432e6 11-15,120
+apps/web/src/features/crm/views/contact-properties.tsx
+  s_2a1e7bb130dfd2::t_cc8660dbc8a5a7 11-14,84-121
+apps/web/src/features/crm/views/merge-dialog.tsx
+  s_2a1e7bb130dfd2::t_36c9fd0d3610ab 40,1292-1296,1331-1354
+apps/web/src/features/crm/views/record-details-section.tsx
+  s_2a1e7bb130dfd2::t_f358cf17f88639 9-13,72-76
+apps/web/src/features/meetings/components/native-media-note.tsx
+  s_2a1e7bb130dfd2::t_1e42aeb3395acf 1-21
+apps/web/src/features/meetings/context/meeting-session.ts
+  s_2a1e7bb130dfd2::t_7f53b3c6f99ed0 1,81-89
+apps/web/src/features/meetings/core/meeting-media-path.test.ts
+  s_2a1e7bb130dfd2::t_ad98f5dc25a253 1-99
+apps/web/src/features/meetings/core/meeting-media-path.ts
+  s_2a1e7bb130dfd2::t_0f4cd41b347e4c 1-61
+apps/web/src/features/meetings/meeting-route.tsx
+  s_2a1e7bb130dfd2::t_c26661b3d49f05 7,13-16,38-42,44,117-145,194-201,206-209,212-214,217-223,225-250
+apps/web/src/features/meetings/native-meeting-return.ts
+  s_2a1e7bb130dfd2::t_08562cd0716b61 1-25
+apps/web/src/features/meetings/new-meeting-route.tsx
+  s_2a1e7bb130dfd2::t_ad984f2b1c9614 6-9,33-36,41,85-92,101-119,185-188,197-199,202-214,216-241,244
+apps/web/src/features/meetings/primitives/meeting-session-owner.ts
+  s_2a1e7bb130dfd2::t_1189f7c628ebcc 131-139
+apps/web/src/features/meetings/primitives/meeting-session.test.ts
+  s_2a1e7bb130dfd2::t_021023b92379d7 47
+apps/web/src/features/meetings/primitives/meeting-session.ts
+  s_2a1e7bb130dfd2::t_97c6ba2f5b1844 2,4,162,216-217,243-247,261-273,275-280,282
+apps/web/src/features/meetings/primitives/new-meeting.test.ts
+  s_2a1e7bb130dfd2::t_60239e3753a501 96
+apps/web/src/features/meetings/views/meeting-page-auth.test.tsx
+  s_2a1e7bb130dfd2::t_ef77bd04d4ec27 2-3,15,18-21,130,197,216-426
+apps/web/src/features/meetings/views/meeting-page.tsx
+  s_2a1e7bb130dfd2::t_80fa198983fcad 29,85-87,122-123,126-127,143-149,166,175,190-204,345-357
+apps/web/src/features/meetings/views/native-meeting-call.tsx
+  s_2a1e7bb130dfd2::t_bf2bc38c341e2a 1-108
+apps/web/src/features/settings/views/team-agent-dm-status.tsx
+  s_2a1e7bb130dfd2::t_c7bc32082041a8 335-336,338,342-349,355,357-359,367,415
+apps/web/src/lib/core/component/userCardActions.tsx
+  s_2a1e7bb130dfd2::t_ca7c7da7bb9816 2,33,91,148
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_2a1e7bb130dfd2::t_898ba878d37bdb 88-90
+apps/web/src/lib/i18n/locales/en/crm.ts
+  s_2a1e7bb130dfd2::t_96839c4c7d57f1 229-237
+apps/web/src/lib/service-clients/service-cognition/generated/tools/schemas.ts
+  s_2a1e7bb130dfd2::t_90a123d2fbb1aa 11042
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_2a1e7bb130dfd2::t_416c2f75e306cc 10819-10822,16447
+apps/web/src/lib/service-clients/service-storage/client.ts
+  s_2a1e7bb130dfd2::t_c6cae29e3bef87 168,2830-2848
+apps/web/src/lib/service-clients/service-storage/generated/schemas/crmContactResponse.ts
+  s_2a1e7bb130dfd2::t_b432ac1f010de7 9,45-47
+apps/web/src/lib/service-clients/service-storage/generated/schemas/crmContactResponseLinkedinUrl.ts
+  s_2a1e7bb130dfd2::t_e30a98a2eb5af7 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/droppedLinkedin.ts
+  s_2a1e7bb130dfd2::t_ba57bb7e32224f 1-16
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_2a1e7bb130dfd2::t_66d33a30e63f4b 890,1068,2109,2196,2642,2979
+apps/web/src/lib/service-clients/service-storage/generated/schemas/linkedinConflict.ts
+  s_2a1e7bb130dfd2::t_fcd170a81c853a 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/mergePreview.ts
+  s_2a1e7bb130dfd2::t_7f11d2f444481a 13,31
+apps/web/src/lib/service-clients/service-storage/generated/schemas/mergePreviewLinkedinConflict.ts
+  s_2a1e7bb130dfd2::t_a9d31cede8456f 1-9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMergeReview.ts
+  s_2a1e7bb130dfd2::t_5ad7014e174774 10,23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMergeReviewLinkedinConflict.ts
+  s_2a1e7bb130dfd2::t_e322a23d7a39ab 1-9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/setContactLinkedinRequest.ts
+  s_2a1e7bb130dfd2::t_3961480efd62b5 1-16
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_2a1e7bb130dfd2::t_8018a7ef384681 7922-7927,8077-8082,8389-8394,8527-8532,8627-8632,8742-8747,8852-8857,9007-9012,9221-9226,9319-9324,9408-9413,9494-9499,9616-9621,9695-9700,9783-9788,9874-9879,9967-9972,10009-10175,11977-12002,12161-12194
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_2a1e7bb130dfd2::t_ecd15f56c526ec 10532-10671,43889-43892,45981-45996,57222-57239,58065-58075,63171-63181,66902-66912
+apps/web/src/lib/tauri/TauriProvider.tsx
+  s_2a1e7bb130dfd2::t_9248c76bda2189 1,333
+crates/crm/AGENTS.md
+  s_2a1e7bb130dfd2::t_3d8b71f0e7aa4f 412-418
+crates/crm/Cargo.toml
+  s_2a1e7bb130dfd2::t_cd38b3660c64f2 78,105
+crates/crm/src/domain.rs
+  s_2a1e7bb130dfd2::t_273738faf586af 115-117
+crates/crm/src/domain/companies_repo.rs
+  s_2a1e7bb130dfd2::t_6bed0a9d8c1434 670-682
+crates/crm/src/domain/contact_linkedin.rs
+  s_2a1e7bb130dfd2::t_8615a42de092ed 1-60
+crates/crm/src/domain/contact_linkedin/test.rs
+  s_2a1e7bb130dfd2::t_74f4afc28e200c 1-83
+crates/crm/src/domain/contact_update/test.rs
+  s_2a1e7bb130dfd2::t_de84371555800e 16
+crates/crm/src/domain/model.rs
+  s_2a1e7bb130dfd2::t_eb8a1cc68a75e5 182-184
+crates/crm/src/domain/record_merge.rs
+  s_2a1e7bb130dfd2::t_8e38738daab22b 222-244,385-387,407,471-474
+crates/crm/src/domain/record_merge/plan.rs
+  s_2a1e7bb130dfd2::t_2609b39f70eb01 12-14,408-455
+crates/crm/src/domain/record_merge/test.rs
+  s_2a1e7bb130dfd2::t_8cf4777ca7e8a7 7-10,251,932,1202-1277
+crates/crm/src/domain/service.rs
+  s_2a1e7bb130dfd2::t_4ef68a5d04f303 309-320,1273-1293,2028-2035
+crates/crm/src/domain/service/test.rs
+  s_2a1e7bb130dfd2::t_ebb623a822008c 32,422-435,515,518-538,1243-1279
+crates/crm/src/inbound/axum_extractors/test.rs
+  s_2a1e7bb130dfd2::t_3aee67f1617823 516-523
+crates/crm/src/inbound/axum_router.rs
+  s_2a1e7bb130dfd2::t_e77f5b571e3ae7 20-21,278-282
+crates/crm/src/inbound/axum_router/contact_linkedin.rs
+  s_2a1e7bb130dfd2::t_39cb958e1506f6 1-93
+crates/crm/src/inbound/axum_router/list_company_contacts.rs
+  s_2a1e7bb130dfd2::t_623b023d7e5a11 55-58,85
+crates/crm/src/inbound/toolset/get_company.rs
+  s_2a1e7bb130dfd2::t_d3cf7ce0f88f38 41-42,53
+crates/crm/src/outbound/companies_repo.rs
+  s_2a1e7bb130dfd2::t_40e7ee8cce86b2 724,2575-2611,2924,2990,3020,3069,3097,3146
+crates/crm/src/outbound/companies_repo/company_contacts.rs
+  s_2a1e7bb130dfd2::t_935cb38ed637c5 87,185
+crates/crm/src/outbound/companies_repo/company_contacts/page.sql
+  s_2a1e7bb130dfd2::t_7db2ac4f726353 27,68
+crates/crm/src/outbound/companies_repo/contact_listing.rs
+  s_2a1e7bb130dfd2::t_236cfed1daf94e 27,153
+crates/crm/src/outbound/companies_repo/contact_listing/candidates.sql
+  s_2a1e7bb130dfd2::t_b7c631bb9648d8 2
+crates/crm/src/outbound/companies_repo/contact_listing/page.sql
+  s_2a1e7bb130dfd2::t_46cd788398b712 1
+crates/crm/src/outbound/companies_repo/contact_merge.rs
+  s_2a1e7bb130dfd2::t_2d2e3bdbf299a3 15-18,42-43,93,163,169,259,403-407,410,419,423-424,427,440
+crates/crm/src/outbound/companies_repo/test.rs
+  s_2a1e7bb130dfd2::t_83a7cf36cc05ba 54
+crates/crm/src/outbound/companies_repo/test/record_merge.rs
+  s_2a1e7bb130dfd2::t_fd62b0d965fd99 37-39,2272-2342,2910-2950
+crates/crm/src/outbound/companies_repo/test/set_contact_linkedin.rs
+  s_2a1e7bb130dfd2::t_a7f83d998db5ed 1-134
+crates/crm/src/outbound/record_merge.rs
+  s_2a1e7bb130dfd2::t_b46b774d69500a 579,689,707,720-727
+crates/macro_db_client/migrations/20261203192733_crm_contact_linkedin_url.sql
+  s_2a1e7bb130dfd2::t_efc71c569c5126 1-6
+crates/properties/src/inbound/toolset/set_entity_property.rs
+  s_2a1e7bb130dfd2::t_a72b83aecf6943 75
+crates/soup/src/domain/service/tests/crm_association.rs
+  s_2a1e7bb130dfd2::t_b27c5e76a7aa92 361-368
+docs/agent-guide/agent-screen.md
+  s_2a1e7bb130dfd2::t_58a953b69ed6ba 168-170
+docs/agent-guide/calls.md
+  s_2a1e7bb130dfd2::t_a0ab338d14e243 452-475,888-898,1130-1131
+docs/agent-guide/channels.md
+  s_2a1e7bb130dfd2::t_ad99862be5d0ce 173-177,199-203
+docs/agent-guide/crm.md
+  s_2a1e7bb130dfd2::t_5183ba26ce6f6f 355-371,474-475
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_2a1e7bb130dfd2::t_99b3339f405461 42-43,56
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_2a1e7bb130dfd2::t_ccbe58757ff2ff 280,294,465
+packages/sdk/AGENTS.md
+  s_2a1e7bb130dfd2::t_10f1f3174ee118 142-144
+packages/sdk/generated/storage/index.ts
+  s_2a1e7bb130dfd2::t_78faad93f7579f 4
+packages/sdk/generated/storage/sdk.gen.ts
+  s_2a1e7bb130dfd2::t_eaa204068c3d86 5,1809-1830
+packages/sdk/generated/storage/types.gen.ts
+  s_2a1e7bb130dfd2::t_e0d8086a185b10 6750-6754,8108-8121,14872-14888,15488,18598,21003-21014,31682-31734
+packages/sdk/specs/storage.json
+  s_2a1e7bb130dfd2::t_54e039f948a46f 10532-10671,43889-43892,45981-45996,57222-57239,58065-58075,63171-63181,66902-66912
+packages/sdk/src/entities/crm/company.ts
+  s_2a1e7bb130dfd2::t_f516b23517edea 16,45-47
+packages/sdk/src/entities/crm/contact.ts
+  s_2a1e7bb130dfd2::t_a50e0dc1b658b8 16,43-45,64-66,94-102,188-220
+packages/sdk/src/entities/crm/namespace.ts
+  s_2a1e7bb130dfd2::t_e10887082b549e 43
+packages/sdk/src/entities/messages/thread.ts
+  s_2a1e7bb130dfd2::t_5da21bbcdbc00c 146-150
+packages/sdk/src/macro.ts
+  s_2a1e7bb130dfd2::t_14cef763c4105a 690-693
+packages/sdk/src/utils/verbs.ts
+  s_2a1e7bb130dfd2::t_88a8dd1e478132 304-305
+packages/sdk/tests/crm-contact-edit.test.ts
+  s_2a1e7bb130dfd2::t_a18dc57d075f74 143-199
+packages/starter-agent/test/template.test.ts
+  s_2a1e7bb130dfd2::t_02a1327fedf31e 2-6,19,22-32
+packages/teammate/.migrations/02/MIGRATION.md
+  s_2a1e7bb130dfd2::t_46ee777625833c 1-18
+packages/teammate/.migrations/02/main.ts
+  s_2a1e7bb130dfd2::t_abb8c332ef28ee 1-40
+packages/teammate/.migrations/02/test/already/after/test/template.test.ts
+  s_2a1e7bb130dfd2::t_f170c2a9a51b96 1-33
+packages/teammate/.migrations/02/test/already/before/test/template.test.ts
+  s_2a1e7bb130dfd2::t_899a402e370d52 1-33
+packages/teammate/.migrations/02/test/starter/after/test/template.test.ts
+  s_2a1e7bb130dfd2::t_1c525aaeb4a6cd 1-33
+packages/teammate/.migrations/02/test/starter/before/test/__snapshots__/template.test.ts.snap
+  s_2a1e7bb130dfd2::t_3f6593a245992f 1-9
+packages/teammate/.migrations/02/test/starter/before/test/template.test.ts
+  s_2a1e7bb130dfd2::t_112623f15fc0b6 1-25
+packages/teammate/behavior/capabilities/calls/DESIGN.md
+  s_2a1e7bb130dfd2::t_bd8882e4bcf9c0 55,293-324
+packages/teammate/behavior/capabilities/calls/brain.ts
+  s_2a1e7bb130dfd2::t_f0567cf008a3ff 95-96,108,122
+packages/teammate/behavior/capabilities/calls/context/voiceLive.ts
+  s_2a1e7bb130dfd2::t_6d5c69f354b8d1 29-30,33-42,179,331,366,370-501,554-570,580-581,602-608,610
+packages/teammate/behavior/capabilities/calls/join.ts
+  s_2a1e7bb130dfd2::t_7a641d4cc06d0e 29,57-58,131-134,146-147,440,475-487,504-505,511-516,620,647,682-683
+packages/teammate/behavior/capabilities/calls/peer.ts
+  s_2a1e7bb130dfd2::t_f9e3d69c3082d6 1-117
+packages/teammate/behavior/capabilities/calls/room.ts
+  s_2a1e7bb130dfd2::t_9f74f4d2738cc4 37-38
+packages/teammate/behavior/capabilities/calls/rules.md
+  s_2a1e7bb130dfd2::t_d59b92e874db22 37-41
+packages/teammate/behavior/capabilities/calls/session.ts
+  s_2a1e7bb130dfd2::t_06463f701e228b 295-296,324,338-339,394-404,421
+packages/teammate/behavior/capabilities/calls/test/join.test.ts
+  s_2a1e7bb130dfd2::t_bf868d5f9d1211 138,157,266-269,356-362,491-513
+packages/teammate/behavior/capabilities/calls/test/peer.test.ts
+  s_2a1e7bb130dfd2::t_d14af2842b3b68 1-79
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_2a1e7bb130dfd2::t_0664ab54746f0f 367-371,423-427
+services/document_storage_service/src/api/swagger.rs
+  s_2a1e7bb130dfd2::t_552947ee5f1211 799-800,1454
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2be565a185c01ed56a2a232f0288e4cee2b2cc45",
+  "prompts": {},
+  "sessions": {
+    "s_2a1e7bb130dfd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d017431-8770-4407-8d25-b333c16361e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
