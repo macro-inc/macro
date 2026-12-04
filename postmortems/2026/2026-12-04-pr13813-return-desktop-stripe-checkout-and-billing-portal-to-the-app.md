@@ -16,6 +16,10 @@ paths:
   - "apps/web/src/features/onboarding/core/checkout.ts"
   - "apps/web/src/features/onboarding/core/checkout.test.ts"
   - "apps/web/src/features/onboarding/create-app-onboarding-context.ts"
+  - "apps/web/src/features/onboarding/primitives/plan-confirmation.ts"
+  - "apps/web/src/features/onboarding/primitives/plan-confirmation.test.ts"
+  - "apps/web/src/features/onboarding/views/plan-step.tsx"
+  - "docs/agent-guide/onboarding.md"
   - "apps/web/src/features/paywall/AiUsageLimitDialog.tsx"
   - "apps/web/src/features/usage/usage.tsx"
   - "apps/web/AGENTS.md"
@@ -49,7 +53,9 @@ points at `/app/desktop-return.html` on the web origin, which opens
 `macro:///<route>` with the route's query and keeps a Return to Macro link;
 elsewhere it is `<web origin>/app/<route>`. The existing handlers
 (`subscriptionSuccess` in BasePath, onboarding's `parseCheckoutReturn`) read
-the query as before.
+the query as before. The onboarding plan step stays mounted on desktop while
+checkout runs, so `createPlanConfirmation` now reads the return reactively and
+confirms it once whenever it arrives, instead of only at mount.
 
 ## How it was found
 
@@ -60,7 +66,8 @@ to localhost.
 ## Prevention
 
 `desktop-return-page.test.ts` round-trips each Stripe route through the page to
-its `macro:///` link. `apps/web/AGENTS.md` says to build Stripe return URLs with
+its `macro:///` link; `plan-confirmation.test.ts` confirms a success that
+arrives after the plan step mounted. `apps/web/AGENTS.md` says to build Stripe return URLs with
 `browserReturnUrl`, never `window.location.origin`.
 
 ## Prior art
