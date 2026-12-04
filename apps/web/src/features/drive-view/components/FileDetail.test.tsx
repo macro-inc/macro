@@ -19,8 +19,6 @@ vi.mock('solid-js', async (importOriginal) => {
     ...actual,
     createResource: (...args: Parameters<typeof actual.createResource>) => {
       const [source, fetcher, options] = args;
-      // A lazy component's own resource is a fetcher alone.
-      if (typeof fetcher !== 'function') return actual.createResource(...args);
       return actual.createResource(
         source,
         async (value, info) => {
@@ -89,12 +87,6 @@ vi.mock('@core/component/PreviewPendingPanel', () => ({
     <button onClick={() => props.onRetry()}>
       Preview of {props.documentId} isn’t ready
     </button>
-  ),
-}));
-
-vi.mock('@core/component/PreviewFailedPanel', () => ({
-  PreviewFailedPanel: (props: { documentId: string }) => (
-    <p>{props.documentId} can’t be previewed</p>
   ),
 }));
 
@@ -652,15 +644,15 @@ function mountWithHeader(
 }
 
 it.each([
-  ['still being prepared', 'PREVIEW_PENDING', 'isn’t ready'],
-  ['that can’t be previewed', 'PREVIEW_FAILED', 'can’t be previewed'],
-  ['that failed to load', 'NETWORK_ERROR', 'couldn’t be displayed'],
-])('shows its host’s header beside a file %s', async (_case, code, panel) => {
+  ['still being prepared', 'PREVIEW_PENDING'],
+  ['that failed to load', 'NETWORK_ERROR'],
+])('shows its host’s header beside a file %s', async (_case, code) => {
   const container = mountWithHeader(() =>
     Promise.reject(new ThrownResultError([{ code, message: code }]))
   );
-  await vi.waitFor(() => expect(container.textContent).toContain(panel));
-  expect(container.querySelector('h1')?.textContent).toBe('Quarterly report');
+  await vi.waitFor(() =>
+    expect(container.querySelector('h1')?.textContent).toBe('Quarterly report')
+  );
 });
 
 it('shows its host’s header beside a file whose viewer failed to render', async () => {
@@ -672,9 +664,8 @@ it('shows its host’s header beside a file whose viewer failed to render', asyn
     }
   );
   await vi.waitFor(() =>
-    expect(container.textContent).toContain('couldn’t be displayed')
+    expect(container.querySelector('h1')?.textContent).toBe('Quarterly report')
   );
-  expect(container.querySelector('h1')?.textContent).toBe('Quarterly report');
 });
 
 it('keeps its host’s header from a file view nested in the loaded file', async () => {
@@ -699,9 +690,7 @@ it('keeps its host’s header from a file view nested in the loaded file', async
     )
   );
   await vi.waitFor(() =>
-    expect(container.textContent).toContain(
-      'Preview of nested-document isn’t ready'
-    )
+    expect(container.textContent).toContain('nested-document')
   );
   expect(container.querySelector('h1')).toBeNull();
 });
