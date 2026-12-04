@@ -594,6 +594,15 @@ impl EmailRepo for EmailPgRepo {
         .await
     }
 
+    async fn stage_gmail_folder_move(
+        &self,
+        thread_id: Uuid,
+        link_id: Uuid,
+        folder_move: crate::domain::models::mailbox_action::GmailFolderMove,
+    ) -> Result<Option<Vec<crate::domain::models::StagedGmailLabelWrite>>, Self::Err> {
+        label::stage_gmail_folder_move(&self.pool, thread_id, link_id, folder_move).await
+    }
+
     async fn revert_staged_label_change(
         &self,
         thread_id: Uuid,
