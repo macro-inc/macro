@@ -276,23 +276,36 @@ export const meteredCache = ({
 }): Pick<UsagePorts, 'metered' | 'meteredGlance'> => {
   let kept: { readonly value: MeteredSpend; readonly at: number } | undefined;
   let reading: Promise<MeteredSpend> | undefined;
+  const settle = async (
+    pending: Promise<MeteredSpend>
+  ): Promise<MeteredSpend> => {
+    try {
+      const value = await pending;
+      kept = { value, at: now() };
+      return value;
+    } finally {
+      reading = undefined;
+    }
+  };
+  // One read at a time; `read` is called inside an async function, so even a
+  // synchronous throw settles after `reading` is set.
   const fresh = (): Promise<MeteredSpend> => {
-    reading ??= read()
-      .then((value) => {
-        kept = { value, at: now() };
-        return value;
-      })
-      .finally(() => {
-        reading = undefined;
-      });
+    reading ??= settle((async () => read())());
     return reading;
+  };
+  const refresh = async (): Promise<void> => {
+    try {
+      await fresh();
+    } catch {
+      // A failure leaves the last answer; the next glance tries again.
+    }
   };
   return {
     metered: fresh,
     meteredGlance: () => {
       if (kept === undefined || now() - kept.at > ttlMs) {
-        // Behind the wake: a failure leaves the last answer, tried again next glance.
-        fresh().catch(() => undefined);
+        // Behind the wake, never waited on.
+        void refresh();
       }
       return kept?.value;
     },
