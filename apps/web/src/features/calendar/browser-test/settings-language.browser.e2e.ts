@@ -205,8 +205,8 @@ for (const { locale, messages } of LANGUAGES) {
     });
 
     // Class web-cal-interface-language: when this fails, the phone Calendar
-    // settings page or its Busy calendars page shows English beside the
-    // interface language.
+    // settings page, its availability wheels or its Busy calendars page shows
+    // English beside the interface language.
     test('speaks the interface language, Busy calendars too', async ({
       page,
     }) => {
@@ -225,6 +225,17 @@ for (const { locale, messages } of LANGUAGES) {
       await expect(main.getByText(/^New York/)).toBeVisible();
       await expectNoEnglish(main, messages, DATA);
       await screenshot(page, `settings-phone-${locale}`);
+
+      await main
+        .getByRole('button', { name: words.settingsStartTime, exact: true })
+        .tap();
+      await expect(
+        main.getByRole('spinbutton', { name: words.wheelHour, exact: true })
+      ).toBeVisible();
+      await expectNoEnglish(main, messages, DATA);
+      await main
+        .getByRole('button', { name: words.settingsStartTime, exact: true })
+        .tap();
 
       await main.getByText(words.busyCalendars, { exact: true }).tap();
       await expect(
