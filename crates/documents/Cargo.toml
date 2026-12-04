@@ -81,6 +81,8 @@ backfill_binary = [
 ]
 default = ["ai_tools", "axum", "inbound", "outbound", "ports", "service"]
 document_create = ["dep:base64", "dep:sha2", "ports"]
+import_copies = ["dep:entity_registry_db_utils", "dep:sha2", "dep:sqlx"]
+import_copies_test_support = ["dep:macro_db_client", "import_copies"]
 document_create_adapters = [
   "dep:comms_db_client",
   "dep:reqwest",
@@ -91,6 +93,7 @@ document_create_adapters = [
 inbound = ["axum", "document_create_adapters", "ports"]
 markdown_init = ["dep:lexical_client"]
 outbound = [
+  "import_copies",
   "activity/outbound",
   "dep:aws-sdk-s3",
   "dep:base64",

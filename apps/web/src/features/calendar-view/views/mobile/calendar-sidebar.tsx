@@ -13,6 +13,7 @@ import { groupCalendarSourcesByAccount } from '@app/features/calendar/utils/cale
 import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useNavigate } from '@app/lib/split-router';
+import { beginInteraction } from '@app/observability/flow';
 import { calendarSettingsRoute } from '@app/routes/routes';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
@@ -25,6 +26,10 @@ import GearIcon from '@icon/system/regular/gear.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Button, Checkbox } from '@ui';
 import { batch, createSignal, For, Show } from 'solid-js';
+import {
+  TeamOooMemberSheet,
+  useTeamOooMemberChoice,
+} from '../../components/TeamOooMemberPicker';
 import { CalendarTasksList } from '../shared/calendar-tasks-list';
 import { MobileCalendarBookingLinksSection } from './booking-links-section';
 
@@ -48,6 +53,46 @@ function MobileCalendarTasks() {
         <CalendarTasksList />
       </section>
     </Show>
+  );
+}
+
+/** The desktop sidebar's Configure: whose time off the calendar shows. */
+function MobileTeamOooConfigure() {
+  const choice = useTeamOooMemberChoice();
+  const [open, setOpen] = createSignal(false);
+  const changeOpen = (next: boolean) => {
+    const interaction = beginInteraction('calendar.team.configure');
+    try {
+      setOpen(next);
+    } finally {
+      interaction.end();
+    }
+  };
+  return (
+    <>
+      <ViewSidebar.Item
+        aria-label={t('calendar.configureTeamCalendars')}
+        onClick={(event) => {
+          event.preventDefault();
+          changeOpen(true);
+        }}
+      >
+        <ViewSidebar.Icon>
+          <GearIcon class="size-5" />
+        </ViewSidebar.Icon>
+        <span class="min-w-0 flex-1 truncate">
+          {t('calendar.configureTeam')}
+        </span>
+        <span class="text-xs text-ink-muted">
+          {choice.selectedMemberIds().size}
+        </span>
+      </ViewSidebar.Item>
+      <TeamOooMemberSheet
+        choice={choice}
+        open={open()}
+        onClose={() => changeOpen(false)}
+      />
+    </>
   );
 }
 
@@ -182,6 +227,7 @@ export function MobileCalendarSidebar() {
                           {t('calendar.eventKindOutOfOffice')}
                         </Checkbox.Label>
                       </Checkbox>
+                      <MobileTeamOooConfigure />
                     </section>
                   </Show>
                 </ShowFeatureFlag>

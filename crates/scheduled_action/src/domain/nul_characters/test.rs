@@ -190,3 +190,68 @@ fn refuses_a_key_that_holds_one() {
     ));
     assert!(refuse_nul_in_key("item-1").is_ok());
 }
+
+#[test]
+fn names_the_place_in_a_sub_routine_definition() {
+    let definition = |steps: Value, inputs: Value| {
+        routine(json!({
+            "steps": [{ "type": "code", "title": "Watch", "source": "export async function main() {}" }],
+            "sub_routines": [
+                { "id": "digest", "name": "Digest", "steps": [] },
+                { "id": "check_replies", "name": "Check for replies", "inputs": inputs, "steps": steps },
+            ],
+        }))
+    };
+    let cases = [
+        (
+            definition(
+                json!([{ "type": "agent", "instructions": "Nudge\u{0} them" }]),
+                json!([]),
+            ),
+            "the instructions of step 1 (Ask AI) of sub-routine `check_replies`",
+        ),
+        (
+            definition(
+                json!([{ "type": "code", "title": "Look", "source": SEND,
+                         "knobs": [{ "type": "text", "name": "label", "value": "a" }] }]),
+                json!([]),
+            ),
+            "the code of step 1 of sub-routine `check_replies`",
+        ),
+        (
+            definition(
+                json!([{ "type": "code", "title": "Look", "source": "",
+                         "knobs": [{ "type": "text", "name": "label", "value": "a\u{0}" }] }]),
+                json!([]),
+            ),
+            "knob `label` of step 1 of sub-routine `check_replies`",
+        ),
+        (
+            definition(
+                json!([]),
+                json!([{ "name": "threadId", "type": "text", "value": "t\u{0}" }]),
+            ),
+            "input `threadId` of sub-routine `check_replies`",
+        ),
+    ];
+
+    for (input, place) in cases {
+        assert!(
+            refused(&input).starts_with(&format!("{place} contains")),
+            "{place}"
+        );
+    }
+    let mut unnamed = definition(json!([]), json!([]));
+    unnamed.task["sub_routines"][1]["id"] = json!("Check replies\u{0}");
+    assert!(refused(&unnamed).starts_with("sub-routine 2, at `id` contains"));
+}
+
+#[test]
+fn names_the_input_a_spawn_gave_one() {
+    let input = routine(json!({
+        "steps": [{ "type": "code", "title": "Look", "source": "" }],
+        "inputs": [{ "name": "threadId", "type": "text", "value": "t\u{0}1" }],
+    }));
+
+    assert!(refused(&input).starts_with("input `threadId` contains"));
+}

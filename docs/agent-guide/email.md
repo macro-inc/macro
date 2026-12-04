@@ -9,9 +9,18 @@ the same list underneath. Cancel the drag to return to the thread, or complete
 it to return to the list.
 Unfolding before going back restores the side-by-side reading pane.
 On desktop, a thread's Back arrow and Escape step back to whatever the split
-showed before it (Search, Home, a document), as the split's Back does; a thread
-reached from Mail, or with nothing before it, opens the Mail list
-(`threadBackStepsThroughHistory`).
+showed before it (Search, Home, a document), as the split's Back does; with Mail
+or nothing before it, they open the Mail list (`threadBackStepsThroughHistory`).
+On a phone, Search opens a mail as the email block (`/app/email/<id>`), whose
+Back returns to Search. A thread is reached from Mail when Mail's list opened it
+(`openedFromList`, kept on the thread's history entry as
+`email.listOpenedThread` because the reading pane's cursor replaces Mail's
+entry), or when Mail or nothing came before it (in the native app, the pane
+behind it). Only such a thread walks Mail's list: <kbd>j</kbd>/<kbd>k</kbd>, the
+up and down controls, the next thread after Done or a reminder, and the row an
+undone Trash returns to; its Trash, Mark unread and a send queued offline return
+to the Mail list. Any other thread, such as one opened from Search, has none of
+these, as a task opened from Search has none, and those exits step back instead.
 
 ## Thread motion
 
@@ -326,7 +335,11 @@ view. `Shift+M` mutes the selected rows or the open thread, and `S` and
 or closes the selected message (the latest when none is selected), `Shift+O`
 opens every message including the collapsed middle run, `N`/`P` step
 messages like the arrows but pass over an open reply (only the arrows stop
-in it), and `Space`/`Shift+Space` page the thread down and
+in it), and `Escape` closes the selected message if it is open, else
+unselects it. A clicked message takes the focus outline; once the arrows,
+`N`/`P` or `Escape` move or clear the selection, the keyboard goes back to
+the thread, so no card keeps an outline the selection has left and `R` then
+answers the newest message. `Space`/`Shift+Space` page the thread down and
 up by about a screen from wherever the keyboard is in it (a focused button
 keeps its own Space, and fields and the reply composer type it). `B` in an
 open thread, or `Create event` in its title menu, opens the event composer with the subject as the title and every

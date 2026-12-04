@@ -31,6 +31,9 @@ test.each(FIXTURES)('publication retries reuse signatures and reject changed pac
   vi.stubEnv('BASH_ENV', startup);
   vi.stubEnv('ENV', startup);
   for (const path of [bin, artifacts, published]) mkdirSync(path);
+  const releaseMetadata = join(directory, 'apps/web/tauri/desktop-release.json');
+  mkdirSync(dirname(releaseMetadata), { recursive: true });
+  writeFileSync(releaseMetadata, JSON.stringify({ publicKey: Buffer.from('test key').toString('base64') }));
   const signature = Buffer.from('previously published signature').toString('base64');
   const signingKey = join(directory, 'expected-signing-key');
   writeFileSync(signingKey, 'test-only-unused-key');
@@ -96,6 +99,9 @@ test('publication refuses a Windows installer without its release metadata', asy
   const artifacts = join(directory, 'release-artifacts');
   const bin = join(directory, 'bin');
   for (const path of [bin, artifacts]) mkdirSync(path);
+  const releaseMetadata = join(directory, 'apps/web/tauri/desktop-release.json');
+  mkdirSync(dirname(releaseMetadata), { recursive: true });
+  writeFileSync(releaseMetadata, JSON.stringify({ publicKey: Buffer.from('test key').toString('base64') }));
   for (const name of ['Macro-test.app.tar.gz', 'Macro-test.AppImage', 'Macro-test-x86_64-windows-setup.exe']) {
     writeFileSync(join(artifacts, name), 'package');
   }

@@ -22,6 +22,7 @@ inbound = [
 ]
 outbound = [
   "dep:entity_access_db_utils",
+  "dep:feature_flags",
   "dep:futures",
   "dep:macro_uuid",
   "dep:model-entity",
@@ -48,6 +49,7 @@ entity_access = { path = "../entity_access", default-features = false, features 
   "ports",
 ] }
 entity_access_db_utils = { path = "../entity_access_db_utils", optional = true }
+feature_flags = { path = "../feature_flags", optional = true }
 futures = { workspace = true, optional = true }
 macro_authorization = { path = "../macro_authorization", default-features = false, features = [
   "axum",

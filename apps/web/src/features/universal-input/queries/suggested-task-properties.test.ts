@@ -168,7 +168,7 @@ it.each(['Blocked by', 'Depends On'])(
       definition: {
         ...priority.definition,
         id: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
-        display_name: 'Depends On',
+        display_name: 'Blocked by',
         data_type: 'ENTITY',
         is_multi_select: true,
         specific_entity_type: 'TASK',

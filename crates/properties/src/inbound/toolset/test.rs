@@ -286,12 +286,64 @@ fn set_entity_property_gives_a_date_its_time_only_when_asked() {
 
     assert!(has_time(
         input(serde_json::json!(true))
-            .to_set_property_value()
+            .to_set_property_value(false)
             .unwrap()
     ));
     assert!(!has_time(
         input(serde_json::Value::Null)
-            .to_set_property_value()
+            .to_set_property_value(false)
             .unwrap()
     ));
+}
+
+#[test]
+fn with_whole_days_a_date_without_a_time_is_stored_at_midnight_utc_of_the_date_written() {
+    let input = |date_value: &str, has_time: bool| -> SetEntityProperty {
+        serde_json::from_value(serde_json::json!({
+            "entity_id": "task-1",
+            "entity_type": "document",
+            "property_definition_id": "00000001-0000-0000-0000-000000000004",
+            "date_value": date_value,
+            "date_has_time": has_time,
+        }))
+        .expect("a date the tool takes")
+    };
+    let stored =
+        |tool: SetEntityProperty, whole_days: bool| match tool.to_set_property_value(whole_days) {
+            Ok(Some(SetPropertyValue::Date {
+                value, has_time, ..
+            })) => (value.to_rfc3339(), has_time),
+            other => panic!("expected a date, got {other:?}"),
+        };
+    let midnight_utc = |day: &str| (format!("{day}T00:00:00+00:00"), false);
+
+    for written in [
+        "2026-12-05T00:00:00Z",
+        // Midnight in Tokyo, which is still December 4 in UTC.
+        "2026-12-05T00:00:00+09:00",
+        // The end of the day in Los Angeles, already December 6 in UTC.
+        "2026-12-05T23:59:59.999-08:00",
+        "2026-12-05T12:00:00+13:00",
+    ] {
+        let tool = input(written, false);
+        assert_eq!(
+            tool.whole_day_needs_rollout(),
+            written != "2026-12-05T00:00:00Z",
+            "{written}"
+        );
+        assert_eq!(stored(tool, true), midnight_utc("2026-12-05"), "{written}");
+    }
+
+    // Without the rollout the instant is kept, as before.
+    assert_eq!(
+        stored(input("2026-12-05T00:00:00+09:00", false), false),
+        ("2026-12-04T15:00:00+00:00".to_string(), false)
+    );
+    // A time of day keeps its instant either way.
+    let timed = input("2026-12-05T15:00:00-08:00", true);
+    assert!(!timed.whole_day_needs_rollout());
+    assert_eq!(
+        stored(timed, true),
+        ("2026-12-05T23:00:00+00:00".to_string(), true)
+    );
 }

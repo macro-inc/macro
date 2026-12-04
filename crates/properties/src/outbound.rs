@@ -30,6 +30,7 @@ pub mod task_dependency_queries;
 pub mod task_property_queries;
 #[cfg(test)]
 pub mod test;
+pub mod whole_day_dates;
 
 /// Transactional database-owned definition writer.
 pub mod database_definition_writer;

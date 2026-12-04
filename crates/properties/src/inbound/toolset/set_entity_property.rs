@@ -4,7 +4,7 @@ use crate::domain::service::PropertiesService;
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, FixedOffset, NaiveTime, Utc};
 use entity_access::domain::models::{BotAccessScope, EditAccessLevel, ViewAccessLevel};
 use entity_access::domain::ports::EntityAccessService;
 use models_properties::EntityType;
@@ -65,7 +65,7 @@ Tasks always have these system properties (use these property_definition_id valu
 - Parent Task (00000001-0000-0000-0000-000000000005): entity, single. Use entity_ref with entity_type='task'.
 - Subtasks (00000001-0000-0000-0000-000000000006): entity, multi. Use entity_refs with entity_type='task'.
 - Story Points (00000001-0000-0000-0000-000000000009): number, single. Use number_value.
-- Blocked by (00000001-0000-0000-0000-000000000007) and Blocking (00000001-0000-0000-0000-000000000017): entity, multi. Use entity_refs with entity_type='task'. A link requires edit access to the blocked task and view access to newly added blockers. Removing Blocked by needs only edit access to the blocked task; Blocking edits require edit access to changed dependents. Links grant no access.
+- Blocked by (00000001-0000-0000-0000-000000000007) and Blocking (00000001-0000-0000-0000-000000000017): entity, multi. Use add_entity_ids / remove_entity_ids for task IDs; entity_refs explicitly replaces every link. A link requires edit access to the blocked task and view access to newly added blockers. Removing Blocked by needs only edit access to the blocked task; Blocking edits require edit access to changed dependents. Links grant no access.
 - Time logged (00000001-0000-0000-0000-000000000016) is the sum of the task's time entries in minutes, absent until time is logged, and cannot be set here: log time with LogTime.
 
 A task can belong to one project:
@@ -101,9 +101,11 @@ pub struct SetEntityProperty {
     #[serde(default)]
     pub boolean_value: Option<bool>,
 
-    #[schemars(description = "For date properties (ISO 8601 date-time).")]
+    #[schemars(
+        description = "For date properties (ISO 8601 date-time). A whole day is midnight of that date in the user's time zone, such as 2026-12-05T00:00:00-08:00 for December 5 in Los Angeles."
+    )]
     #[serde(default)]
-    pub date_value: Option<DateTime<Utc>>,
+    pub date_value: Option<DateTime<FixedOffset>>,
 
     #[schemars(
         description = "For date properties: true when date_value is a time of day the user asked for (an exact moment, such as 3 PM). Leave it out for a whole day. A time of day is in the user's time zone, the zone current_time names, unless the user names another: write date_value with that zone's UTC offset on that date, which daylight saving time can make different from today's (\"3 PM\" on a winter day in New York is 15:00:00-05:00). When current_time says the user's time zone is unknown, it is in UTC: say in your reply which time zone you used."
@@ -178,18 +180,43 @@ pub struct SetEntityProperty {
     pub link_urls: Option<Vec<String>>,
 }
 
+/// A whole day as the rollout stores it: 00:00 UTC of the date as written.
+fn stored_day(value: DateTime<FixedOffset>) -> DateTime<Utc> {
+    value.date_naive().and_time(NaiveTime::MIN).and_utc()
+}
+
 impl SetEntityProperty {
+    /// Whether the whole-day dates rollout changes what this call stores: a
+    /// date without a time written anywhere but at 00:00 UTC of its date.
+    pub(super) fn whole_day_needs_rollout(&self) -> bool {
+        match self.date_value {
+            Some(v) if !self.date_has_time.unwrap_or(false) => {
+                stored_day(v) != v.with_timezone(&Utc)
+            }
+            _ => false,
+        }
+    }
+
     /// The value to set, `None` to clear it, or why the value is invalid.
+    /// With `whole_days`, a date without a time is stored at 00:00 UTC of the
+    /// date as written, whatever offset it was written with.
     pub(super) fn to_set_property_value(
         &self,
+        whole_days: bool,
     ) -> Result<Option<SetPropertyValue>, EndsBeforeStart> {
         if let Some(v) = self.boolean_value {
             return Ok(Some(SetPropertyValue::Boolean { value: v }));
         }
         if let Some(v) = self.date_value {
+            let has_time = self.date_has_time.unwrap_or(false);
+            let value = if whole_days && !has_time {
+                stored_day(v)
+            } else {
+                v.with_timezone(&Utc)
+            };
             return Ok(Some(SetPropertyValue::Date {
-                value: v,
-                has_time: self.date_has_time.unwrap_or(false),
+                value,
+                has_time,
                 time_zone: None,
             }));
         }
@@ -280,10 +307,17 @@ where
         tracing::info!("Set entity property");
 
         let entity_type = model_entity::EntityType::from(self.entity_type);
-        let set_value = self.to_set_property_value().map_err(|e| ToolCallError {
-            description: e.to_string(),
-            internal_error: e.into(),
-        })?;
+        let whole_days = self.whole_day_needs_rollout()
+            && service_context
+                .whole_days
+                .enabled_for(&request_context.user_id)
+                .await;
+        let set_value = self
+            .to_set_property_value(whole_days)
+            .map_err(|e| ToolCallError {
+                description: e.to_string(),
+                internal_error: e.into(),
+            })?;
 
         // A merged company's or contact's old id names the record it was
         // merged into.
