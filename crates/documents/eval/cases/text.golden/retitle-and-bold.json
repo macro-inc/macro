@@ -1,0 +1,27 @@
+{
+  "model": "hand-written",
+  "calls": [
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 2,
+            "text": "Q3 FY2024 Results"
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 2,
+            "props": {
+              "bold": true
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

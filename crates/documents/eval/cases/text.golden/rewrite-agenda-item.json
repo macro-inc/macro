@@ -1,0 +1,19 @@
+{
+  "model": "hand-written",
+  "calls": [
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setText",
+            "slide": 257,
+            "shape": 3,
+            "text": "Highlights\nFinancial results\nSegment performance\nFY2025 outlook\nAppendix: reconciliations"
+          }
+        ]
+      }
+    }
+  ]
+}

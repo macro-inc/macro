@@ -495,7 +495,11 @@ fn run_prop(
             RunProp::Italic => serde_json::json!(r.italic),
             RunProp::Underline => serde_json::json!(r.underline),
             RunProp::Size => serde_json::json!(r.size),
-            RunProp::Color => serde_json::json!(r.color.as_deref().map(str::to_uppercase)),
+            RunProp::Color => serde_json::json!(
+                r.color
+                    .as_deref()
+                    .map(|c| c.trim_start_matches('#').to_uppercase())
+            ),
             RunProp::Font => serde_json::json!(r.font),
         })
         .collect();
@@ -519,10 +523,26 @@ fn run_prop(
         .ok_or_else(|| format!("{prop:?} of runs is {values:?}, expected {want}"))
 }
 
-/// A slide's outline without its position, for comparing across edits.
+/// A slide's outline without its position (and the slide-number field that
+/// follows it), for comparing across edits.
 fn comparable(s: &SlideOutline) -> SlideOutline {
+    fn strip(shapes: &[ShapeOutline]) -> Vec<ShapeOutline> {
+        shapes
+            .iter()
+            .map(|sh| ShapeOutline {
+                paragraphs: if sh.placeholder.as_deref() == Some("sldNum") {
+                    Vec::new()
+                } else {
+                    sh.paragraphs.clone()
+                },
+                children: strip(&sh.children),
+                ..sh.clone()
+            })
+            .collect()
+    }
     SlideOutline {
         index: 0,
+        shapes: strip(&s.shapes),
         ..s.clone()
     }
 }

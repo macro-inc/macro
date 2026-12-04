@@ -17106,10 +17106,22 @@ dependencies = [
 name = "presentation_eval"
 version = "0.1.0"
 dependencies = [
+ "agent",
+ "ai_toolset",
+ "ai_usage",
+ "anyhow",
+ "async-trait",
+ "clap",
+ "documents",
+ "entity_access",
+ "futures",
+ "macro_user_id",
+ "models_permissions",
  "pptx_engine",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
+ "tokio",
 ]
 
 [[package]]

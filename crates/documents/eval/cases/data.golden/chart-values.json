@@ -1,0 +1,37 @@
+{
+  "model": "hand-written",
+  "calls": [
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setChartData",
+            "slide": 257,
+            "shape": 3,
+            "categories": [
+              "North",
+              "South",
+              "East",
+              "West",
+              "Central"
+            ],
+            "series": [
+              {
+                "name": "Units",
+                "values": [
+                  420,
+                  380,
+                  515,
+                  310,
+                  345
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

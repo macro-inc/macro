@@ -1,0 +1,20 @@
+{
+  "model": "hand-written",
+  "calls": [
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "after": 257,
+            "title": "Risks",
+            "body": "Supply chain\nFX exposure\nCustomer concentration"
+          }
+        ]
+      }
+    }
+  ]
+}
