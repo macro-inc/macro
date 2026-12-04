@@ -354,6 +354,37 @@ pub struct RowsPage {
     pub rows: Vec<NotionPage>,
     /// What comes after them.
     pub next: RowsNext,
+    /// Items on this page that could not be read as rows, such as partial
+    /// page objects: a drain that met any is incomplete.
+    pub unread: usize,
+    /// Properties of these rows whose people or related pages Notion cut
+    /// off at its inline limit, left for the caller to read with
+    /// [`crate::domain::ports::NotionApi::page_references`]. Only
+    /// [`crate::domain::ports::NotionApi::query_rows`] leaves any.
+    pub cut: Vec<CutReferences>,
+}
+
+/// A row's people or relation property that holds more than Notion put
+/// inline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CutReferences {
+    /// The row.
+    pub page: NotionId,
+    /// The property's id, which names it to Notion.
+    pub property_id: String,
+    /// The property's name, which keys it in the row's properties.
+    pub property: String,
+    /// What it references.
+    pub kind: ReferenceKind,
+}
+
+/// What a property's references are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReferenceKind {
+    /// Notion users.
+    People,
+    /// Pages of a related data source.
+    Relation,
 }
 
 /// What comes after a page of a data source's rows.
@@ -442,6 +473,17 @@ pub struct InventoryProgress {
     pub pages: usize,
     /// Data sources found so far.
     pub data_sources: usize,
+}
+
+/// The planning stage a span covers, so a failed request can be traced to
+/// the part of planning that made it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr, strum::Display)]
+#[strum(serialize_all = "snake_case")]
+pub enum PlanStage {
+    /// Searching the workspace and counting rows.
+    Inventory,
+    /// Reading page bodies and database metadata for the plan's databases.
+    DatabaseDiscovery,
 }
 
 #[cfg(test)]

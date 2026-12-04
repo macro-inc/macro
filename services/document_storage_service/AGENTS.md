@@ -17,7 +17,8 @@ threads, pins, recents, notifications, folders, activity.
   `folders_query`, `graphql_soup`, `threads`, `annotations`, `history`,
   `pins`, `recents`, `notification`, `instructions`, `internal`.
 - `/databases/query` mounts the `databases_sql` HTTP adapter, sharing the database/access services and the primary Soup reader; SQL authorization stays in its domain service. Browser people SQL executes separately in local Turso; there is no dedicated `/databases/read` endpoint or deployment prerequisite for browser execution.
-- `src/service/task_templates.rs`: composes task-template policy with primary-backed Teams roles; `src/api/task_templates.rs` exposes versioned REST routes, including replay-safe client creation IDs. See `docs/guides/task-templates.md`.
+- `src/service/task_templates.rs`: composes task templates with shared `entity_templates` policy and primary-backed Teams roles; `src/api/task_templates.rs` exposes versioned REST routes, including replay-safe client creation IDs. See `docs/guides/task-templates.md`.
+- `POST /project_templates/apply` uses the project-template application ledger, the shared initiative service, and replay-safe task creation; template access and task-reference fallback stay in the domain services. Preserve untagged starter date defaults as their exact instants and original time precision.
 - `/channel-labels` retains legacy participant-only label semantics; additive `/channel-sections` mounts `channel_labels` with `for_sections` services for exclusive manual or name-rule membership and visible unjoined team channels.
 - `src/service/saved_views.rs`: composes saved-view storage with the primary-backed Teams repository, reusing `get_user_teams` and `get_all_team_members`. REST and GraphQL share its owner-only domain policy. `PUT /saved_views/definitions/{id}/appearance` changes shared icon/color metadata without advancing the filter revision or timestamp, and creation accepts optional initial appearance. `src/api/saved_views/definitions.rs` is the SDK's REST adapter over the same `SavedViewApi` as GraphQL (kinds, revisions, sharing, order); the legacy `/saved_views` routes beside it share the CRM configuration-kind permission gate. All three use the one `ApiContext::saved_views` service built in `server.rs`, whose `outbound/saved_view_changes.rs` notifier pushes `saved_views_changed` through the gateway on `event_broker_tracker`, resolving team members off the request path.
 - Personal contact pages use `graphql_contacts` and the contacts directory service;
@@ -29,11 +30,48 @@ threads, pins, recents, notifications, folders, activity.
   `no_scope_reaches_graphql_where_it_is_mounted` holds `agent_correlation`'s
   `ANY_WRITE` to that mount) GraphQL API — the frontend's main read path for Home/Recent/
   search ("Soup" items); see `crates/graphql_soup` for resolvers/loaders.
+  The websocket upgrade's `graphql.websocket.upgrade` span records the
+  socket's opaque `viewer.id` (never the email-bearing Macro user id); the web
+  checks each socket's account with `query SocketViewer { user { id } }`.
+- PR detail stack reads use the neutral provider port with the repository-scoped GitHub App adapter; related Macro record IDs remain source-authorized and optional.
+- `src/api/graphql_soup/stream.rs`: `POST /soup/graphql/stream` (streamed
+  cache sync): plans a pass's lanes from the client's saved lane state, runs
+  their paged Soup and calendar queries with the `/soup/graphql` request
+  context and writes NDJSON; 403 for every stream while the PostHog service
+  flag `disable-soup-sync-stream` is on (`stream/switch.rs`: the operator's
+  kill switch, read about every 30 s per task; when PostHog cannot answer it
+  fails open and streams stay on; never read in a local stack, where streams
+  are always on); 426 for a body whose sync protocol it does not
+  speak; one open stream per user per task (409)
+  and at most `MAX_STREAMS_PER_TASK` open per task (429 with `Retry-After`);
+  a per-user budget across tasks in Redis (`stream/budget.rs`: stream starts
+  per minute, page time per hour; 429 with `Retry-After`, open when Redis is
+  down, and a stream that found Redis down stops asking it). The budget holds
+  one lazy `ConnectionManager`, as the search buckets below do: every page
+  charges it.
+  Each stream start reads the replica's replay position once
+  (`outbound/replica_position.rs`, 250 ms budget, the server clock when it
+  fails) and plans no pass start later than it.
+  `stream/metrics.rs` records `soup_sync.streams.open`,
+  `soup_sync.page_slots.used`, `soup_sync.turns.waiting` (gauges),
+  `soup_sync.stream.refusals` by `reason` and `soup_sync.budget.unavailable`.
+  A stream page's `graphql.execute` resource is
+  `graphql.sync_stream.<operationName>`, apart from the app's operations.
+  Open streams take turns on `PAGE_SLOTS` pages at once, so the number of
+  streams does not change what they ask of the database. Stream pages' Soup
+  lists read the replica through their own pool (`sync_stream`,
+  `db_pools::sync_stream_limits`, `graphql_soup::SyncStreamSoup` in the
+  page's request data), whose sessions stop a statement at `PAGE_TIMEOUT`: a
+  page that timed out or lost its client frees its slot, and its statement
+  would otherwise run on. Lanes, planning,
+  lane loop, turns and wire format: `crates/soup_sync_stream`.
 - `src/server.rs`: composition root, including access-request routes and the
   tracked delivery dispatcher; `src/outbound/access_requests.rs` composes the
   notification/withdrawal/realtime ports. Policy lives in `crates/access_requests`.
   It also builds the attention feeds (Home's work feed and the notifications
   inbox) from one set of `attention_feed` adapters, triggers and viewer lookup.
+- `src/imported_channel_updates.rs`: drains committed archive changes through
+  the existing Soup fanout with current channel membership.
 - `src/external_chat.rs`: composes `ExternalChatService<WhatsAppProvider>`,
   mounts `/external-chats` (`crates/external_chat`) and `/whatsapp`
   (`crates/whatsapp_linked`) and runs the notification/import worker (LISTEN
@@ -49,8 +87,9 @@ threads, pins, recents, notifications, folders, activity.
   `src/api/swagger.rs` lists their OpenAPI paths and schemas, while
   `src/server.rs` supplies the per-caller start limiter.
 - `src/service/entity_mutation.rs`: generic entity-mutation plumbing used
-  across item types. Folder duplication, trash, restore and permanent delete
-  run on their own task (`run_on_own_task`), so a dropped request cannot stop
+  across item types. Document and initiative appearance reuse the owning
+  domain services and return updated Soup effects. Folder duplication, trash,
+  restore and permanent delete run on their own task (`run_on_own_task`), so a dropped request cannot stop
   them partway; duplication copies documents and chats through
   `entity_mutation/project_contents.rs`, the projects domain's
   `ProjectContentCopier` port.
@@ -58,7 +97,8 @@ threads, pins, recents, notifications, folders, activity.
   authenticated thread owner. The read checks current membership in each
   returned channel and sends the channel metadata needed by the roster.
 - `src/outbound/docx_export.rs`: primary-database parts and immutable DOCX export
-  objects keyed by part paths/hashes. The export route maps the documents domain's
+  objects keyed by part paths/hashes, and the signed URL of the kept
+  `original.docx` of an upload without parts. The export route maps the documents domain's
   pending result to 409 with `Retry-After`; never reuse document-id-only archives.
   Location and export URLs share signing helpers in `src/service/cloudfront.rs`.
 - The `refresh_calendar` nudge for a new request to join a calendar event,
@@ -79,7 +119,8 @@ threads, pins, recents, notifications, folders, activity.
   `connection_gateway` (feature-gated: `connection_gateway`).
 - `src/server.rs` also runs `bots::inbound::profile_consumer`, which pushes a
   changed bot's current profile to the people who see it (see
-  `crates/bots/README.md`).
+  `crates/bots/README.md`), and `time_tracking`'s `task_close_consumer`,
+  which releases the planned sessions of a task set to Completed or Canceled.
 - `README.md`: local setup (`just run_dbs`, `.env` from `.env.sample`).
 
 ## Scope
@@ -107,6 +148,8 @@ threads, pins, recents, notifications, folders, activity.
   MacroDB + Redis — `just run_dbs` from repo root; DynamoDB local via
   `just ensure::ensure_dynamodb` from `services/document_storage_service`,
   whose `justfile` declares the `ensure` module).
+- Project-template composition has no retained unit-test file; use `cargo check -p document_storage_service` with migrated local MacroDB or current SQLx metadata.
+- Task and project template names share the 120-Unicode-character `entity_templates::MAX_NAME_CHARACTERS` limit.
 - After query changes: `nix develop --command just prepare_db` from the repo root.
 
 ## Gotchas
@@ -147,6 +190,11 @@ threads, pins, recents, notifications, folders, activity.
 
 - Compose Soup without a separate property-definition reader; REST and GraphQL validate DATE range inputs before calling the service.
 
+- Debug builds run tokio workers with 8 MiB stacks (`src/main.rs`), whatever
+  `RUST_MIN_STACK` says: unoptimized futures give every awaited sub-future a
+  full-size slot in its caller's poll frame, and a Soup request overflows the
+  2 MiB default even with its futures boxed. No future is boxed for stack
+  room; raise this size instead. Release builds keep the default.
 - Several behaviors are Cargo-feature-gated (`connection_gateway`,
   `delete_document_worker`, `location_check`, all on by `default`) — a feature
   disabled locally can hide a bug that only shows in deployed builds.
@@ -166,10 +214,16 @@ threads, pins, recents, notifications, folders, activity.
   their pools. Only channel directory pages are admitted; see
   `crates/graphql_soup`.
 - Pool limits live in `src/db_pools.rs`, per task, with the readonly pool set
-  apart from the primary. Dev's readonly pool keeps 2–20 connections: three
-  tasks allow 60 replica sessions, or 120 while a rolling deployment overlaps
-  all three. Production's keeps 10–50, so 7 tasks allow 350 and a deployment
-  700. Both pools wait 30 s for a connection.
+  apart from the primary. In dev both pools keep 2–20 connections: three
+  tasks allow 60 sessions on each database, or 120 while a rolling deployment
+  overlaps all three. Keep dev's primary there: it shares an 8 GiB instance
+  with every other dev service. Production's keep 10–50, so 7 tasks allow 350
+  and a deployment 700. The sync stream pool opens up to 8 (dev) or 16
+  (production) more per task on the readonly pool's database, as pages need
+  them (its usage probe keeps one open). Every pool waits 30 s for a
+  connection. The email follow-up lock pool (`followup_lock_capacity` in
+  `server.rs`) opens up to 16 more primary sessions a task in dev and 32 in
+  production.
 - A read is never retried on the primary. The only fallback is at startup: a
   task that cannot reach the replica reads the primary for its lifetime and
   reports no `readonly` pool metrics.
@@ -179,8 +233,9 @@ threads, pins, recents, notifications, folders, activity.
   `db.client.connection.max`, `db.client.connection.used` (a histogram of the
   in-use count sampled every second, for peaks the once-a-minute gauges miss)
   and `db.client.connection.wait_time`, tagged
-  `db.client.connection.pool.name` (`primary`/`readonly`). The wait is a
-  once-a-second probe, not a per-query timing: sqlx acquires inside each query.
+  `db.client.connection.pool.name` (`primary`/`readonly`/`sync_stream`). The
+  wait is a once-a-second probe, not a per-query timing: sqlx acquires inside
+  each query.
   It reports zero while a connection is idle. When none is, it waits like a
   query: in the queue at the limit, or for a new connection below it. It does
   not time the health check sqlx runs on an idle connection, so sqlx's
@@ -217,6 +272,10 @@ Session-only PUT/DELETE `items/{item}/favorite` changes a viewer's private
 preference with view access; it bypasses credential leases and version guards.
 Postgres stores metadata; values stay in OpenBao. Admission checks current human
 account classification and membership, including session-shaped agent accounts.
+Agent routes admit agent teammates through `src/outbound/agent_directory.rs`, the
+vault's `AgentDirectory` over `team_agents` admission (agent account, membership,
+human creator or, once it is deleted, the team owner; live computer), read from
+the primary pool on every call.
 
 `src/passwords_cleanup.rs` retries explicit item deletion and TOTP generation erasure
 every minute. Empty passes require no provider configuration; retained work checks

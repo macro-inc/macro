@@ -5,9 +5,9 @@
 
 use crate::domain::catalog::{ConnectSupport, Overlays};
 use crate::domain::models::{
-    AddedBy, ApiHandle, ApiRequest, ApiResponse, ConnectStep, Connector, ConnectorId, ConnectorKey,
-    ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Status, Surfaces,
-    Upstream, UserMcpTools,
+    AddedBy, AgentAccount, ApiHandle, ApiRequest, ApiResponse, ClosedConnections, ConnectStep,
+    ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError, McpConnections,
+    McpHandle, Permitted, Result, ServerUrl, Sought, Status, Surfaces, Upstream, UserMcpTools,
 };
 use crate::domain::ports::{
     MacroConnectEnabledFlagReader, OverlayCatalog, ServerDirectory, Source, SourceConnection,
@@ -28,6 +28,16 @@ pub trait McpConnectionsService: Send + Sync + 'static {
     fn connections(
         &self,
         user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<McpConnections>> + Send;
+
+    /// [`Self::connections`] for a caller that wants one app or server and
+    /// asks on every request: reads only the sources whose connections can
+    /// count for `sought`. The answer holds everything `sought` names, and
+    /// may leave out anything else.
+    fn connections_to(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        sought: Sought<'_>,
     ) -> impl Future<Output = Result<McpConnections>> + Send;
 
     /// Tools for in-process agents. A connection that fails to dial is left
@@ -84,6 +94,7 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
+        connecting: ConnectingFor,
     ) -> impl Future<Output = Result<ConnectStep>> + Send;
 
     /// Record the connection the user just finished making to an app.
@@ -125,6 +136,13 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Remove every connection an agent account holds in every source,
+    /// revoking each where its source can, and answer what was removed.
+    /// Holding none is not a failure. One that fails to go does not stop the
+    /// rest: the answer carries both what went and the failure, and calling
+    /// again finishes the job.
+    fn remove_all(&self, account: &AgentAccount) -> impl Future<Output = ClosedConnections> + Send;
 }
 
 /// How many users [`ApiConnectionsService::holders`] resolves at once.
@@ -260,10 +278,21 @@ impl Connectors {
         user: &MacroUserIdStr<'static>,
         outage: SourceOutage<'_>,
     ) -> Result<Snapshot> {
+        self.snapshot_of(user, None, outage).await
+    }
+
+    /// [`Self::snapshot`] of only the sources that can count for `sought`;
+    /// every source for `None`.
+    async fn snapshot_of(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        sought: Option<Sought<'_>>,
+        outage: SourceOutage<'_>,
+    ) -> Result<Snapshot> {
         let (macro_connect_enabled, overlays, connections) = futures::join!(
             self.inner.macro_connect_enabled.read(user),
             self.inner.overlays.read(),
-            self.held(user, outage),
+            self.held(user, sought, outage),
         );
         let macro_connect_enabled = match (macro_connect_enabled, outage) {
             (Err(error), SourceOutage::Candidate(_)) => return Err(error.into()),
@@ -293,16 +322,21 @@ impl Connectors {
         })
     }
 
-    /// Every connection the user holds in every source.
+    /// Every connection the user holds in the sources that can count for
+    /// `sought`; in every source for `None`.
     async fn held(
         &self,
         user: &MacroUserIdStr<'static>,
+        sought: Option<Sought<'_>>,
         outage: SourceOutage<'_>,
     ) -> Result<Vec<SourceConnection>> {
         let listings = futures::future::join_all(
             self.inner
                 .sources
                 .iter()
+                .filter(|source| {
+                    sought.is_none_or(|sought| resolve::can_count(source.kind(), sought))
+                })
                 .map(|source| async move { (source.kind(), source.connections(user).await) }),
         )
         .await;
@@ -419,7 +453,7 @@ impl Connectors {
     ) -> Result<Vec<(&Arc<dyn Source>, ConnectorKey)>> {
         let (overlays, connections) = futures::join!(
             self.inner.overlays.read(),
-            self.held(user, SourceOutage::Fail)
+            self.held(user, None, SourceOutage::Fail)
         );
         let overlays = overlays?;
 
@@ -454,7 +488,12 @@ impl Connectors {
         app: &ConnectorId,
         outage: SourceOutage<'_>,
     ) -> Result<Option<ApiHandle>> {
-        let snapshot = self.snapshot(user, outage).await?;
+        // Only the sources that can count for `app`: a background sync asks
+        // this for every holder of its app, and the GitHub link (one call to
+        // the authentication service per user) never counts for another app.
+        let snapshot = self
+            .snapshot_of(user, Some(Sought::App(app)), outage)
+            .await?;
 
         Ok(snapshot
             .resolve(user)
@@ -500,7 +539,7 @@ impl Connectors {
                 );
                 let surfaces = match counted {
                     SourceKind::Connect => snapshot.connect.surfaces(app).unwrap_or_default(),
-                    SourceKind::Pipedream => Surfaces::new(true, true),
+                    SourceKind::Pipedream => Surfaces::new(true, true).naming_account(true),
                     SourceKind::Native | SourceKind::GithubLink => Surfaces::new(true, false),
                 };
                 listed.insert(
@@ -543,6 +582,21 @@ impl McpConnectionsService for Connectors {
     #[tracing::instrument(name = "connectors.mcp_connections", skip_all, err, fields(connections = tracing::field::Empty, connect_catalog_down = tracing::field::Empty))]
     async fn connections(&self, user: &MacroUserIdStr<'static>) -> Result<McpConnections> {
         let snapshot = self.snapshot(user, SourceOutage::Skip).await?;
+        let connections = snapshot.resolve(user).mcp;
+        tracing::Span::current().record("connections", connections.handles().count());
+
+        Ok(connections)
+    }
+
+    #[tracing::instrument(name = "connectors.mcp_connections_to", skip_all, err, fields(?sought, connections = tracing::field::Empty, connect_catalog_down = tracing::field::Empty))]
+    async fn connections_to(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        sought: Sought<'_>,
+    ) -> Result<McpConnections> {
+        let snapshot = self
+            .snapshot_of(user, Some(sought), SourceOutage::Skip)
+            .await?;
         let connections = snapshot.resolve(user).mcp;
         tracing::Span::current().record("connections", connections.handles().count());
 
@@ -691,6 +745,7 @@ impl ConnectionManagementService for Connectors {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
+        connecting: ConnectingFor,
     ) -> Result<ConnectStep> {
         let (source, key) = match key {
             ConnectorKey::Server(_) => {
@@ -709,6 +764,9 @@ impl ConnectionManagementService for Connectors {
                 (source, source_key)
             }
         };
+        if connecting == ConnectingFor::ManagedAccount && source.kind().signed_in_account_only() {
+            return Err(ConnectorsError::SignedInAccountOnly(key));
+        }
 
         source
             .start_connect(user, &key)
@@ -821,5 +879,50 @@ impl ConnectionManagementService for Connectors {
         }
 
         Ok(())
+    }
+
+    #[tracing::instrument(
+        name = "connectors.remove_all",
+        skip_all,
+        fields(removed = tracing::field::Empty, failed = tracing::field::Empty)
+    )]
+    async fn remove_all(&self, account: &AgentAccount) -> ClosedConnections {
+        let user = account.user();
+        // Each source on its own: one that can't list or revoke leaves the
+        // rest to be removed, and fails the call at the end.
+        let mut removed = Vec::new();
+        let mut failure = None;
+        let mut failed = 0;
+        for source in &self.inner.sources {
+            let held = match source.connections(user).await {
+                Ok(held) => held,
+                Err(error) => {
+                    tracing::warn!(source = ?source.kind(), error = ?error, "could not list a source's connections to remove them");
+                    failed += 1;
+                    failure.get_or_insert(refusal_error(error));
+                    continue;
+                }
+            };
+            for connection in held {
+                match source
+                    .close(user, &connection.key)
+                    .await
+                    .map_err(refusal_error)
+                {
+                    Ok(()) => removed.push(connection.key),
+                    // Gone between listing and removing it: what was wanted.
+                    Err(ConnectorsError::NotFound(_)) => {}
+                    Err(error) => {
+                        tracing::warn!(source = ?source.kind(), key = %connection.key, error = ?error, "could not remove a connection");
+                        failed += 1;
+                        failure.get_or_insert(error);
+                    }
+                }
+            }
+        }
+        tracing::Span::current().record("removed", removed.len());
+        tracing::Span::current().record("failed", failed);
+
+        ClosedConnections { removed, failure }
     }
 }

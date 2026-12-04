@@ -1,4 +1,8 @@
 import type { Page, Route } from '@playwright/test';
+import {
+  calendarOccurrencesAnswer,
+  isCalendarOccurrencesRead,
+} from './graphql-occurrences';
 import { serveFromNode } from './serve-from-node';
 
 /** One occurrence as the storage service lists it. */
@@ -146,10 +150,14 @@ export const designReview = () => {
 export interface CalendarServer {
   /** The events every occurrence read answers with. */
   events: WireItem[];
+  /** The calendars every read of the viewer's calendar list answers with. */
+  calendars: unknown[];
   /** Every event change the app sent, in order. */
   patches: { path: string; eventId: string; body: Record<string, unknown> }[];
   /** The path of every read of the viewer's calendar list. */
   calendarListReads: string[];
+  /** Every calendar color the app saved, in order; `null` resets it. */
+  colorWrites: { calendarId: string; color: string | null }[];
   /** Every replacement the app prepared, and every one it confirmed or discarded. */
   replacements: { action: string; body?: Record<string, unknown> }[];
   /**
@@ -161,9 +169,11 @@ export interface CalendarServer {
 
 /**
  * Answers the calendar's routes as the gateway mounts them: occurrence reads
- * from the storage service, the calendar list and event changes under
- * `/calendar`. A change is applied to `events` before it is answered, as the
- * provider's answer carries the saved event.
+ * from the storage service (the `CalendarOccurrences` GraphQL read a calendar
+ * without the local cache makes, its first sync included), the calendar list
+ * and event changes under `/calendar`. A change is applied
+ * to `events` before it is answered, as the provider's answer carries the
+ * saved event.
  */
 export async function answerCalendar(
   page: Page,
@@ -173,12 +183,19 @@ export async function answerCalendar(
   let waiting: Route[] | undefined;
   let onHeld: (() => void) | undefined;
   const occurrences = () => ({
-    json: { hasMore: false, items: server.events, syncStatus: 'ready' },
+    json: calendarOccurrencesAnswer(server.events),
   });
+  const answerOccurrences = (route: Route) => {
+    if (!waiting) return route.fulfill(occurrences());
+    waiting.push(route);
+    onHeld?.();
+  };
   const server: CalendarServer = {
     events: initial.events,
+    calendars: initial.calendars ?? [],
     patches: [],
     calendarListReads: [],
+    colorWrites: [],
     replacements: [],
     holdReads: () => {
       const routes: Route[] = [];
@@ -197,14 +214,35 @@ export async function answerCalendar(
       };
     },
   };
-  await page.route('**/dss/calendar-events?*', (route) => {
-    if (!waiting) return route.fulfill(occurrences());
-    waiting.push(route);
-    onHeld?.();
-  });
+  // Soup's other GraphQL reads fall through to the refusal in `serveFromNode`.
+  await page.route('**/dss/items/soup/graphql', (route) =>
+    isCalendarOccurrencesRead(route.request())
+      ? answerOccurrences(route)
+      : route.fallback()
+  );
+  // The viewer's own colors, kept apart from the provider's as the server does.
+  const customColors = new Map<string, string>();
   await page.route('**/calendar/calendars', (route) => {
     server.calendarListReads.push(new URL(route.request().url()).pathname);
-    return route.fulfill({ json: { calendars: initial.calendars ?? [] } });
+    const calendars = server.calendars.map((calendar) => {
+      const { id } = calendar as { id: string };
+      return {
+        ...(calendar as object),
+        customColor: customColors.get(id) ?? null,
+      };
+    });
+    return route.fulfill({ json: { calendars } });
+  });
+  await page.route('**/calendar/calendars/*/color', (route) => {
+    const calendarId =
+      new URL(route.request().url()).pathname.split('/').at(-2) ?? '';
+    const { color } = route.request().postDataJSON() as {
+      color: string | null;
+    };
+    server.colorWrites.push({ calendarId, color });
+    if (color === null) customColors.delete(calendarId);
+    else customColors.set(calendarId, color);
+    return route.fulfill({ status: 204, body: '' });
   });
   // A replacement previews the saved event with the request's changes over
   // it, as the provider adapter freezes it, and completes on confirmation.

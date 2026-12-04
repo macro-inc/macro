@@ -1,7 +1,7 @@
 # Firecracker computers: security and isolation
 
 The threat model and isolation design of Macro computers: Firecracker microVMs
-run by the host agent (`services/firecracker_host`,
+run by the host agent (`services/firecracker_host_service`,
 `crates/firecracker_host_api`) from the `nix/macro-box` image. How computers
 work is in [Macro computers](macro-computers.md) and
 [Firecracker computers: the host agent](firecracker-computers.md). The checks
@@ -157,7 +157,7 @@ address leaves the VMM and the guest never reaches the cloud's metadata
 server; the host drops link-local destinations anyway. The guest cannot write
 MMDS.
 
-MMDS holds `macro.identity` (computer id, host time, network, role) and, until
+MMDS holds `macro.identity` (computer id, host time, network, role, image) and, until
 macrod claims it, `macro.enrollment`: the enrollment JSON with the one-time
 device secret. The agent deletes the enrollment once the control plane sees
 macrod connect, and the pairing is single-use, so a secret read after the claim
@@ -173,8 +173,13 @@ the host). `macro-restore` applies it as root: a person's computer gives
 `macro` sudo and the Docker socket; an agent's computer gives neither and
 runs the agent in its sandbox. Root units on an agent's computer that act on
 files the `macro` user can write (such as the inbox macrod stages the agent's
-environment in) read and truncate them only as `macro`, never as root, and
-never follow a symlink there.
+environment in) rename, read and remove them only as `macro`, never as root,
+and never follow a symlink there. One module (`nix/macro-box/_agent-inbox.nix`)
+holds the inbox and the root unit that installs from it for every backend: a
+Firecracker computer takes the role from the restore (`/run/macro/role`), which
+the root unit checks; a local Docker computer's role is its image (the fleet
+starts the agent image only for an agent, and the person image has no inbox,
+so its macrod refuses).
 
 ## vsock
 
@@ -235,7 +240,8 @@ Every computer is a restore of one golden snapshot per image and shape:
   refuses to snapshot while any warm-up process is alive, and `/etc/skel`
   gains only first-run settings with no per-install ids.
 - **The `/home` template is shared customer storage.** Every new computer's
-  `/home` starts as a clone of one template per size. The template holds no
+  `/home` starts as a clone of one template per `/home` size in the host
+  limits (the 68 GiB one for every new computer). The template holds no
   keyring, Safe Storage or `os_crypt` material, Chromium install or client ids,
   push-messaging store, NSS key database, GnuPG `random_seed`, SSH or Docker
   credentials, PulseAudio cookie, VNC password, `.Xauthority`, or Claude,

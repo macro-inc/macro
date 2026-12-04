@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   createEmailSearchSuggestions,
   type EmailSearchSuggestions,
+  emailSearchNameBeingTyped,
 } from './create-email-search-suggestions';
 import { emailSearchCompletionText } from './email-search-operators';
 
@@ -28,6 +29,7 @@ const recentListed = (suggestions: EmailSearchSuggestions) =>
         { kind: 'value' },
         { kind: 'person' },
         { kind: 'label' },
+        { kind: 'word' },
         (completion) => emailSearchCompletionText(completion)
       )
       .exhaustive()
@@ -44,6 +46,8 @@ const LABELS = [
   { name: 'Sent', kind: 'label' as const },
   { name: 'Archive', kind: 'label' as const },
   { name: 'Arch review', kind: 'tag' as const },
+  { name: 'Q3 "Plan"', kind: 'tag' as const },
+  { name: '🔥', kind: 'tag' as const },
 ];
 
 function setup(initialSearch = '') {
@@ -260,6 +264,131 @@ it('puts a picked recent search first', () => {
       'invoice',
       'budget',
     ]);
+    dispose();
+  });
+});
+
+it('offers the filter a plain word stands for, and picking it replaces the words', () => {
+  createRoot((dispose) => {
+    const { search, setSearch, suggestions } = setup();
+    suggestions.setFocused(true);
+
+    setSearch('invoice attachment');
+    expect(recentListed(suggestions)).toEqual(['has:attachment ']);
+    // Enter still searches the word: no row is picked out until an arrow is.
+    expect(suggestions.active()).toBe(-1);
+    expect(suggestions.editsQuery?.(0)).toBe(true);
+    suggestions.pick(0);
+    expect(search()).toBe('invoice has:attachment ');
+
+    setSearch('budget this week');
+    expect(recentListed(suggestions)[0]).toBe('newer_than:7d ');
+    suggestions.pick(0);
+    expect(search()).toBe('budget newer_than:7d ');
+
+    // A view alone would search nothing, so `sent` needs other words.
+    setSearch('sent');
+    expect(recentListed(suggestions)).toEqual([]);
+    setSearch('invoice sent');
+    expect(recentListed(suggestions)).toEqual(['in:sent ']);
+    dispose();
+  });
+});
+
+it('offers mail from and to someone a plain word names', () => {
+  createRoot((dispose) => {
+    const { search, setSearch, suggestions } = setup();
+    suggestions.setFocused(true);
+
+    setSearch('budget ana');
+    expect(recentListed(suggestions)).toEqual([
+      'from:ana@example.com ',
+      'to:ana@example.com ',
+    ]);
+    suggestions.pick(1);
+    expect(search()).toBe('budget to:ana@example.com ');
+
+    // Someone known only by address, or a word starting none of a name.
+    for (const typed of ['budget bo', 'budget xyz']) {
+      setSearch(typed);
+      expect(recentListed(suggestions)).toEqual([]);
+    }
+    dispose();
+  });
+});
+
+it('matches the people found by name without accents or apostrophe spelling', () => {
+  createRoot((dispose) => {
+    const [search, setSearch] = createSignal('');
+    const suggestions = createEmailSearchSuggestions({
+      userId: () => 'user-a',
+      search,
+      setSearch,
+      hasResults: () => true,
+      openedThread: () => undefined,
+      isResult: () => true,
+      scopeAvailable: () => true,
+      people: () => [
+        { id: 'u3', email: 'jose@example.com', name: 'José Ruiz' },
+        { id: 'u4', email: 'oneil@example.com', name: "Ana O'Neil" },
+      ],
+    });
+    suggestions.setFocused(true);
+    setSearch('jose');
+    expect(recentListed(suggestions)).toEqual([
+      'from:jose@example.com ',
+      'to:jose@example.com ',
+    ]);
+    setSearch('o’neil');
+    expect(recentListed(suggestions)).toEqual([
+      'from:oneil@example.com ',
+      'to:oneil@example.com ',
+    ]);
+    dispose();
+  });
+});
+
+it('reads a plain word of three letters or more as a name being typed', () => {
+  expect(emailSearchNameBeingTyped('budget ana')).toBe('ana');
+  expect(emailSearchNameBeingTyped("o'neil")).toBe("o'neil");
+  // An accent typed as a combining mark is still a name.
+  expect(emailSearchNameBeingTyped('Jose\u0301')).toBe('Jose\u0301');
+  expect(emailSearchNameBeingTyped('o’neil')).toBe('o’neil');
+  // A name word may hold digits, and the last word of a whole name is the
+  // one to look people up by.
+  expect(emailSearchNameBeingTyped('gab test3')).toBe('test3');
+  expect(emailSearchNameBeingTyped('budget Pine Martin')).toBe('Martin');
+  for (const text of ['an', 'ana ', 'from:ana', '-ana', '"ana', '2026']) {
+    expect(emailSearchNameBeingTyped(text)).toBeUndefined();
+  }
+});
+
+it('offers the person a whole name names, and writes over the whole name', () => {
+  createRoot((dispose) => {
+    const [search, setSearch] = createSignal('');
+    const suggestions = createEmailSearchSuggestions({
+      userId: () => 'user-a',
+      search,
+      setSearch,
+      hasResults: () => true,
+      openedThread: () => undefined,
+      isResult: () => true,
+      scopeAvailable: () => true,
+      // In the source's order, a colleague whose name starts like the last
+      // word first.
+      people: () => [
+        { id: 'u5', email: 'leo@example.com', name: 'Leo Martinez' },
+        { id: 'u6', email: 'pine@example.com', name: 'Pine Martin' },
+      ],
+    });
+    suggestions.setFocused(true);
+    setSearch('budget Pine Martin');
+    expect(recentListed(suggestions)).toEqual([
+      'from:pine@example.com ',
+      'to:pine@example.com ',
+    ]);
+    suggestions.pick(0);
+    expect(search()).toBe('budget from:pine@example.com ');
     dispose();
   });
 });
@@ -547,6 +676,28 @@ it('lists labels and tags after label:, and after the views once in: names one',
   });
 });
 
+it('offers a tag named by an emoji or holding quotes, written as the search reads it', () => {
+  createRoot((dispose) => {
+    const { search, setSearch, suggestions } = setup();
+    suggestions.setFocused(true);
+
+    setSearch('label:q3');
+    expect(recentListed(suggestions)).toEqual(['label:"Q3 Plan" ']);
+    suggestions.pick(0);
+    expect(search()).toBe('label:"Q3 Plan" ');
+
+    // A phone or a Mac types a curly quote in place of `"`.
+    setSearch('label:“q3');
+    expect(recentListed(suggestions)).toEqual(['label:"Q3 Plan" ']);
+
+    setSearch('budget -in:🔥');
+    expect(recentListed(suggestions)).toEqual(['-in:🔥 ']);
+    suggestions.pick(0);
+    expect(search()).toBe('budget -in:🔥 ');
+    dispose();
+  });
+});
+
 it('leaves out after in: the labels that read as a view, which label: still offers', () => {
   createRoot((dispose) => {
     const { search, setSearch, suggestions } = setup();
@@ -568,6 +719,34 @@ it('leaves out after in: the labels that read as a view, which label: still offe
       'label:"Arch review" ',
       'label:Archive ',
     ]);
+    dispose();
+  });
+});
+
+it('leaves out after in: a label named like a folder search can’t reach', () => {
+  createRoot((dispose) => {
+    const [search, setSearch] = createSignal('');
+    const suggestions = createEmailSearchSuggestions({
+      userId: () => 'user-a',
+      search,
+      setSearch,
+      hasResults: () => true,
+      openedThread: () => undefined,
+      isResult: () => true,
+      scopeAvailable: () => true,
+      people: () => [],
+      labels: () => [
+        { name: 'Spam', kind: 'label' as const },
+        { name: 'Spam reports', kind: 'label' as const },
+      ],
+    });
+    suggestions.setFocused(true);
+
+    // `in:Spam` would read as the Spam folder, which search doesn't reach.
+    setSearch('in:spa');
+    expect(recentListed(suggestions)).toEqual(['in:"Spam reports" ']);
+    setSearch('label:spa');
+    expect(recentListed(suggestions)).toContain('label:Spam ');
     dispose();
   });
 });

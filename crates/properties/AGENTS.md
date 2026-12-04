@@ -20,6 +20,7 @@ events to the `macro.properties` Kafka topic.
   `src/outbound/*_queries.rs`: the Postgres adapters, one file per concern
   (definitions, options, entity values, metadata, tag promotion).
 - `src/domain/service.rs`: property reads and mutations; Soup does not require a separate definition-reader collaborator.
+- `get_property_values`: bounded value-only reads for explicit definition IDs on one authorized entity; empty IDs return no values, not the full property catalog.
 
 ## Scope
 
@@ -59,6 +60,10 @@ events to the `macro.properties` Kafka topic.
 
 ## Gotchas
 
+- `outbound/record_merge` moves a merged CRM record's values and the
+  references to it inside the merging domain's transaction, taking each
+  row's writer lock in key order first. It never touches database cells,
+  which move through the databases write path.
 - CRM companies and contacts hold values the same way (`CrmCompany` ↔
   `COMPANY`, `CrmContact` ↔ `CONTACT`): receipts come from `entity_access`'s
   CRM rules (current membership, `crm_access`, hidden records for admins and
@@ -81,6 +86,14 @@ events to the `macro.properties` Kafka topic.
   calls `reject_derived_property` first and answers a validation error, for
   internal callers too; a new value mutator calls it as well. Deleting all of
   an entity's properties (`delete_entity_properties`) still removes it.
+
+- A Start Date never lands after the Due Date (`service_impl/start_and_due.rs`).
+  Given the writer's zone, which only GraphQL `setEntityProperty.timeZone`
+  sends (carried as `SetPropertyValue::Date.time_zone`, `serde(skip)`, so
+  REST neither takes nor documents it), a whole day on either side compares
+  by the calendar day it names there (`DateValue::day_in`): a start at 15:00
+  on a whole day's due date is kept. Two times, and writes without a zone,
+  compare by instant.
 
 ## Related
 

@@ -297,6 +297,11 @@ tags, opens it in an adjacent split, and inserts its mention in the source edito
 An empty title uses **New Note** when expanding.
 **Create → Document** continues to open a document directly.
 
+To verify initial tags, keep a list filtered to one of the selected tags open
+while creating the document. The list reads again after the tag save commits
+and shows the document. If connectivity drops after creation, the tag save can
+queue and finish when connectivity returns.
+
 ## Create a task from a Markdown selection
 
 Select text in a Markdown document and choose **Task** in the selection toolbar
@@ -388,6 +393,33 @@ it; folding the section holding the caret moves the caret to the heading. Code:
 `LexicalMarkdown/plugins/heading-folds`, controls in
 `component/misc/HeadingFoldControls.tsx`.
 
+## Prompt blocks
+
+A prompt block is a full-width card holding a prompt anyone who reads it can
+send to an agent. It is a code block in the `prompt` language, saved as a
+```` ```prompt ```` fence. Create one by typing `/prompt` (choose **Prompt**),
+or open a code block's type menu (its language label, top left) and choose
+**Executable prompt**; the same menu turns it back into code. The card's header
+reads **Prompt** with an agent picker and **Run** at the top right; its text
+is plain prose with no line numbers.
+
+The picker starts on **Auto** (Macro where the composer's Auto mode is off) and
+lists the agents and coding agents that can start. Auto picks Chat or Code per
+prompt, as the new chat composer does. **Run** opens a **Run this prompt?**
+confirmation showing the whole prompt and warning that the agent acts on the
+viewer's workspace; **Cancel** does nothing, **Proceed** starts a session with
+the prompt as its first message and opens it in a new split (full screen on a
+phone). Read-only viewers can run a prompt too.
+
+Prompt blocks are offered in documents, collaborative surfaces (task and
+project descriptions), channel and thread composers, comment composers, and
+the task and document composers. Email composers, agent composers, and
+plain-text hosts (a WhatsApp group) do not offer them, and a received email
+renders a prompt fence as ordinary code. Code: `features/prompt-block`, wired
+through `LexicalMarkdown/plugins/code/prompt-blocks.ts` (`withCode({
+promptBlocks: true })` opts an editor in), `CodeBoxAccessory.tsx`, and the
+static renderer's `StaticPromptBlock`.
+
 ## Databases in documents
 
 Opening the slash menu with `/` lists Normal Text, headings, and the other
@@ -427,6 +459,11 @@ to a question about a database. Answers run with each reader's database access a
 refresh when referenced tables change. See
 [Databases](databases.md#ai-questions-and-live-answers) for the question box, source
 picker, displays, and editing.
+
+The question box opens, with focus in it, only on the page that inserted the
+answer. Collaborators see the unanswered question closed, so their focus stays
+where they were typing. Check with a second person typing in another split
+while the first inserts **Query**.
 
 ## Spreadsheets
 
@@ -1000,6 +1037,13 @@ Check that each drop shows the upload feedback and adds each file once, with
 images rendered inline in Markdown and attachments visible in the composers.
 Try multiple files and a second drop after the first completes. Discard unsent
 drafts after checking. Also check that the file picker still attaches files.
+
+Large files upload from disk in Rust, never through the page. In the CEF build,
+drop a video of 100 MB or more into Drive and into a channel composer, and pick
+one with Drive's Upload and the composer's paperclip (on macOS and Windows the
+system picker opens). Each should show its progress bar moving, finish, and leave
+the app's memory flat. The traces show `file_upload.stage` and
+`file_upload.native_put`. Delete the test uploads afterwards.
 
 Use an actual Finder drag for this check: synthetic browser events bypass
 Tauri's native interception and cannot verify the desktop window configuration.
@@ -1587,7 +1631,7 @@ viewer, `?autosave=0` to save only on demand). `window.pptxFixture` exposes
 engine instance and announces the change the way an AI edit does. With `document`, `user`, `worker`, `socket`, and `token` parameters the
 fixture is one collaborator on the real sync service
 (`browser-test/sync-server.ts` boots the compiled sync Worker in Miniflare;
-build it once with `\cd services/sync-service && just worker-build`), and
+build it once with `\cd services/sync_service && just worker-build`), and
 `window.pptxFixture.collab` exposes the connection status, peers, and shared
 entries. Its Playwright suites run with
 `bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts`
@@ -2139,6 +2183,79 @@ colors, or absent glows. Wait for the tiles to sharpen after zooming. The
 fixture preserves imported text outlines, but
 its substitute fonts do not verify the appearance of newly edited text.
 
+## Videos
+
+Uploaded video files (`mp4`, `mov`, `webm`, `mkv`, and the other types in
+`block-video/core/video.ts`) open in the `video` block
+(`/app/video/<documentId>`) and in Drive's detail pane, as a review player
+rather than the browser's own controls. There is nothing to create: upload a
+file. A type the browser cannot play shows "This video format can’t be played
+here" in place of the player; Download stays in the header.
+
+- **Player** (`video-player`): the frame (`video-frame`) plays and pauses on
+  click. With the player focused: Space plays and pauses, the left and right
+  arrow keys move five seconds, `,` and `.` step one frame back and forward,
+  and `f` goes full screen. The control row (`video-controls`) has the same
+  actions, the clock, playback speed, mute, and on desktop a volume level
+  (`video-volume`; touch devices use their own volume keys).
+- **Timeline** (`video-timeline`): the scrubber, with a mark
+  (`video-timeline-marker`) at every moment that has open comments. Comments
+  too close together to mark apart share one mark, which shows their count.
+  Hovering a mark names the time, the author, and the comment; clicking it
+  pauses on that moment and opens the thread (`data-open="true"`).
+- **Comments panel** (`video-comments-panel`): a card beside the player, laid
+  out like a saved call's recording and transcript, or under the player in a
+  pane narrower than 1108px and on touch. On desktop **Comments** in the
+  header, after Download (`video-comments-header-toggle`), and the comments
+  button in the control row (`video-comments-toggle`, labelled with the open
+  count) hide and show it; touch always shows it. **Open** and **Resolved**
+  switch the list. Each thread
+  (`video-comment`) shows its moment (`video-comment-time`; clicking it goes
+  there and opens the thread) or **Whole video**, a **Region** tag when it is
+  about part of the frame, and Resolve or Reopen (`video-comment-resolve`),
+  above the shared message thread (replies, reactions, edit, delete, copy
+  link). The open thread, and the one playback is at for a few seconds, are
+  highlighted like the transcript's current line.
+- **Commenting.** The discussion composer at the bottom of the panel (the
+  channel composer every Discussion uses) writes at the playhead: the chip
+  above it (`video-draft-moment`) reads **At 0:42** and follows playback. Typing pauses the video so the comment lands on the frame
+  being described. Press the chip to comment on the **Whole video** instead.
+  Post with Enter.
+- **Regions.** On desktop, pause and drag on the frame to mark the part a
+  comment is about; on touch, press **Mark a region** (`video-draft-region`)
+  first, then drag (`video-region-hint` shows until then, with Cancel).
+  Choosing the tool moves focus to the player, where Escape also cancels; once
+  focus is elsewhere, use Cancel. The chip turns into **Region marked**; pressing it removes
+  the region. The region stays on the frame it was drawn on even if playback
+  moves before posting. Regions (`video-region`) fade in over the two seconds
+  before their thread's moment and out over the two after it, and stay fully
+  shown while the thread is open; clicking one (or Enter on it) opens its
+  thread, once it is at least half shown. Opening a thread from the timeline or the
+  frame shows the comments again if they were hidden.
+- A copied comment link (`?comment_id=`) or a comment notification pauses on
+  the comment's moment and opens its thread, switching to **Resolved** when
+  it is resolved.
+- Viewers without comment access see the comments and the timeline marks but
+  no composer, Resolve, or region drawing.
+
+In the app, a thread at a moment is a document discussion whose root carries a
+`video` thread anchor (`timeMs`, and `region` as fractions of the frame); a
+root with no anchor is a comment on the whole video. Verify a comment was
+saved by reloading: a comment at a moment has its mark back on the timeline,
+and a comment on the whole video is back in the panel under **Whole video**
+(it has no mark).
+
+To verify the player without a backend, use the browser fixture (the real
+player over a bundled clip, with comments kept in memory):
+
+```sh
+cd apps/web
+bunx playwright test --config src/features/block-video/browser-test/playwright.config.ts
+```
+
+See `apps/web/src/features/block-video/browser-test/README.md` for its query
+parameters and `window.videoFixture`.
+
 ## Photoshop editor
 
 Uploaded `.psd` and `.psb` files open in the `psd` block
@@ -2582,13 +2699,21 @@ Macro people and groups are pinned. The PostHog `disable-crm-contact-search`
 kill switch removes contact results and disables their search while leaving
 companies and Macro users available; existing contact mentions still work.
 Override locally with `VITE_DISABLE_CRM_CONTACT_SEARCH=true`. Results include cached companies even if they are
-absent from the first 500 companies in the REST Quick Access feed; the REST feed
-remains a fallback. Cache search covers synchronized companies, not the entire CRM.
+absent from the first 500 companies of the company suggestion feed, a GraphQL
+Soup page (`QUICK_ACCESS_CRM_COMPANIES_INPUT`); that page remains a fallback. Cache
+search covers synchronized companies, not the entire CRM.
 
-To verify, search for a cached company absent from that REST page, select it, and
+To verify, search for a cached company absent from that GraphQL page, select it, and
 check that the inserted company mention points to the correct company. Also check
 searching by domain and that an open picker updates when companies finish hydrating.
 Discard unsent test drafts rather than sending them.
+
+Agents write CRM records as contact chips (`<m-contact-mention>`) instead.
+Clicking one, or pressing Enter on it, opens the company or the person by its
+CRM id, in a new split on desktop like other mentions. A company without a
+domain shows its name. Pointing at one shows its hover card; a finger's tap,
+on a phone or a touchscreen laptop, opens the record or says why not, with no
+hover card.
 
 ## Project mentions
 
@@ -2651,6 +2776,11 @@ under **Contacts & Companies** in `@` mentions and under **People** in the
 command menu. Values show the record's name and open the company or contact.
 An entity can carry the property without listing it (set at creation or through
 the API); adding that property pins the existing value rather than clearing it.
+On a document (Markdown or a file, in its panel, the phone Details sheet and
+below the title), only people who can use CRM (signed in, in a team with CRM,
+access proven) see the two properties: anyone else sees neither, set or not,
+and Add property doesn't offer them. The values stay stored and show again once
+access is proven.
 A custom entity property can point at a company or contact too. A task set that
 way is listed on the record's Tasks tab and in its References; no other record
 list and no Sales view reads a custom property.
@@ -2663,7 +2793,10 @@ the type can't link to CRM records. **Create** still creates the property.
 A name that is exactly a built-in property's (`Contacts`, `Status`, `Owner`, in
 any case) cannot be used: the note says the name belongs to a built-in
 property, **Create** is disabled, and **Use <name>** appears when that property
-applies to the item being edited.
+applies to the item being edited. A name already used by another of your (or
+your team's) properties is refused on **Create** with "A property with that
+name already exists", and repeated option values with "Duplicate values not
+allowed".
 Calls are linked automatically
 when they end, from their participants and the invitees of the calendar event
 carrying the meeting link; verify on a finished call's `Properties`.
@@ -2787,9 +2920,14 @@ and its location parameters. Collapse/Expand Reference is only
 available on mentions; cards (including sent-message cards) never offer collapse.
 Title navigation preserves the reference's block parameters, including message,
 thread, annotation, and document locations.
+A channel message card (in an AI chat or a document) shows Open in channel,
+Copy text and Copy link at the top right of every message in it, parent and
+replies, always visible rather than on hover; clicking a message still opens it.
 Click the card frame to select its editor node; controls and embedded content
 handle their own clicks. Full embeds remain vertically resizable and scroll
-inside the inset preview. When verifying, check a canvas embed, a metadata-only
+inside the inset preview. Panning and zooming a canvas embed are local to the
+open preview. A previously saved canvas view supplies the initial position.
+When verifying, check a canvas embed, a metadata-only
 reference, and an editable task, including resize, menu actions, and keyboard
 access to the title and property controls.
 
@@ -2897,8 +3035,8 @@ bottom clearance above the drawer's curve, including while the keyboard is open,
 and accounts for the home-indicator safe area when the keyboard is closed.
 
 An inline-comment notification or `/app/md/<id>?comment_id=<comment-id>` link
-should scroll to the anchor and open its thread on the first click, including
-when the document has not loaded yet. Verify both comments arriving before the
+should jump to the anchor, without an animated scroll, and open its thread on
+the first click, including when the document has not loaded yet. Verify both comments arriving before the
 editor and comments arriving after it. Once loaded, click elsewhere in the
 document, then click the same notification again: it should revisit the comment,
 while background comment refreshes should leave the user's position alone.
@@ -2907,11 +3045,17 @@ Verify bottom Discussion links from Home too:
 `/app/home/md/<id>?s0.drive.commentId=<comment-id>`. Open a long document from
 another Home item with its caches cold. The first click should reach the comment
 even when its messages arrive before the editor or loading content interrupts
-the initial scroll. Repeat the click after scrolling away. Wheel, touch,
+the initial scroll. A link jumps to its comment without animating, leaves a
+comment that is already in view where it is, and holds it in place for about a
+second while the content above it settles (an image loading in the body), since
+WebKit has no CSS scroll anchoring. Repeat the click after scrolling away. Wheel, touch,
 keyboard input, or dragging the scrollbar during navigation should take control
-immediately; later background refreshes must not pull the reader back. If the
-editor never becomes ready, its pending comment jump expires after ten seconds;
-subsequent recovery must not revive it without a new navigation.
+immediately, from the moment the link opens, even before the page has found the
+comment (a document's Discussion, a project's, and an anchored comment alike);
+later background refreshes must not pull the reader back. A
+comment jump waits for the editor and its messages however long they take: if
+the reader has not scrolled, typed or pressed meanwhile, the page still lands on
+the comment when it renders.
 
 A document row keeps pointing at its newest comment notification until that
 notification is done, so on desktop the row opens the document at that comment.
@@ -2948,9 +3092,8 @@ preview replies per thread. Expand a thread to load its replies;
 `Load earlier messages` pages backward. Live updates preserve unsent replies
 and edits while updating the surrounding thread.
 
-Discussion and comment headers include the date for older messages (for example,
-`Yesterday at 4:37 PM` or `09/24/26 at 4:37 PM`). Regular channel timelines retain
-their date dividers and time-only message headers.
+Discussion and comment headers show when a message was sent
+[as channels do](channels.md#message-times).
 
 When verifying `@` mentions, compare the same person query in the document body
 and the Discussion composer: shared contacts use the same recent-interaction
@@ -3184,7 +3327,8 @@ Right side of a doc (toggle with `Hide/Show Side Panel`):
   prompt`, `MCP setup instructions`, and an `Open in` group (Claude Code Web,
   Codex Desktop, Cursor, Zed). Tasks add `Copy branch name`. A document prompt
   wraps the title and markdown in `<document>` / `<document-content>` tags with
-  no branch instructions; the toast reads `Prompt copied to clipboard`. The
+  no branch instructions; the pill's icon turns into a check, and the caret
+  menu closes, with no toast. The
   Files-view title menu (three dots beside the breadcrumb) also lists `Copy as
   prompt` directly above `Download` for plain documents.
 - `Details` → Owner, Created, Last updated.
@@ -3259,6 +3403,11 @@ from `apps/web`. In traces, `editor.undo` / `editor.redo` carry
 `document.id` and `editor.node_count`; the `editor.history.loro` child covers
 Loro's undo and the mirror read, and `editor.history.apply` lasts until the
 reconciled editor update commits.
+
+For in-place collaborative edits, open a disposable Markdown document in two
+editors. Change an existing equation in one, then type alongside it in the
+other. Verify both editors show the new equation and the added text, and
+reload one editor to confirm the two edits persisted.
 
 ### Task mention status
 

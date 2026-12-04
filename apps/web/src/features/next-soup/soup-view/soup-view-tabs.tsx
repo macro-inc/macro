@@ -345,13 +345,14 @@ export const CollapsedSoupViewTabs = () => {
  */
 export const MobileSoupViewTabs = () => {
   const listView = useCurrentListView();
+  const { typedSearch } = useSoupView();
 
   return (
     <Switch>
-      <Match when={listView() === 'search'}>
-        {/* The search view has no tab pills — its header hosts only the
-            facet-filter drawer button (the desktop SearchFiltersRow's
-            mobile counterpart). */}
+      <Match when={listView() === 'search' && !typedSearch()}>
+        {/* Without typed search, the search view has no tab pills: its
+            header hosts only the facet-filter drawer button (the desktop
+            SearchFiltersRow's touch counterpart). */}
         <div class="flex w-full justify-end px-(--mobile-chrome-gutter)">
           <MobileSearchFilterDrawer />
         </div>

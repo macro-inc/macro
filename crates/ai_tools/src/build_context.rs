@@ -424,6 +424,11 @@ pub async fn build_tool_service_context_from_env(
                 .and_then(|host| host.value()),
             environment,
         )?,
+        static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
+            env.internal_api_key.to_string(),
+            macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+            std::time::Duration::from_secs(10),
+        ),
     };
     let databases_gateway = side_effect_clients.connection_gateway.as_ref().clone();
     let channel_tool_context = crate::tool_context::build_channel_tool_context_with_side_effects(
@@ -446,6 +451,8 @@ pub async fn build_tool_service_context_from_env(
             pool.clone(),
         )),
         macro_event_broker: macro_event_broker.clone(),
+        // The sharing tool's changes name the viewers they left out.
+        audience: Some(entity_access_service.clone()),
     };
 
     let document_tool_context = DocumentToolContext::new(
@@ -533,6 +540,10 @@ pub async fn build_tool_service_context_from_env(
             .unwrap_or(false),
     );
 
+    let merge_notice_queue = match &notification_queue {
+        ToolNotificationQueue::Sqs(queue) => Some(queue.clone()),
+        ToolNotificationQueue::NoOp => None,
+    };
     let notification_reader_service = NotificationReaderService {
         repository: DbNotificationRepository::new(pool.clone()),
         queue: notification_queue,
@@ -615,6 +626,17 @@ pub async fn build_tool_service_context_from_env(
         &databases_tool_context,
         &crm_tool_context,
     );
+    let merge_tool_context = crate::tool_context::build_merge_tool_context(
+        pool.clone(),
+        &databases_tool_context,
+        side_effect_clients.feature_flags.clone(),
+        crate::tool_context::MaybeToolEventBroker::Real(macro_event_broker.clone()),
+        merge_notice_queue.map(|queue| {
+            crate::tool_context::merge_sharing_notices(Arc::new(
+                notification::domain::service::SqsNotificationIngress { queue },
+            ))
+        }),
+    );
     let crm_transfer_tool_context = crate::tool_context::build_crm_transfer_tool_context(
         &pipeline_tool_context,
         &crm_tool_context,
@@ -682,20 +704,28 @@ pub async fn build_tool_service_context_from_env(
                 Arc::new(import_jira::outbound::client::JiraConnections::new(
                     Arc::clone(&connections),
                 )),
+                Arc::new(import_asana::outbound::client::AsanaConnections::new(
+                    Arc::clone(&connections),
+                )),
             )
+            .with_clickup(Arc::new(
+                import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
+            ))
+            .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
             .with_notion_connections(Arc::new(
                 import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))
-            .with_hubspot(
-                Arc::new(import_hubspot::outbound::client::HubspotApi::new(
-                    connections,
-                )),
-                Arc::new(crate::HubspotCrmWriter::new(
-                    &crm_tool_context,
-                    &pipeline_tool_context,
-                    entity_creator,
-                )),
-            )
+            .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
+                Arc::clone(&connections),
+            )))
+            .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
+                connections,
+            )))
+            .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(
+                &crm_tool_context,
+                &pipeline_tool_context,
+                entity_creator,
+            )))
             .with_admission(admission.clone())
             .with_notifier(import::outbound::gateway_notifier::gateway_import_notify(
                 side_effect_clients.connection_gateway.clone(),
@@ -785,6 +815,7 @@ pub async fn build_tool_service_context_from_env(
         team_tool_context: crate::tool_context::build_team_tool_context(pool.clone()),
         crm_tool_context,
         pipeline_tool_context,
+        merge_tool_context,
         crm_transfer_tool_context,
         skill_tool_context,
         schedule_tool_context: crate::build_routine_tool_context()?,
@@ -793,6 +824,17 @@ pub async fn build_tool_service_context_from_env(
         recorder,
         usage_context: ai_usage::UsageContext::system(ai_usage::AiFeature::Chat),
     })
+}
+
+/// Which users may plan an import still being rolled out: its flag where the
+/// host has a flag client, off where it has none.
+pub fn import_rollout(
+    flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+) -> Arc<dyn import::domain::ports::ImportRollout> {
+    match flags {
+        Some(flags) => Arc::new(import::outbound::import_rollout::FlaggedImports(flags)),
+        None => Arc::new(import::domain::ports::ImportsOff),
+    }
 }
 
 /// The vendor behind `WebSearch` and `WebFetch`: Tavily, keyed by

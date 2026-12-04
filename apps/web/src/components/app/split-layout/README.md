@@ -42,7 +42,11 @@ Opening or closing a split changes its neighbours' widths, and their text
 rewraps under an unchanged scrollTop. WebKit (Safari, iOS) has no CSS scroll
 anchoring, so a scrolling view that holds a reading position calls
 `keepScrollAnchorOnResize` (`@core/util/scrollAnchor`) on its scroll container,
-as the markdown `Notebook` does.
+as the markdown `Notebook` does. A click that opens a new split holds the
+clicked element in place for a second (`layout.ts`, `holdScrollAnchor`); when
+that element loses its box as its container narrows (a label a container query
+hides), its anchor (`captureElementScrollAnchor`) follows the nearest ancestor
+inside the scroll container that had a box at the click and still has one.
 
 `browser-test/` is a backend-free Playwright regression over the real router
 and `TiledSplits`, including a document that keeps its reading position as the
@@ -93,7 +97,9 @@ Ordinary rail, Go To, and mobile dock navigation sets `resume: true` on the exis
 layout actions. Only opted-in views resume. A mounted view can supply its current
 state directly, and the last focused instance wins when several splits show a view.
 Explicit links and new-split actions stay fresh. Native dock navigation still
-resets the pane stack, and dock Search starts a fresh session. Reload, sign-out,
+resets the pane stack. Search doesn't opt in: the rail, `/` and the dock
+start a fresh session, and the rail and `/` bring forward a split already
+showing it (`navigateToSidebarView`). Reload, sign-out,
 and account changes retire the saved state. Views still unmount normally.
 
 Desktop app switches skip a retained destination claimed by another pane or

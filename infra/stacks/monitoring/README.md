@@ -7,7 +7,7 @@ Datadog. This stack **adopts** them — it does not recreate them. `import.json`
 lists every one by id. Everything else is declared here first and is created
 on deploy: the prod threshold and anomaly monitors (`monitors/macrodb.ts`,
 `redis.ts`, `queues.ts`, `regressions.ts`, `outlook-sync.ts`,
-`routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts`) and their dashboards, the rollout monitors, the GoAlert webhooks and health check, the Outlook sync, routine suggestions and agent runtime metrics, the Outlook retention filter, one other log-based metric, and one downtime.
+`routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts`) and their dashboards, the rollout monitors, the GoAlert webhooks and health check, the Outlook sync, routine suggestions and agent runtime metrics, the Outlook and dev teammate retention filters, one other log-based metric, and one downtime.
 
 ## Routing
 
@@ -52,10 +52,11 @@ its thresholds many times a day.
 
 `monitors/macrodb.ts`, `redis.ts`, `queues.ts`, `regressions.ts`,
 `outlook-sync.ts`, `routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts` and `search-freshness.ts` declare the prod threshold, forecast and anomaly monitors with `prodMonitor()`. The ones
-on CloudWatch metrics, except those `queues.ts` marks Datadog only, have
+on CloudWatch metrics, except those whose comment says they have no
+hand-written Grafana copy (in `macrodb.ts`, `redis.ts` and `queues.ts`), have
 hand-written copies in Grafana
 (`infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix`), and Grafana pages on-call for
-the critical ones through GoAlert. Their Datadog copies only notify (GoAlert's
+the critical ones marked `pages` there, through GoAlert. Their Datadog copies only notify (GoAlert's
 Notify service), so one incident pages once. Keep thresholds and windows in sync by hand. The error-logs
 anomaly monitor reads `macro.logs.errors`, a log-based metric declared in
 `regressions.ts`, because log monitors have no anomaly function.
@@ -118,11 +119,11 @@ The gate is that preview:
   of the channel), and the GraphQL soup volume, websocket upgrade, gateway
   connections and task count monitors their `query` and thresholds (volume
   and websocket upgrades also gain recovery thresholds).
-- **124 resources to create**: 85 monitors (41 prod threshold and anomaly, 19 GraphQL soup, 9
+- **125 resources to create**: 85 monitors (41 prod threshold and anomaly, 19 GraphQL soup, 9
   notification retention, 10 WhatsApp session, 1 native call push, 2 harness
   presence, 3 OAuth), 2 webhooks,
-  16 log-based metrics, 9 span-based metrics and 1 APM retention filter (6, 3
-  and 1 of them for Outlook sync, 8 log-based metrics for routine
+  16 log-based metrics, 9 span-based metrics and 2 APM retention filters (6, 3
+  and 1 of them for Outlook sync, the other filter for dev teammate traces, 8 log-based metrics for routine
   suggestions, 1 log-based and 6 span-based metrics for agent runtimes), the
   GoAlert synthetic test, the nine prod alert dashboards, and the notification retention dashboard. If the paging
   webhooks and GoAlert synthetic are already deployed, expect only the 2
@@ -397,9 +398,11 @@ onward.
 `monitors/queues.ts` adds **two monitors** on every prod consumer group's
 committed-offset lag per topic (`aws.kafka.sum_offset_lag`, multi-alert by
 `consumer_group` and `topic`), and a Kafka consumer lag group on the Queue
-alerts dashboard. Neither pages, and neither has a Grafana copy: Grafana's
-rules list CloudWatch dimensions exactly, and the groups and topics change
-with the code. [The runbook](../../../docs/runbooks/queues.md#kafka-consumer-lag)
+alerts dashboard. Neither pages, and neither has a hand-written Grafana copy:
+those list CloudWatch dimensions exactly, and the groups and topics change
+with the code. Their Grafana shadow rules
+(`infra/stacks/observability/nixos/grafana-provisioning/datadog/queues.nix`)
+find the groups and topics with a CloudWatch search. [The runbook](../../../docs/runbooks/queues.md#kafka-consumer-lag)
 covers both.
 
 - **Not caught up in a day** (sustained backlog): the lowest 5-minute sample

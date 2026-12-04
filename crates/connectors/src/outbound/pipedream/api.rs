@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 mod capabilities;
+#[cfg(test)]
+mod test;
 
 /// Default base URL of the Pipedream REST API.
 pub const DEFAULT_API_URL: &str = "https://api.pipedream.com";
@@ -128,13 +130,16 @@ impl PipedreamClient {
             ])
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("requesting Pipedream access token")?;
         let response = error_for_status(response).await?;
 
+        // A fixed diagnostic only: the decoder's message can quote the
+        // response, which carries the token.
         let token: TokenResponse = response
             .json()
             .await
-            .context("decoding Pipedream token response")?;
+            .map_err(|_| anyhow::anyhow!("Pipedream's token response had an unexpected shape"))?;
 
         let ttl = Duration::from_secs(token.expires_in.unwrap_or(3600))
             .saturating_sub(TOKEN_EXPIRY_MARGIN);
@@ -382,7 +387,7 @@ impl PipedreamClient {
     /// callers that proxy raw MCP-over-HTTP traffic. It carries our
     /// project-level bearer, so it must never travel anywhere
     /// user-controlled.
-    #[tracing::instrument(skip_all, err, fields(app = %record.app_slug, user_id = %record.user_id))]
+    #[tracing::instrument(skip_all, err, fields(app = %record.app_slug))]
     pub(crate) async fn mcp_upstream(
         &self,
         record: &PipedreamConnection,
@@ -436,8 +441,10 @@ impl PipedreamClient {
     /// Call `connection`'s app API with the account's credentials, which
     /// Pipedream injects server-side. A non-2xx answer from the app is a
     /// response, not an error, so callers can read its status and back off.
-    /// Never log the body: some apps return secrets.
-    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, user_id = %connection.user_id, method = ?request.method))]
+    /// Never log the body: some apps return secrets. Never record the user:
+    /// their id is an email, and it rides in the proxy URL's query, so a
+    /// transport error is recorded without its URL.
+    #[tracing::instrument(skip_all, err, fields(app = %connection.app_slug, method = ?request.method))]
     pub(crate) async fn proxy(
         &self,
         connection: &PipedreamConnection,
@@ -470,12 +477,14 @@ impl PipedreamClient {
         let response = request
             .send()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("calling the Pipedream Connect proxy")?;
         let status = response.status();
         let headers = response.headers().clone();
         let body = response
             .text()
             .await
+            .map_err(reqwest::Error::without_url)
             .context("reading the Pipedream Connect proxy response")?;
         Ok(ApiResponse {
             status,
@@ -525,13 +534,15 @@ fn offered_catalog_entry(app: AppResponse) -> Option<CatalogEntry> {
     })
 }
 
+/// A non-2xx Pipedream answer as an error naming only its status. The body
+/// is never kept: it can quote the request, a user or an app's answer, and
+/// these errors are recorded on spans.
 async fn error_for_status(response: reqwest::Response) -> anyhow::Result<reqwest::Response> {
     let status = response.status();
     if status.is_success() {
         return Ok(response);
     }
-    let body = response.text().await.unwrap_or_default();
-    anyhow::bail!("Pipedream API returned {status}: {body}");
+    anyhow::bail!("Pipedream API returned {status}");
 }
 
 // -- wire types ---------------------------------------------------------------

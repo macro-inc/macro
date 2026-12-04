@@ -19,7 +19,10 @@ Databases open at
 they open inline at `/app/drive/database/<uuid>` with Drive's sidebar in place.
 `?tableId=<uuid>&viewId=<uuid>` (what the SDK's table and view `webUrl()` hand out)
 opens that table and view over the viewer's remembered tab; without `viewId` the
-table opens on its remembered view.
+table opens on its remembered view. Adding `&rowId=<uuid>` shows that row where
+it sits in the table, highlighted (opened as a record when the view does not
+show it, as a related-record link does); a row that no longer exists leaves the
+table open. The route consumes these keys, so a reload does not reopen the row.
 A database contains tables; records belong to a table and
 its properties describe each record. The database name in the split header is a
 static label until edited. Double-click it or choose **Rename** in Database actions
@@ -215,7 +218,7 @@ The current type has a checkmark in **Change type**; selecting it leaves the col
 
 The header arrow menu groups schema and view actions. **Change type** checks the
 column's values against Text, Number, Percentage, Select, Multi-select, Date, Time range,
-Checkbox, URL, People, Documents, Tasks, and relations to tables in this database
+Checkbox, URL, People, Documents, Tasks, Projects, and relations to tables in this database
 (**Related table**) or in any other database you can see (**Other databases**, one
 submenu per database, by name), showing
 "Checking values…" meanwhile, then lists only the types the column can become (a
@@ -274,8 +277,15 @@ text. Choosing Text explicitly disables inference. Populated columns never infer
 new type. Reference cells use Macro’s native mention menu, limited to the selected
 kind (for example, People shows users, Tasks shows tasks). Arrow keys navigate and
 Enter chooses; Escape returns without changing the value. Delete clears a selected
-reference cell. Click a populated document/file reference (or press Enter) to open
-it in another split while keeping the database open. On touch, tapping uses the
+reference cell. A Projects cell (Task Projects, entity `INITIATIVE`; `PROJECT` is a
+Drive folder) picks with a task's Project field picker instead, opening straight
+into its search with nothing typed in the cell (a key typed on the cell starts the
+search); a phone opens it as a picker sheet. Choosing a project saves at once,
+choosing the current one again keeps it, and it cannot create a project. A project
+the viewer cannot open reads `Project unavailable`. No database or pipeline gets a
+Projects column by itself: someone adds it. Click a populated document/file or
+project reference (or press Enter) to open it in another split while keeping the
+database open; nothing opens for a project the viewer cannot open. On touch, tapping uses the
 app's normal forward navigation. Right-click a populated editable reference to
 choose a replacement; F2 also opens the picker, and Escape cancels. Empty
 references still open the picker on click. Read-only references can be opened but
@@ -766,8 +776,16 @@ series into colored groups by a column, or stack bars and areas into a total. Th
 answer's display menu offers the formats supported by its data; **View data** opens
 the underlying result table. Hovering a bar, point, or slice shows a tip with its
 label and value. Categories draw as horizontal bars, and dates draw on a time axis;
-rows without a date are left off that axis with a note saying how many. Missing
-values remain empty, and an unavailable chart falls back to the table with an
+rows without a date are left off that axis with a note saying how many. When
+column or line-category labels would print over each other, the axis labels every
+nth one, and the tip still names each point. Columns too crowded for each bar to
+keep a pixel draw bars at least a pixel wide, stacked as wider columns are, and
+the tip lists the values of the column under the pointer, eight at most and then
+how many more. A chart whose values
+are all zero keeps a 0 to 1 scale. A line over a few days ticks each day once,
+labelling the first day at its first point when that falls after midnight and
+leaves its label room.
+Missing values remain empty, and an unavailable chart falls back to the table with an
 explanation. Charts copied
 into documents stay live: only their query and chart settings are saved, never a
 copy of the reader's results. **Insert answer** saves a new answer. In a document,

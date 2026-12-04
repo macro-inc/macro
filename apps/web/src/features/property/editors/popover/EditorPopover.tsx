@@ -10,6 +10,8 @@ type EditorPopoverProps = {
   class?: string;
   /** Mount inside the nearest portal scope when hosted in a modal. */
   portalScope?: 'local';
+  /** Where the popover mounts in place of the page body. */
+  mount?: HTMLElement;
   /**
    * Called on ESC or outside-interaction. Default: <Property.Root>'s closeEditor.
    * Override to save-on-close, or to host the popover outside a Property.Root.
@@ -121,6 +123,7 @@ export function EditorPopover(props: EditorPopoverProps) {
     // their own portal scope to keep focus and outside interactions local.
     <Dropdown.Content
       portalScope={props.portalScope}
+      mount={props.mount}
       class={cn(
         'max-h-96 overflow-hidden flex flex-col w-full max-w-70 p-0 text-sm',
         isInsideHoverCard && 'z-nested-action-menu!',

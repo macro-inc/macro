@@ -1,9 +1,13 @@
 import { UNKNOWN_CACHE_GENERATION } from '@graphql-cache/generation-mirror';
+import type { CacheGenerationChange } from '@graphql-cache/host/types';
+import { CacheUnavailableError } from '@graphql-cache/host/worker-host';
 import {
+  type CacheHost,
   type CalendarRangeCacheArgs,
   validateRecordSelectionKeys,
 } from '@graphql-cache/index';
 import type { MutationSettlement } from '@graphql-cache/protocol';
+import { NOOP_SPAN, type Span } from '@macro-inc/observability';
 import type {
   CalendarEventFieldsFragment,
   CalendarMutationPayloadFieldsFragment,
@@ -21,6 +25,7 @@ import {
   executeGraphqlDelete,
   executeGraphqlInviteGuests,
   executeGraphqlRsvp,
+  executeGraphqlSetCalendarColor,
   executeGraphqlUpdate,
   isCalendarEventCreating,
   isCalendarOccurrenceMoving,
@@ -32,19 +37,22 @@ import { attendee, graphqlEvent, graphqlOccurrence } from './fixtures';
 
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: vi.fn(),
+  getGraphqlSoupCacheHost: vi.fn(),
 }));
 
 const DISPOSITION = 'normalizedCacheMutationDisposition';
 const OPTIMISTIC = 'normalizedCacheOptimistic';
 const ENQUEUED = 'normalizedCacheOptimisticEnqueued';
 
-type Disposition = 'committed' | 'queued' | 'failed';
+/** `gave-up`: the queue stopped retrying a write that answered no data and no error. */
+type Disposition = 'committed' | 'queued' | 'failed' | 'gave-up';
 
 interface OptimisticContext {
   uuid: string;
   optimisticResponse: Record<string, Record<string, unknown>>;
   identityBindings?: unknown[];
   uncertainCalendarEventKeys?: string[];
+  clientMetadata?: Record<string, unknown>;
 }
 
 function fakeHost(
@@ -58,6 +66,12 @@ function fakeHost(
         [`GraphqlCalendarOccurrence:${occurrence.id}`, occurrence] as const
     ),
   ]);
+  const settlementListeners = new Set<
+    (settlement: MutationSettlement) => void
+  >();
+  const generationListeners = new Set<
+    (change: CacheGenerationChange) => void
+  >();
   return {
     calendarRange: vi.fn(async (args: CalendarRangeCacheArgs) => ({
       kind: 'range' as const,
@@ -87,6 +101,25 @@ function fakeHost(
         return record ? [{ recordKey, record }] : [];
       }),
     })),
+    onMutationSettled: (listener: (settlement: MutationSettlement) => void) => {
+      settlementListeners.add(listener);
+      return () => settlementListeners.delete(listener);
+    },
+    onCacheGenerationChanged: (
+      listener: (change: CacheGenerationChange) => void
+    ) => {
+      generationListeners.add(listener);
+      return () => generationListeners.delete(listener);
+    },
+    /** Pushes a settlement as the cache does, to every listener. */
+    settle(settlement: MutationSettlement) {
+      for (const listener of [...settlementListeners]) listener(settlement);
+    },
+    resetQueue() {
+      for (const listener of [...generationListeners])
+        listener({ storage: 'reset', queue: 'reset' });
+    },
+    listeners: () => settlementListeners.size + generationListeners.size,
   };
 }
 
@@ -122,7 +155,7 @@ function fakeClient(
             },
           },
           data:
-            disposition === 'failed'
+            disposition === 'failed' || disposition === 'gave-up'
               ? undefined
               : {
                   [field]: {
@@ -147,7 +180,7 @@ function fakeClient(
             [DISPOSITION]:
               disposition === 'queued'
                 ? { kind: 'queued', transactionId: 'tx-1' }
-                : disposition === 'failed'
+                : disposition === 'failed' || disposition === 'gave-up'
                   ? { kind: 'permanently-failed' }
                   : { kind: 'committed' },
           },
@@ -264,6 +297,22 @@ describe('executeGraphqlRsvp', () => {
     });
     expect(calls[1]?.optimistic.uuid).toBe(calls[0]?.optimistic.uuid);
     expect(host.calendarCommit).not.toHaveBeenCalled();
+  });
+});
+
+describe('executeGraphqlSetCalendarColor', () => {
+  const change = { calendarId: 'calendar-1', color: '#5c8aee' };
+
+  it('reports a save the queue still holds as queued', async () => {
+    await expect(
+      executeGraphqlSetCalendarColor(change, fakeClient('queued').client)
+    ).resolves.toEqual({ kind: 'queued' });
+  });
+
+  it('fails a save the queue gave up on, even without an error', async () => {
+    await expect(
+      executeGraphqlSetCalendarColor(change, fakeClient('gave-up').client)
+    ).rejects.toThrow();
   });
 });
 
@@ -829,7 +878,7 @@ describe('executeGraphqlDelete', () => {
         recurrenceId: 'r6',
         occurrenceKey: '2026-10-06T09:00:00+00:00',
       },
-      client
+      { client }
     );
 
     expect(response(calls[0]!).occurrences.map((o) => o.id)).toEqual([
@@ -860,7 +909,7 @@ describe('executeGraphqlDelete', () => {
         recurrenceId: 'r600',
         occurrenceKey: '2027-08-23T09:00:00.000Z',
       },
-      client
+      { client }
     );
 
     expect(response(calls[0]!).occurrences).toEqual([
@@ -876,7 +925,7 @@ describe('executeGraphqlDelete', () => {
     const host = fakeHost(graphqlEvent(), [instance(6)]);
     const { calls, client } = fakeClient('committed');
 
-    await executeGraphqlDelete(host, { eventId: 'event-1' }, client);
+    await executeGraphqlDelete(host, { eventId: 'event-1' }, { client });
 
     const optimistic = response(calls[0]!);
     expect(optimistic.occurrences).toEqual([]);
@@ -895,7 +944,7 @@ describe('executeGraphqlDelete', () => {
       deletedEventId: 'event-1',
     });
 
-    await executeGraphqlDelete(host, { eventId: 'event-1' }, client);
+    await executeGraphqlDelete(host, { eventId: 'event-1' }, { client });
 
     expect(
       response(calls[0]!).occurrences.every((o) => o.isCancelled === true)
@@ -907,6 +956,143 @@ describe('executeGraphqlDelete', () => {
       },
       UNKNOWN_CACHE_GENERATION
     );
+  });
+  describe('held by the queue', () => {
+    const refusal = (mutationUuid: string | undefined) => ({
+      mutationUuid,
+      transactionId: 'tx-1',
+      status: 'permanently-failed' as const,
+      error: '[GraphQL] this calendar is read-only',
+      errorCode: 'read_only',
+    });
+
+    async function queuedDelete(
+      beforeResult?: (host: ReturnType<typeof fakeHost>, uuid: string) => void
+    ) {
+      const host = fakeHost(graphqlEvent(), [instance(6)]);
+      const { calls, client } = fakeClient('queued', undefined, () =>
+        beforeResult?.(host, calls[0]!.optimistic.uuid)
+      );
+      const outcome = await executeGraphqlDelete(
+        host,
+        { eventId: 'event-1' },
+        { client }
+      );
+      if (outcome.kind !== 'queued') throw new Error('delete was not queued');
+      return { host, outcome, uuid: calls[0]!.optimistic.uuid };
+    }
+
+    it('reports the server refusing it after the call returned', async () => {
+      const { host, outcome, uuid } = await queuedDelete();
+
+      host.settle(refusal('another write'));
+      host.settle(refusal(uuid));
+
+      await expect(outcome.answer).resolves.toEqual({
+        kind: 'refused',
+        error: expect.objectContaining({
+          message: 'this calendar is read-only',
+          code: 'read_only',
+        }),
+      });
+      expect(outcome.mutationUuid).toBe(uuid);
+      expect(host.listeners()).toBe(0);
+    });
+
+    it('reports a refusal the queue settled before the call returned', async () => {
+      const { outcome } = await queuedDelete((host, uuid) =>
+        host.settle(refusal(uuid))
+      );
+
+      await expect(outcome.answer).resolves.toMatchObject({ kind: 'refused' });
+    });
+
+    it('reports a commit', async () => {
+      const { host, outcome, uuid } = await queuedDelete();
+
+      host.settle({
+        mutationUuid: uuid,
+        transactionId: 'tx-1',
+        status: 'committed',
+      });
+
+      await expect(outcome.answer).resolves.toEqual({ kind: 'committed' });
+    });
+
+    it('counts a replay that finds the event already deleted as done', async () => {
+      const { host, outcome, uuid } = await queuedDelete();
+
+      host.settle({
+        ...refusal(uuid),
+        error: '[GraphQL] calendar event was not found',
+        errorCode: 'not_found',
+      });
+
+      await expect(outcome.answer).resolves.toEqual({ kind: 'gone' });
+    });
+
+    it('puts a failure of the queue’s own in plain words', async () => {
+      const { host, outcome, uuid } = await queuedDelete();
+
+      host.settle({
+        ...refusal(uuid),
+        error:
+          '[GraphQL] Mutation stopped after 10 server failures: [Network] Internal Server Error',
+        errorCode: 'MUTATION_RETRY_EXHAUSTED',
+      });
+
+      const answer = await outcome.answer;
+      if (answer.kind !== 'refused') throw new Error('delete was not refused');
+      expect(answer.error.code).toBe('MUTATION_RETRY_EXHAUSTED');
+      expect(answer.error.message).not.toMatch(/Mutation stopped|\[/);
+    });
+
+    it('claims no answer once the queue may have lost it', async () => {
+      const { host, outcome } = await queuedDelete();
+
+      host.resetQueue();
+
+      await expect(outcome.answer).resolves.toEqual({ kind: 'unknown' });
+      expect(host.listeners()).toBe(0);
+    });
+  });
+
+  it('hands its trace to the queue, so a replay joins it', async () => {
+    const traceparent =
+      '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+    const trace: Span = Object.assign(Object.create(NOOP_SPAN), {
+      traceparent: () => traceparent,
+    });
+    const { client, calls } = fakeClient('queued');
+
+    await executeGraphqlDelete(
+      fakeHost(graphqlEvent(), [instance(6)]),
+      { eventId: 'event-1' },
+      { client, trace }
+    );
+
+    expect(calls[0]?.optimistic.clientMetadata).toEqual({
+      admissionTraceparent: traceparent,
+    });
+  });
+
+  it('stops listening for a later answer once the server answers', async () => {
+    const committed = fakeHost(graphqlEvent(), [instance(6)]);
+    await executeGraphqlDelete(
+      committed,
+      { eventId: 'event-1' },
+      { client: fakeClient('committed').client }
+    );
+    const refused = fakeHost(graphqlEvent(), [instance(6)]);
+    await expect(
+      executeGraphqlDelete(
+        refused,
+        { eventId: 'event-1' },
+        { client: fakeClient('failed').client }
+      )
+    ).rejects.toMatchObject({ code: 'read_only' });
+
+    expect(committed.listeners() + refused.listeners()).toBe(0);
   });
 });
 
@@ -1385,6 +1571,332 @@ describe('executeGraphqlCreate', () => {
     expect(isCalendarEventCreating(clientId)).toBe(false);
     expect(createdCalendarEventId(clientId)).toBe('server-4');
     untrack();
+  });
+
+  describe('a create that settles while the cache is paused', () => {
+    const PAUSED = new CacheUnavailableError(
+      'the cache lock is held',
+      false,
+      'owner-lock-timeout',
+      'operation'
+    );
+
+    function trackedHost(
+      readRecordsByKeys: CacheHost['readRecordsByKeys'] = () =>
+        Promise.reject(PAUSED)
+    ) {
+      const host = {
+        settle: (_settlement: MutationSettlement) => {},
+        ownerReady: () => {},
+        readRecordsByKeys: vi.fn(readRecordsByKeys),
+      };
+      const untrack = trackCalendarCreateSettlements({
+        onMutationSettled: (callback) => {
+          host.settle = callback;
+          return () => {};
+        },
+        onOwnerReady: (callback) => {
+          host.ownerReady = callback;
+          return () => {
+            host.ownerReady = () => {};
+          };
+        },
+        readRecordsByKeys: (args) => host.readRecordsByKeys(args),
+      });
+      return { host, untrack };
+    }
+
+    const landedAs =
+      (
+        serverId: string,
+        mutationUuid: string
+      ): CacheHost['readRecordsByKeys'] =>
+      async () => ({
+        revision: '1' as never,
+        records: [
+          {
+            recordKey: `GraphqlCalendarEvent:${serverId}`,
+            record: { id: serverId },
+            identity: { pending: false, mutationUuid },
+          },
+        ],
+      });
+
+    async function settledWhilePaused(
+      settle: (settlement: MutationSettlement) => void
+    ): Promise<string> {
+      const { event } = await executeGraphqlCreate(
+        {
+          title: 'Offsite',
+          time: {
+            kind: 'allDay',
+            startDate: '2026-11-28',
+            endDate: '2026-11-29',
+          },
+        },
+        fakeClient('queued').client
+      );
+      if (!event) throw new Error('queued create did not return an event');
+      settle({
+        mutationUuid: event.id,
+        transactionId: 'tx-1',
+        status: 'committed',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return event.id;
+    }
+
+    it('lands once the cache serves again', async () => {
+      const { host, untrack } = trackedHost();
+      const localId = await settledWhilePaused(host.settle);
+      expect(isCalendarEventCreating(localId)).toBe(true);
+
+      host.readRecordsByKeys.mockImplementation(landedAs('server-9', localId));
+      host.ownerReady();
+      await vi.waitFor(() =>
+        expect(createdCalendarEventId(localId)).toBe('server-9')
+      );
+      expect(isCalendarEventCreating(localId)).toBe(false);
+      untrack();
+    });
+
+    it('lands from the host that replaces the paused one', async () => {
+      const { host, untrack } = trackedHost();
+      const localId = await settledWhilePaused(host.settle);
+      untrack();
+
+      const next = trackedHost(landedAs('server-10', localId));
+      await vi.waitFor(() =>
+        expect(createdCalendarEventId(localId)).toBe('server-10')
+      );
+      next.untrack();
+    });
+
+    it('lands from the host that replaces one that fails while it is asked', async () => {
+      const { host, untrack } = trackedHost();
+      const localId = await settledWhilePaused(host.settle);
+      let fail: (error: Error) => void = () => {};
+      host.readRecordsByKeys.mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            fail = reject;
+          })
+      );
+      host.ownerReady();
+      untrack();
+      const next = trackedHost(landedAs('server-12', localId));
+      fail(new Error('cache coordinator transport failed'));
+
+      await vi.waitFor(() =>
+        expect(createdCalendarEventId(localId)).toBe('server-12')
+      );
+      next.untrack();
+    });
+
+    it('is not landed by a host that is no longer tracked', async () => {
+      const { host, untrack } = trackedHost();
+      const localId = await settledWhilePaused(host.settle);
+      host.readRecordsByKeys.mockImplementation(landedAs('server-13', localId));
+      host.ownerReady();
+      untrack();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(createdCalendarEventId(localId)).toBeUndefined();
+      trackedHost(landedAs('server-13', localId)).untrack();
+    });
+
+    it('is asked for again by an edit it refuses', async () => {
+      const { host, untrack } = trackedHost();
+      const localId = await settledWhilePaused(host.settle);
+      host.readRecordsByKeys.mockImplementation(landedAs('server-17', localId));
+      const edit = () =>
+        executeGraphqlUpdate(
+          fakeHost(graphqlEvent(), []),
+          { eventId: localId, patch: { title: 'Later' } },
+          fakeClient('queued').client
+        );
+
+      await expect(edit()).rejects.toThrow('still being created');
+      await vi.waitFor(() =>
+        expect(createdCalendarEventId(localId)).toBe('server-17')
+      );
+      untrack();
+    });
+
+    it('is told of once when two reads find it', async () => {
+      const { host, untrack } = trackedHost();
+      const localId = await settledWhilePaused(host.settle);
+      const landed = vi.fn();
+      const stop = onCalendarEventCreated(landed);
+      host.readRecordsByKeys.mockImplementation(landedAs('server-14', localId));
+      host.ownerReady();
+      host.ownerReady();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(landed).toHaveBeenCalledExactlyOnceWith(localId, 'server-14');
+      stop();
+      untrack();
+    });
+
+    it.each([
+      { asked: 'cannot answer', current: true },
+      { asked: 'is gone', current: false },
+    ])(
+      'stays pending when its own answer came without content and the cache $asked',
+      async ({ current }) => {
+        const { host, untrack } = trackedHost();
+        const { calls, client } = fakeClient('committed');
+        const retired = {
+          ...client,
+          mutation: (...args: Parameters<Client['mutation']>) => {
+            const source = client.mutation(...args);
+            return {
+              toPromise: async () => ({
+                ...(await source.toPromise()),
+                data: undefined,
+              }),
+            };
+          },
+        } as unknown as Client;
+
+        const created = await executeGraphqlCreate(
+          {
+            title: 'Offsite',
+            time: {
+              kind: 'allDay',
+              startDate: '2026-11-28',
+              endDate: '2026-11-29',
+            },
+          },
+          retired,
+          current ? host : undefined
+        );
+        expect(created).toEqual({ outcome: { kind: 'committed' } });
+        const localId = calls[0]?.optimistic.uuid ?? '';
+        expect(isCalendarEventCreating(localId)).toBe(true);
+        await expect(
+          executeGraphqlUpdate(
+            fakeHost(undefined, []),
+            { eventId: localId, patch: { title: 'Renamed' } },
+            client
+          )
+        ).rejects.toMatchObject({ code: 'not_found' });
+
+        host.readRecordsByKeys.mockImplementation(
+          landedAs('server-15', localId)
+        );
+        host.ownerReady();
+        await vi.waitFor(() =>
+          expect(createdCalendarEventId(localId)).toBe('server-15')
+        );
+        expect(isCalendarEventCreating(localId)).toBe(false);
+        untrack();
+      }
+    );
+
+    /** A client whose answer waits for `answer`. */
+    function heldClient({ client }: ReturnType<typeof fakeClient>) {
+      let answer = () => {};
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const held = {
+        ...client,
+        mutation: (...args: Parameters<Client['mutation']>) => {
+          const source = client.mutation(...args);
+          return {
+            toPromise: async () => {
+              await answered;
+              return source.toPromise();
+            },
+          };
+        },
+      } as unknown as Client;
+      return { client: held, answer: () => answer() };
+    }
+
+    it('is forgotten when its own call fails after it', async () => {
+      const { host, untrack } = trackedHost();
+      const fake = fakeClient('failed');
+      const held = heldClient(fake);
+      const created = executeGraphqlCreate(
+        {
+          title: 'Offsite',
+          time: {
+            kind: 'allDay',
+            startDate: '2026-11-28',
+            endDate: '2026-11-29',
+          },
+        },
+        held.client
+      );
+      await vi.waitFor(() => expect(fake.calls).toHaveLength(1));
+      host.settle({
+        mutationUuid: fake.calls[0]?.optimistic.uuid ?? '',
+        transactionId: 'tx-1',
+        status: 'committed',
+      });
+      held.answer();
+      await expect(created).rejects.toBeInstanceOf(CalendarMutationError);
+
+      host.readRecordsByKeys.mockClear();
+      host.ownerReady();
+      expect(host.readRecordsByKeys).not.toHaveBeenCalled();
+      untrack();
+    });
+
+    it('lands once its own call turns out to be queued', async () => {
+      const { host, untrack } = trackedHost(async () => ({
+        revision: '1' as never,
+        records: [],
+      }));
+      const fake = fakeClient('queued');
+      const held = heldClient(fake);
+      const created = executeGraphqlCreate(
+        {
+          title: 'Offsite',
+          time: {
+            kind: 'allDay',
+            startDate: '2026-11-28',
+            endDate: '2026-11-29',
+          },
+        },
+        held.client
+      );
+      await vi.waitFor(() => expect(fake.calls).toHaveLength(1));
+      const localId = fake.calls[0]?.optimistic.uuid ?? '';
+      host.settle({
+        mutationUuid: localId,
+        transactionId: 'tx-1',
+        status: 'committed',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(isCalendarEventCreating(localId)).toBe(true);
+
+      host.readRecordsByKeys.mockImplementation(landedAs('server-16', localId));
+      held.answer();
+      await created;
+      await vi.waitFor(() =>
+        expect(createdCalendarEventId(localId)).toBe('server-16')
+      );
+      expect(isCalendarEventCreating(localId)).toBe(false);
+      untrack();
+    });
+
+    it('is asked for once', async () => {
+      const { host, untrack } = trackedHost();
+      const localId = await settledWhilePaused(host.settle);
+      host.readRecordsByKeys.mockImplementation(landedAs('server-11', localId));
+      host.ownerReady();
+      await vi.waitFor(() =>
+        expect(createdCalendarEventId(localId)).toBe('server-11')
+      );
+      host.readRecordsByKeys.mockClear();
+
+      host.ownerReady();
+      expect(host.readRecordsByKeys).not.toHaveBeenCalled();
+      untrack();
+    });
   });
 
   it('sends a write addressed to a created event’s local id to the id it landed under', async () => {

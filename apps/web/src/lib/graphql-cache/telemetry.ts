@@ -11,6 +11,9 @@ export const CACHE_TELEMETRY_EVENT_NAMES = [
   'graphql_cache.wasm_prefetch_compile',
   'graphql_cache.wasm_instantiate',
   'graphql_cache.schema_init',
+  'graphql_cache.queue_read',
+  'graphql_cache.recovery_wipe',
+  'graphql_cache.queue_import',
   'graphql_cache.db_ready',
   'graphql_cache.host_ready',
   'graphql_cache.registration_retry',
@@ -33,6 +36,11 @@ export const CACHE_TELEMETRY_EVENT_NAMES = [
   'graphql_cache.linear_memory',
   'graphql_cache.queue_diagnostics',
   'graphql_cache.wal_checkpoint',
+  'graphql_cache.attachment_facts',
+  // A failed flush of the WAL that cache COMMITs appended to.
+  'graphql_cache.wal_flush',
+  // The engine's COMMITs and storage writes and flushes since its last report.
+  'graphql_cache.storage_io',
   'graphql_cache.navigation',
   'graphql_cache.aggregate',
 ] as const;
@@ -51,6 +59,9 @@ export const CACHE_OPERATION_CATEGORIES = [
   'lifecycle',
   'storage',
   'navigation',
+  // A streamed sync run and its stop: a request that lasts as long as its
+  // stream, kept out of the write and lifecycle numbers.
+  'sync',
   'unknown',
 ] as const;
 export type CacheOperationCategory =
@@ -77,6 +88,38 @@ export const CACHE_OPEN_OUTCOMES = [
   'reset-storage-uncertain',
 ] as const;
 export type CacheOpenOutcome = (typeof CACHE_OPEN_OUTCOMES)[number];
+
+/** What opening a cache with this build's GraphQL schema did to its records:
+ * nothing, a compatible change, dropping the changed types, or a reset. */
+export const CACHE_SCHEMA_CHANGES = [
+  'unchanged',
+  'compatible',
+  'types',
+  'reset',
+] as const;
+export type CacheSchemaChange = (typeof CACHE_SCHEMA_CHANGES)[number];
+
+/** Why a schema change dropped every record. */
+export const CACHE_SCHEMA_RESET_REASONS = [
+  'unreadable',
+  'roots',
+  'invalid',
+  'failed',
+] as const;
+export type CacheSchemaResetReason =
+  (typeof CACHE_SCHEMA_RESET_REASONS)[number];
+
+/** What became of the mutations a wiped database queued: `none` without any,
+ * `kept` with every one queued under its own ID, `partial` with some lost or
+ * queued under new IDs, and none of them otherwise. */
+export const CACHE_QUEUE_OUTCOMES = [
+  'none',
+  'kept',
+  'partial',
+  'unreadable',
+  'abandoned',
+] as const;
+export type CacheQueueOutcome = (typeof CACHE_QUEUE_OUTCOMES)[number];
 
 export const CACHE_QUEUE_DIAGNOSTICS_AVAILABILITY = [
   'available',
@@ -149,6 +192,8 @@ export const CACHE_OWNER_EVENTS = [
   'navigation-departure',
   'coordinator-restarted',
   'startup-unanswered',
+  'coordinator-renamed',
+  'coordinator-replaced',
   'abrupt-loss',
   'replacement',
   'multiple-owner-detected',
@@ -156,6 +201,13 @@ export const CACHE_OWNER_EVENTS = [
   'storage-busy',
   'takeover-granted',
   'superseded',
+  // A newer build waits for the queue heads this build's pages claimed.
+  'settlement-wait-started',
+  'settlement-wait-ended',
+  // A hidden owner drains, after its time hidden: for a visible tab, or at the
+  // idle limit while none is.
+  'hidden-drain-for-visible-tab',
+  'hidden-drain-idle-limit',
   'stale-databases-removed',
   'stale-database-kept',
 ] as const;
@@ -266,7 +318,17 @@ const CACHE_REQUEST_KINDS: Readonly<Record<CacheRequest['kind'], true>> = {
   'current-authority': true,
   'transition-authority': true,
   'inspect-mutations': true,
+  'sync-start': true,
+  'sync-stop': true,
+  'sync-fence': true,
+  'sync-lanes': true,
 };
+
+/** Which WAL copy a `graphql_cache.wal_checkpoint` was: one run while the
+ * engine was quiet, or one run right after the COMMIT that took the WAL to its
+ * cap, while that request waited. */
+export const CACHE_CHECKPOINT_KINDS = ['idle', 'capped'] as const;
+export type CacheCheckpointKind = (typeof CACHE_CHECKPOINT_KINDS)[number];
 
 export type CacheTelemetryObservation = {
   name: CacheTelemetryEventName;
@@ -282,12 +344,31 @@ export type CacheTelemetryObservation = {
   unavailableReason?: CacheUnavailableReason;
   persistence?: 'granted' | 'denied' | 'unknown';
   openOutcome?: CacheOpenOutcome;
+  /** The open's schema change (`graphql_cache.schema_init`). */
+  schemaChange?: CacheSchemaChange;
+  schemaResetReason?: CacheSchemaResetReason;
+  schemaChangedTypes?: number;
+  schemaDroppedRecords?: number;
+  schemaIncompleteDocuments?: number;
+  schemaRetiredOverlays?: number;
+  /** How long the open spent bringing its records to the schema. */
+  schemaAdoptMs?: number;
+  queueOutcome?: CacheQueueOutcome;
+  queueKept?: number;
+  queueDropped?: number;
   queueDiagnosticsAvailability?: CacheQueueDiagnosticsAvailability;
   revisionCategory?: CacheRevisionCategory;
   resetAttempt?: 'wipe-before-open';
   durationMs?: number;
-  /** FNV-1a of the unexpanded SQL template; never SQL text or bound values. */
+  /** FNV-1a of the unexpanded SQL template text; never of bound values. */
   queryFingerprint?: string;
+  /**
+   * The slow statement's template text, sent by the engine the first time a
+   * worker reports its fingerprint: SQL written in the engine's source, with
+   * `?` placeholders for every value. The engine never sends a statement that
+   * embeds other text, nor any bound value.
+   */
+  queryTemplate?: string;
   bytes?: number;
   highWaterBytes?: number;
   usageBytes?: number;
@@ -299,10 +380,27 @@ export type CacheTelemetryObservation = {
   oldestAgeMs?: number;
   /** Frames in the WAL when a checkpoint ran (`graphql_cache.wal_checkpoint`). */
   walFrames?: number;
+  checkpointKind?: CacheCheckpointKind;
+  /** Storage write requests during a slow query or a checkpoint, or since the
+   * last `graphql_cache.storage_io`. A COMMIT's writes append to the WAL. */
+  storageWrites?: number;
+  storageWriteBytes?: number;
+  storageWriteMs?: number;
+  /** Flushes of storage to disk, and the time they took, over the same span. */
+  storageFlushes?: number;
+  storageFlushMs?: number;
+  /** COMMITs that wrote since the last `graphql_cache.storage_io`, and their
+   * time, WAL append and flush included. */
+  commits?: number;
+  commitMs?: number;
   /** The engine request a `slow_request` timed; a fixed protocol name. */
   requestKind?: CacheRequest['kind'];
   /** How long a `slow_request` waited in the engine queue before it ran. */
   queueWaitMs?: number;
+  /** How long a reported write spent proving which live views it left unchanged. */
+  proofMs?: number;
+  /** A write whose view proof failed, reported even when the write was fast. */
+  proofFailed?: boolean;
 };
 
 /** The only cohort/browser/backend dimensions permitted on exported events. */
@@ -329,6 +427,92 @@ export interface CacheTelemetrySink {
 export interface CacheTelemetryRecorderLike {
   record(observation: CacheTelemetryObservation): void;
   flush(): void;
+}
+
+/** Longest slow-query template accepted, in UTF-8 bytes, as the engine caps it. */
+export const SLOW_QUERY_TEMPLATE_BYTES = 8 * 1024;
+
+const UTF8_ENCODER = new TextEncoder();
+const FNV_OFFSET_BASIS = 0xcbf29ce484222325n;
+const FNV_PRIME = 0x100000001b3n;
+
+/** The engine's statement fingerprint: FNV-1a 64 of the template's UTF-8. */
+function fnv1a64Hex(bytes: Uint8Array): string {
+  let hash = FNV_OFFSET_BASIS;
+  for (const byte of bytes) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * FNV_PRIME);
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+// Every place a marker starts, overlapping ones included; the engine writes the
+// length in canonical decimal.
+const EXCERPT_MARKERS = /(?= \/\* ([1-9]\d*) bytes \*\/ )/g;
+
+/**
+ * Whether `bytes` has the engine's excerpt form for a template longer than the
+ * bound (`bounded` in `cache-turso/src/query_telemetry.rs`): its first and last
+ * halves around ` /* <length> bytes *\/ `, each half cut to a character
+ * boundary at most three bytes short. An excerpt cannot be hashed back to its
+ * fingerprint, so its form is what is checked.
+ */
+function isEngineExcerpt(value: string, bytes: Uint8Array): boolean {
+  // The template can hold marker-like comments of its own: try each one.
+  for (const marker of value.matchAll(EXCERPT_MARKERS)) {
+    const length = Number(marker[1]);
+    if (!Number.isSafeInteger(length) || length <= SLOW_QUERY_TEMPLATE_BYTES)
+      continue;
+    const markerBytes = ` /* ${marker[1]} bytes */ `.length;
+    const half = Math.floor((SLOW_QUERY_TEMPLATE_BYTES - markerBytes) / 2);
+    const head = UTF8_ENCODER.encode(value.slice(0, marker.index)).length;
+    const tail = bytes.length - head - markerBytes;
+    if (head <= half && head >= half - 3 && tail <= half && tail >= half - 3)
+      return true;
+  }
+  return false;
+}
+
+/**
+ * The template, only when it is the text its fingerprint was taken from, or
+ * the engine's excerpt of a longer one. The engine fingerprints the unexpanded
+ * template, so expanded SQL or other text posted beside a real fingerprint
+ * does not match and is dropped.
+ */
+function slowQueryTemplate(
+  value: unknown,
+  fingerprint: string
+): string | undefined {
+  // A code unit is at least one byte, so a longer string is never encoded.
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > SLOW_QUERY_TEMPLATE_BYTES
+  )
+    return undefined;
+  const bytes = UTF8_ENCODER.encode(value);
+  if (bytes.length > SLOW_QUERY_TEMPLATE_BYTES) return undefined;
+  return fnv1a64Hex(bytes) === fingerprint || isEngineExcerpt(value, bytes)
+    ? value
+    : undefined;
+}
+
+/** A slow query's fingerprint, and its template only beside a valid one. */
+function slowQueryFields(
+  input: CacheTelemetryObservation
+): Pick<CacheTelemetryObservation, 'queryFingerprint' | 'queryTemplate'> {
+  if (
+    input.name !== 'graphql_cache.slow_query' ||
+    typeof input.queryFingerprint !== 'string' ||
+    !/^[0-9a-f]{16}$/.test(input.queryFingerprint)
+  )
+    return {};
+  const queryTemplate = slowQueryTemplate(
+    input.queryTemplate,
+    input.queryFingerprint
+  );
+  return queryTemplate === undefined
+    ? { queryFingerprint: input.queryFingerprint }
+    : { queryFingerprint: input.queryFingerprint, queryTemplate };
 }
 
 const HIGH_VOLUME_NAMES = new Set<CacheTelemetryEventName>([
@@ -398,6 +582,43 @@ function sanitizeObservation(
     CACHE_OPEN_OUTCOMES.includes(input.openOutcome)
       ? { openOutcome: input.openOutcome }
       : {}),
+    ...(input.schemaChange !== undefined &&
+    CACHE_SCHEMA_CHANGES.includes(input.schemaChange)
+      ? { schemaChange: input.schemaChange }
+      : {}),
+    ...(input.schemaResetReason !== undefined &&
+    CACHE_SCHEMA_RESET_REASONS.includes(input.schemaResetReason)
+      ? { schemaResetReason: input.schemaResetReason }
+      : {}),
+    ...(boundedNumber(input.schemaChangedTypes) !== undefined
+      ? { schemaChangedTypes: boundedNumber(input.schemaChangedTypes) }
+      : {}),
+    ...(boundedNumber(input.schemaDroppedRecords) !== undefined
+      ? { schemaDroppedRecords: boundedNumber(input.schemaDroppedRecords) }
+      : {}),
+    ...(boundedNumber(input.schemaIncompleteDocuments) !== undefined
+      ? {
+          schemaIncompleteDocuments: boundedNumber(
+            input.schemaIncompleteDocuments
+          ),
+        }
+      : {}),
+    ...(boundedNumber(input.schemaRetiredOverlays) !== undefined
+      ? { schemaRetiredOverlays: boundedNumber(input.schemaRetiredOverlays) }
+      : {}),
+    ...(boundedNumber(input.schemaAdoptMs, 3_600_000) !== undefined
+      ? { schemaAdoptMs: boundedNumber(input.schemaAdoptMs, 3_600_000) }
+      : {}),
+    ...(input.queueOutcome !== undefined &&
+    CACHE_QUEUE_OUTCOMES.includes(input.queueOutcome)
+      ? { queueOutcome: input.queueOutcome }
+      : {}),
+    ...(boundedNumber(input.queueKept) !== undefined
+      ? { queueKept: boundedNumber(input.queueKept) }
+      : {}),
+    ...(boundedNumber(input.queueDropped) !== undefined
+      ? { queueDropped: boundedNumber(input.queueDropped) }
+      : {}),
     ...(input.queueDiagnosticsAvailability !== undefined &&
     CACHE_QUEUE_DIAGNOSTICS_AVAILABILITY.includes(
       input.queueDiagnosticsAvailability
@@ -416,11 +637,7 @@ function sanitizeObservation(
     ...(boundedNumber(input.durationMs, 3_600_000) !== undefined
       ? { durationMs: boundedNumber(input.durationMs, 3_600_000) }
       : {}),
-    ...(input.name === 'graphql_cache.slow_query' &&
-    typeof input.queryFingerprint === 'string' &&
-    /^[0-9a-f]{16}$/.test(input.queryFingerprint)
-      ? { queryFingerprint: input.queryFingerprint }
-      : {}),
+    ...slowQueryFields(input),
     ...(boundedNumber(input.bytes) !== undefined
       ? { bytes: boundedNumber(input.bytes) }
       : {}),
@@ -451,6 +668,31 @@ function sanitizeObservation(
     ...(boundedNumber(input.walFrames) !== undefined
       ? { walFrames: boundedNumber(input.walFrames) }
       : {}),
+    ...(input.checkpointKind !== undefined &&
+    CACHE_CHECKPOINT_KINDS.includes(input.checkpointKind)
+      ? { checkpointKind: input.checkpointKind }
+      : {}),
+    ...(boundedNumber(input.storageWrites) !== undefined
+      ? { storageWrites: boundedNumber(input.storageWrites) }
+      : {}),
+    ...(boundedNumber(input.storageWriteBytes) !== undefined
+      ? { storageWriteBytes: boundedNumber(input.storageWriteBytes) }
+      : {}),
+    ...(boundedNumber(input.storageWriteMs, 3_600_000) !== undefined
+      ? { storageWriteMs: boundedNumber(input.storageWriteMs, 3_600_000) }
+      : {}),
+    ...(boundedNumber(input.storageFlushes) !== undefined
+      ? { storageFlushes: boundedNumber(input.storageFlushes) }
+      : {}),
+    ...(boundedNumber(input.storageFlushMs, 3_600_000) !== undefined
+      ? { storageFlushMs: boundedNumber(input.storageFlushMs, 3_600_000) }
+      : {}),
+    ...(boundedNumber(input.commits) !== undefined
+      ? { commits: boundedNumber(input.commits) }
+      : {}),
+    ...(boundedNumber(input.commitMs, 3_600_000) !== undefined
+      ? { commitMs: boundedNumber(input.commitMs, 3_600_000) }
+      : {}),
     ...(typeof input.requestKind === 'string' &&
     Object.hasOwn(CACHE_REQUEST_KINDS, input.requestKind)
       ? { requestKind: input.requestKind }
@@ -458,6 +700,10 @@ function sanitizeObservation(
     ...(boundedNumber(input.queueWaitMs, 3_600_000) !== undefined
       ? { queueWaitMs: boundedNumber(input.queueWaitMs, 3_600_000) }
       : {}),
+    ...(boundedNumber(input.proofMs, 3_600_000) !== undefined
+      ? { proofMs: boundedNumber(input.proofMs, 3_600_000) }
+      : {}),
+    ...(input.proofFailed === true ? { proofFailed: true } : {}),
   };
 }
 
@@ -681,9 +927,15 @@ export function operationCategoryForRequest(
     .with(
       'inspect-query',
       'inspect-query-variants',
+      'sync-lanes',
       () => 'inspection' as const
     )
-    .with('invalidate', 'delete-records', () => 'invalidation' as const)
+    .with(
+      'invalidate',
+      'delete-records',
+      'sync-fence',
+      () => 'invalidation' as const
+    )
     .with(
       'teardown',
       'clear',
@@ -693,6 +945,7 @@ export function operationCategoryForRequest(
       'inspect-mutations',
       () => 'lifecycle' as const
     )
+    .with('sync-start', 'sync-stop', () => 'sync' as const)
     .exhaustive(() => 'lifecycle' as const);
 }
 
@@ -874,11 +1127,22 @@ export function isCacheTelemetryObservation(
       'unavailableReason',
       'persistence',
       'openOutcome',
+      'schemaChange',
+      'schemaResetReason',
+      'schemaChangedTypes',
+      'schemaDroppedRecords',
+      'schemaIncompleteDocuments',
+      'schemaRetiredOverlays',
+      'schemaAdoptMs',
+      'queueOutcome',
+      'queueKept',
+      'queueDropped',
       'queueDiagnosticsAvailability',
       'revisionCategory',
       'resetAttempt',
       'durationMs',
       'queryFingerprint',
+      'queryTemplate',
       'bytes',
       'highWaterBytes',
       'usageBytes',
@@ -889,8 +1153,18 @@ export function isCacheTelemetryObservation(
       'queueDepth',
       'oldestAgeMs',
       'walFrames',
+      'checkpointKind',
+      'storageWrites',
+      'storageWriteBytes',
+      'storageWriteMs',
+      'storageFlushes',
+      'storageFlushMs',
+      'commits',
+      'commitMs',
       'requestKind',
       'queueWaitMs',
+      'proofMs',
+      'proofFailed',
     ].includes(key)
   );
 }

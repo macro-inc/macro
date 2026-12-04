@@ -1,11 +1,33 @@
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { URL_PARAMS } from '@block-channel/constants';
 import type {
+  EntryState,
   OpenSplitResult,
   SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
 import type { BlockOrchestrator } from '@core/orchestrator';
+
+const CHANNEL_FALLBACK_NAME_STATE_KEY = 'channel.fallbackName';
+
+/**
+ * Entry state for a channel split, naming the channel as its opener knows it
+ * (a notification, say) until the channel directory names it. Entry state
+ * stays in memory, so the name never reaches the URL.
+ */
+export function channelFallbackNameState(
+  name: string | undefined
+): EntryState | undefined {
+  return name ? { [CHANNEL_FALLBACK_NAME_STATE_KEY]: name } : undefined;
+}
+
+/** The name {@link channelFallbackNameState} gave a channel split's entry. */
+export function channelFallbackNameFromState(
+  state: EntryState | undefined
+): string | undefined {
+  const name = state?.[CHANNEL_FALLBACK_NAME_STATE_KEY];
+  return typeof name === 'string' ? name : undefined;
+}
 
 export function getChannelParams(
   messageId: string,
@@ -64,6 +86,8 @@ export async function navigateToChannelMessage(
     sourceHandle?: SplitHandle;
     /** Runs once the destination has actually been applied or reused. */
     onApplied?: VoidFunction;
+    /** Names the channel until its directory record loads. */
+    fallbackName?: string;
   }
 ) {
   const splitManager = options?.splitManager ?? globalSplitManager();
@@ -87,11 +111,13 @@ export async function navigateToChannelMessage(
     existing.activate();
     reportApplied();
   } else {
+    const state = channelFallbackNameState(options?.fallbackName);
     const result = splitManager.openWithSplit(
       {
         type: 'channel',
         id: channelId,
         params: getChannelParams(messageId, threadId),
+        ...(state && { state }),
       },
       {
         activate: true,

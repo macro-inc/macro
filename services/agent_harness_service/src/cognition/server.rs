@@ -66,6 +66,9 @@ use stream::outbound::redis_pg::RedisPostgresStreamRepo;
 use sync_service_client::SyncServiceClient;
 use tokio_util::task::TaskTracker;
 
+#[cfg(test)]
+mod test;
+
 /// The cognition routes and workers owned by the harness process.
 pub struct CognitionRuntime {
     /// Routes mounted on the harness's public listener.
@@ -352,7 +355,10 @@ pub async fn build(
         ),
         ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
         macro_event_broker.clone(),
-    );
+    )
+    // Sharing changes name the viewers they left out, for Soup to remove the
+    // document from their lists.
+    .with_audience(entity_access_service.clone());
     // Messages sent by AI tools (chat, agents) dispatch the same side effects
     // as the document-storage message API, so mentions, replies and document
     // comments notify recipients and stream to connected clients.
@@ -371,6 +377,11 @@ pub async fn build(
             config.posthog_host.value(),
             config.environment,
         )?,
+        static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
+            internal_api_key.clone(),
+            macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+            std::time::Duration::from_secs(10),
+        ),
     };
     let lexical_client_for_tools = (*lexical_client).clone();
     let document_tool_context = DocumentToolContext::new(
@@ -578,7 +589,7 @@ pub async fn build(
     let decision_classifier = config
         .typesafe_api_key
         .value()
-        .map(jev::outbound::SystemOneJev::typesafe)
+        .map(crate::typesafe_jev)
         .transpose()
         .context("failed to configure the decision classifier")?
         .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone()));
@@ -602,6 +613,24 @@ pub async fn build(
     let granola_signing_key = *mcp_encryption_key.as_bytes();
     let connections = Arc::new(composed.connectors.clone());
 
+    // One flag client for this server's per-user rollouts. Without a PostHog
+    // key there is none: Granola backfill stays off and memory refresh runs.
+    let feature_flags = config
+        .posthog_api_key
+        .value()
+        .map(|key| {
+            feature_flags::outbound::posthog::PostHogFeatureFlags::new(
+                config
+                    .posthog_host
+                    .value()
+                    .unwrap_or(crate::DEFAULT_POSTHOG_HOST),
+                key.to_owned(),
+                std::time::Duration::from_secs(3),
+                config.environment,
+            )
+            .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))
+        })
+        .transpose()?;
     let granola_sync: Option<Arc<dyn granola_sync::domain::service::SyncService>> =
         Some(Arc::new(granola_sync::domain::service::Service {
             repo: granola_sync::outbound::pg_repo::PgSyncRepository::new(
@@ -614,6 +643,9 @@ pub async fn build(
             calls: Arc::new(call::domain::imports::CallImportServiceImpl(
                 call::outbound::pg_imported_call_repo::PgImportedCallRepository::new(db.clone()),
                 macro_event_broker.clone(),
+            )),
+            backfill_rollout: Arc::new(granola_sync::outbound::rollout::FlaggedBackfill(
+                feature_flags.clone(),
             )),
             public_url: public_url.to_string(),
         })
@@ -672,6 +704,15 @@ pub async fn build(
         &databases_tool_context,
         &crm_tool_context,
     );
+    let merge_tool_context = ai_tools::build_merge_tool_context(
+        db.clone(),
+        &databases_tool_context,
+        side_effect_clients.feature_flags.clone(),
+        ai_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
+        Some(ai_tools::merge_sharing_notices(
+            notification_ingress_service.clone(),
+        )),
+    );
     let entity_creator = Arc::new(ai_tools::ToolEntityCreator {
         notion_link_editor: Some(ai_tools::NotionLinkEditor::new(
             document_tool_context.lexical_client.clone(),
@@ -706,20 +747,30 @@ pub async fn build(
             Arc::new(import_jira::outbound::client::JiraConnections::new(
                 Arc::clone(&connections),
             )),
+            Arc::new(import_asana::outbound::client::AsanaConnections::new(
+                Arc::clone(&connections),
+            )),
         )
+        .with_clickup(Arc::new(
+            import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
+        ))
+        .with_import_rollout(ai_tools::import_rollout(
+            side_effect_clients.feature_flags.clone(),
+        ))
         .with_notion_connections(Arc::new(
             import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
         ))
-        .with_hubspot(
-            Arc::new(import_hubspot::outbound::client::HubspotApi::new(
-                Arc::clone(&connections),
-            )),
-            Arc::new(ai_tools::HubspotCrmWriter::new(
-                &crm_tool_context,
-                &pipeline_tool_context,
-                entity_creator,
-            )),
-        )
+        .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
+            Arc::clone(&connections),
+        )))
+        .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
+            Arc::clone(&connections),
+        )))
+        .with_crm_writer(Arc::new(ai_tools::CrmRecordWriter::new(
+            &crm_tool_context,
+            &pipeline_tool_context,
+            entity_creator,
+        )))
         .with_admission(admission.clone())
         .with_notifier(import_notify)
         .with_job_shutdown(import_jobs.shutdown.clone(), import_jobs.tracker.clone()),
@@ -855,6 +906,7 @@ pub async fn build(
         team_tool_context: ai_tools::build_team_tool_context(db.clone()),
         crm_tool_context,
         pipeline_tool_context,
+        merge_tool_context,
         crm_transfer_tool_context,
         skill_tool_context: ai_tools::build_skill_tool_context(
             search_service_client.clone(),
@@ -916,7 +968,11 @@ pub async fn build(
             )
             .collect(),
     ))
-    .with_removed_hook(integration_analytics.hook(IntegrationChange::Disconnected));
+    .with_removed_hook(integration_analytics.hook(IntegrationChange::Disconnected))
+    // A teammate's connections are its owner's to change.
+    .with_managed_accounts(Arc::new(super::teammate_owners::TeammateOwners(
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+    )));
     let callbacks_state =
         connectors::inbound::callbacks::CallbacksState::new(composed.sign_ins.clone())
             .with_connected_hook(integration_analytics.hook(IntegrationChange::Connected));
@@ -924,25 +980,9 @@ pub async fn build(
     let cancellation = tokio_util::sync::CancellationToken::new();
     if !matches!(config.environment, Environment::Local) {
         // Without a PostHog key there is no kill switch, and refresh runs.
-        let memory_flags = config
-            .posthog_api_key
-            .value()
-            .map(|key| {
-                feature_flags::outbound::posthog::PostHogFeatureFlags::new(
-                    config
-                        .posthog_host
-                        .value()
-                        .unwrap_or(crate::DEFAULT_POSTHOG_HOST),
-                    key.to_owned(),
-                    std::time::Duration::from_secs(3),
-                    config.environment,
-                )
-                .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))
-            })
-            .transpose()?;
         memory::schedule::start(
             memory_service.clone(),
-            memory_flags,
+            feature_flags.clone(),
             &event_broker_tracker,
             cancellation.clone(),
         )?;
@@ -1006,9 +1046,11 @@ pub async fn build(
     })
 }
 
-/// The apps Macro imports from, and what each import reads: Linear, Jira and
-/// Notion through the app's REST API, Slack's channels and the agent-led
-/// imports (the web's connector-import catalog) through the app's MCP tools.
+/// The apps Macro imports from, and what each import reads: Linear, Jira,
+/// ClickUp, Asana and Notion through the app's REST API, Slack's channels and
+/// the agent-led imports (the web's connector-import catalog) through the
+/// app's MCP tools. Asana is a Pipedream connection, which offers both, so it
+/// stays importable as an agent-led import while its rollout flag is off.
 fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     use connectors::ConnectorId;
     use connectors::inbound::dto::{ImportSurface, Importable};
@@ -1017,10 +1059,12 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     for (slug, surface) in [
         ("linear", ImportSurface::Api),
         ("jira", ImportSurface::Api),
+        ("clickup", ImportSurface::Api),
+        ("attio", ImportSurface::AccountApi),
+        ("asana", ImportSurface::Api),
         ("notion", ImportSurface::Api),
         ("slack", ImportSurface::Mcp),
         ("airtable_oauth", ImportSurface::Mcp),
-        ("asana", ImportSurface::Mcp),
         ("box", ImportSurface::Mcp),
         ("close", ImportSurface::Mcp),
         ("confluence", ImportSurface::Mcp),

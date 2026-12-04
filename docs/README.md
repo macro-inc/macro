@@ -22,15 +22,23 @@ Email: [frontend architecture](architecture/email.md) and
 
 Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
 
+Macro computers: [architecture](architecture/macro-computers.md), the
+[setup trace runbook](runbooks/computer-setup-traces.md), the
 [Firecracker security model](architecture/firecracker-computers-security.md), the
-[Firecracker rollout](runbooks/firecracker-computers-rollout.md), and the
+[Firecracker rollout](runbooks/firecracker-computers-rollout.md), and
+[agent teammates on production](runbooks/agent-teammates-prod.md).
 
 Contacts: [disk-backed directory implementation plan](design/disk-backed-contacts.md),
 [approved name-focused search design](design/contact-name-search-proposal.md) (implementation in progress).
 
+Local cache fill: [streamed cache sync](architecture/streamed-cache-sync.md).
+
 Agent guidance per SDK area: [`@routing` and `@agent`](architecture/agent-sdk-guidance.md).
 
 MCP servers: [public MCP and the ChatGPT server](architecture/mcp-surfaces.md).
+
+Observability: [Grafana for Datadog users](guides/grafana-for-datadog-users.md)
+(service pages, traces, logs and queries in Grafana).
 
 Bots: [building a bot](guides/bots.md) (set one up in the app, then search and
 post from the TypeScript SDK).
@@ -39,6 +47,6 @@ Agent session activity: [correlation and visibility](architecture/agent-activity
 
 Agent screens: [watch and take over an agent teammate's desktop](design/agent-screen.md).
 
-CAPTCHA vision lab: [Kimi vision smoke test on a loopback shapes quiz](design/kimi-vision-captcha-lab.md) (lab only).
+CAPTCHA vision lab: [Kimi vision smoke test on loopback challenge families](design/kimi-vision-captcha-lab.md) (lab only).
 
 CRM: [selective email contribution design](design/crm-selective-email-contribution.md).

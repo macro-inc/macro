@@ -3,7 +3,9 @@ export default {
   viewScreen: 'View screen',
   screen: 'Screen',
   desktopTitle: '{{name}}’s desktop',
+  desktopTitleUnknown: 'Computer',
   screenTitle: '{{name}}’s screen',
+  screenChipUnknown: 'A computer’s screen',
 
   statusConnecting: 'Connecting',
   statusLive: 'Live',
@@ -16,11 +18,17 @@ export default {
   youAreDrivingElsewhere: 'You’re driving in another tab',
   takeOverHere: 'Take over here',
   someoneIsDriving: '{{name}} is driving',
-  agentPaused: '{{name}} is paused · tools held',
+  agentWaitsWhileYouDrive:
+    'You’re driving · {{name}} waits to use the computer',
+  agentWaitsWhileYouDriveShort: 'You’re driving',
+  agentWaits: '{{name}} waits to use the computer',
   agentStillWorking: '{{name}} isn’t paused and keeps working',
 
   takeOver: 'Take over',
   takeOverAgain: 'Take over again',
+  takeControlQuestion: 'Take control?',
+  takeControlDescription: 'This stops {{name}} from using the computer.',
+  takeControl: 'Take control',
   controlLostReconnecting:
     'Connection lost while you were driving. Reconnecting…',
   controlLostReleased: 'Reconnected. You’re no longer driving.',
@@ -47,8 +55,7 @@ export default {
   onlyManagersCanTakeOver: 'Only owners and admins can take over',
 
   handBackTitle: 'Hand back to {{name}}',
-  handBackDescription: '{{name}} gets your note, then carries on.',
-  handBackNotePlaceholder: 'Optional note',
+  handBackDescription: '{{name}} gets control back and carries on.',
   cancel: 'Cancel',
 
   connectingTitle: 'Connecting to {{name}}’s desktop',
@@ -75,7 +82,7 @@ export default {
   endedStoppedTitle: 'You stopped watching',
   endedIdleTitle: 'Closed while this tab was hidden',
   endedRevokedTitle: 'You no longer have access to this screen',
-  endedNotFoundTitle: 'This computer no longer exists',
+  endedDeletedTitle: 'This computer was deleted',
   endedFailedTitle: 'Couldn’t connect to the screen',
   endedTooManyScreensTitle: 'Too many screens are open for this computer',
   endedTooManyScreensHint: 'Close one of them, then try again.',

@@ -41,14 +41,12 @@ fn scoped_first_binding_preserves_the_generation_without_notifying_windows() {
         let handle = handle.with_authority_listener("profile".into(), move |authority| {
             crate::emit_cache_event(&emitter, "graphql-cache://authority-changed", authority);
         });
-        app.manage(crate::CacheState(Mutex::new(Some(
-            crate::InitializedCache {
-                scope: "profile".into(),
-                handle,
-                webview_clients: Default::default(),
-                any_untracked_client: false,
-            },
-        ))));
+        app.manage(crate::CacheState::with_cache(crate::InitializedCache {
+            scope: "profile".into(),
+            handle,
+            webview_clients: Default::default(),
+            any_untracked_client: false,
+        }));
         let events = Arc::new(Mutex::new(Vec::<CacheAuthority>::new()));
         let received = events.clone();
         app.listen("graphql-cache://authority-changed", move |event| {
@@ -78,6 +76,7 @@ fn scoped_first_binding_preserves_the_generation_without_notifying_windows() {
                         None,
                         data,
                         identity,
+                        None,
                         None,
                     )
                     .await
@@ -255,14 +254,12 @@ fn legacy_payloads_omit_generation_through_the_invoke_handler() {
         None,
     );
     let app = tauri::test::mock_builder()
-        .manage(crate::CacheState(std::sync::Mutex::new(Some(
-            crate::InitializedCache {
-                scope: "legacy-profile".into(),
-                handle,
-                webview_clients: Default::default(),
-                any_untracked_client: true,
-            },
-        ))))
+        .manage(crate::CacheState::with_cache(crate::InitializedCache {
+            scope: "legacy-profile".into(),
+            handle,
+            webview_clients: Default::default(),
+            any_untracked_client: true,
+        }))
         .invoke_handler(tauri::generate_handler![
             super::graphql_cache_write,
             super::graphql_cache_read,
@@ -319,11 +316,9 @@ fn legacy_payloads_omit_generation_through_the_invoke_handler() {
         }
     }
 }
-
 #[test]
 fn teardown_webview_prunes_only_terminated_webview_clients_and_supports_single_webview_fallback() {
     use std::collections::{HashMap, HashSet};
-    use std::sync::Mutex;
 
     pollster::block_on(async {
         let handle = crate::engine::EngineHandle::new(
@@ -363,18 +358,18 @@ fn teardown_webview_prunes_only_terminated_webview_clients_and_supports_single_w
             "secondary".to_owned(),
             HashSet::from(["other-client".to_owned()]),
         );
-        let state = crate::CacheState(Mutex::new(Some(crate::InitializedCache {
+        let state = crate::CacheState::with_cache(crate::InitializedCache {
             scope: "teardown-profile".into(),
             handle: handle.clone(),
             webview_clients,
             any_untracked_client: false,
-        })));
+        });
 
         // Snapshot dead clients synchronously BEFORE a replacement document
         // initializes on the same webview label, then finish teardown async.
         let teardown_main = state.teardown_webview("main", true);
         {
-            let mut guard = state.0.lock().unwrap();
+            let mut guard = state.cache.lock().unwrap();
             guard
                 .as_mut()
                 .unwrap()
@@ -417,7 +412,7 @@ fn teardown_webview_prunes_only_terminated_webview_clients_and_supports_single_w
 
         // Single-webview mobile fallback tears down untracked legacy-bundle ops.
         state
-            .0
+            .cache
             .lock()
             .unwrap()
             .as_mut()
@@ -439,4 +434,389 @@ fn teardown_webview_prunes_only_terminated_webview_clients_and_supports_single_w
             .unwrap();
         assert!(write_after.affected_ops.is_empty());
     });
+}
+
+#[test]
+fn only_a_well_formed_traceparent_names_an_upstream_trace() {
+    let id = "4bf92f3577b34da6a3ce929d0e0e4736";
+    assert_eq!(
+        super::upstream_trace_id(Some(&format!("00-{id}-00f067aa0ba902b7-01"))),
+        Some(id)
+    );
+    for malformed in [
+        format!("00-{id}-00f067aa0ba902b7-0\0"),
+        format!("00-{id}-00f067aa0ba902b7-0z"),
+        format!("00-{id}-00f067aa0ba902b7"),
+        format!("00-{id}-00f067aa0ba902b7-01-"),
+        "secret text".to_owned(),
+    ] {
+        assert_eq!(
+            super::upstream_trace_id(Some(&malformed)),
+            None,
+            "{malformed:?}"
+        );
+    }
+    assert_eq!(super::upstream_trace_id(None), None);
+}
+
+/// The bundled schema with a `runtimeLabel` of `declared` on users.
+fn labelled(declared: &str) -> std::sync::Arc<cache_core::meta::Schema> {
+    cache_core::meta::Schema::from_sdl(&format!(
+        "{}\nextend type GraphqlUser {{ runtimeLabel: {declared} }}",
+        cache_core::meta::BUNDLED_SCHEMA_SDL
+    ))
+    .unwrap()
+}
+
+const LABEL_QUERY: &str = "query { user { id runtimeLabel } }";
+
+/// Writes a user with a label through `handle`.
+async fn write_label(handle: &crate::engine::EngineHandle) {
+    handle
+        .write(crate::engine::WriteRequest {
+            origin_op_id: None,
+            registration: None,
+            query: LABEL_QUERY.into(),
+            operation_name: None,
+            variables: serde_json::Map::new(),
+            data: serde_json::json!({"user": {"id": "viewer", "runtimeLabel": "OTA"}}),
+            identity: None,
+        })
+        .await
+        .unwrap();
+}
+
+async fn label_hits(handle: &crate::engine::EngineHandle) -> bool {
+    matches!(
+        handle
+            .read(
+                None,
+                LABEL_QUERY.into(),
+                None,
+                serde_json::Map::new(),
+                vec![],
+            )
+            .await
+            .unwrap(),
+        crate::engine::ReadResultWire::Hit { .. }
+    )
+}
+
+#[test]
+fn an_older_builds_cache_upgrades_against_its_schema_file_and_the_file_goes() {
+    pollster::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let written = labelled("String");
+        let (storage, _, _) = super::open_cache(dir.path(), "scope", &written).unwrap();
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, written.clone());
+        write_label(&handle).await;
+        handle.shutdown().unwrap();
+        // What an older build leaves: a storage 12 file, and the schema its
+        // records were written under beside it.
+        let database = cache_turso::TursoFileDatabase::new(dir.path().join("cache.turso")).unwrap();
+        let mut storage = database.open("scope").unwrap();
+        cache_turso::migration_test_hooks::rewrite_as_storage_12(&mut storage).unwrap();
+        storage.try_close().unwrap();
+        let legacy = dir.path().join("schema.json");
+        std::fs::write(&legacy, serde_json::to_vec(written.artifact()).unwrap()).unwrap();
+
+        // The bundle an OTA rollback returns to lacks the label; the file
+        // says the records hold one, so they stay and keep answering.
+        let bundled = cache_core::meta::bundled_schema();
+        let (storage, adoption, _) = super::open_cache(dir.path(), "scope", &bundled).unwrap();
+        assert_eq!(storage.upgraded_from_storage_version(), Some(12));
+        assert_eq!(
+            adoption.change,
+            Some(cache_core::schema_change::Tier::Compatible)
+        );
+        assert_eq!(adoption.dropped_records, 0);
+        assert!(!legacy.exists());
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, adoption.schema);
+        assert!(label_hits(&handle).await);
+        handle.shutdown().unwrap();
+    });
+}
+
+#[test]
+fn an_unreadable_schema_file_drops_the_records_it_described() {
+    // The bundled guess at what wrote a cache is for one that left no
+    // schema file; one it cannot read could name any older schema.
+    pollster::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let written = labelled("String");
+        let (storage, _, _) = super::open_cache(dir.path(), "scope", &written).unwrap();
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, written.clone());
+        write_label(&handle).await;
+        handle.shutdown().unwrap();
+        let database = cache_turso::TursoFileDatabase::new(dir.path().join("cache.turso")).unwrap();
+        let mut storage = database.open("scope").unwrap();
+        cache_turso::migration_test_hooks::rewrite_as_storage_12(&mut storage).unwrap();
+        storage.try_close().unwrap();
+        std::fs::write(dir.path().join("schema.json"), b"{").unwrap();
+
+        let (storage, adoption, _) = super::open_cache(dir.path(), "scope", &written).unwrap();
+        assert_eq!(
+            adoption.change,
+            Some(cache_core::schema_change::Tier::Reset(
+                cache_core::schema_change::ResetReason::Unreadable
+            ))
+        );
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, adoption.schema);
+        assert!(!label_hits(&handle).await);
+        handle.shutdown().unwrap();
+    });
+}
+
+#[test]
+fn a_build_that_retypes_a_field_opens_without_that_types_records() {
+    // Native init used to refuse a build whose schema changed a stored
+    // type's shape, leaving the webview on the network; now the type's
+    // records go and the rest of the cache opens.
+    pollster::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let written = labelled("String");
+        let (storage, _, _) = super::open_cache(dir.path(), "scope", &written).unwrap();
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, written);
+        write_label(&handle).await;
+        assert!(label_hits(&handle).await);
+        handle.shutdown().unwrap();
+
+        let retyped = labelled("[String]");
+        let (storage, adoption, _) = super::open_cache(dir.path(), "scope", &retyped).unwrap();
+        let Some(cache_core::schema_change::Tier::Types { changed, .. }) = &adoption.change else {
+            panic!("{:?}", adoption.change);
+        };
+        assert!(changed.contains("GraphqlUser"), "{changed:?}");
+        assert!(adoption.dropped_records > 0);
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, adoption.schema);
+        assert!(!label_hits(&handle).await);
+        handle.install_schema(&retyped).await.unwrap();
+        handle.shutdown().unwrap();
+    });
+}
+
+#[test]
+fn a_native_open_reports_what_it_did_to_the_cache() {
+    pollster::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let written = labelled("String");
+        let (storage, _, fresh) = super::open_cache(dir.path(), "scope", &written).unwrap();
+        assert_eq!(fresh.change, "unchanged");
+        assert!(!fresh.physical_reset);
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, written);
+        write_label(&handle).await;
+        handle.shutdown().unwrap();
+
+        let retyped = labelled("[String]");
+        let (storage, _, report) = super::open_cache(dir.path(), "scope", &retyped).unwrap();
+        assert_eq!(report.change, "types");
+        assert!(report.changed_types > 0);
+        assert!(report.dropped_records > 0);
+        assert!(!report.physical_reset);
+        // The webview reads it as the worker's `schemaChange`.
+        let wire = serde_json::to_value(&report).unwrap();
+        assert_eq!(wire["change"], "types");
+        assert_eq!(wire["physicalReset"], false);
+        assert!(wire["changedTypes"].as_u64().unwrap() > 0);
+        assert!(wire.get("resetReason").is_none());
+        storage.try_close().unwrap();
+    });
+}
+
+#[test]
+fn a_file_replaced_as_it_opens_reports_its_replacement() {
+    pollster::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let written = labelled("String");
+        let (storage, _, _) = super::open_cache(dir.path(), "scope-1", &written).unwrap();
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, written.clone());
+        write_label(&handle).await;
+        handle.shutdown().unwrap();
+
+        // Another scope's file cannot be opened, so the open replaces it.
+        let (storage, adoption, report) =
+            super::open_cache(dir.path(), "scope-2", &written).unwrap();
+        assert!(report.physical_reset);
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, adoption.schema);
+        assert!(!label_hits(&handle).await);
+        handle.shutdown().unwrap();
+    });
+}
+
+#[test]
+fn a_cache_that_cannot_adopt_the_schema_in_place_reports_its_replacement() {
+    pollster::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let written = labelled("String");
+        let (storage, _, _) = super::open_cache(dir.path(), "scope", &written).unwrap();
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, written.clone());
+        write_label(&handle).await;
+        handle.shutdown().unwrap();
+        cache_turso::migration_test_hooks::corrupt_next_adoption();
+
+        let (storage, adoption, report) = super::open_cache(dir.path(), "scope", &written).unwrap();
+        assert!(report.physical_reset);
+        assert_eq!(report.change, "unchanged");
+        let handle = crate::engine::EngineHandle::with_schema(storage, None, adoption.schema);
+        assert!(!label_hits(&handle).await);
+        handle.shutdown().unwrap();
+    });
+}
+
+/// The bundle and the binary ship apart. An older bundle sends no
+/// `background` and its writes keep today's order; an older binary has no
+/// such argument, and Tauri drops a key a command does not declare, so its
+/// writes keep today's order too. A read stands in for the older binary's
+/// write: it declares no `background` either.
+#[test]
+fn background_writes_cross_both_older_pairings_unchanged() {
+    let handle = crate::engine::EngineHandle::new(
+        cache_turso::TursoStorage::open_in_memory("pairing-profile").unwrap(),
+        None,
+    );
+    let app = tauri::test::mock_builder()
+        .manage(crate::CacheState::with_cache(crate::InitializedCache {
+            scope: "pairing-profile".into(),
+            handle,
+            webview_clients: Default::default(),
+            any_untracked_client: false,
+        }))
+        .invoke_handler(tauri::generate_handler![
+            super::graphql_cache_write,
+            super::graphql_cache_read,
+        ])
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let invoke = |command: &str, body: serde_json::Value| {
+        tauri::test::get_ipc_response(
+            &webview,
+            tauri::webview::InvokeRequest {
+                cmd: command.into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: if cfg!(any(windows, target_os = "android")) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                }
+                .parse()
+                .unwrap(),
+                body: tauri::ipc::InvokeBody::Json(body),
+                headers: Default::default(),
+                invoke_key: tauri::test::INVOKE_KEY.into(),
+            },
+        )
+        .map(|response| response.deserialize::<serde_json::Value>().unwrap())
+    };
+    for (id, background) in [
+        ("older-bundle", None),
+        ("newer-bundle", Some(true)),
+        ("newer-bundle-foreground", Some(false)),
+    ] {
+        let mut body =
+            serde_json::json!({"query": "{ user { id } }", "data": {"user": {"id": id}}});
+        if let Some(background) = background {
+            body["background"] = background.into();
+        }
+        invoke("graphql_cache_write", body).expect("the write lands");
+        let read = invoke(
+            "graphql_cache_read",
+            // What an older binary's write sees of a newer bundle's flag.
+            serde_json::json!({"query": "{ user { id } }", "background": true}),
+        )
+        .expect("an undeclared key is ignored");
+        assert_eq!(read["data"], serde_json::json!({"user": {"id": id}}));
+    }
+}
+
+#[test]
+fn sync_lanes_answer_every_saved_lane_through_the_invoke_handler() {
+    use cache_core::store::SyncStorage;
+    use cache_core::sync::SyncLaneRow;
+
+    let mut storage = cache_turso::TursoStorage::open_in_memory("sync-lanes").unwrap();
+    let rows = [
+        (
+            "documents-rest",
+            r#"{"id":"documents-rest","resume":{"cursor":"c3"},"pages":3,"items":1500,"passStartedAt":"2026-11-02T11:00:00.000Z"}"#,
+        ),
+        (
+            "tasks",
+            r#"{"id":"tasks","pages":2,"items":40,"passStartedAt":"2026-11-02T11:00:00.000Z","completedAt":"2026-11-02T11:00:04.000Z","watermark":"2026-11-02T11:00:00.000Z"}"#,
+        ),
+        // Written by a build with another shape: the engine leaves it out.
+        ("email-older", r#"{"pages":"many"}"#),
+    ];
+    pollster::block_on(async {
+        for (id, state) in rows {
+            let row = SyncLaneRow {
+                id: id.to_owned(),
+                state: state.to_owned(),
+            };
+            storage.save_sync_lane(row, Vec::new()).await.unwrap();
+        }
+    });
+    let handle = crate::engine::EngineHandle::new(storage, None);
+    let app = tauri::test::mock_builder()
+        .manage(crate::CacheState::with_cache(crate::InitializedCache {
+            scope: "sync-lanes".into(),
+            handle,
+            webview_clients: Default::default(),
+            any_untracked_client: false,
+        }))
+        .invoke_handler(tauri::generate_handler![super::graphql_cache_sync_lanes])
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let lanes = tauri::test::get_ipc_response(
+        &webview,
+        tauri::webview::InvokeRequest {
+            cmd: "graphql_cache_sync_lanes".into(),
+            callback: tauri::ipc::CallbackFn(0),
+            error: tauri::ipc::CallbackFn(1),
+            url: if cfg!(any(windows, target_os = "android")) {
+                "http://tauri.localhost"
+            } else {
+                "tauri://localhost"
+            }
+            .parse()
+            .unwrap(),
+            body: tauri::ipc::InvokeBody::Json(serde_json::json!({})),
+            headers: Default::default(),
+            invoke_key: tauri::test::INVOKE_KEY.into(),
+        },
+    )
+    .expect("the read answers")
+    .deserialize::<serde_json::Value>()
+    .unwrap();
+
+    // The shape `SyncLaneState` has in `sync-protocol.ts`.
+    assert_eq!(
+        lanes,
+        serde_json::json!([
+            {
+                "id": "documents-rest",
+                "resume": {"cursor": "c3"},
+                "pages": 3,
+                "items": 1500,
+                "passStartedAt": "2026-11-02T11:00:00.000Z",
+                "completedAt": null,
+                "watermark": null,
+            },
+            {
+                "id": "tasks",
+                "resume": null,
+                "pages": 2,
+                "items": 40,
+                "passStartedAt": "2026-11-02T11:00:00.000Z",
+                "completedAt": "2026-11-02T11:00:04.000Z",
+                "watermark": "2026-11-02T11:00:00.000Z",
+            },
+        ])
+    );
 }

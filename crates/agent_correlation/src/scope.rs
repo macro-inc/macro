@@ -39,6 +39,8 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/email/drafts/{id}/transfer"),
     ("POST", "/email/calendar-events/{id}/forward"),
     ("POST", "/email/fusionauth_resend"),
+    ("POST", "/email/agent-mailbox/messages"),
+    ("POST", "/email/agent-mailbox/messages/{id}/reply"),
     ("POST", "/calendar/events/create-confirmed"),
     ("POST", "/events"),
     ("PATCH", "/events/{id}"),
@@ -130,6 +132,10 @@ const SENDS: &[(&str, &str)] = &[
         "POST",
         "/agent-sessions/{id}/code-executions/{id}/connected-apps/servers",
     ),
+    // An agent teammate's own app calls.
+    ("POST", "/teammates/me/connected-apps/{id}/{id}/calls"),
+    // A server added to a teammate's connections, which it then calls.
+    ("POST", "/teammates/{id}/connectors"),
     ("POST", "/call/{id}"),
     ("POST", "/call/meetings"),
     ("PATCH", "/call/meetings/{id}"),
@@ -216,6 +222,7 @@ const ANY_WRITE: &[(&str, &str)] = &[
 /// tools and drafting email. Paths as the SDK sends them, `{…}` one segment.
 const GENERATION_WRITES: &[(&str, &str)] = &[
     ("POST", "/suggestions"),
+    ("PUT", "/suggestions/topics"),
     ("PATCH", "/suggestions/{id}"),
     ("POST", "/suggestions/{id}/retire"),
     ("PUT", "/suggestions/{id}/draft"),
@@ -239,6 +246,7 @@ pub const POST_READS: &[(&str, &str)] = &[
     ("POST", "/ai-cost/usage"),
     ("POST", "/chats/history_batch_messages"),
     ("POST", "/decisions"),
+    ("POST", "/decisions/batch"),
     ("POST", "/preview"),
     ("POST", "/email/messages/batch"),
     ("POST", "/v1/user_notifications/item/bulk"),

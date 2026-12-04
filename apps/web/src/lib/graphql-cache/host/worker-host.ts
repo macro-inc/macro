@@ -58,7 +58,13 @@ import {
   validateCacheSearchArgs,
   validateRecordSelectionKeys,
   type WriteResult,
+  withLiveRowShape,
 } from '../protocol';
+import type {
+  SyncLaneState,
+  SyncRunOutcome,
+  SyncStartArgs,
+} from '../sync-protocol';
 import {
   type CacheRolloutCohort,
   type CacheTelemetryRecorderLike,
@@ -74,16 +80,24 @@ import {
   type CacheCoordinatorPageAdapter,
   createCacheCoordinatorPageAdapter,
 } from '../worker/coordinator-page-adapter';
-import type { EngineOpenOutcome } from '../worker/coordinator-protocol';
+import type {
+  CacheQueueState,
+  EngineOpenOutcome,
+} from '../worker/coordinator-protocol';
 import { WorkerRestartedError } from '../worker/effect-worker-transport';
 import { isUnambiguousCacheScope } from '../worker/stale-databases';
 import {
   COORDINATOR_CONNECT_ATTEMPTS,
   COORDINATOR_CONNECT_RETRY_DELAYS_MS,
   COORDINATOR_CONNECT_TIMEOUT_MS,
+  COORDINATOR_RECONNECT_TIMEOUT_MS,
   STARTUP_RESPONSE_GRACE_MS,
 } from '../worker/startup';
 import { unsupportedBrowserReason } from './browser-support';
+import {
+  CoordinatorGenerations,
+  NewerCoordinatorRunsError,
+} from './coordinator-generations';
 import {
   CacheHostDisposedError,
   CacheHostFailedError,
@@ -106,6 +120,7 @@ import type {
   CacheReadArgs,
   CacheWriteArgs,
   EnqueueOptimisticMutationArgs,
+  EntityFilterOptions,
   InitialMutationClaimArgs,
   InspectQueryArgs,
   InspectQueryVariantsArgs,
@@ -141,6 +156,15 @@ function isMutationSettlement(kind: CacheRequest['kind']): boolean {
 /** What the coordinator keeps for a later engine while none can open. */
 function isHeldThroughOutage(kind: CacheRequest['kind']): boolean {
   return isInitializationRequest(kind) || isMutationSettlement(kind);
+}
+
+/**
+ * Reads give up after `requestTimeoutMs`. `sync-stop` is admitted like a read
+ * but resolves only once the run has stopped, which can take one page write
+ * longer: a caller told it stopped earlier would start the next run as busy.
+ */
+function hasReadTimeout(kind: CacheRequest['kind']): boolean {
+  return isReadOnlyCacheRequest(kind) && kind !== 'sync-stop';
 }
 
 function admissionOf(kind: CacheRequest['kind']): 'read' | 'write' | 'held' {
@@ -213,6 +237,15 @@ export const UNANSWERED_AUTHORITY_READS = 3;
 const DEFAULT_STORAGE_HEALTH_INTERVAL_MS = 5 * 60_000;
 const MIN_STORAGE_HEALTH_INTERVAL_MS = 1_000;
 const MAX_STORAGE_HEALTH_INTERVAL_MS = 15 * 60_000;
+
+/** Two engine replacements a page hears of as one. */
+const bothChanges = (
+  first: CacheGenerationChange | undefined,
+  second: CacheGenerationChange
+): CacheGenerationChange => ({
+  storage: first?.storage === 'reset' ? 'reset' : second.storage,
+  queue: first?.queue === 'reset' ? 'reset' : second.queue,
+});
 
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
@@ -334,6 +367,9 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   let initializationTimeoutMs =
     options.initializationTimeoutMs ?? COORDINATOR_CONNECT_TIMEOUT_MS;
+  const coordinatorGenerations = new CoordinatorGenerations(options.scope);
+  /** Whether a coordinator ever answered, so this browser has its script. */
+  let everRegistered = false;
   let registrationInProgress = false;
   let cancelRegistration: ((error: Error) => void) | undefined;
   let nextRequestId = 1;
@@ -355,6 +391,8 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
   let outage: CacheUnavailableError | undefined;
   let lastHeardAt = 0;
   let stopPing: (() => void) | undefined;
+  /** Settles with the ping in flight, which a hidden page leaves open. */
+  let pinged: Promise<void> | undefined;
   /** An engine opened during the outage, which the host has yet to reach. */
   let outageChange: CacheGenerationChange | undefined;
   let adapter: CacheCoordinatorPageAdapter | undefined;
@@ -368,6 +406,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
   let telemetryRelayStarted = false;
   let telemetryFinished = false;
   let initializationStartedAt = 0;
+  let readyWaiters: (() => void)[] = [];
   let storageHealthTimer: ReturnType<typeof setInterval> | undefined;
   const setIntervalFn =
     options.setInterval ?? globalThis.setInterval.bind(globalThis);
@@ -422,7 +461,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       }
       if (msg.kind === 'cache-changed') {
         if (msg.reset) {
-          emitGenerationChange({ storage: 'reset' });
+          emitGenerationChange({ storage: 'reset', queue: 'reset' });
         }
         for (const cb of cacheChangeSubscribers) {
           if (
@@ -550,7 +589,8 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
 
   function onEngineReplaced(
     ownerEpoch: number,
-    openOutcome: EngineOpenOutcome
+    openOutcome: EngineOpenOutcome,
+    queue: CacheQueueState
   ): void {
     if (
       state === 'failed' ||
@@ -566,10 +606,11 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     if (state === 'initializing' && !recoveryInProgress) return;
     const change: CacheGenerationChange = {
       storage: openOutcome === 'opened-existing' ? 'preserved' : 'reset',
+      queue,
     };
     // Nobody can read again before the handshake ends the outage.
     if (!outage) emitGenerationChange(change);
-    else if (outageChange?.storage !== 'reset') outageChange = change;
+    else outageChange = bothChanges(outageChange, change);
     if (state === 'ready') {
       beginRecoveryGeneration();
       // No old response put this host into recovery. Requests still pending at
@@ -588,7 +629,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     for (const [id, entry] of pending) {
       if (isInitializationRequest(entry.kind))
         armRequestTimeout(id, entry, initializationTimeoutMs);
-      else if (isReadOnlyCacheRequest(entry.kind))
+      else if (hasReadTimeout(entry.kind))
         armRequestTimeout(id, entry, requestTimeoutMs);
     }
   }
@@ -617,7 +658,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
         entry.stopTimeout?.();
         entry.stopTimeout = undefined;
       } else if (
-        isReadOnlyCacheRequest(entry.kind) &&
+        hasReadTimeout(entry.kind) &&
         !entry.waiting &&
         !entry.keptForOwner
       ) {
@@ -703,6 +744,8 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     }
     removeEventListener('pagehide', onPagehide);
     removeEventListener('pageshow', onPageshow);
+    removeEventListener('freeze', onFreeze, { capture: true });
+    removeEventListener('resume', onResume, { capture: true });
     pagehideRegistered = false;
   }
 
@@ -711,6 +754,9 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     pagehideRegistered = true;
     addEventListener('pagehide', onPagehide);
     addEventListener('pageshow', onPageshow);
+    // Chromium's page lifecycle events reach the document; capture sees them.
+    addEventListener('freeze', onFreeze, { capture: true });
+    addEventListener('resume', onResume, { capture: true });
   }
 
   function getAdapter(): CacheCoordinatorPageAdapter {
@@ -722,8 +768,9 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     const created = createCacheCoordinatorPageAdapter({
       scope: options.scope,
       hotCapacity: options.hotCapacity,
-      onEngineReplaced: (epoch, outcome) => {
-        if (adapter === created) onEngineReplaced(epoch, outcome);
+      coordinatorGeneration: () => coordinatorGenerations.pick(),
+      onEngineReplaced: (epoch, outcome, queue) => {
+        if (adapter === created) onEngineReplaced(epoch, outcome, queue);
       },
       onCacheReadAvailabilityChanged: (availability) => {
         if (adapter !== created) return;
@@ -777,26 +824,27 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
   async function registerAdapter(initializationId: number): Promise<void> {
     registrationInProgress = true;
     try {
-      for (
-        let attempt = 0;
-        attempt < COORDINATOR_CONNECT_ATTEMPTS;
-        attempt += 1
-      ) {
+      let attempt = 0;
+      while (attempt < COORDINATOR_CONNECT_ATTEMPTS) {
         // Cancellation may arrive after a retry timer fires, before this continuation.
         if (initializationId !== initializationAttempt)
           throw new CacheNavigationError();
         if (state !== 'initializing') throw new CacheHostDisposedError();
         const current = getAdapter();
         let timer: ReturnType<typeof setTimeout> | undefined;
+        const attemptEnded = new AbortController();
         try {
           await Promise.race([
             current.start(),
+            coordinatorGenerations.untilNewerRuns(attemptEnded.signal),
             new Promise<never>((_resolve, reject) => {
               cancelRegistration = reject;
               timer = setTimeout(
                 () => reject(new CacheRequestTimeoutError('registration')),
                 options.initializationTimeoutMs ??
-                  COORDINATOR_CONNECT_TIMEOUT_MS
+                  (everRegistered
+                    ? COORDINATOR_RECONNECT_TIMEOUT_MS
+                    : COORDINATOR_CONNECT_TIMEOUT_MS)
               );
             }),
           ]);
@@ -804,17 +852,21 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
             throw new CacheNavigationError();
           if (state !== 'initializing') throw new CacheHostDisposedError();
           registeredAdapter = current;
+          everRegistered = true;
           return;
         } catch (error) {
+          coordinatorGenerations.endAttempt();
           current.onmessage = null;
           await current.dispose({ graceful: false });
           if (adapter === current) adapter = undefined;
+          const moved = error instanceof NewerCoordinatorRunsError;
           if (
             initializationId !== initializationAttempt ||
             state !== 'initializing' ||
-            attempt + 1 === COORDINATOR_CONNECT_ATTEMPTS
+            (!moved && attempt + 1 === COORDINATOR_CONNECT_ATTEMPTS)
           )
             throw error;
+          if (moved) continue;
           if (timer !== undefined) clearTimeout(timer);
           const retryStartedAt = now();
           let completed = false;
@@ -837,14 +889,38 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
               durationMs: now() - retryStartedAt,
             });
           }
+          attempt += 1;
+          if (error instanceof CacheRequestTimeoutError)
+            await renameUnansweredCoordinator(attempt);
         } finally {
+          attemptEnded.abort();
           if (timer !== undefined) clearTimeout(timer);
           cancelRegistration = undefined;
         }
       }
     } finally {
+      coordinatorGenerations.endAttempt();
       registrationInProgress = false;
     }
+  }
+
+  async function renameUnansweredCoordinator(nextAttempt: number) {
+    const renamed = await Promise.race([
+      coordinatorGenerations.renameUnanswered(
+        nextAttempt + 1 === COORDINATOR_CONNECT_ATTEMPTS
+      ),
+      new Promise<never>((_resolve, reject) => {
+        cancelRegistration = reject;
+      }),
+    ]);
+    if (!renamed) return;
+    telemetry.record({
+      name: 'graphql_cache.owner',
+      operationCategory: 'lifecycle',
+      outcome: 'abrupt',
+      ownerEvent: 'coordinator-renamed',
+      errorCode: 'timeout',
+    });
   }
 
   function startLegacyIdbDeletion(): void {
@@ -966,6 +1042,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
    */
   function stopForSession(error: Error, { uncertain = false } = {}): void {
     state = 'failed';
+    releaseReadyWaiters();
     outage = undefined;
     stopPing?.();
     releaseTransportWaiters();
@@ -1133,6 +1210,8 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
    */
   function leave(mode: 'leaving' | 'navigation'): void {
     state = 'disposing';
+    releaseReadyWaiters();
+    stopPing?.();
     releaseTransportWaiters();
     disposalMode = mode;
     clearSubscribers();
@@ -1161,10 +1240,16 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       leave('leaving');
       return;
     }
+    // A sync run replies only when it ends; stop it so disposal can drain.
+    if ([...pending.values()].some((entry) => entry.kind === 'sync-start')) {
+      fireAndForget(request({ kind: 'sync-stop' }), 'graphql-cache-host');
+    }
     // Stop admission first, but keep the requester/standby connected until
     // every already-admitted RPC has a response or its existing read timer.
     // Mutations deliberately have no arbitrary disposal timeout.
     state = 'disposing';
+    releaseReadyWaiters();
+    stopPing?.();
     disposalMode = 'draining';
     clearSubscribers();
     // Keep pagehide armed through coordinator retirement so navigation can
@@ -1216,15 +1301,24 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     if (stopPing || lastHeardAt >= quietSince) return;
     const asked = adapter;
     if (!asked?.ping()) return;
-    const cancel = visibleTimeout(() => {
+    let settle = () => {};
+    pinged = new Promise((resolve) => {
+      settle = resolve;
+    });
+    const end = () => {
       stopPing = undefined;
+      pinged = undefined;
+      settle();
+    };
+    const cancel = visibleTimeout(() => {
+      end();
       if (adapter !== asked || !isServing()) return;
       reconnectCoordinator(
         new WorkerRestartedError('cache coordinator connection lost')
       );
     }, PING_TIMEOUT_MS);
     stopPing = () => {
-      stopPing = undefined;
+      end();
       cancel();
     };
   }
@@ -1262,7 +1356,6 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
    * the database. Connects again, as often as a restarted coordinator may.
    */
   function reconnectUnanswered(error: CacheRequestTimeoutError): void {
-    if (state !== 'initializing') return;
     telemetry.record({
       name: 'graphql_cache.owner',
       operationCategory: 'lifecycle',
@@ -1307,6 +1400,27 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     fireAndForget(resumeTransport(), 'graphql-cache-host');
   }
 
+  /** A frozen page that runs the engine keeps the database's lock from every
+   * other tab, so it lets go first, as for the back-forward cache; the
+   * database is kept. Other pages hold nothing and just pause. A graceful
+   * retirement, which waits on its writes without a limit, leaves at once as
+   * for `pagehide`. */
+  function onFreeze(): void {
+    if (!adapter?.hostsEngine) return;
+    if (state === 'disposing') {
+      disposeForNavigation();
+      return;
+    }
+    if (state === 'failed' || state === 'disposed' || state === 'suspended')
+      return;
+    suspendTransport(new CacheNavigationError());
+  }
+
+  function onResume(): void {
+    if (state !== 'suspended') return;
+    fireAndForget(resumeTransport(), 'graphql-cache-host');
+  }
+
   function navigationError(): CacheNavigationError | undefined {
     if (state === 'suspended' || disposalMode === 'navigation') {
       return new CacheNavigationError();
@@ -1347,7 +1461,8 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       const error = new CacheRequestTimeoutError(entry.kind);
       recordRequestOutcome(entry, 'error', error);
       entry.reject(error);
-      if (isInitializationRequest(entry.kind)) reconnectUnanswered(error);
+      if (state === 'initializing' && isInitializationRequest(entry.kind))
+        reconnectUnanswered(error);
       else checkConnection(entry.startedAt);
       finishGracefulDisposeIfDrained();
     };
@@ -1362,7 +1477,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
   /** Bounds a request as it is admitted. A write has no deadline here. */
   function boundRequest(id: number, entry: Pending): void {
     const waiting = readAvailability.timeoutsPaused;
-    if (isReadOnlyCacheRequest(entry.kind))
+    if (hasReadTimeout(entry.kind))
       armRequestTimeout(id, entry, requestTimeoutMs, waiting);
     else if (isInitializationRequest(entry.kind) && !waiting)
       armRequestTimeout(id, entry, initializationTimeoutMs);
@@ -1479,6 +1594,13 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     }
   }
 
+  /** Settles every whenReady() caller: the engine opened or never will. */
+  function releaseReadyWaiters(): void {
+    const waiters = readyWaiters;
+    readyWaiters = [];
+    for (const resolve of waiters) resolve();
+  }
+
   function startStorageHealthSampling(): void {
     fireAndForget(observeStorageHealth(), 'graphql-cache-host');
     storageHealthTimer ??= setIntervalFn(() => {
@@ -1559,12 +1681,15 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
         state = 'ready';
         initialization = undefined;
         reconnects = 0;
+        // Before the outage listeners, which may throw. The waiters run after
+        // endOutage has cleared the outage, so they find the engine open.
+        releaseReadyWaiters();
         endOutage();
         if (suspended) {
           // A surviving coordinator need not send engine-replaced to a late
           // joiner. Resets while frozen are unknowable, so conservatively
           // invalidate local checkpoints as well as revision/dependency state.
-          emitGenerationChange({ storage: 'reset' });
+          emitGenerationChange({ storage: 'reset', queue: 'reset' });
         }
         telemetry?.record({
           name: 'graphql_cache.host_ready',
@@ -1654,10 +1779,15 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     return startInitialization();
   }
 
+  /**
+   * `beforeSend` runs once the request is admitted, just before it is sent;
+   * throwing from it sends nothing.
+   */
   async function initializedRequest(
     msg: DistributiveOmit<CacheRequest, 'id'>,
     opKey?: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    beforeSend?: () => void
   ): Promise<unknown> {
     msg = {
       ...msg,
@@ -1690,6 +1820,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     // Never admit an interrupted operation to a different transport generation.
     if (generation !== transportGeneration)
       throw transportInterruption ?? new CacheNavigationError();
+    beforeSend?.();
     return await request(msg, opKey, signal);
   }
 
@@ -1718,6 +1849,9 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
           error instanceof CacheNavigationError ||
           error instanceof CacheRequestTimeoutError;
         if (!interrupted || !isServing()) throw error;
+        // Over a connection that is gone, nothing was asked of the owner.
+        await pinged;
+        if (!isServing()) throw error;
         if (error instanceof CacheRequestTimeoutError && state === 'ready')
           unanswered += 1;
         if (unanswered === UNANSWERED_AUTHORITY_READS) throw error;
@@ -1734,9 +1868,25 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
   }
 
   const opId = (opKey: number) => `${clientId}:${opKey}`;
+  // Sync starts still waiting to be sent (`sync.start`).
+  const unsentSyncStarts = new Set<AbortController>();
+  const abortedSyncStart = () =>
+    new Error('a sync stop came before the start was sent');
 
   return {
     clientId,
+    // A paused engine is not open: its writes reject rather than wait.
+    isReady: () => state === 'ready' && outage === undefined,
+    whenReady() {
+      if (
+        (state === 'ready' && outage === undefined) ||
+        state === 'failed' ||
+        state === 'disposing' ||
+        state === 'disposed'
+      )
+        return Promise.resolve();
+      return new Promise<void>((resolve) => readyWaiters.push(resolve));
+    },
     get disabled() {
       return outage !== undefined;
     },
@@ -1769,6 +1919,12 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       },
     },
     liveQueries: true,
+    // No capability request: the coordinator SharedWorker is loaded from this
+    // page's own build (its URL and name carry the build), and a newer build
+    // takes the database over (`coordinator-takeover.ts`), so this page only
+    // ever talks to its own engine. Serving the worker from another build
+    // would need a capability round-trip here.
+    liveQueryRows: true,
     people: createPeopleCache({
       snapshot: (request, traceparent) =>
         initializedRequest({ kind: 'contact-snapshot', request, traceparent }),
@@ -1867,12 +2023,23 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     },
 
     async entityFilter(
-      args: EntityFilterCacheArgs
+      args: EntityFilterCacheArgs,
+      options?: EntityFilterOptions
     ): Promise<EntityFilterCacheResult> {
-      return (await initializedRequest({
-        kind: 'entity-filter',
-        request: args,
-      })) as EntityFilterCacheResult;
+      return withLiveRowShape(
+        (await initializedRequest(
+          {
+            kind: 'entity-filter',
+            request: args,
+            ...(options?.priority && !args.liveQuery
+              ? { priority: options.priority }
+              : {}),
+          },
+          undefined,
+          options?.signal
+        )) as EntityFilterCacheResult,
+        args.liveQuery?.row
+      );
     },
 
     async calendarRange(
@@ -2068,6 +2235,57 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
         keys,
         generation: authorityGeneration,
       })) as AffectedOperationsResult;
+    },
+
+    sync: {
+      platform: 'browser',
+      async start(args: SyncStartArgs): Promise<SyncRunOutcome> {
+        // A stop issued while this start waits for admission keeps it from
+        // being sent: the stop may give up waiting first, and a run sent after
+        // it would have no owner.
+        const unsent = new AbortController();
+        unsentSyncStarts.add(unsent);
+        try {
+          return (await initializedRequest(
+            { kind: 'sync-start', args },
+            undefined,
+            undefined,
+            () => {
+              unsentSyncStarts.delete(unsent);
+              if (unsent.signal.aborted) throw abortedSyncStart();
+            }
+          )) as SyncRunOutcome;
+        } catch {
+          // Navigation, disposal, owner loss, or a restarted coordinator: the
+          // run stopped with its engine and is never replayed. Saved state
+          // resumes it on the next start.
+          return { ok: false, failure: { kind: 'aborted' } };
+        }
+      },
+
+      async stop(): Promise<void> {
+        for (const unsent of unsentSyncStarts) unsent.abort();
+        unsentSyncStarts.clear();
+        try {
+          await initializedRequest({ kind: 'sync-stop' });
+        } catch {
+          // No reachable engine means no run to stop: parking already ended it.
+        }
+      },
+
+      async fence(keys: string[]): Promise<void> {
+        try {
+          await initializedRequest({ kind: 'sync-fence', keys });
+        } catch {
+          // No reachable engine means no run to fence.
+        }
+      },
+
+      async lanes(): Promise<SyncLaneState[]> {
+        return (await initializedRequest({
+          kind: 'sync-lanes',
+        })) as SyncLaneState[];
+      },
     },
 
     async teardown(opKey: number): Promise<void> {

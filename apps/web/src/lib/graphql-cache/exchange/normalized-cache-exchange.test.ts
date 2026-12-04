@@ -1,3 +1,4 @@
+import { type Span, Telemetry } from '@macro-inc/observability';
 import {
   MoveEntitiesDocument,
   SaveEmailDraftDocument,
@@ -32,11 +33,14 @@ import {
   pipe,
   type Source,
   subscribe,
+  tap,
 } from 'wonka';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
-import { resolveCrmExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
+import { resolveSoupExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
 import { createUrqlQuery } from '../../urql-solid/create-urql-query';
+import { TRACE_PARENT_CONTEXT_KEY } from '../../urql-solid/trace-parent-exchange';
 import { StaleCacheAuthorityError } from '../authority';
+import { CacheWriteSupersededError } from '../host/errors';
 import { CacheNavigationError } from '../host/navigation-error';
 import { createRetirableCacheHost } from '../host/retirable-host';
 import type {
@@ -62,7 +66,7 @@ import {
 import { cacheSessionGeneration } from '../session-generation';
 import { entityFromArgument } from './entity-resolvers';
 import { recordExternalWrite } from './external-writes';
-import { liveQueryData } from './live-query';
+import { keepsLiveQueryView, liveQueryData } from './live-query';
 import { NOOP_MUTATION_QUEUE_TELEMETRY } from './mutation-queue-telemetry';
 import {
   HYDRATE_ONLY_CONTEXT_KEY,
@@ -73,6 +77,7 @@ import {
 import {
   executeOptimisticMutation,
   optimisticContextOf,
+  optimisticMutationContext,
   optimisticMutationDispositionOf,
 } from './optimistic';
 import { optimisticResolversExchange } from './optimistic-resolvers';
@@ -300,7 +305,7 @@ function makeFakeHost(): FakeHost {
       queue.length = 0;
       nextTransaction = 0;
       readResult = { kind: 'miss' };
-      host.pushGeneration({ storage: 'reset' });
+      host.pushGeneration({ storage: 'reset', queue: 'reset' });
     },
     reads: [],
     writes: [],
@@ -592,7 +597,11 @@ function makeMutationOp(key: number, optimisticResponse?: unknown): Operation {
   );
 }
 
-function makeRenameMutationOp(key: number, aliased = false): Operation {
+function makeRenameMutationOp(
+  key: number,
+  aliased = false,
+  optimisticResponse?: unknown
+): Operation {
   return makeOperation(
     'mutation',
     {
@@ -612,8 +621,35 @@ function makeRenameMutationOp(key: number, aliased = false): Operation {
       url: 'http://test',
       suspense: false,
       cacheSessionGeneration: cacheSessionGeneration.capture(),
+      ...(optimisticResponse === undefined
+        ? {}
+        : {
+            normalizedCacheOptimistic: {
+              uuid: crypto.randomUUID(),
+              optimisticResponse,
+            },
+          }),
     } as never
   );
+}
+
+// A rename whose renamed row could not be read back: the row is left out of
+// its effects, and its error sits under it.
+const RENAMED_WITHOUT_ROW = {
+  renameEntities: {
+    results: [{ __typename: 'GraphqlMutationSuccess', effects: [] }],
+  },
+};
+function renamedRowUnreadable(response?: Response): CombinedError {
+  return new CombinedError({
+    graphQLErrors: [
+      {
+        message: 'A changed item could not be read back',
+        path: ['renameEntities', 'results', 0, 'effects', 0, 'item'],
+      },
+    ],
+    response,
+  });
 }
 
 /** Runs the exchange over a manual operation stream. */
@@ -757,6 +793,27 @@ describe('normalizedCacheExchange', () => {
 
   beforeEach(() => {
     host = makeFakeHost();
+  });
+
+  it('dates a network answer by when its request left', async () => {
+    const h = controlledQueryHarness(host);
+    // The answer arrives at a later clock reading than its request left at.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    try {
+      h.ops.next(makeOp(705, 'network-only'));
+      await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
+      now.mockReturnValue(2_000);
+      h.network.next(queryResult(h.forwarded[0]));
+      await vi.waitFor(() => expect(h.results).toHaveLength(1));
+    } finally {
+      now.mockRestore();
+    }
+
+    const metadata = normalizedCacheResultMetadata(h.results[0]!);
+    expect(metadata?.source).toBe('live-network');
+    expect(
+      metadata?.source === 'live-network' ? metadata.requestedAt : undefined
+    ).toBe(1_000);
   });
 
   it('removes the generation listener when its client lifetime ends', () => {
@@ -1163,6 +1220,7 @@ describe('normalizedCacheExchange', () => {
         .toPromise();
 
       expect(refresh.error?.message).toContain('pool timed out');
+      expect(keepsLiveQueryView(refresh)).toBe(true);
       expect(page.user.soup?.items.map((item) => item.id)).toEqual(['1']);
     } finally {
       dispose();
@@ -1720,6 +1778,53 @@ describe('normalizedCacheExchange', () => {
     h.ops.next(teardownOf(mutation));
   });
 
+  it.each([
+    ['a clean reply', undefined],
+    ['a reply missing some rows', renamedRowUnreadable()],
+  ])(
+    'discards a read that predates a direct write with %s',
+    async (_case, error) => {
+      const h = controlledQueryHarness(host);
+      const query = makeOp(997, 'network-only');
+      h.ops.next(query);
+      await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
+      const earlierRead = h.forwarded[0];
+      const mutation = makeRenameMutationOp(998);
+      h.ops.next(mutation);
+      await vi.waitFor(() => expect(h.forwarded).toHaveLength(2));
+      h.network.next({
+        ...queryResult(h.forwarded[1], RENAMED_WITHOUT_ROW),
+        error,
+      });
+      await tick();
+      h.network.next(queryResult(earlierRead, { value: 'before-save' }));
+      await tick();
+      expect(
+        h.results.some((result) =>
+          JSON.stringify(result.data)?.includes('before-save')
+        )
+      ).toBe(false);
+      h.ops.next(teardownOf(query));
+      h.ops.next(teardownOf(mutation));
+    }
+  );
+
+  it('marks a write missing some rows as committed without a cache', async () => {
+    const h = controlledQueryHarness({ ...host, disabled: true });
+    const mutation = makeRenameMutationOp(996, false, RENAMED_WITHOUT_ROW);
+    h.ops.next(mutation);
+    await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
+    h.network.next({
+      ...queryResult(h.forwarded[0], RENAMED_WITHOUT_ROW),
+      error: renamedRowUnreadable(),
+    });
+    await vi.waitFor(() => expect(h.results).toHaveLength(1));
+    expect(optimisticMutationDispositionOf(h.results[0])?.kind).toBe(
+      'committed'
+    );
+    h.ops.next(teardownOf(mutation));
+  });
+
   it.each(['subscription', 'mutation'] as const)(
     'discards queued %s effects when retirement overtakes the first effect',
     async (kind) => {
@@ -1988,7 +2093,11 @@ describe('normalizedCacheExchange', () => {
     ]);
     expect(results.map(normalizedCacheResultMetadata)).toEqual([
       { source: 'normalized-cache-hit' },
-      { source: 'live-network', persistence: expect.any(Promise) },
+      {
+        source: 'live-network',
+        persistence: expect.any(Promise),
+        requestedAt: expect.any(Number),
+      },
     ]);
     const metadata = normalizedCacheResultMetadata(results[1]!);
     expect(metadata?.source).toBe('live-network');
@@ -2017,6 +2126,7 @@ describe('normalizedCacheExchange', () => {
     expect(metadata).toEqual({
       source: 'live-network',
       persistence: expect.any(Promise),
+      requestedAt: expect.any(Number),
     });
     read.resolve({ kind: 'hit', data: { from: 'cache' } });
     await tick();
@@ -4317,6 +4427,28 @@ describe('normalizedCacheExchange', () => {
       expect(forwarded.filter(({ kind }) => kind === 'query')).toHaveLength(2);
     });
 
+    it('fetches a query again when the native host refuses its write as overtaken', async () => {
+      const onCacheError = vi.fn();
+      const writeQuery = vi
+        .spyOn(host, 'writeQuery')
+        .mockRejectedValueOnce(new CacheWriteSupersededError());
+      const { ops, network, forwarded } = controlledQueryHarness(host, {
+        onCacheError,
+      });
+      ops.next(makeOp(1, 'network-only'));
+      await tick();
+      network.next(queryResult(forwarded[0], { from: 'overtaken' }));
+      await tick();
+      expect(writeQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ background: true })
+      );
+      expect(onCacheError).not.toHaveBeenCalled();
+      expect(forwarded).toHaveLength(2);
+      network.next(queryResult(forwarded[1], { from: 'fresh' }));
+      await tick();
+      expect(host.writes.map((args) => args.data)).toEqual([{ from: 'fresh' }]);
+    });
+
     it('does not discard an in-flight query after a rejected mutation', async () => {
       const { ops, network, forwarded, results } = controlledQueryHarness(host);
       ops.next(makeOp(1, 'network-only'));
@@ -5217,11 +5349,34 @@ describe('normalizedCacheExchange', () => {
         vi.restoreAllMocks();
       });
 
+      it('commits a mutation in flight when a reset database keeps its queue', async () => {
+        const { ops, network, forwarded } = controlledQueryHarness(host);
+        const data = { setEntityProperty: { id: 'in-flight' } };
+        ops.next(makeMutationOp(1, data));
+        await vi.advanceTimersByTimeAsync(1);
+        expect(forwarded).toHaveLength(1);
+
+        host.pushGeneration({ storage: 'reset', queue: 'preserved' });
+        await vi.advanceTimersByTimeAsync(1);
+        network.next(queryResult(forwarded[0], data));
+        await vi.advanceTimersByTimeAsync(300_000);
+
+        expect(host.commits).toEqual([
+          {
+            transactionId: '1',
+            query: stringifyDocument(MUTATION),
+            data,
+          },
+        ]);
+        expect(host.claims).toEqual(['1']);
+        expect(forwarded).toHaveLength(1);
+      });
+
       it('backs off empty cache wakeups while offline without spinning', async () => {
         vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
         const claim = vi.spyOn(host, 'claimNextMutation');
         const { forwarded } = harness(host);
-        host.pushGeneration({ storage: 'reset' });
+        host.pushGeneration({ storage: 'reset', queue: 'reset' });
         await vi.advanceTimersByTimeAsync(1_000);
         expect(claim).toHaveBeenCalledOnce();
         expect(host.claims).toEqual([]);
@@ -5258,14 +5413,15 @@ describe('normalizedCacheExchange', () => {
               await ready.promise;
               return await claimNext(...args);
             });
-          if (wake === 'restore') host.pushGeneration({ storage: 'preserved' });
+          if (wake === 'restore')
+            host.pushGeneration({ storage: 'preserved', queue: 'preserved' });
           if (wake === 'online') events.dispatchEvent(new Event('online'));
           await vi.advanceTimersByTimeAsync(wake === 'poll' ? 30_000 : 0);
           const claimsBeforeReady = claim.mock.calls.length;
           await vi.advanceTimersByTimeAsync(5_000);
           // BFCache readiness conservatively invalidates the local epoch even
           // when the durable database (including this queued head) survived.
-          host.pushGeneration({ storage: 'reset' });
+          host.pushGeneration({ storage: 'reset', queue: 'reset' });
           const readyAt = Date.now();
           ready.resolve();
           await vi.advanceTimersByTimeAsync(1);
@@ -5387,7 +5543,8 @@ describe('normalizedCacheExchange', () => {
             const sendsBeforeWake = forwarded.length;
             await vi.advanceTimersByTimeAsync(100);
             if (wake === 'online') events.dispatchEvent(new Event('online'));
-            else host.pushGeneration({ storage: 'preserved' });
+            else
+              host.pushGeneration({ storage: 'preserved', queue: 'preserved' });
             await vi.advanceTimersByTimeAsync(1);
             deferring.resolve();
             await vi.advanceTimersByTimeAsync(1);
@@ -5418,7 +5575,7 @@ describe('normalizedCacheExchange', () => {
           .spyOn(host, 'claimNextMutation')
           .mockResolvedValue(undefined);
         await vi.advanceTimersByTimeAsync(100);
-        host.pushGeneration({ storage: 'preserved' });
+        host.pushGeneration({ storage: 'preserved', queue: 'preserved' });
         await vi.advanceTimersByTimeAsync(0);
         expect(claim).toHaveBeenCalledOnce();
         await vi.advanceTimersByTimeAsync(1_000);
@@ -5443,7 +5600,7 @@ describe('normalizedCacheExchange', () => {
           expect(claim).toHaveBeenCalledOnce();
 
           if (restoreWhilePending) {
-            host.pushGeneration({ storage: 'preserved' });
+            host.pushGeneration({ storage: 'preserved', queue: 'preserved' });
             await vi.advanceTimersByTimeAsync(1);
             expect(claim).toHaveBeenCalledOnce();
           }
@@ -5451,7 +5608,7 @@ describe('normalizedCacheExchange', () => {
           await vi.advanceTimersByTimeAsync(1);
           if (!restoreWhilePending) {
             expect(forwarded).toHaveLength(0);
-            host.pushGeneration({ storage: 'preserved' });
+            host.pushGeneration({ storage: 'preserved', queue: 'preserved' });
             await vi.advanceTimersByTimeAsync(1);
           }
 
@@ -5492,14 +5649,14 @@ describe('normalizedCacheExchange', () => {
           const claimsBeforeRestore = claim.mock.calls.length;
 
           if (restoreWhilePending) {
-            host.pushGeneration({ storage: 'preserved' });
+            host.pushGeneration({ storage: 'preserved', queue: 'preserved' });
             await vi.advanceTimersByTimeAsync(1);
             expect(claim).toHaveBeenCalledTimes(claimsBeforeRestore);
           }
           pendingCommit.reject(new CacheNavigationError());
           await vi.advanceTimersByTimeAsync(1);
           if (!restoreWhilePending) {
-            host.pushGeneration({ storage: 'preserved' });
+            host.pushGeneration({ storage: 'preserved', queue: 'preserved' });
             await vi.advanceTimersByTimeAsync(1);
           }
 
@@ -5911,6 +6068,36 @@ describe('normalizedCacheExchange', () => {
       expect(onCacheError).toHaveBeenCalledOnce();
     });
 
+    it('does not report a degradation when a page leaving refused its link patches', async () => {
+      const leaving = new CacheNavigationError();
+      host.enqueueOptimisticMutation = vi.fn().mockRejectedValue(leaving);
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const onCacheError = vi.fn();
+      const { ops } = harness(host, undefined, { onCacheError });
+      const base = makeMutationOp(1, optimistic);
+      ops.next(
+        makeOperation(base.kind, base, {
+          ...base.context,
+          normalizedCacheOptimistic: {
+            uuid: crypto.randomUUID(),
+            optimisticResponse: optimistic,
+            linkPatches: [REMOVE_ITEM],
+            revalidations: [],
+          },
+        })
+      );
+      await tick();
+      warn.mockRestore();
+
+      expect(host.enqueueOptimisticMutation).toHaveBeenCalledTimes(2);
+      // Only the navigation itself reaches the reporter, which drops it.
+      expect(onCacheError.mock.calls.map(([error]) => error)).toEqual([
+        leaving,
+      ]);
+    });
+
     it.each([
       {
         name: 'without link patches',
@@ -5952,7 +6139,8 @@ describe('normalizedCacheExchange', () => {
         const enqueueAttempts = vi.fn(async () => {
           if (enqueueAttempts.mock.calls.length < refusedAt)
             throw new Error('a patch no longer fits');
-          if (storageChanges) host.pushGeneration({ storage: 'reset' });
+          if (storageChanges)
+            host.pushGeneration({ storage: 'reset', queue: 'reset' });
           throw refusal;
         });
         host.enqueueOptimisticMutation = enqueueAttempts;
@@ -6409,6 +6597,272 @@ describe('normalizedCacheExchange', () => {
       }
     );
 
+    it('enqueues, attempts and sends a traced optimistic mutation in its trace', async () => {
+      const parent = { run: <T>(work: () => T) => work() };
+      const enqueued: unknown[] = [];
+      const sent: Array<{ mode: string; parent: unknown }> = [];
+      let inAttempt = false;
+      const fetchedInAttempt: boolean[] = [];
+      const { ops, forwarded } = harness(host, undefined, {
+        mutationQueueTelemetry: {
+          ...NOOP_MUTATION_QUEUE_TELEMETRY,
+          enqueue: (item) => {
+            enqueued.push(item.parent);
+            return NOOP_MUTATION_QUEUE_TELEMETRY.enqueue(item);
+          },
+          attempt: () => ({
+            run: (send) => {
+              inAttempt = true;
+              try {
+                return send();
+              } finally {
+                inAttempt = false;
+              }
+            },
+            sent: (mode, sentParent) => sent.push({ mode, parent: sentParent }),
+            traceContext: () => undefined,
+            finish: () => undefined,
+          }),
+        },
+      });
+      const base = makeMutationOp(30, optimistic);
+
+      ops.next(
+        makeOperation(base.kind, base, {
+          ...base.context,
+          [TRACE_PARENT_CONTEXT_KEY]: parent,
+          fetch: async () => {
+            fetchedInAttempt.push(inAttempt);
+            return new Response('{}');
+          },
+        })
+      );
+      await tick();
+
+      expect(enqueued).toEqual([parent]);
+      expect(sent).toEqual([{ mode: 'live', parent }]);
+      const mutation = forwarded.find((op) => op.kind === 'mutation');
+      await mutation?.context.fetch?.('http://test');
+      expect(fetchedInAttempt).toEqual([true]);
+    });
+
+    describe('a traced mutation without optimism', () => {
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      const deletion = {
+        __typename: 'GraphqlCacheDeletion',
+        graphqlTypeName: 'GraphqlSoupDocument',
+        entityId: 'document-1',
+      };
+      const update = {
+        __typename: 'SoupUpdated',
+        item: {
+          __typename: 'GraphqlSoupDocument',
+          id: 'document-1',
+          displayName: 'Renamed',
+        },
+      };
+      const data = {
+        renameEntities: {
+          results: [
+            {
+              __typename: 'GraphqlMutationSuccess',
+              effects: [deletion, update],
+            },
+          ],
+        },
+      };
+
+      /** Spans by name, each with its parent, attributes and work done in it. */
+      function recordSpans() {
+        const active: string[] = [];
+        const within = <T>(name: string, work: () => T): T => {
+          active.push(name);
+          try {
+            return work();
+          } finally {
+            active.pop();
+          }
+        };
+        const spans: Array<{
+          name: string;
+          parent: string | undefined;
+          attributes: Record<string, unknown>;
+        }> = [];
+        const open = (name: string, parent: string | undefined): Span => {
+          const attributes: Record<string, unknown> = {};
+          spans.push({ name, parent, attributes });
+          return {
+            setAttr: (key: string, value: unknown) => {
+              attributes[key] = value;
+            },
+            span: (child: string) => open(child, name),
+            run: <T>(work: () => T) => within(name, work),
+            event: () => undefined,
+            error: () => undefined,
+            end: () => undefined,
+            traceparent: () => undefined,
+            injectTraceHeaders: () => undefined,
+          } as unknown as Span;
+        };
+        vi.spyOn(Telemetry, 'span').mockImplementation(((
+          name: string,
+          operation?: (span: Span) => Promise<unknown>
+        ) => {
+          const span = open(name, active.at(-1));
+          return operation ? operation(span) : span;
+        }) as never);
+        const parent = {
+          run: <T>(work: () => T) => within('entity.trash', work),
+        };
+        return { spans, parent, active };
+      }
+
+      it('applies its cache writes as one phase of the caller’s trace', async () => {
+        const { spans, parent, active } = recordSpans();
+        const writtenIn: Array<string | undefined> = [];
+        const write = host.writeQuery.bind(host);
+        vi.spyOn(host, 'writeQuery').mockImplementation(async (args) => {
+          writtenIn.push(active.at(-1));
+          return await write(args);
+        });
+        const remove = host.deleteRecords.bind(host);
+        vi.spyOn(host, 'deleteRecords').mockImplementation(async (...args) => {
+          writtenIn.push(active.at(-1));
+          return await remove(...args);
+        });
+        const base = makeRenameMutationOp(20);
+        const { ops, results } = harness(
+          host,
+          (op) => (op.kind === 'mutation' ? { data } : {}),
+          { deletedRecordKeys: () => ['GraphqlSoupDocument:document-2'] }
+        );
+
+        ops.next(
+          makeOperation(base.kind, base, {
+            ...base.context,
+            [TRACE_PARENT_CONTEXT_KEY]: parent,
+          })
+        );
+        await tick();
+
+        expect(results[0]?.data).toBe(data);
+        expect(spans).toEqual([
+          {
+            name: 'graphql.mutation.cache_effects',
+            parent: 'entity.trash',
+            attributes: {
+              'graphql.operation.name': 'RenameEntities',
+              'cache.effect_count': 2,
+              'cache.deleted_record_count': 1,
+              'cache.effects_applied': true,
+            },
+          },
+          {
+            name: 'graphql.mutation.cache_delete',
+            parent: 'graphql.mutation.cache_effects',
+            attributes: {},
+          },
+          {
+            name: 'graphql.mutation.cache_write',
+            parent: 'graphql.mutation.cache_effects',
+            attributes: {},
+          },
+        ]);
+        // Each host call starts in its phase, so its own spans nest there.
+        expect(writtenIn).toEqual([
+          'graphql.mutation.cache_delete',
+          'graphql.mutation.cache_write',
+          'graphql.mutation.cache_effects',
+        ]);
+        expect(normalizedCacheResultMetadata(results[0]!)).toMatchObject({
+          cacheEffectsApplied: true,
+        });
+      });
+
+      it('marks the phase when a cache write fails, and still answers', async () => {
+        const { spans, parent } = recordSpans();
+        vi.spyOn(host, 'writeQuery').mockRejectedValue(new Error('engine'));
+        const base = makeRenameMutationOp(21);
+        const { ops, results } = harness(host, (op) =>
+          op.kind === 'mutation' ? { data } : {}
+        );
+
+        ops.next(
+          makeOperation(base.kind, base, {
+            ...base.context,
+            [TRACE_PARENT_CONTEXT_KEY]: parent,
+          })
+        );
+        await tick();
+
+        expect(results[0]?.data).toBe(data);
+        expect(spans[0]?.attributes).toMatchObject({
+          'cache.effects_applied': false,
+          'cache.failure': expect.any(String),
+        });
+      });
+
+      it('tells the caller when the rows of a mutation did not reach the cache', async () => {
+        vi.spyOn(host, 'writeQuery').mockRejectedValue(new Error('engine'));
+        const { ops, results } = harness(host, (op) =>
+          op.kind === 'mutation' ? { data } : {}
+        );
+
+        ops.next(makeRenameMutationOp(23));
+        await tick();
+
+        expect(results[0]?.data).toBe(data);
+        expect(normalizedCacheResultMetadata(results[0]!)).toMatchObject({
+          source: 'live-network',
+          cacheEffectsApplied: false,
+        });
+      });
+
+      it.each([
+        ['applies the rows a write returned', undefined, 2],
+        ['applies nothing from an HTTP 5xx', 503, 0],
+      ])(
+        '%s when another could not be read back',
+        async (_case, status, actions) => {
+          const error = new CombinedError({
+            graphQLErrors: [
+              {
+                message: 'A changed item could not be read back',
+                path: ['renameEntities', 'results', 0, 'effects', 2, 'item'],
+              },
+            ],
+            response: status ? new Response(null, { status }) : undefined,
+          });
+          const { ops, results } = harness(host, (op) =>
+            op.kind === 'mutation' ? { data, error } : {}
+          );
+
+          ops.next(makeRenameMutationOp(24));
+          await tick();
+
+          expect(results[0]?.error).toBe(error);
+          expect(host.cacheActions).toHaveLength(actions);
+        }
+      );
+
+      it('opens no span for a mutation whose caller named no trace', async () => {
+        const { spans } = recordSpans();
+        const { ops, results } = harness(host, (op) =>
+          op.kind === 'mutation' ? { data } : {}
+        );
+
+        ops.next(makeRenameMutationOp(22));
+        await tick();
+
+        expect(results[0]?.data).toBe(data);
+        expect(host.cacheActions).toHaveLength(2);
+        expect(spans).toEqual([]);
+      });
+    });
+
     it('skips stale explicit effects and revalidations for a superseded commit', async () => {
       const deletion = {
         __typename: 'GraphqlCacheDeletion',
@@ -6588,17 +7042,346 @@ describe('normalizedCacheExchange', () => {
       });
     });
 
-    it.each(['initial', 'continuation'] as const)(
-      'fences a contextless %s fallback shared by a later CRM observer',
-      async (mode) => {
+    it('reads every mounted query in the write’s trace when it commits without its rows', async () => {
+      const traced: string[] = [];
+      const parent = {
+        run: <T>(work: () => T) => {
+          traced.push('write');
+          return work();
+        },
+      };
+      const { ops, client } = harness(host, (op) =>
+        op.kind === 'mutation'
+          ? { data: RENAMED_WITHOUT_ROW, error: renamedRowUnreadable() }
+          : {}
+      );
+      ops.next(makeOp(1, 'network-only'));
+      await tick();
+      const mutation = makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW);
+      ops.next(
+        makeOperation(mutation.kind, mutation, {
+          ...mutation.context,
+          [TRACE_PARENT_CONTEXT_KEY]: parent,
+        })
+      );
+      await tick();
+
+      const reread = vi
+        .mocked(client.reexecuteOperation)
+        .mock.calls.map(([operation]) => operation)
+        .find((operation) => operation.key === 1);
+      expect(reread?.context.requestPolicy).toBe('network-only');
+      traced.length = 0;
+      reread?.context[TRACE_PARENT_CONTEXT_KEY]?.run(() => undefined);
+      reread?.context[TRACE_PARENT_CONTEXT_KEY]?.run(() => undefined);
+      // Only the reread's first request joins the write's trace.
+      expect(traced).toEqual(['write']);
+    });
+
+    it.each([
+      // The saved read sends the list instead of the full reread.
+      ['a network reader', 'network-only', 0],
+      // A cache-only reader still reads the cache again, which sends nothing.
+      ['a cache-only reader', 'cache-only', 1],
+    ] as const)(
+      'reads a saved list mounted by %s once, in the write’s trace, when the write commits without its rows',
+      async (_case, policy, mountedRereads) => {
+        const traced: string[] = [];
+        const parent = {
+          run: <T>(work: () => T) => {
+            traced.push('write');
+            return work();
+          },
+        };
+        const saved = (limit: number) => ({
+          query: stringifyDocument(QUERY),
+          operationName: 'Soup',
+          variablesJson: JSON.stringify({ input: { limit } }),
+        });
+        const commit = host.commitOptimisticWrite.bind(host);
+        host.commitOptimisticWrite = async (transactionId, claim, args) => ({
+          ...(await commit(transactionId, claim, args)),
+          // One saved list is mounted, the other is not.
+          revalidations: [saved(2), saved(3)],
+        });
+        const { ops, client } = harness(host, (op) =>
+          op.kind === 'mutation'
+            ? { data: RENAMED_WITHOUT_ROW, error: renamedRowUnreadable() }
+            : {}
+        );
+        const mountedVariables = { input: { limit: 2 } };
+        const mounted = makeOperation(
+          'query',
+          {
+            key: createRequest(QUERY, mountedVariables).key,
+            query: QUERY,
+            variables: mountedVariables,
+          },
+          makeOp(1, policy).context
+        );
+        ops.next(mounted);
+        await tick();
+        const mutation = makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW);
+        ops.next(
+          makeOperation(mutation.kind, mutation, {
+            ...mutation.context,
+            [TRACE_PARENT_CONTEXT_KEY]: parent,
+          })
+        );
+        await tick();
+
+        expect(
+          vi
+            .mocked(client.reexecuteOperation)
+            .mock.calls.filter(([operation]) => operation.key === mounted.key)
+        ).toHaveLength(mountedRereads);
+        const sent = vi.mocked(client.query).mock.calls;
+        expect(sent.map(([, variables]) => variables)).toEqual([
+          { input: { limit: 2 } },
+          { input: { limit: 3 } },
+        ]);
+        traced.length = 0;
+        for (const [, , context] of sent)
+          context?.[TRACE_PARENT_CONTEXT_KEY]?.run(() => undefined);
+        expect(traced).toEqual(sent.map(() => 'write'));
+      }
+    );
+
+    it('leaves a saved list its coordinator owns to it, even when mounted', async () => {
+      const commit = host.commitOptimisticWrite.bind(host);
+      host.commitOptimisticWrite = async (transactionId, claim, args) => ({
+        ...(await commit(transactionId, claim, args)),
+        revalidations: [
+          {
+            query: stringifyDocument(QUERY),
+            operationName: 'Soup',
+            variablesJson: '{"input":{"limit":2}}',
+          },
+        ],
+      });
+      const delegateRevalidation = vi.fn(() => true);
+      const { ops, client } = harness(
+        host,
+        (op) =>
+          op.kind === 'mutation'
+            ? { data: RENAMED_WITHOUT_ROW, error: renamedRowUnreadable() }
+            : {},
+        { delegateRevalidation }
+      );
+      const variables = { input: { limit: 2 } };
+      const key = createRequest(QUERY, variables).key;
+      ops.next(
+        makeOperation(
+          'query',
+          { key, query: QUERY, variables },
+          makeOp(1, 'network-only').context
+        )
+      );
+      await tick();
+      ops.next(makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW));
+      await tick();
+
+      // Its retries survive a failed full reread, which does not read it too.
+      expect(delegateRevalidation).toHaveBeenCalledOnce();
+      expect(vi.mocked(client.query)).not.toHaveBeenCalled();
+      expect(
+        vi
+          .mocked(client.reexecuteOperation)
+          .mock.calls.filter(([operation]) => operation.key === key)
+      ).toEqual([]);
+    });
+
+    it.each([
+      ['its own read', false, undefined],
+      ['its own read', true, undefined],
+      ['its coordinator', false, true],
+    ] as const)(
+      'reads a mounted saved list once, through %s (reader in flight: %s), after a write commits without its rows',
+      async (_case, inFlight, delegated) => {
+        const variables = { input: { limit: 2 } };
+        const commit = host.commitOptimisticWrite.bind(host);
+        host.commitOptimisticWrite = async (...args) => ({
+          ...(await commit(...args)),
+          revalidations: [
+            {
+              query: stringifyDocument(QUERY),
+              operationName: 'Soup',
+              variablesJson: JSON.stringify(variables),
+            },
+          ],
+        });
+        const reads: Array<ReturnType<typeof deferred<Response>>> = [];
+        const sent: Operation[] = [];
+        const parent = { run: <T>(work: () => T) => work() };
+        const json = (body: unknown) =>
+          new Response(JSON.stringify(body), {
+            headers: { 'content-type': 'application/json' },
+          });
+        const client = createClient({
+          url: 'http://test/graphql',
+          preferGetMethod: false,
+          exchanges: [
+            normalizedCacheExchange(host, {
+              delegateRevalidation: delegated && (() => delegated),
+            }),
+            ({ forward }) =>
+              (operations) =>
+                forward(
+                  pipe(
+                    operations,
+                    tap((operation) => {
+                      if (operation.kind === 'query') sent.push(operation);
+                    })
+                  )
+                ),
+            fetchExchange,
+          ],
+          fetch: vi.fn(async (_input, init) => {
+            const body =
+              typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+            if (body.query?.includes('mutation'))
+              return json({
+                data: RENAMED_WITHOUT_ROW,
+                errors: renamedRowUnreadable().graphQLErrors,
+              });
+            const read = deferred<Response>();
+            reads.push(read);
+            return read.promise;
+          }),
+        });
+        const reader = client
+          .query(QUERY, variables, { requestPolicy: 'network-only' })
+          .subscribe(() => undefined);
+        try {
+          await vi.waitFor(() => expect(reads).toHaveLength(1));
+          const before = () =>
+            reads[0].resolve(
+              json({ data: { soup: { nextCursor: 'before' } } })
+            );
+          if (!inFlight) before();
+          await tick();
+          const write = client
+            .mutation(
+              RENAME_MUTATION,
+              {
+                inputs: [
+                  {
+                    entity: { type: 'DOCUMENT', id: 'document-1' },
+                    displayName: 'Renamed',
+                  },
+                ],
+              },
+              {
+                ...optimisticMutationContext(RENAMED_WITHOUT_ROW, {
+                  uuid: crypto.randomUUID(),
+                }),
+                [TRACE_PARENT_CONTEXT_KEY]: parent,
+              }
+            )
+            .toPromise();
+          await tick();
+          // urql keeps the reader's request instead of sending the saved
+          // read, so the reader sends again once its request answers.
+          if (inFlight) before();
+          await write;
+          await tick();
+          await tick();
+        } finally {
+          // The reader closes before the list's read answers.
+          reader.unsubscribe();
+        }
+        if (delegated) {
+          // The coordinator sends it; nothing else does.
+          expect(reads).toHaveLength(1);
+          return;
+        }
+        expect(reads).toHaveLength(2);
+        // The read after the write joins its trace.
+        expect(sent).toHaveLength(2);
+        expect(sent[1].context[TRACE_PARENT_CONTEXT_KEY]).toBeDefined();
+        reads[1].resolve(json({ data: { soup: { nextCursor: 'after' } } }));
+        await vi.waitFor(() =>
+          expect(host.writes.map((write) => write.data)).toContainEqual({
+            soup: { nextCursor: 'after' },
+          })
+        );
+        await tick();
+        expect(reads).toHaveLength(2);
+      }
+    );
+
+    it('reads a query that was in flight in the write’s trace once it answers', async () => {
+      const parent = { run: <T>(work: () => T) => work() };
+      const h = controlledQueryHarness(host);
+      const query = makeOp(1, 'network-only');
+      h.ops.next(query);
+      await vi.waitFor(() => expect(h.forwarded).toHaveLength(1));
+      const inFlight = h.forwarded[0];
+      // The client keeps the in-flight request instead of sending the reread,
+      // so the query is read again once that request answers.
+      vi.mocked(h.client.reexecuteOperation).mockImplementationOnce(
+        () => undefined
+      );
+      const mutation = makeRenameMutationOp(2, false, RENAMED_WITHOUT_ROW);
+      h.ops.next(
+        makeOperation(mutation.kind, mutation, {
+          ...mutation.context,
+          [TRACE_PARENT_CONTEXT_KEY]: parent,
+        })
+      );
+      await vi.waitFor(() =>
+        expect(
+          h.forwarded.some((operation) => operation.kind === 'mutation')
+        ).toBe(true)
+      );
+      const sent = h.forwarded.find(
+        (operation) => operation.kind === 'mutation'
+      )!;
+      h.network.next({
+        ...queryResult(sent, RENAMED_WITHOUT_ROW),
+        error: renamedRowUnreadable(),
+      });
+      await vi.waitFor(() =>
+        expect(h.client.reexecuteOperation).toHaveBeenCalledWith(
+          expect.objectContaining({ key: 1 })
+        )
+      );
+      const reads = () =>
+        h.forwarded.filter(
+          (operation) => operation.kind === 'query' && operation.key === 1
+        );
+      h.network.next(queryResult(inFlight, { value: 'before-save' }));
+      await vi.waitFor(() => expect(reads()).toHaveLength(2));
+      await tick();
+      // One read follows the in-flight answer, in the write's trace.
+      expect(reads()).toHaveLength(2);
+      expect(reads()[1].context[TRACE_PARENT_CONTEXT_KEY]).toBeDefined();
+      h.ops.next(teardownOf(query));
+    });
+
+    it.each([
+      { mode: 'initial', type: 'GraphqlSoupCrmContact' },
+      { mode: 'continuation', type: 'GraphqlSoupCrmContact' },
+      { mode: 'initial', type: 'GraphqlSoupForeignEntity' },
+      { mode: 'continuation', type: 'GraphqlSoupForeignEntity' },
+    ] as const)(
+      'fences a contextless $mode fallback shared by a later $type observer',
+      async ({ mode, type }) => {
         const variables = {
           input:
             mode === 'initial'
               ? {
                   initial: {
-                    filters: {
-                      crmContactFilter: { literal: { hidden: false } },
-                    },
+                    filters:
+                      type === 'GraphqlSoupCrmContact'
+                        ? { crmContactFilter: { literal: { hidden: false } } }
+                        : {
+                            foreignEntityFilter: {
+                              literal: {
+                                id: '019f0000-0000-7000-8000-000000000001',
+                              },
+                            },
+                          },
                   },
                 }
               : { continuation: { cursor: 'durable-opaque-page' } },
@@ -6620,7 +7403,7 @@ describe('normalizedCacheExchange', () => {
           preferGetMethod: false,
           exchanges: [
             normalizedCacheExchange(host, {
-              externalWriteTypes: resolveCrmExternalWriteTypes,
+              externalWriteTypes: resolveSoupExternalWriteTypes,
             }),
             fetchExchange,
           ],
@@ -6650,13 +7433,13 @@ describe('normalizedCacheExchange', () => {
         const subscription = client
           .query(SoupDocument, variables, {
             requestPolicy: 'network-only',
-            externalCacheWriteTypes: ['GraphqlSoupCrmContact'],
+            externalCacheWriteTypes: [type],
           })
           .subscribe((result) => results.push(result));
         try {
           await tick();
           expect(requests).toHaveLength(1);
-          recordExternalWrite(host, ['GraphqlSoupCrmContact']);
+          recordExternalWrite(host, [type]);
           const old = {
             user: { id: 'viewer', soup: { items: [], nextCursor: null } },
           };
@@ -6678,9 +7461,8 @@ describe('normalizedCacheExchange', () => {
               soup: {
                 items: [
                   {
-                    __typename: 'GraphqlSoupCrmContact',
-                    id: 'contact-1',
-                    hidden: false,
+                    __typename: type,
+                    id: 'restored-1',
                   },
                 ],
                 nextCursor: null,
@@ -6793,10 +7575,17 @@ describe('normalizedCacheExchange', () => {
         });
         ops.next(makeMutationOp(1, optimistic));
         await tick();
-        expect(delegateRevalidation).toHaveBeenCalledWith(client, {
-          document: expect.any(Object),
-          variables: { input: { limit: 2 } },
-        });
+        // The write that committed is named, for an owner that takes over
+        // the reads of particular writes.
+        expect(delegateRevalidation).toHaveBeenCalledWith(
+          client,
+          {
+            document: expect.any(Object),
+            variables: { input: { limit: 2 } },
+          },
+          undefined,
+          expect.objectContaining({ kind: 'mutation', key: 1 })
+        );
         expect(vi.mocked(client.query)).toHaveBeenCalledTimes(handled ? 0 : 1);
         expect(results[0]?.error).toBeUndefined();
         expect(host.commits).toHaveLength(1);
@@ -7471,6 +8260,45 @@ describe('normalizedCacheExchange', () => {
       expect(host.writes.map((write) => write.data)).toEqual([data]);
       expect(host.invalidations).toHaveLength(0);
     });
+
+    it.each([
+      ['effects error', ['renameEntities', 'results', 1, 'effects'], 200, true],
+      ['other error', ['renameEntities', 'results', 1], 200, false],
+      ['HTTP 5xx', ['renameEntities', 'results', 1, 'effects'], 503, false],
+    ] as const)(
+      'keeps only committed direct mutation patches after %s',
+      async (_, path, status, applied) => {
+        const data = {
+          renameEntities: {
+            results: [
+              {
+                __typename: 'GraphqlMutationSuccess',
+                effects: [
+                  {
+                    __typename: 'SoupUpdated',
+                    item: { __typename: 'GraphqlSoupDocument', id: 'updated' },
+                  },
+                ],
+              },
+              { __typename: 'GraphqlMutationSuccess', effects: [] },
+            ],
+          },
+        };
+        const error = new CombinedError({
+          graphQLErrors: [{ message: 'scripted error', path: [...path] }],
+          response: new Response(null, { status }),
+        });
+        const { ops, results } = harness(host, () => ({ data, error }));
+
+        ops.next(makeRenameMutationOp(9));
+        await tick();
+
+        expect(host.writes.map((write) => write.data)).toEqual(
+          applied ? [data] : []
+        );
+        expect(results[0]?.error).toBe(error);
+      }
+    );
 
     it('applies aliased nested mutation effects in order with ancestor typenames', async () => {
       const deleteDocument = (id: string) => ({

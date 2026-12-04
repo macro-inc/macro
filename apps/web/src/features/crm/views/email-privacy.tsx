@@ -6,6 +6,7 @@ import {
   enableCrmThreadExclusions,
 } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { Button, Dialog, Panel } from '@ui';
 import {
   createSignal,
@@ -13,6 +14,7 @@ import {
   For,
   type JSX,
   Match,
+  onCleanup,
   onMount,
   Show,
   Switch,
@@ -23,12 +25,14 @@ import {
   SettingsCard,
   SettingsRow,
   SettingsSection,
+  SettingsSections,
 } from '../../settings/primitives';
 import {
   EmailPolicyRules,
   policyActor,
   policyTime,
 } from '../components/email-policy-rules';
+import { RemovalConfirmDialog } from '../components/mailbox-removal';
 import { useCrmContext } from '../context/crm-context';
 import type { EmailPolicySource } from '../context/email-policy';
 import type {
@@ -36,11 +40,13 @@ import type {
   MailboxDomainConflict,
 } from '../core/email-privacy';
 import { createEmailPolicySettings } from '../primitives/email-policy-settings';
+import { createRemovalPrompt } from '../primitives/mailbox-removal';
 import {
   EmailPolicyNotices,
   type EmailPolicyPage,
   EmailPolicyPages,
 } from './email-policy-pages';
+import { removalNotices } from './shared/mailbox-removal';
 
 type PrivacySource = ReturnType<
   ReturnType<typeof useCrmContext>['createEmailPrivacy']
@@ -54,10 +60,34 @@ function domainWarningText(reason: MailboxDomainConflict | undefined) {
     .exhaustive(() => undefined);
 }
 
+function OpenArchivedCompanyButton(props: {
+  domain: string;
+  onOpen: (preferNewSplit: boolean) => void;
+}) {
+  const open = useSplitNavigationHandler<HTMLButtonElement>((event) =>
+    props.onOpen(event.shiftKey)
+  );
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={t('crm.privacyOpenArchivedCompanyLabel', {
+        domain: props.domain,
+      })}
+      onMouseDown={open.onMouseDown}
+      onClick={open.onClick}
+    >
+      {t('crm.privacyOpenArchivedCompany')}
+    </Button>
+  );
+}
+
 function DomainBlocklist(props: {
   source: PrivacySource;
   scope: EmailBlockScope;
+  onOpenCompany?: () => void;
 }) {
+  const navigation = useCrmContext().createNavigation();
   const [input, setInput] = createStore<{ domain: string; error?: string }>({
     domain: '',
   });
@@ -75,6 +105,52 @@ function DomainBlocklist(props: {
       ? settings()?.teamDomainWarnings
       : settings()?.personalDomainWarnings;
   const busy = () => props.source.update.isPending;
+  const archivedCompany = (domain: string) =>
+    props.scope === 'team'
+      ? settings()?.archivedTeamDomains?.[domain]
+      : undefined;
+  const openCompany = (id: string, preferNewSplit: boolean) => {
+    props.onOpenCompany?.();
+    navigation.openWithSplit(
+      { type: 'company', id },
+      { activate: true, preferNewSplit }
+    );
+  };
+  const rowDescription = (domain: string) =>
+    archivedCompany(domain)
+      ? t('crm.privacyArchivedCompanyDomain')
+      : domainWarningText(warnings()?.[domain]);
+  // An archived company's domain can't be removed until the company is
+  // restored, so admins get the company instead. No action returns undefined:
+  // SettingsRow renders its control column for any truthy child.
+  const rowAction = (domain: string) => {
+    if (!canRemove()) return undefined;
+    const company = archivedCompany(domain);
+    if (company)
+      return (
+        <OpenArchivedCompanyButton
+          domain={domain}
+          onOpen={(preferNewSplit) => openCompany(company, preferNewSplit)}
+        />
+      );
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={busy()}
+        aria-label={t('crm.privacyRemoveDomain', { domain })}
+        onClick={() =>
+          props.source.update.mutate({
+            action: 'remove_domain',
+            scope: props.scope,
+            domain,
+          })
+        }
+      >
+        {t('crm.privacyRemove')}
+      </Button>
+    );
+  };
   const add = (event: SubmitEvent) => {
     event.preventDefault();
     const domain = input.domain.trim();
@@ -118,24 +194,13 @@ function DomainBlocklist(props: {
         >
           {(item) => (
             <SettingsRow
-              label={item}
-              description={domainWarningText(warnings()?.[item])}
+              label={<span class="wrap-anywhere">{item}</span>}
+              description={rowDescription(item)}
+              // A long domain wraps beside Remove instead of pushing it onto
+              // its own line in the phone settings sheet.
+              class="flex-nowrap"
             >
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={!canRemove() || busy()}
-                aria-label={t('crm.privacyRemoveDomain', { domain: item })}
-                onClick={() =>
-                  props.source.update.mutate({
-                    action: 'remove_domain',
-                    scope: props.scope,
-                    domain: item,
-                  })
-                }
-              >
-                {t('crm.privacyRemove')}
-              </Button>
+              {rowAction(item)}
             </SettingsRow>
           )}
         </For>
@@ -306,8 +371,14 @@ function ConnectEmailButton(props: { onConnectEmail?: () => void }) {
 
 function LegacyEmailPrivacySettings(props: {
   onOptIn?: () => void;
+  /** Sharing stopped; `returnFocus` is where focus goes after what follows. */
+  onStopped?: (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => void;
   onConnectEmail?: () => void;
   onOpenThread?: () => void;
+  onOpenCompany?: () => void;
   source: PrivacySource;
   policyUnavailable?: boolean;
 }) {
@@ -315,6 +386,7 @@ function LegacyEmailPrivacySettings(props: {
   const source = props.source;
   const settings = () =>
     source.query.isSuccess ? source.query.data : undefined;
+  let consentButton: HTMLButtonElement | undefined;
   return (
     <Show
       when={settings()}
@@ -359,6 +431,7 @@ function LegacyEmailPrivacySettings(props: {
                 <ConnectEmailButton onConnectEmail={props.onConnectEmail} />
               </Show>
               <Button
+                ref={consentButton}
                 variant={settings()?.enabled ? 'secondary' : 'primary'}
                 size="sm"
                 disabled={
@@ -368,13 +441,19 @@ function LegacyEmailPrivacySettings(props: {
                 }
                 onClick={() => {
                   if (!settings()?.enabled && props.policyUnavailable) return;
+                  const linkId = settings()?.mailboxLinkId;
                   source.update.mutate(
                     {
                       action: 'set_consent',
                       enabled: !settings()?.enabled,
-                      link_id: settings()?.mailboxLinkId,
+                      link_id: linkId,
                     },
-                    { onSuccess: (data) => data.enabled && props.onOptIn?.() }
+                    {
+                      onSuccess: (data) =>
+                        data.enabled
+                          ? props.onOptIn?.()
+                          : props.onStopped?.(linkId, () => consentButton),
+                    }
                   );
                 }}
               >
@@ -386,7 +465,11 @@ function LegacyEmailPrivacySettings(props: {
           </SettingsRow>
         </SettingsCard>
       </SettingsSection>
-      <DomainBlocklist source={source} scope="team" />
+      <DomainBlocklist
+        source={source}
+        scope="team"
+        onOpenCompany={props.onOpenCompany}
+      />
       <DomainBlocklist source={source} scope="personal" />
       <Show when={threadExclusions().enabled}>
         <ThreadExclusions source={source} onOpenThread={props.onOpenThread} />
@@ -397,9 +480,16 @@ function LegacyEmailPrivacySettings(props: {
 
 type PrivacySettingsProps = {
   onOptIn?: () => void;
+  /** Sharing stopped from this mailbox; `returnFocus` is where focus goes after what follows. */
+  onStopped?: (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => void;
   /** Called before the add-inbox flow opens, so a host dialog can step aside. */
   onConnectEmail?: () => void;
   onOpenThread?: () => void;
+  /** Called before an archived company opens, so a host dialog can step aside. */
+  onOpenCompany?: () => void;
   renderOverview?: (content: JSX.Element) => JSX.Element;
 };
 
@@ -407,11 +497,16 @@ function SelectiveEmailPrivacy(
   props: PrivacySettingsProps & {
     source: PrivacySource;
     policySource: EmailPolicySource;
+    /** What only the stopped mailbox added is being counted. */
+    checking: boolean;
+    /** The stopped page closed: its question is no longer asked. */
+    onLeftStopped: () => void;
   }
 ) {
   const exclusions = useFeatureFlag(enableCrmThreadExclusions);
   const flag = useFeatureFlag(enableCrmSelectiveEmailContribution);
   const [page, setPage] = createSignal<EmailPolicyPage>('overview');
+  let stoppedBack: HTMLButtonElement | undefined;
   const settings = createEmailPolicySettings(
     props.policySource,
     () => !!flag().enabled,
@@ -425,8 +520,13 @@ function SelectiveEmailPrivacy(
   const mailbox = () => policy()?.mailbox_email;
   // Opt-in keys on the linked mailbox, so Connect email does too.
   const needsMailbox = () => !policy()?.enabled && !policy()?.link_id;
+  const leaveStopped = () => {
+    if (page() === 'stopped') props.onLeftStopped();
+  };
+  onCleanup(leaveStopped);
   const go = (next: EmailPolicyPage) => {
     if (settings.state.busy) return;
+    if (next !== 'stopped') leaveStopped();
     if (next === 'editor' || next === 'preview' || next === 'all')
       settings.beginEdit();
     setPage(next);
@@ -436,11 +536,21 @@ function SelectiveEmailPrivacy(
       fireAndForget(settings.loadHistory(), 'crm');
   };
   onMount(() => fireAndForget(settings.loadHistory(), 'crm'));
-  const stop = () =>
+  const stop = () => {
+    const linkId = policy()?.link_id;
+    if (!settings.beginStop()) return;
     props.source.update.mutate(
       { action: 'set_consent', enabled: false },
-      { onSuccess: () => setPage('stopped') }
+      {
+        onError: () => settings.endStop(false),
+        onSuccess: () => {
+          settings.endStop(true);
+          setPage('stopped');
+          props.onStopped?.(linkId, () => stoppedBack);
+        },
+      }
     );
+  };
   const attribution = () =>
     settings.state.history.find(
       (event) =>
@@ -604,7 +714,11 @@ function SelectiveEmailPrivacy(
         </p>
       </Show>
       <Show when={!props.source.query.isPending && props.source.query.data}>
-        <DomainBlocklist source={props.source} scope="team" />
+        <DomainBlocklist
+          source={props.source}
+          scope="team"
+          onOpenCompany={props.onOpenCompany}
+        />
         <DomainBlocklist source={props.source} scope="personal" />
       </Show>
       <Show when={exclusions().enabled}>
@@ -624,6 +738,10 @@ function SelectiveEmailPrivacy(
           page={page()}
           go={go}
           stop={stop}
+          stoppedBack={(element) => {
+            stoppedBack = element;
+          }}
+          checking={props.checking}
         />
       }
     >
@@ -643,59 +761,100 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
   const legacy = () => (
     <LegacyEmailPrivacySettings
       {...props}
+      onStopped={offerRemoval}
       source={source}
       policyUnavailable={policySource.query.isError && !policy()}
     />
   );
   const renderOverview = (content: JSX.Element) =>
     props.renderOverview ? props.renderOverview(content) : content;
+  const removal = context.createMailboxRemoval();
+  const prompt = createRemovalPrompt(
+    removal,
+    removalNotices(context.feedback, 'own')
+  );
+  let removalOpener: (() => HTMLElement | undefined) | undefined;
+  const offerRemoval = (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => {
+    if (!linkId) return;
+    removalOpener = returnFocus;
+    fireAndForget(prompt.offer(linkId), 'crm');
+  };
   return (
-    <Switch>
-      <Match
-        when={
-          flag().loading ||
-          (policySource.query.isPending && !policySource.query.isError)
+    <>
+      <RemovalConfirmDialog
+        audience="own"
+        open={
+          prompt.state.phase === 'confirm' || prompt.state.phase === 'removing'
         }
-      >
-        {renderOverview(
-          <p role="status" class="text-sm text-ink-muted">
-            {t('crm.privacyLoading')}
-          </p>
-        )}
-      </Match>
-      <Match when={policySource.query.isError && !policy()}>
-        {renderOverview(
-          <>
-            <p role="alert" class="text-sm text-failure">
-              {t('crm.privacyLoadFailed')}
+        pending={prompt.state.phase === 'removing'}
+        mailbox={prompt.state.preview?.mailbox.email ?? ''}
+        companies={prompt.state.preview?.companies ?? 0}
+        contacts={prompt.state.preview?.contacts ?? 0}
+        archivedCompanies={prompt.state.preview?.archivedCompanies ?? 0}
+        sharing={false}
+        changed={prompt.state.changed}
+        unconfirmed={prompt.state.unconfirmed}
+        onConfirm={() => fireAndForget(prompt.confirm(), 'crm')}
+        onDismiss={prompt.dismiss}
+        returnFocus={() => removalOpener?.()}
+      />
+      <Switch>
+        <Match
+          when={
+            flag().loading ||
+            (policySource.query.isPending && !policySource.query.isError)
+          }
+        >
+          {renderOverview(
+            <p role="status" class="text-sm text-ink-muted">
+              {t('crm.privacyLoading')}
             </p>
-            <Button
-              variant="ghost"
-              onClick={() => fireAndForget(policySource.query.refetch(), 'crm')}
-            >
-              {t('crm.privacyRetry')}
-            </Button>
-            {legacy()}
-          </>
-        )}
-      </Match>
-      <Match when={!flag().enabled && policy()?.mode !== 'selected'}>
-        {renderOverview(legacy())}
-      </Match>
-      <Match when={policySource.scope()}>
-        {(scope) => (
-          <Show when={scope()} keyed>
-            {(_scope) => (
-              <SelectiveEmailPrivacy
-                {...props}
-                source={source}
-                policySource={policySource}
-              />
-            )}
-          </Show>
-        )}
-      </Match>
-    </Switch>
+          )}
+        </Match>
+        <Match when={policySource.query.isError && !policy()}>
+          {renderOverview(
+            <>
+              <p role="alert" class="text-sm text-failure">
+                {t('crm.privacyLoadFailed')}
+              </p>
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  fireAndForget(policySource.query.refetch(), 'crm')
+                }
+              >
+                {t('crm.privacyRetry')}
+              </Button>
+              {legacy()}
+            </>
+          )}
+        </Match>
+        <Match when={!flag().enabled && policy()?.mode !== 'selected'}>
+          {renderOverview(legacy())}
+        </Match>
+        <Match when={policySource.scope()}>
+          {(scope) => (
+            <Show when={scope()} keyed>
+              {(_scope) => (
+                <SelectiveEmailPrivacy
+                  {...props}
+                  onStopped={offerRemoval}
+                  checking={prompt.state.phase === 'checking'}
+                  onLeftStopped={() => {
+                    if (prompt.state.phase === 'checking') prompt.dismiss();
+                  }}
+                  source={source}
+                  policySource={policySource}
+                />
+              )}
+            </Show>
+          )}
+        </Match>
+      </Switch>
+    </>
   );
 }
 
@@ -749,12 +908,15 @@ export function CrmEmailPrivacyDialog(props: {
             {t('crm.privacyClose')}
           </Dialog.CloseButton>
         </Panel.Header>
-        <Panel.Body scroll class="p-4 flex flex-col gap-4">
-          <CrmEmailPrivacySettings
-            onOptIn={() => props.onOpenChange(false)}
-            onConnectEmail={() => props.onOpenChange(false)}
-            onOpenThread={() => props.onOpenChange(false)}
-          />
+        <Panel.Body scroll class="p-4">
+          <SettingsSections>
+            <CrmEmailPrivacySettings
+              onOptIn={() => props.onOpenChange(false)}
+              onConnectEmail={() => props.onOpenChange(false)}
+              onOpenThread={() => props.onOpenChange(false)}
+              onOpenCompany={() => props.onOpenChange(false)}
+            />
+          </SettingsSections>
         </Panel.Body>
       </Panel>
     </Dialog>

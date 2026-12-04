@@ -1,3 +1,4 @@
+use crate::sql::{Reportable, Template};
 use crate::{PhysicalResetReason, TursoStorageError};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
@@ -5,7 +6,8 @@ use std::hash::{Hash, Hasher};
 use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex};
 use turso_core::{
-    CheckpointMode, Connection, IOExt, LimboError, Row, Statement, StepResult, Value,
+    CheckpointMode, CheckpointResult, Connection, IOExt, LimboError, Row, Statement, StepResult,
+    SyncMode, Value, WalAutoActions,
 };
 
 pub(crate) type Values = Vec<Value>;
@@ -30,6 +32,20 @@ const CACHED_COPIES_PER_TEXT: usize = 2;
 /// frames (2 MB) before its own COMMIT would.
 pub(crate) const CHECKPOINT_DUE_FRAMES: u64 = 500;
 
+/// WAL frames from which an idle checkpoint is due on a connection with
+/// Turso's own checkpoint off (the browser's). Each checkpoint changes the
+/// WAL's state, and Turso then drops the page cache at the next read, so the
+/// next request reads its pages back from the file. Copying at 4,000 frames
+/// (16 MB) instead of 500 lets a backfill that pauses between pages copy
+/// every ten pages or so instead of after each.
+pub(crate) const OWNED_CHECKPOINT_DUE_FRAMES: u64 = 4_000;
+
+/// WAL frames at which a connection with Turso's own checkpoint off copies
+/// the WAL right after the COMMIT that reached them, when no quiet moment
+/// came first: the bound on the WAL (40 MB) and on what an open after a
+/// crash reads back.
+pub(crate) const CHECKPOINT_CAP_FRAMES: u64 = 10_000;
+
 /// What an idle checkpoint request did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WalCheckpoint {
@@ -43,7 +59,8 @@ pub struct WalCheckpoint {
 }
 
 /// Where the WAL ends: every commit to the file moves it, and nothing else
-/// does until a write starts the log over. Two equal positions mean nothing
+/// does until the log starts over (at the next write, or in the checkpoint of
+/// a connection that owns its checkpoints). Two equal positions mean nothing
 /// was committed to the file in between, through any connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WalPosition {
@@ -63,6 +80,32 @@ pub(crate) struct Db {
     /// copied completely, as the copy reported it; until a write changes it,
     /// the WAL stays due but holds nothing to copy.
     copied_wal: Arc<Mutex<Option<(u32, u64)>>>,
+    /// Flushes the WAL of a connection whose COMMIT does not
+    /// (`synchronous = NORMAL`, the browser's), so a
+    /// [durable](Durability::Durable) write is on disk before it returns.
+    wal_flush: Option<WalFlush>,
+}
+
+/// Flushes a connection's WAL to disk.
+pub(crate) type WalFlush = Arc<dyn Fn() -> Result<(), ()> + Send + Sync>;
+
+/// Whether a write must be on disk before it returns, or may wait for the
+/// connection's next flush.
+///
+/// A connection that defers its flush (the browser's) loses at most its
+/// newest unflushed commits in an OS crash or power loss, and keeps every
+/// commit whole and in order: what remains is the database as it was at an
+/// earlier commit. A cache write lost that way is fetched again. A write the
+/// caller reports, or acts on outside the cache, is durable: a mutation
+/// queued, claimed, settled, deferred or dropped, and a queue salvaged into a
+/// new file. Native connections flush in every COMMIT, so both are durable
+/// there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Durability {
+    /// May wait for the next flush.
+    Cache,
+    /// On disk before the transaction returns.
+    Durable,
 }
 
 impl Db {
@@ -72,6 +115,7 @@ impl Db {
             connection,
             statements: Some(Arc::new(Mutex::new(StatementCache::default()))),
             copied_wal: Arc::default(),
+            wal_flush: None,
         }
     }
 
@@ -82,6 +126,33 @@ impl Db {
             connection,
             statements: None,
             copied_wal: Arc::default(),
+            wal_flush: None,
+        }
+    }
+
+    /// Flushes the WAL with `flush` after each durable write, for a connection
+    /// whose COMMIT does not flush.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub(crate) fn with_wal_flush(mut self, flush: WalFlush) -> Self {
+        self.wal_flush = Some(flush);
+        self
+    }
+
+    /// Runs this connection's COMMITs with `mode`, as the browser's runs NORMAL.
+    #[cfg(test)]
+    pub(crate) fn set_sync_mode(&self, mode: SyncMode) {
+        self.connection.set_sync_mode(mode);
+    }
+
+    /// Makes the commits so far durable, when this connection's COMMIT did not.
+    fn flush_durable(&self) -> Result<(), TursoStorageError> {
+        match &self.wal_flush {
+            Some(flush) if self.connection.get_sync_mode() != SyncMode::Full => {
+                flush().map_err(|()| {
+                    TursoStorageError::reset(PhysicalResetReason::TransactionOutcomeUncertain)
+                })
+            }
+            _ => Ok(()),
         }
     }
 
@@ -113,6 +184,23 @@ impl Db {
             .map_or(0, |statements| statements.lock().unwrap().texts.len())
     }
 
+    /// Turns Turso's own checkpoint and log restart off, as the browser's
+    /// connection opens.
+    #[cfg(test)]
+    pub(crate) fn disable_turso_checkpoints(&self) {
+        self.connection.wal_auto_actions_disable();
+    }
+
+    /// Whether Turso's own checkpoint and log restart are off on this
+    /// connection, as on the browser's: the storage then copies the WAL and
+    /// starts it over itself.
+    pub(crate) fn owns_checkpoints(&self) -> bool {
+        !self
+            .connection
+            .wal_auto_actions()
+            .contains(WalAutoActions::Checkpoint)
+    }
+
     /// Copies the WAL into the database file when it holds at least `frames`
     /// frames. Call it outside a transaction.
     ///
@@ -120,8 +208,15 @@ impl Db {
     /// earlier; Turso keeps restarting the log at the next write and
     /// checkpointing on close. A failure is Turso's own too: the WAL stays
     /// whole and the next checkpoint copies it again. The page cache is kept,
-    /// as in COMMIT. Once a copy is complete the WAL stays due until the next
-    /// write starts it over, so calls in between skip it.
+    /// as in COMMIT. Once a passive copy is complete the WAL stays due until
+    /// the next write starts it over, so calls in between skip it.
+    ///
+    /// On a connection that [owns its checkpoints](Self::owns_checkpoints)
+    /// nothing else starts the log over, so a complete copy is followed by a
+    /// restart checkpoint with nothing left to copy. Turso's restart
+    /// checkpoint starts the log over before it syncs the database file, so
+    /// one that copied frames and then failed to sync would let the next
+    /// write overwrite frames the file may not hold.
     pub(crate) fn checkpoint_over(&self, frames: u64) -> Result<WalCheckpoint, TursoStorageError> {
         let wal = self
             .connection
@@ -145,20 +240,9 @@ impl Db {
         // COMMIT runs it. `Connection::checkpoint` clears the whole cache
         // afterwards, so the next requests read back every page they touch.
         // The pages it copies are the ones the cache already holds.
-        let pager = self.connection.get_pager();
-        let checkpoint = pager.io.block(|| {
-            pager.checkpoint(
-                CheckpointMode::Passive {
-                    upper_bound_inclusive: None,
-                },
-                self.connection.get_sync_mode(),
-                false,
-            )
-        });
-        if checkpoint.is_err() {
-            pager.cleanup_after_checkpoint_failure();
-        }
-        match checkpoint {
+        match self.run_checkpoint(CheckpointMode::Passive {
+            upper_bound_inclusive: None,
+        }) {
             Ok(copied) => {
                 // The frame count is this connection's own view and can be
                 // stale; the copy reports the log it actually copied. A log
@@ -168,9 +252,18 @@ impl Db {
                     .wal_state()
                     .map_err(|_| TursoStorageError::Database)?
                     .checkpoint_seq_no;
-                *copied_wal = (copied.everything_backfilled()
-                    && generation == wal.checkpoint_seq_no)
-                    .then_some((generation, copied.wal_max_frame));
+                let complete =
+                    copied.everything_backfilled() && generation == wal.checkpoint_seq_no;
+                *copied_wal = complete.then_some((generation, copied.wal_max_frame));
+                // The copy stands whether or not the log starts over: a busy
+                // or failed restart leaves a log that is all in the file, and
+                // the next due copy restarts it.
+                if complete
+                    && self.owns_checkpoints()
+                    && self.run_checkpoint(CheckpointMode::Restart).is_ok()
+                {
+                    *copied_wal = None;
+                }
                 outcome.ran = true;
                 outcome.backfilled_frames = copied.wal_checkpoint_backfilled;
                 Ok(outcome)
@@ -178,6 +271,51 @@ impl Db {
             Err(LimboError::Busy | LimboError::BusySnapshot) => Ok(outcome),
             Err(_) => Err(TursoStorageError::Database),
         }
+    }
+
+    /// On a connection that [owns its checkpoints](Self::owns_checkpoints),
+    /// copies what is left of the WAL and empties its file, as Turso does on
+    /// close when its own checkpoint is on, so the next open has no log to
+    /// read back. The file is emptied even when the log was just started
+    /// over: a restart leaves the old frames in the file.
+    pub(crate) fn checkpoint_before_close(&self) {
+        if !self.owns_checkpoints() {
+            return;
+        }
+        let copied = self
+            .run_checkpoint(CheckpointMode::Passive {
+                upper_bound_inclusive: None,
+            })
+            .is_ok_and(|copied| copied.everything_backfilled());
+        if copied {
+            let _ = self.run_checkpoint(CheckpointMode::Truncate {
+                upper_bound_inclusive: None,
+            });
+        }
+    }
+
+    /// The pager's checkpoint with the page cache kept, as Turso's own COMMIT
+    /// runs it.
+    fn run_checkpoint(&self, mode: CheckpointMode) -> Result<CheckpointResult, LimboError> {
+        let pager = self.connection.get_pager();
+        let checkpoint = pager
+            .io
+            .block(|| pager.checkpoint(mode, self.connection.get_sync_mode(), false));
+        if checkpoint.is_err() {
+            pager.cleanup_after_checkpoint_failure();
+        }
+        checkpoint
+    }
+
+    /// Where this connection's WAL ends, when it [owns its
+    /// checkpoints](Self::owns_checkpoints): no other connection writes to
+    /// its file, so its own view is current.
+    fn owned_wal_end(&self) -> Option<(u32, u64)> {
+        if !self.owns_checkpoints() {
+            return None;
+        }
+        let wal = self.connection.wal_state().ok()?;
+        Some((wal.checkpoint_seq_no, wal.max_frame))
     }
 
     /// The end of the WAL. A read first moves this connection's view to the
@@ -303,6 +441,9 @@ impl StatementCache {
 pub(crate) struct Prepared {
     statement: Option<Statement>,
     sql: String,
+    /// Whether slow-query telemetry may send the text: it was built only from
+    /// this crate's own fragments (see [`crate::sql`]).
+    reportable: Reportable,
     cache: Option<Arc<Mutex<StatementCache>>>,
 }
 
@@ -375,26 +516,30 @@ impl RunFailure {
     }
 }
 
-pub(crate) fn prepare(connection: &Db, sql: &str) -> Result<Prepared, TursoStorageError> {
-    prepare_turso(connection, sql).map_err(TursoStorageError::turso)
+pub(crate) fn prepare<'s>(
+    connection: &Db,
+    sql: impl Into<Template<'s>>,
+) -> Result<Prepared, TursoStorageError> {
+    prepare_turso(connection, sql.into()).map_err(TursoStorageError::turso)
 }
 
 /// Prepares generated SQL that has another plan to fall back on, returning
 /// `None` when Turso's parser refuses it. Turso bounds expression depth by its
 /// parser's recursion and the expression tree's height, so only the parser can
 /// say whether a deep expression fits.
-pub(crate) fn prepare_unless_refused(
+pub(crate) fn prepare_unless_refused<'s>(
     connection: &Db,
-    sql: &str,
+    sql: impl Into<Template<'s>>,
 ) -> Result<Option<Prepared>, TursoStorageError> {
-    match prepare_turso(connection, sql) {
+    match prepare_turso(connection, sql.into()) {
         Ok(prepared) => Ok(Some(prepared)),
         Err(LimboError::LexerError(_)) => Ok(None),
         Err(error) => Err(TursoStorageError::turso(error)),
     }
 }
 
-fn prepare_turso(connection: &Db, sql: &str) -> Result<Prepared, LimboError> {
+fn prepare_turso(connection: &Db, template: Template<'_>) -> Result<Prepared, LimboError> {
+    let sql = template.text();
     let cached = connection
         .statements
         .as_ref()
@@ -406,11 +551,15 @@ fn prepare_turso(connection: &Db, sql: &str) -> Result<Prepared, LimboError> {
     Ok(Prepared {
         statement: Some(statement),
         sql: sql.to_owned(),
+        reportable: template.reportable(),
         cache: connection.statements.clone(),
     })
 }
 
-pub(crate) fn validate(connection: &Db, sql: &str) -> Result<(), TursoStorageError> {
+pub(crate) fn validate<'s>(
+    connection: &Db,
+    sql: impl Into<Template<'s>>,
+) -> Result<(), TursoStorageError> {
     let mut prepared = prepare(connection, sql)?;
     let statement = prepared.statement()?;
     let reset = checked_reset(statement);
@@ -421,25 +570,34 @@ pub(crate) fn validate(connection: &Db, sql: &str) -> Result<(), TursoStorageErr
     reset
 }
 
-pub(crate) fn execute(
+pub(crate) fn execute<'s>(
     connection: &Db,
-    sql: &str,
+    sql: impl Into<Template<'s>>,
     values: Values,
 ) -> Result<i64, TursoStorageError> {
+    let sql = sql.into();
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    if let Some(error) = take_statement_failure(sql.text()) {
+        return Err(error);
+    }
     let mut statement = prepare(connection, sql)?;
     execute_prepared(&mut statement, values)
 }
 
-pub(crate) fn query(connection: &Db, sql: &str, values: Values) -> Result<Rows, TursoStorageError> {
+pub(crate) fn query<'s>(
+    connection: &Db,
+    sql: impl Into<Template<'s>>,
+    values: Values,
+) -> Result<Rows, TursoStorageError> {
     let mut statement = prepare(connection, sql)?;
     query_prepared(&mut statement, values)
 }
 
 /// Visits each row before stepping again, retaining no result collection.
 /// Uses the same checked statement cleanup and telemetry as collected queries.
-pub(crate) fn query_each(
+pub(crate) fn query_each<'s>(
     connection: &Db,
-    sql: &str,
+    sql: impl Into<Template<'s>>,
     values: Values,
     visit: impl FnMut(&Row) -> Result<(), TursoStorageError>,
 ) -> Result<(), TursoStorageError> {
@@ -460,9 +618,9 @@ pub(crate) fn query_each_prepared(
 
 /// Stops a read when the visitor proves later ordered rows cannot improve its
 /// bounded result. The same checked reset runs on both early stop and exhaustion.
-pub(crate) fn query_until(
+pub(crate) fn query_until<'s>(
     connection: &Db,
-    sql: &str,
+    sql: impl Into<Template<'s>>,
     values: Values,
     visit: impl FnMut(&Row) -> Result<bool, TursoStorageError>,
 ) -> Result<(), TursoStorageError> {
@@ -511,8 +669,9 @@ fn visit_prepared(
     values: Values,
     visit: impl FnMut(&Row) -> Result<bool, TursoStorageError>,
 ) -> Result<i64, RunFailure> {
+    let reportable = prepared.reportable;
     let result = match prepared.statement() {
-        Ok(statement) => visit_statement(statement, values, visit),
+        Ok(statement) => visit_statement(statement, reportable, values, visit),
         Err(error) => Err(RunFailure::execution(error)),
     };
     if result.is_err() {
@@ -523,6 +682,7 @@ fn visit_prepared(
 
 fn visit_statement(
     statement: &mut Statement,
+    reportable: Reportable,
     values: Values,
     mut visit: impl FnMut(&Row) -> Result<bool, TursoStorageError>,
 ) -> Result<i64, RunFailure> {
@@ -593,7 +753,7 @@ fn visit_statement(
         (execution, Err(_)) => Err(RunFailure::cleanup(execution.is_ok())),
     };
     if let Some(timer) = timer {
-        timer.finish(statement.get_sql(), result.is_ok());
+        timer.finish(statement.get_sql(), reportable, result.is_ok());
     }
     result
 }
@@ -615,11 +775,16 @@ pub(crate) fn read_transaction<T>(
     connection: &Db,
     operation: impl FnOnce() -> Result<T, TursoStorageError>,
 ) -> Result<T, TursoStorageError> {
-    transaction(connection, "BEGIN", operation)
+    transaction(connection, "BEGIN", Durability::Cache, operation)
 }
 
+/// Runs `operation` in a write transaction. A [durable](Durability::Durable)
+/// one that wrote is on disk when it returns Ok: on a connection whose COMMIT
+/// does not flush, its flush follows the COMMIT, and a failed flush is an
+/// uncertain outcome, as a failed flush inside COMMIT would be.
 pub(crate) fn write_transaction<T>(
     connection: &Db,
+    durability: Durability,
     operation: impl FnOnce() -> Result<T, TursoStorageError>,
 ) -> Result<T, TursoStorageError> {
     // BEGIN IMMEDIATE eagerly initializes Turso's temp database, which reads
@@ -627,14 +792,16 @@ pub(crate) fn write_transaction<T>(
     // cache-local and operations are serialized, so a deferred write
     // transaction provides the required atomicity without reserving the writer
     // lock before the first write statement.
-    transaction(connection, "BEGIN", operation)
+    transaction(connection, "BEGIN", durability, operation)
 }
 
 fn transaction<T>(
     connection: &Db,
-    begin_sql: &str,
+    begin_sql: &'static str,
+    durability: Durability,
     operation: impl FnOnce() -> Result<T, TursoStorageError>,
 ) -> Result<T, TursoStorageError> {
+    let wal_end = connection.owned_wal_end();
     let begin = execute_control(connection, begin_sql, TestControlPhase::Begin);
     if let Err(failure) = begin {
         if failure.execution_completed && failure.cleanup_failed {
@@ -644,15 +811,39 @@ fn transaction<T>(
     }
 
     match operation() {
-        Ok(value) => match execute_control(connection, "COMMIT", TestControlPhase::Commit) {
-            Ok(_) => Ok(value),
-            Err(_) => {
-                let _ = execute_control(connection, "ROLLBACK", TestControlPhase::Rollback);
-                Err(TursoStorageError::reset(
-                    PhysicalResetReason::TransactionOutcomeUncertain,
-                ))
+        Ok(value) => {
+            match execute_control(connection, "COMMIT", TestControlPhase::Commit) {
+                Ok(_) => {
+                    let owned_write = wal_end.is_some() && connection.owned_wal_end() != wal_end;
+                    if owned_write {
+                        crate::query_telemetry::record_commit();
+                    }
+                    // A connection that does not own its checkpoints cannot
+                    // tell whether the COMMIT wrote, so its flush runs anyway.
+                    if durability == Durability::Durable && (owned_write || wal_end.is_none()) {
+                        connection.flush_durable()?;
+                    }
+                    // Turso's own checkpoint would have run here at 1,000 frames.
+                    // As with that one, the write stands whether or not the copy
+                    // runs; a failed copy leaves the WAL whole. Only a transaction
+                    // that wrote copies, so a read never retries a failed copy.
+                    if owned_write {
+                        let copy_timer = crate::query_telemetry::QueryTimer::start();
+                        let copy = connection.checkpoint_over(CHECKPOINT_CAP_FRAMES);
+                        if let Some(timer) = copy_timer {
+                            timer.finish_capped_checkpoint(&copy);
+                        }
+                    }
+                    Ok(value)
+                }
+                Err(_) => {
+                    let _ = execute_control(connection, "ROLLBACK", TestControlPhase::Rollback);
+                    Err(TursoStorageError::reset(
+                        PhysicalResetReason::TransactionOutcomeUncertain,
+                    ))
+                }
             }
-        },
+        }
         Err(error) => match execute_control(connection, "ROLLBACK", TestControlPhase::Rollback) {
             Ok(_) => Err(error),
             Err(_) => Err(TursoStorageError::reset(
@@ -662,7 +853,11 @@ fn transaction<T>(
     }
 }
 
-fn execute_control(connection: &Db, sql: &str, phase: TestControlPhase) -> Result<i64, RunFailure> {
+fn execute_control(
+    connection: &Db,
+    sql: &'static str,
+    phase: TestControlPhase,
+) -> Result<i64, RunFailure> {
     #[cfg(all(test, not(target_arch = "wasm32")))]
     record_control_phase(phase);
     #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -683,6 +878,7 @@ pub(crate) enum TestControlPhase {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 thread_local! {
     static RESET_FAILURE_SQL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static STATEMENT_FAILURE: std::cell::RefCell<Option<(String, TursoStorageError)>> = const { std::cell::RefCell::new(None) };
     static CURRENT_CONTROL_PHASE: std::cell::Cell<Option<TestControlPhase>> = const { std::cell::Cell::new(None) };
     static CONTROL_TRACE: std::cell::RefCell<Vec<TestControlPhase>> = const { std::cell::RefCell::new(Vec::new()) };
     static CONTROL_IO_TRACE: std::cell::RefCell<Vec<TestControlPhase>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -742,6 +938,24 @@ fn record_control_io() {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) fn current_test_control_phase() -> Option<TestControlPhase> {
     CURRENT_CONTROL_PHASE.with(std::cell::Cell::get)
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+fn take_statement_failure(sql: &str) -> Option<TursoStorageError> {
+    STATEMENT_FAILURE.with(|fault| {
+        let mut fault = fault.borrow_mut();
+        match fault.as_ref() {
+            Some((armed, _)) if armed == sql => fault.take().map(|(_, error)| error),
+            Some(_) | None => None,
+        }
+    })
+}
+
+/// Makes the next [`execute`] of `sql` on this thread fail with `error`, as
+/// a statement that fails partway through would, inside its transaction.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(crate) fn arm_statement_failure(sql: &str, error: TursoStorageError) {
+    STATEMENT_FAILURE.with(|fault| *fault.borrow_mut() = Some((sql.to_owned(), error)));
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

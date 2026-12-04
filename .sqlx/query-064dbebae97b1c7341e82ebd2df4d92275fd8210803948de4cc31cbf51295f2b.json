@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE team_agents\n            SET browser_proxy_waiting_since = $2\n            WHERE user_id = $1\n              AND browser_proxy_waiting_since IS NULL\n              AND NOT EXISTS (SELECT 1 FROM agent_browser_proxies WHERE lease_agent_id = $1)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "064dbebae97b1c7341e82ebd2df4d92275fd8210803948de4cc31cbf51295f2b"
+}

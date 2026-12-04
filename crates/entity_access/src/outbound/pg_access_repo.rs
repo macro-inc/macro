@@ -15,7 +15,8 @@ use crate::domain::telemetry::{record_source_ids, span_count};
 use crate::domain::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotId, CallChannelInfo, ChannelRoleResult,
-        CrmEntityAccess, EntityAudience, EntityType, UserTeamInfo,
+        CheckFailure, CrmEntityAccess, EmailThreadsAccess, EntityAudience, EntityType,
+        ImportAccess, UserTeamInfo,
     },
     ports::AccessRepository,
 };
@@ -180,6 +181,27 @@ impl AccessRepository for PgAccessRepository {
         Ok(levels)
     }
 
+    #[tracing::instrument(
+        err,
+        skip(self, user_id, entities),
+        fields(entity_count = entities.len(), source_id_count = tracing::field::Empty)
+    )]
+    async fn get_entities_share_provenance(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[(Uuid, EntityType)],
+    ) -> Result<Vec<crate::domain::models::EntityShareProvenance>, AccessError> {
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        queries::share_provenance::get_entities_share_provenance(
+            &self.pool,
+            user_id,
+            &source_ids,
+            entities,
+        )
+        .await
+        .map_err(AccessError::from)
+    }
+
     #[tracing::instrument(err, skip(self, user_id), fields(source_id_count = tracing::field::Empty))]
     async fn get_chat_access(
         &self,
@@ -226,6 +248,39 @@ impl AccessRepository for PgAccessRepository {
             user_id,
         )
         .await?)
+    }
+
+    #[tracing::instrument(
+        name = "entity_access.threads_access",
+        err,
+        skip_all,
+        fields(
+            thread_count = thread_ids.len(),
+            allowed_count = tracing::field::Empty,
+            failed_count = tracing::field::Empty,
+            source_id_count = tracing::field::Empty,
+        )
+    )]
+    async fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<EmailThreadsAccess, AccessError> {
+        if thread_ids.is_empty() {
+            return Ok(EmailThreadsAccess::default());
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        let access = queries::thread_access::get_threads_access(
+            &self.pool,
+            thread_ids,
+            &source_ids,
+            user_id,
+        )
+        .await;
+        let span = tracing::Span::current();
+        span.record("allowed_count", span_count(access.levels.len()));
+        span.record("failed_count", span_count(access.failed.len()));
+        Ok(access)
     }
 
     #[tracing::instrument(err, skip(self, user_id))]
@@ -565,6 +620,35 @@ impl AccessRepository for PgAccessRepository {
         )
     }
 
+    #[tracing::instrument(err, skip_all, fields(database_count = database_ids.len(), source_id_count = tracing::field::Empty))]
+    async fn get_databases_access(
+        &self,
+        database_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<std::collections::HashMap<Uuid, AccessLevel>, AccessError> {
+        if database_ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        Ok(
+            queries::database_access::get_databases_access(&self.pool, database_ids, &source_ids)
+                .await?,
+        )
+    }
+
+    #[tracing::instrument(err, skip_all, fields(form_count = form_ids.len(), source_id_count = tracing::field::Empty))]
+    async fn get_forms_access(
+        &self,
+        form_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<std::collections::HashMap<Uuid, AccessLevel>, AccessError> {
+        if form_ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        Ok(queries::form_access::get_forms_access(&self.pool, form_ids, &source_ids).await?)
+    }
+
     #[tracing::instrument(err, skip(self, user_id), fields(source_id_count = tracing::field::Empty))]
     async fn get_scheduled_action_access(
         &self,
@@ -880,6 +964,44 @@ impl AccessRepository for PgAccessRepository {
         )
     }
 
+    #[tracing::instrument(err, skip(self, user_id))]
+    async fn get_import_pipeline_access(
+        &self,
+        pipeline_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<AccessLevel>>, AccessError> {
+        Ok(queries::import_access::import_pipeline_access(
+            &self.pool,
+            pipeline_id,
+            user_id.as_ref(),
+        )
+        .await?)
+    }
+
+    #[tracing::instrument(err, skip(self, user_id))]
+    async fn get_import_crm_company_access(
+        &self,
+        company_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<CrmEntityAccess>>, AccessError> {
+        Ok(
+            queries::import_access::import_company_access(&self.pool, company_id, user_id.as_ref())
+                .await?,
+        )
+    }
+
+    #[tracing::instrument(err, skip(self, user_id))]
+    async fn get_import_crm_contact_access(
+        &self,
+        contact_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<CrmEntityAccess>>, AccessError> {
+        Ok(
+            queries::import_access::import_contact_access(&self.pool, contact_id, user_id.as_ref())
+                .await?,
+        )
+    }
+
     #[tracing::instrument(err, skip_all)]
     async fn get_merged_crm_company_ids(
         &self,
@@ -887,6 +1009,17 @@ impl AccessRepository for PgAccessRepository {
     ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
         Ok(
             queries::crm_company_access::get_merged_crm_company_ids(&self.pool, company_ids)
+                .await?,
+        )
+    }
+
+    #[tracing::instrument(err, skip_all)]
+    async fn get_merged_crm_contact_ids(
+        &self,
+        contact_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
+        Ok(
+            queries::crm_contact_access::get_merged_crm_contact_ids(&self.pool, contact_ids)
                 .await?,
         )
     }
@@ -1107,6 +1240,16 @@ fn is_transient(e: &sqlx::Error) -> bool {
         sqlx::Error::Database(db)
             if matches!(db.code().as_deref(), Some("40001") | Some("40P01"))
     )
+}
+
+/// How a failed statement of a batched check failed, classified as
+/// [`AccessError`] is.
+pub(super) fn check_failure(e: &sqlx::Error) -> CheckFailure {
+    if is_transient(e) {
+        CheckFailure::Unavailable
+    } else {
+        CheckFailure::Internal
+    }
 }
 
 fn classified(transient: bool, report: rootcause::Report) -> AccessError {

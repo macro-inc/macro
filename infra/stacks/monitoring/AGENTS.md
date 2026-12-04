@@ -9,6 +9,8 @@ Prod threshold and anomaly monitors are in `monitors/{macrodb,redis,queues,regre
 monitors that their messages link to; every monitor notifies through `notify.ts`.
 `dashboards/web-performance.ts` holds the web app performance dashboard with the
 APM retention filter and span-based metrics it reads; it has no monitors.
+`monitors/teammate-traces.ts` keeps every dev agent teammate span
+(`service:macro-agent env:dev`) and its trace searchable; it has no monitors.
 
 ## Checks
 
@@ -23,9 +25,15 @@ From `infra/`:
 ## Gotchas
 
 - The CloudWatch-based monitors in `macrodb.ts`, `redis.ts` and `queues.ts`,
-  except those `queues.ts` marks Datadog only, have hand-written Grafana copies in
+  except those whose comment says they have no hand-written Grafana copy, have
+  hand-written Grafana copies in
   `infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix`. Change thresholds and windows
-  in both. Grafana pages for those, so their Datadog copies use `pages: false`.
+  in both. Grafana pages for the ones marked `pages` there, so their Datadog
+  copies use `pages: false`.
+- Monitors ported to Grafana in shadow are in
+  `infra/stacks/observability/nixos/grafana-provisioning/datadog/<file>.nix`,
+  named as their file here, listed with their rules in `MAPPING.md` there.
+  Change a ported monitor's query or thresholds in both.
 - Read `README.md` before deployment: imported resources must be adopted first
   to avoid duplicate alerts. Never deploy without explicit approval.
 - Deploying needs the `goalertIntegrationKey` and `goalertNotifyIntegrationKey`
@@ -62,10 +70,14 @@ From `infra/`:
 - `monitors/whatsapp-session.ts` reads log events by `telemetry_event`; its
   header is the field contract with `services/whatsapp_session_service`.
   Renaming a field there silently turns its monitor into missing data.
-- `monitors/computers.ts` reads the error logs `computer billing item removal
-  abandoned` (authentication-service) and `computer needs an operator`
+- `monitors/computers.ts` reads the error logs `agent invite undo abandoned`
+  (authentication-service) and `computer needs an operator`
   (agent-harness-service) that `crates/hosted_runtimes` writes; its header is
   the message and field contract. Renaming either message silences its monitor.
+- `monitors/agent-browser-proxies.ts` reads the logs `agent browser proxy
+  pool exhausted`, `agent browser proxy pool running low` and `agent browser
+  proxy marked bad` that `crates/team_agents` writes from
+  agent-harness-service; its header is the message and field contract.
 - `monitors/stripe-inbox.ts` reads the logs `stripe inbox cursor
   dead-lettered`, `stripe inbox dead cursors`, `stripe inbox backlog` and
   `stripe audit mismatch` that
@@ -112,9 +124,17 @@ From `infra/`:
   retention from `infra/stacks/kafka-cluster/topics.ts`; change them together.
   Apply it only after the indexer that records these metrics is deployed:
   its no-readings monitor fires on missing data. It also reads the
-  `search.freshness.probe_*` metrics of `services/search_freshness_probe`
+  `search.freshness.probe_*` metrics of `services/search_freshness_probe_service`
   (`src/outbound/metrics.rs`); the probe's heartbeat is declared only once
   `PROBE_RUNS_IN_PROD` is true, for the same reason.
+- `monitors/soup-sync-stream.ts` reads the `soup.sync_stream` and
+  `soup.sync_stream.page` span fields (`crates/soup_sync_stream/src/runner.rs`),
+  the stream refusal and budget warn logs DSS writes
+  (`services/document_storage_service/src/api/graphql_soup/stream.rs`,
+  `stream/budget.rs`) and the web app's `graphql_cache.sync.pass` span; its
+  header is the contract. Renaming a field or rewording a log silences it.
+  `graphql-soup.ts` and `regressions.ts` leave the stream route and its
+  `graphql.sync_stream.*` lane pages out of their latency monitors.
 - `monitors/storage-pool.ts` reads the `db.client.connection.*` pool metrics
   cloud-storage-service records and the `perform_unified_search` span fields
   from `crates/search_service`; its header is the name and tag contract.

@@ -20,13 +20,23 @@ export function policyActor(actor: EmailPolicyAudit['entry']['actor_kind']) {
     .exhaustive(() => t('crm.policyActorUnknown'));
 }
 
-export function policyAction(action: EmailPolicyAudit['entry']['action']) {
-  return match(action)
+/** What a sharing history entry did; a merge says which records it merged. */
+export function policyAction(entry: EmailPolicyAudit['entry']) {
+  const mergedPeople =
+    (entry.details as { record_type?: unknown } | null)?.record_type ===
+    'contact';
+  return match(entry.action)
     .with('rules_activated', () => t('crm.policyActionRules'))
     .with('all_mail_enabled', () => t('crm.policyActionAll'))
     .with('withdrawn', () => t('crm.policyActionWithdraw'))
     .with('mailbox_revoked', () => t('crm.policyActionRevoke'))
     .with('live_targets_changed', () => t('crm.policyActionTargets'))
+    .with('records_merged', () =>
+      mergedPeople
+        ? t('crm.policyActionPeopleMerged')
+        : t('crm.policyActionMerged')
+    )
+    .with('stopped_by_admin', () => t('crm.policyActionStoppedByAdmin'))
     .exhaustive(() => t('crm.policyActionUnknown'));
 }
 
@@ -41,7 +51,7 @@ function ruleDisplay(rule: EmailRuleSet['include'][number]) {
     .with({ kind: 'address' }, (r) => ({
       kind: t('crm.policyAddress'),
       value: r.address,
-      description: t('crm.policyAddressDescription'),
+      description: undefined,
       id: undefined,
     }))
     .with({ kind: 'contact' }, (r) => ({
@@ -97,14 +107,16 @@ export function EmailPolicyRules(props: {
                     </span>
                   }
                   description={
-                    <>
-                      {row().description}
-                      <Show when={row().id && !name()}>
-                        <span class="block">
-                          {t('crm.policyUnavailableRecord')}
-                        </span>
-                      </Show>
-                    </>
+                    row().description || (row().id && !name()) ? (
+                      <>
+                        {row().description}
+                        <Show when={row().id && !name()}>
+                          <span class="block">
+                            {t('crm.policyUnavailableRecord')}
+                          </span>
+                        </Show>
+                      </>
+                    ) : undefined
                   }
                 >
                   <span class="whitespace-nowrap text-xs text-ink-muted pt-1">

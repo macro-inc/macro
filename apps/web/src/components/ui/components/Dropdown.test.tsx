@@ -1,5 +1,11 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Dropdown } from './Dropdown';
 
@@ -38,11 +44,11 @@ it('keeps an item with a disabled reason reachable, described, and inert', () =>
   expect(screen.getByRole('menu')).toBeTruthy();
 });
 
-it('keeps copy items open, waits for completion, and guards pending activations', async () => {
-  let finish!: () => void;
-  const copy = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+it('closes a copy item on select and says it copied', async () => {
+  const copy = vi.fn(() => Promise.resolve(true));
+  const onOpenChange = vi.fn();
   render(() => (
-    <Dropdown open>
+    <Dropdown open onOpenChange={onOpenChange}>
       <Dropdown.Trigger>Actions</Dropdown.Trigger>
       <Dropdown.Content>
         <Dropdown.CopyItem onCopy={copy}>Copy link</Dropdown.CopyItem>
@@ -52,35 +58,14 @@ it('keeps copy items open, waits for completion, and guards pending activations'
   const item = screen.getByRole('menuitem', { name: 'Copy link' });
   item.focus();
   fireEvent.keyDown(item, { key: 'Enter' });
-  fireEvent.click(item);
   expect(copy).toHaveBeenCalledOnce();
-  expect(item.querySelector('[data-copy-feedback]')).toBeNull();
-  finish();
-  await Promise.resolve();
-  expect(item.querySelector('[data-copy-feedback]')).not.toBeNull();
-  expect(item.textContent).toBe('Copy link');
-  expect(document.activeElement).toBe(item);
-  expect(screen.getByRole('menu')).toBeTruthy();
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  await waitFor(() =>
+    expect(document.querySelector('[data-copy-announcer]')?.textContent).toBe(
+      'Copied'
+    )
+  );
 });
-
-it.each([() => false, () => Promise.reject(new Error('denied'))])(
-  'keeps failed copy items open without showing success',
-  async (copy) => {
-    render(() => (
-      <Dropdown open>
-        <Dropdown.Trigger>Actions</Dropdown.Trigger>
-        <Dropdown.Content>
-          <Dropdown.CopyItem onCopy={copy}>Copy link</Dropdown.CopyItem>
-        </Dropdown.Content>
-      </Dropdown>
-    ));
-    const item = screen.getByRole('menuitem', { name: 'Copy link' });
-    fireEvent.click(item);
-    await Promise.resolve();
-    expect(item.querySelector('[data-copy-feedback]')).toBeNull();
-    expect(screen.getByRole('menu')).toBeTruthy();
-  }
-);
 
 it('does not call disabled copy items', () => {
   const copy = vi.fn();
@@ -97,3 +82,47 @@ it('does not call disabled copy items', () => {
   fireEvent.click(screen.getByRole('menuitem', { name: 'Copy link' }));
   expect(copy).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['Item', undefined],
+  ['Item', 'unless-shift'],
+  ['CheckboxItem', undefined],
+  ['CheckboxItem', 'unless-shift'],
+] as const)(
+  'selects a %s (closeOnSelect %s) without creating unowned computations',
+  (kind, closeOnSelect) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const select = vi.fn();
+    render(() => (
+      <Dropdown open>
+        <Dropdown.Trigger>New</Dropdown.Trigger>
+        <Dropdown.Content>
+          {kind === 'Item' ? (
+            <Dropdown.Item closeOnSelect={closeOnSelect} onSelect={select}>
+              Task
+            </Dropdown.Item>
+          ) : (
+            <Dropdown.CheckboxItem
+              closeOnSelect={closeOnSelect}
+              onChange={select}
+            >
+              Task
+            </Dropdown.CheckboxItem>
+          )}
+        </Dropdown.Content>
+      </Dropdown>
+    ));
+    const item = screen.getByRole(
+      kind === 'Item' ? 'menuitem' : 'menuitemcheckbox',
+      { name: 'Task' }
+    );
+    item.focus();
+    fireEvent.keyDown(item, { key: 'Enter' });
+    expect(select).toHaveBeenCalledOnce();
+    const unowned = warn.mock.calls.filter((args) =>
+      String(args[0]).includes('computations created outside a `createRoot`')
+    );
+    warn.mockRestore();
+    expect(unowned).toEqual([]);
+  }
+);

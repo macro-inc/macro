@@ -33,12 +33,6 @@ export default defineConfig(async (env) => {
             /(?:^|\/)CallContext$/.test(id)
           )
             return mock;
-          if (
-            importer.endsWith('/agent-work/views/call-work.tsx') &&
-            (id === '@app/lib/analytics/posthog' ||
-              id === '@service-storage/graphql-soup')
-          )
-            return mock;
         },
         load(id) {
           const path =

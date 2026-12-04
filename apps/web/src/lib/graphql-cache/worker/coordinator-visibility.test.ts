@@ -5,6 +5,7 @@ import {
   validateCoordinatorToTabEnvelope,
   validateTabToCoordinatorEnvelope,
 } from './coordinator-protocol';
+import { VisibleTime } from './visible-time';
 
 function ready(core: CoordinatorCore, tabId: string, ownerEpoch: number) {
   core.beginOwnerLockWait(tabId, ownerEpoch);
@@ -17,6 +18,7 @@ function ready(core: CoordinatorCore, tabId: string, ownerEpoch: number) {
     ownerLockHeld: true,
     databaseActionProof: 'opened-existing',
     openOutcome: 'opened-existing',
+    queue: 'preserved',
   });
 }
 
@@ -195,4 +197,21 @@ describe('visibility ownership', () => {
     });
     expect(core.snapshot().tabIds).toEqual(['b']);
   });
+});
+
+it('counts only the time it runs', () => {
+  let now = 0;
+  const time = new VisibleTime(() => now);
+  now = 10;
+  expect(time.elapsedMs).toBe(0);
+  time.setRunning(true);
+  now = 15;
+  time.setRunning(true);
+  expect(time.elapsedMs).toBe(5);
+  time.setRunning(false);
+  now = 100;
+  expect(time.elapsedMs).toBe(5);
+  time.setRunning(true);
+  now = 103;
+  expect(time.elapsedMs).toBe(8);
 });

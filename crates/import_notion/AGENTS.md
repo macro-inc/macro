@@ -49,6 +49,17 @@ maps a data source onto Macro database columns and cells
 
 ## Gotchas
 
+- Each request is one `notion.request` span with typed fields only:
+  `endpoint` (`NotionEndpoint`), `method`, `attempts`, the final `status`,
+  `outcome` (`RequestOutcome`), and on failure `error_class` and
+  `transport_class`. A final failure is recorded through `err`, an ERROR
+  event with the content-free `Display` that marks the exported span as
+  failed, and one `warn!` with those fields except `method`. The body is decoded
+  inside the span: a 200 that does not decode is `not_retryable` with
+  `error_class` `decode`. Never record a request's path, query, body, or Notion's response.
+  `NotionError`'s `Display` and `Debug` show only its class, status and
+  transport class, so `?error` stays safe. Planning stage spans
+  (`notion.plan.*`) carry a typed `stage` (`PlanStage`).
 - Read-only by construction: the REST client can only send a `NotionRead`
   (GETs, plus the read POSTs `/v1/search` and `/v1/data_sources/{id}/query`);
   never add a variant that writes to the user's Notion.
@@ -63,8 +74,24 @@ maps a data source onto Macro database columns and cells
 - `inventory` counts rows and samples titles from the search results (rows are
   pages there) and queries a data source only when search showed none of its
   rows; the ~3 requests/second pacing makes every extra request count.
-- Decoding skips (and warns on) a single unreadable search/query item rather
-  than failing the page; fixtures in `fixtures/` cover every property type.
+- Errors follow Notion's documented status codes
+  (developers.notion.com/reference/status-codes): `401 unauthorized` is
+  `AccessLost` (token revoked or expired), `403` is `Forbidden`, and a `404`
+  in Notion's error shape (`{"object":"error", ...}`) is `NotFound`. A `404`
+  without that shape never came from Notion: the Pipedream proxy could not
+  use the account, so it is `ConnectionUnavailable`. Both connection errors
+  fail the whole plan with a "reconnect Notion" reason.
+- Decoding skips (and warns on, with a parsed id and closed kind only) a
+  single unreadable search/query item rather than failing the page; a query
+  counts it in `RowsPage.unread`, as it does a row without `properties` or
+  whose cut-off references 404 or are unreadable, so a drain that met one is
+  incomplete. Lists must say `object: "list"`, and a cursor on a last page is
+  an error. `query_rows` leaves cut-off references in `RowsPage.cut` for the
+  caller to read with `page_references`, one request at a time. Fixtures in
+  `fixtures/` cover every property type.
+- The pacer decides at wake-up: a request goes an interval after the last
+  one sent, past any hold. 529 backs off like 429, and every retryable status
+  honours the body's `additional_data.retry_after` when the header is missing.
 - Unknown property and value types map to `Unsupported` / `Empty`, never an
   error. Data sources may have a `data_source_id` parent with their containing
   `database_id` (externally synced sources); retain that database identity.

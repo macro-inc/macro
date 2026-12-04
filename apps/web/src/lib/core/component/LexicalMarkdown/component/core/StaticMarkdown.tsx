@@ -37,6 +37,7 @@ import {
   type MagicChipNode,
   normalizedLanguage,
   type PasteNode,
+  PROMPT_LANGUAGE,
   type PullRequestMentionNode,
   type ReplyTargetNode,
   type SnapshotNode,
@@ -48,7 +49,7 @@ import {
   type VideoNode,
   type WatermarkNode,
 } from '@macro-inc/lexical-core';
-import { cn } from '@ui';
+import { Card, cn } from '@ui';
 import {
   $getRoot,
   createEditor,
@@ -70,6 +71,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   onCleanup,
   Show,
   useContext,
@@ -89,7 +91,13 @@ import type { SearchMatchNode } from '@macro-inc/lexical-core/nodes/SearchMatchN
 import { isAllowedLinkUrl } from '@macro-inc/lexical-core/utils/link-url';
 import { theme as baseTheme, createTheme } from '../../theme';
 import { forceSingleLine, setEditorStateFromMarkdown } from '../../utils';
+import { splitMarkdownSections } from '../../utils/markdown-sections';
+import { windowToFirstSearchMatch } from '../../utils/search-match-window';
 import { StaticCodeBoxAccessory } from '../accessory/CodeBoxAccessory';
+import {
+  PromptBlockLabel,
+  PromptBlockRun,
+} from '../accessory/PromptBlockHeader';
 import { AccountManagerRequest as AccountManagerRequestDecorator } from '../decorator/AccountManagerRequest';
 import { AgentActivity as AgentActivityDecorator } from '../decorator/AgentActivity';
 import { AgentContext as AgentContextDecorator } from '../decorator/AgentContext';
@@ -667,7 +675,7 @@ const MagicChip: TypedRenderableEntity<MagicChipNode> = {
   guard: (node: LexicalNode): node is MagicChipNode =>
     node.__type === 'magic-chip',
   render: (props) => (
-    <div class="min-w-0 max-w-full overflow-x-hidden">
+    <div class="flow-root min-w-0 max-w-full">
       <MagicChipDecorator {...props.node.exportComponentProps()} />
     </div>
   ),
@@ -875,6 +883,28 @@ const Code: TypedRenderableElement<CodeNode> = {
   },
 };
 
+/** Whether ```prompt blocks render as runnable prompt cards; email shows them as code. */
+const PromptBlocksContext = createContext(true);
+
+function StaticPromptBlock(props: { text: string }) {
+  return (
+    <Card
+      variant="raised"
+      depth={2}
+      class="my-2 overflow-hidden font-sans"
+      data-prompt-block
+    >
+      <div class="flex h-11 min-w-0 items-center justify-between gap-2 pr-2 pl-1.5">
+        <PromptBlockLabel />
+        <PromptBlockRun prompt={() => props.text} />
+      </div>
+      <div class="max-h-80 overflow-y-auto whitespace-pre-wrap wrap-anywhere px-3 pb-3 text-sm leading-6 text-ink">
+        {props.text}
+      </div>
+    </Card>
+  );
+}
+
 function StaticCodeContainer(props: {
   language: string;
   text: string;
@@ -882,6 +912,10 @@ function StaticCodeContainer(props: {
   tokens: any;
   nodes: any;
 }) {
+  const promptBlocks = useContext(PromptBlocksContext);
+  if (promptBlocks && props.language === PROMPT_LANGUAGE) {
+    return <StaticPromptBlock text={props.text} />;
+  }
   const [isPreviewMode, setIsPreviewMode] = createSignal(false);
 
   const showPreview = () => {
@@ -1183,11 +1217,14 @@ function Document(
     rootRef?: (ref: HTMLDivElement) => void;
     singleLine?: boolean;
     inert?: boolean;
+    promptBlocks?: boolean;
+    /** The whole text a screen reader reads when the rendered tree is a trimmed copy. */
+    accessibleText?: string;
   } & StaticRenderOptions
 ): JSX.Element {
   // Read while the parsed editor state is active, before rendering decorators.
   const accessibleText = props.inert
-    ? props.rootNode.getTextContent()
+    ? (props.accessibleText ?? props.rootNode.getTextContent())
     : undefined;
   return (
     <>
@@ -1203,11 +1240,13 @@ function Document(
         ref={props.rootRef}
         inert={props.inert}
       >
-        <MapRender
-          children={props.rootNode.getChildren()}
-          theme={props.theme}
-          lazy={props.lazy}
-        />
+        <PromptBlocksContext.Provider value={props.promptBlocks ?? true}>
+          <MapRender
+            children={props.rootNode.getChildren()}
+            theme={props.theme}
+            lazy={props.lazy}
+          />
+        </PromptBlocksContext.Provider>
       </div>
     </>
   );
@@ -1239,6 +1278,12 @@ export function StaticLexical(props: { serializedState: string }) {
 
 export function StaticMarkdown(props: {
   markdown: string;
+  /**
+   * Render in sections so appending text re-renders only the end; for
+   * markdown that streams. Read once. Supports `theme`, `target` and `lazy`
+   * only.
+   */
+  sections?: boolean;
   parentEditor?: LexicalEditor;
   theme?: EditorThemeClasses;
   setEditorRef?: (editor: LexicalEditor) => void;
@@ -1253,10 +1298,25 @@ export function StaticMarkdown(props: {
   rootRef?: (ref: HTMLDivElement) => void;
   target?: 'internal' | 'external' | 'both';
   singleLine?: boolean;
+  /** Half the row's width in characters: start the row near the first search
+   * match when the match is further in than the row has room for. */
+  matchWindowChars?: number;
   lazy?: boolean;
   /** Disable preview interactions while exposing a plain-text equivalent to assistive technology. */
   inert?: boolean;
+  /** Render prompt blocks as runnable cards (default); email bodies show them as code. */
+  promptBlocks?: boolean;
 }) {
+  if (props.sections) {
+    return (
+      <SectionedStaticMarkdown
+        markdown={props.markdown}
+        theme={props.theme}
+        target={props.target}
+        lazy={props.lazy}
+      />
+    );
+  }
   let {
     editor: contextEditor,
     theme: parentTheme,
@@ -1342,19 +1402,134 @@ export function StaticMarkdown(props: {
     fireAndForget(renderCitations(), 'static-markdown');
   });
 
+  const shownState = createMemo(() => {
+    const state = editorState();
+    const chars = props.matchWindowChars;
+    if (!state || chars === undefined) return state;
+    return windowToFirstSearchMatch(currentEditor(), state, chars);
+  });
+
   const domTree = createMemo(() => {
-    return editorState()?.read(() => {
+    const shown = shownState();
+    const parsed = editorState();
+    const accessibleText =
+      props.inert && shown !== parsed
+        ? parsed?.read(() => $getRoot().getTextContent())
+        : undefined;
+    return shown?.read(() => {
       return Document({
         rootNode: $getRoot(),
         theme: mergedTheme(),
         lazy: lazy(),
         rootRef: props.rootRef,
         inert: props.inert,
+        promptBlocks: props.promptBlocks,
+        accessibleText,
       });
     });
   });
 
   return <>{domTree()}</>;
+}
+
+/**
+ * {@link StaticMarkdown} with `sections`: the markdown is parsed and rendered
+ * in sections ({@link splitMarkdownSections}) keyed by their source, all
+ * inside one root, so text that grows at its end, such as an agent's streamed
+ * reply, re-parses and re-renders only its last section. Rendered whole, every
+ * run of a long streamed reply rebuilt its entire DOM and re-highlighted every
+ * code block: a few hundred milliseconds of main thread per run that blocked
+ * typing anywhere in the app. Renders the same DOM as the whole document.
+ */
+function SectionedStaticMarkdown(props: {
+  markdown: string;
+  theme?: EditorThemeClasses;
+  target?: 'internal' | 'external' | 'both';
+  lazy?: boolean;
+}) {
+  const {
+    editor: contextEditor,
+    theme: parentTheme,
+    lazy: parentLazy,
+  } = useContext(context);
+  const mergedTheme = createMemo(() =>
+    props.theme ? createTheme(props.theme, parentTheme()) : parentTheme()
+  );
+  const editor = createMemo(
+    () => contextEditor ?? newStaticRenderingEditor({ theme: mergedTheme() })
+  );
+  const sections = createMemo(() => splitMarkdownSections(props.markdown));
+
+  return (
+    <div
+      class={cn(
+        'markdown-content',
+        mergedTheme().root,
+        'wrap-break-word max-w-full'
+      )}
+    >
+      <PromptBlocksContext.Provider value={true}>
+        <For each={sections()}>
+          {(section) => (
+            <MarkdownSection
+              markdown={section}
+              editor={editor()}
+              theme={mergedTheme()}
+              target={props.target}
+              lazy={props.lazy ?? parentLazy()}
+            />
+          )}
+        </For>
+      </PromptBlocksContext.Provider>
+    </div>
+  );
+}
+
+/** One section's top-level blocks, parsed once and kept while it is unchanged. */
+function MarkdownSection(props: {
+  markdown: string;
+  editor: LexicalEditor;
+  theme: EditorThemeClasses;
+  target?: 'internal' | 'external' | 'both';
+  lazy: boolean;
+}) {
+  const parse = (markdown: string) => {
+    setEditorStateFromMarkdown(props.editor, markdown, props.target);
+    return props.editor.getEditorState();
+  };
+  const [state, setState] = createSignal(parse(props.markdown));
+
+  // Citations resolve as they do in StaticMarkdown, for this section alone.
+  createEffect(() => {
+    const markdown = props.markdown;
+    if (!markdown.includes('[[')) return;
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    const renderCitations = async () => {
+      try {
+        const content = await replaceCitations(markdown);
+        if (!current || content === markdown) return;
+        setState(parse(content));
+      } catch (error) {
+        console.error('Failed to resolve markdown citations', error);
+      }
+    };
+    fireAndForget(renderCitations(), 'static-markdown');
+  });
+
+  return (
+    <>
+      {state().read(() =>
+        MapRender({
+          children: $getRoot().getChildren(),
+          theme: props.theme,
+          lazy: props.lazy,
+        })
+      )}
+    </>
+  );
 }
 
 export function StaticMarkdownContext(props: {

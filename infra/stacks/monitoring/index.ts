@@ -18,6 +18,7 @@ import './synthetics';
 
 // Declared here first.
 import './goalert';
+import './monitors/agent-browser-proxies';
 import { agentSessionsDashboard } from './monitors/agent-sessions';
 import './monitors/ai-editing';
 import './monitors/ai-providers';
@@ -35,8 +36,11 @@ import './monitors/queues';
 import './monitors/redis';
 import './monitors/regressions';
 import './monitors/routine-suggestions';
+import './monitors/soup-sync-stream';
 import './monitors/storage-pool';
 import './monitors/stripe-inbox';
+import { teammateSkillsDashboard } from './monitors/teammate-skills';
+import './monitors/teammate-traces';
 import './monitors/whatsapp-session';
 import { notificationRetentionDashboard } from './monitors/notification-retention';
 import { searchFreshnessDashboard } from './monitors/search-freshness';
@@ -47,3 +51,4 @@ export const notificationRetentionDashboardUrl =
 export const webPerformanceDashboardUrl = webPerformanceDashboard.url;
 export const searchFreshnessDashboardUrl = searchFreshnessDashboard.url;
 export const agentSessionsDashboardUrl = agentSessionsDashboard.url;
+export const teammateSkillsDashboardUrl = teammateSkillsDashboard.url;

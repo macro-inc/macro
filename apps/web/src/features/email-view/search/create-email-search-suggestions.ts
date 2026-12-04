@@ -1,5 +1,11 @@
 import type { ListSearchSuggestions } from '@app/components/view-shell/list-search-keys';
 import { searchTextRuns } from '@app/components/view-shell/search-operator-text';
+import { nameAsTyped } from '@app/components/view-shell/search-terms';
+import {
+  nameTextAtEnd,
+  nameWordsAtEnd,
+  peopleNamedBy,
+} from '@app/components/view-shell/trailing-name';
 import {
   type Accessor,
   createEffect,
@@ -15,9 +21,11 @@ import {
   type EmailSearchOperatorCompletion,
   type EmailSearchPerson,
   emailSearchCompletionText,
+  isEmailUnsearchedFolder,
   matchEmailSearchLabels,
   type TypedEmailSearchValue,
   typedEmailSearchValue,
+  wordFilterAtEnd,
 } from './email-search-operators';
 import {
   completeEmailSearch,
@@ -67,6 +75,15 @@ export function emailSearchValueBeingTyped(
   return token ? typedEmailSearchValue(token) : undefined;
 }
 
+/**
+ * The word to look people up by while a name is typed at the end of the
+ * field (`ana`, `pine martin`), so the rows can offer mail from or to them:
+ * its last word, as the Search field looks them up.
+ */
+export function emailSearchNameBeingTyped(text: string): string | undefined {
+  return nameWordsAtEnd(text)?.at(-1);
+}
+
 /** What a row names, which stays the same as rows load around it. */
 function suggestionKey(row: EmailSearchSuggestion | undefined) {
   if (!row) return undefined;
@@ -81,6 +98,7 @@ function suggestionKey(row: EmailSearchSuggestion | undefined) {
       { kind: 'value' },
       { kind: 'person' },
       { kind: 'label' },
+      { kind: 'word' },
       (completion) =>
         `${completion.kind}:${emailSearchCompletionText(completion)}`
     )
@@ -176,13 +194,17 @@ export function createEmailSearchSuggestions(options: {
   };
 
   // After `in:`, a label named like the start of a view (Archive, Draft)
-  // would stay a view still being typed, so it searches nothing; those are
-  // reached with `label:`.
+  // would stay a view still being typed, and one named Trash or Spam would
+  // name that folder, so neither searches the label; those are reached with
+  // `label:`.
   const labelRows = (key: 'label' | 'in', exclude: boolean, typed: string) =>
     matchEmailSearchLabels(options.labels?.() ?? [], typed)
       .filter(
         (label) =>
-          key !== 'in' || emailSearchScopesStartingWith(label.name).length === 0
+          key !== 'in' ||
+          (emailSearchScopesStartingWith(nameAsTyped(label.name)).length ===
+            0 &&
+            !isEmailUnsearchedFolder(nameAsTyped(label.name).toLowerCase()))
       )
       .slice(0, MAX_LISTED)
       .map((label) => ({ kind: 'label' as const, key, exclude, label }));
@@ -247,6 +269,30 @@ export function createEmailSearchSuggestions(options: {
     )
   );
 
+  // A name typed at the end offers the mail from and to the people it
+  // names, whole names first, not someone whose name starts like its last
+  // word, as the Search field offers them.
+  const namedPersonRows = (): EmailSearchSuggestion[] => {
+    const search = options.search();
+    const words = nameWordsAtEnd(search);
+    if (!words) return [];
+    const named = peopleNamedBy(options.people?.() ?? [], words);
+    if (named.count === 0) return [];
+    const replaces = nameTextAtEnd(search, named.count);
+    return named.people.flatMap((person) =>
+      (['from', 'to'] as const).map(
+        (key): EmailSearchSuggestion => ({
+          kind: 'person',
+          key,
+          exclude: false,
+          person,
+          byName: true,
+          replaces,
+        })
+      )
+    );
+  };
+
   const listed = createMemo((): EmailSearchSuggestion[] => {
     if (!focused()) return [];
 
@@ -270,9 +316,22 @@ export function createEmailSearchSuggestions(options: {
       return [...views, ...labels];
     }
 
-    // Operators whose names or values finish what is typed come first.
+    // The filter a plain word stands for comes first, then the operators
+    // whose names or values finish what is typed, then people it names.
     const token = typedToken(options.search())?.token;
-    const completions = token ? completeTypedToken(token) : [];
+    const word = wordFilterAtEnd(options.search());
+    // A view alone (`sent` gives `in:sent`) runs no search of its own, so it
+    // is offered only beside other words.
+    const searchesWithWord =
+      word !== undefined &&
+      parseEmailSearch(
+        `${options.search().slice(0, -word.typed.length)}${word.filter}`
+      ).query !== '';
+    const wordRows: EmailSearchSuggestion[] =
+      word && searchesWithWord ? [{ kind: 'word', ...word }] : [];
+    const completions = token
+      ? [...wordRows, ...completeTypedToken(token), ...namedPersonRows()]
+      : [];
     const recentRows = matchRecentSearches(
       recent.recent(),
       options.search()
@@ -326,14 +385,27 @@ export function createEmailSearchSuggestions(options: {
           options.setSearch(`${before}${minus}in:${scope} `);
           setActive(-1);
         })
-        // An operator, a person or a label replaces the token it finishes.
+        // A filter replaces the plain words it stands for.
+        .with({ kind: 'word' }, (row) => {
+          const text = options.search();
+          options.setSearch(
+            `${text.slice(0, text.length - row.typed.length)}${emailSearchCompletionText(row)}`
+          );
+          setActive(-1);
+        })
+        // An operator, a person or a label replaces the token it finishes;
+        // a person offered by name, the whole name typed.
         .with(
           { kind: 'operator' },
           { kind: 'value' },
           { kind: 'person' },
           { kind: 'label' },
           (completion) => {
-            const before = typedToken(options.search())?.before ?? '';
+            const text = options.search();
+            const before =
+              completion.kind === 'person' && completion.replaces
+                ? text.slice(0, text.length - completion.replaces.length)
+                : (typedToken(text)?.before ?? '');
             options.setSearch(
               `${before}${emailSearchCompletionText(completion)}`
             );

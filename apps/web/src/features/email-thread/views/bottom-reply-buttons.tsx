@@ -4,7 +4,7 @@ import { t } from '@app/lib/i18n';
 import { FloatRegionOrInline } from '@components/app/mobile/float-regions/FloatRegion';
 import { MobileDockIsland } from '@components/app/mobile/MobileDockIsland';
 import { inboxIconProps } from '@core/component/inboxIcon';
-import { UserIcon } from '@core/component/UserIcon';
+import { UserIcon, type UserIconProps } from '@core/component/UserIcon';
 import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CheckBoldIcon from '@icon/system/bold/check-bold.svg?component-solid';
@@ -80,9 +80,19 @@ export function BottomReplyButtons(props: {
       });
     });
 
-  const currentUserIconProps = () => {
+  const currentUserIconProps = (): UserIconProps => {
     const email = currentUserEmail();
-    return email ? inboxIconProps(email) : { email: '' };
+    if (!email) return { email: '' };
+
+    const inbox = viewContext.compose.accounts
+      .inboxes()
+      .find(
+        (entry) => entry.email_address.toLowerCase() === email.toLowerCase()
+      );
+    return {
+      ...inboxIconProps(email),
+      photoUrl: inbox?.photo_url ?? undefined,
+    };
   };
 
   const showReplyAll = () =>

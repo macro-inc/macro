@@ -455,6 +455,7 @@ async fn channel_types_narrow_the_search(pool: Pool<Postgres>) -> anyhow::Result
         ChannelNameSearchScope {
             channel_ids: &[],
             channel_types: &[ChannelType::DirectMessage],
+            excluded_terms: &[],
         },
         "des".to_string(),
         false,
@@ -470,6 +471,7 @@ async fn channel_types_narrow_the_search(pool: Pool<Postgres>) -> anyhow::Result
         ChannelNameSearchScope {
             channel_ids: &[],
             channel_types: &[ChannelType::Public, ChannelType::Private, ChannelType::Team],
+            excluded_terms: &[],
         },
         "des".to_string(),
         false,
@@ -492,6 +494,7 @@ async fn channel_ids_narrow_the_search(pool: Pool<Postgres>) -> anyhow::Result<(
         ChannelNameSearchScope {
             channel_ids: &[MACRO.parse()?],
             channel_types: &[],
+            excluded_terms: &[],
         },
         "mac".to_string(),
         false,
@@ -648,4 +651,213 @@ async fn results_match_the_names_the_viewer_sees(pool: Pool<Postgres>) -> anyhow
         );
     }
     Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("channel"))
+)]
+async fn a_left_out_word_drops_channels_whose_name_as_the_viewer_sees_it_holds_it(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let search = |term: &'static str, left_out: &'static [&'static str], exact_match: bool| {
+        let pool = pool.clone();
+        async move {
+            let excluded_terms: Vec<String> =
+                left_out.iter().map(|word| word.to_string()).collect();
+            search_channel_names(
+                &pool,
+                &user(MEMBER),
+                ChannelNameSearchScope {
+                    excluded_terms: &excluded_terms,
+                    ..ChannelNameSearchScope::default()
+                },
+                term.to_string(),
+                exact_match,
+                10,
+                None,
+            )
+            .await
+        }
+    };
+
+    let by_stored_name = search("mac", &["planning"], false).await?;
+    assert_eq!(ids(&by_stored_name), [MACARONI, MACRO]);
+
+    let by_another_participant = search("chinman", &["nys"], false).await?;
+    assert!(ids(&by_another_participant).is_empty());
+    let by_nobody_in_it = search("chinman", &["gabriel"], false).await?;
+    assert_eq!(ids(&by_nobody_in_it), [PETER_TEO_GROUP]);
+
+    // A left-out word matches as the search's own words do: a substring, or
+    // a whole word in an exact search.
+    let partial = search("macro", &["plan"], false).await?;
+    assert_eq!(ids(&partial), [MACRO]);
+    let exact = search("macro", &["plan"], true).await?;
+    assert_eq!(ids(&exact), [MACRO_PLANNING, MACRO]);
+    Ok(())
+}
+
+const LAUNCH: &str = "d1000000-0000-0000-0000-000000000001";
+const ANA_DM: &str = "d1000000-0000-0000-0000-000000000002";
+const BO_GROUP: &str = "d1000000-0000-0000-0000-000000000003";
+
+const VIEWER: &str = "macro|viewer@example.com";
+
+async fn search_as(
+    pool: &Pool<Postgres>,
+    searcher: &str,
+    term: &str,
+    excluded_terms: &[String],
+    exact_match: bool,
+) -> Result<PaginatedResult<NameSearchResult>, NameSearchError> {
+    search_channel_names(
+        pool,
+        &user(searcher),
+        ChannelNameSearchScope {
+            excluded_terms,
+            ..ChannelNameSearchScope::default()
+        },
+        term.to_string(),
+        exact_match,
+        10,
+        None,
+    )
+    .await
+}
+
+/// A word holding `@` finds the channels and DMs the searcher shares with a
+/// member whose address holds it, whatever its case; each keeps its own name,
+/// unmarked.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("channel_members"))
+)]
+async fn a_members_address_finds_the_channels_shared_with_them(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    for term in ["ana@example.com", "ANA@Example.COM", "ana@", "na@exa"] {
+        let results = search_as(&pool, VIEWER, term, &[], false).await?;
+        assert_eq!(
+            ids(&results),
+            [ANA_DM, LAUNCH],
+            "channels matching {term:?}"
+        );
+        let names: Vec<&str> = results.items.iter().map(|hit| hit.name.as_str()).collect();
+        assert_eq!(names, ["Ana Lima", "Launch"]);
+    }
+
+    let everyone = search_as(&pool, VIEWER, "@example.com", &[], false).await?;
+    assert_eq!(ids(&everyone), [BO_GROUP, ANA_DM, LAUNCH]);
+
+    // An address and a name narrow each other.
+    let bo_in_launch = search_as(&pool, VIEWER, "launch bo@", &[], false).await?;
+    assert_eq!(ids(&bo_in_launch), [LAUNCH]);
+
+    // An exact search takes the whole address.
+    let whole = search_as(&pool, VIEWER, "ana@example.com", &[], true).await?;
+    assert_eq!(ids(&whole), [ANA_DM, LAUNCH]);
+    let part = search_as(&pool, VIEWER, "ana@example", &[], true).await?;
+    assert!(ids(&part).is_empty());
+
+    // A left-out address drops every channel that member is in.
+    let without_ana = search_as(
+        &pool,
+        VIEWER,
+        "@example.com",
+        &["ana@example.com".to_string()],
+        false,
+    )
+    .await?;
+    assert_eq!(ids(&without_ana), [BO_GROUP]);
+    Ok(())
+}
+
+/// An address never reveals a channel the searcher isn't in or has left, and
+/// the searcher's own address names nothing.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("channel_members"))
+)]
+async fn an_address_never_reveals_a_channel_the_searcher_is_not_in(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    for (searcher, term, expected) in [
+        (VIEWER, "outsider@example.com", &[][..]),
+        (VIEWER, "viewer@example.com", &[]),
+        ("macro|outsider@example.com", "viewer@example.com", &[]),
+        ("macro|bo@example.com", "ana@example.com", &[LAUNCH]),
+    ] {
+        let results = search_as(&pool, searcher, term, &[], false).await?;
+        assert_eq!(ids(&results), expected, "{searcher} searching {term:?}");
+    }
+    Ok(())
+}
+
+/// Every field of the `search_channel_names` span, as recorded when it opens.
+#[derive(Clone, Default)]
+struct ChannelSearchSpanFields(
+    std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<&'static str, String>>>,
+);
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for ChannelSearchSpanFields {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        _id: &tracing::span::Id,
+        _ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        if attrs.metadata().name() == "search_channel_names" {
+            attrs.record(&mut FieldValues(
+                &mut self.0.lock().expect("span fields lock poisoned"),
+            ));
+        }
+    }
+}
+
+struct FieldValues<'a>(&'a mut std::collections::BTreeMap<&'static str, String>);
+
+impl tracing::field::Visit for FieldValues<'_> {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.insert(field.name(), format!("{value:?}"));
+    }
+}
+
+/// The channel name search span says how the search was scoped and sized,
+/// never who searched: a user id is an email address.
+#[sqlx::test]
+async fn the_search_span_leaves_out_the_user_id() {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let fields = ChannelSearchSpanFields::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(fields.clone()));
+    tracing::callsite::rebuild_interest_cache();
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://localhost/unused")
+        .expect("a lazy pool never connects");
+    let user_id = MacroUserId::parse_from_str("macro|searcher@example.com")
+        .map(|l| l.lowercase())
+        .unwrap();
+
+    let result = search_channel_names(
+        &db,
+        &user_id,
+        ChannelNameSearchScope::default(),
+        " , ".to_string(),
+        false,
+        10,
+        None,
+    )
+    .await;
+
+    assert!(matches!(result, Err(NameSearchError::EmptySearchTerm)));
+    let span = fields.0.lock().expect("span fields lock poisoned").clone();
+    assert_eq!(
+        span.get("term_len").map(String::as_str),
+        Some("3"),
+        "{span:?}"
+    );
+    assert!(!span.contains_key("user_id"), "{span:?}");
+    assert!(span.values().all(|value| !value.contains('@')), "{span:?}");
 }

@@ -647,6 +647,46 @@ describe('composeAgentContextPrompt with a trigger', () => {
     );
   });
 
+  it("says which of the task's dates arrived", () => {
+    const markdown = composeAgentContextPrompt({
+      promptMarkdown: 'Check in with the client.',
+      trigger: {
+        kind: 'routine',
+        routine_id: 'r-4',
+        name: 'Due check-in',
+        owner: {
+          id: 'macro|julia@example.com',
+          name: 'Julia',
+          email: 'julia@example.com',
+        },
+        instructions: 'Email the client when the task is due.',
+        triggers: [{ type: 'events', events: ['task.due'] }],
+        firing: {
+          type: 'event',
+          event: {
+            event: 'task_due',
+            task: {
+              id: 'task-4',
+              title: 'Send the proposal',
+              markdown: '',
+              due: '2026-12-05T14:00:00Z',
+            },
+          },
+          conditions: [],
+        },
+      },
+    });
+
+    expect(hiddenContext(markdown)).toContain(
+      [
+        '  <event type="task_due">',
+        '    <arrived date="due"/>',
+        '    <task id="task-4" title="Send the proposal" due="2026-12-05T14:00:00Z"/>',
+        '  </event>',
+      ].join('\n')
+    );
+  });
+
   it('names the pull request and who acted when one changed the task status', () => {
     const markdown = composeAgentContextPrompt({
       promptMarkdown: 'Tell me what landed.',
@@ -734,6 +774,46 @@ describe('composeAgentContextPrompt with a trigger', () => {
         '</trigger>',
       ].join('\n')
     );
+  });
+
+  it('renders a routine fired by a label with the labels the thread gained', () => {
+    const markdown = composeAgentContextPrompt({
+      promptMarkdown: 'File the invoice.',
+      trigger: {
+        kind: 'routine',
+        routine_id: 'r-5',
+        name: 'Invoices',
+        owner: {
+          id: 'macro|julia@example.com',
+          name: 'Julia',
+          email: 'julia@example.com',
+        },
+        instructions: 'File labeled invoices.',
+        triggers: [{ type: 'events', events: ['email.labeled'] }],
+        firing: {
+          type: 'event',
+          event: {
+            event: 'email_labeled',
+            labels: ['Finance/Invoices', 'Q4 & later'],
+            email: {
+              thread_id: 'e-1',
+              subject: 'Invoice #42',
+              from: 'billing@acme.test',
+              to: ['julia@example.com'],
+              received_at: '2026-10-08T08:15:00Z',
+              body: 'Please find invoice #42 attached.',
+            },
+          },
+        },
+      },
+    });
+
+    const context = hiddenContext(markdown);
+    expect(context).toContain('  <event type="email_labeled">');
+    expect(context).toContain(
+      '    <labels>\n      <label>Finance/Invoices</label>\n      <label>Q4 &amp; later</label>\n    </labels>'
+    );
+    expect(context).toContain('    <email thread="e-1" subject="Invoice #42"');
   });
 
   it('renders a routine fired by a channel attachment without claiming the reply goes there', () => {

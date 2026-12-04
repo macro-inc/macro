@@ -2,6 +2,7 @@ use std::convert::Infallible;
 
 use computer_screen::domain::models::Driver;
 
+use super::super::tunnel::TunnelExited;
 use super::*;
 
 #[tokio::test(start_paused = true)]
@@ -51,6 +52,7 @@ fn the_state_says_whether_the_computer_is_waking() {
         transport: Transport::Vnc,
         viewers: 1,
         waking: true,
+        activity: None,
     };
 
     assert_eq!(
@@ -65,6 +67,7 @@ fn the_state_says_whether_the_computer_is_waking() {
             "transport": "vnc",
             "viewers": 1,
             "waking": true,
+            "activity": null,
         })
     );
 }
@@ -95,7 +98,7 @@ fn a_stopped_computer_is_off_whatever_broke() {
 #[test]
 fn a_running_computer_whose_tunnel_failed_says_so() {
     for failure in [
-        MediaError::Tunnel(TunnelError::Failed("OCI runtime exec failed".to_owned())),
+        MediaError::Tunnel(TunnelError::MissingMarker),
         MediaError::Tunnel(TunnelError::Unreachable("host agent down".to_owned())),
         MediaError::Io(std::io::Error::other(TunnelExited::Code(1))),
     ] {
@@ -183,6 +186,7 @@ impl GuestTunnel for SilentXvnc {
         &self,
         _computer: ComputerId,
         _port: GuestPort,
+        _role: TunnelRole,
     ) -> Pin<
         Box<
             dyn Future<Output = Result<super::super::tunnel::GuestStream, TunnelError>> + Send + '_,
@@ -227,6 +231,7 @@ mod over_the_wire {
     use harness_id::HarnessId;
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::PgPool;
+    use team_agents::domain::activity::{ActivityKind, ActivityLine, ActivityStore as _};
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     use tokio::sync::Notify;
     use tokio_tungstenite::tungstenite::Message as ClientFrame;
@@ -234,6 +239,7 @@ mod over_the_wire {
 
     use super::*;
     use crate::computers::screen::access::{HarnessScreenAccess, MacroPeople};
+    use crate::computers::screen::clipboard_secrets::ClearClipboard;
     use crate::computers::screen::guest_files::GuestFiles;
     use crate::computers::screen::media::VncMedia;
     use crate::computers::screen::tunnel::GuestStream;
@@ -289,6 +295,7 @@ mod over_the_wire {
             &self,
             _computer: ComputerId,
             _port: GuestPort,
+            _role: TunnelRole,
         ) -> Pin<Box<dyn Future<Output = Result<GuestStream, TunnelError>> + Send + '_>> {
             let xvnc = Arc::clone(&self.0);
             Box::pin(async move {
@@ -357,11 +364,14 @@ mod over_the_wire {
 
     struct Rig {
         screens: Arc<Screens>,
+        activity: Arc<ScreenActivity>,
         xvnc: Arc<FakeXvnc>,
         allowed: Arc<AtomicBool>,
         /// Access lookups fail instead of answering.
         lookups_fail: Arc<AtomicBool>,
         address: std::net::SocketAddr,
+        journey: uuid::Uuid,
+        finished: Arc<Notify>,
     }
 
     fn grant(user: &str, mode: Mode) -> ScreenGrant {
@@ -425,6 +435,15 @@ mod over_the_wire {
         } = options;
         let tasks = TaskTracker::new();
         let shutdown = CancellationToken::new();
+        let activity = Arc::new(team_agents::domain::activity::ActivityFeed::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            team_agents::outbound::pg_activity::PgActivityChanges::listen(
+                pool.clone(),
+                &tasks,
+                shutdown.clone(),
+            )
+            .await,
+        ));
         let screens = Arc::new(computer_screen::domain::service::ScreenService::new(
             PgScreenRepo::new(pool.clone()),
             GuestFiles::new(None, &tasks, shutdown.clone()),
@@ -446,8 +465,12 @@ mod over_the_wire {
         let allowed = Arc::new(AtomicBool::new(true));
         let lookups_fail = Arc::new(AtomicBool::new(false));
         let viewers = Arc::new(Viewers::default());
+        let journey = uuid::Uuid::new_v4();
+        let finished = Arc::new(Notify::new());
         let route = {
+            let finished = Arc::clone(&finished);
             let screens = Arc::clone(&screens);
+            let activity = Arc::clone(&activity);
             let xvnc = Arc::clone(&xvnc);
             let allowed = Arc::clone(&allowed);
             let lookups_fail = Arc::clone(&lookups_fail);
@@ -460,9 +483,13 @@ mod over_the_wire {
                 };
                 let deps = SocketDeps {
                     screens: Arc::clone(&screens),
+                    activity: Arc::clone(&activity),
                     tunnel,
+                    macrod_connection: Arc::new(|_| None),
                     waker: Arc::new(AwakeComputer),
-                    media: Arc::new(VncMedia),
+                    media: Arc::new(VncMedia {
+                        clipboard: Arc::new(ClearClipboard),
+                    }),
                     viewers: Arc::clone(&viewers),
                     reauthorize: Arc::new(move || {
                         let allowed = allowed.load(Ordering::SeqCst);
@@ -474,7 +501,15 @@ mod over_the_wire {
                     shutdown: CancellationToken::new(),
                 };
                 let grant = grant.clone();
-                async move { upgrade.on_upgrade(move |socket| serve(socket, grant, deps, None)) }
+                let finished = Arc::clone(&finished);
+                async move {
+                    let span =
+                        session_span(&grant, None, Some((journey, std::num::NonZeroU32::MIN)));
+                    upgrade.on_upgrade(move |socket| async move {
+                        serve(socket, grant, deps, span).await;
+                        finished.notify_one();
+                    })
+                }
             }
         };
         let app = axum::Router::new().route("/ws", axum::routing::get(route));
@@ -483,11 +518,79 @@ mod over_the_wire {
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         Rig {
             screens,
+            activity,
             xvnc,
             allowed,
             lookups_fail,
             address,
+            journey,
+            finished,
         }
+    }
+
+    fn assert_relay_summary(journey: uuid::Uuid, expected_stage: &str, expected_reason: &str) {
+        let spans = crate::test_spans::exported_spans()
+            .exporter
+            .get_finished_spans()
+            .unwrap();
+        let journey = journey.to_string();
+        let matching: Vec<_> = spans
+            .iter()
+            .filter(|span| {
+                span.name == "computer.screen.session"
+                    && span.attributes.iter().any(|attribute| {
+                        attribute.key.as_str() == "screen.journey.id"
+                            && attribute.value.as_str() == journey
+                    })
+            })
+            .collect();
+        assert_eq!(matching.len(), 1);
+        for (key, expected) in [
+            ("screen.connect_generation", "1"),
+            ("screen.relay.stage", expected_stage),
+            ("screen.relay.close_reason", expected_reason),
+        ] {
+            let values: Vec<_> = matching[0]
+                .attributes
+                .iter()
+                .filter(|attribute| attribute.key.as_str() == key)
+                .map(|attribute| attribute.value.as_str())
+                .collect();
+            assert_eq!(values, [expected]);
+        }
+    }
+
+    #[test]
+    fn a_failed_upgrade_emits_one_relay_summary() {
+        crate::test_spans::exported_spans();
+        let journey = uuid::Uuid::new_v4();
+        let span = session_span(
+            &grant("viewer", Mode::View),
+            None,
+            Some((journey, std::num::NonZeroU32::MIN)),
+        );
+        upgrade_failed(span);
+        assert_relay_summary(journey, "ticket_redeemed", "socket_error");
+    }
+
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn a_successful_socket_emits_one_relay_summary_after_stop(pool: PgPool) {
+        crate::test_spans::exported_spans();
+        let rig = rig(pool, grant("viewer", Mode::View)).await;
+        let mut client = connect(&rig).await;
+        control_of(&mut client, "state").await;
+        loop {
+            if let ClientFrame::Binary(bytes) = client.next().await.unwrap().unwrap() {
+                assert!(bytes.starts_with(b"RFB 003.008\n"));
+                break;
+            }
+        }
+        send(&mut client, serde_json::json!({"type": "stop"})).await;
+        assert_eq!(control_of(&mut client, "ended").await["reason"], "stopped");
+        tokio::time::timeout(Duration::from_secs(5), rig.finished.notified())
+            .await
+            .unwrap();
+        assert_relay_summary(rig.journey, "first_socket_write", "canceled");
     }
 
     type Client = tokio_tungstenite::WebSocketStream<
@@ -565,6 +668,89 @@ mod over_the_wire {
             .unwrap();
         assert_eq!(notices.len(), 2);
         assert_eq!(notices[1].notice.note.as_deref(), Some("signed you in"));
+    }
+
+    /// The agent's status line rides on every `state`, and a changed line
+    /// sends a new one.
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn the_agents_line_is_shown_and_sent_again_when_it_changes(pool: PgPool) {
+        let owner = uuid::Uuid::from_u128(0x11);
+        let scout = uuid::Uuid::from_u128(0x22);
+        let team = uuid::Uuid::from_u128(0x33);
+        sqlx::query!(
+            r#"
+            INSERT INTO macro_user (id, username, email, stripe_customer_id)
+            VALUES ($1, 'owner@example.com', 'owner@example.com', 'cus_owner'),
+                   ($2, 'scout@example.com', 'scout@example.com', 'cus_scout')
+            "#,
+            owner,
+            scout,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            r#"
+            INSERT INTO "User" (id, email, macro_user_id)
+            VALUES ('macro|owner@example.com', 'owner@example.com', $1),
+                   ('macro|scout@example.com', 'scout@example.com', $2)
+            "#,
+            owner,
+            scout,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Agents', 'macro|owner@example.com')",
+            team,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            r#"
+            INSERT INTO team_agents (user_id, team_id, created_by, persona_seed, purchase_key)
+            VALUES ('macro|scout@example.com', $1, 'macro|owner@example.com',
+                    '{"name": "Scout", "job_description": "", "personality": ""}', 'invite-1')
+            "#,
+            team,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let store = team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone());
+        let scout = MacroUserIdStr::try_from("macro|scout@example.com".to_owned()).unwrap();
+        store
+            .write(
+                &scout,
+                &ActivityLine::try_new("Reading the inbox").unwrap(),
+                ActivityKind::Working,
+            )
+            .await
+            .unwrap();
+        let rig = rig(pool, grant("alice", Mode::View)).await;
+        let mut client = connect(&rig).await;
+
+        let first = control_of(&mut client, "state").await;
+        store
+            .write(
+                &scout,
+                &ActivityLine::try_new("Solving a CAPTCHA").unwrap(),
+                ActivityKind::Working,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(first["activity"]["line"], "Reading the inbox");
+        assert_eq!(first["activity"]["kind"], "working");
+        assert!(first["activity"]["at"].is_string());
+        loop {
+            let state = control_of(&mut client, "state").await;
+            if state["activity"]["line"] == "Solving a CAPTCHA" {
+                break;
+            }
+        }
     }
 
     /// The next `state` naming a driver, skipping the take-over's own
@@ -743,6 +929,7 @@ mod over_the_wire {
             &self,
             _computer: ComputerId,
             _port: GuestPort,
+            _role: TunnelRole,
         ) -> Pin<Box<dyn Future<Output = Result<GuestStream, TunnelError>> + Send + '_>> {
             Box::pin(async move {
                 let (harness_end, guest_end) = tokio::io::duplex(1 << 16);
@@ -778,15 +965,20 @@ mod over_the_wire {
         // Same rig, flooding guest.
         let allowed = Arc::new(AtomicBool::new(true));
         let screens = Arc::clone(&rig.screens);
+        let activity = Arc::clone(&rig.activity);
         let route = {
             let allowed = Arc::clone(&allowed);
             move |upgrade: WebSocketUpgrade| {
                 let allowed = Arc::clone(&allowed);
                 let deps = SocketDeps {
                     screens: Arc::clone(&screens),
+                    activity: Arc::clone(&activity),
                     tunnel: Arc::new(FloodTunnel),
+                    macrod_connection: Arc::new(|_| None),
                     waker: Arc::new(AwakeComputer),
-                    media: Arc::new(VncMedia),
+                    media: Arc::new(VncMedia {
+                        clipboard: Arc::new(ClearClipboard),
+                    }),
                     viewers: Arc::new(Viewers::default()),
                     reauthorize: Arc::new(move || {
                         let allowed = allowed.load(Ordering::SeqCst);
@@ -797,7 +989,10 @@ mod over_the_wire {
                     shutdown: CancellationToken::new(),
                 };
                 let grant = grant("alice", Mode::View);
-                async move { upgrade.on_upgrade(move |socket| serve(socket, grant, deps, None)) }
+                async move {
+                    let span = session_span(&grant, None, None);
+                    upgrade.on_upgrade(move |socket| serve(socket, grant, deps, span))
+                }
             }
         };
         let app = axum::Router::new().route("/ws", axum::routing::get(route));
@@ -868,6 +1063,7 @@ mod over_the_wire {
             &self,
             _computer: ComputerId,
             _port: GuestPort,
+            _role: TunnelRole,
         ) -> Pin<Box<dyn Future<Output = Result<GuestStream, TunnelError>> + Send + '_>> {
             Box::pin(async move {
                 let (harness_end, mut guest_end) = tokio::io::duplex(64);
@@ -944,6 +1140,7 @@ mod over_the_wire {
             &self,
             _computer: ComputerId,
             _port: GuestPort,
+            _role: TunnelRole,
         ) -> Pin<Box<dyn Future<Output = Result<GuestStream, TunnelError>> + Send + '_>> {
             let answer = Arc::clone(&self.0);
             Box::pin(async move {
@@ -989,6 +1186,7 @@ mod over_the_wire {
             &self,
             _computer: ComputerId,
             _port: GuestPort,
+            _role: TunnelRole,
         ) -> Pin<Box<dyn Future<Output = Result<GuestStream, TunnelError>> + Send + '_>> {
             let guest = Arc::clone(&self.0);
             Box::pin(async move {
@@ -1028,11 +1226,11 @@ mod over_the_wire {
         }
     }
 
-    /// A drive that ends unpaused while the first typed input's injector
-    /// connects: the socket reads the lease again, says how the drive ended,
-    /// and drops the input; the key never reaches the guest.
+    /// A drive that ends while the first typed input's injector connects:
+    /// the socket reads the lease again and drops the input; the key never
+    /// reaches the guest.
     #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-    async fn a_drive_lost_while_the_injector_connects_is_reported_and_types_nothing(pool: PgPool) {
+    async fn a_drive_lost_while_the_injector_connects_types_nothing(pool: PgPool) {
         let guest = Arc::new(HeldInjector::default());
         let rig = rig_with(
             pool,
@@ -1047,13 +1245,6 @@ mod over_the_wire {
         control_of(&mut client, "state").await;
         send(&mut client, serde_json::json!({ "type": "takeOver" })).await;
         assert_eq!(control_of(&mut client, "state").await["drivingHere"], true);
-        let drive = rig
-            .screens
-            .lease(COMPUTER)
-            .await
-            .unwrap()
-            .unwrap()
-            .drive_id();
 
         send(
             &mut client,
@@ -1061,14 +1252,17 @@ mod over_the_wire {
         )
         .await;
         guest.opened.notified().await;
-        rig.screens.freeze_lost(COMPUTER, &drive).await.unwrap();
+        rig.screens
+            .hand_back(COMPUTER, grant("alice", Mode::Drive).user_id, None, None)
+            .await
+            .unwrap();
         guest.answer.notify_one();
 
-        let first = tokio::time::timeout(Duration::from_secs(5), control_of(&mut client, "error"))
-            .await
-            .expect("the socket never said the drive ended");
-        assert_eq!(first["code"], "agentNotPausable");
-        assert_eq!(control_of(&mut client, "error").await["code"], "notDriver");
+        let dropped =
+            tokio::time::timeout(Duration::from_secs(5), control_of(&mut client, "error"))
+                .await
+                .expect("the socket never said the input was dropped");
+        assert_eq!(dropped["code"], "notDriver");
         let key = [4u8, 1, 0, 0, 0, 0, 0, 97];
         assert!(
             !guest
@@ -1299,67 +1493,6 @@ mod over_the_wire {
         assert_eq!(control_of(&mut client, "state").await["drivingHere"], true);
     }
 
-    /// A driver whose agent couldn't be kept paused learns why the drive
-    /// ended, so the viewer never claims the agent is paused.
-    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-    async fn a_driver_whose_freeze_was_lost_is_told(pool: PgPool) {
-        let rig = rig(pool, grant("alice", Mode::Drive)).await;
-        let mut client = connect(&rig).await;
-        control_of(&mut client, "state").await;
-        send(&mut client, serde_json::json!({ "type": "takeOver" })).await;
-        assert_eq!(control_of(&mut client, "state").await["drivingHere"], true);
-        let lease = rig.screens.lease(COMPUTER).await.unwrap().unwrap();
-
-        rig.screens
-            .freeze_lost(COMPUTER, &lease.drive_id())
-            .await
-            .unwrap();
-
-        assert_eq!(
-            control_of(&mut client, "error").await["code"],
-            "agentNotPausable"
-        );
-        assert_eq!(rig.screens.lease(COMPUTER).await.unwrap(), None);
-    }
-
-    /// The drive can end as unpaused before this socket hears the lease
-    /// change: the driver's next renewal finds the lease gone, and the
-    /// socket still says why.
-    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-    async fn a_renewal_that_finds_the_drive_unpaused_tells_the_driver(pool: PgPool) {
-        let rig = rig(pool.clone(), grant("alice", Mode::Drive)).await;
-        let mut client = connect(&rig).await;
-        control_of(&mut client, "state").await;
-        send(&mut client, serde_json::json!({ "type": "takeOver" })).await;
-        assert_eq!(control_of(&mut client, "state").await["drivingHere"], true);
-        // The take-over's own lease notification, so no later one can end
-        // the drive for this socket.
-        assert_eq!(control_of(&mut client, "state").await["drivingHere"], true);
-        // Ended as unpaused with no lease notification, as when the renewal
-        // runs before the notification arrives.
-        sqlx::query!("DELETE FROM computer_screen_driver_leases")
-            .execute(&pool)
-            .await
-            .unwrap();
-        sqlx::query!("UPDATE computer_screen_drives SET ended_at = now(), end_reason = 'unpaused'")
-            .execute(&pool)
-            .await
-            .unwrap();
-
-        // The next input past the renewal interval renews, and finds it gone.
-        tokio::time::sleep(RENEW_EVERY + Duration::from_millis(500)).await;
-        send(
-            &mut client,
-            serde_json::json!({ "type": "input", "event": { "kind": "key", "keysym": 97, "down": true } }),
-        )
-        .await;
-
-        let told = tokio::time::timeout(Duration::from_secs(10), control_of(&mut client, "error"))
-            .await
-            .expect("the driver was never told the drive ended unpaused");
-        assert_eq!(told["code"], "agentNotPausable");
-    }
-
     #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
     async fn viewers_see_who_drives_by_name_never_by_user_id(pool: PgPool) {
         let rig = rig(pool, grant("alice", Mode::Drive)).await;
@@ -1409,7 +1542,10 @@ impl futures::Sink<Message> for NeverReady {
 
 #[tokio::test(start_paused = true)]
 async fn a_viewer_that_takes_nothing_for_the_send_timeout_counts_as_gone() {
-    let (outbox, _writer) = Outbox::start(NeverReady);
+    let (outbox, _writer) = Outbox::start(
+        NeverReady,
+        Arc::new(RelayProgress::new(tracing::Span::none())),
+    );
     outbox
         .push_control(Message::Text(Utf8Bytes::from_static("{}")))
         .unwrap();
@@ -1425,7 +1561,10 @@ async fn media_resumes_as_soon_as_a_stalled_viewer_reads_again() {
     use futures::{SinkExt as _, StreamExt as _};
 
     let (viewer, mut reads) = futures::channel::mpsc::channel::<Message>(0);
-    let (outbox, _writer) = Outbox::start(viewer.sink_map_err(axum::Error::new));
+    let (outbox, _writer) = Outbox::start(
+        viewer.sink_map_err(axum::Error::new),
+        Arc::new(RelayProgress::new(tracing::Span::none())),
+    );
     while outbox.has_room_for_media() {
         outbox
             .push_media(Message::Binary(axum::body::Bytes::from_static(b"frame")))
@@ -1442,7 +1581,10 @@ async fn media_resumes_as_soon_as_a_stalled_viewer_reads_again() {
 
 #[tokio::test(start_paused = true)]
 async fn a_burst_of_control_messages_never_ends_a_slow_viewer() {
-    let (outbox, _writer) = Outbox::start(NeverReady);
+    let (outbox, _writer) = Outbox::start(
+        NeverReady,
+        Arc::new(RelayProgress::new(tracing::Span::none())),
+    );
     while outbox.has_room_for_media() {
         outbox
             .push_media(Message::Binary(axum::body::Bytes::from_static(b"frame")))
@@ -1455,4 +1597,45 @@ async fn a_burst_of_control_messages_never_ends_a_slow_viewer() {
             .push_control(Message::Text(Utf8Bytes::from_static("{}")))
             .unwrap();
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_relay_counts_only_completed_binary_socket_writes() {
+    let spans = crate::test_spans::exported_spans();
+    let span = tracing::info_span!(
+        "test.screen.socket_write",
+        screen.relay.stage = Empty,
+        screen.relay.close_reason = Empty,
+    );
+    let progress = Arc::new(RelayProgress::new(span));
+    let (viewer, mut reads) = futures::channel::mpsc::channel::<Message>(0);
+    let (outbox, writer) =
+        Outbox::start(viewer.sink_map_err(axum::Error::new), Arc::clone(&progress));
+    outbox
+        .push_control(Message::Text(Utf8Bytes::from_static("{}")))
+        .unwrap();
+    outbox
+        .push_media(Message::Binary(axum::body::Bytes::from_static(b"rfb")))
+        .unwrap();
+    drop(outbox);
+
+    assert!(matches!(reads.next().await, Some(Message::Text(_))));
+    assert!(matches!(reads.next().await, Some(Message::Binary(_))));
+    assert!(reads.next().await.is_none());
+    assert_eq!(writer.await.unwrap(), 3);
+    drop(RelayOutcome {
+        progress: &progress,
+        reason: CloseReason::Eof,
+    });
+    drop(progress);
+
+    let spans = spans.exporter.get_finished_spans().unwrap();
+    let span = spans
+        .iter()
+        .find(|span| span.name == "test.screen.socket_write")
+        .unwrap();
+    assert!(span.attributes.iter().any(|attribute| {
+        attribute.key.as_str() == "screen.relay.stage"
+            && attribute.value.as_str() == "first_socket_write"
+    }));
 }

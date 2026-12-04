@@ -89,6 +89,20 @@ fn people_operators_name_their_part_of_the_message() {
 }
 
 #[test]
+fn from_me_is_mail_from_the_callers_own_inboxes_not_the_word_me() {
+    let query = read("from:me budget");
+    assert_eq!(query.from_me, Some(true));
+    assert!(query.filters.text_matches.is_empty());
+    assert_eq!(query.terms, ["budget"]);
+    assert_eq!(query.operators, 1);
+
+    assert_eq!(read("-from:me").from_me, Some(false));
+    assert_eq!(read("From:Me").from_me, Some(true));
+    assert!(read("from:me -from:me").contradiction);
+    assert_eq!(read("from:meg").from_me, None);
+}
+
+#[test]
 fn a_minus_leaves_out_an_operator_a_word_or_a_phrase() {
     let query = read(r#"-from:ana -lunch -"team lunch" - e-mail --force"#);
 
@@ -131,6 +145,34 @@ fn is_and_has_operators_set_thread_states_and_stack() {
     assert_eq!(query.filters.favorite, Some(true));
     assert_eq!(query.filters.has_attachment, Some(true));
     assert_eq!(query.operators, 4);
+}
+
+#[test]
+fn has_attachments_reads_as_has_attachment() {
+    let query = read("has:attachments budget");
+
+    assert_eq!(query.terms, ["budget"]);
+    assert_eq!(query.filters.has_attachment, Some(true));
+    assert_eq!(read("-has:attachments").filters.has_attachment, Some(false));
+}
+
+#[test]
+fn trash_and_spam_match_nothing_and_leaving_them_out_changes_nothing() {
+    for typed in ["in:trash budget", "in:Spam"] {
+        let query = read(typed);
+        assert!(
+            query.contradiction,
+            "{typed} searches a folder the index never holds"
+        );
+        assert_eq!(query.operators, 1, "{typed}");
+        assert!(query.filters.label_names.is_empty(), "{typed} is no label");
+    }
+
+    let left_out = read("-in:trash budget");
+    assert!(!left_out.contradiction);
+    assert_eq!(left_out.terms, ["budget"]);
+    assert_eq!(left_out.operators, 1);
+    assert!(left_out.filters.label_names.is_empty());
 }
 
 #[test]

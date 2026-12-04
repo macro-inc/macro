@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 // All API data is local to this fixture; rich previews use its seeded cache.
 test.beforeEach(async ({ page }) => {
@@ -119,6 +119,17 @@ for (const admin of [false, true]) {
     expect(
       shareBox && teamHeading && shareBox.y + shareBox.height < teamHeading.y
     ).toBe(true);
+    // Sections keep the settings page's spacing inside the dialog.
+    const sections = await dialog
+      .locator('section')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect())
+      );
+    expect(sections.length).toBeGreaterThan(2);
+    for (let i = 1; i < sections.length; i++)
+      expect(sections[i].top - sections[i - 1].bottom).toBeGreaterThanOrEqual(
+        24
+      );
     await page.screenshot({ path: testInfo.outputPath('privacy-review.png') });
     const teamRemove = dialog.getByRole('button', {
       name: 'Remove team.example.com',
@@ -128,8 +139,9 @@ for (const admin of [false, true]) {
       name: 'Remove personal.example.com',
       exact: true,
     });
+    // Like Team > Members, a member is not shown an action only admins have.
     if (admin) await expect(teamRemove).toBeEnabled();
-    else await expect(teamRemove).toBeDisabled();
+    else await expect(teamRemove).toHaveCount(0);
     await expect(personalRemove).toBeEnabled();
     await personalRemove.click();
     await expect(page.getByTestId('last-change')).toHaveText(
@@ -297,6 +309,77 @@ test('banner opens review using the device input mode', async ({
   ).toBeEnabled();
 });
 
+async function openTeamBlacklist(page: Page, query: string) {
+  await page.goto(query);
+  const open = page.getByRole('button', {
+    name: 'Email settings',
+    exact: true,
+  });
+  await open.waitFor();
+  await open.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  return {
+    dialog,
+    team: dialog
+      .getByRole('heading', { name: 'Team blacklist', exact: true })
+      .locator('xpath=ancestor::section'),
+  };
+}
+
+const archivedCompanyId = '00000000-0000-4000-8000-000000000060';
+
+test('an archived company’s team domain points an admin at the company instead of Remove', async ({
+  page,
+}, testInfo) => {
+  const { dialog, team } = await openTeamBlacklist(
+    page,
+    '/?admin&archived-domain'
+  );
+  await expect(
+    team.getByText(
+      'Its company is archived. Restore the company first to remove this domain.',
+      { exact: true }
+    )
+  ).toBeVisible();
+  await expect(
+    team.getByRole('button', {
+      name: 'Remove archived.example.com',
+      exact: true,
+    })
+  ).toHaveCount(0);
+  await expect(
+    team.getByRole('button', { name: 'Remove team.example.com', exact: true })
+  ).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath('archived-domain.png') });
+  await team
+    .getByRole('button', {
+      name: 'Open the archived company for archived.example.com',
+      exact: true,
+    })
+    .click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.locator(`[data-testid=pane][data-content="${archivedCompanyId}"]`)
+  ).toHaveCount(1);
+  await expect(page.getByTestId('last-change')).toHaveText('');
+});
+
+test('a refused removal from a stale list says to restore the company', async ({
+  page,
+}) => {
+  const { team } = await openTeamBlacklist(page, '/?admin&stale-archived');
+  await team
+    .getByRole('button', { name: 'Remove archived.example.com', exact: true })
+    .click();
+  await expect(page.getByTestId('toast')).toHaveText(
+    'This domain’s company is archived. Restore the company first to remove this domain.'
+  );
+  await expect(
+    team.getByText('archived.example.com', { exact: true })
+  ).toBeVisible();
+});
+
 test('owner can inspect and remove a private-thread exception', async ({
   page,
 }, testInfo) => {
@@ -438,11 +521,7 @@ test('owner can page through excluded threads and return to the first page', asy
 
 test('cursor page survives deletion of an earlier exclusion', async ({
   page,
-}, info) => {
-  test.skip(
-    info.project.name === 'phone',
-    'Uses the desktop header in another view.'
-  );
+}) => {
   await page.goto('/?paged&contributing&excluded');
   await page
     .getByRole('button', { name: 'Email settings', exact: true })
@@ -457,7 +536,7 @@ test('cursor page survives deletion of an earlier exclusion', async ({
   ).toBeVisible();
   // Simulate another open view changing an earlier row while this page stays mounted.
   await page
-    .locator('button[aria-label="Remove from excluded threads"]')
+    .locator('button', { hasText: 'Toggle exclusion in another view' })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect(page.getByTestId('toast')).toHaveText(
     'Thread removed from excluded threads.'
@@ -477,9 +556,6 @@ test('disabled rollout keeps the thread action and exception settings unavailabl
   await page
     .getByRole('button', { name: 'Email settings', exact: true })
     .waitFor();
-  await expect(
-    page.getByRole('button', { name: 'Exclude thread from CRM', exact: true })
-  ).toHaveCount(0);
   await page
     .getByRole('button', { name: 'Thread actions', exact: true })
     .click();
@@ -515,17 +591,6 @@ for (const [query, reason] of [
     await page
       .getByRole('button', { name: 'Email settings', exact: true })
       .waitFor();
-    if (info.project.name === 'desktop') {
-      const button = page.getByRole('button', {
-        name: 'Exclude thread from CRM',
-        exact: true,
-      });
-      await expect(button).toHaveAttribute('aria-disabled', 'true');
-      await button.focus();
-      await expect(page.getByRole('tooltip')).toContainText(reason);
-      await button.press('Enter');
-      await expect(page.getByTestId('last-change')).toBeEmpty();
-    }
     await page
       .getByRole('button', { name: 'Thread actions', exact: true })
       .click();
@@ -555,29 +620,20 @@ for (const [query, reason] of [
 test('existing exclusions remain removable after contribution is withdrawn', async ({
   page,
 }, info) => {
+  const role = info.project.name === 'phone' ? 'button' : 'menuitem';
   await page.goto('/?excluded');
   await page
     .getByRole('button', { name: 'Email settings', exact: true })
     .waitFor();
-  if (info.project.name === 'desktop') {
-    const restore = page.getByRole('button', {
-      name: 'Remove from excluded threads',
-      exact: true,
-    });
-    await expect(restore).toHaveAttribute('aria-pressed', 'true');
-    await expect(restore).toHaveAttribute('aria-disabled', 'false');
-    await restore.click();
-  } else {
-    await page
-      .getByRole('button', { name: 'Thread actions', exact: true })
-      .click();
-    const restore = page.getByRole('button', {
-      name: 'Remove from excluded threads',
-      exact: true,
-    });
-    await expect(restore).toBeEnabled();
-    await restore.click();
-  }
+  await page
+    .getByRole('button', { name: 'Thread actions', exact: true })
+    .click();
+  const restore = page.getByRole(role, {
+    name: 'Remove from excluded threads',
+    exact: true,
+  });
+  await expect(restore).toBeEnabled();
+  await restore.click();
   await expect(page.getByTestId('last-change')).toHaveText(
     JSON.stringify({
       action: 'set_thread_exclusion',
@@ -588,89 +644,83 @@ test('existing exclusions remain removable after contribution is withdrawn', asy
   await expect(page.getByTestId('toast')).toHaveText(
     'Thread removed from excluded threads.'
   );
-  if (info.project.name === 'desktop') {
-    const exclude = page.getByRole('button', {
-      name: 'Exclude thread from CRM',
-      exact: true,
-    });
-    await expect(exclude).toHaveAttribute('aria-disabled', 'true');
-    await exclude.focus();
-    await expect(page.getByRole('tooltip')).toContainText(
-      'Your email isn’t shared with CRM.'
-    );
-  }
+  await page
+    .getByRole('button', { name: 'Thread actions', exact: true })
+    .click();
+  const exclude = page.getByRole(role, { name: /Exclude thread from CRM/ });
+  await expect(exclude).toBeDisabled();
+  const reason = 'Your email isn’t shared with CRM.';
+  if (info.project.name === 'phone')
+    await expect(exclude).toContainText(reason);
+  else await expect(exclude).toHaveAccessibleDescription(reason);
 });
 
 test('failed status refresh preserves the cached exclusion and disables actions', async ({
   page,
 }, info) => {
+  const role = info.project.name === 'phone' ? 'button' : 'menuitem';
   await page.goto('/?contributing&excluded');
   await page
     .getByRole('button', { name: 'Email settings', exact: true })
     .waitFor();
-  if (info.project.name === 'desktop') {
-    await expect(
-      page.getByRole('button', {
-        name: 'Remove from excluded threads',
-        exact: true,
-      })
-    ).toHaveAttribute('aria-pressed', 'true');
-  } else {
-    await page
-      .getByRole('button', { name: 'Thread actions', exact: true })
-      .click();
-    await expect(
-      page.getByRole('button', {
-        name: 'Remove from excluded threads',
-        exact: true,
-      })
-    ).toBeEnabled();
-    await page.getByText('Copy link', { exact: true }).click();
-  }
+  await page
+    .getByRole('button', { name: 'Thread actions', exact: true })
+    .click();
+  await expect(
+    page.getByRole(role, {
+      name: 'Remove from excluded threads',
+      exact: true,
+    })
+  ).toBeEnabled();
+  await page.getByText('Copy link', { exact: true }).click();
   await page
     .getByRole('button', { name: 'Fail thread status refresh' })
     .click();
   const reason = 'Could not check CRM email sharing. Try again.';
-  if (info.project.name === 'desktop') {
-    const button = page.getByRole('button', {
-      name: 'Remove from excluded threads',
-      exact: true,
-    });
-    await expect(button).toHaveAttribute('aria-disabled', 'true');
-    await expect(button).toHaveAttribute('aria-pressed', 'true');
-    await button.focus();
-    await expect(page.getByRole('tooltip')).toContainText(reason);
-    await button.press('Enter');
-  }
   await page
     .getByRole('button', { name: 'Thread actions', exact: true })
     .click();
-  const action = page.getByRole(
-    info.project.name === 'phone' ? 'button' : 'menuitem',
-    { name: /Remove from excluded threads/ }
-  );
+  const action = page.getByRole(role, {
+    name: /Remove from excluded threads/,
+  });
   await expect(action).toBeDisabled();
   if (info.project.name === 'phone') await expect(action).toContainText(reason);
+  else {
+    await expect(action).toHaveAccessibleDescription(reason);
+    await page.getByRole('menu').press('Home');
+    await page.keyboard.press('ArrowDown');
+    await expect(action).toBeFocused();
+    await action.press('Enter');
+  }
   await expect(page.getByTestId('last-change')).toBeEmpty();
 });
 
-test('header exclusion and settings removal stay synchronized', async ({
+test('thread menu exclusion and settings removal stay synchronized', async ({
   page,
 }, info) => {
   test.skip(
     info.project.name === 'phone',
-    'The phone header keeps actions in its title menu.'
+    'Dismiss belongs to the desktop settings dialog.'
   );
+  const openMenu = async () => {
+    await page
+      .getByRole('button', { name: 'Thread actions', exact: true })
+      .press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+  };
   await page.goto('/?contributing&excluded');
   await page
     .getByRole('button', { name: 'Email settings', exact: true })
     .waitFor();
-  const restore = page.getByRole('button', {
-    name: 'Remove from excluded threads',
-    exact: true,
-  });
-  await expect(restore).toHaveAttribute('aria-pressed', 'true');
-  await expect(restore).toHaveAttribute('aria-disabled', 'false');
+  await openMenu();
+  await expect(
+    page.getByRole('menuitem', {
+      name: 'Remove from excluded threads',
+      exact: true,
+    })
+  ).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await page
     .getByRole('button', { name: 'Email settings', exact: true })
     .click();
@@ -685,19 +735,28 @@ test('header exclusion and settings removal stay synchronized', async ({
   ).toBeVisible();
   await expect(page.getByTestId('panes').getByTestId('pane')).toHaveCount(1);
   await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
-  const exclude = page.getByRole('button', {
-    name: 'Exclude thread from CRM',
-    exact: true,
-  });
-  await expect(exclude).toHaveAttribute('aria-pressed', 'false');
-  await expect(exclude).toHaveAttribute('aria-disabled', 'false');
-  await exclude.press('Enter');
-  await expect(restore).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await openMenu();
+  await page
+    .getByRole('menuitem', { name: 'Exclude thread from CRM', exact: true })
+    .click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page.getByTestId('toast')).toContainText(
     'Your thread is excluded from CRM.'
   );
+  await page
+    .getByRole('button', { name: 'Email settings', exact: true })
+    .click();
+  await expect(remove).toBeVisible();
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await openMenu();
+  const restore = page.getByRole('menuitem', {
+    name: 'Remove from excluded threads',
+    exact: true,
+  });
+  await expect(restore).toBeEnabled();
   await restore.click();
-  await expect(exclude).toBeVisible();
   await expect(page.getByTestId('toast')).toHaveText(
     'Thread removed from excluded threads.'
   );

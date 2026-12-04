@@ -76,6 +76,12 @@ pub mod crm_csv;
 /// CSV imports and exports of companies and pipelines, for agents.
 #[cfg(feature = "ports")]
 pub mod crm_transfer;
+/// What each of another CRM's import create requests made: its receipts.
+#[cfg(feature = "ports")]
+pub mod import_requests;
+/// Removing what one mailbox alone added, and the CRM Trash.
+#[cfg(feature = "ports")]
+pub mod mailbox_removal;
 /// Pipeline use cases addressed by record, field name and stage label.
 #[cfg(feature = "ports")]
 pub mod pipeline_workflows;
@@ -88,6 +94,9 @@ pub mod previews;
 /// Companies, contacts and deal pipelines another CRM's import writes.
 #[cfg(feature = "ports")]
 pub mod record_import;
+/// Merging duplicate companies or contacts into the one that stays.
+#[cfg(feature = "ports")]
+pub mod record_merge;
 
 /// Pipeline outcome and per-amount currency fields.
 #[cfg(feature = "ports")]
@@ -100,3 +109,9 @@ pub mod contact_update;
 /// Adding and removing a company's domains.
 #[cfg(feature = "ports")]
 pub mod company_domains;
+/// The text a Companies search matches, from what a person typed.
+#[cfg(feature = "ports")]
+pub(crate) mod company_search;
+/// A person's LinkedIn profile link, as it is stored.
+#[cfg(feature = "ports")]
+pub(crate) mod contact_linkedin;

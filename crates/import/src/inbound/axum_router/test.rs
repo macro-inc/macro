@@ -60,6 +60,8 @@ struct FakeImportService {
     calls: Mutex<Vec<(MacroUserIdStr<'static>, ImportSource)>>,
     outcome: Mutex<Option<Result<bool>>>,
     cancels: Mutex<Vec<MacroUserIdStr<'static>>>,
+    /// A cancel finds the ledger busy.
+    busy: std::sync::atomic::AtomicBool,
 }
 
 impl NotionWorkspaceImporter for FakeImportService {
@@ -108,6 +110,9 @@ impl NotionWorkspaceImporter for FakeImportService {
     }
 
     async fn cancel_notion_import(&self, user: &MacroUserIdStr<'static>) -> Result<bool> {
+        if self.busy.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(crate::domain::ports::ImportError::LedgerBusy);
+        }
         self.cancels.lock().unwrap().push(user.clone());
         Ok(true)
     }
@@ -142,6 +147,7 @@ fn discovery_router(outcome: Result<bool>) -> (Router, Arc<FakeImportService>) {
         calls: Mutex::new(Vec::new()),
         outcome: Mutex::new(Some(outcome)),
         cancels: Mutex::new(Vec::new()),
+        busy: std::sync::atomic::AtomicBool::new(false),
     });
     let router = import_router(ImportRouterState {
         service: service.clone(),
@@ -280,6 +286,33 @@ fn other_errors_remain_internal() {
 }
 
 #[tokio::test]
+async fn a_cancel_that_finds_the_import_busy_asks_for_a_retry() {
+    for uri in ["/import/notion/cancel", "/import/workspaces/hubspot/cancel"] {
+        let (router, service) = discovery_router(Ok(true));
+        service
+            .busy
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(uri)
+                    .header("authorization", "Bearer valid")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{uri}");
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        assert_eq!(body, "The import is busy; try cancelling again.", "{uri}");
+    }
+}
+
+#[tokio::test]
 async fn cancelling_a_notion_import_cancels_it_for_the_caller_and_reports_where_it_stopped() {
     let (router, service) = discovery_router(Ok(true));
     let response = router
@@ -355,6 +388,14 @@ impl WorkspaceImporter for FakeImportService {
         _: Uuid,
         _: agent_session::domain::model::AgentSessionId,
     ) -> Result<u64> {
+        unreachable!()
+    }
+    async fn release_workspace_review(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+    ) -> Result<()> {
         unreachable!()
     }
     async fn start_workspace_write(

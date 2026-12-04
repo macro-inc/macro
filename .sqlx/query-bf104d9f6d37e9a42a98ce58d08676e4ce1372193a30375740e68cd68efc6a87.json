@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE granola_sync_events SET completed_at = CASE WHEN $4 THEN now() ELSE NULL END,\n                available_at = now() + make_interval(secs => $5::double precision), lease_id = NULL,\n                attempts = CASE WHEN $6 THEN attempts - 1 ELSE attempts END\n            WHERE connection_id = $1 AND event_id = $2 AND lease_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Float8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf104d9f6d37e9a42a98ce58d08676e4ce1372193a30375740e68cd68efc6a87"
+}

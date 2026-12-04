@@ -6,19 +6,27 @@ self-hosted-runner:
     - linux-rust-ci-image-generation-small
     - namespace-profile-linux-large-build;overrides.cache-tag=sccache-ci
     - namespace-profile-linux-mid
-    - namespace-profile-linux-mid;overrides.cache-tag=desktop-linux
+    - namespace-profile-linux-mid;overrides.cache-tag=desktop-linux;job.priority=10
+    - namespace-profile-linux-mid;overrides.cache-tag=desktop-windows-frontend
+    - namespace-profile-linux-mid;overrides.cache-tag=desktop-windows-frontend;job.priority=10
+    - namespace-profile-linux-mid;overrides.cache-tag=firecracker-image
     - namespace-profile-linux-mid;overrides.cache-tag=observability-image
-    - namespace-profile-linux-mid;overrides.cache-tag=sync-service-deploy
+    - namespace-profile-linux-mid;overrides.cache-tag=observability-image;job.priority=10
     - namespace-profile-linux-mid;overrides.cache-tag=web-ci
+    - namespace-profile-linux-mid;overrides.cache-tag=web-ci;job.priority=10
     - namespace-profile-linux-mid;overrides.cache-tag=web-codegen
     - namespace-profile-linux-rust-ci
+    - namespace-profile-linux-rust-ci;job.priority=10
     - namespace-profile-linux-rust-ci;overrides.cache-tag=desktop-ci
     - namespace-profile-linux-rust-ci;overrides.cache-tag=sccache-ci
     - namespace-profile-linux-small
+    - namespace-profile-linux-small;job.priority=10
+    - namespace-profile-linux-small;job.priority=50
     - namespace-profile-linux-small;overrides.cache-tag=nix-checks
     - namespace-profile-linux-small;overrides.cache-tag=sccache-ci
     - namespace-profile-linux-small;overrides.cache-tag=web-ci
     - namespace-profile-linux-tiny-no-cache
+    - namespace-profile-linux-tiny-no-cache;job.priority=10
     - nscloud-cache-size-100gb
     - nscloud-cache-tag-macro-desktop-macos
     - nscloud-cache-tag-macro-desktop-macos-x86_64
@@ -45,6 +53,10 @@ paths:
       - 'SC2016:'
       # The shared Android helper prelude defines functions this step does not call.
       - 'SC2329:'
+  .github/workflows/cloud_storage_tests.yml:
+    ignore:
+      # The loop over `find` counts the crates it dates in the shell itself; workspace `.env` paths have no spaces.
+      - 'SC2044:'
   .github/workflows/code_check_cloud_storage.yml:
     ignore:
       # The loop over `find` counts the crates it dates in the shell itself; workspace `.env` paths have no spaces.

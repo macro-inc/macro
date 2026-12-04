@@ -18,6 +18,7 @@ const graphqlMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@core/constant/featureFlags', () => ({
+  ENABLE_BEARER_TOKEN_AUTH: false,
   ENABLE_GRAPHQL_BACKFILL: true,
 }));
 vi.mock('@core/cross-tab/tab-leader', () => ({
@@ -25,6 +26,8 @@ vi.mock('@core/cross-tab/tab-leader', () => ({
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: vi.fn(),
+}));
+vi.mock('@service-storage/graphql-soup-fetch', () => ({
   hydrateGraphqlSoup: graphqlMocks.hydrateGraphqlSoup,
 }));
 
@@ -93,7 +96,7 @@ describe('CRM contact backfill', () => {
         { signal: expect.any(AbortSignal) }
       );
       expect(
-        loadSoupBackfillCheckpoint('user-1', 'auxiliary-entities')
+        loadSoupBackfillCheckpoint('user-1', AUXILIARY_SOUP_BACKFILL_LANE)
       ).toMatchObject({
         pagesFetched: 2,
         nextCursor: null,

@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use futures::StreamExt;
+use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 
 use super::*;
@@ -25,6 +26,13 @@ use crate::domain::usage::{self, UsageSample};
 
 /// Hibernations relief runs at once on one host; each takes ~3 s.
 const HIBERNATIONS_AT_ONCE: usize = 4;
+/// How long before an agent teammate's next scheduled wake its computer is
+/// kept awake, or woken: a restore and the agent's start fit well inside.
+pub const SCHEDULE_LEAD: chrono::Duration = chrono::Duration::minutes(10);
+/// How long a reported next wake that has passed still counts: past it the
+/// guest stopped reporting (gone, or an old runtime), and it holds nothing
+/// awake. A one-off fires up to this late on its own.
+pub const SCHEDULE_STALE: chrono::Duration = chrono::Duration::hours(1);
 const MIB: u64 = 1024 * 1024;
 /// Between deletions of usage readings past their retention. Pruning rides
 /// on the overcommit pass, the only writer of readings: while it does not
@@ -37,7 +45,7 @@ pub(super) struct Relief {
     wake_queues: std::sync::Mutex<HashMap<HostId, (u32, Arc<tokio::sync::Semaphore>)>>,
     /// Signalled when a harness's macrod connects, for dispatches waiting on a wake.
     connections: std::sync::Mutex<HashMap<HarnessId, Arc<tokio::sync::Notify>>>,
-    in_use: Arc<dyn ComputersInUse>,
+    pub(super) in_use: Arc<dyn ComputersInUse>,
     /// The minute of each host's last kept usage reading.
     usage_minutes: std::sync::Mutex<HashMap<HostId, DateTime<Utc>>>,
     /// When usage readings were last pruned.
@@ -142,6 +150,21 @@ pub enum Wake {
     /// It is not hibernated; nothing to wake.
     Awake,
     /// It was restored now.
+    Woken,
+    /// Its host has no room yet; the overcommit pass wakes it once it has.
+    Waiting,
+}
+
+/// What waking an agent teammate's computer for an event found. Nobody
+/// waits for its macrod: the teammate catches up once it is back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum AgentWake {
+    /// No live computer runs this user as its agent.
+    NotAComputer,
+    /// The computer was not hibernated.
+    Awake,
+    /// The computer was restored now.
     Woken,
     /// Its host has no room yet; the overcommit pass wakes it once it has.
     Waiting,
@@ -312,17 +335,28 @@ where
         self.record_usage(host, &memory.guests, memory.report.reported_at)
             .await;
 
-        let limits = capacity.agent_limits(crate::domain::image::sold_home_disk_gib());
-        if let HostLimitsState::Enforced(current) = &memory.limits
-            && current.as_ref() != Some(&limits)
-        {
-            let summary = (
-                limits.guest_memory_max_mib,
-                limits.squeeze_above_mib,
-                limits.squeeze_below_mib,
-            );
-            fleet.set_host_limits(limits).await.map_err(internal)?;
-            tracing::info!(host_id = %host, guest_memory_max_mib = summary.0, squeeze_above_mib = summary.1, squeeze_below_mib = summary.2, "set the host's limits");
+        if let HostLimitsState::Enforced(current) = &memory.limits {
+            // The `/home` sizes come from every computer still holding
+            // capacity; a failed read leaves the limits for the next round
+            // and still relieves memory below.
+            match self.repo.held_disk_gib().await {
+                Ok(held_disk_gib) => {
+                    let limits = capacity
+                        .agent_limits(crate::domain::image::sold_home_disk_gib(held_disk_gib));
+                    if current.as_ref() != Some(&limits) {
+                        let summary = (
+                            limits.guest_memory_max_mib,
+                            limits.squeeze_above_mib,
+                            limits.squeeze_below_mib,
+                        );
+                        fleet.set_host_limits(limits).await.map_err(internal)?;
+                        tracing::info!(host_id = %host, guest_memory_max_mib = summary.0, squeeze_above_mib = summary.1, squeeze_below_mib = summary.2, "set the host's limits");
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(host_id = %host, error = %error, "could not read held disk sizes; host limits not updated this round");
+                }
+            }
         }
         if let Some(ratios) = capacity.memory_ratios(memory.report) {
             let age = (now - memory.report.reported_at).num_milliseconds() as f64 / 1000.0;
@@ -331,7 +365,7 @@ where
 
         self.relieve_host(record, fleet, &capacity, memory.report, &memory.guests, now)
             .await?;
-        self.wake_requested(record, fleet).await
+        self.wake_requested(record, fleet, now).await
     }
 
     /// Hibernate the idlest guests while the host is over its high watermark.
@@ -373,6 +407,15 @@ where
             .await
             .map_err(|report| ComputerError::Internal(report.into_dynamic()))?;
         overcommit::mark_in_use(&mut guests, &in_use);
+        let held = self.repo.held_on(host).await.map_err(internal)?;
+        overcommit::mark_in_use(&mut guests, &held);
+        // An agent teammate about to fire a schedule would only be woken again.
+        let due = self
+            .repo
+            .due_by(host, now - SCHEDULE_STALE, now + SCHEDULE_LEAD)
+            .await
+            .map_err(internal)?;
+        overcommit::mark_in_use(&mut guests, &due);
         let picked = overcommit::relieve(capacity, report, &guests, now);
         if picked.is_empty() {
             return Ok(());
@@ -394,6 +437,15 @@ where
     ) {
         let span = tracing::info_span!("computer.overcommit.hibernate", computer_id = %computer_id, host_id = %record.id, otel.status_code = tracing::field::Empty);
         async {
+            // A computer may have been held while waiting for this batch slot.
+            match self.repo.held(computer_id).await {
+                Ok(false) => {}
+                Ok(true) => return,
+                Err(error) => {
+                    tracing::warn!(%computer_id, ?error, "could not check computer hold before hibernation");
+                    return;
+                }
+            }
             let outcome = match fleet.hibernate(computer_id).await {
                 Ok(()) => {
                     self.relief.forget(record.id, computer_id);
@@ -417,23 +469,32 @@ where
     }
 
     /// Try every wake the host's computers asked for, longest waiting first,
-    /// until the host refuses one.
+    /// until the host refuses one; first asking one for each hibernated
+    /// computer whose agent teammate has something scheduled within
+    /// [`SCHEDULE_LEAD`], so they queue with the rest by age.
     async fn wake_requested(
         &self,
         record: &HostRecord,
         fleet: &Machines::Fleet,
+        now: DateTime<Utc>,
     ) -> Result<(), ComputerError> {
+        let scheduled = self
+            .repo
+            .request_due_wakes(record.id, now - SCHEDULE_STALE, now + SCHEDULE_LEAD, now)
+            .await
+            .map_err(internal)?;
         for computer_id in self
             .repo
             .wakes_requested(record.id)
             .await
             .map_err(internal)?
         {
-            if self
-                .try_wake(record, fleet, computer_id, WakeReason::Retry)
-                .await?
-                == Wake::Waiting
-            {
+            let reason = if scheduled.contains(&computer_id) {
+                WakeReason::Schedule
+            } else {
+                WakeReason::Retry
+            };
+            if self.try_wake(record, fleet, computer_id, reason).await? == Wake::Waiting {
                 break;
             }
         }
@@ -474,6 +535,58 @@ where
             tracing::Span::current().record("outcome", tracing::field::debug(outcome));
         }
         outcome
+    }
+
+    /// Record when the computer that runs `agent` as its agent teammate next
+    /// has something scheduled; `None` when nothing is. Returns whether such
+    /// a computer exists.
+    #[tracing::instrument(name = "computer.next_wake.record", skip_all, fields(computer_id = tracing::field::Empty, scheduled = at.is_some()), err)]
+    pub async fn set_agent_next_wake(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        at: Option<DateTime<Utc>>,
+    ) -> Result<bool, ComputerError> {
+        let Some(computer_id) = self
+            .repo
+            .live_computer_of_agent(agent)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(false);
+        };
+        tracing::Span::current().record("computer_id", tracing::field::display(computer_id));
+        self.repo
+            .set_next_wake(computer_id, at)
+            .await
+            .map_err(internal)?;
+        Ok(true)
+    }
+
+    /// Wake the computer that runs `agent` as its agent teammate, for
+    /// something it must hear about. Doesn't wait for its macrod.
+    #[tracing::instrument(name = "computer.overcommit.agent_wake", skip_all, fields(computer_id = tracing::field::Empty, outcome = tracing::field::Empty), err)]
+    pub async fn wake_agent(&self, agent: &MacroUserIdStr<'_>) -> Result<AgentWake, ComputerError> {
+        let Some(computer_id) = self
+            .repo
+            .live_computer_of_agent(agent)
+            .await
+            .map_err(internal)?
+        else {
+            tracing::Span::current()
+                .record("outcome", <&'static str>::from(AgentWake::NotAComputer));
+            return Ok(AgentWake::NotAComputer);
+        };
+        tracing::Span::current().record("computer_id", tracing::field::display(computer_id));
+        let outcome = match self.wake(computer_id, WakeReason::Event).await {
+            Ok(Wake::Awake) => AgentWake::Awake,
+            Ok(Wake::Woken) => AgentWake::Woken,
+            Ok(Wake::Waiting) => AgentWake::Waiting,
+            // Failed or gone since the lookup: nothing to wake, now or later.
+            Err(ComputerError::NotFound) => AgentWake::NotAComputer,
+            Err(error) => return Err(error),
+        };
+        tracing::Span::current().record("outcome", <&'static str>::from(outcome));
+        Ok(outcome)
     }
 
     /// Wake a hibernated computer now if its host has room; otherwise its

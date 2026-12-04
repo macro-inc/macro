@@ -43,6 +43,19 @@ the old cache file, so the first launch after this native update requires
 sign-in again. Cookie expiry, refresh, and write behavior are unchanged. This
 requires a native app release; an OTA frontend bundle cannot relocate the jar.
 
+The native GraphQL cache's streamed sync opens its stream in Rust with the same
+jar: setup installs `sync_stream::CookieSyncOpener` on
+`graphql_cache_plugin::CacheState`, which builds a `reqwest` client with the
+jar as its cookie provider for each stream. A stream is one long request, so
+it gains nothing from a pool, and a fresh client never sends it on a
+connection that died while the app slept or was suspended. Without the opener,
+`graphql_cache_sync_start` answers `unsupported`. The client asks for gzip and
+decodes it (`reqwest`'s `gzip` feature, below). A suspended mobile app
+stops the run (`CacheState::stop_sync`); the next run resumes from the last
+written page. App exit and the desktop installer go through
+`CacheState::shutdown`, which stops the run and waits for the page being
+written, so the database still closes cleanly.
+
 ## Native HTTP connections
 
 Service requests from the native apps go through the HTTP plugin
@@ -71,6 +84,14 @@ answer queues behind data in flight, and a shorter one drops connections that
 are slow, not dead. An HTTP/1.1 connection, such as one to file storage, has no
 probe and waits for TCP to give up. All of this needs a native app release.
 
+A request that sends no `Origin` of its own gets the origin the plugin
+recorded when the webview's page started (and finished) loading; the plugin
+reads the webview's URL only before it has seen a load. The app builds the
+plugin with `unsafe-headers`, so a request's own `Origin` is kept, and an empty
+one removes the header. A webview getter waits for the UI thread while
+holding the async runtime worker that asked, so one per request stalled every
+async command under load; keep webview getters off per-request paths.
+
 Requests on a shared connection share its flow control, so a response body the
 page neither reads nor cancels holds data against the others until it is read
 or released. The plugin gives a connection a window far larger than a few
@@ -89,7 +110,12 @@ directory (`/data/data/<package>/bundle-updates`), not its cache directory;
 the manifest's backup rules already exclude app data from backups. On both, the
 updater deliberately ignores legacy cache contents: the first launch uses
 embedded assets and checks for a fresh download. Desktop platforms retain their
-existing cache location. A storage change requires a native app release.
+existing cache location. Persisted `bundle_root` and `pending_bundle_root`
+markers store directory names relative to the update directory (and relocate
+legacy absolute paths on read) so iOS container UUID moves during App Store or
+TestFlight updates do not reject a valid bundle; iOS backup-exclusion errors
+log a warning instead of failing bundle operations. A storage change requires
+a native app release.
 
 Each extraction also writes a completion record beside the bundle directory
 (`<n>.complete`) that lists every extracted file and its size, except the
@@ -110,17 +136,94 @@ its existing `android_mobile_plugin` export commands. Older iOS installations
 retain Web Share until the next native release; see
 [the bridge guide](../file_export_plugin/AGENTS.md).
 
-## Desktop pasted files
+## iOS Share Extension
 
-The Tauri HTTP plugin copies an upload body into the renderer, so a large
-pasted file (a video copied in Finder) crashed the desktop app. A desktop
-paste carrying a file of 16 MB or more calls `stage_desktop_pasteboard_files`
-(`src/desktop/pasteboard.rs`): on macOS it reads the pasteboard's file URLs,
-clones each file into the pasteboard staging directory, and hashes it, as the
-iOS pasteboard plugin stages images. The web client tags the pasted `File`s
-with the staged token, keeps them for local previews, and uploads through
-`upload_staged_file_to_presigned_url`. Other desktop platforms stage nothing
-and keep the browser upload. This needs a desktop native release.
+`gen/apple/ShareExtension` puts Macro in the iOS share sheet for images,
+videos, and one web URL. It writes each item into an `incoming/` folder of the
+`group.com.macro.app.prod` App Group, then stamps its modification time and
+moves it to `share_<UUID>.<ext>` at the container's top level, so the app only
+ever sees finished files. Then it opens `macro://share?files=…`. The app
+(`src/share_target`) moves the files into its cache and the web
+`ShareTargetProvider` opens the Share to Macro sheet.
+
+- iOS has no supported API for a share extension to open its app. The
+  extension calls `UIApplication.open` reached through the responder chain
+  (`extensionContext.open` when there is none) and finishes only once iOS
+  reports the result: finishing first can tear the process down before the
+  open happens. When iOS refuses, or says nothing within 5 seconds while the
+  host app stays in front and the files stay put, the extension shows "Saved.
+  Open Macro to finish sharing." with a Done button. Items that take over 30
+  seconds to load are dropped with "Macro couldn't read this item."
+- `get_pending_share_filenames` returns the files the latest link names. When
+  none of those is left, it returns the `share_*` files saved in the last 24
+  hours instead (a share whose link never arrived) and deletes older ones; the
+  two are never mixed into one batch. A link loads exactly the files it names
+  and replaces the open share; the share sheet's pickup, on mount and on every
+  return to the foreground, asks native code and loads a waiting share only
+  when none is open. The sheet mounts only when signed in.
+  Loads run one at a time; `pop_shared_files` takes what it returns out of the
+  pending set.
+- The extension logs counts and outcomes (never content or names) under
+  subsystem `com.macro.app.prod.ShareExtension`, category `share`. Filter a
+  device's Console on that subsystem to see where a share stopped.
+- A simulator build made with `--no-sign` has no App Group entitlement: the
+  extension can't save anything and only shows "Macro couldn't read this
+  item." Re-sign the app and both extensions with an entitlements file that
+  holds just the App Group (`codesign --force --sign - --entitlements …`)
+  before testing shares on a simulator.
+
+## App Store rating prompt
+
+The optional `app_review_plugin` asks StoreKit for the App Store rating
+prompt. The web client decides when, after a successful action, and older iOS
+installations without the command never ask; see
+[the bridge guide](../app_review_plugin/AGENTS.md).
+
+## Desktop uploads from disk
+
+The Tauri HTTP plugin's JavaScript sends a request body over IPC as a JSON
+array with one number per byte, so the renderer holds about 25 times the body
+and the host parses all of it: a 100 MB video crashed the desktop app. Large
+desktop uploads therefore never go through it. Rust streams the file from disk
+to the presigned URL (`upload_staged_file_to_presigned_url` in
+`src/staged_upload.rs`), the way iOS uploads photo-library media:
+
+- **Picked files.** Upload pickers (Drive, and channel and email
+  attachments) call `pick_desktop_upload_files` on macOS and Windows
+  (`src/desktop/upload_files.rs`, `rfd`): the system picker returns paths, each
+  registered under a `desktop-file-` token and allowed in the asset protocol
+  scope for previews. JS gets placeholder `File`s for files of 16 MB or more
+  and reads smaller ones into real `File`s through the asset protocol
+  (`desktopUploadPicker.ts`). Linux keeps the page's file input: rfd's GTK
+  backend runs its own GTK thread beside the app's. The editor's media insert
+  keeps the file input too, because a placeholder's preview URL holds the
+  file's local path and the editor syncs media URLs to collaborators.
+- **Dropped files.** The CEF build sets `dragDropEnabled`, so its runtime
+  reports dropped paths as `DragDrop` events while Chromium still delivers the
+  page's drop. `record_drag_drop` keeps the recent ones, and
+  `stage_desktop_upload_file` registers the one matching a dropped `File`'s
+  name, size and modification time; when several match, none is registered
+  and the file goes through the JS path. The WKWebView macOS and the Windows
+  configs keep `dragDropEnabled: false`, because wry's handler would swallow
+  the page's drop.
+- **Pasted files** of 16 MB or more are cloned into a staging directory and
+  hashed (`stage_desktop_pasteboard_files`, `src/desktop/pasteboard.rs`, macOS).
+
+Every upload path calls `stageForNativeUpload` (`nativeStagedUpload.ts`)
+before it sends, so a dropped `File` of 16 MB or more uploads from disk however
+it reached the uploader. `hash_desktop_upload_file` gives Drive its SHA-256
+without reading the file into JS, hashing again when the file's size or
+modification time changed since the last hash. The upload reports bytes sent through a
+`Channel`, `cancel_staged_upload` stops it, and it fails after two minutes
+without progress (ten once the whole file is read and storage has yet to
+answer) instead of after a fixed total time.
+
+Older native builds lack these commands; the web client then falls back to the
+HTTP plugin, and `createPlatformFetch` refuses a body over 64 MiB
+(`NativeRequestTooLargeError`, which asks the user to update or use the
+browser) rather than crashing. The same guard covers what no build can hand
+to Rust yet: folder uploads (zipped in the page), picks through a file input,
+and mobile file inputs. Everything else here ships with a desktop native release.
 
 ## macOS app menu and Cmd+W
 
@@ -184,8 +287,12 @@ Termination reporting is available on iOS and macOS, including Chromium macOS.
 Other platforms mark it unavailable and omit termination counts/timestamps even
 when the native snapshot includes an unused zero-valued counter.
 
-The Apple termination callback preserves Tauri's default reload behavior and adds
-the native evidence before reloading. It does not establish why the web content
+The Apple termination callback records the native evidence and tears down dead
+GraphQL cache operations before reloading. Desktop macOS and foreground iOS
+reload immediately; on mobile while suspended (`WindowEvent::Suspended`),
+`WebContentRecovery` defers the reload until `WindowEvent::Resumed` (skipping
+the racing resume OTA reload on that turn) so background terminations do not
+spin up hidden reload loops. It does not establish why the web content
 process terminated (for example, memory pressure versus a crash); on Chromium
 macOS a renderer crash also leaves a [native crash report](#native-crash-reports)
 with the same timestamp. Native counters
@@ -195,7 +302,8 @@ binaries.
 Each native launch also records how the bundle updater chose its bundle, and
 every document in the launch reports it on `native_webview_started`:
 `native_bundle_startup_selection` (`saved_ota`, `completed_download`, or
-`embedded`), `native_bundle_startup_saved_selection` (what the saved selection
+`embedded`; a completed download wins over a saved bundle it is newer than, and
+survives the saved bundle's rejection), `native_bundle_startup_saved_selection` (what the saved selection
 held: `none`, `unreadable`, `embedded`, or `ota`),
 `native_bundle_startup_rejection` (which check a saved OTA bundle failed),
 `native_bundle_startup_read_error` (the I/O error kind, such as `NotFound` or
@@ -481,8 +589,11 @@ frontend-ready buffer handles early delivery; no extra navigation path is needed
 
 Normal startup and cold/warm custom-scheme links were exercised on iOS 27;
 logs showed one event per tested link. Universal-link extraction/filtering is
-covered by simulator-executed Tao tests. Signed associated-domain delivery,
-physical devices, iOS 26, and share-sheet flows still need end-to-end testing.
+covered by simulator-executed Tao tests. The share-sheet handoff (Photos to
+the Share to Macro sheet, warm and cold) was exercised on an iOS 27.2
+simulator, and the extension's open of its app and its fallback card on iOS
+26.2. Signed associated-domain delivery, physical devices, and the rest of iOS
+26 still need end-to-end testing.
 See the fork's [FORK.md](https://github.com/macro-inc/tao/blob/6cbc7628f91db2c5ce588719bf8ba6f2dd6fc1c8/FORK.md)
 for provenance and verification. Remove the patch once a compatible Tao release
 includes both the cold-start fix and nil handling.
@@ -515,7 +626,7 @@ document-rendering finding; passing the smoke test is not full iOS 26/27 parity.
 nix build --option sandbox false .#tauri-desktop-cef-app
 
 # Linux and Windows desktop bundles (system webview; from this directory)
-cargo tauri build
+cargo tauri build    # on Windows: the per-user NSIS installer, see below
 
 # iOS / Android release artifacts
 cargo tauri ios build
@@ -639,6 +750,10 @@ in an installed macOS bundle before release.
 `threadId` (stacks a conversation's alerts), and `sender` (`id`, `name`,
 `avatarUrl`). A sender makes it a communication notification, as on iOS: the
 downloaded avatar replaces the app icon and group conversations show their name.
+macOS names a group only when its message has more than one recipient, so a
+notification with a subtitle (the channel or document it happened in) carries
+two opaque stand-in recipients; without them a signed build titles it with the
+sender alone.
 The new arguments are optional, so older frontends and native builds keep
 working together. macOS honors this only for an app signed with the restricted
 `com.apple.developer.usernotifications.communication` entitlement and
@@ -662,6 +777,23 @@ connection, advertises the default Open action, and forwards activation tokens t
 GTK before the existing frontend notification callback navigates. Dismissal never
 navigates. This supports the running app, not relaunch after the process exits.
 
+Windows notification activation requires `send_windows_notification`, which
+shows a toast whose launch URI is the same `macro:///notification?notificationId=`
+link macOS uses, with protocol activation. A click, from the banner or from
+Action Center after Macro quit, makes Windows open that URI through the
+`macro://` handler the installer registers: a closed Macro starts with it and the
+buffered deep-link bridge delivers it, and a running one receives it from the
+second instance through the single-instance plugin, which reveals the window.
+The second instance passes its foreground right on first
+(`AllowSetForegroundWindow`), or the window would only flash in the taskbar.
+Toasts are shown under the app identifier, the AppUserModelID the installer puts
+on the Start menu shortcut; Windows shows nothing for an id no shortcut carries.
+`windows/installer-hooks.nsh` also gives that shortcut a toast activator CLSID,
+which no COM server registers: without one, Windows drops the toasts from Action
+Center once their banner goes.
+An older native build without the command keeps the notification plugin's toast,
+which shows but opens nothing; no `MIN_NATIVE_BUILD` change is needed.
+
 Extraction writes a sibling `<directory>.complete` record only after checksum,
 extraction, manifest, and entrypoint validation succeed. Directories without a
 matching completion record cannot be reused or restored. Previously cached OTA
@@ -675,6 +807,108 @@ this frontend as an OTA bundle. The frontend probes this command before claiming
 or enqueueing mutations. An older binary uses the existing uncached fallback and
 shows an update-required notice; its existing mutation queue stays intact until
 the user installs the native update.
+
+## Windows desktop app
+
+Windows builds this crate on wry, like Linux, so the webview is WebView2
+(Chromium); the CEF build is macOS only. `tauri.windows.conf.json` sets what
+differs from the shared config:
+
+- `useHttpsScheme`: the app is served from `https://tauri.localhost`, the
+  origin `lib.rs` and `tauri_protocol::rewrite_uri` expect on Windows.
+  WebView2's default `http://` origin would not match.
+- `dragDropEnabled: false`, as in the WKWebView macOS build: wry's native
+  drop handler would swallow the page's HTML5 drag and drop. The CEF build
+  enables it (see [Desktop uploads from disk](#desktop-uploads-from-disk)).
+- An NSIS installer only, installed per user (`%LOCALAPPDATA%\Macro`), so
+  neither installing nor updating asks for an administrator. It writes the
+  `macro://` handler that sign-in callbacks return through to HKCU, and installs
+  WebView2 through its bootstrapper on the rare PC without it.
+  `windows/installer-hooks.nsh` stops the bundled `macrod.exe` before the
+  installer replaces or removes it, since Windows cannot replace a running
+  executable.
+
+Not yet on Windows: desktop tabs and the app menu. The title bar is the native one.
+
+Release builds come from `Build Desktop on Tag` (`xtask_workflows`'
+`desktop_windows.rs`). A Linux job builds the frontend in Nix
+(`.#tauri-frontend`) and the Tauri release config
+(`desktop-release.mjs tauri-config`); the Namespace Windows runner builds macrod
+and the installer with MSVC and the pinned `tauri-cli`, installs it silently and
+checks the `macro://` handler. WebView2 cannot start there (the runner runs jobs
+elevated in session 0), so a GitHub-hosted `windows-2025` job installs it again,
+checks the Start menu shortcut carries the app identifier as its AppUserModelID
+and the toast activator,
+launches it, checks that Macro and WebView2 start and stay up for 30 seconds,
+and uninstalls it; only an installer that passed reaches the release. The
+bundler downloads NSIS from GitHub on the fresh runner, so the build compiles
+once (`cargo tauri build --no-bundle`) and retries `cargo tauri bundle` up to
+three times before failing. The unsigned smoke build (`Desktop Windows smoke`,
+never published) is the only one that opens WebView2's DevTools port, through
+the window's
+`additionalBrowserArgs` (Tauri's own switches make WebView2 ignore
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`), so its launch job also checks the page
+loaded over the DevTools protocol, and launches Macro the way a notification
+click does: cold, with a notification's `macro://` URI as its one argument, and
+warm, by opening another through the shell while Macro runs. Each must reach
+the page (the app logs `Opening notification` with the id), and the warm one
+must leave a single Macro running. The warm URI is read from a real toast in the
+notification history when the runner keeps it. A build that may be signed fails if any
+config it merges opens the port, and the release launch check fails if WebView2
+started with it. A Windows failure leaves
+the other platforms' release alone; Windows users stay on their version, and
+rerunning the failed Windows jobs adds `windows-x86_64` to that version's feed,
+as for every platform below. The update feed does wait for the Windows jobs to end, so keep the
+`desktop-windows-signing` environment free of required reviewers and wait
+timers.
+
+Signing uses Azure Artifact Signing (formerly Trusted Signing). The bundler
+signs `Macro.exe`, `macrod.exe`, the uninstaller and the installer through
+`scripts/sign_windows_file.ps1`, which runs SignTool with Microsoft's dlib. CI
+holds no signing secret: the job's GitHub OIDC token, for the
+`desktop-windows-signing` environment, signs in as an Entra app. Setting it up
+takes an Artifact Signing account with a validated organization identity, a
+Public Trust certificate profile, and an Entra app with a federated credential
+for `repo:macro-inc/macro:environment:desktop-windows-signing` and the
+Artifact Signing Certificate Profile Signer role on the profile. Then set the
+repository variables `WINDOWS_SIGNING_AZURE_TENANT_ID`,
+`WINDOWS_SIGNING_AZURE_CLIENT_ID`, `WINDOWS_SIGNING_ENDPOINT`,
+`WINDOWS_SIGNING_ACCOUNT` and `WINDOWS_SIGNING_PROFILE`. While any is empty the
+installer is unsigned and stays a workflow artifact (`windows-installer-<tag>`).
+A signed build also stays one until `WINDOWS_DESKTOP_RELEASE` is `true`: set it
+after a person has tested a signed build on Windows 10 and 11 (sign-in through
+the browser and the `macro://` callback, cold and warm; notifications; calls
+with camera, microphone and screen share; macrod; an update between two signed
+builds). Only then does the installer reach the release as
+`Macro-<version>-x86_64-windows-setup.exe` and the update feed as
+`windows-x86_64`. Until then a Windows build installed from the workflow
+artifact finds no `windows-x86_64` in the feed and reports itself up to date
+(`platform_missing`).
+
+`PR CI` builds no desktop installer, as for macOS. To try a branch's Windows
+build before a tag, run the smoke build on it by hand
+(`gh workflow run desktop_windows.yml --ref <branch>`). Without a Windows
+machine, check that the Windows code paths compile with
+[cargo-xwin](https://github.com/rust-cross/cargo-xwin) and a rustup toolchain
+that has the `x86_64-pc-windows-msvc` target (the Nix shell's has not):
+
+```sh
+AWS_LC_SYS_PREBUILT_NASM=1 SQLX_OFFLINE=true \
+  cargo xwin clippy --manifest-path apps/web/tauri/Cargo.toml -p app --target x86_64-pc-windows-msvc
+```
+
+It needs `clang-cl`, `lld-link` and `llvm-lib` on `PATH` (`nix shell
+nixpkgs#clang nixpkgs#lld nixpkgs#llvm`), an `apps/web/dist/index.html`, and
+`development` in `.macro-tauri-env`.
+
+The same setup builds an unsigned debug installer, which checks the NSIS
+template and `windows/installer-hooks.nsh` (CI's tauri-cli release, plus
+`nixpkgs#nsis` for `makensis`), from `apps/web/tauri/src-tauri`:
+
+```sh
+cargo-tauri build --debug --runner cargo-xwin --target x86_64-pc-windows-msvc \
+  --bundles nsis --config '{"build":{"beforeBuildCommand":""}}'
+```
 
 ## Desktop window state
 
@@ -690,10 +924,54 @@ Launching Macro while it is already running exits the new process in
 then unhides the app and shows, unminimizes and focuses its window, rebuilding
 it from the startup config if it no longer exists (`src/desktop/main_window.rs`).
 
+## Desktop web bundle checks
+
+The bundle updater checks for an OTA bundle when it starts, and after an
+applied bundle reloads the page. Mobile checks again each time the app returns
+to the foreground (the `#[cfg(mobile)]` resume handler in `src/lib.rs`).
+Desktop does it from the page (`src/lib/tauri/bundle-update-checks.ts`):
+every 30 minutes, and when the window comes to the front or the computer
+wakes 10 minutes or more after the last check, timed by the wall clock. It
+asks only while no check runs and no downloaded bundle waits, not while
+Restart to update prepares, and not at all in a build that never checks by
+itself (debug, recording) until someone checks by hand. A production app asks
+the production auth service, which offers only the production web deploy
+(`macro.com/app/bundle-manifest.json`). A downloaded bundle applies by
+itself (`src/lib/tauri/bundle-auto-apply.tsx`) when the person won't notice
+and a reload loses nothing. The window must be in the background (hidden or
+not focused) or have had no input (pointer, keys, wheel) for 60 seconds. A
+window that lost focus within 1.5 seconds of a click or key press in it
+probably opened a dialog of its own (a file chooser, a save panel), so that
+doesn't count as the background: nothing applies until focus comes back or
+the window is hidden. A withdrawn bundle (`ClearRequired`) reverts to the
+embedded one under the same rules, without the toast. No
+reload hold may be set, focus may not be in a text field with text in it, and
+Restart to update may not be preparing. It tries when the download finishes,
+when the last hold is released, when focus leaves a field or the window, when
+text in a field changes, when the window is hidden, and once input has
+stopped for 60 seconds. It first saves registered editors and local query
+persistence, as Restart to update does, giving up after 15 seconds; if the
+person came back meanwhile it waits for the next quiet moment, and after a
+click or key press during the save it saves again before applying. The document the reload opens shows a "Page reloaded to start latest
+version of Macro." toast, once the updater acknowledges it loaded the new
+bundle (`ack_bundle_update_reload`) and the page that applied it left its
+marker in session storage; an update applied at launch shows nothing. The
+rail offers no button for it. Every check the page
+sees becomes a PostHog `native_bundle_check` event and a `native.bundle.check`
+span (`src/observability/native-bundle-check.ts`) with its trigger
+(`startup`, `timer`, `wake`, `focus`, or `other` for Settings and Restart
+staging), outcome, and whether it downloaded; `partial` marks a startup check
+the page saw only after it began. A check the updater refused to start is
+reported as `failed` with the trigger the page asked for.
+
 ## Desktop native updates
 
-Release builds for macOS (Apple silicon and Intel) and Linux AppImage check for native updates
-after startup and every six hours. The download streams into
+Release builds for macOS (Apple silicon and Intel), Linux AppImage and Windows
+check for native updates after startup and every six hours by the wall clock:
+the wait reads the clock once a minute, because Tokio's monotonic timers stop
+while the computer sleeps, so a check that came due during sleep runs within a
+minute of waking. A window coming to the front six hours or more after the
+last check starts one too (`desktop_update::on_focus`). The download streams into
 `native-update/` under the app's local data directory (Application Support on
 macOS, never a purgeable cache): `download.partial` while it arrives,
 `download.bin` once complete, and `download.json` naming the version and
@@ -707,20 +985,57 @@ file is verified with Tauri's updater signature (the updater's own
 `minisign-verify` check, `desktop_update/desktop/download.rs`) before it becomes
 eligible for installation, and read and verified again just before installing;
 bytes that fail are deleted, so the next check downloads afresh. A successful
-install deletes them too. Without an app data directory native updates stay
-disabled. The download uses the updater's timeout and proxy settings. A ready update installs on normal app quit;
+install (on Windows, starting the installer) deletes them too. Without an app data directory native updates stay
+disabled. The download uses the updater's timeout and proxy settings. While
+the app stays open, the six-hourly check keeps running with an update ready, so
+an app left open for days doesn't install the first update it downloaded and
+find the next one on relaunch. A newer release downloads into `native-update/next/`
+while the ready update stays installable, and replaces it, in one rename, only
+once verified; it is then offered as a new update, not as another try at an
+install that failed (`failedInstallVersion` is cleared). A failed download, a feed
+that offers nothing newer, or a release this Mac can't run leaves the ready
+update as it is. The next launch deletes a staged download a quit left
+behind. A feed with no build for this platform (Windows while its releases
+are unpublished, or a platform whose publish failed) offers nothing: the
+updater refuses it before comparing versions, so the check reports
+`platform_missing`, shows the app as up to date, keeps a ready or saved
+download, and checks again on the six-hour timer instead of retrying.
+A ready update installs on normal app quit;
 closing/hiding a window only installs if it actually exits the app. No network
 work is started during quit. Errors retry with backoff.
 
 The ready notification and Settings → Desktop App offer **Restart to update**. Explicit
 restart waits for registered canvas/PDF saves and local query persistence, and is
 blocked during calls, uploads and imports. Native installation closes the native
-cache and excludes concurrent frontend OTA reloads. Neither update channel wipes
-user data. Mobile updates remain managed by the app stores. Debug, recording,
+cache and excludes concurrent frontend OTA reloads. On Windows the app stops
+macrod, starts the verified NSIS installer in passive mode and quits normally;
+the installer reopens Macro only after **Restart to update**
+(`desktop_update/desktop/windows_installer.rs`). The updater plugin's own
+`install()` is not used there: it exits the process itself, skipping the
+app's exit handling, and always reopens the app, which on Windows would follow
+closing the last window. Neither update channel wipes
+user data.
+
+Before Restart installs, the page checks for the deployed web bundle and waits up to
+10 seconds for it to download (`stageDeployedBundle`, `src/lib/tauri/stage-bundle.ts`;
+span `native.update.stage_bundle` with its outcome), then restarts whatever the
+check found. A new release embeds the bundle from its release commit, which is
+usually older than the deployed one, so without this the first launch would
+download it and reload a second time to apply it. The download stays
+pending (`pending_bundle_root`), and startup keeps it even when it rejects the
+saved bundle the old app ran, and prefers it over a saved bundle it is newer than;
+it is applied before the first document loads, so the new launch reports
+`native_bundle_startup_selection=completed_download`. A check that no longer
+offers a pending download (a rolled-back deploy) forgets it, so a later launch
+can't start on it. Installs on quit don't stage, since quitting starts no network
+work, and neither does a restart that unfinished or unsaved work blocks. Mobile updates remain managed by the app stores. Debug, recording,
 branch, and `--no-default-features` builds do not auto-install native updates.
 
 When an install fails, **Restart to update** relaunches the version still
-installed; a quit stays quit, because the person asked to quit. The common
+installed; a quit stays quit, because the person asked to quit. On Windows the
+app's part ends once the NSIS installer starts, and the installer reopens Macro
+itself, so the app only exits; it relaunches only when the installer could not
+start. The common
 failures (a read-only or translocated bundle, a declined admin prompt, a bad
 archive) leave the old app in place, and the AppImage updater restores its
 backup. On macOS the pinned updater keeps its backup of the old app in a
@@ -741,7 +1056,8 @@ restarts to install it.
 `../desktop-release.json` is the public release configuration; its checked-in
 defaults disable updates for local builds. `bun apps/web/scripts/desktop-release.mjs prepare <ref>`
 (run from the repository root) updates this tracked file in CI
-before Nix evaluates either package. Both packages receive the same native version,
+before Nix evaluates either package (and before the Windows frontend job builds
+the Windows release config). Every package receives the same native version,
 OTA compatibility build number, and source commit timestamp for the embedded
 frontend. That timestamp is earlier than the OTA bundle the web deploy builds from
 the same commit (numbered by build time), so the embedded bundle manifest also
@@ -758,16 +1074,24 @@ The combined desktop workflow is the only publisher. It exports the final
 relocated/signed macOS app, notarizes and staples it, and archives it as
 `.app.tar.gz`, once per Mac architecture. The Intel build
 (`Macro-<version>-x86_64-darwin.{dmg,app.tar.gz}`, feed key `darwin-x86_64`)
-is optional: release tags build it only once
-`../desktop-cef/cef-codecs.json` pins its codec CEF, and a failed or skipped
-Intel build still publishes the others, leaving `darwin-x86_64` out of that
-release's feed. Installed Intel apps then report a failed check (the feed has no
-entry for them) and stay on their version until a release includes it; the feed
-has one version for every platform, so an older Intel package can't be carried
-forward. A failed Intel build raises the native-build alert. Rerunning it adds
-`darwin-x86_64` to that version's feed: publication accepts a same-version feed
-that only adds platforms and leaves every listed one unchanged. The Linux AppImage and macOS archive receive updater signatures
-outside Nix. `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+runs on release tags only once `../desktop-cef/cef-codecs.json` pins its codec
+CEF.
+
+Every platform publishes on its own. Each attaches its installer to the
+versioned release as soon as it builds (`publish-linux`, `publish-macos`,
+`publish-macos-x86_64`, `publish-windows`). `publish-release` waits for all of
+them and the Mac QA, then signs and lists in the feed every platform whose
+installer reached the release, the Mac apps only once QA passed; it runs when
+at least one platform may be listed, so nothing is promoted when nothing built.
+A platform whose build failed or was skipped is left out of that release's
+feed. Its installed apps then report a failed check (the feed has no entry for
+them) and stay on their version until a release includes it; the feed has one
+version for every platform, so an older package can't be carried forward. A
+failed build raises the native-build alert. Rerunning its failed jobs (never
+"Re-run all jobs", which would re-upload installers the feed already signed)
+adds the platform to that version's feed: publication merges a same-version feed into the
+promoted one, adding platforms and refusing to change any listed one. The Linux AppImage, the macOS archives and, when
+it is released, the Windows installer receive updater signatures outside Nix. `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 live in Doppler `macos-release/prd`, read using the existing
 `MACOS_RELEASE_DOPPLER_TOKEN` CI secret. Only the corresponding public key is
 committed. Keep this private key: changing the embedded key requires a transition
@@ -787,17 +1111,19 @@ exists. Promotions are serialized and reject older/equal versions; unrelated SDK
 or daemon releases cannot move the desktop update feed. A brief missing manifest
 during replacement is treated as a retryable check error.
 
-Promotion waits for the `QA macOS release app` job: it mounts the notarized DMG
+Promotion of the Mac apps waits for the `QA macOS release app` job: it mounts the notarized DMG
 the release built, checks it against the build's `macro-dmg-SHA256SUMS` and its
 stapled Gatekeeper verdict, and launches the app from it on the macOS runner's
 GUI session with the smoke suite of `apps/web/tests/macos/qa.mjs` (window,
 screenshot, soak, crash report, clean quit, app log). A launch that shows no
 window or screenshot is retried once; a crash, crash report, panic or a second
-failed launch fails the job, so `desktop-stable` and its download links keep the
-previous version, and `Alert native build failures` says so in its post. The
-versioned release still gets the installers `publish-installers` attaches, but
-not the update signatures `publish-release` makes, so `Desktop Release Watch`
-reports those missing 4 hours later unless a re-run has promoted the release.
+failed launch fails the job, so the Mac apps are left out of the feed (installed
+Mac apps stay on their version) and their download links keep the previous
+installers while the other platforms are promoted, and `Alert native build
+failures` says so in its post. The versioned release still gets the Mac
+installers `publish-macos` attaches, but not their update signatures
+`publish-release` makes, so `Desktop Release Watch` reports those missing 4
+hours later unless a re-run has promoted the Mac apps.
 The release app embeds the production PostHog key, so the job blocks the
 analytics proxy host (read from `src/lib/analytics/analytics.ts`) in
 `/etc/hosts` before the launch. The job's `macos-qa-release-*` artifact holds
@@ -809,20 +1135,20 @@ adds the src-tauri `cargo test`, linked with the DMG build's Apple linker
 
 Public download links never name a version. While `desktop-stable` serves a
 release's `latest.json`, the next step of the same job copies that release's
-installers onto `desktop-stable` as `Macro-macos-arm64.dmg` and
-`Macro-linux-x86_64.AppImage`, so they always match what auto-update installs. Each
+installers onto `desktop-stable` as `Macro-macos-arm64.dmg`,
+`Macro-macos-x86_64.dmg` and `Macro-linux-x86_64.AppImage`, so they always match what auto-update installs. Each
 copy is uploaded under a staging name and then renamed over the old one, so the
 link is never missing for the length of an upload; an installer whose bytes are
 already there is skipped, and reruns of an older tag change nothing. Customers
-use `https://macro.com/download/mac` and `/download/linux`, which the website's
+use `https://macro.com/download/mac`, `/download/mac-intel` and
+`/download/linux`, which the website's
 edge redirects to those assets (`apps/marketing/seo/download-redirects.json`), so
 the hosting can move without changing the links. A new platform (Windows) adds a
 fixed name in `publish_desktop_download_links.sh` and a redirect in that
-manifest. The Intel Mac installer becomes `Macro-macos-x86_64.dmg` only from a
-release that built it; one without it leaves the previous copy, which installs
-and then updates itself. Its redirect, `/download/mac-intel`, is added to the
-manifest after the first release that publishes it, and both download pages
-offer Intel only while the manifest has it.
+manifest. Each installer is replaced only by a release that lists its platform
+in the feed; one without it leaves the previous copy, which installs and then
+updates itself. Both download pages offer Intel only while the manifest has
+`/download/mac-intel`.
 
 Failed releases post to the Macro Alerts channel. `Alert native build failures`
 posts when any job of `Build Desktop on Tag` fails or times out, or when a tag's
@@ -835,7 +1161,7 @@ never start, wait for a runner or end without uploading.
 
 Bootstrap requires one manual native upgrade: older binaries cannot acquire the
 Rust updater through a frontend OTA. Before promoting the first release, test two
-consecutive signed builds on installed macOS and Linux apps, including offline
+consecutive signed builds on installed macOS, Linux and Windows apps, including offline
 launch, read-only install locations, quit, restart, and preservation of local data.
 Builds run directly from a mounted DMG or the Nix store are not writable installed
 apps. For a broken release, stop promotion and release the last working code under
@@ -848,7 +1174,11 @@ event and an OTel span, sent by the frontend because the host has no exporter.
 The coordinator queues up to 32 reports (`desktop_update/report.rs`) and emits
 `native-update-report`. The page drains them with `take_native_update_reports`
 when it mounts and after each emit, so each report goes out once. A check
-reports `up_to_date`, `needs_newer_os` (a newer release whose
+carries `check_trigger` (`launch`, `timer`, `wake`, `focus`, `retry`, or
+`bundle_required` when the web bundle updater asked; null for installs) and
+reports `up_to_date`, `platform_missing` (the feed has no build for this
+platform; not a failure, so a macOS or Linux publish that left its platform out of
+the feed shows only as this outcome), `needs_newer_os` (a newer release whose
 `minimumSystemVersion` this Mac is below, with that minimum; not downloaded),
 `update_found` then `downloaded` (with `resumed_bytes`, the bytes kept from an
 earlier launch or attempt; equal to `download_bytes` when a saved download was
@@ -975,29 +1305,49 @@ and abrupt exit, export failures, or buffer overflow can lose telemetry.
 
 Memory fields (bytes):
 
-- `macro.memory.native.{rss_bytes,footprint_bytes}`: Rust host process.
-- `macro.memory.web_content.{rss_bytes,footprint_bytes}`: frontend WebContent processes.
-- `macro.memory.gpu.*` / `macro.memory.network.*`: attributed WebKit helpers.
-- `macro.memory.frontend.footprint_bytes`: sum of measured WebKit helper footprints.
+- `macro.memory.native.{rss_bytes,footprint_bytes}`: Rust host process, which is
+  also Chromium's browser process in the CEF build.
+- `macro.memory.web_content.{rss_bytes,footprint_bytes}`: frontend processes:
+  WebKit WebContent, or Chromium renderers (`<app> Helper (Renderer)`).
+- `macro.memory.gpu.*`: the WebKit GPU process or `<app> Helper (GPU)`.
+- `macro.memory.network.*`: the WebKit networking process (WKWebView only).
+- `macro.memory.utility.*`: Chromium utility processes (network service,
+  storage, audio), from `<app> Helper` and its Plugin and Alerts variants
+  (CEF only). A role follows the helper bundle a process runs from, so a
+  utility process Chromium starts from the Renderer helper (one that needs JIT)
+  counts as `web_content`.
+- `macro.memory.frontend.footprint_bytes`: sum of measured helper footprints.
 - `macro.memory.app.footprint_bytes`: native + frontend footprint sum, present only
-  when the native host and WebContent were measured with no helper-read failures.
+  when the native host and a frontend process were measured with no helper-read
+  failures.
 - `macro.memory.frontend.status`: `available`, `partial`, or `unavailable`.
 - `macro.memory.timestamp_ms` / `sample_age_ms`: native sample time and its age.
+
+Launches that are not recording report the process fields above, with
+`macro.memory.status=current` and the sample's `macro.memory.error` when it has
+one, on the perf-sampled `app.runtime.sample` (once a minute while visible): on
+macOS the frontend asks the host for one sample (`sample_desktop_memory`) each
+time. They have no `sequence` or `sample_age_ms`. A request that takes over three
+seconds reports only `macro.memory.status=timeout`; binaries without the command
+leave the fields out.
 
 These are process memory measurements, not JavaScript heap/allocation profiles.
 RSS and macOS physical footprint have different accounting; sums are explicitly
 process sums and need not equal Activity Monitor's app total.
 
 macOS sampling uses `proc_pid_rusage`. The sampler recognizes WebKit helpers in
-older WKWebView builds; Chromium desktop builds currently report only native
-process memory and mark frontend coverage unavailable. WebKit helpers are XPC
+WKWebView builds and the CEF helper apps the bundler names after the main
+executable (`process_roles.rs`). WebKit helpers are XPC
 processes, so PPID alone is insufficient. Attribution resolves the optional
 private libSystem SPI
 `responsibility_get_pid_responsible_for_pid` at runtime and includes only known
-WebKit helpers whose responsible PID is this app. If the SPI, permissions, or
-attribution are unavailable, frontend coverage is explicitly unavailable. Never
+helpers whose responsible PID is this app, or, for a Chromium helper that
+disclaims responsibility, whose parent PID is. Without the SPI only the app's
+own child processes (CEF helpers) are attributed. If permissions or attribution
+are unavailable, frontend coverage is explicitly unavailable. Never
 sum every WebKit process on the machine. Launch through `open`/LaunchServices:
-executing the binary directly from a terminal may attribute helpers to Terminal.
+executing the binary directly from a terminal may attribute WebKit helpers to
+Terminal.
 Memory recording is currently macOS-only; normal runtime identification works on
 all Tauri platforms. The private attribution API is a compatibility consideration
 for future App Store distribution.

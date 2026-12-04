@@ -1,35 +1,8 @@
 #[cfg(test)]
 mod test;
 
+use item_filters::ast::email::AttachmentKind;
 use sqlx::types::Uuid;
-
-// updates a thread's archived status to the passed boolean without performing checks
-#[tracing::instrument(skip(conn), err)]
-pub async fn update_inbox_visible_status(
-    conn: &mut sqlx::PgConnection,
-    thread_id: Uuid,
-    link_id: Uuid,
-    inbox_visible: bool,
-) -> anyhow::Result<()> {
-    sqlx::query!(
-        r#"
-        UPDATE email_threads
-        SET
-            inbox_visible = $1,
-            updated_at = NOW()
-        WHERE
-            id = $2 AND
-            link_id = $3
-        "#,
-        inbox_visible,
-        thread_id,
-        link_id,
-    )
-    .execute(conn)
-    .await?;
-
-    Ok(())
-}
 
 #[tracing::instrument(skip(executor), err)]
 pub async fn update_thread_read_status<'e, E>(
@@ -89,30 +62,16 @@ pub async fn update_thread_provider_id(
     Ok(())
 }
 
-/// MIME type prefixes behind the email filter's PDF attachment kind. Mirrors
-/// the web client's attachment filters in `next-soup/filters/predicates.ts`.
-pub const PDF_MIME_PREFIXES: &[&str] = &["application/pdf"];
+/// MIME type prefixes behind the email filter's PDF attachment kind, from
+/// the attachment kind the local Mail index also reads. Mirrors the web
+/// client's attachment filters in `next-soup/filters/predicates.ts`.
+pub const PDF_MIME_PREFIXES: &[&str] = AttachmentKind::Pdf.mime_prefixes();
 
 /// MIME type prefixes behind the image attachment kind.
-pub const IMAGE_MIME_PREFIXES: &[&str] = &[
-    "image/png",
-    "image/jpeg",
-    "image/gif",
-    "image/webp",
-    "image/svg+xml",
-];
+pub const IMAGE_MIME_PREFIXES: &[&str] = AttachmentKind::Image.mime_prefixes();
 
 /// MIME type prefixes behind the document attachment kind.
-pub const DOCUMENT_MIME_PREFIXES: &[&str] = &[
-    "application/msword",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.ms-excel",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "application/vnd.ms-powerpoint",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "text/plain",
-    "text/csv",
-];
+pub const DOCUMENT_MIME_PREFIXES: &[&str] = AttachmentKind::Document.mime_prefixes();
 
 /// `LIKE` patterns matching any of `prefixes` as a literal prefix.
 pub(crate) fn like_prefixes(prefixes: &[&str]) -> Vec<String> {
@@ -305,7 +264,9 @@ pub async fn backfill_attachment_kind_flags_in_blocks(
 /// One statement reads the whole mailbox and holds the row locks of every
 /// thread it flags until it commits, so it refuses a mailbox of more than
 /// `max_threads` threads; [`backfill_attachment_kind_flags_in_blocks`] covers
-/// those.
+/// those. It looks up each of the mailbox's messages' attachments by
+/// `message_id`: joined directly, the planner sizes the mailbox at the table
+/// average and hash-joins a full scan of `email_attachments`.
 #[tracing::instrument(skip(pool), err)]
 pub async fn backfill_link_attachment_kind_flags(
     pool: &sqlx::PgPool,
@@ -343,12 +304,18 @@ pub async fn backfill_link_attachment_kind_flags(
         FROM (
             SELECT
                 m.thread_id,
-                COALESCE(bool_or(a.mime_type LIKE ANY($2::text[])), false) AS has_pdf,
-                COALESCE(bool_or(a.mime_type LIKE ANY($3::text[])), false) AS has_image,
-                COALESCE(bool_or(a.mime_type LIKE ANY($4::text[])), false) AS has_document
-            FROM email_messages m
-            JOIN email_attachments a ON a.message_id = m.id
-            WHERE m.link_id = $1
+                COALESCE(bool_or(per_message.has_pdf), false) AS has_pdf,
+                COALESCE(bool_or(per_message.has_image), false) AS has_image,
+                COALESCE(bool_or(per_message.has_document), false) AS has_document
+            FROM (SELECT id, thread_id FROM email_messages WHERE link_id = $1 OFFSET 0) m
+            CROSS JOIN LATERAL (
+                SELECT
+                    bool_or(a.mime_type LIKE ANY($2::text[])) AS has_pdf,
+                    bool_or(a.mime_type LIKE ANY($3::text[])) AS has_image,
+                    bool_or(a.mime_type LIKE ANY($4::text[])) AS has_document
+                FROM email_attachments a
+                WHERE a.message_id = m.id
+            ) per_message
             GROUP BY m.thread_id
         ) kinds
         WHERE t.id = kinds.thread_id
@@ -455,7 +422,7 @@ pub async fn recompute_thread_metadata(
             FROM email_messages m JOIN email_message_mailbox_facts f ON f.id = m.id
             WHERE m.thread_id = $1 AND m.link_id = $2 AND f.is_present
         ), aggregate AS (
-            SELECT COALESCE(bool_or(in_inbox AND NOT in_sent),false) AS mailbox_visible,
+            SELECT COALESCE(bool_or(in_inbox AND NOT in_sent AND NOT in_trash AND NOT in_junk),false) AS mailbox_visible,
                 COALESCE(bool_or(macro_draft),false) AS has_macro_draft,
                 COALESCE(bool_or(in_inbox AND NOT in_trash AND NOT in_junk),false) AS has_inbox,
                 COALESCE(bool_and(is_read),true) AS is_read,

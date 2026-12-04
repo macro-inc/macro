@@ -5,7 +5,7 @@ Search uses the same 40px glass island as Filters. Tasks and Projects lists rese
 
 ## Surface
 
-The main Tasks list (List layout, not project or CRM task lists) starts with the Tasks `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows, so list keyboard focus skips it.
+The main Tasks list (List layout, not project or CRM task lists) starts with the Tasks `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows, so list keyboard focus skips it. Enter on it plays or dismisses the tutorial instead of opening the highlighted task; any other button or link beside the task rows (a sidebar view, a column header, **Filter**, **New**, a group's **Retry** after more tasks failed to load) also does what a click does, a button inside a task row that a click left focused (its checkbox, status or priority) still leaves Enter to the list, and the arrow keys bring the keyboard back into the list (the list controller's `element` option).
 
 `Go to Tasks` → `/app/component/tasks`. Task views: `My tasks`, `All tasks`, and `Created by me`.
 The single-row desktop header contains the title, `Filter`, a separate
@@ -70,6 +70,11 @@ The Tasks dock button stays selected while browsing projects. The project list's
 floating **Project** action opens the initiative composer, not the Drive folder
 dialog. Search and filters sit on the right of the header, with navigation on the
 left; the Search projects hotkey focuses the same expandable field.
+On desktop, Enter on a focused button beside the project rows (the header's
+Sort, Group, Filter, layout and Search buttons, the selection toolbar's
+**Clear**) or on **Load more projects** does what a click does instead of
+opening the highlighted project, and the arrow keys bring the keyboard back
+into the list (the list controller's `element` option).
 The filter button
 opens Sort, Group, Status, Priority, Assignee, and Due date controls. Project rows
 keep Status, Priority, Assignees, Due date, and Updated columns on desktop/tablet.
@@ -97,9 +102,27 @@ rows for Tasks. The mobile skeleton uses the same compact insets as the content.
 The description has its own subtle three-line skeleton while its collaborative
 editor initializes; the project title, properties, and discussion stay visible.
 
+**Project templates.**
+
+With `enable-project-templates`, desktop and phone project composers offer a
+Template picker, New template, and Edit. Template triggers remain visible while data loads; loading stays inside the open menu without suspending the surrounding composer. Template editing opens independently;
+cancelling preserves the project draft. Choosing a different template confirms
+replacement of edited fields. Templates are personal or team-owned. Both editors have a bare neutral layout icon and a wide 120-character name with matched placeholder sizing and a neutral underline that accents on focus. Sharing appears only in the footer. Empty names disable Save. No ownership menu or editor avatars appear. Dirty Close, Cancel, Escape, and outside interaction ask before discarding; pristine editors close directly. Delete template sits in the header as text on desktop and a trash button on phones; Cancel/Save stay in the footer. No starter editor, list, or section appears in the web UI; stored blueprints and empty-starter templates remain supported.
+
+The date popover uses one flat searchable list of fixed dates and relative rules. Typing 10 offers 10 days, 10 weeks, and a fixed calendar day. Relative rows show the calculated date at right; nonzero multiples of seven display as weeks, and negative offsets read before the anchor. Custom date opens the calendar and Clear date removes the value. Phone sheets fill the available height; Cancel discards tentative picks and Done applies them. New start defaults use apply day. Relative project due dates follow draft start or apply day when unset. Editing a composer date detaches that draft date only. Verify keyboard navigation, clearing, fixed/relative switching, and live recalculation after changing project start.
+Start and due stay adjacent on one row without duplicates and show only their values once set. Start rules read Immediately, Day after, 3 days after, or 1 week after; due rules read Start + 2 weeks or Start + 3 days. Full rules stay in tooltips. When used, Relative to start, and Fixed date group headers make rule types explicit, with muted resolved dates. Date menus name their target property on desktop and phone; unset pills use standard dimmed property placeholders. Custom date and Clear date stay pinned below scrolling options. Current values retain their checkmark. Deletion removes cached choices immediately and restores them on error.
+
+The project title menu's **Save project as template** captures its fields and
+current open tasks, converting dates to offsets. More than 100 open tasks fails
+without truncation. A partial creation reopens the failed draft with progress and
+read-only fields; **Retry creation** finishes the same project without duplicate
+starters, including after its template is deleted. **Clear Draft** explicitly
+starts a different project. Verify desktop and phone picker, authoring, capture,
+and retry flows.
+
 Priority groups appear in **Urgent → High → Medium → Low** order, followed by
-the unset-priority group, in desktop and mobile lists. Verify this order with
-REST and GraphQL Soup before and after refresh; item sorting is independent.
+the unset-priority group, in desktop and mobile lists. Verify this order
+before and after refresh; item sorting is independent.
 
 Task lists, including project and CRM task lists, load a group's next page when
 the end of that group scrolls into view, with a spinner row instead of a
@@ -217,6 +240,15 @@ split, and an already open project is focused instead of opened again), and the
 caret changes the project. Hovering the name turns its icon into an arrow. People
 who can't edit the task get the name alone, so they can still open the project.
 An empty or unavailable project keeps the plain pill, and composers never split it.
+Every picker that changes a task's Project (the task composer on desktop and
+touch, the pill beneath a task title, the Properties side panel, board cards)
+ends with a create row below the list. With nothing typed it reads **New
+project** and opens the project composer in a dialog (a drawer on phones); the
+dialog stays open until the server creates the project, which then becomes the
+task's project, and a failure keeps the draft with the reason. A typed name no
+listed project has reads **Create project “<name>”**: the project is created at
+once, shared with the team, and selected. The row and bulk **Set project** menus
+list existing projects only.
 Other single-value entity rows in the Properties side panel, such as Parent Task
 or a custom property holding one contact, company, document or project, split
 the same way: click the name to open the item (shift-click for a new split; an
@@ -229,10 +261,25 @@ icons, including empty values. The tags selector in that row has a 36px minimum
 touch height.
 Task-list tags and property icons retain their separate compact sizing.
 Empty values in the Properties panel show No status, No priority, Unassigned,
-No due date, or No project with the shared empty-value icons; custom fields show
-Not set. Click the empty value to open its existing picker or inline editor.
+No due date, No start date (with start dates), or No project with the shared
+empty-value icons; custom fields show Not set. Click the empty value to open its existing picker or inline editor.
 The Properties panel also uses 16px Project icons on touch, for both assigned
 and empty values, without changing desktop sizes.
+People who can use CRM (signed in, in a team with CRM, with access proven: the
+people who get the composer's **Customer / Contact** pill) also see
+**Companies** and **Contacts** on every task, on desktop and in the phone sheet,
+empty until set: each row's **Add** opens its company or contact picker, and the
+first pick saves the property. They are the first list rows, above Subtasks,
+Depends On and Relevant Docs, and offer no remove action until they hold a
+value; removing a set row, or its last value, brings the plain empty row back,
+on a phone too. Neither is pinned below the title by default, and the panel's
+**Add property** doesn't offer them.
+Signed-out viewers, people in no team, and members whose access is denied,
+or whose first check is still running or failed, see neither row, even on a
+task that holds a value or once held one, nor a Companies or Contacts pill
+pinned below the title, and **Add property** doesn't offer them either; the
+values stay stored. The rows appear once the check proves access, and a later
+re-check keeps them until it proves a denial.
 Enter activates a pill or any other document control holding focus, including one
 that gets focus back when its picker or menu closes, however it closed. After a
 mouse click on a control, Enter still moves to the editor. Tab reaches an editable
@@ -336,8 +383,11 @@ keyboard shortcut sheet and command menu drop **Sort tasks** (S does nothing), a
 the mobile drawer omits its Sort section. The list's column headers stop sorting:
 Due date shows a plain label, and Updated keeps a static descending arrow whatever
 the stored sort is. Clearing search brings back the stored sort and every control
-unchanged. CRM task lists search by rerunning their own query, so their column
-headers keep sorting during a search.
+unchanged. CRM task lists search by rerunning their own query, so their Task and
+Updated headers keep sorting during a search. That query swaps a due or start
+date sort for Updated, newest first, so the Due date header shows a plain label
+while searching and Updated shows the descending arrow in place of a selected date
+sort.
 Boards group the loaded search results as before, without complete counts or grouped-search requests.
 
 **Filter → Due date** offers Overdue, Today, Tomorrow, Next 7 days, Later,
@@ -388,40 +438,58 @@ a start filter not at all; the URL and saved view keep what they hold.
 Behind `enable-task-start-date` (on in dev), tasks and projects have a Start Date
 (system property `00000001-0000-0000-0000-000000000015`) beside Due Date. It is
 optional: nothing is backfilled, and a task without one looks as it always has.
-With a start, the Due date pill under the title, the list's Due date cell, the
-board card, a project's header pill and its list row read as one range,
-`Nov 23 → Nov 27` (`Nov 23 →` with no due date, and one date when both fall on
-the same day); overdue colours follow the due date only. The Properties panel (desktop and the phone sheet) keeps Start Date
-and Due Date as separate rows, Start Date directly above Due Date.
-Every one of them opens the same picker: Start and Due fields over the date
-suggestions, which set the active field and close the picker as a due date's
-did; **Custom date…** opens a calendar that picks the range. There a start moves
-on to the due date, a due date closes the picker, and a day on the far side of
-the other end moves that end instead, so the range never runs backwards. The
-footer shows the length (`5 days`) with **Clear start** and **Clear both**. The
-task composer's Due date pill opens the same picker (a stacked sheet on phones).
-Start Date is never offered in Add property menus. With the flag off nothing
-shows it, apart from a row already set (by an agent or the SDK), which the
-Properties panel lists like any other property.
 
-**Add time**, under the calendar, gives both ends a time of day (`has_time` on
-the stored value): the start takes the next full hour and the due date an hour
-after it, as a new calendar event does. The picker then lists clock times for
-the active field (**Set start time…** / **Set end time…**; typed times such as
-`3p` work); due times on the start's day show the length each gives (`1h`,
-`1h 30min`). A new start time moves the due date with it, keeping the length;
-**Change day** moves the active end to another day, keeping its time. Times
-follow the calendar's 12/24-hour setting. The footer then reads `2h` with
-**Remove time**, which makes both ends whole days again, and **Clear both**.
-With times, the pills read `Nov 26, 2:00 – 4:00 PM` (`Nov 26, 2:00 PM →
-Nov 28, 4:00 PM` across days); list cells, board cards and project rows write
-times compactly, as calendar events do (`Nov 26, 2–4pm`), and across days show
-the days alone (`Nov 26 → Nov 28`); the Properties rows show `Nov 26, 2pm`.
-When only one end has a time (an agent set a due time on a task with a
-whole-day start), the other end reads as a day: `Nov 20 → Nov 30, 3:00 PM`. A due date with a time is overdue from that moment.
-When a pick moves the start past the saved due date, the picker saves the due
-date first, so the server's start rule never clamps the new start. A date without a time is read and
-written exactly as before. Agents set a time with `date_has_time` on
+The task header and the project header show two pills, Start Date right before
+Due Date. Both keep the calendar icon and a short muted word instead of a name:
+`Start Nov 24, 2026` and `Due Nov 28, 2026`, or `Start` and `Due` alone when
+empty. In the task header Start Date is a default title pill and pins with Due
+Date: unpinning either removes both, and a title pinned before start dates (its
+pins hold only the due date) shows the Start pill beside it. **Unlink** on a
+date pill clears only its own date. The task composer and the new project
+composer show the same two pills. The Properties panel (desktop and the phone
+details) keeps Start Date directly above Due Date; an empty start reads **No
+start date**. The list's Due date cell, the board card and a project's list row
+still read as one range, `Nov 23 → Nov 27` (`Nov 23 →` with no due date, and one
+date when both fall on the same day); overdue colours follow the due date only.
+
+Every pill and row opens its own date's picker; the list cell, board card and
+project row open the Due date picker. On touch each opens a sheet titled with the
+property's name. The picker is a date menu: **Set start date…** / **Set due
+date…**, the suggestions, **Pick a date…**, **Add time** and **Clear date**. A
+suggestion shows the day it lands on only when its label doesn't already say it
+(`In 2 days` — `Thu, Nov 26`; `Today` alone), and a typed date lists one row per
+day (`fri` and `Friday` are one row). ↑/↓ and Ctrl+J/K move, Enter picks, Escape
+closes, and Backspace in an empty search clears the date. **Pick a date…** shows
+the shared calendar: this date filled, the span to the other date tinted. A pick
+saves and closes. Start Date is never offered in Add property menus. With the
+flag off nothing shows it, apart from a row already set (by an agent or the SDK),
+which the Properties panel lists like any other property.
+
+The rules between the dates: a start is kept at the start of its day. A start
+on a day after the due date moves the due date with it, keeping the days between
+(Nov 24 → Nov 28, then start Nov 30: due Dec 4). A due date on a day before the
+start pulls the start back to that day. The other pill and row change at once,
+with no notice. When a pick moves the start past the saved due date, the picker
+saves the due date first, and when it pulls the start back, it saves the start
+first, so the server's start rule never clamps either.
+
+Times belong to each date (`has_time` on the stored value). **Add time** gives
+this date the next full hour on its day; a due date on the day of a start with a
+time gets the hour after the start, as an event's end does. The other date keeps
+its own time, or stays a whole day. A date with a time opens to its clock times
+instead (**Set start time…** / **Set due time…**; typed times such as `3p`
+work); due times on a timed start's day show the length each gives (`1h`,
+`1h 30min`). A new start time moves a timed due date with it, keeping the
+length. Below the times, **Change day** (with the day it changes, `Thu, Nov 26`)
+moves the date to another day at the same time, **Remove time** makes it a whole
+day again, and **Clear date** clears it. A due date without a time on a timed
+start's day is held at the end of that day. Times follow the calendar's
+12/24-hour setting. Pills and Properties rows read a timed date as `Nov 26, 2pm`;
+list cells, board cards and project rows write times compactly, as calendar
+events do (`Nov 26, 2–4pm`), and across days show the days alone (`Nov 26 → Nov
+28`); a range with one timed date reads the other as a day (`Nov 20 → Nov 30,
+3pm`). A due date with a time is overdue from that moment. A date without a time
+is read and written exactly as before. Agents set a time with `date_has_time` on
 SetEntityProperty; the SDK with `tasks.create({ dueDate, startDate, withTimes:
 true })` or `setProperty` with `has_time: true`.
 
@@ -429,6 +497,25 @@ Writers other than the picker (agents, the SDK, quick input, routines, the
 board's deadline move) go through one server rule: the start never lands after
 the due date. A start set after it is saved as the due date, a due date set
 before the start moves the start to it, and neither write is refused.
+
+With `enable-whole-day-dates`, the web app reads a date without a time held at
+00:00 UTC as that local day, and writes every whole day there (pickers, quick
+input, board moves, Gantt drags, task template defaults). Task and project lists send the
+viewer's zone as `timeZone` on their Soup input, continuations included, so the
+server's filters, sorts, date groups and project due filters compare a whole
+day by the viewer's calendar day; the board's local sort and the cache's date
+groups use the same zone. Date saves send the writer's zone with
+`setEntityProperty`, so a timed start on a whole-day due date's day is kept.
+Without the flag, dates are read, written and compared by instant as before.
+To verify, use `Emulation.setTimezoneOverride` with zones west and east of
+UTC: a whole day shows, sorts and groups as the same date in each.
+
+A date arriving starts routines with **Task is due** or **Task starts**
+(`task.due`, `task.starting`; see the Routines section of
+[navigation](navigation.md#routines)): at its time, or at 9:00 on its day in the
+task owner's zone without one. The server keeps the dates still ahead in
+`task_date_firings` (`crates/task_date_firings`), whoever wrote them, and
+checks the task again when the moment comes.
 
 Verify dates around midnight and a daylight-saving transition. Check both sort
 directions with tied and undated tasks. Filter during local and service search,
@@ -470,20 +557,35 @@ is timed each of them shows the live count and stops it. The running timer
 shows in the desktop rail (a card with Stop and log, Open task, Discard) and
 above the phone dock (`timer` float region; the name opens the task, the square
 stops it), on every screen, and its count shows beside the task on its row,
-board card and pill. Stopping saves an entry and toasts "Logged 42m on …" with
-Edit; starting on another task stops and saves the first and toasts what it
+board card and pill. Stopping saves an entry rounded to the nearest minute and
+toasts "Logged 42m" with Edit; a timer stopped under half a minute saves
+nothing (as a discard does) and toasts "Nothing logged: under 30s", and a
+switch away from one drops it without a toast; starting on another task stops
+and saves the first and toasts what it
 saved with Undo (discard the new timer, restart the first from its original
 start, then delete the entry it saved; if that delete fails, the restarted
 timer is discarded so the entry stays the one record). A timer past eight
-hours is refused on stop:
-the dialog sets when you stopped, logs all of it (up to 24 hours) or discards
-it. Timer changes are refused offline, and one that gets no answer (the
+hours is refused on stop, and on a start that would stop it: the dialog sets
+when you stopped, logs all of it (up to 24 hours) or discards it, and a start
+then goes on, its "Logged 9h on …" toast naming the task it stopped. Timer changes are refused offline, and one that gets no answer (the
 request failed, so it may still have landed) re-reads the running timer before
 the next press; the change is never resent. When the server shows it landed,
 the app says nothing (no failure, and no saved-entry toast or Undo, since the
 reply that held them is lost). Other sessions of the same person
 re-read on the gateway's `time_tracking_changed`, and every session re-reads
 when its live connection comes back.
+
+Every surface counts from the timer's stored start, from its first paint: on
+opening the task, after a reload, in a second tab or split, and when a hidden
+tab shows again. The count corrects for the device's clock only with the
+server's time in this page's own replies, timed from halfway through the
+request, never with a copy the cache hands out again later (another tab's
+reply, a re-read after the page was hidden), which would move the count back
+by that copy's age, nor with a reply slower than ten seconds (its request
+waited out a frozen page). Until the server has answered this page's read of
+the running timer, a task's Start is disabled and the phone title menu leaves
+its Start row out, since a cached copy can miss a timer started elsewhere;
+Stop stays available. Before any copy is read, no count shows.
 
 To test the over-limit dialog, start a timer through the API with `startedAt`
 nine hours back (the start accepts any time in the last 24 hours), then stop it
@@ -600,7 +702,7 @@ Saved views are available on main Tasks, not inside Project or CRM task lists.
 
 - Desktop and touch: saved task views appear directly below the built-in task views, with **Create view** as the final item. Saved project views follow the built-in project views inside **Projects**, also ending with **Create view**. There are no separate saved-view section headings or empty-state cards.
 - **Create view** stays available while the list is empty, loading, or showing an error. Enter on the focused button starts a draft rather than opening a task.
-- Every **Create view**, captured **Save view**, or **Duplicate** starts a fresh local draft at the end of its matching sidebar list, selected and marked **Draft**. Saving replaces the draft in place. Closing the naming dialog retains its name, sharing, and settings. Leaving a dirty new draft asks **Save**, **Discard**, or **Cancel**; this includes switching lists/views, opening an item, and closing its pane or tab. A clean draft leaves without asking. Browser close/reload uses the browser's native warning.
+- Every **Create view**, captured **Save view**, or **Duplicate** starts a fresh local draft at the end of its matching sidebar list, selected and marked **Draft**. Saving replaces the draft in place. Closing the naming dialog retains its name, sharing, and settings. Leaving a dirty new draft asks **Discard** or **Keep editing**; this includes switching lists/views, opening an item, and closing its pane or tab. A clean draft leaves without asking. Browser close/reload uses the browser's native warning.
 
 With `enableEntityAppearance` enabled, owners can choose **Change icon** in a saved view's sidebar or header action menu. Desktop embeds the shared icon/color picker; touch opens its sheet. Pick an icon, change its color, choose an emoji, then Remove: every choice saves immediately and Remove preserves the color. Confirm sidebar and breadcrumb agree, including with unsaved filters. Disable the flag: saved appearance remains, but editing disappears and open pickers close. Another team member can see a shared view's appearance but cannot edit it.
 
@@ -611,6 +713,7 @@ With `enableEntityAppearance` enabled, owners can choose **Change icon** in a sa
 - **Edit** opens the shared create/edit dialog with the saved name and team-sharing checkbox prefilled, without saving temporary filter, layout, grouping, or sort changes. Edit and delete dialog titles identify the saved view by name and wrap long names. Both create and edit modes use a 600px-wide dialog that stays within narrow viewports. **Duplicate** opens a private copy with a prefilled “(copy)” name and the original icon and color; duplicating the selected view includes its temporary settings. If the original has unsupported or invalid settings, the dialog warns that the copy omits them and leaves the original unchanged. Edit and Delete leave the current selection unchanged; Duplicate immediately selects its new draft.
 - The optional **Share with team** checkbox shares only the view definition. Its adjacent info icon shows the explanation on hover; click, tap, or keyboard activation opens it without changing the checkbox. Each teammate still sees only permitted items. Both the owner and viewer must currently belong to that team; leaving disables access and rejoining restores it.
 - Leaving an already-saved view or opening task detail discards its temporary edits without prompting. New, unsaved drafts use the leave confirmation instead. The return breadcrumb retains an existing saved-view identity and reloads its stored settings.
+- Choosing a built-in task view leaves the saved view, clears its selection, and applies that built-in view's scope and filters without marking the saved view dirty. This also closes an open task detail. Back restores the saved view with its stored settings; temporary edits are not saved. Check each built-in task view from both a clean and edited saved view on desktop and touch.
 - An unavailable or deleted view shows an explicit unavailable state, not All Tasks under the old name. Unsupported or malformed filters are skipped while supported filters apply immediately. A danger-colored banner above the results names affected filters or view settings without an extra description. If no filters apply, the list shows all permitted tasks, including closed tasks. Loading never changes the saved definition. Unknown tag/person labels retain their filters until deliberately removed. Ordinary **Save changes** is disabled until the app understands every setting or the owner explicitly removes unsupported settings; Edit remains available.
 - Owners can choose **Remove & save** at the right edge of that banner. It removes only skipped settings from the stored definition, preserves supported filters, due date, layout, grouping, sort, and sharing, and leaves temporary edits unsaved. The banner disappears only after a confirmed save; failures retain it for retry, and revision conflicts offer **Reload saved view**.
 - A conflicting save retains the draft and offers **Reload saved view** or **Duplicate**. A network failure also retains the name and sharing inputs.
@@ -633,9 +736,12 @@ a bar starts at the task's Start Date, or at Created at for a task without one,
 and a task whose dates have times draws at those times, with the hours zoom
 available. Bars without a due date fade to transparent at the right edge.
 The fade affects only the bar fill; labels remain visible.
-Their displayed tail is a visual placeholder, not a saved deadline. Invalid or
-missing start dates and due dates before creation are identified rather than
-silently displayed as valid intervals.
+Their displayed tail is a visual placeholder, not a saved deadline. A task or
+project without a Start Date that was due before it was created (before the day
+it was created, for a due date without a time) starts at its due date, as if
+created then: a one-day bar on that day, or, with start dates on, a short mark
+at a due date's time, with no hint. Invalid dates, and a Start Date after the
+due date, are identified rather than silently displayed as valid intervals.
 The calendar fills the available pane width and height, including empty space
 below loaded rows. Zooming, pane resizing, and loading earlier items preserve the
 visible calendar position. On first load, the chart centers on today after its
@@ -722,10 +828,11 @@ groups does not shift its dates. With the flag on, a bar with a due date can be
 dragged across to move both dates, or by either edge to move one; a drag that
 starts mostly up or down still moves it to another group. Only the ends that
 moved are saved, the due date first when the new start passes the saved one. A
-task without a Start Date gains one only when its start edge moves. Whole days
-move by days; a bar with times moves by the zoom's step (days at week and month
-zoom), keeping each end's time of day, and an end saved without a time stays a
-whole day.
+task or project without a Start Date gains one only when its start edge moves,
+or, for a bar drawn from its due date, when its due date moves, so its start
+stays where it was drawn. Whole days move by days; a bar with times moves by
+the zoom's step (days at week and month zoom), keeping each end's time of day,
+and an end saved without a time stays a whole day.
 
 When grouped by Status, Priority, Assignee, or Project, drag a task's list item or
 bar into another visible group to change that property. Projects support Status,
@@ -942,7 +1049,7 @@ It opens a separate `/app/reviews` shell. On wide touch its list stays beside th
 `Authored by me`, `Assigned to me`, `Involves me`, and `Review requests`;
 `Involves me` is selected by default. The selected tab is stored in the URL and
 survives opening a PR and returning through the breadcrumb.
-The top of the Reviews list (List layout) holds the GitHub `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog.
+The top of the Reviews list (List layout) holds the GitHub `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog. Enter on it plays or dismisses the tutorial instead of opening the highlighted pull request; any other button or link beside the pull request rows (the header’s filters, layout and search) also does what a click does, a button inside a pull request row that a click left focused (its checkbox, a link chip) still leaves Enter to the list, and the arrow keys bring the keyboard back into the list (the list controller's `element` option).
 The list contains accessible GitHub pull requests of any status. `Involves me`
 uses the server's participant filter for your linked GitHub account: author,
 requested reviewer, assignee, commenter, or reviewer. Participant IDs are retained
@@ -1150,7 +1257,7 @@ template at the bottom. A check marks the
 selected row. Managers get an edit action on hover or keyboard focus; touch
 keeps it visible. Empty collections and unmatched searches show a brief empty
 state. ArrowDown from search enters the menu; Escape dismisses it. On touch,
-keep the existing picker sheet.
+keep the existing picker sheet. With cached templates and delayed property definitions, the trigger still opens the picker, but loaded rows cannot be selected until the definitions are ready. Once ready, selecting a row applies it and closes the picker.
 
 Browse saved templates without edits: each selection replaces the previous
 fields, defaults, default task title, and description instead of combining
@@ -1163,19 +1270,8 @@ No template restores that text. Clearing a field or removing a property also
 counts as an edit. Reopening a saved draft preserves this distinction. The
 Customer / Contact row participates in defaults without duplicate property pills.
 
-New template opens template mode over the preserved task draft, without a
-replacement confirmation. The New template or Edit template back button returns
-to that unchanged draft. An unframed row above the task title contains the
-template icon and a borderless name input with a visible keyboard-focus treatment.
-New templates start empty with Template name focused; editing does not focus the
-name. Long names truncate. Name edits persist as you type, including clearing the
-name, which disables Save. A new
-template's Share with team switch chooses personal or current-team ownership;
-the switch is hidden without a team. Editing a team template shows the fixed
-team avatar and name, while a personal template shows no ownership label.
-This visibility is separate from the footer's task
-sharing switch. New template captures that switch, and editing changes the stored
-task-sharing default. The ordinary task title, description, and fields remain below
+New template and Edit open their own editor dialog after the picker finishes closing. Confirmed cancellation restores the unchanged task. The header contains a bare neutral layout icon and a wide name with matched placeholder sizing, maxlength 120, and a persistent underline instead of a ring. New names start focused; blank names disable Save. Delete stays in the header, with a trash button on phones. The single Share with team switch in the footer sets ownership for new templates and stays disabled when editing. The created-task sharing default is captured from the original draft and is unchanged by this ownership switch; use the ordinary task composer and Update template to change that default.
+The ordinary task title, description, and fields remain below
 the strip. Both hide Attach and Create More. Save template
 saves only the template, then returns with its fields applied. Existing task
 title, prose, and attachments stay intact; blank title or description takes
@@ -1187,6 +1283,15 @@ are never reusable defaults.
 Use a personal template's Edit action with saved Assignee or Project defaults.
 It must open the saved defaults without applying them to the task draft; Cancel
 must restore that draft unchanged.
+
+Template date fields use one flat searchable rule list in the popover or filling phone sheet, with no Fixed/Relative tabs. New starts default to apply day (+0), labeled Immediately; either date can be cleared. The use-day group is labeled When used. Typing a number offers day/week rules and a fixed calendar day. Custom date opens the calendar. Relative starts count from apply day and due dates count from start, falling back to apply day; rows show their resolved dates. Whole weeks display as weeks and negative rules read before the anchor. Phone Cancel discards tentative picks and Done applies them.
+Change the draft start and verify the due date follows; edit due directly and
+verify later start changes leave that due date unchanged. Template rules must
+remain unchanged by those draft edits. Verify midnight and daylight-saving
+boundaries in the device's time zone, cancellation/recovery, and Create More.
+Recover an interrupted or flag-suspended template editor after local midnight;
+its relative dates must retain the original apply day, separately from the task draft.
+Existing templates with absolute property defaults keep using fixed dates.
 
 Changing an applied template's fields or task-sharing switch adds an accent dot
 to its button and selected picker row. Task title and description changes alone do not add the
@@ -1211,9 +1316,7 @@ team and stored sharing is ignored. Reopen task and template-editor drafts to
 check each switch value; Cancel restores the underlying draft's switch. Verify personal/team creation, draft
 preservation, field-only update
 and reset, no-template selection, repeated Create More, editing, cancellation,
-conflicts, and deletion. Touch retains the tall composer, with Save in its
-reachable header and Cancel in the footer. On phones visibility stacks below
-the name within the strip; Delete remains icon-only. Check that the new-template
+conflicts, and deletion. Touch retains the tall composer with Cancel and Save together in the footer. The ownership switch also stays in the footer on phones; Delete remains icon-only. Check that the new-template
 name receives focus, the task title edits the saved default rather than the
 template name, and Back or Cancel restores the draft.
 At narrow desktop widths, the dropdown stays within the viewport.
@@ -1257,10 +1360,11 @@ The app shell's creation-context provider snapshots the focused pane's preset
 before the composer opens. It reads the layout's existing focus accessor, not a
 global context registry; no detail fetch or navigation-state capture is needed.
 Without a preset, the standard property row and draft are used. The shared
-composer's only flag gate is the Customer / Contact pill below. Create-menu actions, shortcuts, and pane buttons
+composer's only CRM gate is the Customer / Contact pill below. Create-menu actions, shortcuts, and pane buttons
 capture the provider during setup and read the preset when invoked.
 
-Every opening of the
+For people who can use CRM (signed in, in a team with CRM, with access proven;
+not while the check is pending or after it fails), every opening of the
 composer, and Universal Input's task mode, shows one **Customer / Contact** pill, a single-choice picker of companies
 and contacts that writes the Companies and Contacts properties. Picking a company
 leaves the contact unset; picking a contact also sets its company, and the pill
@@ -1307,6 +1411,7 @@ also show up in Files/`All` and in AI-chat document listings.
 To bring tasks over from Linear, Jira, Asana, and other apps, use the **Import
 tasks** card at the bottom of the Tasks sidebar; see
 [Import from connected apps](setup-cards.md#import-from-connected-apps).
+Asana goes through the reviewed importer only with `enable-asana-import` on.
 
 ### Source experiment
 
@@ -1380,7 +1485,8 @@ filters and search, not the selected built-in scope; scope-only empty views do n
 show a no-op Clear Filters action.
 
 On desktop, **Project layout** offers **List** and **Gantt**. Gantt shows one
-bar per visible project from Created at to Due date, using the same search,
+bar per visible project from Created at to Due date, or from its due date when
+that came first, as task Gantt does, using the same search,
 filters, sort, grouping, and pagination as the project list. Click a project
 label or bar to open its overview. Right-click either for its project list menu.
 The same timeline settings apply as in task Gantt, and with the start-date flag
@@ -1471,7 +1577,12 @@ which opens the project in Tasks; pasting it, or an older
 `/app/component/initiative-view~<project-id>~overview` link, into a markdown
 editor inserts a project mention. A link to a project discussion stays a link.
 Project properties live in the shared floating information panel and honor
-project access. Editors can rename the project; its owner can delete it.
+project access. People who can use CRM (the task panel's audience) also see
+empty **Companies** and **Contacts** rows there, desktop and phone, as on a
+task: **Add** opens the company or contact picker, the first pick saves, and
+the panel's **Add property** doesn't offer them; the record's **Projects** tab
+then lists the project (see the CRM guide). Everyone else sees neither row,
+set or not, as on a task. Editors can rename the project; its owner can delete it.
 Deleting a project leaves its tasks in the workspace.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
@@ -1484,6 +1595,24 @@ with Try again, also when it is deleted while its request view is open.
 Project information panels start closed and float over the content at every
 width, both in the Tasks project view and standalone initiative blocks. Opening
 the panel does not resize the content; use its toggle or click outside to close.
+
+After Properties, the panel lists **Referenced by**: the database and pipeline
+rows whose Projects cell names the project (GraphQL `referencingDatabaseRows`
+and `referencingPipelineRows` on the initiative, each at most 200), only those
+the viewer can open (a database grant; for a pipeline, its own grants). A
+read that succeeds with no rows shows no section, so a project nothing
+references has none. A read that fails with nothing to show keeps the section
+with "Couldn't load what references this project." and Retry. A row is the
+References row: its icon and title (a deal's company or contact, named through
+its pipeline when the viewer can't open the record, as the pipeline's own
+cells do; a database row's first column, `Untitled row` when that holds no
+text) with the database or pipeline name after it. Clicking (Shift-click for a
+new split) opens it where it lives: a deal on its company's or contact's page,
+a generic pipeline's row on its pipeline (pipeline routes cannot target a row
+yet), any other row in its database at the row (through the database route's
+`rowId`, so in place and on phones too). The 200 counts only rows the
+viewer can open: each read takes up to 2,000 matches before checking access. The list reads `cache-and-network` as the project opens and again when a
+Projects cell is written here or projects revalidate (pushes, reconnects).
 
 Share (or Cmd+S) opens the same Share menu as tasks and documents: the
 `To: Email or group` field, optional message, access choice, and `Share`
@@ -1709,9 +1838,11 @@ with the PR's status, title, `owner/repo#N`, and line changes. Clicking it opens
 Macro in a new split (in place on touch devices); a PR Macro has not synced yet opens on
 GitHub instead.
 
-Assignees lists and searches current team members and available agents, keeping
-each surface's existing search placeholder, styling, and selected-first ordering
-when opening the picker. Unsearched, it lists you, then team members, then agents
+Assignees lists and searches you, current team members and available agents,
+keeping each surface's existing search placeholder, styling, and selected-first
+ordering when opening the picker. You are listed once, also without a team, so
+an account with no team can assign itself (and see the item under **My tasks**
+or **My projects**). Unsearched, it lists you, then team members, then agents
 with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
 other Assignee filters put **Unassigned** right after you. A search ranks names
 as the @ menu does, lists an agent only when its name or handle holds the typed
@@ -1720,14 +1851,23 @@ matches as well. Team-member limits on the list never hide agents. The rule live
 in `@core/user/people-before-agents`. Rows stay in place while selecting or deselecting.
 Initially selected outsiders remain visible and removable, including references
 absent from contacts. They stay searchable for re-adding while the record stays
-mounted, even after the picker closes. Unrelated non-team contacts stay excluded.
+mounted, even after the picker closes. Unrelated non-team contacts stay excluded
+from names and partial addresses.
 
 The same roster scope applies to task/project creation and editing, bulk Set assignee,
-and desktop/mobile Assignee filters. Existing **Me** and **Unassigned** choices
+and desktop/mobile Assignee filters. In every Assignees picker (not the filters)
+a whole address is an identity: it lists that exact person alone, a teammate or,
+once `/user/get_names` finds their Macro account, anyone else, who is then
+assigned like a teammate. An address with no account is never assigned: on an
+existing task the picker offers `Invite <address>`, which opens the task's Share
+with the address filled in once the picker has closed (Share sends the
+invitation); in the composer, on a project and in the command menu it says the
+person isn't on Macro yet. Existing **Me** and **Unassigned** choices
 keep their semantics; Created by and custom people fields keep their contact lists.
 Check that a teammate absent from contacts appears and can be selected, that
-searching by email cannot select an unassigned outsider, and that an existing
-outsider can be removed. Repeat with keyboard navigation and a touch picker
+a name or part of an address cannot select an unassigned outsider while their
+whole address can, that an address without an account offers Invite on an
+existing task and opens its Share, and that an existing outsider can be removed. Repeat with keyboard navigation and a touch picker
 sheet; Cancel still discards drafts and Done still applies them.
 
 The Assignees picker offers people and available agents together. Agent rows show
@@ -1747,6 +1887,14 @@ description before starting work. The assignment instructions and task details
 are private startup context; no message is posted as you. People and agents
 can remain assigned together. Removing an agent and saving, then assigning it
 again starts a new session; saving an unchanged assignment does not restart it.
+Work an agent teammate starts is held to fan-out limits. A chain of agent runs
+that a teammate's assignment started may be two runs deep: when an agent in the
+second run assigns a task to another agent, that agent posts "I didn't start on
+this task…" in the task's Discussion and no session starts; mentioning it there,
+or removing it from Assignees and adding it again, starts it. At most three
+sessions caused in one teammate's chain run at once; the rest stay queued in
+their sessions and start in order as earlier ones finish. Assignments people
+make, and chains they started, are not limited.
 
 Selecting Status or Priority dismisses the picker immediately, without waiting
 for the save request. With the GraphQL cache active, the pill updates

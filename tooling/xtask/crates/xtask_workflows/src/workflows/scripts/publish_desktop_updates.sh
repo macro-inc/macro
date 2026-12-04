@@ -46,17 +46,29 @@ if gh release view desktop-stable --repo "$RELEASE_REPOSITORY" --json assets > "
         echo "Desktop release already promoted."
         exit 0
       fi
-      # A rerun of an optional build that failed (the Intel Mac app) adds its
-      # platform to the feed this version already published. Allow only that:
-      # every platform already listed, and everything else, must be unchanged.
+      # Each platform publishes on its own, so a rerun of a failed build or of
+      # the Mac QA adds its platform to the feed this version already
+      # published, and a rerun that did not rebuild a listed platform keeps
+      # it. Allow only that: every platform both feeds list, and everything
+      # else, must be unchanged.
       if ! jq -en --slurpfile new release-artifacts/latest.json --slurpfile old "$work_dir/latest.json" '
           $new[0] as $n | $old[0] as $o
           | ($n | del(.platforms)) == ($o | del(.platforms))
-            and ($o.platforms | to_entries | all(. as $e | $n.platforms[$e.key] == $e.value))
-            and ($n.platforms | length) > ($o.platforms | length)' >/dev/null; then
+            and ($n.platforms | to_entries | all(. as $e | ($o.platforms[$e.key] // $e.value) == $e.value))' >/dev/null; then
         echo "Desktop update feed already has version $candidate_version with different content" >&2
         exit 1
       fi
+      jq --slurpfile old "$work_dir/latest.json" '.platforms = ($old[0].platforms + .platforms)' \
+        release-artifacts/latest.json > "$work_dir/merged.json"
+      if jq -en --slurpfile merged "$work_dir/merged.json" --slurpfile old "$work_dir/latest.json" \
+          '$merged[0] == $old[0]' >/dev/null; then
+        # The download links step compares its feed with the promoted one byte for byte.
+        cp "$work_dir/latest.json" release-artifacts/latest.json
+        gh release edit "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --latest
+        echo "The promoted feed already lists every platform this run built."
+        exit 0
+      fi
+      cp "$work_dir/merged.json" release-artifacts/latest.json
       echo "Adding platforms to the promoted feed of version $candidate_version."
       result=0
     fi

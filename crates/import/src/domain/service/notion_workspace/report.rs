@@ -44,7 +44,17 @@ pub(in crate::domain::service) fn report(
 
     let mut report = NotionImportReport {
         status: run.map(|run| run.status),
-        error: run.and_then(|run| run.error.clone()),
+        // Only text written with a kind is Macro's; anything else may be a
+        // provider's text from before kinds were recorded, so the card
+        // shows its generic copy instead (a completed run's summary is
+        // rebuilt below).
+        error: run
+            .filter(|run| {
+                run.error_kind.is_some()
+                    || (run.source == ImportSource::Hubspot && run.status == RunStatus::Completed)
+            })
+            .and_then(|run| run.error.clone()),
+        error_kind: run.and_then(|run| run.error_kind),
         scanned: run
             .filter(|run| run.status == RunStatus::Running)
             .and_then(|run| run.scanned),
@@ -204,13 +214,38 @@ pub(in crate::domain::service) fn report(
 
         match row.kind {
             ImportKind::DataSource => report.data_sources += 1,
-            ImportKind::Issue | ImportKind::JiraIssue => report.issues += 1,
-            ImportKind::Project | ImportKind::JiraProject | ImportKind::JiraEpic => {
-                report.projects += 1
-            }
-            _ => report.pages += 1,
+            ImportKind::Issue
+            | ImportKind::JiraIssue
+            | ImportKind::AsanaTask
+            | ImportKind::ClickupTask => report.issues += 1,
+            ImportKind::Project
+            | ImportKind::JiraProject
+            | ImportKind::JiraEpic
+            | ImportKind::AsanaProject
+            | ImportKind::ClickupWorkspace
+            | ImportKind::ClickupSpace
+            | ImportKind::ClickupFolder
+            | ImportKind::ClickupList => report.projects += 1,
+            ImportKind::Page
+            | ImportKind::Database
+            | ImportKind::Row
+            | ImportKind::Document
+            | ImportKind::Channel
+            | ImportKind::HubspotPipeline
+            | ImportKind::HubspotCompany
+            | ImportKind::HubspotContact
+            | ImportKind::HubspotDeal
+            | ImportKind::AttioPipeline
+            | ImportKind::AttioCompany
+            | ImportKind::AttioPerson
+            | ImportKind::AttioDeal => report.pages += 1,
         }
-        if let Some(copy) = &plan.already_imported {
+        // A row planned to link a teammate's copy whose own write then failed
+        // (its link was refused) is a failure of this review, not a copy.
+        let failed = row.status == ImportStatus::Staged && row.last_error.is_some();
+        if let Some(copy) = &plan.already_imported
+            && !failed
+        {
             report.already_in_macro += 1;
             *importers.entry(copy.by.as_str()).or_insert(0) += 1;
             continue;
@@ -221,13 +256,26 @@ pub(in crate::domain::service) fn report(
         };
         let rows = plan.rows.unwrap_or(0);
         match (decision, row.kind) {
-            (NotionDecision::Copy, ImportKind::Issue | ImportKind::JiraIssue) => {
+            (
+                NotionDecision::Copy,
+                ImportKind::Issue
+                | ImportKind::JiraIssue
+                | ImportKind::AsanaTask
+                | ImportKind::ClickupTask,
+            ) => {
                 report.tasks += 1;
                 report.task_rows += 1;
             }
             (
                 NotionDecision::Copy,
-                ImportKind::Project | ImportKind::JiraProject | ImportKind::JiraEpic,
+                ImportKind::Project
+                | ImportKind::JiraProject
+                | ImportKind::JiraEpic
+                | ImportKind::AsanaProject
+                | ImportKind::ClickupWorkspace
+                | ImportKind::ClickupSpace
+                | ImportKind::ClickupFolder
+                | ImportKind::ClickupList,
             ) => {
                 report.copy += 1;
             }
@@ -345,7 +393,7 @@ pub(in crate::domain::service) fn report(
     // A settled run can still carry the completion summary from an older writer.
     if run.is_some_and(|run| {
         run.source != ImportSource::Hubspot && run.status == RunStatus::Completed
-    }) && let Some(error) = report.error.as_deref()
+    }) && let Some(error) = run.and_then(|run| run.error.as_deref())
         && let Some((count, summary)) = error.split_once(' ')
         && let Ok(count) = count.parse::<usize>()
         && (error == partial_write_error(count)
@@ -362,6 +410,8 @@ pub(in crate::domain::service) fn report(
     }
     report.hubspot =
         super::super::hubspot_workspace::report(review_id, current.iter().map(|(row, _)| *row));
+    report.attio =
+        super::super::attio_workspace::report(review_id, current.iter().map(|(row, _)| *row));
     Ok(report)
 }
 
@@ -374,6 +424,28 @@ fn add_note(
         details.other(message.clone());
     }
     add_warning(report, message);
+}
+
+/// Put what the plan's inventory warned about (kept on the run) ahead of the
+/// rows' own warnings. The rows' warnings stay exactly as the report built
+/// them (some repeat by design, once per occurrence); a plan warning already
+/// among them is not added again.
+pub(in crate::domain::service) fn add_plan_warnings(
+    report: &mut NotionImportReport,
+    plan: Vec<String>,
+) {
+    if plan.is_empty() {
+        return;
+    }
+    let rows = std::mem::take(&mut report.warnings);
+    for warning in plan {
+        if !rows.contains(&warning) && !report.warnings.contains(&warning) {
+            add_warning(report, warning);
+        }
+    }
+    for warning in rows {
+        add_warning(report, warning);
+    }
 }
 
 fn add_warning(report: &mut NotionImportReport, message: String) {
@@ -397,11 +469,13 @@ fn current_plan<'a>(run: Option<&ImportRun>, rows: &'a [ImportEntity]) -> Curren
             Some((row, meta))
         })
         .collect();
-    // A plan still being made is presented by the review its run records;
-    // rows left from earlier plans belong to earlier reviews.
-    let review_id = match run {
-        Some(run) if run.status == RunStatus::Running => run.review_id,
-        _ => planned
+    // The review the run records presents its plan, while it is made and
+    // after: a plan with no rows, or only rows an earlier import holds,
+    // still reports as that review's. Rows say which review only for runs
+    // that recorded none (older runs).
+    let review_id = match run.and_then(|run| run.review_id) {
+        Some(review) => Some(review),
+        None => planned
             .iter()
             .filter(|(row, _)| row.review_id.is_some())
             .max_by_key(|(row, _)| row.updated_at)

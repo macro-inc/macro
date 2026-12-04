@@ -3,7 +3,6 @@ mod test;
 
 use std::{sync::Arc, time::Duration};
 
-use agent_session::domain::routines::RoutineSessionError;
 use ai_billing::{AiAdmissionError, AiAdmissionService, DisabledAiAdmissionService};
 use ai_usage::AiFeature;
 use anyhow::{Context, Result};
@@ -19,7 +18,7 @@ use crate::domain::event_runs::{
 };
 use crate::domain::models::{
     ActionExecutionRecord, ExecutionResource, ExecutionResult, InProgressExecution,
-    MAX_ACTION_TIME, ResolvedTaskTarget, RunHistory, RunInfo, ScheduledAction,
+    MAX_ACTION_TIME, ResolvedTaskTarget, RoutineAppsError, RunHistory, RunInfo, ScheduledAction,
     ScheduledActionUpdate,
 };
 use crate::domain::ports::{
@@ -336,20 +335,12 @@ fn finished_run(
             _ => RunEnd::Failed,
         },
     };
-    let apps_to_connect = match (result, &program) {
-        (Err(error), Ok(program))
-            if error.downcast_ref::<RoutineSessionError>()
-                == Some(&RoutineSessionError::AppNotConnected) =>
-        {
-            let mut names: Vec<String> = Vec::new();
-            for app in &program.mcp_servers {
-                if !names.contains(&app.server_name) {
-                    names.push(app.server_name.clone());
-                }
-            }
-            names
-        }
-        _ => Vec::new(),
+    let apps_to_connect = match result {
+        Err(error) => match error.downcast_ref::<RoutineAppsError>() {
+            Some(RoutineAppsError::NotConnected(apps)) => apps.clone(),
+            _ => Vec::new(),
+        },
+        Ok(()) => Vec::new(),
     };
     Some(FinishedRoutineRun {
         owner: action.owner_user().ok()?.clone(),

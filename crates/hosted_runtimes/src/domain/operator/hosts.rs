@@ -109,13 +109,61 @@ where
         Ok(hosts)
     }
 
+    /// The admitting host rows this control plane drives through a host
+    /// agent (Firecracker hosts, `hosted_runtime_host.admitting`): where new
+    /// computers land, so where their images and goldens must be ready. The
+    /// home host is a local Docker host and holds neither.
+    pub(super) async fn admitting_firecracker_hosts(
+        &self,
+    ) -> Result<Vec<HostRecord>, ComputerError> {
+        let home = self.home_host().await?;
+        let admitting: std::collections::HashSet<HostId> = self
+            .repo
+            .allocation()
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(|allocation| allocation.host.id)
+            .collect();
+        Ok(self
+            .repo
+            .hosts()
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .filter(|record| {
+                Some(record.id) != home
+                    && record.connection.is_some()
+                    && self.fleet.drives(record)
+                    && admitting.contains(&record.id)
+            })
+            .collect())
+    }
+
     /// The fleet running `computer_id`, for running programs in its guest.
     pub async fn fleet_of(
         &self,
         computer_id: ComputerId,
     ) -> Result<FleetHandle<'_, Machines::Fleet>, ComputerError> {
+        self.fleet_and_image_of(computer_id)
+            .await
+            .map(|(fleet, _)| fleet)
+    }
+
+    /// Resolve the fleet and the recorded guest image from the same computer row.
+    pub async fn fleet_and_image_of(
+        &self,
+        computer_id: ComputerId,
+    ) -> Result<
+        (
+            FleetHandle<'_, Machines::Fleet>,
+            Option<crate::domain::image::GuestImage>,
+        ),
+        ComputerError,
+    > {
         let computer = self.computer(computer_id).await?;
-        self.fleet_for(computer.host).await
+        let fleet = self.fleet_for(computer.host).await?;
+        Ok((fleet, computer.image))
     }
 
     /// Compare each host's fleet with the rows: a missing or stopped instance of an

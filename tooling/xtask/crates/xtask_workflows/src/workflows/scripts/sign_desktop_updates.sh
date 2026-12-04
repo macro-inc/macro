@@ -15,18 +15,17 @@ export TAURI_SIGNING_PRIVATE_KEY_PATH="$credentials_dir/updater.key"
 TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(jq -r '.TAURI_SIGNING_PRIVATE_KEY_PASSWORD // ""' "$credentials_dir/secrets.json")
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
-# Verify against the public key compiled into EVERY package before publishing.
-# The Intel Mac build is optional: a failed or skipped one must not hold back
-# the others, so it is checked only when it arrived.
+# Verify that EVERY package carries the committed updater public key before
+# publishing.
+# Each platform is optional: the job downloads only the builds that may be
+# published (the Mac apps once QA passed), and it runs only when one did.
 shopt -s nullglob
 release_files=(release-artifacts/*.release.json)
-for required in darwin-aarch64 linux-x86_64; do
-  if [ ! -f "release-artifacts/$required.release.json" ]; then
-    echo "Missing release-artifacts/$required.release.json" >&2
-    exit 1
-  fi
-done
-jq -er '.publicKey | select(length > 0)' release-artifacts/darwin-aarch64.release.json > "$credentials_dir/expected.pub"
+if [ "${#release_files[@]}" -eq 0 ]; then
+  echo "No desktop build to publish in release-artifacts" >&2
+  exit 1
+fi
+jq -er '.publicKey | select(length > 0)' apps/web/tauri/desktop-release.json > "$credentials_dir/expected.pub"
 for release_file in "${release_files[@]}"; do
   jq -er '.publicKey | select(length > 0)' "$release_file" > "$credentials_dir/package.pub"
   if ! cmp -s "$credentials_dir/expected.pub" "$credentials_dir/package.pub"; then
@@ -44,7 +43,7 @@ if ! gh release view "$RELEASE_TAG" --repo "$RELEASE_REPOSITORY" --json assets >
   fi
   printf '{"assets":[]}' > "$credentials_dir/release.json"
 fi
-artifacts=(release-artifacts/*.app.tar.gz release-artifacts/*.AppImage)
+artifacts=(release-artifacts/*.app.tar.gz release-artifacts/*.AppImage release-artifacts/*-windows-setup.exe)
 # One updater package per build that arrived, and nothing else.
 if [ "${#artifacts[@]}" -ne "${#release_files[@]}" ]; then
   echo "Expected one updater artifact for each of ${release_files[*]}, found ${artifacts[*]}" >&2

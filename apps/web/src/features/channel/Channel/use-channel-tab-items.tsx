@@ -14,14 +14,15 @@ import {
   DEFAULT_CHANNEL_TAB,
 } from './channel-tabs';
 
-export const canUseInlineCallTab = () => {
-  return !isNativeCallEnabled();
+export const canUseInlineCallTab = (prejoin = false) => {
+  return prejoin || !isNativeCallEnabled();
 };
 
-// Native iOS CallKit owns the call surface, so the embedded Call tab should
-// never become the active channel tab on that platform.
-export const normalizeChannelTab = (tab: ChannelTabId) => {
-  return tab === 'call' && !canUseInlineCallTab() ? DEFAULT_CHANNEL_TAB : tab;
+// Native calls own the connected surface; an explicit pre-join target stays inline.
+export const normalizeChannelTab = (tab: ChannelTabId, prejoin = false) => {
+  return tab === 'call' && !canUseInlineCallTab(prejoin)
+    ? DEFAULT_CHANNEL_TAB
+    : tab;
 };
 
 function LiveCallDot(props: { class?: string; channelId?: string }) {
@@ -51,7 +52,7 @@ export function useChannelTabItems(
   const showCallTab = () =>
     ENABLE_CALLS &&
     !channel()?.agentDm &&
-    canUseInlineCallTab() &&
+    canUseInlineCallTab(activeTab() === 'call' && !call.isInThisChannel()) &&
     (call.isInThisChannel() ||
       call.isJoining() ||
       activeTab() === 'call' ||

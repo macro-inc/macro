@@ -1,13 +1,18 @@
 //! Entity access service implementation.
 
-use std::{collections::HashMap, marker::PhantomData, str::FromStr};
+use std::{
+    collections::{HashMap, HashSet},
+    marker::PhantomData,
+    str::FromStr,
+    sync::Arc,
+};
 
 use crate::domain::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-        ChannelRoleResult, CrmEntityAccess, Entity, EntityAccessAuth, EntityAccessReceipt,
-        EntityAudience, EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo,
-        ViewAccessLevel,
+        ChannelRoleResult, CheckFailure, CrmEntityAccess, CrmPermissionWithTeam, Entity,
+        EntityAccessAuth, EntityAccessReceipt, EntityAudience, EntityPermission, EntityType,
+        ImportAccess, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
     },
     ports::{
         AccessRepository, AccessibleDatabases, AccessibleForms, AccessiblePipelines,
@@ -21,7 +26,9 @@ use macro_user_id::{
 use tracing::Level;
 use uuid::Uuid;
 
-const MAX_CONCURRENT_BATCH_ACCESS_CHECKS: usize = 8;
+/// Entities a batch looks up one at a time at once, as the GraphQL permission
+/// loader did before batches settled documents and owned threads.
+const MAX_CONCURRENT_PERMISSION_LOOKUPS: usize = 16;
 
 /// Implementation of the [`EntityAccessService`].
 ///
@@ -31,7 +38,17 @@ const MAX_CONCURRENT_BATCH_ACCESS_CHECKS: usize = 8;
 #[derive(Clone)]
 pub struct EntityAccessServiceImpl<R> {
     repo: R,
+    /// Document access levels already read, in a service that answers for one
+    /// read-only request ([`Self::for_one_query`]).
+    read_documents: Option<Arc<ReadDocumentLevels>>,
 }
+
+/// Each document's access level for a user, as one request read it; `None`
+/// is no access. The lock is held across the read that fills it, so a second
+/// batch over the same documents waits for the first and reads only what the
+/// first left out.
+#[derive(Default)]
+struct ReadDocumentLevels(tokio::sync::Mutex<HashMap<(String, String), Option<AccessLevel>>>);
 
 impl<R> EntityAccessServiceImpl<R>
 where
@@ -39,7 +56,60 @@ where
 {
     /// Create a new entity access service.
     pub fn new(repo: R) -> Self {
-        Self { repo }
+        Self {
+            repo,
+            read_documents: None,
+        }
+    }
+
+    /// This service for one request that only reads, such as a streamed sync
+    /// page: a document's access is read once however many of the request's
+    /// loaders ask for it (its permission and its properties), since nothing
+    /// the request reads changes under it. Never keep it past that request,
+    /// or it would miss sharing changes.
+    pub fn for_one_query(&self) -> Self {
+        Self {
+            repo: self.repo.clone(),
+            read_documents: Some(Arc::default()),
+        }
+    }
+
+    /// The repository's [`AccessRepository::get_documents_access`], each
+    /// document read at most once in a service [`Self::for_one_query`].
+    async fn documents_access(
+        &self,
+        document_ids: &[String],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<HashMap<String, AccessLevel>, AccessError> {
+        let Some(read_documents) = &self.read_documents else {
+            return self.repo.get_documents_access(document_ids, user_id).await;
+        };
+        let user = user_id.as_ref().to_owned();
+        let key = |document_id: &String| (user.clone(), document_id.clone());
+        let mut levels = read_documents.0.lock().await;
+
+        // Read only the documents no earlier batch of the request read; a
+        // failed read records nothing, so the next batch tries again.
+        let unread = document_ids
+            .iter()
+            .filter(|document_id| !levels.contains_key(&key(document_id)))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !unread.is_empty() {
+            let found = self.repo.get_documents_access(&unread, user_id).await?;
+            for document_id in unread {
+                let level = found.get(&document_id).copied();
+                levels.insert(key(&document_id), level);
+            }
+        }
+
+        Ok(document_ids
+            .iter()
+            .filter_map(|document_id| {
+                let level = levels.get(&key(document_id)).copied().flatten()?;
+                Some((document_id.clone(), level))
+            })
+            .collect())
     }
 
     /// Get access level for entity types with dedicated repository queries.
@@ -96,6 +166,124 @@ where
             }
             _ => unreachable!("Only optimized types should call this method"),
         }
+    }
+
+    /// What a lookup for the whole batch settles for each of `entities`: every
+    /// document, the email threads the user owns, and the databases and forms
+    /// a grant reaches. `None` leaves the entity to its own lookup, as does a
+    /// batch lookup that fails.
+    async fn batch_settled_permissions(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[model_entity::Entity<'_>],
+    ) -> Vec<Option<Result<EntityPermission, AccessError>>> {
+        let document_ids = entities
+            .iter()
+            .filter(|entity| entity.entity_type == EntityType::Document)
+            .map(|entity| entity.entity_id.to_string())
+            .collect::<Vec<_>>();
+        let thread_ids = entities
+            .iter()
+            .filter(|entity| entity.entity_type == EntityType::EmailThread)
+            .filter_map(|entity| Uuid::parse_str(&entity.entity_id).ok())
+            .collect::<Vec<_>>();
+
+        let uuids_of = |entity_type: EntityType| {
+            entities
+                .iter()
+                .filter(|entity| entity.entity_type == entity_type)
+                .filter_map(|entity| Uuid::parse_str(&entity.entity_id).ok())
+                .collect::<Vec<_>>()
+        };
+        let database_ids = uuids_of(EntityType::Database);
+        let form_ids = uuids_of(EntityType::Form);
+
+        // A batch read that fails settles nothing: each of its entities takes
+        // its own lookup instead.
+        let (document_levels, owned_threads, database_levels, form_levels) = futures::join!(
+            async {
+                if document_ids.is_empty() {
+                    return None;
+                }
+                self.documents_access(&document_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk document access check failed");
+                    })
+                    .ok()
+            },
+            async {
+                if thread_ids.is_empty() {
+                    return None;
+                }
+                self.repo
+                    .get_owned_email_thread_ids(&thread_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk email thread ownership check failed");
+                    })
+                    .ok()
+                    .map(|owned| owned.into_iter().collect::<HashSet<_>>())
+            },
+            async {
+                if database_ids.is_empty() {
+                    return None;
+                }
+                self.repo
+                    .get_databases_access(&database_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk database access check failed");
+                    })
+                    .ok()
+            },
+            async {
+                if form_ids.is_empty() {
+                    return None;
+                }
+                self.repo
+                    .get_forms_access(&form_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk form access check failed");
+                    })
+                    .ok()
+            },
+        );
+        // A database or form the batch found no grant on may still answer to
+        // its own lookup (a public form), so only a grant settles one.
+        let granted = |levels: &Option<HashMap<Uuid, AccessLevel>>, id: &str| {
+            let level = *levels.as_ref()?.get(&Uuid::parse_str(id).ok()?)?;
+            Some(Ok(EntityPermission::AccessLevel {
+                access_level: level,
+            }))
+        };
+
+        entities
+            .iter()
+            .map(|entity| match entity.entity_type {
+                EntityType::Document => document_levels.as_ref().map(|levels| {
+                    levels
+                        .get(entity.entity_id.as_ref())
+                        .map(|access_level| EntityPermission::AccessLevel {
+                            access_level: *access_level,
+                        })
+                        .ok_or(AccessError::Unauthorized)
+                }),
+                EntityType::EmailThread => {
+                    let owned = owned_threads.as_ref()?;
+                    let id = Uuid::parse_str(&entity.entity_id).ok()?;
+                    owned
+                        .contains(&id)
+                        .then_some(Ok(EntityPermission::AccessLevel {
+                            access_level: AccessLevel::Owner,
+                        }))
+                }
+                EntityType::Database => granted(&database_levels, &entity.entity_id),
+                EntityType::Form => granted(&form_levels, &entity.entity_id),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Get access level for a channel.
@@ -382,10 +570,7 @@ where
         user_id: &MacroUserId<Lowercase<'_>>,
         document_ids: &[String],
     ) -> Result<HashMap<String, EntityAccessReceipt<ViewAccessLevel>>, AccessError> {
-        let levels = self
-            .repo
-            .get_documents_access(document_ids, user_id)
-            .await?;
+        let levels = self.documents_access(document_ids, user_id).await?;
         let mut receipts = HashMap::with_capacity(levels.len());
         for (document_id, access_level) in levels {
             // The permission check the single-document path makes: a level
@@ -472,7 +657,7 @@ where
     async fn generate_email_thread_view_access_receipts(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
-        user_org_id: Option<i64>,
+        _user_org_id: Option<i64>,
         thread_ids: &[String],
     ) -> HashMap<String, Result<EntityAccessReceipt<ViewAccessLevel>, AccessError>> {
         let mut receipts = HashMap::with_capacity(thread_ids.len());
@@ -490,68 +675,64 @@ where
             }
         }
 
-        let owned_ids = match self
-            .repo
-            .get_owned_email_thread_ids(
-                &valid_ids.iter().map(|(_, id)| *id).collect::<Vec<_>>(),
-                user_id,
-            )
-            .await
-        {
-            Ok(ids) => ids.into_iter().collect::<std::collections::HashSet<_>>(),
+        let ids = valid_ids.iter().map(|(_, id)| *id).collect::<Vec<_>>();
+        let access = match self.repo.get_threads_access(&ids, user_id).await {
+            Ok(access) => access,
             Err(error) => {
-                tracing::error!(?error, "bulk email thread ownership check failed");
+                tracing::error!(
+                    failed_count = valid_ids.len(),
+                    ?error,
+                    "bulk email thread access check failed"
+                );
+                // An outage stays retryable for every thread, as it is for one.
+                let failure = match error {
+                    AccessError::Unavailable(_) => CheckFailure::Unavailable,
+                    _ => CheckFailure::Internal,
+                };
                 for (thread_id, _) in valid_ids {
                     receipts.insert(
                         thread_id,
-                        Err(AccessError::internal(
-                            "bulk email thread ownership check failed",
-                        )),
+                        Err(failure.into_error("bulk email thread access check failed")),
                     );
                 }
                 return receipts;
             }
         };
-
-        let mut remaining = Vec::new();
-        for (thread_id, id) in valid_ids {
-            if owned_ids.contains(&id) {
-                receipts.insert(
-                    thread_id.clone(),
-                    Ok(EntityAccessReceipt {
-                        auth: EntityAccessAuth::Authenticated(MacroUserIdStr(
-                            user_id.clone().into_owned(),
-                        )),
-                        entity: Entity {
-                            entity_id: thread_id,
-                            entity_type: EntityType::EmailThread,
-                        },
-                        entity_permission: EntityPermission::AccessLevel {
-                            access_level: AccessLevel::Owner,
-                        },
-                        _marker: PhantomData,
-                    }),
-                );
-            } else {
-                remaining.push(thread_id);
-            }
+        if !access.failed.is_empty() {
+            tracing::error!(
+                failed_count = access.failed.len(),
+                "email thread access check failed for part of the batch"
+            );
         }
 
-        let fallback = stream::iter(remaining.into_iter().map(|thread_id| async move {
-            let result = self
-                .generate_entity_access_receipt::<ViewAccessLevel>(
-                    user_id,
-                    user_org_id,
-                    &thread_id,
-                    EntityType::EmailThread,
-                )
-                .await;
-            (thread_id, result)
-        }))
-        .buffer_unordered(MAX_CONCURRENT_BATCH_ACCESS_CHECKS)
-        .collect::<Vec<_>>()
-        .await;
-        receipts.extend(fallback);
+        // The permission check the single-thread path makes: no level, or one
+        // below View, is a refusal. A thread whose check failed is refused too.
+        for (thread_id, id) in valid_ids {
+            if let Some(failure) = access.failed.get(&id) {
+                receipts.insert(
+                    thread_id,
+                    Err(failure.into_error("email thread access check failed")),
+                );
+                continue;
+            }
+            let receipt = access
+                .levels
+                .get(&id)
+                .ok_or(AccessError::Unauthorized)
+                .and_then(|level| {
+                    EntityAccessReceipt::try_new_authenticated_user(
+                        MacroUserIdStr(user_id.clone().into_owned()),
+                        Entity {
+                            entity_id: thread_id.clone(),
+                            entity_type: EntityType::EmailThread,
+                        },
+                        EntityPermission::AccessLevel {
+                            access_level: *level,
+                        },
+                    )
+                });
+            receipts.insert(thread_id, receipt);
+        }
         receipts
     }
 
@@ -788,6 +969,44 @@ where
         }
     }
 
+    #[tracing::instrument(skip_all, fields(entity_count = entities.len()))]
+    async fn get_entity_permissions(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        user_org_id: Option<i64>,
+        entities: &[model_entity::Entity<'_>],
+    ) -> Vec<Result<EntityPermission, AccessError>> {
+        let settled = self.batch_settled_permissions(user_id, entities).await;
+        // Owned ids, so the lookups below borrow nothing from `entities`.
+        let lookups = entities
+            .iter()
+            .zip(settled)
+            .map(|(entity, settled)| (entity.entity_id.to_string(), entity.entity_type, settled))
+            .collect::<Vec<_>>();
+
+        stream::iter(
+            lookups
+                .into_iter()
+                .map(|(entity_id, entity_type, settled)| async move {
+                    match settled {
+                        Some(permission) => permission,
+                        None => {
+                            self.get_entity_permission(
+                                Some(user_id),
+                                &entity_id,
+                                entity_type,
+                                user_org_id,
+                            )
+                            .await
+                        }
+                    }
+                }),
+        )
+        .buffered(MAX_CONCURRENT_PERMISSION_LOOKUPS)
+        .collect()
+        .await
+    }
+
     #[tracing::instrument(err(level = Level::DEBUG), skip(self, user_id))]
     async fn get_crm_entity_permission_with_team(
         &self,
@@ -817,12 +1036,89 @@ where
         ))
     }
 
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self, user_id))]
+    async fn generate_import_pipeline_receipt<T: RequiredPermission>(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        pipeline_id: Uuid,
+    ) -> Result<ImportAccess<Result<EntityAccessReceipt<T>, AccessError>>, AccessError> {
+        let found = self
+            .repo
+            .get_import_pipeline_access(pipeline_id, user_id)
+            .await?;
+        Ok(ImportAccess {
+            membership: found.membership,
+            access: found
+                .access
+                .ok_or(AccessError::Unauthorized)
+                .and_then(|access_level| {
+                    EntityAccessReceipt::try_new_authenticated_user(
+                        MacroUserIdStr(user_id.clone().into_owned()),
+                        Entity {
+                            entity_id: pipeline_id.to_string(),
+                            entity_type: EntityType::CrmPipeline,
+                        },
+                        EntityPermission::AccessLevel { access_level },
+                    )
+                }),
+        })
+    }
+
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self, user_id))]
+    async fn get_import_crm_entity_permission_with_team(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entity_id: Uuid,
+        entity_type: EntityType,
+    ) -> Result<ImportAccess<Result<CrmPermissionWithTeam, AccessError>>, AccessError> {
+        let found = match entity_type {
+            EntityType::CrmCompany => {
+                self.repo
+                    .get_import_crm_company_access(entity_id, user_id)
+                    .await?
+            }
+            EntityType::CrmContact => {
+                self.repo
+                    .get_import_crm_contact_access(entity_id, user_id)
+                    .await?
+            }
+            _ => {
+                return Err(AccessError::BadRequest(
+                    "get_import_crm_entity_permission_with_team supports only CRM records",
+                ));
+            }
+        };
+        Ok(ImportAccess {
+            membership: found.membership,
+            access: found
+                .access
+                .map(|access| {
+                    (
+                        EntityPermission::AccessLevel {
+                            access_level: access.access_level,
+                        },
+                        access.team_id,
+                        access.team_role,
+                    )
+                })
+                .ok_or(AccessError::Unauthorized),
+        })
+    }
+
     #[tracing::instrument(err(level = Level::DEBUG), skip_all)]
     async fn merged_crm_company_ids(
         &self,
         company_ids: &[Uuid],
     ) -> Result<HashMap<Uuid, Uuid>, AccessError> {
         self.repo.get_merged_crm_company_ids(company_ids).await
+    }
+
+    #[tracing::instrument(err(level = Level::DEBUG), skip_all)]
+    async fn merged_crm_contact_ids(
+        &self,
+        contact_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, Uuid>, AccessError> {
+        self.repo.get_merged_crm_contact_ids(contact_ids).await
     }
 
     #[tracing::instrument(err(level = Level::DEBUG), skip(self))]
@@ -892,6 +1188,31 @@ where
                 "get_users_by_entity does not support this entity type",
             )),
         }
+    }
+
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self))]
+    async fn get_call_list_viewers(
+        &self,
+        call_id: &Uuid,
+        channel_id: Option<Uuid>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        if channel_id.is_none() {
+            return self
+                .repo
+                .get_direct_entity_users(call_id, EntityType::Call)
+                .await;
+        }
+
+        // A share edit or deletion needs current grants, including team and
+        // direct viewers who need not belong to the call's channel.
+        let audiences = self
+            .repo
+            .get_entity_grant_audiences(std::slice::from_ref(call_id), EntityType::Call)
+            .await?;
+        Ok(audiences
+            .into_iter()
+            .flat_map(|audience| audience.users)
+            .collect())
     }
 
     #[tracing::instrument(err(level = Level::DEBUG), skip(self))]
@@ -997,6 +1318,25 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
         entity_type: EntityType,
         entity_ids: &[&str],
     ) -> Result<Vec<EntityAudience>, AccessError> {
+        if entity_type == EntityType::Call {
+            let mut audiences = Vec::with_capacity(entity_ids.len());
+            for entity_id in entity_ids {
+                let Ok(call_id) = Uuid::parse_str(entity_id) else {
+                    continue;
+                };
+                let Some(call) = self.repo.get_call_channel(&call_id).await? else {
+                    continue;
+                };
+                let users = self
+                    .get_call_list_viewers(&call_id, call.channel_id)
+                    .await?;
+                audiences.push(EntityAudience {
+                    entity_ids: vec![entity_id.to_string()],
+                    users,
+                });
+            }
+            return Ok(audiences);
+        }
         if !GRANT_AUDIENCE_KINDS.contains(&entity_type) {
             let mut audiences = Vec::with_capacity(entity_ids.len());
             for entity_id in entity_ids {
@@ -1045,8 +1385,11 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
                 .collect()
         };
 
-        // A single entity keeps its cached per-entity lookup.
-        if let [id] = ids.as_slice() {
+        // A single entity usually keeps its cached per-entity lookup.
+        // Initiative patches also need the current TEAM link audience.
+        if let [id] = ids.as_slice()
+            && entity_type != EntityType::Initiative
+        {
             let canonical_id = id.to_string();
             let users = self.get_users_by_entity(&canonical_id, entity_type).await?;
             return Ok(vec![EntityAudience {
@@ -1080,5 +1423,58 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
             AccessError::BadRequest("invalid channel_id for get_current_channel_users")
         })?;
         self.repo.get_current_channel_users(&channel_id).await
+    }
+
+    #[tracing::instrument(err(level = Level::DEBUG), skip(self))]
+    async fn get_current_entity_users(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        if entity_type == EntityType::Channel {
+            return self.get_current_channel_users(entity_id).await;
+        }
+        if !GRANT_AUDIENCE_KINDS.contains(&entity_type) {
+            return self.get_users_by_entity(entity_id, entity_type).await;
+        }
+        // An id that is not a UUID can hold no grant.
+        let Ok(id) = Uuid::parse_str(entity_id) else {
+            return Ok(Vec::new());
+        };
+        // The grouped lookup has no cache, unlike the per-entity one.
+        Ok(self
+            .repo
+            .get_entity_grant_audiences(&[id], entity_type)
+            .await?
+            .into_iter()
+            .flat_map(|audience| audience.users)
+            .collect())
+    }
+}
+
+impl<R: AccessRepository> crate::domain::ports::EntityShareProvenanceLookup
+    for EntityAccessServiceImpl<R>
+{
+    #[tracing::instrument(
+        err(level = Level::DEBUG),
+        skip(self, user_id, entities),
+        fields(entity_count = entities.len())
+    )]
+    async fn get_entities_share_provenance(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[(Uuid, EntityType)],
+    ) -> Result<Vec<crate::domain::models::EntityShareProvenance>, AccessError> {
+        if entities.len() > crate::domain::models::MAX_SHARE_PROVENANCE_ENTITIES {
+            return Err(AccessError::BadRequest(
+                "share provenance request exceeds maximum batch size",
+            ));
+        }
+        if entities.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.repo
+            .get_entities_share_provenance(user_id, entities)
+            .await
     }
 }

@@ -47,6 +47,7 @@ import { AgentPreviewBanner } from './AgentPreviewBanner';
 import { AgentSessionReadMarker } from './AgentSessionReadMarker';
 import { ArchivedSessionFooter } from './ArchivedSessionFooter';
 import { useAgentSessionHeader } from './agent-session-header';
+import { StaleRuntimeCredentialNotice } from './StaleRuntimeCredentialNotice';
 import { AgentSidePanelSections } from './sidepanel/AgentSidePanelSections';
 import { Transcript } from './Transcript';
 
@@ -132,6 +133,7 @@ function AgentBlockContent(props: {
     pending,
     retryLoad,
     startupError,
+    retryStartup,
   } = useAgentSession();
   const canAutofocusSplitContent = useCanAutofocusSplitContent();
   const { navigatedFromJK } = useNavigatedFromJK();
@@ -176,6 +178,11 @@ function AgentBlockContent(props: {
               centered
               title="Unable to start this agent"
               description={error()}
+              primaryAction={
+                retryStartup()
+                  ? { label: 'Retry', onClick: () => retryStartup()?.() }
+                  : undefined
+              }
             />
           )}
         </Show>
@@ -242,6 +249,9 @@ function AgentBlockContent(props: {
                     >
                       <ChangesHandoff />
                       <ReviewNotesDock />
+                      <StaleRuntimeCredentialNotice
+                        stale={session()?.runtimeCredentialStale ?? false}
+                      />
                       <AgentComposer
                         autofocus={
                           canAutofocusSplitContent &&

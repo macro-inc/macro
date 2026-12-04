@@ -11,17 +11,17 @@ scheduler's spec.
 
 ## How it works
 
-- A generation session calls `review` (every suggestion, open or not, with limits),
-  then `suggest` (add, or update the suggestion with the same `dedupKey`), `rewrite`
-  and `retire`. Only the person's open `suggestions` session in
+- A generation session calls `review` (every suggestion, open or not, with
+  their topics and the limits), then `nameTopic`, `suggest` (add, or update
+  the suggestion with the same `dedupKey`), `rewrite` and `retire`. Only the person's open `suggestions` session in
   `suggestion_generation_session` (`GenerationSessions`), found from the
   request's code-mode invocation (`RequestSessions`), may call them; others
   get 403. Reading the feed with `?timezone=` counts the person in for
   nightly generations (`SuggestionAudience`).
-- The feed (`GET /suggestions`) is `{ suggestions, done, counts }`: open
+- The feed (`GET /suggestions`) is `{ suggestions, done, counts, topics }`: open
   suggestions best first, then those done in the last day, most recently
   first (a finished run makes its suggestion done in the same write).
-  `?limit` caps the open list and leaves `done` out; `counts` (`open`,
+  `?limit` caps the open list and leaves `done` and `topics` out; `counts` (`open`,
   `running`, `failed`, `done`) counts every suggestion shown either way. Each
   carries its server-computed `status` (`open`, `running` while its latest run
   is unsettled, a restored suggestion's run still being cancelled included,
@@ -34,6 +34,36 @@ scheduler's spec.
   items can't be checked is left out and logged, never failing the feed. Each
   process keeps a person's flag for 60 s and counts them in at most once an
   hour per time zone (`Recent`).
+- Topics: a suggestion belongs to at most one (`suggestion.topic_key`), which the
+  generation session names (`PUT /suggestions/topics`: key, name and an
+  optional reason, one line and the item that states it; the same key names it
+  again, replacing both, at most 15 topics a generation) before a suggestion may
+  carry its key. Suggesting a key again keeps its topic unless the new version
+  names one, or null. Which topics
+  there are and what belongs to them is the session's call alone: the brief
+  makes them sections, areas of the person's work as they would name them
+  (`area:security`, "Security"), a handful a feed and the same every night,
+  never a sender, company, kind of work or one result. It writes no reason.
+  Every section's key is `area:<area>`, which is all the web groups by: an
+  earlier topic whose key isn't, even one named for an area
+  (`work:security`), has each open row moved to its area's `area:` section,
+  or to none, retiring that key. A routine
+  suggestion has none. `review` and the feed return the topics of the
+  open suggestions they list (`review`, of its closed ones too), in the order
+  those first appear, each with how many are open; a topic is never deleted but with its person, so the key keeps its
+  name when suggestions come back to it. The API still takes and returns a
+  reason, which earlier generations wrote and the app doesn't show; it is left out, never reworded,
+  when it may no longer hold or the person may not see what it says: once one
+  of the topic's suggestions became done or resolved after the topic was last
+  named (taking that back brings it back), and while the person can't open its
+  source, the message it names was deleted, or either can't be checked.
+- A suggestion may carry an `appearance` (`model_entity::EntityAppearance`,
+  `suggestion.appearance`): the icon and colour its generation session picked,
+  a Macro icon from the catalog and never an emoji (`check::appearance`).
+  Suggesting the same `dedupKey` without one keeps the stored one. A read
+  decodes it per row and drops one this version doesn't know (a newer icon
+  or colour, after a rollback), so it never fails the feed. A routine
+  suggestion has none of its own: the feed shows its drafted routine's.
 - A reply suggestion carries `waitingSince` and `from` (the sender's name,
   never an address): its email thread's newest message, or its channel
   message, unless the person sent it, read when a session writes it
@@ -106,8 +136,11 @@ scheduler's spec.
   (`macro.email.createDraft`, never sent) and attach it to an open entity
   suggestion with action `reply` (`PUT /suggestions/{id}/draft`, `suggestion.attachDraft`). The
   draft must be an unsent draft in one of the person's own inboxes (not a
-  delegated one; `SuggestionDrafts`, read through the email domain's `EmailRepo`),
-  in an email thread the suggestion is about. It is stored as the `suggestion_target` of
+  delegated one, the person's own other Macro account's included;
+  `SuggestionDrafts`, read through the email domain's `EmailRepo` and its
+  owner rule `is_own_inbox`), in an email thread the suggestion is about. The
+  brief writes one only when the thread's inbox `isOwn()` (the inbox listing's
+  `is_own`, the same rule), so it never writes a draft it can't attach. It is stored as the `suggestion_target` of
   role `draft` (the thread, with the draft as the part); a new one replaces
   it, logged as `rewritten` with `{"draft": ...}` before and after. While a
   suggestion has a draft, its `about` keeps the draft's thread. Opening the
@@ -119,12 +152,13 @@ scheduler's spec.
 
 - `src/domain/service.rs`: the tools' rules (kind never changes, a dismissed
   suggestion needs a `reason` to come back, 30 open and 12 new per generation).
+- `src/domain/topic.rs`, `src/domain/service/topics.rs`: topics.
 - `src/outbound/pg_suggestion_repo.rs`: base row plus one child table per kind;
   limits are checked under a per-person advisory lock.
 
 ## Scope
 
-- Owns: `suggestion`, `suggestion_prompt`, `suggestion_entity`,
+- Owns: `suggestion`, `suggestion_topic`, `suggestion_prompt`, `suggestion_entity`,
   `suggestion_routine`, `suggestion_target`, `suggestion_run`,
   `suggestion_feed_view`, and its `suggestion_change` rows.
 - Also: the vocabulary every generation's tools share (`GenerationTrigger`,

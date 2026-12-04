@@ -25,8 +25,14 @@ export type FromVncFrame =
   | { type: 'send'; data: ArrayBuffer }
   /** The RFB handshake finished; the picture follows. */
   | { type: 'connected' }
+  | { type: 'firstFrame' }
   | { type: 'disconnected'; clean: boolean }
   | { type: 'size'; width: number; height: number }
+  /**
+   * The guest's clipboard (a ServerCutText), which the harness sends only to
+   * the driver. Text, as noVNC decodes it (Latin-1).
+   */
+  | { type: 'clipboard'; text: string }
   | { type: 'snapshot'; id: number; bitmap: ImageBitmap | null };
 
 /** The frame's first message to its parent, on `window`, asking for the port. */

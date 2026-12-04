@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::ids::ComputerId;
-use crate::domain::size::{ComputerResources, DiskGib, MemoryGib, Vcpus};
+use crate::domain::spec::{ComputerResources, DiskGib, MemoryGib, Vcpus};
 
 fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 11, 17, 12, 0, 0).unwrap()

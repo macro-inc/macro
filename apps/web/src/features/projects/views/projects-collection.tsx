@@ -2,8 +2,6 @@ import type { GanttCreation } from '@app/components/gantt/create-gantt-creation'
 import { Gantt } from '@app/components/gantt/gantt';
 import type { GanttGroupMove } from '@app/components/gantt/gantt-group-drag';
 import { ganttGroupPlacement } from '@app/components/gantt/gantt-group-placement';
-import { useListInteractions } from '@app/components/list';
-import { ListViewport } from '@app/components/list/ListViewport';
 import {
   ListFilterDropdown,
   type ListFilterGroup,
@@ -20,18 +18,10 @@ import {
 } from '@app/components/view-shell/ListHeader';
 import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
-import {
-  getSoupMenuEntities,
-  getSoupRowEntities,
-} from '@app/features/soup/collection/rows';
-import { TaskGroupHeader } from '@app/features/tasks-view/components/task-list/TaskGroupHeader';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
-import { openInNewTab } from '@components/app/tab-layout/open-in-new-tab';
-import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { compareDateDesc } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { EntitySelectionToolbarModal } from '@entity/EntitySelectionToolbarModal';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property/property-helpers';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
@@ -40,24 +30,10 @@ import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
 } from '@property/identifiers';
-import type { Property, PropertyApiValues } from '@property/types';
-import { rescheduledStartDue } from '@property/utils/start-due';
 import { Button, ButtonGroup, Dropdown, Input } from '@ui';
-import {
-  type Accessor,
-  batch,
-  createSignal,
-  type JSX,
-  Match,
-  Show,
-  Switch,
-} from 'solid-js';
-import type { VirtualizerHandle } from 'virtua/solid';
-import { DeleteProjectsDialog } from '../components/delete-projects-dialog';
+import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
 import { ProjectCollectionControls } from '../components/project-collection-controls';
-import { ProjectRowMenu } from '../components/project-row-menu';
 import { ProjectsEmptyState } from '../components/projects-empty-state';
-import { RenameProjectDialog } from '../components/rename-project-dialog';
 import { useProjectSavedViews } from '../context/project-saved-views-context';
 import {
   type ProjectRow as ProjectRowData,
@@ -72,21 +48,16 @@ import type {
 } from '../primitives/project-collection';
 import { createProjectGanttRows } from '../primitives/project-gantt-rows';
 import {
-  PROJECT_GRID_COLUMNS,
-  PROJECT_TOUCH_GRID_COLUMNS,
-  ProjectListHeader,
-  ProjectRow,
-} from '../project-row';
-import {
   projectGroupMoveValue,
   projectGroupPropertyId,
 } from '../queries/project-group-move';
 import {
   projectTimelineDates,
+  projectTimelineRescheduledEnds,
   projectTimelineTimed,
-  projectTimelineWholeDay,
   projectTimelineWholeDayEnd,
 } from '../queries/project-timeline';
+import { createProjectRowMenus } from './project-row-menus';
 import {
   ProjectSavedViewActions,
   ProjectSavedViewStatus,
@@ -98,6 +69,7 @@ import {
   ProjectsFilterDrawer,
 } from './projects-filter-drawer';
 import { ProjectsGantt } from './projects-gantt';
+import { ProjectsList } from './projects-list';
 
 type FilterGroup = ProjectFilterGroup;
 
@@ -136,15 +108,10 @@ export function ProjectsCollection(props: {
     if (view?.kind === 'loading' || view?.kind === 'unavailable') return false;
     return view?.kind !== 'saved' || view.issues.length === 0;
   };
-  const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
-  const [timestampHeaderWidth, setTimestampHeaderWidth] =
-    createSignal<number>();
   let grid: HTMLDivElement | undefined;
   let timeline: HTMLDivElement | undefined;
   let focusSearch: (() => void) | undefined;
   const [openMenu, setOpenMenu] = createSignal<'filters' | 'sort'>();
-  const columns = () =>
-    isTouchDevice() ? PROJECT_TOUCH_GRID_COLUMNS : PROJECT_GRID_COLUMNS;
   const isGantt = () =>
     props.ganttEnabled && !isTouchDevice() && collection.layout() === 'gantt';
   const definition = (id: string) =>
@@ -205,60 +172,19 @@ export function ProjectsCollection(props: {
   const filtered = () =>
     collection.scope() !== 'all' ||
     Boolean(collection.search().trim() || activeCount());
-  const list = collection.list;
-  const interaction = useListInteractions({
-    controller: list,
-    scopeId: props.scopeId,
-    enabled: () => props.isActive() && !isGantt(),
-    scrollHandle: virtualizer,
-    activation: {
-      createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
-      alternateDescription: 'Open project in new split',
-    },
-    disclosure: {
-      isHeader: (row) => row.kind === 'group-header',
-      getKey: (row) =>
-        row.kind === 'section-header' ? undefined : row.groupId,
-      isExpanded: collection.disclosure.isExpanded,
-      setExpanded: collection.disclosure.setExpanded,
-      getFocusKey: (groupId) =>
-        collection
-          .items()
-          .find((row) => row.kind === 'group-header' && row.groupId === groupId)
-          ?.id,
-    },
-    navigation: {
-      onNavigate: (event) => {
-        if (
-          event.kind === 'move' &&
-          event.direction === 1 &&
-          collection.hasMore() &&
-          !collection.loadingMore() &&
-          (!event.result || list.items.count() - event.result.index <= 4)
-        )
-          fireAndForget(collection.loadMore(), 'projects');
-      },
-    },
-  });
-  const [renaming, setRenaming] = createSignal<ProjectRowData>();
-  const [deleting, setDeleting] = createSignal<{
-    rows: readonly ProjectRowData[];
-    error?: string;
-  }>();
-  const [deletePending, setDeletePending] = createSignal(false);
-  // The menu entry that opened a dialog no longer exists when it closes.
   // The timeline takes the grid's place, so focus follows the layout shown.
   const focusList = () => {
     if (isGantt())
       timeline?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
     else grid?.focus();
   };
-  const returnFocusToList = (event: Event) => {
-    event.preventDefault();
-    focusList();
-  };
-  const menuTargets = (entity: ProjectListEntity) =>
-    getSoupMenuEntities(entity, getSoupRowEntities(list.selection.items()));
+  const ganttMenus = createProjectRowMenus({
+    host: props,
+    list: collection.list,
+    commands,
+    definition,
+    focusList,
+  });
   const groupProperty = () => {
     const id = projectGroupPropertyId(collection.groupBy());
     return id ? definition(id) : undefined;
@@ -353,16 +279,9 @@ export function ProjectsCollection(props: {
         (property) =>
           property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.START_DATE
       ) ?? buildStartDateDefaultProperty();
-    const dates = projectTimelineDates(row, true);
-    if (dates.start == null) throw new Error('Project has no start to move');
-    const ends = rescheduledStartDue(
-      {
-        start: new Date(dates.start),
-        due: dates.end ? new Date(dates.end) : null,
-        wholeDay: projectTimelineWholeDay(row),
-      },
-      range
-    );
+    if (projectTimelineDates(row, true).start == null)
+      throw new Error('Project has no start to move');
+    const ends = projectTimelineRescheduledEnds(row, range);
     if (!ends.length) return;
     await commands.saveProperties(
       ends.map(({ field, value, hasTime }) => ({
@@ -392,111 +311,6 @@ export function ProjectsCollection(props: {
       properties: [{ property, value: { valueType: 'DATE', value: date } }],
     });
   };
-  function ProjectMenu(menu: {
-    entity: ProjectListEntity;
-    rowId?: string;
-    children: JSX.Element;
-  }) {
-    return (
-      <ProjectRowMenu
-        targets={() => (isGantt() ? [menu.entity] : menuTargets(menu.entity))}
-        status={definition(SYSTEM_PROPERTY_IDS.STATUS)}
-        priority={definition(SYSTEM_PROPERTY_IDS.PRIORITY)}
-        canOpenInNewSplit={props.canOpenInNewSplit()}
-        onOpenInNewSplit={(row) =>
-          props.onOpen(row.project.id, { newSplit: true })
-        }
-        onOpenInNewTab={(row) =>
-          openInNewTab(() => props.onOpen(row.project.id, { newSplit: false }))
-        }
-        onRename={(row) => setRenaming(row)}
-        onChangeIcon={
-          props.onChangeIcon && ((row) => props.onChangeIcon?.(row.project))
-        }
-        onSetOption={(rows, property, optionId) =>
-          fireAndForget(setOption(rows, property, optionId), 'projects')
-        }
-        onCopyLink={(row) => props.onCopyLink(row.project.id)}
-        onCopyId={(row) => props.onCopyId(row.project.id)}
-        onShare={props.onShare && ((row) => props.onShare?.(row.project.id))}
-        onDelete={(rows) => setDeleting({ rows })}
-        onOpenChange={(open) => {
-          if (!open || isGantt() || !menu.rowId) return;
-          list.focus.set(menu.rowId, { reason: 'pointer', force: true });
-          list.selection.setAnchor(menu.rowId);
-        }}
-        onCloseAutoFocus={(event) => {
-          if (renaming() || deleting()) event.preventDefault();
-        }}
-      >
-        {menu.children}
-      </ProjectRowMenu>
-    );
-  }
-  const setOption = async (
-    rows: readonly ProjectRowData[],
-    property: Property,
-    optionId: string
-  ) => {
-    const value: PropertyApiValues = {
-      valueType: 'SELECT_STRING',
-      values: [optionId],
-    };
-    try {
-      await commands.saveProperties(
-        rows.map((row) => ({
-          id: row.project.id,
-          // A row's own value saves exactly like editing its cell.
-          property:
-            row.properties.find(
-              (current) =>
-                current.propertyDefinitionId === property.propertyDefinitionId
-            ) ?? property,
-          value,
-        }))
-      );
-    } catch (error) {
-      console.error('Failed to update projects', error);
-      const name = property.displayName.toLowerCase();
-      toast.failure(
-        rows.length === 1
-          ? `Could not update ${name}`
-          : `Could not update ${name} for every project`
-      );
-    }
-  };
-  const deleteProjects = async (rows: readonly ProjectRowData[]) => {
-    setDeletePending(true);
-    let failedIds: readonly string[];
-    try {
-      failedIds = await commands.deleteMany(rows.map((row) => row.project.id));
-    } catch (error) {
-      console.error('Failed to delete projects', error);
-      failedIds = rows.map((row) => row.project.id);
-    } finally {
-      setDeletePending(false);
-    }
-    const failed = rows.filter((row) => failedIds.includes(row.project.id));
-    batch(() => {
-      for (const row of rows)
-        if (!failed.includes(row)) list.selection.deselectKey(row.project.id);
-    });
-    if (failed.length === 0) {
-      setDeleting(undefined);
-      toast.success(
-        rows.length > 1 ? `Deleted ${rows.length} projects` : 'Project deleted'
-      );
-      return;
-    }
-    // Only the failures remain for a retry.
-    setDeleting({
-      rows: failed,
-      error:
-        failed.length === rows.length
-          ? 'Could not delete. Please try again.'
-          : `Deleted ${rows.length - failed.length} of ${rows.length}. The rest could not be deleted.`,
-    });
-  };
   useViewControlHotkeys({
     scopeId: props.scopeId,
     enabled: props.isActive,
@@ -522,25 +336,6 @@ export function ProjectsCollection(props: {
       },
     },
   });
-  const checkNearEnd = () => {
-    const handle = virtualizer();
-    if (handle) collection.setScrollOffset(handle.scrollOffset);
-    if (
-      handle &&
-      handle.scrollSize - handle.scrollOffset - handle.viewportSize < 300 &&
-      collection.hasMore() &&
-      !collection.loadingMore()
-    )
-      fireAndForget(collection.loadMore(), 'projects');
-  };
-  const sourceError = () => {
-    const state = collection.state();
-    return state.kind === 'error' ? state.error : undefined;
-  };
-  const backgroundError = () => {
-    const state = collection.state();
-    return state.kind === 'ready' ? state.backgroundError : undefined;
-  };
   const layoutControl = () => (
     <Show when={!isTouchDevice()}>
       <ViewLayoutDropdown
@@ -726,202 +521,61 @@ export function ProjectsCollection(props: {
           <Show
             when={isGantt()}
             fallback={
-              <div
+              <ProjectsList
+                collection={collection}
+                commands={commands}
+                definitions={definitions.properties}
+                scopeId={props.scopeId}
+                isActive={props.isActive}
+                canOpenInNewSplit={props.canOpenInNewSplit}
+                onOpen={props.onOpen}
+                onCopyLink={props.onCopyLink}
+                onCopyId={props.onCopyId}
+                onChangeIcon={props.onChangeIcon}
+                onShare={props.onShare}
                 ref={(element) => {
                   grid = element;
                 }}
-                role="grid"
-                aria-label="Projects"
-                aria-multiselectable="true"
-                aria-activedescendant={list.focus.key()}
-                tabIndex={0}
-                class="soup-list @container/u-list relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden px-2 @min-[640px]/u-list:px-3 mobile:px-1 outline-none"
-                style={{
-                  '--task-updated-header-width':
-                    timestampHeaderWidth() === undefined
-                      ? undefined
-                      : `${timestampHeaderWidth()}px`,
-                }}
-              >
-                <Show when={!isTouchDevice()}>
-                  <ProjectListHeader
-                    onSortUpdated={() => collection.setSort('updated')}
-                    updatedSelected={collection.sort() === 'updated'}
-                    onTimestampWidthChange={setTimestampHeaderWidth}
-                  />
-                </Show>
-                <Show when={backgroundError()}>
-                  <p role="status" class="px-3 text-xs text-ink-muted">
-                    Could not refresh projects. Showing the last loaded list.
-                  </p>
-                </Show>
-                <Switch>
-                  <Match when={collection.state().kind === 'loading'}>
-                    <div class="grid flex-1 place-items-center text-ink-muted">
-                      <SpinnerIcon
-                        aria-hidden={false}
-                        class="size-5 animate-spin"
-                        aria-label="Loading projects"
-                      />
-                    </div>
-                  </Match>
-                  <Match when={sourceError()}>
-                    <div
-                      role="alert"
-                      class="grid flex-1 place-items-center gap-3 text-sm text-ink-muted"
-                    >
-                      <span>Projects couldn’t be loaded.</span>
-                      <Button
-                        variant="ghost"
-                        onClick={() =>
-                          fireAndForget(collection.refresh(), 'projects')
-                        }
-                      >
-                        Try again
-                      </Button>
-                    </div>
-                  </Match>
-                  <Match when={collection.items().length === 0}>
-                    <ProjectsEmptyState
-                      filtered={filtered()}
-                      onCreate={() => props.onCreate()}
-                      onClearFilters={
-                        activeCount() || collection.search().trim()
-                          ? () => {
-                              clearFilters();
-                              collection.setSearch('');
-                            }
-                          : undefined
-                      }
+                loadingContent={
+                  <div class="grid flex-1 place-items-center text-ink-muted">
+                    <SpinnerIcon
+                      aria-hidden={false}
+                      class="size-5 animate-spin"
+                      aria-label="Loading projects"
                     />
-                  </Match>
-                  <Match when={true}>
-                    <ListViewport
-                      touchInset
-                      ref={(handle) => {
-                        setVirtualizer(handle);
-                        handle?.scrollTo(collection.scrollOffset());
-                      }}
-                      items={collection.items()}
-                      isSticky={(row) => row.kind === 'group-header'}
-                      focusedIndex={list.focus.index()}
-                      onScroll={checkNearEnd}
+                  </div>
+                }
+                errorContent={
+                  <div
+                    role="alert"
+                    class="grid flex-1 place-items-center gap-3 text-sm text-ink-muted"
+                  >
+                    <span>Projects couldn’t be loaded.</span>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        fireAndForget(collection.refresh(), 'projects')
+                      }
                     >
-                      {(row) => (
-                        <Switch>
-                          <Match
-                            when={row.kind === 'group-header' ? row : undefined}
-                          >
-                            {(group) => (
-                              <TaskGroupHeader
-                                row={group()}
-                                columnCount={columns().length}
-                                groupBy={collection.groupBy()}
-                                expanded={collection.disclosure.isExpanded(
-                                  group().groupId
-                                )}
-                                focused={list.focus.isFocused(group().id)}
-                                onFocus={() =>
-                                  list.focus.set(group().id, {
-                                    reason: 'hover',
-                                  })
-                                }
-                                onToggle={() =>
-                                  list.activate.key(group().id, {
-                                    reason: 'pointer',
-                                  })
-                                }
-                              />
-                            )}
-                          </Match>
-                          <Match when={row.kind === 'entity' ? row : undefined}>
-                            {(item) => (
-                              <ProjectMenu
-                                entity={item().entity}
-                                rowId={item().id}
-                              >
-                                <ProjectRow
-                                  rowId={item().id}
-                                  row={item().entity}
-                                  definitions={definitions.properties()}
-                                  highlighted={list.focus.isFocused(item().id)}
-                                  checked={list.selection.isSelected(item().id)}
-                                  onFocus={() =>
-                                    list.focus.set(item().id, {
-                                      reason: 'hover',
-                                    })
-                                  }
-                                  onChecked={(selected, range) =>
-                                    interaction.selection.set(
-                                      item().id,
-                                      selected,
-                                      {
-                                        range,
-                                      }
-                                    )
-                                  }
-                                  onOpen={(event) => {
-                                    if (event.ctrlKey || event.metaKey)
-                                      interaction.selection.toggle(item().id);
-                                    else
-                                      list.activate.key(item().id, {
-                                        reason: 'pointer',
-                                        metadata: {
-                                          event,
-                                          newSplit: event.shiftKey,
-                                        },
-                                      });
-                                  }}
-                                  onSave={(property, value) =>
-                                    commands.saveProperty(
-                                      item().entity.id,
-                                      property,
-                                      value
-                                    )
-                                  }
-                                />
-                              </ProjectMenu>
-                            )}
-                          </Match>
-                          <Match
-                            when={row.kind === 'load-more' ? row : undefined}
-                          >
-                            {(more) => (
-                              <div role="row" id={more().id}>
-                                <div
-                                  role="gridcell"
-                                  aria-colspan={columns().length}
-                                  class="flex justify-center py-2"
-                                >
-                                  <Button
-                                    variant="secondary"
-                                    disabled={collection.loadingMore()}
-                                    onClick={() =>
-                                      list.activate.key(more().id, {
-                                        reason: 'pointer',
-                                      })
-                                    }
-                                  >
-                                    {collection.loadingMore()
-                                      ? 'Loading…'
-                                      : 'Load more projects'}
-                                  </Button>
-                                </div>
-                              </div>
-                            )}
-                          </Match>
-                        </Switch>
-                      )}
-                    </ListViewport>
-                  </Match>
-                </Switch>
-                <Show when={list.selection.count()}>
-                  <EntitySelectionToolbarModal
-                    selectedCount={list.selection.count()}
-                    onClose={interaction.selection.clear}
+                      Try again
+                    </Button>
+                  </div>
+                }
+                emptyContent={
+                  <ProjectsEmptyState
+                    filtered={filtered()}
+                    onCreate={() => props.onCreate()}
+                    onClearFilters={
+                      activeCount() || collection.search().trim()
+                        ? () => {
+                            clearFilters();
+                            collection.setSearch('');
+                          }
+                        : undefined
+                    }
                   />
-                </Show>
-              </div>
+                }
+              />
             }
           >
             <ProjectsGantt
@@ -964,7 +618,7 @@ export function ProjectsCollection(props: {
                 timeline = element;
               }}
               renderEntity={(entity, label) => (
-                <ProjectMenu entity={entity()}>
+                <ganttMenus.Menu entity={entity()}>
                   <Gantt.Row>
                     {label}
                     <Gantt.Bar
@@ -1008,39 +662,12 @@ export function ProjectsCollection(props: {
                       <Gantt.BarTitle>{entity().project.name}</Gantt.BarTitle>
                     </Gantt.Bar>
                   </Gantt.Row>
-                </ProjectMenu>
+                </ganttMenus.Menu>
               )}
             />
           </Show>
         </Show>
-        <Show when={renaming()} keyed>
-          {(row) => (
-            <RenameProjectDialog
-              name={row.project.name}
-              onOpenChange={(open) => {
-                if (!open) setRenaming(undefined);
-              }}
-              onRename={(name) => commands.rename(row.project.id, name)}
-              onCloseAutoFocus={returnFocusToList}
-            />
-          )}
-        </Show>
-        <Show when={deleting()}>
-          {(request) => (
-            <DeleteProjectsDialog
-              count={request().rows.length}
-              pending={deletePending()}
-              error={request().error}
-              onOpenChange={(open) => {
-                if (!open) setDeleting(undefined);
-              }}
-              onDelete={() =>
-                fireAndForget(deleteProjects(request().rows), 'projects')
-              }
-              onCloseAutoFocus={returnFocusToList}
-            />
-          )}
-        </Show>
+        <ganttMenus.Dialogs />
       </ViewShell.Content>
     </MobileListLayout>
   );

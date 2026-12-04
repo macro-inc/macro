@@ -5,11 +5,16 @@ import { pathToFileURL } from 'node:url';
 
 const CONFIG = 'apps/web/tauri/desktop-release.json';
 const CEF_CONFIG = 'apps/web/tauri/desktop-cef/tauri.conf.json';
+// Every platform publishes on its own: one whose build failed, was skipped,
+// or (the Mac apps) failed QA is left out of the feed, and installed apps on it
+// stay on their version until a release includes it again. The feed holds one
+// version for every target, so it cannot point a platform at an older
+// release's package.
 const TARGETS = {
-  'darwin-aarch64': { suffix: '-aarch64-darwin.app.tar.gz', required: true },
-  // Intel Macs: a failed or skipped Intel build leaves the feed without it.
-  'darwin-x86_64': { suffix: '-x86_64-darwin.app.tar.gz', required: false },
-  'linux-x86_64': { suffix: '-x86_64-linux.AppImage', required: true },
+  'darwin-aarch64': '-aarch64-darwin.app.tar.gz',
+  'darwin-x86_64': '-x86_64-darwin.app.tar.gz',
+  'linux-x86_64': '-x86_64-linux.AppImage',
+  'windows-x86_64': '-x86_64-windows-setup.exe',
 };
 
 /** Map existing four-part desktop tags to sortable SemVer and OTA build IDs. */
@@ -60,9 +65,9 @@ export function createManifest(directory, tag, repository, macosMinimum) {
   if (!/^\d+\.\d+(\.\d+)?$/.test(macosMinimum ?? '')) throw new Error(`Invalid minimum macOS version: ${macosMinimum}`);
   const files = readdirSync(directory);
   const platforms = {};
-  for (const [target, { suffix, required }] of Object.entries(TARGETS)) {
+  for (const [target, suffix] of Object.entries(TARGETS)) {
     const metadataName = `${target}.release.json`;
-    if (!required && !files.includes(metadataName)) continue;
+    if (!files.includes(metadataName)) continue;
     const metadata = JSON.parse(readFileSync(join(directory, metadataName), 'utf8'));
     if (!metadata.enabled || metadata.version !== identity.version || metadata.nativeBuild !== identity.nativeBuild) {
       throw new Error(`Packaged identity disagrees with release tag for ${target}`);
@@ -78,7 +83,23 @@ export function createManifest(directory, tag, repository, macosMinimum) {
       ...(target.startsWith('darwin-') && { minimumSystemVersion: macosMinimum }),
     };
   }
+  if (Object.keys(platforms).length === 0) throw new Error('No desktop platform to publish');
   return { version: identity.version, notes: `Macro ${identity.tag}`, platforms };
+}
+
+/** The Tauri config a non-Nix release build merges over `tauri.conf.json`;
+ * `nix/tauri-desktop.nix` builds the same plugin settings for macOS and Linux. */
+export function tauriReleaseConfig(config) {
+  return {
+    version: config.version,
+    build: { beforeBuildCommand: '' },
+    bundle: { externalBin: ['binaries/macrod'] },
+    plugins: {
+      'desktop-update': { enabled: config.enabled },
+      'macro-bundle-updater': { nativeBuild: config.nativeBuild },
+      updater: { pubkey: config.publicKey, endpoints: [config.endpoint] },
+    },
+  };
 }
 
 function main([command, ...args]) {
@@ -104,6 +125,11 @@ function main([command, ...args]) {
     const macosMinimum = JSON.parse(readFileSync(CEF_CONFIG, 'utf8')).bundle.macOS.minimumSystemVersion;
     const manifest = createManifest(directory, tag, repository, macosMinimum);
     writeFileSync(join(directory, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  } else if (command === 'tauri-config') {
+    const [output] = args;
+    if (!output) throw new Error('Missing output path');
+    const config = JSON.parse(readFileSync(CONFIG, 'utf8'));
+    writeFileSync(output, `${JSON.stringify(tauriReleaseConfig(config), null, 2)}\n`);
   } else if (command === 'newer') {
     const [candidatePath, currentPath] = args;
     const candidate = JSON.parse(readFileSync(candidatePath, 'utf8'));
@@ -111,7 +137,7 @@ function main([command, ...args]) {
     // Exit 2 distinguishes a superseded/equal release from validation/network errors.
     if (!isNewer(candidate.version, current.version)) process.exitCode = 2;
   } else {
-    throw new Error('Usage: desktop-release.mjs prepare REF | manifest DIR TAG REPO | newer CANDIDATE CURRENT');
+    throw new Error('Usage: desktop-release.mjs prepare REF | manifest DIR TAG REPO | tauri-config OUTPUT | newer CANDIDATE CURRENT');
   }
 }
 

@@ -4,12 +4,10 @@ import { Slot as EntitySlot } from '@entity/core/Slot';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import { Badge, cn, ToggleSwitch, Tooltip } from '@ui';
 import { type JSX, type ParentProps, Show } from 'solid-js';
-import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
 import { canToggleRoutine } from '../core/routine-menu';
-import type { TriggerKind } from '../core/routine-triggers';
 import type { RoutineRow } from '../core/types';
-import { triggerKindIcon } from './routine-trigger-icons';
+import { RoutineIcon } from './routine-icon';
 
 /**
  * Shared geometry keeps routine properties aligned with their column headers:
@@ -29,16 +27,6 @@ export function RoutineRowLayout(
     >
       {props.children}
     </EntityLayout>
-  );
-}
-
-function TriggerIcon(props: { kind?: TriggerKind }) {
-  return (
-    <Dynamic
-      component={triggerKindIcon(props.kind)}
-      aria-hidden="true"
-      class="size-4 shrink-0 text-ink-muted"
-    />
   );
 }
 
@@ -133,7 +121,14 @@ export function RoutineListRow(props: {
               </button>
             )}
           </Show>
-          <TriggerIcon kind={props.row.whenKind} />
+          {/* Its chosen icon and colour, as its page shows them. */}
+          <RoutineIcon
+            appearance={props.row.appearance}
+            trigger={props.row.whenKind}
+            // Off, it drops its colour, as its card's and page's tiles do.
+            inheritColor={!props.row.enabled}
+            class="size-4 text-ink-muted"
+          />
           <span class="flex min-w-0 flex-col">
             <Tooltip label={props.row.name} class="min-w-0 max-w-full">
               <button
@@ -159,7 +154,10 @@ export function RoutineListRow(props: {
             </Show>
           </span>
         </EntitySlot>
-        <Cell label={props.row.when} class="@max-[760px]/routines:hidden">
+        <Cell
+          label={props.row.whenDetails ?? props.row.when}
+          class="@max-[760px]/routines:hidden"
+        >
           <span class="truncate">{props.row.when}</span>
         </Cell>
         <Cell label={doesLabel()} class="@max-[760px]/routines:hidden">

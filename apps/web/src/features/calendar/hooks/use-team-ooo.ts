@@ -1,5 +1,7 @@
+import { usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { deepEqual } from '@core/util/compareUtils';
 import {
   type CalendarOccurrenceQueryRange,
   createCalendarOccurrenceQueryRange,
@@ -8,6 +10,7 @@ import {
   type TeamOutOfOfficeQueryOptions,
   useTeamOutOfOfficeQueries,
 } from '@queries/calendar/team-ooo';
+import { queryReadyGate } from '@queries/gate';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { EventType } from '@service-storage/generated/schemas/eventType';
 import type { TeamOutOfOfficeItem } from '@service-storage/generated/schemas/teamOutOfOfficeItem';
@@ -30,7 +33,11 @@ import {
   getCalendarSupportedRange,
   isCalendarRangeSupported,
 } from '../utils/calendar-supported-range';
+import { useCalendarPreferences } from '../utils/preferences';
 import { useCalendarTeamOooFlag } from './use-calendar-ui-flag';
+
+/** Teammates shown before the viewer chooses: the first by name. */
+const DEFAULT_SHOWN_TEAMMATES = 5;
 
 /** Prefix of every per-teammate visibility-source id. */
 const TEAM_OOO_SOURCE_PREFIX = 'team-ooo:';
@@ -41,6 +48,110 @@ const TEAM_OOO_FALLBACK_TITLE = 'Out of office';
 /** Visibility-source id for one teammate's out-of-office overlay. */
 export function teamOooSourceId(ownerId: string) {
   return `${TEAM_OOO_SOURCE_PREFIX}${ownerId}`;
+}
+
+export function teamOooSourceOwnerId(sourceId: string) {
+  return sourceId.startsWith(TEAM_OOO_SOURCE_PREFIX)
+    ? sourceId.slice(TEAM_OOO_SOURCE_PREFIX.length)
+    : undefined;
+}
+
+/** Member choices are separate from the master switch and scoped to viewer/team. */
+export function useTeamOooMemberSelection() {
+  const viewer = useUserId();
+  const enabled = useCalendarTeamOooFlag();
+  const teamQuery = useCurrentTeamQuery(enabled);
+  const [preferences, setPreferences] = useCalendarPreferences();
+  usePending('calendar.team_members', () => teamQuery.isLoading);
+  const team = () => (teamQuery.isSuccess ? teamQuery.data : undefined);
+  const members = createMemo(() =>
+    (team()?.members ?? [])
+      .filter((member) => member.user_id !== viewer())
+      .sort((left, right) => {
+        const leftName =
+          getDisplayName(tryMacroId(left.user_id)) || left.user_id;
+        const rightName =
+          getDisplayName(tryMacroId(right.user_id)) || right.user_id;
+        return (
+          leftName.localeCompare(rightName, undefined, {
+            sensitivity: 'base',
+          }) || left.user_id.localeCompare(right.user_id)
+        );
+      })
+  );
+  const scope = () => {
+    const user = viewer();
+    const id = team()?.team.id;
+    return user && id ? JSON.stringify([user, id]) : undefined;
+  };
+  const defaultMemberIds = createMemo<ReadonlySet<string>>(
+    () =>
+      new Set(
+        members()
+          .slice(0, DEFAULT_SHOWN_TEAMMATES)
+          .map((member) => member.user_id)
+      )
+  );
+  const selectedMemberIds = createMemo<ReadonlySet<string>>(() => {
+    const key = scope();
+    if (!key) return new Set<string>();
+    const saved = preferences.teamOooMemberSelections?.[key];
+    if (Array.isArray(saved)) {
+      return new Set(
+        members()
+          .filter((member) => saved.includes(member.user_id))
+          .map((member) => member.user_id)
+      );
+    }
+    return defaultMemberIds();
+  });
+  const setMembersVisible = (ownerIds: readonly string[], visible: boolean) => {
+    const key = scope();
+    if (!key || ownerIds.length === 0) return false;
+    const known = new Set(members().map((member) => member.user_id));
+    const valid = ownerIds.filter((id) => known.has(id));
+    if (valid.length === 0) return false;
+    const next = new Set(selectedMemberIds());
+    let changed = false;
+    for (const id of valid) {
+      if (visible && !next.has(id)) {
+        next.add(id);
+        changed = true;
+      } else if (!visible) changed = next.delete(id) || changed;
+    }
+    if (!changed && preferences.teamOooMemberSelections?.[key] !== undefined)
+      return false;
+    setPreferences('teamOooMemberSelections', key, [...next]);
+    return true;
+  };
+  /** Shows exactly these teammates. */
+  const setMembers = (ownerIds: readonly string[]) => {
+    const key = scope();
+    if (!key) return;
+    const known = new Set(ownerIds);
+    setPreferences(
+      'teamOooMemberSelections',
+      key,
+      members()
+        .map((member) => member.user_id)
+        .filter((id) => known.has(id))
+    );
+  };
+  /** Forgets the viewer's choice, so the default teammates show again. */
+  const resetMembers = () => {
+    const key = scope();
+    if (!key) return;
+    setPreferences('teamOooMemberSelections', key, undefined);
+  };
+  return {
+    members,
+    selectedMemberIds,
+    defaultMemberIds,
+    isMemberVisible: (id: string) => selectedMemberIds().has(id),
+    setMembersVisible,
+    setMembers,
+    resetMembers,
+  };
 }
 
 /** Whether the current user's team has other members. */
@@ -197,21 +308,21 @@ function useTeamOooItems(
   );
   const items = createMemo<TeamOutOfOfficeItem[]>(() => {
     const current = range();
-    // Pending reads suspend, and placeholder data belongs to the previous
-    // range. Neither can supply events for the current viewport.
+    // Keep settled same-window data on refresh failures, but never read a
+    // pending resource or a previous range's placeholder.
     if (
       !current ||
       queries.length === 0 ||
       !queries.every(
         (query) =>
-          query.isSuccess && !query.isPaused && !query.isPlaceholderData
+          !query.isPaused && !query.isPlaceholderData && queryReadyGate(query)
       )
     ) {
       return [];
     }
     const byOccurrence = new Map<string, TeamOutOfOfficeItem>();
     for (const query of queries) {
-      if (!query.isSuccess) continue;
+      if (!queryReadyGate(query)) continue;
       for (const item of query.data) {
         if (overlapsRange(item, current)) {
           byOccurrence.set(
@@ -234,6 +345,8 @@ function useTeamOooItems(
 export interface TeamOooEventData {
   events: Accessor<CalendarEvent[]>;
   eventsById: Accessor<Map<string, CalendarEvent>>;
+  isPending: Accessor<boolean>;
+  isError: Accessor<boolean>;
 }
 
 export interface TeamOooEventOptions {
@@ -257,15 +370,35 @@ export function useTeamOooEvents(
     enabled: isRangeSupported() && isOverlayVisible(),
     refetchOnWindowFocus: options.refetchOnWindowFocus?.(),
   }));
-  const events = createMemo(() => {
-    if (!isOverlayVisible() || !isRangeSupported()) return [];
-    return teamOoo.items().map(mapTeamOooItem);
-  });
+  // Polls, source visibility and name lookups run this again with the same
+  // absences and map every one anew; an equal overlay keeps the one the page
+  // merges, so the grid does not redraw every event chip.
+  const events = createMemo<CalendarEvent[]>(
+    () => {
+      if (!isOverlayVisible() || !isRangeSupported()) return [];
+      return teamOoo
+        .items()
+        .filter(
+          (item) =>
+            options.isSourceVisible?.(teamOooSourceId(item.ownerId)) !== false
+        )
+        .map(mapTeamOooItem);
+    },
+    [],
+    { equals: deepEqual }
+  );
   const eventsById = createMemo(
     () => new Map(events().map((event) => [event.id, event]))
   );
 
-  return { events, eventsById };
+  return {
+    events,
+    eventsById,
+    isPending: () =>
+      isRangeSupported() && isOverlayVisible() && teamOoo.isPending(),
+    isError: () =>
+      isRangeSupported() && isOverlayVisible() && teamOoo.isError(),
+  };
 }
 
 /** One teammate absence window for list surfaces. */
@@ -306,8 +439,8 @@ export function useUpcomingTeamOoo(): UpcomingTeamOoo {
   const teamOoo = useTeamOooItems(() => range);
 
   const windows = createMemo<TeamOooWindow[]>(() => {
-    // Items arrive only once every window settled, so an errored refetch
-    // never surfaces stale rows.
+    // Refresh errors retain same-window rows; isError remains available to
+    // show the failure alongside the last known absences.
     return teamOoo.items().map((item) => {
       const time = item.time;
       const [start, end, allDay] =

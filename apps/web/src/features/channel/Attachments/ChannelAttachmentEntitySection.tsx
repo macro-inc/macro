@@ -1,9 +1,3 @@
-import {
-  compileToAst,
-  defineQueryFilters,
-  type Query,
-  queryStateFrom,
-} from '@app/features/next-soup/filters/filter-store';
 import { ProjectAttachment } from '@app/features/projects/project-attachment';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { EntityData } from '@entity';
@@ -14,63 +8,16 @@ import {
   useChannelDocumentAttachmentsQuery,
 } from '@queries/channel/channel-attachments';
 import { queryReadyGate } from '@queries/gate';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
-import { stringToItemType } from '@service-storage/client';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import type { ApiChannelAttachment } from '@service-storage/generated/schemas/apiChannelAttachment';
 import { createMemo, For, Show } from 'solid-js';
 import {
   AttachmentEntityList,
   type AttachmentEntityListRow,
 } from './AttachmentEntityList';
+import { attachmentSoupInput } from './attachment-soup-input';
 import { getEntityClickContent } from './attachment-utils';
 import { AttachmentSection, LoadMoreButton } from './SectionHeader';
-
-/**
- * Scope a soup query to exactly the attachment entities. `defineQueryFilters`
- * NIL-fills every entity type we don't reference, so soup never fans out to
- * crm companies or foreign entities (which it would otherwise fetch unfiltered).
- */
-function attachmentSoupAst(attachments: ApiChannelAttachment[]) {
-  const documentId: string[] = [];
-  const threadId: string[] = [];
-  const chatId: string[] = [];
-  const channelId: string[] = [];
-  const folderId: string[] = [];
-  const callId: string[] = [];
-
-  for (const a of attachments) {
-    switch (stringToItemType(a.entity_type)) {
-      case 'document':
-        documentId.push(a.entity_id);
-        break;
-      case 'email':
-        threadId.push(a.entity_id);
-        break;
-      case 'chat':
-        chatId.push(a.entity_id);
-        break;
-      case 'channel':
-        channelId.push(a.entity_id);
-        break;
-      case 'project':
-        folderId.push(a.entity_id);
-        break;
-      case 'call':
-        callId.push(a.entity_id);
-        break;
-    }
-  }
-
-  const include: NonNullable<Query['include']> = {};
-  if (documentId.length) include.documentId = documentId;
-  if (threadId.length) include.threadId = threadId;
-  if (chatId.length) include.chatId = chatId;
-  if (channelId.length) include.channelId = channelId;
-  if (folderId.length) include.folderId = folderId;
-  if (callId.length) include.callId = callId;
-
-  return compileToAst(queryStateFrom(defineQueryFilters({ include })));
-}
 
 export function ChannelAttachmentEntitySection(props: { channelId: string }) {
   const attachmentsQuery = useChannelDocumentAttachmentsQuery(
@@ -94,12 +41,10 @@ export function ChannelAttachmentEntitySection(props: { channelId: string }) {
   ]);
   const hasSoupAttachments = () =>
     documentAttachments().some((item) => item.entity_type !== 'initiative');
-  const soupQuery = useSoupAstItemsQuery(
-    () => ({
-      params: { limit: 500 },
-      body: attachmentSoupAst(documentAttachments()),
-    }),
-    () => ({ enabled: hasSoupAttachments() })
+  const soupQuery = useSoupItemsQuery(() =>
+    hasSoupAttachments()
+      ? attachmentSoupInput(documentAttachments())
+      : undefined
   );
   // A disabled query also reads as pending, so only wait when Soup has work.
   const soupPending = () => hasSoupAttachments() && soupQuery.isPending;
@@ -119,7 +64,7 @@ export function ChannelAttachmentEntitySection(props: { channelId: string }) {
       preferNewSplit: event.shiftKey,
     });
 
-  // Soup returns only live entities the viewer can list, of the types the AST
+  // Soup returns only live entities the viewer can list, of the types the input
   // names: a trashed or deleted document, one without access, or a pull request
   // is missing from it although its message still shows it. Once Soup answers,
   // such an attachment keeps its row and shows as the message shows it.

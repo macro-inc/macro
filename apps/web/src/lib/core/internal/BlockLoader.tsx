@@ -313,6 +313,10 @@ Check that the load function does not return a preload source when the intent is
           return 'MISSING';
         } else if (result.error.some((error) => error.code === 'GONE')) {
           return 'GONE';
+        } else if (result.error.some((error) => error.code === 'PENDING')) {
+          return 'PENDING';
+        } else if (result.error.some((error) => error.code === 'FAILED')) {
+          return 'FAILED';
         }
         return 'INVALID';
       });
@@ -325,7 +329,8 @@ Check that the load function does not return a preload source when the intent is
     if (!isNested && data) {
       const tracksOpenHistory = props.definition.openTrackingEnabled !== false;
       if (tracksOpenHistory) {
-        trackOpen(props.id, data.__block, authenticated);
+        if (props.definition.openHistoryFromView !== true)
+          trackOpen(props.id, data.__block, authenticated);
         analytics.pageView(data.__block);
       }
 

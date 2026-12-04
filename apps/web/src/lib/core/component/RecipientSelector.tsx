@@ -18,10 +18,8 @@ import { isAutomatedAddress } from '@core/user/automated-address';
 import { useAugmentUserWithDmActivity } from '@core/user/dmActivity';
 import type { RecipientSourceFactory } from '@core/user/recipient-source';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createFreshSearch, FreshSearchPresets } from '@core/util/freshSort';
 import { isEditableInput } from '@core/util/isEditableInput';
 import { matches } from '@core/util/match';
-import { preserveOrderedWindow } from '@core/util/ordered-window';
 import { truncateString } from '@core/util/string';
 import CheckIcon from '@icon/system/regular/check.svg';
 import HashIcon from '@icon/system/regular/hash.svg';
@@ -55,52 +53,29 @@ import { RecipientMenuContent } from './RecipientMenuContent';
 import { RecipientSourceControls } from './RecipientSourceControls';
 import {
   getRecipientOptionEmail,
+  getRecipientOptionFields,
   getRecipientOptionLabel,
   getRecipientOptionName,
-  getRecipientOptionTextValue,
   getRecipientOptionValue,
-  rankRecipientMatches,
+  type RecipientOptionFields,
   uniqueRecipientMatches,
 } from './recipient-options';
-
-function ChipWithUserTooltip(props: {
-  chip: JSX.Element;
-  renderTooltip: (close: () => void) => JSX.Element;
-}) {
-  const [open, setOpen] = createSignal(false);
-  return (
-    <HoverCard
-      placement="bottom"
-      open={open()}
-      onOpenChange={setOpen}
-      triggerAs="div"
-      triggerClass="max-w-full"
-      trigger={props.chip}
-      content={props.renderTooltip(() => setOpen(false))}
-      // Chips mount under the cursor when a recipient is picked via keyboard;
-      // don't treat that as a hover.
-      requirePointerMovement
-    />
-  );
-}
+import { listRecipients, suggestRecipients } from './recipient-search';
 
 function RecipientChip(props: {
   icon?: JSX.Element;
   label: string;
   address?: string;
   showAddress?: boolean;
-  onRemove: () => void;
+  onRemove: (focused: boolean) => void;
   draggable?: boolean;
   onDragStart?: (e: DragEvent) => void;
   onDragEnd?: (e: DragEvent) => void;
+  tooltip?: (close: () => void) => JSX.Element;
 }) {
-  return (
-    <div
-      class="flex flex-row shrink-0 max-w-full py-1 pl-2 gap-1 pr-1 overflow-hidden items-center bg-active rounded-full"
-      draggable={props.draggable}
-      onDragStart={props.onDragStart}
-      onDragEnd={props.onDragEnd}
-    >
+  const [tooltipOpen, setTooltipOpen] = createSignal(false);
+  const content = () => (
+    <>
       <Show when={props.icon}>{props.icon}</Show>
       <p class="min-w-0 truncate text-sm">{truncateString(props.label, 20)}</p>
       <Show when={props.address}>
@@ -116,10 +91,45 @@ function RecipientChip(props: {
           </span>
         )}
       </Show>
-      <XIcon
-        class="size-5 shrink-0 hover:bg-hover hover:text-failure p-1 rounded-full"
-        onClick={props.onRemove}
-      />
+    </>
+  );
+  return (
+    <div
+      class="flex flex-row shrink-0 max-w-full py-1 pl-2 gap-1 pr-1 overflow-hidden items-center bg-active rounded-full"
+      draggable={props.draggable}
+      onDragStart={props.onDragStart}
+      onDragEnd={props.onDragEnd}
+    >
+      {/* The remove button stays outside the card's trigger: a touch device
+          disables the trigger, and a button inside it would read as disabled. */}
+      <Show when={props.tooltip} fallback={content()}>
+        {(tooltip) => (
+          <HoverCard
+            placement="bottom"
+            open={tooltipOpen()}
+            onOpenChange={setTooltipOpen}
+            triggerAs="div"
+            triggerClass="flex min-w-0 items-center gap-1"
+            trigger={content()}
+            content={tooltip()(() => setTooltipOpen(false))}
+            // Chips mount under the cursor when a recipient is picked via keyboard;
+            // don't treat that as a hover.
+            requirePointerMovement
+          />
+        )}
+      </Show>
+      <button
+        type="button"
+        aria-label={`Remove ${props.label}`}
+        class="size-5 shrink-0 rounded-full p-1 not-touch:hover:bg-hover not-touch:hover:text-failure keyboard:focus-visible:bg-hover keyboard:focus-visible:text-failure"
+        // Keep focus in the field so the next recipient can be typed straight away.
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={(event) =>
+          props.onRemove(event.currentTarget === document.activeElement)
+        }
+      >
+        <XIcon class="size-3" />
+      </button>
     </div>
   );
 }
@@ -435,7 +445,8 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
   );
 
   function getOptionDisabled(option: CombinedRecipientItem): boolean {
-    if (addedValues().has(getRecipientOptionValue(option))) return true;
+    const added = addedValues();
+    if (added.size > 0 && added.has(fieldsOf(option).value)) return true;
     if (option.kind === 'custom') {
       return option.data.invalid;
     }
@@ -505,49 +516,6 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
     excludedIds: props.excludedIds,
   });
 
-  const baseRecipientSearchConfig =
-    FreshSearchPresets.baseUserSearch<CombinedRecipientItem>(
-      selfDomain,
-      getRecipientOptionEmail
-    );
-
-  // Create search function for recipients - only used for initial sorting with no query
-  const recipientSearch = createFreshSearch<CombinedRecipientItem>({
-    config: {
-      ...baseRecipientSearchConfig,
-      brevityWeight: 1,
-      timeWeight: 1.5,
-      boostFn: (item) => {
-        const sameDomainBoost = baseRecipientSearchConfig.boostFn?.(item) ?? 0;
-        const isSearching = untrack(() => inputValue().trim().length > 0);
-        if (!isSearching) return sameDomainBoost;
-
-        const personBoost =
-          item.kind === 'user' || item.kind === 'contact' ? 0.25 : 0;
-        return sameDomainBoost * 0.125 + personBoost;
-      },
-      useViewedAt: true,
-    },
-    getName: getRecipientOptionTextValue,
-    isChannelItem: (item) => item.kind === 'channel',
-    getTimestamp: (item) => {
-      if (item.kind === 'user') {
-        return { lastInteraction: item.data.lastInteraction };
-      }
-      if (item.kind === 'channel') {
-        const channel = item.data as typeof item.data & {
-          interacted_at?: string | null;
-          viewed_at?: string | null;
-        };
-        return {
-          viewedAt: channel.viewed_at,
-          updatedAt: channel.interacted_at ?? channel.updated_at,
-        };
-      }
-      return {};
-    },
-  });
-
   const selectedEmails = createMemo(() => {
     const set = new Set<string>();
     for (const option of props.selectedOptions) {
@@ -561,6 +529,7 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
   const recipients = createMemo(() => {
     const options: CombinedRecipientItem[] = [];
     const emails = new Set<string>();
+    const fields = new Map<CombinedRecipientItem, RecipientOptionFields>();
 
     const personal: CombinedRecipientItem[] = [];
     const personalIds = new Set(
@@ -573,7 +542,8 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
       ...(props.options?.() ?? []),
     ])) {
       const item = option as CombinedRecipientItem;
-      const email = getRecipientOptionEmail(item);
+      const itemFields = getRecipientOptionFields(item);
+      const email = itemFields.email;
 
       if (
         !(item.kind === 'user' && personalIds.has(item.id)) &&
@@ -605,37 +575,40 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
 
       if (item.kind === 'user' && personalIds.has(item.id)) personal.push(item);
       if (item.kind === 'user' && !personalIds.has(item.id)) {
-        options.push({ ...item, data: augmentUserWithDmActivity(item.data) });
+        const augmented: CombinedRecipientItem = {
+          ...item,
+          data: augmentUserWithDmActivity(item.data),
+        };
+        fields.set(augmented, getRecipientOptionFields(augmented));
+        options.push(augmented);
         continue;
       }
 
+      fields.set(item, itemFields);
       options.push(item);
     }
 
-    const sorted = recipientSearch(options, '').map((item) => {
-      return item.item;
-    });
-
     return {
-      raw: options,
+      listed: listRecipients(options, personal, selfDomain(), fields),
       emails,
-      sorted,
-      personal,
     };
   });
+  const selected = createMemo(() => new Set<unknown>(props.selectedOptions));
+  /** An option's fields, read once per list for every listed option. A chip's
+   * own fields are read live, so an address that changes in place re-keys it. */
+  const fieldsOf = (option: CombinedRecipientItem) =>
+    untrack(selected).has(option)
+      ? getRecipientOptionFields(option)
+      : untrack(recipients).listed.fields(option);
 
   const options = createMemo(() => {
-    const { raw, emails, sorted, personal } = recipients();
+    const { listed, emails } = recipients();
     const currentUserInput = inputValue();
 
     // Check if currentUserInput matches any existing email
     const hasExactEmailMatch =
       currentUserInput && emails.has(currentUserInput.toLowerCase());
 
-    const searchTerm = currentUserInput.trim();
-    const searched = searchTerm
-      ? recipientSearch(raw, searchTerm).map((item) => item.item)
-      : sorted;
     const typed: CombinedRecipientItem[] = [];
 
     // Only add custom input if it doesn't match an existing email
@@ -655,22 +628,20 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
     }
 
     // Selected custom chips stay hidden; an async result must not toggle one.
-    return uniqueRecipientMatches<
-      CombinedRecipientItem | WithCustomUserInput<K>
-    >(
-      preserveOrderedWindow(
-        rankRecipientMatches([...searched, ...typed], searchTerm),
-        personal,
-        getRecipientOptionValue
-      ),
-      props.selectedOptions
+    return suggestRecipients(
+      listed,
+      currentUserInput.trim(),
+      typed,
+      props.selectedOptions as CombinedRecipientItem[]
     ) as CombinedRecipientItem<K>[];
   });
 
   const visibleOptionKeys = createMemo(
     () =>
       new Set(
-        (options() as CombinedRecipientItem[]).map(getRecipientOptionValue)
+        (options() as CombinedRecipientItem[]).map(
+          (option) => fieldsOf(option).value
+        )
       )
   );
 
@@ -683,7 +654,7 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
     const keys = visibleOptionKeys();
     const hiddenSelected = (
       props.selectedOptions as CombinedRecipientItem[]
-    ).filter((option) => !keys.has(getRecipientOptionValue(option)));
+    ).filter((option) => !keys.has(fieldsOf(option).value));
     return [...visible, ...hiddenSelected];
   });
 
@@ -741,7 +712,7 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
       );
     if (emails.length === 0 || !emails.every((e) => EmailValidator.validate(e)))
       return false;
-    const known = recipients().raw;
+    const known = recipients().listed.options;
     const findKnown = (email: string) =>
       known.find(
         (option) =>
@@ -837,11 +808,11 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
         validationState={invalid() ? 'invalid' : 'valid'}
         options={optionsWithSelected()}
         optionLabel={getRecipientOptionLabel}
-        optionValue={getRecipientOptionValue}
-        optionTextValue={getRecipientOptionTextValue}
+        optionValue={(option) => fieldsOf(option).value}
+        optionTextValue={(option) => fieldsOf(option).text}
         optionDisabled={getOptionDisabled}
         defaultFilter={(option) =>
-          visibleOptionKeys().has(getRecipientOptionValue(option))
+          visibleOptionKeys().has(fieldsOf(option).value)
         }
         value={props.selectedOptions as CombinedRecipientItem[]}
         onChange={handleChange}
@@ -865,6 +836,15 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
             const context = useComboboxContext();
             const [chipsScrollRef, setChipsScrollRef] =
               createSignal<HTMLElement>();
+            // A focused remove button unmounts with its chip, so focus goes
+            // back to the field instead of the page.
+            const removeOption = (
+              option: CombinedRecipientItem,
+              focused: boolean
+            ) => {
+              state.remove(option);
+              if (focused) inputRef()?.focus({ preventScroll: true });
+            };
             return (
               <div class="relative">
                 <div
@@ -894,37 +874,33 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                               const displayText = () => name || email;
 
                               return (
-                                <ChipWithUserTooltip
-                                  chip={
-                                    <RecipientChip
-                                      icon={
-                                        <UserIcon
-                                          id={opt.id}
-                                          name={displayText() ?? ''}
-                                          size="sm"
-                                          isDeleted={false}
-                                          showTooltip={false}
-                                        />
-                                      }
-                                      label={displayText() ?? ''}
-                                      address={
-                                        displayText() === email
-                                          ? undefined
-                                          : email
-                                      }
-                                      showAddress={props.showChipAddresses}
-                                      onRemove={() => state.remove(option)}
-                                      draggable={!!props.onChipDragStart}
-                                      onDragStart={(e) =>
-                                        props.onChipDragStart?.(
-                                          option as WithCustomUserInput<K>,
-                                          e
-                                        )
-                                      }
-                                      onDragEnd={props.onChipDragEnd}
+                                <RecipientChip
+                                  icon={
+                                    <UserIcon
+                                      id={opt.id}
+                                      name={displayText() ?? ''}
+                                      size="sm"
+                                      isDeleted={false}
+                                      showTooltip={false}
                                     />
                                   }
-                                  renderTooltip={(close) => (
+                                  label={displayText() ?? ''}
+                                  address={
+                                    displayText() === email ? undefined : email
+                                  }
+                                  showAddress={props.showChipAddresses}
+                                  onRemove={(focused) =>
+                                    removeOption(option, focused)
+                                  }
+                                  draggable={!!props.onChipDragStart}
+                                  onDragStart={(e) =>
+                                    props.onChipDragStart?.(
+                                      option as WithCustomUserInput<K>,
+                                      e
+                                    )
+                                  }
+                                  onDragEnd={props.onChipDragEnd}
+                                  tooltip={(close) => (
                                     <UserTooltip
                                       displayName={name || ''}
                                       email={email}
@@ -948,7 +924,9 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                                     channelOption().data.name ??
                                     channelOption().id
                                   }
-                                  onRemove={() => state.remove(option)}
+                                  onRemove={(focused) =>
+                                    removeOption(option, focused)
+                                  }
                                 />
                               );
                             }}
@@ -962,7 +940,9 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                                   <AgentAvatar agent={agentOption().data} />
                                 }
                                 label={agentOption().data.name}
-                                onRemove={() => state.remove(option)}
+                                onRemove={(focused) =>
+                                  removeOption(option, focused)
+                                }
                               />
                             )}
                           </Match>
@@ -973,38 +953,36 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                               const email = customOption().data.email;
 
                               return (
-                                <ChipWithUserTooltip
-                                  chip={
-                                    <RecipientChip
-                                      icon={
-                                        props.inviteExternalEmails ? (
-                                          <PaperPlaneTiltIcon
-                                            aria-hidden="true"
-                                            class="size-4"
-                                          />
-                                        ) : (
-                                          <UserIcon
-                                            id={email}
-                                            name={email}
-                                            size="sm"
-                                            isDeleted={false}
-                                            showTooltip={false}
-                                          />
-                                        )
-                                      }
-                                      label={email}
-                                      onRemove={() => state.remove(option)}
-                                      draggable={!!props.onChipDragStart}
-                                      onDragStart={(e) =>
-                                        props.onChipDragStart?.(
-                                          option as WithCustomUserInput<K>,
-                                          e
-                                        )
-                                      }
-                                      onDragEnd={props.onChipDragEnd}
-                                    />
+                                <RecipientChip
+                                  icon={
+                                    props.inviteExternalEmails ? (
+                                      <PaperPlaneTiltIcon
+                                        aria-hidden="true"
+                                        class="size-4"
+                                      />
+                                    ) : (
+                                      <UserIcon
+                                        id={email}
+                                        name={email}
+                                        size="sm"
+                                        isDeleted={false}
+                                        showTooltip={false}
+                                      />
+                                    )
                                   }
-                                  renderTooltip={(close) => (
+                                  label={email}
+                                  onRemove={(focused) =>
+                                    removeOption(option, focused)
+                                  }
+                                  draggable={!!props.onChipDragStart}
+                                  onDragStart={(e) =>
+                                    props.onChipDragStart?.(
+                                      option as WithCustomUserInput<K>,
+                                      e
+                                    )
+                                  }
+                                  onDragEnd={props.onChipDragEnd}
+                                  tooltip={(close) => (
                                     <UserTooltip
                                       displayName={email}
                                       email={email}
@@ -1118,13 +1096,15 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
                       // Tab accepts the highlighted row or a complete typed
                       // address, as Enter would. With neither (no match, or
                       // results still loading) it moves focus on, so the
-                      // field never keeps focus on Tab.
+                      // field never keeps focus on Tab. Shift+Tab only moves
+                      // back, to the field's last chip.
                       const focusedKey = list.selectionManager().focusedKey();
                       const hasHighlightedRow =
                         focusedKey !== undefined &&
                         list.collection().getItem(focusedKey) !== undefined;
                       if (
                         e.key === 'Tab' &&
+                        !e.shiftKey &&
                         context.isOpen() &&
                         (hasHighlightedRow || hasValidCustomEmail())
                       ) {

@@ -1,4 +1,4 @@
-/** The desktop tray listing background imports (Notion, Linear, Jira, Slack). */
+/** The desktop tray listing background imports (Notion, Linear, Jira, Asana, HubSpot, Slack). */
 export default {
   trayLabel: 'Imports',
   summary: { one: '{{count}} import', other: '{{count}} imports' },
@@ -13,6 +13,10 @@ export default {
   scanningIssues: {
     one: 'Reading {{count}} issue',
     other: 'Reading {{count}} issues',
+  },
+  scanningTasks: {
+    one: 'Reading {{count}} task',
+    other: 'Reading {{count}} tasks',
   },
   scanningRecords: {
     one: 'Reading {{count}} record',
@@ -34,6 +38,26 @@ export default {
     other: 'Importing {{count}} channels',
   },
   completed: 'Imported',
+  completedPartly: 'Imported with some problems',
+  completedNothing: 'Nothing imported',
+  completedWithProblems: {
+    one: 'Imported with {{count}} problem',
+    other: 'Imported with {{count}} problems',
+  },
+  reconnect: 'Reconnect {{source}}',
+  viewDetails: 'View details',
+  reconnected: '{{source}} is reconnected',
+  reconnectedNext: 'Ask the agent to plan the import again.',
+  reconnectFailed: '{{source}} could not be reconnected',
   failed: 'Import failed',
+  failedAccessLost: 'Failed: {{source}} access lost',
+  failedConnectionUnavailable: 'Failed: couldn’t use {{source}}',
+  failedNotConnected: 'Failed: {{source}} not connected',
+  failedNotFound: 'Failed: something isn’t shared',
+  failedForbidden: 'Failed: no access to part of {{source}}',
+  failedRateLimited: 'Failed: {{source}} rate limit',
+  failedUnreachable: 'Failed: {{source}} unreachable',
+  failedUsageRefused: 'Failed: AI usage refused',
+  failedInterrupted: 'Stopped before it finished',
   cancelled: 'Import cancelled',
 };

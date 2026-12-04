@@ -10,6 +10,7 @@ import {
 import { useEmailLinksQuery } from '@queries/email/link';
 import { createMemo, createSignal, Suspense } from 'solid-js';
 import { CalendarTeamSettings } from '../calendar-team/calendar-team';
+import { CalendarTimeZoneSettings } from '../calendar-time-zone/time-zone-settings';
 import { SettingsPage } from '../settings/primitives';
 import {
   type ConnectedCalendarAccount,
@@ -20,6 +21,7 @@ import {
   TurnOffCalendarDialog,
   type TurnOffCalendarTarget,
 } from './components/TurnOffCalendarDialog';
+import { useSetCalendarColor } from './hooks/use-calendar-color';
 import { useCalendarSources } from './hooks/use-calendar-sources';
 import { groupCalendarSourcesByAccount } from './utils/calendar-source-groups';
 import { useCalendarPreferences } from './utils/preferences';
@@ -32,6 +34,7 @@ function CalendarSettingsContent() {
   const [preferences, setPreferences] = useCalendarPreferences();
   const availability = useAvailabilityCalendarsQuery(userId);
   const setAvailability = useSetAvailabilityCalendarMutation();
+  const setCalendarColor = useSetCalendarColor();
   const countsAsBusy = createMemo(
     () =>
       new Map(
@@ -115,7 +118,7 @@ function CalendarSettingsContent() {
         }}
         onConnect={() =>
           fireAndForget(
-            connect({ scopes: 'gmail_and_calendar' }),
+            connect({ scopes: 'gmail_and_calendar', purpose: 'calendar' }),
             'calendar-settings'
           )
         }
@@ -133,11 +136,10 @@ function CalendarSettingsContent() {
           setPreferences('hiddenSourceIds', [...hidden]);
         }}
         accountColor={(id) => preferences.accountColors[id]}
-        sourceColor={(id) => preferences.sourceColors[id]}
         onAccountColor={(id, color) =>
           setPreferences('accountColors', id, color)
         }
-        onSourceColor={(id, color) => setPreferences('sourceColors', id, color)}
+        onSourceColor={setCalendarColor}
         countsAsBusy={(id) => countsAsBusy().get(id)}
         onCountsAsBusyChange={(id, counts) => {
           const user = userId();
@@ -186,6 +188,7 @@ export function CalendarSettings() {
       description="Manage your connected accounts, calendar visibility, colors, and which calendars make you busy."
     >
       <CalendarConnectionSettings />
+      <CalendarTimeZoneSettings />
       <NextMeetingCountdownSetting />
       <CalendarTeamSettings />
     </SettingsPage>

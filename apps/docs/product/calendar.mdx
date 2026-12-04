@@ -20,19 +20,51 @@ Connect your calendar in **Settings → Calendar**. Click **Connect calendar** n
 
 Macro supports [multiple email accounts in one inbox](/product/email#multi-account-inbox) and multiple email calendar views. **You have to connect the calendar for each account separately.**
 
-In **Settings → Calendar** you can show or hide each account's calendars and pick their colors. The settings gear in the calendar topbar also toggles each calendar on or off, so you can view several at once or focus on just one.
+Macro imports your calendars right after you connect them. A new event you start before the first one arrives, for example from an email, shows **Syncing your calendar…** in place of **Create event**. Keep editing: **Create event** comes back with your draft once the calendar is ready.
+
+In **Settings → Calendar** you can show or hide each account's calendars and pick their colors. You can also pick a calendar's color from the calendar sidebar: click the color dot next to its name. On a phone, press and hold a calendar in the calendar sidebar, then tap the color next to **Calendar color**. The color you pick is saved to your Macro account, so it shows on every device, and it never changes the calendar in Google or Outlook. **Reset to default** brings back the account's color from **Settings → Calendar**, or the calendar's own color if the account has none. The settings gear in the calendar topbar also toggles each calendar on or off, so you can view several at once or focus on just one.
 
 Each calendar in **Settings → Calendar** also has a **Busy** switch. Events on a Busy calendar block your booking links and your availability when teammates or agents check it, whether the calendar is shown or hidden. Every calendar starts as Busy. Turn **Busy** off for a calendar that isn't your schedule, such as a coworker's calendar you follow. Meetings you're invited to, and meetings you organize with guests, still block your time on any calendar unless you decline them. Events marked as free never block your time. On a phone, open **Settings**, then **Calendar**.
 
+### Your time zone
+
+**Settings → Calendar** keeps **Your time zone**. Agents use it for today's date and the time, routines use it when they run, and new events start in it. Until you pick one, it is your primary Google or Outlook calendar's time zone, or your device's if you have no calendar connected. It is saved to your Macro account and never changes the time zone of your calendar in Google or Outlook, or of any event.
+
+When your device is in another time zone, for example while you travel, Macro asks whether to switch. **Not now** stops asking until your device leaves that time zone. Turn off **Ask when this device is in another time zone** to stop asking altogether.
+
+The calendar itself always shows times in your device's time zone. When you create an event while your device is somewhere else, the event starts at the time you picked, written in your own time zone, and the event's time zone control names the place, such as **New York (EST)**.
+
+### Your tasks
+
+**Tasks** in the calendar sidebar lists the open tasks assigned to you, soonest due first, then the ones with no due date. Click a task to open it beside the calendar, or click its circle to complete it. **More tasks** shows the rest. On a phone, tap the menu button at the top left: **Tasks** sits below the calendar views.
+
+Each of your tasks with a due date also shows on that day with a flag: in the all-day row of the Day, 3 days and Week views, and in Month and Agenda. A task due at a time of day shows there too. The flag turns red once the task is overdue, and a completed task keeps its check on its day. When a busy day folds its tasks into **+N more**, that link shows the flag too, except in Month on a phone. Click a task there to open it, or its circle to complete it. On a phone in Month, tap a day to see its tasks with its events.
+
 ### Booking links
 
-**Copy booking link** in the calendar topbar copies your personal booking link. Links are managed in **Settings → Booking links**. See [Booking links](/product/booking-links).
+**Booking links** in the calendar sidebar lists your active links. Click one to see its details, hover to copy or edit it, or click **+** to create one. With no active links, it shows **No booking links**; click it to create one. **Manage all booking links** (under **+N more** past five links) opens the **Booking links** page. On a phone, tap a link to copy it. After you connect your first calendar, your personal booking link is created the next time you open Calendar. Until you connect one, **Booking links** shows **Connect calendar** instead. If a connected email account has no calendar access yet, **Connect calendar** asks for it. See [Booking links](/product/booking-links).
 
 ### Find time with your team
 
 Ask the Macro agent in a channel to find a time with your teammates. It checks shared availability across the selected people and returns times when everyone is free.
 
-Under **Team sharing** in Calendar settings, use **Share with teammates** to choose **Busy blocks**, **Event details**, or **Nothing**. Private events stay as busy blocks. Your **Busy** switches in **Settings → Calendar** decide which calendars block your time.
+### Team sharing
+
+**Share with teammates**, under **Team sharing** in **Settings → Calendar**, decides what your Macro teammates and their agents get from your calendar:
+
+- **Busy blocks**, the default: teammates see when you're busy, for example when they ask the Macro agent to find a time, and your time off shows on their calendar as an untitled block.
+- **Event details**: your time off shows with its title, and teammates' agents can read your events: titles, descriptions, locations, meeting links and guests. Private events stay busy blocks.
+- **Nothing**: teammates and their agents don't see your availability or time off.
+
+Other than time off, your events never show on a teammate's calendar. Team sharing only changes what Macro shares; sharing in Google Calendar or Outlook stays the same. Your **Busy** switches decide which calendars count as busy.
+
+### Team out of office
+
+Expand **Team out of office**, under **Calendars** in the sidebar, to see your teammates' time off for the next 90 days, soonest first. Click a row to open it. Check **Team out of office** to show their time off on your calendar too.
+
+Click **Configure** under it to choose whose time off you see. It starts with five teammates. **Select all** adds everyone, and **Reset** goes back to those five. On a phone, tap **Done** to keep your choice.
+
+Teammates see your out-of-office events as **Out of office**, without their titles, unless you share **Event details**. Choose **Nothing** under **Share with teammates** to hide them.
 
 ### Creating and editing events
 
@@ -55,6 +87,12 @@ You edit details inline on the event itself. Type the title and description dire
 </div>
 
 Once an event exists, you can also drag it to a new time and drag its edges to change its length, straight from the grid. Both sync back to Google Calendar or Outlook.
+
+### Adding guests
+
+To add guests, edit the event and add them under **Guests**. Once an event has guests, you can also click the **Add guests** icon beside its attendees, pick people, and click **Send invitations**. Google or Microsoft sends the new guests their invitations.
+
+If you organize the event, you can add and remove guests. On a Google event, guests can add people too, but not remove them, unless you turn off **Invite others** or **See guest list** under **Guests**. On an Outlook calendar, only the organizer can invite guests. When you're a guest who can't add people, the attendee list says why, such as **Only the organizer can invite guests.**
 
 ### Copy availability
 

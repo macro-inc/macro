@@ -2,7 +2,7 @@
 
 Macro computers can run as Firecracker microVMs instead of Incus VMs, per
 host. The control plane (`crates/hosted_runtimes`, `FirecrackerFleet`) drives
-one agent per Firecracker host, `services/firecracker_host`, over mTLS REST:
+one agent per Firecracker host, `services/firecracker_host_service`, over mTLS REST:
 the contract is `crates/firecracker_host_api`. Incus stays the default; see
 [Macro computers](macro-computers.md) for the lifecycle above the fleet. The
 isolation model and its threat analysis are in
@@ -16,10 +16,10 @@ snapshot. A new computer is a restore of that snapshot, not a boot:
 
 1. Take a ready disk set from the spare pool, or `zfs clone` the golden's
    latest snapshot (ZFS, ~45 ms): the clone holds the golden's rootfs and an
-   empty `/home` of every sold size, of which the computer keeps its own (new
+   empty `/home` of every size in the host limits, of which the computer keeps its own (new
    filesystem UUID) and deletes the rest. On XFS the rootfs and `/home` are
    reflinks of the golden's and of a per-size template. Reuse the disks a
-   lost VM left; grow both to the sold sizes, never shrink.
+   lost VM left; grow both to the computer's saved sizes, never shrink.
 2. Take a pre-created netns slot.
 3. Jailer: own uid/gid, chroot, new pid namespace, cgroup v2 leaf with cpu,
    memory (`oom.group`) and pids limits, default seccomp filter.
@@ -40,6 +40,23 @@ Measured on a nested n2 host: ~0.3 s from the create request to the answer,
 A golden's memory matches only its own rootfs, so a golden is restored only
 onto a fresh copy of the golden's rootfs. Every later boot is a cold boot of
 the computer's own rootfs, or a wake from its own hibernation snapshot.
+
+## Image upgrades
+
+`POST /v1/computers/{id}/system-disk {image}` moves an existing computer to
+another image: the agent stops it, block-clones the sealed rootfs of that
+image's golden (for the computer's shape) into a new system disk file
+(`rootfs.<n>.ext4`), saves the record naming it, and cold boots it if it was
+running. `home.ext4`, identity, enrollment and pairing stay; golden memory is
+never restored over an existing `/home`. The old system disk stays as the
+previous one; asking for the previous image swaps it back (a rollback, no
+clone). The record save is the commit point, and a disk file no record names
+is deleted at startup. A hibernated computer is refused. `POST /v1/images`
+stages an image from URLs (zstd, SHA-256 checked, never replacing a version
+in place with other contents). The control plane drives both through its
+image upgrade pass (`crates/hosted_runtimes`, `domain::image_upgrade`).
+Anything outside `/home` on the old system disk (`/etc`, `/nix` additions) does
+not move.
 
 ## Power
 
@@ -65,8 +82,8 @@ host stops, computers come back stopped or hibernated, never lost.
 
 - **ZFS** (the default): a dataset per golden and per computer under one
   parent. A golden's snapshot holds its rootfs, memory, device state and an
-  empty, lazily formatted `/home` of every sold size (a few MiB each); a size
-  sold later is added to every golden in a new snapshot. A computer is a
+  empty, lazily formatted `/home` of every size in the host limits (a few MiB
+  each); a size added to the limits later is added to every golden in a new snapshot. A computer is a
   `zfs clone` of the latest snapshot, so it shares the golden's blocks and a
   move sends only its own (`zfs send -i`). Spare disk sets (clones made
   ahead) make a create a rename.
@@ -117,7 +134,7 @@ MMDS.
   settles the rest.
 - One operation per computer at a time; every request is idempotent.
 - Exec: a WebSocket per program, bridged to the guest agent
-  (`services/firecracker_guest_agent`, root, vsock port 1024) with the frames of
+  (`services/firecracker_guest_agent_service`, root, vsock port 1024) with the frames of
   `firecracker_host_api::exec`.
 - Goldens are scanned for secrets before they are published: every customer
   can read a golden's whole memory.

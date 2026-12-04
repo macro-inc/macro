@@ -11,35 +11,54 @@ tasks**, or **Import customers**. Customers shows it only to team members.
 [Dismissing cards](#dismissing-cards).
 
 The button opens a dialog listing that category's apps (Files: Notion, Google
-Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, GitHub,
-Trello, monday.com; Customers: HubSpot, Salesforce, Close, Airtable). A
-disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
+Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, ClickUp,
+GitHub, Trello, monday.com; Customers: HubSpot, Attio, Salesforce, Close,
+Airtable). A disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
 server's answer: a consent page in a new tab (the row flips to connected when
 the app regains focus) or the embedded connect dialog inside the import dialog.
 GitHub links the Macro GitHub account. A connected row shows a check and, when
 the server says its connection can be imported from (`importAvailable`),
-**Import** (`Import from <App>`).
+**Import** (`Import from <App>`). The ClickUp row shows only while the
+`enable-clickup-import` flag is on for the user, and the Attio row only while
+`enable-attio-import` is (both off by default, dev included).
 
 - Every **Import** closes the dialog and opens an agent chat beside the current
-  view with an unsent prompt. Notion, Linear and Jira open workspace importers
-  (`ImportFromNotion`, `ImportFromLinear`, `ImportFromJira`) with “Import my
+  view with an unsent prompt. Notion, Linear, Jira and ClickUp open workspace
+  importers (`ImportFromNotion`, `ImportFromLinear`, `ImportFromJira`,
+  `ImportFromClickup`) with “Import my
   <Provider> workspace into Macro.” They read only, ask who should see the import
   when needed, and present a review before creating anything. HubSpot opens
   the CRM importer (`ImportFromHubspot`) with “Import my HubSpot CRM into
   Macro.”: its review lists deal pipelines, companies, contacts and deals, with
   owners matched to teammates and counted losses (deals without a company,
   unsupported currencies, personal-provider domains) in the totals, and no
-  sharing choice, since CRM records belong to the team. Other connectors list
-  candidates and ask which ones to create. No importer writes to its source.
+  sharing choice, since CRM records belong to the team. Attio opens the same
+  importer (`ImportFromAttio`) with “Import my Attio CRM into Macro.”, read
+  through Attio's REST API on the user's Attio connection: companies, people, and deals in one
+  "Attio deals" pipeline (deals only when the workspace turned them on).
+  Connecting Attio goes through Pipedream (or Macro Connect where that rollout
+  is on for the user), but only a Pipedream connection offers Import: the
+  import checks it still reads the same Attio account before staging, and a
+  Macro Connect grant names no account. An Attio connection made through
+  Attio's own MCP server before that shows as a custom server and does not
+  count for Attio. Asana opens the
+  workspace importer (`ImportFromAsana`) the same way only for users with
+  `enable-asana-import` on (off everywhere, dev included); for everyone else
+  its row stays an agent-led import through Asana's connector tools. Other
+  connectors list candidates and ask which ones to create. No importer writes
+  to its source.
 - The shared review identifies its source, shows task/project totals for issue
   trackers, and lets the owner exclude objects and change sharing. On phones,
   **Open full review** uses the existing full-height sheet. Approve on the card,
   or say yes and let the agent submit it with `DecideReview`; planning must be ready.
+  To include a skipped Notion page, tick its checkbox to change it to **Copy**.
+  To retry a previously skipped page in a fresh review, ask to import its
+  Notion link as a workspace root and approve the resulting plan.
   For Notion, items marked **Needs you** cannot be selected for automatic import.
   The completed report shows their reasons in an open **Needs you** section
   apart from items left out in review. Stop affects the selected source only,
   and completed copies stay in Macro.
-  For reviewed Notion, Linear and Jira imports, delete a completed copy,
+  For reviewed Notion, Linear, Jira, Asana and ClickUp imports, delete a completed copy,
   then plan and approve again: it creates a new copy rather than linking the
   deleted one or restoring trash. Verify this for the original importer, a
   teammate's shared copy, and a personal copy. Deleting the Notion root folder
@@ -75,17 +94,25 @@ handoff paths without a backend.
 
 ### Import tray
 
-On desktop, signed in, every Notion, Linear, Jira and Slack import run also
+On desktop, signed in, every Notion, Linear, Jira, Asana, ClickUp, HubSpot and Slack import run also
 shows in the bottom-right corner, above upload progress (`src/features/import-jobs`,
-mounted in `ToastRegion`). A pill (`2 imports`, with an overall progress ring)
-toggles the list (**Hide imports** / **Show imports**); each row names the
-source and its phase: `Scanning 120 pages` (Linear and Jira: `Reading N
-issues`, Slack: `Finding channels`), `Deciding on N items`, `Waiting for your
+mounted in `ToastRegion`). A pill (`2 imports`, with an overall progress ring
+while something is moving) toggles the list (**Hide imports** / **Show imports**); each row names the
+source and its phase: `Scanning 120 pages` (Linear, Jira and ClickUp: `Reading N
+issues`, Asana: `Reading N tasks`, HubSpot: `Reading N records`, Slack:
+`Finding channels`), `Deciding on N items`, `Waiting for your
 approval`, `Importing 31 of 124` with a percentage, then `Imported`, `Import
-failed` or `Import cancelled`. **Open the <Source> import** opens the agent
+failed` (or a short reason from the run's failure kind, such as `Failed:
+Notion access lost`) or `Import cancelled`. **Open the <Source> import** opens the agent
 session presenting the review, once one does; Slack rows have no session.
-Runs that stopped moving stay for an hour after their last change, and
-**Dismiss the <Source> import** hides them until they change again. Phones
+A failed row offers **Reconnect <Source>** when the connection was revoked,
+expired or unusable, and **View details** (its review) otherwise; a partly
+failed import reads `Imported with N problems` (`Imported with some problems` until its report counts them), and one that wrote nothing reads `Nothing imported`. A finished or cancelled
+run leaves after about five seconds; a failed one stays until **Dismiss the
+<Source> import** or a week; a partly failed one stays until dismissed; a
+plan waiting for approval stays for an hour after its last change.
+Dismissals are kept per user on the device, and dismissing a failed review in
+the thread dismisses its run's tray entry too. Phones
 never show the tray. It reads `/import/state` (polling only while something
 is running, otherwise on `import_updated` pushes) and each listed workspace
 run's `/import/workspaces/{source}` report. `src/features/import-jobs/browser-test/`
@@ -112,8 +139,9 @@ card sits above **Settings**, outside the scrolling list.
   (Settings → Team would offer nothing to do).
 - **Calendar**: "Connect more calendars", shown only with multi-inbox enabled.
   While a connected account needs attention the card names it instead, in the
-  calendar view's and the toast's words, and its button reruns that account's
-  consent like the calendar settings menu: **Enable calendar** with **Turn on
+  calendar view's and the toast's words, and its button goes straight to that
+  account's consent at its provider, without the chooser, like the calendar
+  settings menu: **Enable calendar** with **Turn on
   calendar** for calendar access never granted (or turned off), **Calendar
   stopped syncing** with **Reconnect calendar** for one that lost its access
   (shown even after the card was dismissed), and **Reconnect calendar** for an

@@ -6,8 +6,10 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 mod claim_order;
 mod crm_cleanup;
+mod import_claims;
 mod import_pacing;
 mod import_reads;
+mod label_gains;
 mod live_pass;
 mod lock_timeouts;
 mod no_mailbox;
@@ -15,9 +17,11 @@ mod notified_reads;
 mod outlook_import;
 mod outlook_subscriptions;
 mod poll_schedule;
+mod projection_order;
 mod projection_retries;
 mod reauthorization;
 mod retries;
+mod tls_front;
 mod unstorable_values;
 
 pub(super) async fn fixture(db: &PgPool) -> (PgMailboxSync, Uuid) {
@@ -326,6 +330,80 @@ async fn complete_catalog_resolves_roles_and_creates_folder_streams(db: PgPool) 
     .unwrap();
     let folders = repo.folders(rediscovery.mailbox).await.unwrap();
     assert_eq!(folders[0].total_items, Some(251));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rediscovery_rewrites_only_changed_folders_and_retires_unlisted_ones(db: PgPool) {
+    let (repo, link) = fixture(&db).await;
+    sqlx::query!("INSERT INTO email_sync_streams (id,link_id,generation,kind,scope_id) VALUES ($1,$2,1,'folder_catalog','mail')",macro_uuid::generate_uuid_v7(),link).execute(&db).await.unwrap();
+    let folder = |id: &str, name: &str, total_items: u32| MailFolder {
+        id: ProviderId::new(id).unwrap(),
+        parent_id: None,
+        name: name.into(),
+        role: FolderRole::Other,
+        has_children: false,
+        total_items: Some(total_items),
+    };
+    let discover = |folders: Vec<MailFolder>| {
+        let (repo, db) = (repo.clone(), db.clone());
+        async move {
+            sqlx::query!("UPDATE email_sync_streams SET next_run_at = now() WHERE link_id = $1 AND kind = 'folder_catalog'",link).execute(&db).await.unwrap();
+            let lease = repo
+                .claim_catalog(macro_uuid::generate_uuid_v7())
+                .await
+                .unwrap()
+                .unwrap();
+            repo.commit_catalog(&lease, &folders).await.unwrap();
+        }
+    };
+    let row_version = |provider_id: &'static str| {
+        let db = db.clone();
+        async move {
+            sqlx::query_scalar!(r#"SELECT xmin::text AS "version!" FROM email_mailbox_folders WHERE link_id = $1 AND provider_id = $2"#,link,provider_id)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+
+    // Graph can list a folder twice; its last listing counts.
+    discover(vec![
+        folder("archive", "Archive", 10),
+        folder("projects", "Old name", 1),
+        folder("projects", "Projects", 2),
+    ])
+    .await;
+    let archive = row_version("archive").await;
+    discover(vec![folder("archive", "Archive", 10)]).await;
+
+    assert_eq!(
+        row_version("archive").await,
+        archive,
+        "an unchanged folder is not written again"
+    );
+    let projects = sqlx::query!("SELECT display_name,total_item_count,deleted_at IS NOT NULL AS \"deleted!\" FROM email_mailbox_folders WHERE link_id = $1 AND provider_id = 'projects'",link).fetch_one(&db).await.unwrap();
+    assert_eq!(projects.display_name, "Projects");
+    assert_eq!(projects.total_item_count, Some(2));
+    assert!(
+        projects.deleted,
+        "a folder the discovery did not list has left"
+    );
+    let streams = sqlx::query_scalar!("SELECT scope_id FROM email_sync_streams WHERE link_id = $1 AND kind = 'mail_folder' ORDER BY scope_id",link).fetch_all(&db).await.unwrap();
+    assert_eq!(streams, ["archive", "folder"].map(String::from));
+
+    discover(vec![
+        folder("archive", "Archive", 11),
+        folder("projects", "Projects", 2),
+    ])
+    .await;
+
+    assert_ne!(
+        row_version("archive").await,
+        archive,
+        "a changed folder is written"
+    );
+    let restored = sqlx::query_scalar!("SELECT deleted_at IS NULL AS \"listed!\" FROM email_mailbox_folders WHERE link_id = $1 AND provider_id = 'projects'",link).fetch_one(&db).await.unwrap();
+    assert!(restored);
 }
 
 pub(super) fn snapshot(

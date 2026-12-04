@@ -174,9 +174,10 @@ fn map_error(error: import::domain::ports::ImportError) -> rootcause::Report<Imp
         LedgerError::TargetConflict
         | LedgerError::TargetNotReserved
         | LedgerError::ImportRunning => ImportError::Conflict,
-        LedgerError::Db(_) | LedgerError::Other(_) | LedgerError::AccessCheck(_) => {
-            ImportError::Retryable
-        }
+        LedgerError::Db(_)
+        | LedgerError::Other(_)
+        | LedgerError::AccessCheck(_)
+        | LedgerError::LedgerBusy => ImportError::Retryable,
         // Canonical ledger operations do not perform discovery or AI work.
         // These errors are unexpected adapter failures, not permission to proceed.
         LedgerError::Admission(_)
@@ -185,11 +186,17 @@ fn map_error(error: import::domain::ports::ImportError) -> rootcause::Report<Imp
         | LedgerError::Notion(_)
         | LedgerError::Tracker(_)
         | LedgerError::Hubspot(_)
+        | LedgerError::Attio(_)
         | LedgerError::CrmAccessRequired
+        | LedgerError::CrmTeamChanged
+        | LedgerError::CrmRecordUnavailable
+        | LedgerError::NotRolledOut(_)
         | LedgerError::NotionNotConnected
         | LedgerError::NotionSharingRequired
         | LedgerError::EntityNotAccessible(_)
-        | LedgerError::NotReady(_) => ImportError::Internal,
+        | LedgerError::NotReady(_)
+        | LedgerError::RunNotReviewable(_)
+        | LedgerError::NotStarted(_) => ImportError::Internal,
     };
     rootcause::Report::new(error).context(code)
 }
